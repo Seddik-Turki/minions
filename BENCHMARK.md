@@ -3437,6 +3437,61 @@ for airport, bitmap, extra in zip(("EWR", "JFK", "LGA"), bitmaps, extras):
 print("flat bytes", flat_bytes, "hybrid bytes", hybrid_bytes, "dictionary bytes", len(wire(register)))
 ```
 
+#### When should a worker switch from a bitmap to an identifier list?
+
+The cheapest report format changed with the reporting interval. In the same flights CSV, an explicit tail-number list was smaller for **every one of 19,486 observed airport-hours**. At daily and monthly intervals the bitmap with an explicit list of out-of-register tails usually won. The three list selections at both intervals came from the partial UTC day of January 1, 2014, at the end of the file. Use the timestamp convention of the requested report when forming the groups.
+
+| Interval (UTC) | Airport reports | List selected | Always list (bytes) | Always bitmap with extras (bytes) | Smaller per report (bytes) |
+|---|---:|---:|---:|---:|---:|
+| Month | 39 | 3 | 541,287 | 120,045 | 118,802 |
+| Day | 1,098 | 3 | 2,372,615 | 1,099,071 | 1,097,828 |
+| Hour | 19,486 | 19,486 | 4,153,623 | 14,348,254 | 4,153,623 |
+
+These totals count compact JSON for airport-periods containing at least one scheduled flight. Each report includes its airport and period. Bitmap reports also carry the dictionary digest. The worker can serialize both forms locally, send the shorter one, and use the list for a tie. The replay decodes each selected report and checks exact ID membership. Dictionary distribution and transport framing are outside these payload totals.
+
+Continue with the dictionary and serialization functions from the preceding replay:
+
+```python
+from collections import Counter
+
+slices = {unit: defaultdict(set) for unit in ("month", "day", "hour")}
+with open(sys.argv[1], newline="", encoding="utf-8") as stream:
+    for row in csv.DictReader(stream):
+        hour = row["time_hour"]
+        for unit, period in (("month", hour[:7]), ("day", hour[:10]), ("hour", hour)):
+            ids = slices[unit][row["origin"], period]
+            if row["tailnum"]:
+                ids.add(row["tailnum"])
+
+for unit, groups in slices.items():
+    totals = Counter()
+    for (airport, period), ids in groups.items():
+        header = {"airport": airport, "period": period}
+        flat = wire({**header, "tails": sorted(ids)})
+        bits = bytearray(width)
+        extra = []
+        for tail in sorted(ids):
+            if tail in index:
+                byte, bit = divmod(index[tail], 8)
+                bits[byte] |= 1 << bit
+            else:
+                extra.append(tail)
+        hybrid = wire({**header, "dictionarySha256": dictionary_digest,
+                       "base64": base64.b64encode(bits).decode("ascii"), "extra": extra})
+        chosen = json.loads(min((flat, hybrid), key=len))
+        if "tails" in chosen:
+            result = set(chosen["tails"])
+        else:
+            assert chosen["dictionarySha256"] == dictionary_digest
+            packed = base64.b64decode(chosen["base64"], validate=True)
+            result = {tail for i, tail in enumerate(register) if packed[i // 8] & (1 << (i % 8))}
+            result.update(chosen["extra"])
+        assert result == ids
+        totals.update(flat=len(flat), hybrid=len(hybrid), chosen=min(len(flat), len(hybrid)),
+                      use_list=int(len(flat) <= len(hybrid)))
+    print(unit, len(groups), dict(totals))
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
