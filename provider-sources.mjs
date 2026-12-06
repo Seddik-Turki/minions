@@ -892,6 +892,9 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
     notices:groq.observedAt ? notices : null};
   const omniRouteEvidence={source:omniEvidenceUrl,ledgerFile:omni.ledgerFile,observedAt:omni.observedAt,stale:omni.stale,
+    previousObservedAt:omni.previousObservedAt,
+    claimChanges:omni.claimChanges?.filter(change=>change.model===model) ?? null,
+    summaryChanges:omni.summaryChanges?.filter(change=>change.model===model) ?? null,
     lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),
     claims:omni.observedAt && !omni.readError ? omni.entries.flatMap(({id,claims})=>
       claims.filter(claim=>claim.model===model).map(claim=>{

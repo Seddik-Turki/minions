@@ -955,6 +955,14 @@ test('scouting reuses recent observations and retains independent search evidenc
     before:'signup-credit',after:'recurring-quota',beforeSourceUrl:'https://example.test/plans?tab=free',
     sourceUrl:'https://example.test/plans?tab=free',beforeCheckedAt:'2026-12-01',checkedAt:'2026-12-01'}]);
   assert.deepEqual((await providerScout({summary:true})).omniRouteEvidence.claimChanges,mixed.omniRouteEvidence.claimChanges);
+  const modelUpdate=(await findModelLeads('exact/id')).omniRouteEvidence;
+  const otherModel=(await findModelLeads('Exact/id')).omniRouteEvidence;
+  assert.equal(modelUpdate.previousObservedAt,mixed.omniRouteEvidence.previousObservedAt);
+  for(const field of ['claimChanges','summaryChanges']) {
+    assert.equal(ledger[field],null);
+    assert.deepEqual(modelUpdate[field],mixed.omniRouteEvidence[field]);
+    assert.deepEqual(otherModel[field],[]);
+  }
   assert.deepEqual((await providerScout({summary:true})).omniRouteEvidence.uncataloguedIds,['fixture-new']);
   assert.equal(failed.omniRouteEvidence.stale,true);
   assert.deepEqual(failed.omniRouteEvidence.entries,fresh.omniRouteEvidence.entries);
