@@ -338,6 +338,8 @@ Use a CSV parser on the original stream to filter records by field value. Keep t
 
 ### Explaining rolling-window membership changes
 
+Choose the key before applying the recurring-month threshold. A destination can qualify through different origins in different months. To find changes in the origins that individually qualify, select both columns with `--key dest --key origin` and use `--member-changes-by dest`. Read the added and removed member tuples even when the two counts are equal. Only groups present on both sides appear in this view.
+
 For a CSV dashboard comparing windows one calendar month apart, run the [rolling-window checker](sidekick://benchmarks/replays/compare-csv-windows.py) from the Minions installation. For example, `python bench/compare-csv-windows.py export.csv --year year --month month --key dest --start 2013-01 --months 3 --min-active-months 2 --evidence` compares January–March with February–April. Replace the column names and start month for the export. Omit `--min-active-months` when one observed month qualifies a key.
 
 Use the returned additions and removals to explain the change. For recurring activity, cite the distinct months and the first matching record's physical end line for each. Repeated rows within one month count once. A newly qualifying key can have earlier activity. Check the export's coverage before using missing rows as evidence, and seek a separate source for a launch or closure date.

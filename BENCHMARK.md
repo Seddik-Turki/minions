@@ -8911,6 +8911,26 @@ SELECT COUNT(*), SUM(changed), SUM(changed AND old_count = new_count)
 FROM destinations WHERE old_count > 0 AND new_count > 0;
 ```
 
+For a quarterly coverage review, does a destination served in several months have a single origin that served it in that many months? Across the ten overlapping three-month windows in the pinned 2013 export, 922 destination-window pairs appeared in at least two months. Only 921 had one origin present in at least two months. MYR in April–June qualified through EWR in April and LGA in June. At a three-month threshold the counts were 891 and 890. SBN in October–December had LGA in October and November and EWR in December. Each destination is counted once per window. Use a destination key for pooled coverage and an origin–destination key for recurring service from the same airport.
+
+```sql
+WITH RECURSIVE starts(s) AS (
+  VALUES (1) UNION ALL SELECT s + 1 FROM starts WHERE s < 10
+), monthly AS (
+  SELECT DISTINCT CAST(month AS INTEGER) AS m, origin, dest FROM flights
+), active AS (
+  SELECT s, m, origin, dest FROM starts JOIN monthly ON m BETWEEN s AND s + 2
+), routes AS (
+  SELECT s, dest, origin, COUNT(*) AS months FROM active GROUP BY s, dest, origin
+), best AS (
+  SELECT s, dest, MAX(months) AS same_origin FROM routes GROUP BY s, dest
+), pooled AS (
+  SELECT s, dest, COUNT(DISTINCT m) AS any_origin FROM active GROUP BY s, dest
+), thresholds(t) AS (VALUES (2), (3))
+SELECT t, SUM(any_origin >= t) AS pooled_count, SUM(same_origin >= t) AS route_count
+FROM pooled JOIN best USING (s, dest) CROSS JOIN thresholds GROUP BY t ORDER BY t;
+```
+
 For the related worker comparisons, see the [fleet turnover summary](#how-much-worker-input-does-a-fleet-turnover-summary-save-over-the-full-aircraft-id-report) and the [recurring activity threshold](#which-destinations-crossed-the-recurring-activity-threshold-this-quarter).
 
 Across all nine window shifts, the quarterly sets showed **17 additions and 14 losses**, counting each destination once per transition where it changed status. Comparing only incoming and outgoing months added 20 false additions and 27 false losses. A worker can first identify destinations present in exactly one of the two endpoint months. For each candidate, check whether it also appears in either retained month. Only candidates absent from both retained months enter or leave the quarter. These are changes in the observed flight records; a service launch or cancellation would require schedule evidence.
