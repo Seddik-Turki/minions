@@ -1,0 +1,62 @@
+"""Count candidate matches for a queue of rows against a separate lookup CSV."""
+import argparse
+import csv
+import json
+from collections import Counter
+from pathlib import Path
+
+
+def keys(path, fields):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        header = next(reader, [])
+        for field in fields:
+            if header.count(field) != 1:
+                raise ValueError(f"{path}: expected exactly one header named {field!r}")
+        columns = [header.index(field) for field in fields]
+        for row in reader:
+            if not row:
+                continue
+            if len(row) != len(header):
+                raise ValueError(f"{path}:{reader.line_num}: expected {len(header)} fields, got {len(row)}")
+            yield tuple(row[column] for column in columns)
+
+
+def audit(queue, lookup, fields):
+    candidates = Counter()
+    blank_lookup = 0
+    for key in keys(lookup, fields):
+        if "" in key:
+            blank_lookup += 1
+        else:
+            candidates[key] += 1
+
+    empty = zero = one = many = pairs = 0
+    for key in keys(queue, fields):
+        if "" in key:
+            empty += 1
+            continue
+        count = candidates[key]
+        pairs += count
+        if count == 0:
+            zero += 1
+        elif count == 1:
+            one += 1
+        else:
+            many += 1
+    return {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
+            "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
+            "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("queue", type=Path)
+    parser.add_argument("lookup", type=Path)
+    parser.add_argument("--key", action="append", required=True, help="shared column name; repeat for composite keys")
+    args = parser.parse_args()
+    try:
+        report = audit(args.queue, args.lookup, args.key)
+    except (ValueError, OSError, csv.Error) as error:
+        parser.exit(1, f"Could not audit lookup: {error}\n")
+    print(json.dumps(report))
