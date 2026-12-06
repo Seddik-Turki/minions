@@ -15,6 +15,7 @@ import json
 import os
 import re
 import subprocess
+import struct
 import ssl
 import sys
 from pathlib import Path, PurePosixPath
@@ -1157,13 +1158,30 @@ def compare_certificate_subjects(wheels):
             "collisions": collisions, "transitions": transitions}
 
 
+def zip_member_spans(wheel, archive):
+    entries = archive.infolist()
+    offsets = sorted([entry.header_offset for entry in entries] + [archive.start_dir])
+    spans = {start: end - start for start, end in zip(offsets, offsets[1:])}
+    with wheel.open("rb") as raw:
+        raw.seek(archive.start_dir)
+        for entry in entries:
+            header = raw.read(46)
+            if len(header) != 46 or header[:4] != b"PK\x01\x02":
+                raise ValueError(f"Invalid central directory entry for {entry.filename}")
+            variable_bytes = sum(struct.unpack_from("<HHH", header, 28))
+            spans[entry.header_offset] += len(header) + variable_bytes
+            raw.seek(variable_bytes, 1)
+    return spans
+
+
 def compare_duplicate_content(wheels):
     rows = []
     for wheel in wheels:
         seen = {}
-        duplicates = empty = raw_bytes = compressed_bytes = 0
+        duplicates = empty = raw_bytes = compressed_bytes = archive_bytes = 0
         largest = None
         with ZipFile(wheel) as archive:
+            spans = zip_member_spans(wheel, archive)
             for member in sorted(archive.infolist(), key=lambda item: item.filename):
                 if member.is_dir():
                     continue
@@ -1177,12 +1195,14 @@ def compare_duplicate_content(wheels):
                 duplicates += 1
                 raw_bytes += len(data)
                 compressed_bytes += member.compress_size
+                archive_bytes += spans[member.header_offset]
                 if largest is None or member.compress_size > largest["compressedBytes"]:
                     largest = {"first": seen[data], "repeat": member.filename,
                                "compressedBytes": member.compress_size, "bytes": len(data)}
         rows.append({"release": wheel.name.split("-")[1], "wheelBytes": wheel.stat().st_size,
                      "emptyFiles": empty, "repeatedNonemptyFiles": duplicates,
                      "repeatedBytes": raw_bytes, "repeatedCompressedBytes": compressed_bytes,
+                     "repeatedBytesIncludingZipRecords": archive_bytes,
                      "largestRepeatedCompressedMember": largest})
     return rows
 

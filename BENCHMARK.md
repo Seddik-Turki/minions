@@ -13388,6 +13388,8 @@ For pip 26.2, 22 repeated nonempty members occupied 63,167 bytes uncompressed an
 
 Between pip 25.2 and 25.3, the repeated members' compressed data grew by 25,155 bytes. Counting their local ZIP records and central directory entries as well gives a larger increase: **28,023 bytes**, from 985 to 29,008. The download grew by 26,065 bytes overall, so the rest of the archive shrank by 1,958 bytes on balance. A reviewer who assigns all ZIP headers to general overhead instead gets a positive 910-byte remainder. State which accounting rule a size report uses.
 
+Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-duplicate-content` and compare `repeatedCompressedBytes` with `repeatedBytesIncludingZipRecords` for each release.
+
 This replay retains the first path in lexical order for each nonempty payload, as in the preceding study. For each subsequent copy it counts the span from its local header to the next local header or central directory, plus its own central directory entry. It leaves the ZIP end records in the remainder. These are bytes in the published archives. Predicting the download size of a rebuilt wheel would also require accounting for changes such as its rewritten RECORD manifest.
 
 Run from the checkout with the pinned wheel directory as the first argument. Output columns are release, repeated members, compressed data bytes and bytes including ZIP records. Only releases with repeated nonempty members print a row.
