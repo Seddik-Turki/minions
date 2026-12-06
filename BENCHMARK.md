@@ -4375,6 +4375,8 @@ For a worker reviewing changes, send one row per changed stop with its ID and th
 
 In a synthetic worker check, the complete list of changed counts was A 0 to 3, B 4 to 0, C 2 to 5 and D 0 to 1. The header explicitly said that unchanged stops were omitted. Asked for gained and lost stops, net coverage, net visits and total second-date coverage, Gemini 3.5 Flash Lite listed A, C and D as gained, reported net coverage +2 and misadded the visit changes as +5. It gave three stops as second-date coverage. Only A and D entered coverage, B left, and C gained visits while remaining covered. The correct changes are **+1 covered stop and +3 visits**. The second-date total is unknown: adding one unchanged stop with one visit on each date leaves the packet identical and increases that total by one. The worker cited the correct input rows. The parent marked the answer incorrect. This single tool-backed run used two requests, 621 input tokens and 224 output tokens on the gemini-lite route. Compute both differences locally before delegating their interpretation.
 
+In a fresh delegation on the same route, the task and first five input lines were identical. The parent appended one line computed from the four rows: `Local recount: newly covered A,D; no longer covered B; net covered 1; net visits 3.` The worker returned all four supplied results correctly and left total second-date coverage unknown. That last answer was absent from the recount. Its cited rows support the gains, loss and arithmetic. The parent accepted the answer. This turn used two requests, 648 input tokens and 218 output tokens. The two runs illustrate the distinction on one fixture.
+
 Append this check to the replay above:
 
 ```python
