@@ -2907,6 +2907,46 @@ for keep_on_tie in (False, True):
           sorted(monthly_gain.items()))
 ```
 
+### Can monthly workers preserve a schedule that depends on yesterday’s assignment?
+
+Monthly workers can replay this three-airport policy in parallel. Give each worker the prior calendar day's counts as well as its own month, so it can choose on the first day. January starts with no assignment. For each later month, simulate each of the three possible incoming airports. Return the ending airport, missing records covered and switch count for each starting airport, counting a move on the first day when it differs from the incoming assignment.
+
+The parent needs only 34 results (one for January and three for each later month). In calendar order, pick the result keyed by the preceding month's ending airport and add its two counts. This reproduced the uninterrupted replay exactly: 3,328 records, 181 switches, final assignment EWR. Resetting the assignment each month also returned 3,328 records on this archive but reported only 176 switches. Matching the coverage total alone would miss the error.
+
+Coverage can differ too. Suppose the reviewer enters February at LGA and yesterday's counts tied EWR and LGA for largest backlog. Keeping LGA and resetting to alphabetical EWR make different assignments. If today's missing counts are five at LGA and zero at EWR, the reset loses five. The method assumes the incoming airport fully determines how the policy resolves a tie. A policy with a minimum stay would also need the remaining stay duration.
+
+Run this continuation after the [switch-cost replay](sidekick://benchmarks/topics/does-moving-the-reviewer-between-airports-earn-back-the-switching-cost), using its `daily` table and `timedelta` import.
+
+```python
+def replay(dates, incoming):
+    origin = incoming
+    covered = switches = 0
+    for day in dates:
+        prev = daily[day - timedelta(days=1)]
+        leaders = sorted(k for k in prev if prev[k] == max(prev.values()))
+        selected = origin if origin in leaders else leaders[0]
+        switches += origin is not None and selected != origin
+        covered += daily[day][selected]
+        origin = selected
+    return origin, covered, switches
+
+dates = sorted(day for day in daily if day - timedelta(days=1) in daily)
+months = [[day for day in dates if day.month == m] for m in range(1, 13)]
+origins = sorted({origin for counts in daily.values() for origin in counts})
+packets = [{start: replay(block, start) for start in ([None] if i == 0 else origins)}
+           for i, block in enumerate(months)]
+origin = None
+covered = switches = 0
+for packet in packets:
+    origin, found, moved = packet[origin]
+    covered += found
+    switches += moved
+assert (origin, covered, switches) == replay(dates, None)
+reset = [replay(block, None) for block in months]
+print(sum(map(len, packets)), origin, covered, switches,
+      sum(row[1] for row in reset), sum(row[2] for row in reset))
+```
+
 ### Which airport needs the most departure records checked today?
 
 A team trying to clear the largest backlog can rank airports by how many scheduled flights lack a departure time. A team investigating reporting quality can rank them by the fraction missing. On January 30 in the pinned nycflights13 CSV, EWR had the largest backlog (37 of 338), while LGA had the highest missing share (35 of 279). JFK had 26 of 283. A blank departure time alone gives no cause.
