@@ -8928,6 +8928,37 @@ SELECT origin, dest, alert, next_m, deadline,
 FROM exits ORDER BY alert, origin, dest;
 ```
 
+**Backtest with later records withheld.** Freeze the alerts known at each month-end from April through September, then score those same alerts once their three-month deadlines have passed. All six final counts fall inside their frozen bounds. At July close, two of 19 alerts had already returned, two had exhausted their deadlines, and 15 were unresolved. Four of those 15 returned in time, giving six final returns. At September close the range was seven to 14 among 22 alerts. The final count was seven. Replacing unresolved cases with failures gives the right September total but misses four July returns. The cohorts overlap across cutoffs and their totals cannot be added.
+
+| Cutoff | Alerts known | Lower bound | Upper bound | Final returns in that cohort |
+|---|---:|---:|---:|---:|
+| April | 3 | 0 | 3 | 1 |
+| May | 5 | 1 | 5 | 1 |
+| June | 10 | 1 | 10 | 2 |
+| July | 19 | 2 | 17 | 6 |
+| August | 21 | 3 | 17 | 7 |
+| September | 22 | 7 | 14 | 7 |
+
+September is the last cutoff with complete three-month follow-up for every included alert. This SQL reproduces the table. The lower bound credits only returns visible by the cutoff. An alert can still contribute to the upper bound while its deadline is open.
+
+```sql
+WITH RECURSIVE cuts(c) AS (
+  VALUES (4) UNION ALL SELECT c+1 FROM cuts WHERE c<9
+), active AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), visits AS (
+  SELECT m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m FROM active
+), cohort AS (
+  SELECT c, m+6 AS deadline, next_m FROM visits JOIN cuts ON m+3<=c
+  WHERE next_m IS NULL OR next_m>m+3
+)
+SELECT c, COUNT(*),
+       SUM(CASE WHEN next_m<=MIN(deadline,c) THEN 1 ELSE 0 END) AS lower_bound,
+       SUM(CASE WHEN deadline>c OR next_m<=deadline THEN 1 ELSE 0 END) AS upper_bound,
+       SUM(CASE WHEN next_m<=deadline THEN 1 ELSE 0 END) AS final_returns
+FROM cohort GROUP BY c ORDER BY c;
+```
+
 How often would an unchanged airport count hide a change of origin? Across all nine shifts of a three-month window in the pinned 2013 flights CSV, 851 destination-window pairs had flights in both windows. In 43 pairs the set of origin airports changed. Comparing only the number of origins detects 42 and misses one. AVL went from two January rows at EWR to three April rows at LGA, with no February or March rows. Both windows therefore show one origin. The counts describe the flight export; they do not establish a permanent timetable change.
 
 Run this SQLite query after importing the pinned CSV as `flights`. It counts each continuing destination once per shift, regardless of flight volume. The three result columns are continuing pairs, pairs with a changed origin set, and changed pairs with equal origin counts.
