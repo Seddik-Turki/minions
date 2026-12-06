@@ -3389,6 +3389,54 @@ print("three-airport overlap", triple, "distinct tails", base + triple)
 assert base + triple == len(a | b | c)
 ```
 
+#### Can workers use a shared aircraft register to send fewer bytes?
+
+The pinned planes CSV supplies a shared dictionary of 3,322 tail numbers. Assign each sorted ID a bit position. An airport worker can then represent all its observed dictionary members in 416 bytes. A bitmap alone misses **721 distinct tails** present in the flights but absent from the register. EWR had 457 such identifiers, JFK 576 and LGA 479. Their lists overlap, so adding their lengths would overcount. Union the explicit identifiers and combine the three bitmaps with bitwise OR. The reconstructed set matched all 4,043 original IDs exactly.
+
+Across the three reports, compact JSON with sorted tail lists used **71,507 bytes**. Reports containing a base64 bitmap, a SHA-256 of the ordered dictionary, and the sorted out-of-register IDs used **15,651 bytes**. These are reply payloads with the dictionary already shared. Sending the 29,880-byte dictionary separately to each of three workers would bring the second plan to 105,291 bytes for a single round. A host considering this format should account for dictionary distribution and verify that every report uses the same ordered dictionary before merging bits.
+
+Continue the preceding replay with the flights CSV as the first argument and the pinned planes CSV as the second:
+
+```python
+with open(sys.argv[2], newline="", encoding="utf-8") as stream:
+    register = sorted(row["tailnum"] for row in csv.DictReader(stream))
+assert len(register) == len(set(register)) and "" not in register
+index = {tail: i for i, tail in enumerate(register)}
+width = (len(index) + 7) // 8
+bitmaps, extras = [], []
+for airport in ("EWR", "JFK", "LGA"):
+    bitmap = bytearray(width)
+    extra = set()
+    for tail in tails[airport]:
+        if tail in index:
+            byte, bit = divmod(index[tail], 8)
+            bitmap[byte] |= 1 << bit
+        else:
+            extra.add(tail)
+    bitmaps.append(bitmap)
+    extras.append(extra)
+    print(airport, "outside register", len(extra))
+merged = bytes(x | y | z for x, y, z in zip(*bitmaps))
+known = sum(byte.bit_count() for byte in merged)
+outside = set.union(*extras)
+assert {tail for i, tail in enumerate(register) if merged[i // 8] & (1 << (i % 8))} | outside == a | b | c
+print("bitmap bytes each", width, "known", known, "outside", len(outside), "total", known + len(outside))
+
+import base64, hashlib, json
+
+def wire(value):
+    return json.dumps(value, separators=(",", ":")).encode("utf-8")
+
+dictionary_digest = hashlib.sha256(wire(register)).hexdigest()
+flat_bytes = hybrid_bytes = 0
+for airport, bitmap, extra in zip(("EWR", "JFK", "LGA"), bitmaps, extras):
+    flat_bytes += len(wire({"airport": airport, "tails": sorted(tails[airport])}))
+    hybrid_bytes += len(wire({"airport": airport, "dictionarySha256": dictionary_digest,
+                              "base64": base64.b64encode(bitmap).decode("ascii"),
+                              "extra": sorted(extra)}))
+print("flat bytes", flat_bytes, "hybrid bytes", hybrid_bytes, "dictionary bytes", len(wire(register)))
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
