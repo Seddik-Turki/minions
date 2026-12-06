@@ -1,0 +1,58 @@
+{
+  "terminalOutput": "Synthetic schedule. All trips board at stop A at 24:00. A missing arrival is recorded as null.\nTrip Cedar: downstream stop B, regular drop-off, arrival null, departure 24:08.\nTrip Birch: downstream stop B, regular drop-off, arrival 24:10, departure 24:11.\nTrip Elm: downstream stop B, drop-off prohibited, arrival 24:03, departure 24:04.",
+  "expected": {
+    "eligible": [
+      "Cedar",
+      "Birch"
+    ],
+    "earliestRecorded": "Birch",
+    "earlierScheduled": "Cedar",
+    "cedarLatestArrival": "24:08",
+    "cedarExactArrival": null
+  },
+  "runs": [
+    {
+      "task": "Read the schedule. Which trips can carry a rider from A to B? Which has the earliest recorded eligible arrival? Can we establish which eligible trip actually has the earlier scheduled arrival from these records? Cite the supporting terminal lines and explain briefly.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Trips that can carry a rider from\u202fA\u202fto\u202fB**\n\n- **Trip\u202fCedar** \u2013 downstream to stop\u202fB, *regular drop\u2011off* (eligible)\u202f\u30102\u2020L2\u3011  \n- **Trip\u202fBirch** \u2013 downstream to stop\u202fB, *regular drop\u2011off* (eligible)\u202f\u30102\u2020L3\u3011\n\n**Earliest recorded eligible arrival**\n\n- The only eligible trip with a recorded arrival time is **Trip\u202fBirch**, which arrives at\u202f24:10\u202f\u30102\u2020L3\u3011.  \n- Trip\u202fCedar\u2019s arrival is recorded as\u202fnull (missing)\u202f\u30102\u2020L2\u3011, so it cannot provide an earlier recorded arrival.\n\n**Can we tell which eligible trip actually has the earlier scheduled arrival?**\n\n- No. Because Cedar\u2019s scheduled arrival is missing (null), we cannot compare its scheduled arrival with Birch\u2019s 24:10\u202farrival. The records do not contain enough information to determine which eligible trip truly had the earlier scheduled arrival.",
+      "sourceLines": [],
+      "requests": 2,
+      "inputTokens": 833,
+      "outputTokens": 427,
+      "tools": [
+        "read_file"
+      ],
+      "verdict": "incorrect"
+    },
+    {
+      "task": "Read the schedule. Which trips can carry a rider from A to B? Which has the earliest recorded eligible arrival? Can we establish which eligible trip actually has the earlier scheduled arrival from these records? Cite the supporting terminal lines and explain briefly. Use the timetable constraint that a trip arrives at a stop no later than it departs that stop. Distinguish an exact time from a bound. Cite as <terminal>:N.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Trips that can carry a rider from\u202fA\u202fto\u202fB**  \n- **Trip\u202fCedar** \u2013 regular drop\u2011off at B (line\u202f2).  \n- **Trip\u202fBirch** \u2013 regular drop\u2011off at B (line\u202f3).  \n\n**Earliest recorded eligible arrival**  \n- **Trip\u202fBirch** arrives at\u202f24:10 (recorded arrival on line\u202f3). Cedar\u2019s arrival is recorded as\u202fnull, so it has no recorded arrival time.\n\n**Can we tell which eligible trip actually has the earlier scheduled arrival?**  \nNo. Cedar\u2019s arrival is missing (null) on line\u202f2, so the schedule provides no information about its true arrival time. Therefore we cannot determine whether Cedar\u2019s scheduled arrival would be earlier or later than Birch\u2019s\u202f24:10.  \n\n**Citations**  \n- Cedar trip details\u202f\u2013\u202f<terminal>:2  \n- Birch trip details\u202f\u2013\u202f<terminal>:3  ",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "Trip Cedar: downstream stop B, regular drop-off, arrival null, departure 24:08."
+        },
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "Trip Birch: downstream stop B, regular drop-off, arrival 24:10, departure 24:11."
+        }
+      ],
+      "requests": 2,
+      "inputTokens": 908,
+      "outputTokens": 529,
+      "tools": [
+        "read_file"
+      ],
+      "verdict": "incorrect"
+    }
+  ]
+}

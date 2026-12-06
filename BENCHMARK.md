@@ -4309,6 +4309,10 @@ for key, choices in sorted(options.items()):
 print(dict(summary), largest)
 ```
 
+Can a missing arrival still settle which trip reaches a destination earlier? In a synthetic timetable, Cedar has regular drop-off and departs B at 24:08 with its arrival blank. Birch has regular drop-off and a recorded arrival of 24:10. Elm arrives at 24:03 with drop-off prohibited. Birch has the earliest **recorded eligible** arrival. Under the timetable ordering that arrival precedes or equals departure at the same stop, Cedar must arrive by 24:08, at least two minutes before Birch. Cedar's exact arrival remains unknown.
+
+Two fresh Groq `openai/gpt-oss-120b` delegations read the same four lines. Both identified the eligible trips and Birch's recorded arrival, then incorrectly declared the ordering unknowable. The second prompt explicitly supplied the ordering constraint and requested terminal citations. Its receipt quoted both decisive lines accurately. The first receipt had no extracted source lines. The two calls used two requests each, with 833/427 and 908/529 input/output tokens respectively. One run per prompt gives a concrete failure case for reviewing timetable answers. [Inputs, answers and scored receipts](bench/receipts/gtfs-missing-arrival-bound.json)
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
