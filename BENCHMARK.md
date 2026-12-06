@@ -4793,6 +4793,12 @@ FROM flights AS f LEFT JOIN airports AS a ON a.faa=f.dest
 WHERE a.faa IS NULL GROUP BY f.dest ORDER BY flights DESC;
 ```
 
+#### What share of the airport directory did the scheduled flights use?
+
+Three coverage questions give three answers from the same join. For this schedule, 329,174 of 336,776 flight rows matched an airport (97.7%). Counting each distinct destination once gives 101 of 105 (96.2%). Starting from the directory gives 101 of 1,458 airport codes (6.9%) used as destinations. The other 1,357 codes simply had no scheduled arrival in this export.
+
+To reproduce directory utilization, reverse both the files and the key mapping: `python bench/check-csv-lookup.py airports.csv flights.csv --key-pair faa dest`. The report gives 1,357 directory rows with zero flights, two with exactly one (LEX and LGA), and 99 with multiple flights. Add `oneMatch` and `multipleMatches` to count directory rows used. The 329,174 candidate pairs stay the same in both directions. A request for a coverage percentage should name the population being counted before a worker summarizes these totals.
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
