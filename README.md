@@ -183,6 +183,14 @@ Choose a read-only investigation you would normally give a native subagent. A CI
 
 This lets the host choose the cheaper first step. In the matched late-evidence benchmark, targeted search used fewer host tokens in all five equally correct comparisons with delegation. If the host delegates, its receipt identifies the serving model and worker usage. To measure savings on your own workload, compare equally correct runs of the same task against the workflow you would otherwise use. [Choosing a workflow by task](#choosing-a-workflow-by-task)
 
+### Find a usable key in 336,776 flight records
+
+Save the [pinned public flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv) as `flights.csv`. From the checkout with Python installed, ask your coding agent:
+
+> Use Minions to check whether carrier and flight number uniquely identify a row in flights.csv. Run bench/check-csv-lookup.py locally with the same file on both sides and --require-one-match. Try adding the flight date (year, month, day), then origin. Tell me the first tested key that passes, how many rows still had multiple matches one step earlier, and whether any keys were missing. Keep the CSV local.
+
+On this extract, carrier and flight number alone produce **58,527,898 candidate pairs**. Adding the date leaves **48 rows** with multiple matches. Adding origin gives exactly one match for every row and zero incomplete keys. This checks uniqueness within one extract. Matching two independently produced exports also requires checking that both use the same identifiers. The checker counts pairs without writing the joined table or calling a provider. [Replay and commands](BENCHMARK.md#which-flight-identifiers-multiply-rows-in-a-join)
+
 ### Triage failing tests with a free worker
 
 Try this request from a Minions checkout with Python installed:

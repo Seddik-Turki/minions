@@ -5047,7 +5047,10 @@ Before reconciling two flight extracts, check whether the proposed key identifie
 ```sh
 python bench/check-csv-lookup.py flights.csv flights.csv --key carrier --key flight --top-expansion 3
 python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month --key day --key carrier --key flight --top-expansion 1
+python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month --key day --key carrier --key flight --key origin --require-one-match
 ```
+
+Adding the origin airport to the dated flight number gave exactly one candidate for all 336,776 rows and no incomplete keys. The exact-match gate passed on this extract.
 
 The checker counts candidates without materializing the join. For each matched key, its expansion is the queue frequency multiplied by the lookup frequency minus one copy per matched queue row. The total covers all keys even when the output lists only the largest contributors. Keys with equal expansion sort by their exact field strings. Use `--require-one-match` when every queued record must have exactly one candidate.
 
