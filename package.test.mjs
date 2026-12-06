@@ -8,6 +8,31 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
+function outsideCodeFences(markdown) {
+  let fence='';
+  return markdown.split(/\r?\n/).filter(line=>{
+    const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if(fence) {
+      if(marker && marker[1][0]===fence[0] && marker[1].length>=fence.length && !marker[2].trim()) fence='';
+      return false;
+    }
+    if(marker && (marker[1][0]==='~' || !marker[2].includes('`'))) {
+      fence=marker[1];
+      return false;
+    }
+    return true;
+  }).join('\n');
+}
+
+test('release link checks ignore examples inside matching Markdown fences',()=>{
+  const prose=['[sample](demo/asset-build.log)','[guide](docs/MANUAL.md)'];
+  for(const marker of ['~~~','````','  ~~~~']) {
+    const markdown=[prose[0],marker+'text','<img src="example.png">','```','[example](missing.md)',
+      marker.trim()+' ',prose[1]].join('\r\n');
+    assert.equal(outsideCodeFences(markdown),prose.join('\n'));
+  }
+});
+
 test('a fresh install of the tarball can start MCP and open the README references',async t=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
   const nodeDir=path.dirname(process.execPath);
@@ -74,11 +99,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     for(const doc of ['README.md','BENCHMARK.md','docs/MANUAL.md','skills/free-sidekick/SKILL.md','skills/free-sidekick/REFERENCE.md']) {
       const location=path.join(installed,doc);
       const contents=await readFile(location,'utf8');
-      for(const [,src] of contents.matchAll(/<img\b[^>]*?\bsrc=["']([^"']+)["']/gi)) {
+      const prose=outsideCodeFences(contents);
+      for(const [,src] of prose.matchAll(/<img\b[^>]*?\bsrc=["']([^"']+)["']/gi)) {
         if (!/^\w+:/.test(src)) await access(path.resolve(path.dirname(location),src));
       }
-      // Fenced replay code can contain Python calls such as helpers["read"](root).
-      const prose=contents.replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*\r?$/gm,'');
       for(const [,link] of prose.matchAll(/\]\(([^)]+)\)/g)) {
         const target=link.split('#')[0];
         if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));

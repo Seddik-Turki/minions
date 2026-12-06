@@ -7187,6 +7187,12 @@ for name in ("SKILL.md", "REFERENCE.md"):
     print(name, sorted(tally.items()), examples)
 ```
 
+## Which documentation links should a release reviewer open from the installed package?
+
+At Minions commit `4f584d68`, the three copies of the free-sidekick guide had no relative file targets in inline Markdown links across SKILL.md, REFERENCE.md and MODELS.md. The canonical skill and reference did contain 109 inline benchmark resource links combined, counting repeated occurrences. These need an MCP resource lookup. A filesystem existence check cannot establish that the host serves the URI.
+
+For the README, manual and benchmark book, collect relative inline link targets from prose, remove fragments and resolve each against the linking document's directory in the unpacked npm release. At that commit there were respectively 16, one and 317 distinct local file targets per document. All were packaged. A raw scan of the benchmark book also returned two spurious paths, both from Python calls ending in a subscript followed by parentheses. The existing triple-backtick exclusion handled those examples. A package reviewer should also exclude examples inside tilde and longer backtick fences, including example HTML image tags. A shorter fence inside the example does not end it. The release test checks real image paths in prose and checks documented script commands separately, including commands inside fences.
+
 ## Reviewing Git line-ending policy across checkouts
 
 Of 41 named templates in the pinned gitattributes corpus, 18 had a noncomment rule line with an explicit eol=lf or eol=crlf token. The Common template requests CRLF for CSV and LF for shell scripts. The replay applies that template in a temporary repository with core.autocrlf=false. It creates a CSV with LF and a shell script with CRLF, stages them and writes a fresh copy from the index to a separate directory. Run `python bench/survey-git-eol.py ARCHIVE.zip` with the [pinned template archive](https://codeload.github.com/gitattributes/gitattributes/zip/2c20a14833a5ab196c7fc3effcc72ef4e895f4d4).
