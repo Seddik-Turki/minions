@@ -2487,7 +2487,9 @@ import csv, hashlib
 
 with open("flights.csv", newline="") as stream:
     ordered = sorted((hashlib.sha256(("minions-flight-sample-v1/" + r["rownames"]).encode()).digest(),
-                      int(r["rownames"]), r["carrier"], int(r["month"])) for r in csv.DictReader(stream))
+                      int(r["rownames"]), r["carrier"], int(r["month"]),
+                      "missing" if not r["dep_delay"] else "late" if int(r["dep_delay"]) >= 15 else "below")
+                     for r in csv.DictReader(stream))
 
 def minima(rows, key):
     first = {}
@@ -2518,6 +2520,14 @@ by_carrier = distributed(carrier)
 by_cell = distributed(cell)
 for selected in (base, by_carrier, by_cell):
     print(len({cell(r) for r in selected}), len(selected - base), len(selected - by_carrier))
+
+outcome_cell = lambda row: row[2:5]
+by_outcome = distributed(outcome_cell)
+assert len(by_outcome) == 600
+for selected in (by_cell, by_outcome):
+    groups = {outcome_cell(r) for r in selected}
+    print({status: sum(g[-1] == status for g in groups) for status in ("below", "late", "missing")})
+print(len(by_cell & by_outcome))
 ```
 
 #### Does covering every carrier and month cover their combinations?
@@ -2525,6 +2535,12 @@ for selected in (base, by_carrier, by_cell):
 The carrier-covered sample spans all 16 carriers and all 12 months, yet it reaches only 124 of the 185 carrier-months present in the export. The largest missed group is US in October, with 1,846 source records. The unmodified 600-record sample reaches 122 groups.
 
 For a review that needs one example from every observed carrier-month, use the pair as the reservation key. The updated replay above recovers all 185 groups from the overlapping workers and keeps 539 of the carrier-covered records. Its 61 replacements are the minimum possible: each of the 61 missing groups requires a different incoming record. Starting from the unmodified sample requires 63 replacements. This checks representation of observed groups; investigating whether a missing group should have existed requires a separate expected inventory.
+
+#### Does one example per carrier-month cover missing and late outcomes?
+
+A tester reviewing how a dashboard handles missing delays might request one example from every carrier and month. The 600-row carrier-month sample covers all 185 observed pairs, but includes a missing-delay example in only **9 of the 139** pairs that have one. It includes a late departure in 83 of 181 eligible pairs and a recorded delay below 15 minutes in 159 of 184. Even frequent outcomes can be missed: EV had 1,596 late departures in May, yet the carrier-month sample included none of them.
+
+For a functional review, reserve one example per observed combination of carrier, month and outcome. Classify an empty departure delay separately before testing the 15-minute threshold. The pinned export has **504** such combinations, so a budget of 600 covers all of them with 96 slots left for ordinary priority selections. The distributed replay above keeps 347 rows from the carrier-month sample and replaces 253, exactly one for each previously missing combination. These samples answer whether reviewers can inspect an example of each observed outcome. For prevalence, use complete grouped counts with explicit missing-value denominators.
 
 ### Which carrier has more missing departure times on a typical day?
 
