@@ -135,7 +135,11 @@ if __name__ == "__main__":
     mode.add_argument("--daily-schedule", action="store_true", help="count 2025 daily 02:30 slots using the newer wheel")
     parser.add_argument("--local-time", type=local_clock, metavar="HH:MM",
                         help="daily local run time for --compare-schedule (default 02:30)")
+    parser.add_argument("--slot-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="with --compare-schedule, show both UTC candidate lists for one local date in 2025")
     args = parser.parse_args()
+    if args.slot_date and (not args.compare_schedule or args.slot_date.year != 2025):
+        parser.error("--slot-date requires --compare-schedule and a date in 2025")
     if args.local_time is not None and not args.compare_schedule:
         parser.error("--local-time requires --compare-schedule")
     old_files, new_files = (zone_files(path, digest) for path, digest in zip([args.old, args.new], DIGESTS))
@@ -146,7 +150,16 @@ if __name__ == "__main__":
                 parser.error(f"Unknown zone ID {name!r} in {release} wheel")
         old_zone = ZoneInfo.from_file(BytesIO(old_files[old_name]), key=old_name)
         new_zone = ZoneInfo.from_file(BytesIO(new_files[new_name]), key=new_name)
-        print(json.dumps(compare_schedule(old_zone, new_zone, args.local_time or time(2, 30)), indent=2))
+        clock = args.local_time or time(2, 30)
+        if args.slot_date:
+            local = datetime.combine(args.slot_date, clock)
+            old_times, new_times = (sorted(utc_candidates(local, zone)) for zone in (old_zone, new_zone))
+            report = dict(oldZone=old_name, newZone=new_name, localDateTime=local.isoformat(timespec="minutes"),
+                          oldUtcCandidates=[t.isoformat() for t in old_times],
+                          newUtcCandidates=[t.isoformat() for t in new_times], changed=old_times != new_times)
+        else:
+            report = compare_schedule(old_zone, new_zone, clock)
+        print(json.dumps(report, indent=2))
         raise SystemExit(0)
     if args.daily_schedule:
         survey_daily_schedule(new_files)

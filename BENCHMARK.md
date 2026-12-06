@@ -9178,6 +9178,8 @@ For the 2025 daily 02:30 schedule, all 597 zone IDs shared by tzdata 2025.1 and 
 
 To check a configured pair, run `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL --compare-schedule America/Santiago America/Coyhaique`. The output gives inclusive local-date ranges and a separate count of dates whose number of UTC candidates changed. Use `--local-time HH:MM` for the job's configured time. With the same Santiago-to-Coyhaique migration, a midnight job changes on 155 dates. On September 7 its local slot goes from zero candidates to one. A 23:59 job also changes on 155 dates, but on April 5 its slot goes from two candidates to one. At the default 02:30, all 154 affected slots retain one candidate. These counts describe possible UTC instants under the two rulesets. The scheduler's policy determines how many executions occur.
 
+Add `--slot-date 2025-04-05 --local-time 23:59` to inspect the underlying instants. Santiago returns April 6 at 02:59Z and 03:59Z, while Coyhaique returns only 02:59Z. For the skipped Santiago midnight on September 7 the old list is empty and the new list contains 03:00Z. The date argument uses the job's local calendar.
+
 Run the following inventory check from the repository root with the two pinned wheels as arguments. It compares the candidate instants directly and skips identical zone files.
 
 ```python
