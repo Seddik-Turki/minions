@@ -11240,6 +11240,8 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
                 bits[(i-1)//8] |= 1 << ((i-1)%8)
             listed = encode([row, ids])
             packed = encode([row, base64.b64encode(bits).decode("ascii")])
+            if "--packet-pairs" in sys.argv[2:]:
+                print(json.dumps([listed.decode("ascii"), packed.decode("ascii")]))
             chosen = min((listed, packed), key=len)
             index, payload = json.loads(chosen)
             if isinstance(payload, str):
@@ -11252,7 +11254,41 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
             assert index == row and restored == ids
             for j, packet in enumerate((listed, packed, chosen)):
                 sizes[j] += len(packet)
-print(selected, list_rows, bitmap_rows, sizes)
+if "--packet-pairs" not in sys.argv[2:]:
+    print(selected, list_rows, bitmap_rows, sizes)
+```
+
+#### Does the smaller sensor packet in bytes also use fewer tokens?
+
+For the same 2,947 windows, choosing each row by serialized bytes used 128,944 input tokens. Choosing by token count used 119,714. **The byte rule selected a strictly more expensive encoding for 666 windows.** A fixed bitmap used 119,732 tokens, just 18 above the per-row minimum. Lists won on seven windows, tied on five, and used 214,711 tokens when applied to every window. Repeated Base64 characters in sparse bitmaps can occupy fewer tokens than their character count suggests.
+
+These totals tokenize each JSON row separately, including its LF, using `o200k_base`. A different tokenizer, a combined prompt, or instructions teaching a worker to decode the bitmap can change the comparison. This is an input-size study. A worker's ability to interpret these encodings remains untested.
+
+Save the preceding Python replay as `select.py` and the following as `count.cjs`. With `js-tiktoken` 1.0.21 available, run `python select.py ARCHIVE --packet-pairs | node count.cjs`. The transport escaping around each pair is removed before tokenization.
+
+```javascript
+const readline = require("node:readline");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+
+async function count() {
+  const sums = {lists: 0, bitmaps: 0, byteChoice: 0, tokenChoice: 0};
+  let rows = 0, byteChoiceWorse = 0, listWins = 0, ties = 0;
+  for await (const line of readline.createInterface({input: process.stdin, crlfDelay: Infinity})) {
+    const [list, bitmap] = JSON.parse(line);
+    const a = enc.encode(list).length, b = enc.encode(bitmap).length;
+    const byBytes = Buffer.byteLength(list) <= Buffer.byteLength(bitmap) ? a : b;
+    sums.lists += a;
+    sums.bitmaps += b;
+    sums.byteChoice += byBytes;
+    sums.tokenChoice += Math.min(a, b);
+    if (a < b) listWins++;
+    if (a === b) ties++;
+    if (byBytes > Math.min(a, b)) byteChoiceWorse++;
+    rows++;
+  }
+  console.log({rows, ...sums, byteChoiceWorse, listWins, ties});
+}
+count().catch(error => { console.error(error); process.exitCode = 1; });
 ```
 
 #### Which activity classifier errors should a reviewer inspect first?
