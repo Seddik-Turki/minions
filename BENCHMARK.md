@@ -634,6 +634,8 @@ print(sorted(delay.items()))
 
 **How many additional nodes would the daily rule send for review?** If a reviewer opens one ticket per distinct node over July–December, the daily rule yields 11,376 tickets and the monthly rule yields 10,923. The 951 additional gap events affect 887 distinct nodes. Of those, 434 also triggered a monthly alert in a separate gap, leaving **453 additional nodes** to review. Keeping a ticket per gap instead would add all 951.
 
+**Which rule produces the busier peak review day?** Opening one ticket whenever a gap first qualifies, the 30-day rule generated 12,531 tickets across 128 trigger dates. Its busiest day was December 15 with 2,048 tickets. The monthly rule generated 11,580 tickets across five month ends, peaking on December 31 with 3,622. Both peaks were unique. The daily rule produced 951 more tickets overall and 1,574 fewer on its busiest day. These figures measure incoming tickets. Estimating the open backlog would also require review and closure times.
+
 Run this Python replay with the pinned BGL ZIP path as its argument. It uses the recorded calendar dates and treats January 1 as the exclusive observation boundary. An alert on the proposed trigger date interrupts the gap.
 
 ```python
@@ -651,6 +653,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as rows:
             active[node].add(date.fromisoformat(recorded.decode().replace(".", "-")))
 
 counts = Counter()
+daily_arrivals, monthly_arrivals = Counter(), Counter()
 members = defaultdict(set)
 stop = date(2006, 1, 1)
 for node, dates in active.items():
@@ -660,7 +663,9 @@ for node, dates in active.items():
             continue
         first = (last.replace(day=28) + timedelta(days=4)).replace(day=1)
         month_end = first.replace(day=monthrange(first.year, first.month)[1])
+        daily_arrivals[last + timedelta(days=30)] += 1
         if month_end < end:
+            monthly_arrivals[month_end] += 1
             kind = "both"
         elif end == stop:
             kind = "daily only at cutoff"
@@ -673,6 +678,9 @@ monthly = members["both"]
 print(dict(counts))
 print("nodes: daily, monthly, additional, overlap among daily-only events")
 print(len(monthly | daily_only), len(monthly), len(daily_only - monthly), len(daily_only & monthly))
+for arrivals in (daily_arrivals, monthly_arrivals):
+    peak = max(arrivals.values())
+    print(sum(arrivals.values()), len(arrivals), peak, sorted(day.isoformat() for day in arrivals if arrivals[day] == peak))
 ```
 
 **Did an ordinary record in the trigger month establish daily activity?** Of the 3,898 gap events with an exact-ID ordinary record, 3,541 had records on just one date and 357 on multiple dates. The maximum was 18 dates. None had a record on every calendar day of its trigger month. Across all 11,580 events, ordinary records covered 4,750 of 354,276 possible node-days, counting each node and recorded date once. This measures log coverage. Inferring uptime would require a source with known reporting intervals and completeness.
