@@ -911,6 +911,8 @@ For an npm download-size target, pack a baseline and the exact proposed combinat
 
 For download growth attributed to duplicate files, compare repeated members’ compressed sizes within each release. Check which paths consumers require before proposing a removal. [Duplicate payload replay](sidekick://benchmarks/topics/measuring-duplicate-file-contents-in-wheel-download-growth)
 
+For a dependency compatibility check, read the executable conditions and the caller that handles failure. Replay a boundary version locally with assertions enabled. Record the exception or return value, then check whether the caller continues, emits a warning, or raises under the deployment's warning filter. If the filter is unknown, report the possible outcomes. For a claim about startup, exercise the full import in the target environment. [Compatibility replay across 27 pip wheels](sidekick://benchmarks/topics/which-component-made-a-wheel-download-grow/does-a-python-edit-hidden-by-both-zip-size-fields-change-the-parsed-code)
+
 For a claim about bundled package code, inspect the actual wheel members and version evidence from that release. Dependency metadata describes resolver requirements. When delegating interpretation, include the release on every excerpt so the worker can attribute each version. [Pip wheel inventory](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel)
 
 For release-boundary questions, report the last observed presence and first observed absence. If the user needs the exact release, enumerate intervening versions from the registry and check their artifacts. Distinguish when a feature stopped being the default from when its implementation stopped shipping.
