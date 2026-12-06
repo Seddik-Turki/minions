@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
-test('a fresh install of the tarball can start MCP and open the README references',async()=>{
+test('a fresh install of the tarball can start MCP and open the README references',async t=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
   const nodeDir=path.dirname(process.execPath);
   let npmCli=process.env.npm_execpath;
@@ -120,6 +120,18 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const launcher=nestedDoctor.match(/node (\S+) keys set groq/)?.[1];
     assert.equal(launcher,'../../node_modules/free-sidekick/bin/free-sidekick.mjs');
     assert.equal(execFileSync(process.execPath,[launcher,'--version'],{env:isolated,cwd:nestedProjectDir,encoding:'utf8'}).trim(),manifest.version);
+    const sibling=await mkdtemp(path.join(tmpdir(),'minions sibling-'));
+    t.after(()=>rm(sibling,{recursive:true,force:true}));
+    const siblingDoctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],
+      {env:isolated,cwd:sibling,encoding:'utf8',timeout:20000});
+    const siblingScript='../'+path.basename(dir)+'/node_modules/free-sidekick/bin/free-sidekick.mjs';
+    const siblingCommand="node '"+siblingScript+"'";
+    assert.ok(siblingDoctor.includes(siblingCommand+' keys set groq'));
+    const shell=process.platform==='win32'
+      ? path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe') : '/bin/sh';
+    const shellArgs=process.platform==='win32' ? ['-NoProfile','-NonInteractive','-Command'] : ['-c'];
+    assert.equal(execFileSync(shell,[...shellArgs,siblingCommand+' --version'],
+      {env:isolated,cwd:sibling,encoding:'utf8',timeout:10000}).trim(),manifest.version);
     const coverage=JSON.parse(execFileSync(process.execPath,[cli,'providers','coverage'],{
       env:{...isolated,SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-cf-key'},cwd:nestedProjectDir,encoding:'utf8'
     }));

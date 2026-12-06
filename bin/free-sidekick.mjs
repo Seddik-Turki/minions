@@ -776,16 +776,16 @@ async function openCodeState() {
 function setupLauncher() {
   const modulesDir = path.dirname(packageRoot);
   if (path.basename(modulesDir) !== 'node_modules') return 'node bin/free-sidekick.mjs';
-  const toProject = path.relative(process.cwd(), path.dirname(modulesDir));
-  if (path.basename(packageRoot) === 'free-sidekick' &&
-      (!toProject || toProject.split(path.sep).every(segment => segment === '..'))) {
-    return 'node ' + path.posix.join(toProject.split(path.sep).join('/'), 'node_modules/free-sidekick/bin/free-sidekick.mjs');
-  }
-  return 'free-sidekick';
+  let script = path.relative(process.cwd(), path.join(packageRoot, 'bin', 'free-sidekick.mjs')).split(path.sep).join('/');
+  if (script.startsWith('-')) script = './' + script;
+  if (/^[a-z0-9_./:-]+$/i.test(script)) return 'node ' + script;
+  // Windows instructions target PowerShell. POSIX shells require closing the single-quoted argument to insert an apostrophe.
+  const literal = isWindows ? script.replace(/['\u2018\u2019\u201a\u201b]/g, ch => "'" + ch) : script.replaceAll("'", "'\\''");
+  return "node '" + literal + "'";
 }
 
 function keySetupCommand(provider, launcher, needsAccount) {
-  return provider.keySetupCommand?.replace(/^free-sidekick /, launcher + ' ') ??
+  return provider.keySetupCommand?.replace(/^free-sidekick /, () => launcher + ' ') ??
     launcher + ' keys set ' + provider.id + (needsAccount ? ' --account <id>' : '');
 }
 
