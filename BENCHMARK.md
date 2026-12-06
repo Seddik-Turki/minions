@@ -8482,6 +8482,65 @@ In the two pinned JUnit fixture archives, 84 of 169 eligible reports had at leas
 
 Across the 84 nonempty reports the ordinary JSON Lines output took 241,095 bytes and shared bodies took 189,975 bytes. Only ten reports became smaller. Add `--smallest-bytes` to select locally before sending a packet. Across all 169 eligible reports it returned 186,300 bytes, choosing shared bodies in ten and ordinary rows in the rest. With no diagnostics it emitted zero bytes. Expanding the shared format recovered every projected diagnostic row in order. This comparison measures bytes and covers the diagnostic projection, including retries.
 
+### Will a complete JUnit diagnostic report fit the worker's input budget?
+
+With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
+
+Across all 169 eligible reports, including empty outputs, ordinary rows used 65,372 `o200k_base` tokens, shared bodies used 53,442, and `--smallest-bytes` used 51,425. The byte selector matched the lower token count for every report in this fixture set. That agreement is empirical. When a report is near a model's limit, tokenize the actual packet with its tokenizer before sending it.
+
+Replay from the checkout with Python 3.10+, the two pinned ZIP paths (junitparser first), and Node able to resolve `js-tiktoken@1.0.21`. Each report is tokenized separately, including its output line endings.
+
+```python
+import hashlib, json, runpy, subprocess, sys
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+helper = runpy.run_path("bench/survey-junit-duplicates.py")
+packets = []
+sources = [
+    ("tests/data/", "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"),
+    ("src/test/resources/", "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"),
+]
+for filename, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
+    path = Path(filename)
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as archive:
+        for name in sorted(archive.namelist()):
+            rel = name.partition("/")[2]
+            if not rel.startswith(prefix) or not rel.endswith(".xml"):
+                continue
+            try:
+                root = ET.fromstring(archive.read(name))
+            except ET.ParseError:
+                continue
+            if root.tag == helper["CHECK_ROOT"] or root.tag.rpartition("}")[2] not in {"testsuite", "testsuites"}:
+                continue
+            rows = list(helper["failure_rows"](root, include_retries=True, require_complete=True))
+            plain = b"".join(map(helper["json_line"], rows))
+            shared = helper["json_line"](helper["shared_bodies"](rows))
+            packets.append([rel, plain.decode(), shared.decode()])
+script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+let flat = 0, shared = 0, byteChoice = 0, tokenChoice = 0;
+const misses = [];
+const budgets = [512,1024,2048].map(limit => ({limit, flatFit:0, selectedFit:0}));
+for (const [path, a, b] of packets) {
+  const x = enc.encode(a, [], []).length, y = enc.encode(b, [], []).length;
+  const chosen = Buffer.byteLength(b) < Buffer.byteLength(a) ? y : x;
+  flat += x; shared += y; byteChoice += chosen; tokenChoice += Math.min(x, y);
+  if (a.length) for (const row of budgets) {
+    row.flatFit += Number(x <= row.limit);
+    row.selectedFit += Number(chosen <= row.limit);
+  }
+  if (chosen > Math.min(x, y)) misses.push([path, chosen, Math.min(x,y)]);
+}
+console.log(JSON.stringify({reports:packets.length, flat, shared, byteChoice, tokenChoice, budgets, misses}));
+"""
+subprocess.run(["node", "-e", script], input=json.dumps(packets).encode(), check=True)
+```
+
 ### Handing a worker the failure rows of a JUnit report
 
 Across the two pinned archives in the JUnit duplicate study, 84 reports contained 201 direct testcase failure or error elements. Their XML totaled 762,426 bytes. A UTF-8 JSON-lines projection of the diagnostics totaled 193,173 bytes (LF line endings), and was smaller for 83 of the 84 reports. A separate DOM traversal reproduced the diagnostic count.
