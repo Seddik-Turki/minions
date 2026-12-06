@@ -48,6 +48,12 @@ Decide what gets one vote in the final score. For a mean error per flight, each 
 
 To detect a missing worker report or a duplicated retry, keep the original partition ID with each reply. Compare the received IDs with the assignments for this run before pooling scores. In the aircraft replay, 20 duplicate substitutions preserved both the report count and the tail count while changing the score. [Duplicate partition replay](sidekick://benchmarks/topics/does-a-later-test-month-measure-performance-on-unfamiliar-aircraft/can-a-duplicate-partition-report-pass-a-fleet-count-check)
 
+### Counting transitions across shard boundaries
+
+For a sequence split across workers, define a transition before assigning rows. For example, count a change from activity A to B only between consecutive source rows for the same participant. For each contiguous range, compute the ordered transition counts locally and retain its inclusive source coordinates plus the participant and label on each end. If one worker receives several disjoint ranges, return these fields for each range.
+
+Restore source order and check for gaps, overlaps and duplicate replies. Add the within-range counts. For each touching pair of ranges, apply the same transition rule once to the two boundary rows. If rows are missing, report the observed counts and the uncovered range. The transitions across that gap remain unknown. In the HAR replay, every transition type appeared in the local tables even though six occurrences were missing across the two splits at 64 rows per shard. [Activity transition and allocation replay](sidekick://benchmarks/topics/can-a-held-out-activity-window-come-from-a-training-participant/how-many-contiguous-row-ranges-does-a-sharded-review-queue-need)
+
 ## Pooling multiple tests across research batches
 
 When a study specifies Benjamini-Hochberg (BH) across one hypothesis family, keep that family intact through the final calculation. Assign disjoint batches and a stable ID to each test. Have a local parser return the number of valid tests in each batch and every ID and exact raw p-value at or below the target false discovery rate. Resolve missing or invalid values according to the study protocol before counting. If a worker must extract values from prose or a table, ask for the source location of each value and verify the extraction against the original.
