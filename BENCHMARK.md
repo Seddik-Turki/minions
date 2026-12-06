@@ -14726,6 +14726,41 @@ One Gemini 3.5 Flash Lite worker read lines 57 through 64 from each version and 
 
 A second delegation on the same route received the same excerpts and question plus one sentence asking it to evaluate each executable assertion separately. Scoring the stated verdict for each version and release, the original answer got three of six correct and the guided answer got one. The guided answer correctly accepted 1.26.7 on pip 20.3. It called the pip 20.2 result unknown even while identifying the upper bound it violates, and missed the major-version rejection of 2.26.0 in both releases. Its cited ranges contain the decisive assertions. The guided run used two requests, 962 input tokens and 261 output tokens. Each prompt was tried once.
 
+Replay the six verdicts locally with Python 3.10 or later and assertions enabled. This reads the exact packet sent to the worker. It stops if a source statement falls outside the forms used in these excerpts.
+
+```python
+import json
+import operator
+import re
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/wheel-compatibility-assertions.json").read_text("utf-8"))
+expected = receipt["expected"]
+compare = {"==": operator.eq, ">=": operator.ge, "<=": operator.le}
+results = {}
+for block in receipt["terminalOutput"].strip().split("\n\n"):
+    header, *lines = block.splitlines()
+    release = header.split()[1].rstrip(",")
+    statements = [line.partition("#")[0].strip() for line in lines]
+    unpack, convert, *assertions = filter(None, statements)
+    assert unpack == "major, minor, patch = urllib3_version"
+    assert convert == "major, minor, patch = int(major), int(minor), int(patch)"
+    assert assertions and release not in results
+    checks = []
+    for statement in assertions:
+        match = re.fullmatch(r"assert (major|minor|patch) (==|>=|<=) (\d+)", statement)
+        assert match, statement
+        field, op, limit = match.groups()
+        checks.append((field, compare[op], int(limit)))
+    results[release] = []
+    for version in expected["versions"]:
+        values = dict(zip(("major", "minor", "patch"), map(int, version.split(".")), strict=True))
+        passes = all(test(values[field], limit) for field, test, limit in checks)
+        results[release].append("pass" if passes else "fail")
+assert results == {key: value for key, value in expected.items() if key != "versions"}
+print(results)
+```
+
 Run with the pinned wheel directory as the first argument. Each example shows the newer wheel, member path, and its uncompressed and compressed lengths.
 
 ```python
