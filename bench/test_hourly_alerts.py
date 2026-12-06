@@ -76,12 +76,28 @@ class HourlyAlertTest(unittest.TestCase):
                 right.update(minHour=start, maxOmitted=cap)
                 path.write_text(json.dumps(left) + "\n" + json.dumps(right) + "\n")
                 report = verify(path, 1)
-                self.assertEqual(report, {"selected": [{"hourStart": 3600, "lowerBound": 8}],
-                                          "outsiderUpperBound": expected, "certified": certified})
+                self.assertEqual(report, {"selected": [{"hourStart": 3600, "lowerBound": 8, "upperBound": 8}],
+                                          "outsiderUpperBound": expected, "certified": certified, "orderCertified": certified})
                 self.assertFalse(verify(path, 3)["certified"])
             path.write_text(json.dumps(dict(left, hours=left["hours"] * 2)))
             with self.assertRaisesRegex(ValueError, "repeated"):
                 verify(path, 1)
+
+    def test_membership_can_be_certain_while_order_is_open(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["verify_shortlists"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "packets.jsonl"
+            for leader, challenger, count, ordered in [(0, 3600, 10, False), (0, 3600, 11, True),
+                                                      (3600, 0, 11, False)]:
+                packets = [
+                    dict(hours=[[leader, count], [challenger, 9]], minHour=0, maxHour=3600, maxOmitted=0),
+                    dict(hours=[[7200, 3]], minHour=challenger, maxHour=10800, maxOmitted=2),
+                ]
+                path.write_text("\n".join(map(json.dumps, packets)))
+                report = verify(path, 2)
+                self.assertTrue(report["certified"])
+                self.assertEqual(report["selected"][1]["upperBound"], 11)
+                self.assertEqual(report["orderCertified"], ordered)
 
     def test_conflicting_omission_caps_cannot_certify_a_winner(self):
         verify = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["verify_shortlists"]

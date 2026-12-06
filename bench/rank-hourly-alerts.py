@@ -131,15 +131,23 @@ def verify_shortlists(path, limit):
     # Between these points every hour is unnamed and the covering caps are constant.
     points = set(changes) | set(lower) | {h + 3600 for h in lower}
     covering_cap = 0
+    selected_upper = {}
     outsider = 0
     for h in sorted(points):
         covering_cap += changes.get(h, 0)
-        if h not in selected_set:
-            upper = lower.get(h, 0) + covering_cap - reported_caps.get(h, 0)
+        upper = lower.get(h, 0) + covering_cap - reported_caps.get(h, 0)
+        if h in selected_set:
+            selected_upper[h] = upper
+        else:
             outsider = max(outsider, upper)
-    return {"selected": [{"hourStart": h, "lowerBound": lower[h]} for h in selected],
-            "outsiderUpperBound": outsider,
-            "certified": len(selected) == limit and lower[selected[-1]] > outsider}
+    certified = len(selected) == limit and lower[selected[-1]] > outsider
+    # Even at equal counts the earlier UTC hour ranks first.
+    order_certified = certified and all(
+        (-lower[a], a) < (-selected_upper[b], b) for a, b in zip(selected, selected[1:])
+    )
+    return {"selected": [{"hourStart": h, "lowerBound": lower[h], "upperBound": selected_upper[h]}
+                         for h in selected],
+            "outsiderUpperBound": outsider, "certified": certified, "orderCertified": order_certified}
 
 
 if __name__ == "__main__":
