@@ -1840,6 +1840,10 @@ with ZipFile(sys.argv[1]) as feed, TextIOWrapper(
 print(completed_counts + len(chunk), repeated_boundaries, runs, len(seen))
 ```
 
+### Can workers review whole flight days under a row limit?
+
+The pinned NYC flights CSV stores the departure date in three columns. Run `python bench/locate-csv-records.py flights.csv --chunk-records 10000 --keep-group year --keep-group month --keep-group day`. Each key is the tuple of the three original field values. On 336,776 records this produced **36 assignments for 365 whole dates**, with at most 9,972 records per worker. Reading back all ranges found zero dates shared between assignments. Fixed 10,000-record chunks took 34 assignments and repeated a date across 33 boundaries. Using only `--keep-group day` failed at physical line 27,006 when a day number reappeared. Use all columns that identify the unit of review.
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.

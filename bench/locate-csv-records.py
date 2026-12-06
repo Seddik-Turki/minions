@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 
@@ -23,11 +24,13 @@ def record_groups(reader, header, group_field, size):
         for start, end, _ in spans:
             yield start, end, 1
         return
-    if header.count(group_field) != 1:
-        raise ValueError(f"Expected exactly one header named {group_field!r}")
-    column = header.index(group_field)
+    fields = [group_field] if isinstance(group_field, str) else group_field
+    for field in fields:
+        if header.count(field) != 1:
+            raise ValueError(f"Expected exactly one header named {field!r}")
+    key_for_row = itemgetter(*(header.index(field) for field in fields))
     seen = set()
-    for key, group in groupby(spans, key=lambda span: span[2][column]):
+    for key, group in groupby(spans, key=lambda span: key_for_row(span[2])):
         start, end, _ = next(group)
         if key in seen:
             raise ValueError(f"Nonconsecutive {group_field!r} group at line {start}")
@@ -86,7 +89,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--field")
     mode.add_argument("--chunk-records", type=int, metavar="N", help="plan inclusive line ranges of up to N data records")
-    parser.add_argument("--keep-group", metavar="FIELD", help="keep each contiguous field group in one chunk")
+    parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each contiguous group in one chunk (repeat for composite keys)")
     parser.add_argument("--equals")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
     parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")

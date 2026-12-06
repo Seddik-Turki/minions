@@ -32,6 +32,17 @@ class RecordSpanTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exceeds 3"):
             plan("AAAA")
 
+    def test_composite_group_keys_preserve_field_boundaries(self):
+        text = "a,b\nx,y|z\nx,y|z\nx|y,z\nx|y,z\n"
+        groups = ["a", "b"]
+        plan = module["plan_chunks"]
+        result = plan(io.StringIO(text), 3, group_field=groups)
+        self.assertEqual([chunk["records"] for chunk in result["chunks"]], [2, 2])
+        with self.assertRaisesRegex(ValueError, "Nonconsecutive"):
+            plan(io.StringIO(text + "x,y|z\n"), 3, group_field=groups)
+        with self.assertRaisesRegex(ValueError, "exactly one header"):
+            plan(io.StringIO(text), 3, group_field=["a", "missing"])
+
     def test_counts_need_only_the_matching_field(self):
         text = "status,note\npending,one\ndone,two\npending,three\n"
         self.assertEqual(locate(io.StringIO(text), "status", "pending", None, 0),
