@@ -13271,6 +13271,8 @@ Of 1,451 questions, 1,189 had at least one answerable annotation whose nonblank 
 
 The totals were close (321 versus 319), yet the choice changed coverage on 90 questions. Switching found the annotated evidence for the ANTISCAM dataset-size question in paper `1911.10742`; continuing BM25 found it for the abstractive-summarization comparison in `1603.07252`. This comparison matches paragraph counts. Token budgets can differ, and the reference labels used to score completeness are generally unavailable to a worker. The replay prints the two example question IDs.
 
+How much does the result depend on papers contributing different numbers of questions? The 745 follow-ups came from 354 papers. Counting complete evidence sets within each paper, continuing BM25 won on 40 papers and switching to overlap won on 38. Of 276 tied papers, 274 recovered exactly the same questions; in two, each method recovered a different subset of equal size. Averaging each paper's recovery fraction with equal weight gave 43.31% for BM25 and 42.77% for overlap. For comparison, pooling the questions gave 43.09% and 42.82%. Three papers each contributed a net two recoveries for BM25. Omitting any one of those three would erase the pooled two-question lead. Omitting one paper could never reverse it. These are descriptive results for papers with at least one eligible follow-up.
+
 ```python
 import json, runpy, sys, tarfile
 from collections import Counter
@@ -13279,6 +13281,7 @@ with tarfile.open(sys.argv[1]) as archive:
     papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
 counts = Counter()
 pairs = Counter()
+by_paper = {}
 examples = {}
 for pid, paper in papers.items():
     rows, vocab, freq, lengths = survey["paper_index"](paper)
@@ -13308,11 +13311,26 @@ for pid, paper in papers.items():
         else:
             outcome = complete(bm[:10]), complete(switched)
             pairs[outcome] += 1
+            by_paper.setdefault(pid, Counter())[outcome] += 1
             if outcome[0] != outcome[1] and outcome not in examples:
                 examples[outcome] = (pid, q['question_id'], q['question'])
 print(dict(counts))
 print(sorted(pairs.items()))
 print(examples)
+bm_rate = overlap_rate = 0
+wins = Counter()
+for table in by_paper.values():
+    total = sum(table.values())
+    bm_only = table[True, False]
+    overlap_only = table[False, True]
+    wins["bm25" if bm_only > overlap_only else "overlap" if overlap_only > bm_only else "tie"] += 1
+    bm_rate += (table[True, True] + bm_only) / total
+    overlap_rate += (table[True, True] + overlap_only) / total
+print(len(by_paper), dict(wins), bm_rate / len(by_paper), overlap_rate / len(by_paper))
+
+offsets = Counter(t[True, False] - t[False, True] for t in by_paper.values())
+mixed_ties = sum(t[True, False] == t[False, True] and t[True, False] > 0 for t in by_paper.values())
+print(sorted(offsets.items()), mixed_ties)
 ```
 
 #### Can the same quote pass at two assigned paragraph IDs?
