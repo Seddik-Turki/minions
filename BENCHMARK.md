@@ -5092,6 +5092,32 @@ for sample in (1000, 10000, 50000, lo - 1, lo):
     print(sample, float(detected(sample)))
 ```
 
+#### Does checking sampled rows against the full lookup improve collision detection?
+
+For the same 10,000 uniformly sampled flight rows, the probability of exposing an ambiguous dated flight number rises from **2.09% to 76.47%** when every sampled key is checked against the complete lookup. Either row of any duplicate pair now suffices. The smallest sample reaching 95% detection is **20,375** queue rows. This reduces the number of queue probes when the lookup already exists. Building a complete index still reads the entire lookup. If its key frequencies are available locally, inspect the duplicates directly.
+
+A one-row queue illustrates the distinction. Use the dated flight number `2013,6,15,WN,2269` with the five key columns from the preceding replay. Against itself the queue reported one candidate and passed `--require-one-match`. Against the full flights CSV it reported two candidates and exited 3. A passing sampled queue establishes uniqueness only for the keys it probes.
+
+Append this to the sampling replay. A miss occurs when all 48 rows with ambiguous keys lie outside the sample. The fraction below counts placements of those 48 rows among the unsampled positions versus all positions.
+
+```python
+ambiguous = sum(n for n in counts.values() if n > 1)
+
+def indexed_detection(sample):
+    return 1 - Fraction(comb(total - sample, ambiguous), comb(total, ambiguous))
+
+lo, hi = 0, total
+while lo < hi:
+    mid = (lo + hi) // 2
+    if indexed_detection(mid) >= Fraction(95, 100):
+        hi = mid
+    else:
+        lo = mid + 1
+print(ambiguous, lo)
+for sample in (1000, 10000, lo - 1, lo):
+    print(sample, float(indexed_detection(sample)))
+```
+
 #### Can a join preserve the row count while losing queued records?
 
 Suppose a reviewer wants to attach the previous day's flights for the same carrier and aircraft to each departure. On the pinned flights CSV, 25 carrier-days with recorded tail numbers produced as many inner-join pairs as queued flights even though some flights had no match. This replay compares adjacent calendar dates and excludes blank tail numbers on both sides.
