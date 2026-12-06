@@ -7359,6 +7359,28 @@ SELECT (departed > 0) AS has_recorded_departure, COUNT(*) AS destination_days, S
 FROM daily WHERE scored = 0 GROUP BY (departed > 0) ORDER BY (departed > 0);
 ```
 
+#### Can airport workers combine their lists of destinations with missing scores?
+
+Suppose one worker reviews each NYC origin and flags a destination-day when flights were scheduled there and none had an arrival-delay score. Taking the union of those flags produces **663 destination-days**. Only **245** had no score anywhere in the three-origin export. On the other **418**, another origin supplied at least one score. For XNA on January 2, Newark had zero scored flights and LaGuardia had three.
+
+Requiring flags from all three workers also loses valid cases. Only two of the 245 were served by all three origins; 227 were served by one and 16 by two. To check a candidate from the union, ask every origin for scheduled and scored counts for that date and destination. Once all three workers have reported, keep the candidate if the summed scheduled count is positive and the summed scored count is zero. An airport with no scheduled flights contributes zero to both counts.
+
+This query reproduces the counts by how many origins served the destination and how many of those had no arrival-delay scores.
+
+```sql
+WITH airport AS (
+  SELECT origin, month, day, dest, COUNT(NULLIF(arr_delay, '')) AS scored
+  FROM flights GROUP BY origin, month, day, dest
+), combined AS (
+  SELECT month, day, dest, COUNT(*) AS serving_origins,
+         SUM(scored = 0) AS origins_without_scores
+  FROM airport GROUP BY month, day, dest
+)
+SELECT serving_origins, origins_without_scores, COUNT(*) AS destination_days
+FROM combined WHERE origins_without_scores > 0
+GROUP BY serving_origins, origins_without_scores ORDER BY 1, 2;
+```
+
 #### Were arrival delays missing for two consecutive calendar days?
 
 In the pinned NYC flights export, a monitor comparing each destination's scheduled day with its previous scheduled day finds **26 pairs** with no arrival-delay score on either day. Only **22 pairs** are one calendar day apart. For Birmingham (BHM), August 30 and September 2 are adjacent in the destination report because no flights to BHM were scheduled in the export on August 31 or September 1. Columbia (CAE) accounts for the other three gaps. These are counts of overlapping pairs: a three-day run contributes two.
