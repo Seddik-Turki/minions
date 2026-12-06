@@ -3861,7 +3861,7 @@ from datetime import timedelta
 pending = [k for k, slots in eligible.items() if max_gap[k] <= 900 and slots[0] <= 900
            and departures[k[:-1]][-1] < (k[-1] + 1) * 3600]
 assert len(pending) == 275
-places = {k[:-1] for k in pending}
+places = {k[:-1] for k in eligible}
 merged = {p: set(departures[p]) for p in places}
 with ZipFile(sys.argv[1]) as feed:
     offsets = {d: active_services(feed, date(2026, 12, 7) + timedelta(days=d)) for d in (-1, 1, 2)}
@@ -3884,6 +3884,38 @@ for key in pending:
     last = departures[key[:-1]][-1]
     assert not any(last < t <= last + 900 for t in merged[key[:-1]])
 print(len(pending), "groups with a closing gap longer than 15 minutes")
+```
+
+Across the full set of 33,924 qualifying stop-hours, adding neighboring service dates preserved all 28,472 passes and left 5,452 with a wait longer than 15 minutes. No group switched from failing to passing in this feed. Keep the cohort fixed for that comparison: eligibility here means four distinct departures on the original service date. Selecting groups again after merging dates would answer a different question. The synthetic midnight case below exercises a change of verdict.
+
+```python
+def covers_hour(clocks, start):
+    end = start + 3600
+    i = bisect_left(clocks, start)
+    covered = start
+    for j in range(i, len(clocks)):
+        t = clocks[j]
+        if t - covered > 900:
+            return False
+        covered = t
+        if covered >= end:
+            return True
+    return False
+
+combined = {p: sorted(v) for p, v in merged.items()}
+changes = Counter()
+
+for key in sorted(eligible):
+    place, start = key[:-1], key[-1]*3600
+    original = covers_hour(departures[place], start)
+    expanded = covers_hour(combined[place], start)
+    changes[original, expanded] += 1
+print(changes)
+# A departure at midnight can close the final gap.
+start = 23 * 3600
+sample = [start + minute*60 for minute in (0, 15, 30, 45)]
+assert not covers_hour(sample, start)
+assert covers_hour(sample + [86400], start)
 ```
 
 #### Does sorting a trip by clock time preserve its stop order?
