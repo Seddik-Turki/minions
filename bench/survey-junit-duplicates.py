@@ -126,22 +126,28 @@ def ambiguous_messages(rows):
             yield {"kind": kind, "message": message, "variants": variants}
 
 
-def emit_rows(rows, index=False, case=None, shared=False, smallest=False, ambiguous=False):
-    if ambiguous:
+def emit_rows(rows, args):
+    if args.body is not None:
+        bodies = shared_bodies(rows)["bodies"]
+        if not 0 <= args.body < len(bodies):
+            raise ValueError(f"body index {args.body} outside selection with {len(bodies)} distinct bodies")
+        sys.stdout.buffer.write(json_line(bodies[args.body]))
+        return
+    if args.ambiguous_messages:
         rows = ambiguous_messages(rows)
-    if smallest:
+    if args.smallest_bytes:
         rows = list(rows)
         flat = b"".join(map(json_line, rows))
         grouped = json_line(shared_bodies(rows))
         sys.stdout.buffer.write(grouped if len(grouped) < len(flat) else flat)
         return
-    if shared:
+    if args.shared_bodies:
         sys.stdout.buffer.write(json_line(shared_bodies(rows)))
         return
-    if index:
+    if args.index:
         rows = case_index(rows)
-    elif case is not None:
-        rows = [row for row in rows if [row["suiteIndex"], row["caseIndex"]] == case]
+    elif args.case is not None:
+        rows = [row for row in rows if [row["suiteIndex"], row["caseIndex"]] == args.case]
         if not rows:
             raise ValueError("no matching diagnostic at the requested suite and case indexes")
     for row in rows:
@@ -301,10 +307,11 @@ if __name__ == "__main__":
     view.add_argument("--smallest-bytes", action="store_true", help="emit the smaller UTF-8 output of ordinary rows or shared bodies; ties use ordinary rows")
     view.add_argument("--shared-bodies", action="store_true", help="emit one JSON object with distinct diagnostic bodies and ordered occurrences")
     view.add_argument("--index", action="store_true", help="list case identities and diagnostic counts")
+    view.add_argument("--body", type=int, metavar="INDEX", help="read one zero-based diagnostic body from the same report and selection")
     view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
     args = parser.parse_args()
-    if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages) and args.report is None and args.failure_rows is None:
-        parser.error("--index, --case, --shared-bodies, --ambiguous-messages and --smallest-bytes need a local or archive report")
+    if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.body is not None) and args.report is None and args.failure_rows is None:
+        parser.error("--index, --case, --body, --shared-bodies, --ambiguous-messages and --smallest-bytes need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
     if args.require_complete and args.report is None:
@@ -320,7 +327,7 @@ if __name__ == "__main__":
             rows = failure_rows(ElementTree.parse(args.report).getroot(), args.include_retries,
                                 skipped_only=args.skipped_only, warn_unvisited=True,
                                 require_complete=args.require_complete)
-            emit_rows(list(rows) if args.require_complete else rows, args.index, args.case, args.shared_bodies, args.smallest_bytes, args.ambiguous_messages)
+            emit_rows(list(rows) if args.require_complete else rows, args)
         except IncompleteCoverage as error:
             parser.exit(3, f"{error}\n")
         except (ElementTree.ParseError, OSError, ValueError) as error:
@@ -337,7 +344,7 @@ if __name__ == "__main__":
         if len(matches) != 1:
             parser.error("expected one matching JUnit report")
         try:
-            emit_rows(matches[0]["diagnostics"], args.index, args.case, args.shared_bodies, args.smallest_bytes, args.ambiguous_messages)
+            emit_rows(matches[0]["diagnostics"], args)
         except ValueError as error:
             parser.error(str(error))
     else:

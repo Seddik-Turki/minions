@@ -53,6 +53,12 @@ class SharedBodiesTest(unittest.TestCase):
             flat = [json.loads(line) for line in subprocess.check_output(cmd).splitlines()]
             packet = json.loads(subprocess.check_output(cmd + ["--shared-bodies"]))
             self.assertEqual([row["body"] for row in packet["occurrences"]], [0, 1, 0])
+            for index, body in enumerate(packet["bodies"]):
+                self.assertEqual(json.loads(subprocess.check_output(cmd + ["--body", str(index)])), body)
+            for index in ("-1", "2"):
+                bad = subprocess.run(cmd + ["--body", index], capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+                self.assertIn(b"outside selection", bad.stderr)
             conflicts = subprocess.check_output(cmd + ["--ambiguous-messages"])
             self.assertEqual(json.loads(conflicts), {"kind": "failure", "message": "same", "variants": [
                 {"body": 0, "occurrences": 2, "suiteIndex": 1, "caseIndex": 1},
