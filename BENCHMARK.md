@@ -3749,6 +3749,24 @@ for layout in ("contiguous", "round-robin", "swapped"):
     print(layout, sum(isinstance(g, int) for g in passing), sum(isinstance(g, str) for g in passing))
 ```
 
+#### Could any four batches preserve half the minutes after two workers drop out?
+
+With one copy per flight, each surviving pair of workers has a complementary pair. If every pair must retain at least half a group's minutes, each pair and its complement must retain exactly half. Comparing pairs that share one worker then forces all four workers to hold exactly one quarter each. This gives a quick impossibility check before a host asks workers to search for better assignments.
+
+In the pinned late arrivals, **21 of 28** month or carrier totals were indivisible by four. HA also had one flight with 1,272 of its 3,013 delay minutes. Whichever worker receives that flight, the other three together hold at most 1,741 minutes. Their lightest two together retain at most 1,160 minutes (the integer floor of two thirds of 1,741). Thus even with unrestricted batch sizes, some two-worker loss must leave HA with at most 38.50% coverage. That is an upper bound on the best possible guarantee. For the actual four equal batches after the swap, the two lightest HA contributions were 484 and 519 minutes, retaining 1,003 / 3,013 (33.29%).
+
+Continue the preceding replay, where `minutes` contains the swapped assignment's per-worker totals:
+
+```python
+from itertools import combinations
+
+print("indivisible totals:", sum(sum(batch) % 4 != 0 for batch in minutes.values()))
+ha = minutes["HA"]
+largest_ha_flight = max(delay for _, delay, _, carrier in rows if carrier == "HA")
+print("HA upper bound:", 2 * (sum(ha) - largest_ha_flight) // 3, "of", sum(ha))
+print("HA worst retained:", min(ha[i] + ha[j] for i, j in combinations(range(4), 2)))
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
