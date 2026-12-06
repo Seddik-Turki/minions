@@ -4337,6 +4337,40 @@ print(sorted(decisions.items()), extended, rescued)
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
 
+A worker comparing **regular boarding** on the two Saturdays needs stop IDs to answer which places changed. The scheduled regular-pickup rows fell from **17,660 to 17,311**, while the number of stops offering regular pickup rose from **4,069 to 4,080**. The net gain of 11 hides **69 stops present only on December 5 and 80 only on December 12**. Of the 4,000 shared stops, seven gained visits, 105 lost visits and 3,888 had equal counts. These are stop IDs and scheduled visits in the midnight-to-02:00 window. A change of platform and a change of station coverage would require different groupings.
+
+Replay from the repository root with `python compare_boarding.py MBTA.zip`:
+
+```python
+from collections import Counter
+from datetime import date, timedelta
+import runpy, sys
+from zipfile import ZipFile
+
+gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
+days = [date(2026, 12, d) for d in (5, 12)]
+with ZipFile(sys.argv[1]) as feed:
+    active = [{0: gtfs["active_services"](feed, d),
+               24: gtfs["active_services"](feed, d - timedelta(days=1))} for d in days]
+    trips = {r["trip_id"]: r["service_id"] for r in gtfs["records"](feed, "trips.txt")}
+    counts = [Counter(), Counter()]
+    for r in gtfs["records"](feed, "stop_times.txt"):
+        if not r["departure_time"] or (r.get("pickup_type") or "0") != "0":
+            continue
+        hour = int(r["departure_time"].split(":")[0])
+        if hour not in (0, 1, 24, 25):
+            continue
+        for calendars, visits in zip(active, counts):
+            if trips[r["trip_id"]] in calendars[24 if hour >= 24 else 0]:
+                visits[r["stop_id"]] += 1
+a, b = counts
+common = a.keys() & b.keys()
+print(len(a), len(b), len(common), len(a.keys() - b.keys()), len(b.keys() - a.keys()))
+print(sum(a[k] < b[k] for k in common), sum(a[k] > b[k] for k in common))
+print(sum(a.values()), sum(b.values()))
+print(sorted(a.keys() - b.keys())[:3], sorted(b.keys() - a.keys())[:3])
+```
+
 The feed declares coverage from November 24 through December 12. For December 19 and 26 this archive cannot settle the query. In the dated CLI report, `twoServiceDayWindow.declaredFeedCoverage.status` is `covered` when both service dates fall within the declared bounds, `outside` when either exceeds a known bound, and `undeclared` when the available bounds cannot establish coverage. The counts always describe matching archive records. A host comparing dates can first check the feed validity interval, then send the date-specific counts and the exceptions behind any difference. The counts include all scheduled stop records regardless of pickup type.
 
 This replay prints the weekly-only and exception-adjusted counts for each contributing service date. It requires both dates to fall within this feed's declared coverage.
