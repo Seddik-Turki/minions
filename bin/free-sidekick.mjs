@@ -1004,6 +1004,7 @@ Commands:
   providers leads replacements [--source ID]   Read possible same-name ID replacements
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
+  --version                                    Print the installed Minions package version
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL [--discovery-source URL] [--offer TYPE [--offer-id ID] [--scheduled-end YYYY-MM-DD]] --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
@@ -1021,6 +1022,10 @@ const options = parseArgs(optionArgs);
 if (separator >= 0) options._.push(...rest.slice(separator + 1));
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case '--version':
+    if (rest.length) fail('Usage: free-sidekick --version');
+    console.log(JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8')).version);
+    break;
   case 'serve':
     await prepareEnvironment(options);
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];

@@ -88,6 +88,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
     for(const name of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','TMPDIR']) if(process.env[name]) env[name]=process.env[name];
     const cli=path.join(installed,'bin','free-sidekick.mjs');
+    assert.equal(execFileSync(process.execPath,[cli,'--version'],{env,cwd:dir,encoding:'utf8'}).trimEnd(),manifest.version);
     // Exercise the account helper and probe child from the installed package in a credential-free profile.
     const isolated={...env,PATH:path.dirname(process.execPath),SIDEKICK_OPENCODE_CLI:'0',SIDEKICK_OVH_ANONYMOUS:'0'};
     const status=spawnSync(process.execPath,[cli,'account','status','openrouter'],{env:isolated,cwd:dir,encoding:'utf8'});
