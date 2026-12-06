@@ -7808,6 +7808,23 @@ print(sum(uses.values()), len(uses), uses.most_common(1))
 print(aircraft.most_common(2), flights.most_common(2))
 ```
 
+How much of the worker's input budget does this take? With js-tiktoken 1.0.21 and `o200k_base`, the pair report occupied 2,579,102 tokens and the weighted tail report 26,960. Both reports need a separate tail-to-manufacturer lookup to answer a manufacturer question. If the question asks only for the two manufacturer rankings, the parent can do that join locally and send all 35 manufacturer rows in 399 tokens (858 UTF-8 bytes). Each row gives the recorded manufacturer, its matched aircraft count and its matched flight count. This preserves both rankings and their denominators. A reviewer who needs to trace an individual tail can use the weighted report. Figures cover serialized data only; task instructions, the column descriptions and model usage are outside the measurement.
+
+To reproduce the smaller packet, append these lines to the Python replay above:
+
+```python
+rows = [[name, aircraft[name], flights[name]] for name in sorted(aircraft)]
+assert sum(row[1] for row in rows) == len(uses)
+assert sum(row[2] for row in rows) == report["oneMatch"]
+Path("manufacturers.json").write_bytes(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+```
+
+With js-tiktoken installed, count the packet with the command below. For either raw report, substitute its UTF-8 JSON file. The earlier report counts exclude the trailing line ending.
+
+```sh
+node -e "const s=require('fs').readFileSync(process.argv[1],'utf8').trimEnd(); console.log(require('js-tiktoken').getEncoding('o200k_base').encode(s).length)" manufacturers.json
+```
+
 ### Can three airport reports recover the number of distinct aircraft tails?
 
 Suppose one worker per origin airport reports distinct nonblank tail numbers from the pinned flights CSV. EWR returned 3,040, JFK 1,957 and LGA 2,944. Adding the reports gives 7,941 airport-tail memberships across **4,043 distinct recorded tails**. Of those tails, 1,193 appeared at one airport, 1,802 at two and 1,048 at all three. The 2,512 flights with blank tail numbers contribute no identifier to this count.
