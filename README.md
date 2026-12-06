@@ -20,6 +20,21 @@ node bin/free-sidekick.mjs demo
 
 With the CLI on your PATH, run `free-sidekick demo` from any directory. Compare the saved answer with its four quoted lines. Line 4 shows the cache retry succeeded, line 7 names the missing `assets/icons/pause.svg`, line 8 shows the failing stage, and line 10 explains why packaging was skipped. This replay works without an API key or network connection. Use `free-sidekick demo --json` to inspect the saved answer, serving model, cited lines and original worker usage. Its `recordedAttempts` show the requests and tokens used to produce the saved answer. The `receiptFile` path starts at the Minions installation directory. From any project with the CLI on PATH, run `free-sidekick benchmarks receipt bench/receipts/bundled-demo-stdio.json` to read the full packaged trial. If you launch Minions with Node, use the same CLI path you used for the demo and replace `demo --json` with `benchmarks receipt bench/receipts/bundled-demo-stdio.json`.
 
+<details>
+<summary>Try a research example offline: compare one worker reading two papers with two separate workers</summary>
+
+From the same installation directory, open the saved trial:
+
+```sh
+node bin/free-sidekick.mjs benchmarks receipt bench/receipts/qasper-two-datasets.json
+```
+
+Read the two short passages in `rows[].inputLine`, then check the dataset names and passage IDs in `answer` and `separate.runs[].answer`. Both approaches found both datasets. The grouped answer gave both paper-qualified IDs. The separate PDTB answer gave only `S8P1`, which identifies a passage within a paper but leaves the paper unspecified.
+
+Add the input and output tokens in each usage record. The grouped Gemini worker used **965 tokens** (863 + 102). The separate calls used **1,459 tokens** (725 + 42 and 659 + 33). That is 494 fewer worker tokens for this pair of preselected passages. Host usage was unmeasured.
+
+</details>
+
 To run a new delegation, you'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
 ### Ask your coding agent
