@@ -77,7 +77,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
       for(const [,src] of contents.matchAll(/<img\b[^>]*?\bsrc=["']([^"']+)["']/gi)) {
         if (!/^\w+:/.test(src)) await access(path.resolve(path.dirname(location),src));
       }
-      for(const [,link] of contents.matchAll(/\]\(([^)]+)\)/g)) {
+      // Fenced replay code can contain Python calls such as helpers["read"](root).
+      const prose=contents.replace(/^```[^\n]*\n[\s\S]*?^```[ \t]*\r?$/gm,'');
+      for(const [,link] of prose.matchAll(/\]\(([^)]+)\)/g)) {
         const target=link.split('#')[0];
         if(target && !/^\w+:/.test(target)) await access(path.resolve(path.dirname(location),target));
       }
@@ -545,7 +547,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.equal(readBenchmark(receipt).result.contents[0].text,await readFile(path.join(installed,'bench','receipts',name),'utf8'));
     }
     for (const file of ['pilot.json','build-log-pilot.json','codex-retry-edit-pilot.json','retry-delay-pilot.json','retry-edit-pilot.json',
-      'demo/asset-build.log','demo/retry.cjs','demo/units.cjs']) {
+      'demo/asset-build.log','demo/export-tests.xml','demo/retry.cjs','demo/units.cjs']) {
       const demo=file.startsWith('demo/');
       const uri='sidekick://benchmarks/'+(demo ? 'sources/' : 'receipts/')+encodeURIComponent(file);
       const topics=findTopics(file);

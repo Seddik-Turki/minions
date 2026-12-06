@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="export" tests="5" failures="3" errors="0">
+  <testcase classname="ExportTests" name="csv">
+    <failure message="export failed">timeout waiting for export acknowledgement after 3000 ms
+    at ExportQueue.waitForAck (export-queue.js:81)
+    at ExportQueue.flush (export-queue.js:54)
+    at ExportClient.close (export-client.js:112)</failure>
+  </testcase>
+  <testcase classname="ExportTests" name="json">
+    <failure message="export failed">timeout waiting for export acknowledgement after 3000 ms
+    at ExportQueue.waitForAck (export-queue.js:81)
+    at ExportQueue.flush (export-queue.js:54)
+    at ExportClient.close (export-client.js:112)</failure>
+  </testcase>
+  <testcase classname="ExportTests" name="zip">
+    <failure message="export failed">manifest missing: export-index.json</failure>
+  </testcase>
+  <testcase classname="ExportTests" name="retry">
+    <flakyFailure message="temporary lock">export lock busy on first attempt</flakyFailure>
+  </testcase>
+  <testcase classname="ExportTests" name="empty"/>
+</testsuite>

@@ -12,7 +12,7 @@ const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 const sourcePrefix=benchmarkUri+'/sources/';
 const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
-  /^demo\/[\w.-]+\.(?:log|cjs)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
+  /^demo\/[\w.-]+\.(?:log|cjs|xml)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
 export function linkedUris(text, files) {
   const uris = new Set();

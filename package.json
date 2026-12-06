@@ -51,6 +51,7 @@
     "docs/MANUAL.md",
     "BENCHMARK.md",
     "demo/asset-build.log",
+    "demo/export-tests.xml",
     "demo/retry.cjs",
     "demo/units.cjs",
     "codex-retry-edit-pilot.json",

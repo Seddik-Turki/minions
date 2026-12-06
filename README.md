@@ -191,6 +191,14 @@ Choose a read-only investigation you would normally give a native subagent. A CI
 
 This lets the host choose the cheaper first step. In the matched late-evidence benchmark, targeted search used fewer host tokens in all five equally correct comparisons with delegation. If the host delegates, its receipt identifies the serving model and worker usage. To measure savings on your own workload, compare equally correct runs of the same task against the workflow you would otherwise use. [Choosing a workflow by task](#choosing-a-workflow-by-task)
 
+### Triage failing tests with a free worker
+
+Try this request from a Minions checkout with Python installed:
+
+> Use the Minions [sample JUnit report](demo/export-tests.xml). Run `python bench/survey-junit-duplicates.py --report demo/export-tests.xml --include-retries --require-complete --smallest-bytes` locally. Give only its output to a free worker with native fallback disabled. Ask which tests finally failed, which recovered on retry, and what evidence supports each answer. Verify the reply against the XML.
+
+The CSV and JSON export tests both timed out waiting for acknowledgement. The ZIP export test failed on a missing manifest. The retry test recovered from a temporary lock. The report gives no CI job exit status. For a project report, substitute its path and choose a report you can share with the selected provider. [Input-token measurements](BENCHMARK.md#will-a-complete-junit-diagnostic-report-fit-the-workers-input-budget)
+
 ## Find new free providers
 
 Ask Codex or Claude Code in a Minions project:
