@@ -132,10 +132,14 @@ def accessibility_shortlist(path, day, limit):
             current = stop.get("parent_station")
         else:
             unknown[sid] = count
-    ranked = sorted(unknown, key=lambda sid: (-unknown[sid], sid))[:limit]
+    ordered = sorted(unknown, key=lambda sid: (-unknown[sid], sid))
+    ranked = ordered[:limit]
+    cutoff = unknown[ranked[-1]] if ranked else None
+    omitted_at_cutoff = sum(unknown[sid] == cutoff for sid in ordered[limit:])
     return {"serviceDate": day.isoformat(), "regularPickupRows": sum(visits.values()),
             "unknownStops": len(unknown), "unknownPickupRows": sum(unknown.values()),
             "selectedPickupRows": sum(unknown[sid] for sid in ranked),
+            "cutoffPickupRows": cutoff, "omittedAtCutoff": omitted_at_cutoff,
             "stops": [{"stopId": sid, "name": stops[sid].get("stop_name"), "pickupRows": unknown[sid]}
                       for sid in ranked]}
 

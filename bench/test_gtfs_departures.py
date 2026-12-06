@@ -25,6 +25,13 @@ class ScheduledTripMatchTest(unittest.TestCase):
             self.assertEqual((result["unknownStops"], result["unknownPickupRows"]), (2, 4))
             self.assertEqual(result["stops"], [{"stopId": "A", "name": None, "pickupRows": 2}])
             self.assertEqual(result["selectedPickupRows"], 2)
+            self.assertEqual((result["cutoffPickupRows"], result["omittedAtCutoff"]), (2, 1))
+            cmd[cmd.index("--accessibility-shortlist") + 1] = "3"
+            all_stops = json.loads(subprocess.check_output(cmd))
+            self.assertEqual((all_stops["cutoffPickupRows"], all_stops["omittedAtCutoff"]), (2, 0))
+            cmd[-1] = "2026-12-08"
+            empty = json.loads(subprocess.check_output(cmd))
+            self.assertEqual((empty["cutoffPickupRows"], empty["omittedAtCutoff"]), (None, 0))
 
     def test_arrival_filters_use_dropoff_and_adjacent_arrival_clocks(self):
         with tempfile.TemporaryDirectory() as tmp:
