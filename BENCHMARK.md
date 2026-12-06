@@ -3765,6 +3765,51 @@ for dimensions in (0, 1, 2):
         print(k, sorted(collisions[k]))
 ```
 
+#### Does sorting a trip by clock time preserve its stop order?
+
+A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
+
+Across 2,423,398 timed stop visits on 97,969 trip IDs, 123,417 departure times were at least 24:00. Of the 2,325,429 adjacent timed pairs in stop-sequence order, none went backward in service-day seconds. Reducing the hour modulo 24 introduced 1,573 backward steps across 1,573 trips. Sorting each trip both ways with the same sequence tie-break also changed exactly 1,573 trip orders. Another 4,591 trips had all timed departures at or after 24:00, so the presence of an extended hour alone does not identify an ordering error. These counts describe scheduled trip definitions in this feed. Service calendars determine how often each one runs.
+
+Run this check from the checkout with the pinned feed ZIP as the script's first argument. It compares consecutive visits with a recorded departure time.
+
+```python
+import csv
+import sys
+from collections import defaultdict
+from hashlib import sha256
+from io import TextIOWrapper
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+trips = defaultdict(list)
+with ZipFile(feed) as archive, archive.open("stop_times.txt") as raw:
+    for row in csv.DictReader(TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
+        value = row["departure_time"]
+        if value:
+            h, m, s = map(int, value.split(":"))
+            trips[row["trip_id"]].append((int(row["stop_sequence"]), 3600*h + 60*m + s))
+inverted = after = mixed = backwards = comparisons = 0
+for trip, visits in sorted(trips.items()):
+    visits.sort()
+    assert len({seq for seq, _ in visits}) == len(visits)
+    after += sum(t >= 86400 for _, t in visits)
+    mixed += min(t for _, t in visits) < 86400 <= max(t for _, t in visits)
+    differences = []
+    for (left, a), (right, b) in zip(visits, visits[1:]):
+        comparisons += 1
+        backwards += b < a
+        if b >= a and b % 86400 < a % 86400:
+            differences.append((left, right, a, b))
+    if differences:
+        if not inverted:
+            print("example", trip, differences)
+        inverted += len(differences)
+print(len(trips), sum(map(len, trips.values())), after, mixed, comparisons, backwards, inverted)
+```
+
 #### Can the next scheduled stop distinguish otherwise identical timetable matches?
 
 To inspect one entry directly, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 39 1 10642 06:44:00`. Each regular-pickup match includes its trip ID, stop sequence and next scheduled call. A terminal visit has `nextCall: null`. Times are exact strings on the service date.
