@@ -2092,6 +2092,57 @@ SELECT received_dates, expected_dates, count(*) AS omissions
 FROM outcomes GROUP BY received_dates, expected_dates ORDER BY 1, 2;
 ```
 
+#### Can missing flight outcomes change the longest run of failed service days?
+
+For the same daily 75% target, **the longest failure streak was exactly 11 consecutive dates, June 23 through July 3, 2013**. It crossed a month boundary. Treating all 13 unresolved days as passes or all as failures gave the same unique longest interval. Every intermediate assignment retains that interval and can only shorten the other possible streaks.
+
+The number of distinct failure streaks still depended on the unresolved dates. Across all 8,192 possible daily assignments, it ranged from 54 to 57. Each assignment is attainable because the dates have disjoint flights and each unresolved date can independently pass or fail. The assignment counts are a sensitivity analysis and give no probabilities. For a worker asked only for the longest outage under this daily rule, the settled dates already certify the answer.
+
+Run this replay on the pinned flights CSV. It checks calendar continuity before treating adjacent rows as consecutive dates.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from itertools import groupby, product
+
+days = defaultdict(lambda: [0, 0, 0])
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    for row in csv.DictReader(source):
+        day = date(*(int(row[k]) for k in ("year", "month", "day")))
+        counts = days[day]
+        counts[0] += 1
+        delay = row["arr_delay"]
+        if delay in ("", "NA"):
+            counts[2] += 1
+        else:
+            counts[1] += int(delay) < 15
+
+dates = sorted(days)
+assert len(dates) == 365 and dates[-1] - dates[0] == timedelta(days=364)
+flags, unresolved = [], []
+for day in dates:
+    total, qualified, missing = days[day]
+    if 4 * qualified < 3 * total <= 4 * (qualified + missing):
+        unresolved.append(len(flags))
+    flags.append(4 * (qualified + missing) < 3 * total)
+
+streak_counts = Counter()
+winners = set()
+for assignment in product((False, True), repeat=len(unresolved)):
+    for index, failed in zip(unresolved, assignment):
+        flags[index] = failed
+    periods = []
+    for failed, rows in groupby(zip(dates, flags), key=lambda r: r[1]):
+        if failed:
+            run = [day for day, _ in rows]
+            periods.append((len(run), run[0], run[-1]))
+    streak_counts[len(periods)] += 1
+    longest = max(length for length, _, _ in periods)
+    winners.add(tuple(p for p in periods if p[0] == longest))
+print(winners, sorted(streak_counts.items()))
+```
+
 #### Which carrier comparisons survive missing arrival outcomes?
 
 A different operational question includes every flight with a recorded departure delay. In the pinned export, 328,521 flights met that rule, 80,100 had a recorded arrival delay of at least 15 minutes, and 1,175 had an unknown arrival outcome. Count each unknown as either late or on time for this sensitivity check. The resulting bounds establish a strict order for **116 of 120 carrier pairs**. Either order is attainable for 9E/WN, DL/US, DL/VX and US/VX. Each flight belongs to one carrier, so opposing bounds for a pair can be attained together.
