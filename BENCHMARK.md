@@ -9016,6 +9016,8 @@ To check the proposed ticket IDs locally, put the original key in both CSVs unde
 python bench/check-csv-lookup.py queue.csv lookup.csv --key flight --key-pair answer dest --one-match-ids ticket
 ```
 
+If the lookup has a `record` ID column, replace `--one-match-ids ticket` with `--one-match-pairs ticket record`. The saved example yields `[["T4","R71"],["T6","R71"]]`. That gives the worker two tickets to close and one distinct record to inspect.
+
 Run the following with the pinned flights CSV path as its argument.
 
 ```python

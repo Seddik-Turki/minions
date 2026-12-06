@@ -27,6 +27,21 @@ class LookupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate ID"):
                 audit(queue, lookup, ["answer"], ["dest"], one_match_ids="ticket")
 
+    def test_one_match_pairs_keep_shared_targets_and_validate_unmatched_ids(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            queue.write_text("ticket,answer\nT6,CLT\nT5,LAX\nT4,CLT\nT7,\nT8,ORD\nT9,BOS\n")
+            lookup.write_text("record,dest\nR2,BOS\nR83,LAX\nR71,CLT\nR29,LAX\nR3,\n")
+            for indexed in (False, True):
+                report = audit(queue, lookup, ["answer"], ["dest"], one_match_pairs=("ticket", "record"),
+                               index_queue=indexed)
+                self.assertEqual(report["oneMatchPairs"], [["T6", "R71"], ["T4", "R71"], ["T9", "R2"]])
+                self.assertEqual(len(report["oneMatchPairs"]), report["oneMatch"])
+            with lookup.open("a") as stream:
+                stream.write("R3,unused\n")
+            with self.assertRaisesRegex(ValueError, "duplicate ID"):
+                audit(queue, lookup, ["answer"], ["dest"], one_match_pairs=("ticket", "record"), index_queue=True)
+
     def test_distinguishing_field_requires_all_candidates_to_have_unique_nonempty_values(self):
         with tempfile.TemporaryDirectory() as root:
             q, d = Path(root) / "q.csv", Path(root) / "d.csv"
