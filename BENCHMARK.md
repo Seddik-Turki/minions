@@ -8925,6 +8925,32 @@ WITH active AS (
 SELECT carrier, dest FROM regional EXCEPT SELECT carrier, dest FROM local;
 ```
 
+#### Which year-round scheduled services can two airports still confirm if a third export is missing?
+
+For each of the 204 carrier and destination pairs with a scheduled flight in every month of 2013, remove one airport's rows and repeat the twelve-month check. With EWR missing, JFK and LGA still confirm 139 pairs. With JFK missing, EWR and LGA confirm 127. With LGA missing, EWR and JFK confirm 176. The remaining pairs in each simulated outage lose evidence for at least one month. A missing export leaves service in those months unresolved.
+
+Only 41 pairs remain verifiable under **any** single-airport outage. A shortcut that counts airports over the whole year finds 94 pairs at two or more airports and overstates this guarantee by 53. For example, 9E to CLT appeared at both JFK and LGA during the year. Removing LGA leaves October uncovered. For an outage-tolerant handoff, have each worker supply the months it observed for each pair. The parent counts how many distinct airports support each month. Two or more in **every** month is necessary and sufficient to retain evidence after any one worker drops out.
+
+Replay in SQLite against the pinned flights export. The three outage columns use a fixed missing airport throughout the year.
+
+```sql
+WITH months AS (
+  SELECT carrier, dest, CAST(month AS INTEGER) AS m,
+         MAX(origin = 'EWR') AS e, MAX(origin = 'JFK') AS j, MAX(origin = 'LGA') AS l
+  FROM flights WHERE CAST(year AS INTEGER) = 2013
+  GROUP BY carrier, dest, CAST(month AS INTEGER)
+), year_round AS (
+  SELECT carrier, dest, MIN(j OR l) AS without_ewr,
+         MIN(e OR l) AS without_jfk, MIN(e OR j) AS without_lga,
+         MAX(e) + MAX(j) + MAX(l) AS airports_seen
+  FROM months GROUP BY carrier, dest HAVING COUNT(*) = 12
+)
+SELECT COUNT(*) AS total, SUM(without_ewr), SUM(without_jfk), SUM(without_lga),
+       SUM(without_ewr AND without_jfk AND without_lga) AS survive_any_one,
+       SUM(airports_seen >= 2) AS seen_at_multiple_airports
+FROM year_round;
+```
+
 #### Is it cheaper to ask airports for month counts before requesting their month masks?
 
 Among 314 observed carrier–destination pairs, 197 had a twelve-month count at one airport and 105 had fewer than twelve months even after summing the airport counts. The remaining 12 needed their actual month sets. Fetching 24 masks for those pairs confirmed seven and ruled out five. This recovers all 204 regional pairs if every airport supplied its complete inventory and each reply follows the request order.
