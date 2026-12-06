@@ -14716,6 +14716,56 @@ for name, pin in pins.items():
 print(dict(totals))
 ```
 
+#### Does a Python edit hidden by both ZIP size fields change the parsed code?
+
+Across 26 adjacent pip wheel comparisons, 168 shared Python paths changed bytes while retaining both compressed and uncompressed length (one count per path per transition). CPython 3.12.16 parsed both versions in every case. Comparing syntax trees with type comments included and source locations omitted gave **164 different trees and four equal trees**. This identifies edits worth inspecting. A tree difference alone does not establish a change in runtime behavior.
+
+For example, in pip 20.2 and 20.3, `pip/_vendor/requests/__init__.py` occupied 4,465 uncompressed bytes and 1,762 compressed bytes. Its urllib3 compatibility check on line 63 changed from `assert minor <= 25` to `assert minor <= 26`. For a release-review handoff, first compare the actual content across shared paths, then provide the worker with the old and new lines for the changed condition. No package installation or execution is required for this replay.
+
+Run with the pinned wheel directory as the first argument. Each example shows the newer wheel, member path, and its uncompressed and compressed lengths.
+
+```python
+import ast
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+counts = Counter()
+examples = {}
+previous = {}
+for filename, pin in pins.items():
+    wheel_path = Path(sys.argv[1]) / filename
+    assert hashlib.sha256(wheel_path.read_bytes()).hexdigest() == pin
+    current = {}
+    with ZipFile(wheel_path) as wheel:
+        for entry in wheel.infolist():
+            path = entry.filename
+            if not path.endswith(".py"):
+                continue
+            assert path not in current
+            data = wheel.read(entry)
+            sizes = entry.file_size, entry.compress_size
+            current[path] = sizes, data
+            if path not in previous:
+                continue
+            old_sizes, old = previous[path]
+            if old_sizes != sizes or old == data:
+                continue
+            try:
+                trees = [ast.dump(ast.parse(src, type_comments=True)) for src in (old, data)]
+                state = "changed_tree" if trees[0] != trees[1] else "same_tree"
+            except (SyntaxError, ValueError):
+                state = "unparsed"
+            counts[state] += 1
+            examples.setdefault(state, (filename, path, sizes))
+    previous = current
+print(counts, examples)
+```
+
 ### Can a stable model list hide a quota change?
 
 Across 39 adjacent valid comparisons in the pinned mnfst catalog, 81 provider/model observations kept the same model ID while the published per-model quota wording changed. In 19 of those observations the provider's entire set of listed model IDs stayed identical. Those 19 observations span six providers and five revision pairs. Counts are model observations; one provider-wide wording change can affect several models.
