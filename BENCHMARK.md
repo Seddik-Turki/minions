@@ -6515,6 +6515,37 @@ In a synthetic six-note history, two promotions shared a terms page. One receive
 
 For a deadline lookup, the host can run `free-sidekick providers deadlines --as-of YYYY-MM-DD` directly. Replaying the six notes under the same source URL yielded only the overdue spring reminder on April 13 and no reminders on April 16. To explain a closure, check the underlying dated note: an empty reminder list alone does not establish why the reminder is absent. Run `node bench/replay-provider-offer-cutoffs.mjs` to verify the saved JSON, cited notes and deadline reports offline in a temporary profile. This single worker trial used explicit decision rules and synthetic evidence.
 
+### Which exact model IDs disappear when two providers are excluded?
+
+A team with a provider allowlist can ask Minions to measure how much of a directory it could still use. In the pinned mnfst fixture, 16 providers listed 78 provider/model pairs covering 72 distinct model IDs. Of those IDs, 66 appeared at one provider and six appeared at two. Excluding Cohere alone removed 11 IDs from this directory. Excluding Kilo Code or OpenRouter alone removed three apiece, yet excluding both removed ten, leaving 62. Four IDs had exactly those two providers. Adding the individual losses understated the joint loss for three of the 120 provider pairs. These counts describe directory coverage. Runtime availability and eligibility require separate checks.
+
+Replay from the repository root with Python. Each worker can return exact model IDs and the providers listing them. Merge those sets before applying the exclusions.
+
+```python
+import json
+from collections import defaultdict
+from itertools import combinations
+from pathlib import Path
+
+rows = json.loads(Path("bench/fixtures/provider-sources/mnfst.data.json").read_text(encoding="utf-8"))["providers"]
+providers = {row["name"] for row in rows}
+listed_at = defaultdict(set)
+for row in rows:
+    for model in row["models"]:
+        if model["id"]:
+            listed_at[model["id"]].add(row["name"])
+
+def lost(excluded):
+    return sum(hosts <= excluded for hosts in listed_at.values())
+
+print("listed pairs, distinct IDs:", sum(map(len, listed_at.values())), len(listed_at))
+for pair in combinations(sorted(providers), 2):
+    separate = sum(lost({provider}) for provider in pair)
+    together = lost(set(pair))
+    if together > separate:
+        print(pair, "single losses summed:", separate, "joint loss:", together)
+```
+
 ### How much exact-model discovery survives a directory outage?
 
 Across the four pinned community fixtures, Minions' adapters exposed 386 distinct, case-sensitive model IDs. Of these, 318 appeared in one source, 60 in two and eight in three. The table counts each ID once within a directory even if several providers list it. The final column measures what a fresh scout could recover from the remaining fixtures with no previous snapshot of the unavailable directory.
