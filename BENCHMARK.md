@@ -715,20 +715,33 @@ Choosing the shorter JSON row per tag and minute saved another 3,591 input token
 | Offset array | 168,857 | 104,727 |
 | 15-digit hexadecimal string | 82,867 | 32,309 |
 | Shorter serialized row, array on ties | 69,049 | 28,718 |
+| Inclusive ranges | 71,831 | 36,471 |
+| Shorter of offset array and inclusive ranges, offsets on ties | 65,621 | 32,023 |
+
+The readable mix used 286 fewer tokens than fixed hexadecimal masks and 3,305 more than the offset/hex mix. Its rows contain either individual seconds or inclusive endpoint pairs. Expanding every range reproduced the original offsets for all 2,110 keys. The five-row worker trial below tested uniform ranges; it did not test this mixed readable packet.
 
 Continue the Python replay above with Node and `js-tiktoken@1.0.21` available to `require`.
 
 ```python
 import subprocess
-packets = [[], [], []]
+packets = [[], [], [], [], []]
 for (tag, minute), mask in masks.items():
     seconds = [s for s in range(60) if mask >> s & 1]
     offsets, bits = [json.dumps([tag, minute, value], separators=(",", ":")) + "\n"
                      for value in (seconds, f"{mask:015x}")]
+    ranges = []
+    for second in seconds:
+        if ranges and second == ranges[-1][1] + 1:
+            ranges[-1][1] = second
+        else:
+            ranges.append([second, second])
+    assert [s for first, last in ranges for s in range(first, last + 1)] == seconds
+    spans = json.dumps([tag, minute, ranges], separators=(",", ":")) + "\n"
+    readable = min((offsets, spans), key=len)
     selected = min((offsets, bits), key=len)
     value = json.loads(selected)[2]
     assert (int(value, 16) if isinstance(value, str) else sum(1 << s for s in value)) == mask
-    for packet, row in zip(packets, (offsets, bits, selected)):
+    for packet, row in zip(packets, (offsets, bits, selected, spans, readable)):
         packet.append(row)
 script = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
