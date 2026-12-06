@@ -1732,6 +1732,55 @@ for key in (lambda r: r[4], lambda r: (r[0], r[4]), lambda r: (r[0], r[3], r[4])
     print(len(buckets), len(rows)-len(buckets), len(mixed), wrong)
 ```
 
+### Can a worker reuse a case verdict at the same position in another schema draft?
+
+Suppose a review of Draft 2019-09 has finished and a worker receives a Draft 2020-12 queue from the same pinned suite revision. Among the 1,245 new-draft cases, **1,144** have a matching filename, group index and case index in the old draft. Copying the old expected verdict at those positions gives **25 wrong answers**. Another **104** copied verdicts agree even though the recorded schema or input changed. For example, `items.json`, group 1, case 1 (zero-based), changes from an invalid `["foo", 1]` under tuple-style integer/string items to a valid empty array under `{"items": true}`.
+
+| At the shared position | Same expected verdict | Opposite expected verdict |
+|---|---:|---:|
+| Same compared schema and input | 1,015 | 0 |
+| Changed schema, same input | 82 | 4 |
+| Changed schema and input | 22 | 21 |
+
+The remaining 101 new-draft cases have no old coordinate, and 76 old coordinates have no new counterpart. For a cross-draft review, record the dialect with each result and compare the actual fixtures before interpreting a disagreement as changed validator behavior. Here the schema comparison drops only the root `$schema` declaration, and the input and schema comparisons serialize parsed JSON with sorted object keys. That measures structural agreement under this comparison rule. Semantic equivalence, reference resolution and validator execution require separate checks.
+
+```python
+import hashlib, json, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7"
+def inventory(archive, draft):
+    prefix = f"JSON-Schema-Test-Suite-3fd78f0414f164251f040e7aa9c0b386ebc06971/tests/{draft}/"
+    result = {}
+    for member in sorted(archive.namelist()):
+        name = member.removeprefix(prefix)
+        if name == member or "/" in name or not name.endswith(".json"):
+            continue
+        for g, group in enumerate(json.loads(archive.read(member))):
+            schema = group["schema"]
+            if isinstance(schema, dict):
+                schema = {k: v for k, v in schema.items() if k != "$schema"}
+            for t, case in enumerate(group["tests"]):
+                result[name, g, t] = (json.dumps(schema, sort_keys=True),
+                                      json.dumps(case["data"], sort_keys=True), case["valid"])
+    return result
+with ZipFile(path) as archive:
+    old, new = [inventory(archive, d) for d in ("draft2019-09", "draft2020-12")]
+counts = Counter()
+first = None
+for key in sorted(old.keys() & new.keys()):
+    a, b = old[key], new[key]
+    counts[a[0] == b[0], a[1] == b[1], a[2] == b[2]] += 1
+    if first is None and a[2] != b[2]:
+        first = (key, a, b)
+print("old only, new only, shared", len(old.keys()-new.keys()), len(new.keys()-old.keys()), sum(counts.values()))
+print(sorted(counts.items()))
+print(first)
+```
+
 ## Does a spreadsheet formula really evaluate to the stored zero?
 
 Across 913 XLSX fixtures in [XlsxWriter 3.2.0](https://github.com/jmcnamara/XlsxWriter/tree/f5f7ecdb62c1b26bfb5d92f438557c54a635188c/xlsxwriter/test), 38 workbooks contained 115 worksheet cells with a formula element. All 115 had a nonempty stored value. In 64 cells the stored value was the literal numeric zero; 51 had other stored values. The fixtures exercise writer behavior and give no estimate of how often production spreadsheets have stale results.
