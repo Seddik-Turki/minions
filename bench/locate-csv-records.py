@@ -121,23 +121,61 @@ def locate(stream, field, value, id_field, limit, *, delimiter=","):
     return {"records": total, "matches": matched, "omitted": matched - len(hits), "items": hits}
 
 
-def measure_packet_bytes(stream, plan):
-    # Retain the UTF-8 BOM, if present, when counting the repeated header.
+def rewind_for_bytes(stream, header_end):
+    # Retain the UTF-8 BOM when counting the repeated header.
     stream.seek(0)
     stream.reconfigure(encoding="utf-8", newline="")
-    header_bytes = sum(len(next(stream).encode("utf-8")) for _ in range(plan["headerLastLine"]))
-    plan["headerBytes"] = header_bytes
-    line_number = plan["headerLastLine"]
-    for chunk in plan["chunks"]:
-        size = header_bytes
-        while line_number < chunk["lastLine"]:
+    return sum(len(next(stream).encode("utf-8")) for _ in range(header_end))
+
+
+def range_bytes(stream, header_end, ranges):
+    line_number = header_end
+    for start, end in ranges:
+        gap = body = 0
+        while line_number < end:
             line = stream.readline()
             if not line:
                 raise ValueError("CSV ended before the planned line range")
             line_number += 1
-            if line_number >= chunk["firstLine"]:
-                size += len(line.encode("utf-8"))
-        chunk["packetBytes"] = size
+            if line_number < start:
+                gap += len(line.encode("utf-8"))
+            else:
+                body += len(line.encode("utf-8"))
+        yield gap, body
+
+
+def measure_packet_bytes(stream, plan):
+    end = plan["headerLastLine"]
+    plan["headerBytes"] = rewind_for_bytes(stream, end)
+    chunks = plan["chunks"]
+    ranges = ((chunk["firstLine"], chunk["lastLine"]) for chunk in chunks)
+    for chunk, (_, body) in zip(chunks, range_bytes(stream, end, ranges)):
+        chunk["packetBytes"] = plan["headerBytes"] + body
+
+
+def plan_byte_chunks(stream, cap, delimiter, group_field):
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
+    header = next(reader, [])
+    if not header:
+        raise ValueError("Expected a header row")
+    end = reader.line_num
+    groups = list(record_groups(reader, header, group_field, None))
+    header_bytes = rewind_for_bytes(stream, end)
+    ranges = ((first, last) for first, last, _ in groups)
+    chunks = []
+    for (first, last, count), (gap, body) in zip(groups, range_bytes(stream, end, ranges)):
+        size = header_bytes + body
+        if size > cap:
+            raise ValueError(f"Lines {first}-{last} with header require {size} bytes (cap {cap})")
+        if not chunks or chunks[-1]["packetBytes"] + gap + body > cap:
+            chunks.append(dict(firstLine=first, lastLine=last, records=count, packetBytes=size))
+        else:
+            chunk = chunks[-1]
+            chunk["lastLine"] = last
+            chunk["records"] += count
+            chunk["packetBytes"] += gap + body
+    return dict(headerLastLine=end, headerBytes=header_bytes,
+                records=sum(c["records"] for c in chunks), chunks=chunks)
 
 
 def positive_int(text):
@@ -153,6 +191,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--field")
     mode.add_argument("--chunk-records", type=positive_int, metavar="N", help="plan inclusive line ranges of up to N data records")
+    mode.add_argument("--chunk-bytes", type=positive_int, metavar="N", help="cap original bytes per assignment including header")
     mode.add_argument("--max-chunks", type=positive_int, metavar="N", help="minimize the largest assignment under a limit of N chunks")
     parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each contiguous group in one chunk (repeat for composite keys)")
     parser.add_argument("--measure-bytes", action="store_true",
@@ -163,9 +202,9 @@ if __name__ == "__main__":
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
     if args.keep_group is not None and args.field is not None:
-        parser.error("--keep-group requires --chunk-records or --max-chunks")
+        parser.error("--keep-group requires a chunk planning mode")
     if args.measure_bytes and args.field is not None:
-        parser.error("--measure-bytes requires --chunk-records or --max-chunks")
+        parser.error("--measure-bytes requires a chunk planning mode")
     if args.field is not None and args.equals is None:
         parser.error("--field requires --equals")
     if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
@@ -175,7 +214,9 @@ if __name__ == "__main__":
     try:
         with args.file.open(encoding="utf-8-sig", newline="") as stream:
             delimiter = "\t" if args.tsv else ","
-            if args.field is None:
+            if args.chunk_bytes is not None:
+                result = plan_byte_chunks(stream, args.chunk_bytes, delimiter, args.keep_group)
+            elif args.field is None:
                 result = plan_chunks(stream, args.chunk_records, delimiter=delimiter, group_field=args.keep_group,
                                      max_chunks=args.max_chunks)
                 if args.measure_bytes:

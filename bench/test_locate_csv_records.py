@@ -66,6 +66,21 @@ class RecordSpanTest(unittest.TestCase):
             self.assertEqual(report["headerBytes"], len(header))
             self.assertEqual(report["chunks"], [])
 
+    def test_byte_cap_counts_only_interior_gaps(self):
+        script = Path(__file__).with_name("locate-csv-records.py")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "records.csv"
+            path.write_bytes(b"id,v\r\na,1\r\n\r\na,2\r\n\r\nb,3")
+            cmd = [sys.executable, script, path, "--keep-group", "id", "--chunk-bytes"]
+            for limit, expected in [(23, [(2, 6, 23)]), (22, [(2, 4, 18), (6, 6, 9)]),
+                                    (18, [(2, 4, 18), (6, 6, 9)])]:
+                report = json.loads(subprocess.check_output(cmd + [str(limit)]))
+                self.assertEqual([(c["firstLine"], c["lastLine"], c["packetBytes"])
+                                  for c in report["chunks"]], expected)
+            rejected = subprocess.run(cmd + ["17"], capture_output=True, text=True)
+            self.assertEqual((rejected.returncode, rejected.stdout), (1, ""))
+            self.assertIn("Lines 2-4 with header require 18 bytes", rejected.stderr)
+
     def test_cli_validates_budget_before_opening_file(self):
         script = Path(__file__).with_name("locate-csv-records.py")
         with tempfile.TemporaryDirectory() as directory:
