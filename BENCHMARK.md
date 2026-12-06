@@ -4937,6 +4937,35 @@ print("questions with body evidence", sum(bool(e) for _, _, e in rows))
 
 To export five folds with no shared normalized cited body text, run `python bench/survey-qasper.py ARCHIVE --evidence-folds`. The [replay](bench/survey-qasper.py) groups papers linked by shared evidence, including transitive links, then assigns the largest groups by question count to the least populated fold. Across the 416 papers this produced 415 groups. The five folds contained 291, 290, 290, 290 and 290 questions. Comparing the sets of cited text across all five folds found zero overlap among 2,765 distinct texts. The grouping uses the reference annotations to design the partition. It does not screen for paraphrases or identical claims with different wording.
 
+#### Do evidence-separated folds also hold out question wording?
+
+Across the five folds exported by `--evidence-folds`, 133 of 1,451 question instances had exactly the same wording as a question in another fold. Those instances represented 44 distinct strings. Case-folding and collapsing whitespace increased the exposed count to 139 (27, 42, 27, 15 and 28 by fold), across 40 normalized wordings. Normalization can merge multiple wording groups while also bringing additional instances into a group.
+
+A paper-grounded evaluation may intentionally ask the same question about different papers. If the intended claim is generalization to unseen wording, report this overlap separately. It measures repeated wording across the proposed folds. It does not establish that two papers have the same answer. Run the audit from the checkout with the pinned Qasper test archive as its argument.
+
+```python
+import json, subprocess, sys, tarfile
+from collections import defaultdict
+
+archive = sys.argv[1]
+with tarfile.open(archive) as source:
+    papers = json.load(source.extractfile("qasper-test-v0.3.json"))
+folds = json.loads(subprocess.check_output([
+    sys.executable, "bench/survey-qasper.py", archive, "--evidence-folds"
+]))["folds"]
+for normalize in (False, True):
+    counts = defaultdict(lambda: [0] * len(folds))
+    for fold in folds:
+        for pid in fold["papers"]:
+            for question in papers[pid]["qas"]:
+                text = question["question"]
+                key = " ".join(text.casefold().split()) if normalize else text
+                counts[key][fold["fold"]] += 1
+    shared = [v for v in counts.values() if sum(n > 0 for n in v) > 1]
+    exposed = list(map(sum, zip(*shared))) if shared else [0] * len(folds)
+    print(normalize, len(shared), exposed, sum(exposed))
+```
+
 ### Can a parent verify a passage when the receipt omits its text?
 
 An offline worker replay read the exported `review.json` for paper 1901.05389 through the Groq adapter with provider responses mocked. It requested the shortest and longest passages in the shared packet via `read_json_value`. The worker tool returned the complete strings for both. The receipt included the exact text at `/passages/S12P6` (329 UTF-16 units for the JSON string) and set `jsonEvidenceTruncated`. It omitted the text at `/passages/S11P1` (1,028 units). The receipt caps each serialized evidence entry at 512 units, including its filename, pointer and escaped value. The separate tool-result limit for an encoded scalar is 2,048 units. For longer strings, a worker can call `read_json_value` on the same pointer with `stringStart: 0` and follow `nextStringStart` until it is null. Each page holds up to 256 UTF-16 units and keeps surrogate pairs together. Page text stays out of whole-field receipt evidence.
