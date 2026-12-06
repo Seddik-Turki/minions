@@ -1026,6 +1026,7 @@ Commands:
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   demo [--json]                                Replay the bundled build-log answer offline
   demo --verify RECEIPT.json                   Check a saved worker's quoted demo lines
+  demo --verify-findings RECEIPT.json          Check structured finding values and their citations
   --version                                    Print the installed Minions package version
   providers leads [--source ID]                Read saved leads and changes offline
   providers changes                            Show what the last refresh added, removed or changed
@@ -1046,14 +1047,14 @@ if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'demo': {
     const json = rest.length === 1 && rest[0] === '--json';
-    if (rest.length === 2 && rest[0] === '--verify') {
+    if (rest.length === 2 && ['--verify', '--verify-findings'].includes(rest[0])) {
       const checker = path.join(packageRoot, 'bench/check-build-log-citations.mjs');
-      const result = spawnSync(process.execPath, [checker, rest[1]], {stdio: 'inherit'});
+      const result = spawnSync(process.execPath, [checker, rest[1], ...(rest[0] === '--verify-findings' ? ['--findings'] : [])], {stdio: 'inherit'});
       if (result.error) fail(result.error.message);
       process.exitCode = result.status ?? 1;
       break;
     }
-    if (rest.length && !json) fail('Usage: free-sidekick demo [--json | --verify RECEIPT.json]');
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
     try {
       const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));

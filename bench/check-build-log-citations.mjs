@@ -1,7 +1,9 @@
 import {readFile} from 'node:fs/promises';
 import {readSavedDelegation} from '../saved-delegation.mjs';
 
-async function checkReceipt(path) {
+import {readJsonPointer} from '../json-pointer.mjs';
+
+async function checkReceipt(path, verifyFindings) {
   const receipt=await readSavedDelegation(path);
   if(receipt?.replay===true)
     throw Error('This is an offline demo replay. Run the build-log demo in your connected project chat and save the full delegation receipt with compact: false.');
@@ -19,11 +21,25 @@ async function checkReceipt(path) {
   }
   const missing=[4,7,8,10].filter(line=>!cited.has(line));
   if(missing.length) throw Error('Missing demo citations for line(s) '+missing.join(', ')+'.');
+  if(verifyFindings) {
+    if(typeof receipt.answer!=='string') throw Error('Expected a JSON answer with four structured findings.');
+    for(const [field,value,line] of [
+      ['cacheRetryOutcome','cache restore succeeded',4], ['missingInputPath','assets/icons/pause.svg',7],
+      ['failedStage','asset-manifest',8], ['skippedDownstreamStage','package-web',10]
+    ]) {
+      const finding=readJsonPointer(receipt.answer,'/'+field);
+      if(finding?.value!==value) throw Error('Incorrect or missing value for '+field+'.');
+      if(!['terminal:'+line,'<terminal>:'+line].includes(finding.citation))
+        throw Error('Expected '+field+' to cite terminal:'+line+'.');
+    }
+  }
 }
 
 try {
-  if(process.argv.length!==3) throw Error('Usage: node bench/check-build-log-citations.mjs RECEIPT.json');
-  await checkReceipt(process.argv[2]);
+  const verifyFindings=process.argv.length===4 && process.argv[3]==='--findings';
+  if(process.argv.length!==3 && !verifyFindings) throw Error('Usage: node bench/check-build-log-citations.mjs RECEIPT.json');
+  await checkReceipt(process.argv[2],verifyFindings);
+  if(verifyFindings) console.log('Verified all four finding values and their assigned citations.');
   console.log('Verified quotes for demo lines 4, 7, 8 and 10.');
 } catch(error) {
   console.error(error.message);

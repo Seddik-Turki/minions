@@ -3263,6 +3263,25 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
 });
 
+test('demo verifies structured finding values and citation assignment',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-demo-findings-');
+  const saved=path.join(dir,'receipt.json');
+  const trial=JSON.parse(await readFile(new URL('./bench/receipts/bundled-demo-stdio.json',import.meta.url),'utf8')).runs.find(r=>r.status==='completed');
+  const verify=()=>spawnSync(process.execPath,[bin,'demo','--verify-findings',saved],{encoding:'utf8'});
+  await writeFile(saved,JSON.stringify(trial));
+  assert.equal(verify().status,0);
+  for(const [key,value,message] of [['citation','terminal:7',/failedStage to cite terminal:8/],
+    ['value','package-web',/value for failedStage/]]) {
+    const answer=JSON.parse(trial.answer);
+    answer.failedStage[key]=value;
+    await writeFile(saved,JSON.stringify({...trial,answer:JSON.stringify(answer)}));
+    const result=verify();
+    assert.equal(result.status,1);
+    assert.match(result.stderr,message);
+    assert.equal(result.stdout,'');
+  }
+});
+
 test('first-worker demo quotes all four cited build records through the MCP server',async t=>{
   const {dir:home,own}=await ownedTempDir(t,'minions-first-demo-');
   const mock=path.join(home,'demo-provider.mjs');

@@ -171,6 +171,8 @@ The `served` field identifies the provider and model that answered. An absent or
 
 For a `terminalOutput` demo, save the receipt, MCP tool result, or full JSON-RPC response as JSON. From the folder containing that file, run `free-sidekick demo --verify receipt.json` to check the quotes and line numbers against the bundled log. If you launch Minions with Node, use the same CLI path you used for setup and append `demo --verify receipt.json`. A successful check prints the four verified line numbers. Compare the four findings in the answer with the worked answer above. To see which quotes the installed citation parser can recover from a saved answer, run `node bench/replay-terminal-citations.mjs receipt.json demo/asset-build.log` with the exact log supplied to the worker. The replay checks any saved terminal quotes against that log. Edits outside the quoted text can go undetected when the receipt omits the original input.
 
+For an automated check of the findings themselves, ask the worker to return a raw JSON object with four fields: `cacheRetryOutcome`, `missingInputPath`, `failedStage` and `skippedDownstreamStage`. Give each field a `value` (exact log wording for the retry outcome, otherwise the path or stage name) and a `citation` such as `terminal:7`. Save the full receipt and run `free-sidekick demo --verify-findings receipt.json`. Swapping two citations fails this check even when both quoted lines are genuine.
+
 If the worker returns only line references, ask it to name the values those lines establish. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
 
 **Try a count you can verify.** Paste this into Codex or Claude Code after setup:
