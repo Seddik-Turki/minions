@@ -525,6 +525,22 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
     const before=new Set(previous.sourceUrls),after=new Set(latest.sourceUrls);
     sourceUrlChanges={added:[...after].filter(url=>!before.has(url)),removed:[...before].filter(url=>!after.has(url))};
   }
+  if(id==='omniroute-evidence') {
+    const changes=[];
+    const prior=new Map(previous?.entries.map(row=>[row.id,row.claims]));
+    for(const {id,claims} of entries) {
+      if(!prior.has(id)) continue;
+      const priorClaims=new Map(prior.get(id).map(claim=>[claim.model,claim]));
+      for(const claim of claims) {
+        const before=priorClaims.get(claim.model);
+        if(before && before.claim!==claim.claim)
+          changes.push({provider:id,model:claim.model,before:before.claim,after:claim.claim,
+            beforeSourceUrl:before.sourceUrl,sourceUrl:claim.sourceUrl,
+            beforeCheckedAt:before.checkedAt,checkedAt:claim.checkedAt});
+      }
+    }
+    promotionComparison={claimChanges:previous ? changes : null};
+  }
   const digest=latest?.ledgerDigest;
   const ledgerFile=digest ? {sha256:digest.sha256,blobUrl:'https://api.github.com/repos/cheaper-inference/OmniRoute/git/blobs/'+digest.gitBlob} : null;
   return {url:latest?.url ?? url,...(id==='omniroute-evidence' && {ledgerFile}),...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(history.previousReadError && {previousReadError:history.previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),

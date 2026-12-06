@@ -563,7 +563,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/quality/free-catalog-evidence.json')) return new Response('  '+JSON.stringify({schemaVersion:1,
       evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
-        checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
+        checkedAt:'2026-12-01',claim:routerOnly?'recurring-quota':'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
         ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n');
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
@@ -944,6 +944,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cold.omniRouteEvidence.uncataloguedIds,null);
   assert.deepEqual(fresh.omniRouteEvidence.uncataloguedIds,['fixture-before']);
   assert.deepEqual(mixed.omniRouteEvidence.newIds,['fixture-new']);
+  assert.equal(fresh.omniRouteEvidence.claimChanges,null);
+  assert.deepEqual(mixed.omniRouteEvidence.claimChanges,[{provider:'sambanova',model:'exact/id',
+    before:'signup-credit',after:'recurring-quota',beforeSourceUrl:'https://example.test/plans?tab=free',
+    sourceUrl:'https://example.test/plans?tab=free',beforeCheckedAt:'2026-12-01',checkedAt:'2026-12-01'}]);
+  assert.deepEqual((await providerScout({summary:true})).omniRouteEvidence.claimChanges,mixed.omniRouteEvidence.claimChanges);
   assert.deepEqual((await providerScout({summary:true})).omniRouteEvidence.uncataloguedIds,['fixture-new']);
   assert.equal(failed.omniRouteEvidence.stale,true);
   assert.deepEqual(failed.omniRouteEvidence.entries,fresh.omniRouteEvidence.entries);
