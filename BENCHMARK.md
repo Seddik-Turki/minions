@@ -10255,6 +10255,48 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print('comparable release pairs:', comparable)
 ```
 
+#### Does pip preserve the wheel's execute bits after installation?
+
+In six offline target installs on Ubuntu 24.04 under WSL, pip 24.0 running on Python 3.12.3 installed `pip/_internal/__init__.py` with execute bits from the 25.3 wheel under every tested umask. The same path from the 25.2 wheel had no execute bits. The ordinary module `pip/__main__.py` served as a control. Its archived mode was `0644` in both wheels, and its installed mode followed the umask.
+
+| Installer umask | Initializer from 25.2 (archive 0644) | Initializer from 25.3 (archive 0755) | Control in either install |
+| --- | --- | --- | --- |
+| 022 | 0644 | 0755 | 0644 |
+| 077 | 0600 | 0711 | 0600 |
+| 002 | 0664 | 0775 | 0664 |
+
+Every measured file matched its own archived bytes. With umask `077`, a reviewer predicting `0700` for the 25.3 initializer would miss the installed group and other execute bits. These are file modes in the temporary target; access also depends on its enclosing directories. The result covers the specified installer and environment.
+
+Run on Linux from the checkout with the pinned wheel directory as the argument. The replay uses the Python interpreter's installed pip and a separate temporary target per case.
+
+```python
+import hashlib, os, runpy, stat, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+member = "pip/_internal/__init__.py"
+control = "pip/__main__.py"
+for version in ("25.2", "25.3"):
+    name, = [n for n in pins if n.split("-")[1] == version]
+    wheel = Path(sys.argv[1]).resolve() / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        archived = [archive.getinfo(p).external_attr >> 16 & 0o777 for p in (member, control)]
+        expected = [archive.read(p) for p in (member, control)]
+    for mask in (0o022, 0o077, 0o002):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "target"
+            subprocess.run([sys.executable, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                            "install", "--no-index", "--no-deps", "--no-compile", "--target",
+                            str(target), str(wheel)], cwd=tmp, umask=mask,
+                           stdout=subprocess.DEVNULL, check=True)
+            files = [target / p for p in (member, control)]
+            assert [p.read_bytes() for p in files] == expected
+            print(version, oct(mask), [oct(v) for v in archived],
+                  [oct(stat.S_IMODE(p.stat().st_mode)) for p in files])
+```
+
 ### Can one Python patch version block a wheel upgrade?
 
 None of the 27 pinned pip wheels declared an exclusion for an individual Python patch release. A synthetic control held the filename tags and Python 3.11 classifier constant. Package version 1.0 declared `>=3.11`, while 1.1 declared `>=3.11,!=3.11.1`. Pip 26.2 resolved six requests offline with exactly these two wheels available.
