@@ -5892,6 +5892,33 @@ print(len(reports), sum(packet_bytes(p) for p in by_day.values()),
       sum(packet_bytes(p) for p in reports), min(loads), max(loads), float(score))
 ```
 
+#### Can a duplicate partition report pass a fleet count check?
+
+A parent expecting 31 reports and 3,101 aircraft can receive both totals and still compute the wrong score. In the pinned December replay, partitions 0 and 14 each contain 100 tails. Replacing report 0 with a second copy of report 14 changes the fleet mean from 27.2698514 to 27.2082635 minutes. Both totals still match.
+
+Across all 930 ordered single-omission, single-duplicate substitutions, **20 preserved the tail count and all 20 changed the score**. Carry each result's original partition ID through retries. Before computing the score, compare the multiset of received IDs with the expected partition IDs for that run. This check caught all 930 substitutions and accepted a complete out-of-order delivery. It checks report identity and coverage; the preceding raw-row replay checks the arithmetic inside each report.
+
+```python
+from itertools import permutations
+
+expected = Counter(range(len(reports)))
+hidden = []
+rejected = 0
+for missing, repeated in permutations(expected, 2):
+    ids = list(range(len(reports)))
+    ids[missing] = repeated
+    if Counter(ids) != expected:
+        rejected += 1
+    received = [reports[i] for i in ids]
+    n = sum(k for k, _, _ in received)
+    if n == len(direct):
+        value = sum(Fraction(int(p), int(q)) for _, p, q in received) / n
+        hidden.append((missing, repeated, value))
+assert Counter(reversed(range(len(reports)))) == expected
+print(rejected, len(hidden), sum(value != score for _, _, value in hidden))
+print(next(float(value) for a, b, value in hidden if (a, b) == (0, 14)))
+```
+
 ### Can January and December flight records establish monthly aircraft presence?
 
 Across 336,776 scheduled flight records, 2,678 distinct nonblank tail numbers appeared in both January and December. Only **1,792** appeared in every calendar month. An endpoint-only comparison would mark **886** tails as continuously observed despite at least one missing month. For example, `N5DFAA` was recorded in January and December only. Use the source's local `month` field for this question. A missing tail-month describes this dataset's observations and leaves the aircraft's activity elsewhere unknown.
