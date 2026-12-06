@@ -3451,6 +3451,54 @@ print("example trips", len(example_trips), "both in order",
 print("trip 78896276", sorted(example_trips["78896276"]))
 ```
 
+#### Can the final stop identify the trip headsign?
+
+A reviewer preparing a list of destinations for a route might keep one label per direction and final stop. On the pinned MBTA feed, **69 of 880 route/direction/final-stop keys** have multiple trip headsigns. Those keys cover 12,754 of 97,969 trip IDs. Even choosing the most frequent label for each key would assign the wrong recorded headsign to **1,444 trips**.
+
+For route 225, direction 0, trips ending at stop 3824 split almost evenly. The feed records `Weymouth Landing via Quincy Ave` on 127 trips and `Weymouth Landing via Southern Artery` on 121. A destination-only summary erases the via-street distinction. Adding the MBTA feed's `route_pattern_id` yields 1,199 keys, with six still mixing labels and at least 13 wrong assignments. For exact per-trip answers, retain the trip ID and its original `trip_headsign`. For an inventory of labels, send all observed variants and counts per key.
+
+The replay counts each trip ID once across the feed, using the stop at its largest numeric stop sequence. All trips had one identifiable final stop and a nonblank trip headsign. Counts describe scheduled trip records across services; a date-specific question requires filtering active service, and stop-specific displays can have their own `stop_headsign`.
+
+```python
+import csv, hashlib, io, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as z:
+    def rows(name):
+        with z.open(name) as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
+            yield from csv.DictReader(text)
+    trips = {}
+    for t in rows("trips.txt"):
+        assert t["trip_id"] not in trips
+        trips[t["trip_id"]] = (t["route_id"], t["direction_id"], t["trip_headsign"], t["route_pattern_id"])
+    ends = {}
+    for s in rows("stop_times.txt"):
+        trip, seq = s["trip_id"], int(s["stop_sequence"])
+        if trip not in ends or seq > ends[trip][0]:
+            ends[trip] = (seq, {s["stop_id"]})
+        elif seq == ends[trip][0]:
+            ends[trip][1].add(s["stop_id"])
+assert trips.keys() == ends.keys() and all(len(ids) == 1 for _, ids in ends.values())
+groups = defaultdict(Counter)
+patterns = defaultdict(Counter)
+for trip, (route, direction, label, pattern) in trips.items():
+    stop, = ends[trip][1]
+    groups[route, direction, stop][label] += 1
+    patterns[route, direction, stop, pattern][label] += 1
+mixed = {k:v for k,v in groups.items() if len(v)>1}
+print("trips, blank labels, keys",len(trips),sum(v[""] for v in groups.values()),len(groups))
+print("mixed keys, trips on mixed keys, minimum errors",
+      len(mixed), sum(v.total() for v in mixed.values()),
+      sum(v.total()-max(v.values()) for v in mixed.values()))
+print("example", max(mixed.items(), key=lambda kv: kv[1].total()-max(kv[1].values())))
+print("with pattern: keys, mixed keys, minimum errors",len(patterns), sum(len(v)>1 for v in patterns.values()),
+      sum(v.total()-max(v.values()) for v in patterns.values()))
+```
+
 #### Can a scheduled stop match have no regular pickup?
 
 Across the pinned MBTA feed, 13,978 distinct (exact stop name, route ID, direction ID) combinations had scheduled stop/platform visits. **908 combinations had no regular pickup anywhere in their listed visits.** Of these, 823 had only prohibited pickup (code 1) and 85 had only driver-coordinated pickup (code 3). Blank pickup codes count as regular (code 0). Each combination counts once, regardless of service frequency.
