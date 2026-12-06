@@ -3543,6 +3543,8 @@ For a dated rider inquiry, resolve all service IDs active on the requested date 
 
 Across the 19 declared service dates (November 24 through December 12, 2026), 1,786 block IDs had trips on multiple routes on at least one date. That includes eight of the 138 blocks that a common-service-ID filter would discard. All eight qualified on November 24, 25 and 27 only. For example, on November 24 block `S_CC1-1` had active trips on CR-Fairmount and CR-NewBedford under separate service IDs. The other 130 never had two routes active on the same service date in this feed.
 
+Can the rider stay aboard? Look up the ordered pair of trip IDs in `transfers.txt`. Across the entire feed, transfer type 4 explicitly identifies 5,253 distinct in-seat trip pairs. Of these, 133 cross a route boundary. Among those pairs, 24 distinct nonblank block IDs appear on both trips of a pair. None of the eight blocks found only by the service-date check has an explicit type-4 pair between its own routes. For those eight, the date check establishes scheduled activity on both routes. A passenger-facing answer still needs evidence for the particular connection.
+
 From the repository root, run this replay with the pinned MBTA schedule ZIP as its argument.
 
 ```python
@@ -3592,6 +3594,16 @@ with zipfile.ZipFile(path) as feed:
         day += timedelta(days=1)
 print(daily)
 print(len(ever), len(ever - within), len(within - ever))
+
+with zipfile.ZipFile(path) as feed:
+    trips = {row["trip_id"]: row for row in gtfs["records"](feed, "trips.txt")}
+    rules = set()
+    for row in gtfs["records"](feed, "transfers.txt"):
+        if row["transfer_type"] == "4":
+            rules.add((row["from_trip_id"], row["to_trip_id"]))
+cross_route = [(trips[a], trips[b]) for a, b in rules if trips[a]["route_id"] != trips[b]["route_id"]]
+same_block = {a["block_id"] for a, b in cross_route if a["block_id"] and a["block_id"] == b["block_id"]}
+print(len(rules), len(cross_route), len(same_block), len(same_block & (ever - within)))
 ```
 
 #### Which direct train journeys are scheduled on both Friday and Saturday?
