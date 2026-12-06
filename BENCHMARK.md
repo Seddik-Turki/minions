@@ -3752,6 +3752,26 @@ for window in (1, 2, 3, 6, 9, 10, 11):
 print("absent months and return events", sorted(gaps.items()))
 ```
 
+#### How much inventory churn can a missed snapshot hide?
+
+If February's inventory were unavailable, comparing January with March would identify 652 tails whose presence changed. The complete records contained **1,246 changes** across the two monthly boundaries. The difference came from 215 tails present in January and March but absent in February, plus 82 present only in February within this three-month window. Each of those 297 tails changed twice and looked unchanged at the endpoints. In particular, January and March alone cannot establish which of their shared tails returned after a February absence.
+
+Repeating this check with each of the ten interior months hidden, the endpoint comparison missed **476 to 594 changes** per three-month window. These windows overlap. For a binary listing in two observed snapshots separated by one missing snapshot, different endpoint states establish exactly one change across the two boundaries, with the boundary unknown. Equal endpoint states admit zero or two changes. When reporting a catalog outage, keep the two observation dates and distinguish confirmed endpoint differences from unresolved intermediate changes.
+
+Continue with the monthly inventories above. The replay temporarily uses the middle month as ground truth to separate appearances from absences:
+
+```python
+for m in range(2, 12):
+    before, hidden, after = (monthly[i] for i in (m - 1, m, m + 1))
+    endpoint_changes = before ^ after
+    brief_appearances = hidden - (before | after)
+    brief_absences = (before & after) - hidden
+    actual = len(before ^ hidden) + len(hidden ^ after)
+    invisible = len(brief_appearances) + len(brief_absences)
+    assert actual == len(endpoint_changes) + 2 * invisible
+    print(m, len(endpoint_changes), len(brief_appearances), len(brief_absences), actual)
+```
+
 ### How many flight records have a reported aircraft manufacturing year?
 
 A worker enriching the 336,776 flights with aircraft metadata needs to report coverage for the requested field. The pinned plane lookup contains 3,322 distinct nonblank tail numbers. Joining on tail number matched 284,170 flight rows, but only 278,864 had a manufacturing year. The 70 lookup rows with a blank year accounted for 5,306 matched flights. Another 50,094 flights supplied a tail number absent from the lookup, and 2,512 supplied no tail number. For example, flight row 14 matched N53441 and its manufacturing year was blank. These counts describe exact identifier matches in the two exports.
