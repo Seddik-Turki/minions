@@ -1104,7 +1104,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris} = await import('../benchmark-catalog.mjs');
     if (action === 'receipt') {
       const keyCounts = options['key-counts'];
       if (words.length !== 1 || (options.outline && keyCounts) ||
@@ -1135,11 +1135,8 @@ else switch (command) {
         fail('Use benchmarks read <topic-uri> [--receipts | --replays]');
       const topic = await readBenchmarkTopic(words[0]);
       if (!topic) {
-        const short = /^sidekick:\/\/benchmarks\/topics\/([a-z0-9-]+)$/.exec(words[0]);
-        if (short) {
-          const matches = (await benchmarkSections()).filter(section => section.uri.endsWith('/'+short[1]));
-          if (matches.length === 1) fail('Unknown benchmark topic URI. Use '+matches[0].uri);
-        }
+        const suggestion = nestedTopicUri(await benchmarkSections(),words[0]);
+        if (suggestion) fail('Unknown benchmark topic URI. Use '+suggestion);
         fail('Unknown benchmark topic URI');
       }
       if (options.receipts || options.replays) {

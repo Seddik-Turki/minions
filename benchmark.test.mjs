@@ -49,6 +49,16 @@ test('workflow searches reflect edits to a nested guide without restarting',asyn
   }
 });
 
+test('a missing topic parent is suggested only when the leaf identifies one study',async ()=>{
+  const {nestedTopicUri}=await import('./benchmark-catalog.mjs');
+  const prefix='sidekick://benchmarks/topics/';
+  const sections=['a/retry','b/retry','a/unique'].map(path=>({uri:prefix+path}));
+  assert.equal(nestedTopicUri(sections,prefix+'unique'),prefix+'a/unique');
+  for(const path of ['retry','absent','wrong/unique','unique?x']) {
+    assert.equal(nestedTopicUri(sections,prefix+path),null);
+  }
+});
+
 test('a topic can return just its packaged evidence paths',()=>{
   const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
   const read=(topic,...flags)=>execFileSync(process.execPath,[cli,'benchmarks','read',

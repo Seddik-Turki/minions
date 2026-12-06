@@ -1,4 +1,4 @@
-import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,nestedTopicUri,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readAnswerReviews,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
@@ -419,7 +419,16 @@ async function respond(msg){
             const list=/^sidekick:\/\/benchmarks\/topic-(receipts|replays)\/(.*)$/.exec(uri);
             const topicUri=list ? benchmarkUri+'/topics/'+list[2] : uri;
             const topic=sections.find(s=>s.uri===topicUri);
-            if(!topic) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
+            if(!topic) {
+              const canonical=nestedTopicUri(sections,topicUri);
+              const suggestedUri=canonical && list ? canonical.replace('/topics/','/topic-'+list[1]+'/') : canonical;
+              const error={code:-32002,message:'Unknown benchmark resource'};
+              if(suggestedUri) {
+                error.message+='. Use '+suggestedUri;
+                error.data={suggestedUri};
+              }
+              return {jsonrpc:'2.0',id:msg.id,error};
+            }
             mimeType=list ? 'application/json' : 'text/markdown';
             text=list ? JSON.stringify(linkedUris(topic.text,list[1]==='receipts' ? receiptFiles : replayFiles)) : topic.text;
           }

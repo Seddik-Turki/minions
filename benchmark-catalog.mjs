@@ -98,6 +98,13 @@ async function benchmarkSections() {
   return sections;
 }
 
+export function nestedTopicUri(sections, target) {
+  const short = /^sidekick:\/\/benchmarks\/topics\/([a-z0-9-]+)$/.exec(target);
+  if (!short) return null;
+  const matches = sections.filter(section => section.uri !== target && section.uri.endsWith('/'+short[1]));
+  return matches.length === 1 ? matches[0].uri : null;
+}
+
 export async function readBenchmarkTopic(target) {
   const sections = await benchmarkSections();
   const anchor = /^(?:BENCHMARK\.md)?#([^#]+)$/.exec(target);
