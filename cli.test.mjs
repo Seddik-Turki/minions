@@ -1977,6 +1977,17 @@ test('quota history keeps reversals, listing gaps and failures in source order',
         laterUnverifiedObservations:value==='failed'?1:0});
     }
   }
+  const cutoff=new Date(1700000000004).toISOString();
+  const historical=read('--as-of',cutoff,'--summary');
+  assert.equal(historical.asOf,cutoff);
+  assert.equal(historical.observations,5);
+  assert.equal(historical.latestTransition.status,'refresh_failed');
+  assert.equal(historical.lastVerifiedTransition.observations,2);
+  assert.equal(read('--as-of','2023-11-14T22:13:20Z').observations,1);
+  assert.equal(read('--as-of','2020-01-01T00:00:00Z').observations,0);
+  for(const invalid of ['2023-02-30T00:00:00Z','2023-11-14','']) {
+    assert.throws(()=>read('--as-of='+invalid),error=>error.status===1 && error.stderr.includes('Expected --as-of'));
+  }
   const result=read();
   const resource=suffix=>JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{
     ...options,input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{

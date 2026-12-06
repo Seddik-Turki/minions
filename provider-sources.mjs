@@ -975,17 +975,27 @@ async function latestObservations(id) {
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
 }
 
-export async function savedModelQuotaHistory(sourceId, provider, model, {summary=false}={}) {
+export async function savedModelQuotaHistory(sourceId, provider, model, {summary=false,asOf}={}) {
   communitySource(sourceId);
   if(!validProviderId(provider)) throw Error('Invalid source provider ID');
   if(!validListedModel(model)) throw Error('Invalid model ID');
+  let cutoff;
+  if(asOf!==undefined) {
+    cutoff=typeof asOf==='string' ? Date.parse(asOf) : NaN;
+    const iso=Number.isFinite(cutoff) ? new Date(cutoff).toISOString() : '';
+    if(iso.length!==24 || (asOf!==iso && asOf!==iso.replace('.000Z','Z')))
+      throw Error('Expected --as-of UTC timestamp YYYY-MM-DDTHH:mm:ss[.sss]Z');
+  }
   const files=await observationFiles(sourceId);
+  let observations=0;
   const transitions=[];
   let transitionCount=0, last=null, lastVerified=null;
   let latestListingCheck=null;
   const listingHistory={firstListedAt:null,reappearances:0,latestReappearance:null};
   for(const file of files) {
     const observation=await readObservation(sourceId,file);
+    if(cutoff!==undefined && Date.parse(observation.observedAt)>cutoff) continue;
+    observations++;
     const failed=file.endsWith('.failed.json');
     const row=failed ? null : observation.rows.find(item=>item.provider===provider);
     let status;
@@ -1021,7 +1031,7 @@ export async function savedModelQuotaHistory(sourceId, provider, model, {summary
     }
     if(status==='listed' || status==='not_listed') lastVerified=last;
   }
-  return {source:sourceId,provider,model,observations:files.length,latestListingCheck,listingHistory,
+  return {source:sourceId,provider,model,observations,...(asOf!==undefined && {asOf}),latestListingCheck,listingHistory,
     ...(summary?{transitionCount,latestTransition:last,
       ...(lastVerified && lastVerified!==last && {lastVerifiedTransition:lastVerified})}:{transitions})};
 }

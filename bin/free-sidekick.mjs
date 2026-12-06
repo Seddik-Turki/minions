@@ -1002,7 +1002,7 @@ Commands:
   providers leads --model ID [--prompt-tokens N --output-tokens N]   Find exact model offers and check Hugging Face limits
   providers leads --provider ID                 Compare one provider across saved community catalogs
   providers leads credits                        Read saved free-llm.com credit wording across providers
-  providers leads quota-history --source ID --provider ID --model ID [--summary]   Read saved quota transitions
+  providers leads quota-history --source ID --provider ID --model ID [--summary] [--as-of UTC]   Read saved quota transitions
   providers leads quotas [--source ID]          Read changed quota claims for retained models
   providers leads replacements [--source ID]   Read possible same-name ID replacements
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
@@ -1350,11 +1350,11 @@ else switch (command) {
     if(options._.join(' ')==='leads quota-history') {
       if(!['source','provider','model'].every(key=>typeof options[key]==='string') ||
          (options.summary!==undefined && options.summary!==true) ||
-         Object.keys(options).some(key=>!['_','source','provider','model','summary'].includes(key))) {
-        fail('Usage: free-sidekick providers leads quota-history --source ID --provider ID --model ID [--summary]');
+         Object.keys(options).some(key=>!['_','source','provider','model','summary','as-of'].includes(key))) {
+        fail('Usage: free-sidekick providers leads quota-history --source ID --provider ID --model ID [--summary] [--as-of UTC]');
       }
       const {savedModelQuotaHistory}=await import('../provider-sources.mjs');
-      try { console.log(JSON.stringify(await savedModelQuotaHistory(options.source,options.provider,options.model,{summary:options.summary}),null,2)); }
+      try { console.log(JSON.stringify(await savedModelQuotaHistory(options.source,options.provider,options.model,{summary:options.summary,asOf:options['as-of']}),null,2)); }
       catch(error) { fail('providers leads: '+error.message); }
       break;
     }
