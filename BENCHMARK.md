@@ -17426,6 +17426,46 @@ for budget in (50, 100, 150, 187, 188):
     print(budget, rate, sum(needed.values()), strict_cost)
 ```
 
+#### How much extra sensor data does a limit on contiguous reads bring into review?
+
+The 186 selected test windows from the 187-slot queue occupy 66 contiguous runs in `test/X_test.txt`. A reader that accepts at most 20 row ranges must include at least 301 unselected feature rows. With a single range, 2,520 extra rows travel with the selected ones. Keep the selected row IDs in the handoff so a worker can distinguish the review queue from the surrounding context.
+
+| Maximum ranges | Feature rows in ranges | Uncompressed bytes including line endings |
+|---:|---:|---:|
+| 66 | 186 | 1,669,908 |
+| 20 | 487 | 4,372,286 |
+| 10 | 917 | 8,232,826 |
+| 5 | 1,444 | 12,964,232 |
+| 1 | 2,706 | 24,294,468 |
+
+Starting from exact runs, bridging a gap removes one range and adds precisely the intervening bytes. Gaps are disjoint, so bridging the cheapest ones minimizes the total for each range limit. This measures the size of the returned feature text; archive decompression, tool response limits and model token usage are separate. Run from the checkout with the pinned HAR download ZIP as the first argument.
+
+```python
+import io
+import json
+import subprocess
+import sys
+from itertools import accumulate
+from zipfile import ZipFile
+
+archive = sys.argv[1]
+cmd = [sys.executable, "bench/survey-har-overlap.py", archive, "--centroid-errors",
+       "--individual-review-budget", "187"]
+rows = json.loads(subprocess.check_output(cmd))["rows"]
+with ZipFile(archive) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with data.open("UCI HAR Dataset/test/X_test.txt") as matrix:
+        ends = [0, *accumulate(len(line) for line in matrix)]
+
+selected_bytes = sum(ends[i] - ends[i-1] for i in rows)
+gaps = sorted((ends[b-1] - ends[a], b-a-1, a, b)
+              for a, b in zip(rows, rows[1:]) if b > a+1)
+runs = len(gaps) + 1
+for cap in (runs, 20, 10, 5, 1):
+    merged = gaps[:max(0, runs-cap)]
+    print(cap, len(rows) + sum(g[1] for g in merged),
+          selected_bytes + sum(g[0] for g in merged))
+```
+
 #### Do review priorities change when one participant's errors are withheld?
 
 Keep the activity classifier and its predictions fixed. Choose the two confusion categories to review using eight test participants, then count the selected errors on the ninth. Repeat until each participant has been held out once. Minimizing the worst remaining error rate selected the full-cohort choice in eight of nine folds. The exception mattered: withholding participant 18 changed the choice to sitting-to-standing and standing-to-sitting. It covered only 14 of that participant's 72 mistakes, leaving 58 of 364 windows with unchecked mistakes (15.9%). Participant 18 supplied 53 of the 59 downstairs-to-upstairs errors in the full test set.
