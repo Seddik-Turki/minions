@@ -2990,6 +2990,8 @@ The comparison checks the ordered syntax trees of body statements, including doc
 
 Among the 14,983 matched declarations whose parsed bodies stayed the same, 314 changed their parsed parameters, decorators or return annotation. The disjoint counts were 136 parameters only, 31 decorators only, 39 return annotation only, 107 parameters with return annotation, and one parameters with decorators. Parameter comparison includes names, kinds, defaults and argument annotations. For example, `parse_links` in `pip/_internal/index/collector.py` gained the `with_cached_html_pages` decorator between pip 20.0 and 20.1 while keeping its declaration line text and body. A reviewer checking a claim about caching needs the decorator and its implementation as well as the function body. These counts concern parsed definitions and do not classify runtime compatibility.
 
+Could a caller still supply the earlier parameter names? For each of the 244 unchanged-body pairs with changed parameter syntax, the replay constructs one call to the unbound declaration. It supplies every earlier positional-only parameter by position and every other named parameter by keyword, including optional ones. It passes no extra variadic arguments. All 244 calls bound to the earlier signature. Against the later signature, 234 bound and 10 failed on a missing required argument. Nine failures came from `prepare_distribution_metadata` across three files and three upgrades. For example, pip 22.2 required `check_build_deps` where pip 22.1 accepted the earlier call. The tenth was a legacy resolver constructor that gained `only_dependencies`. For an upgrade review, give the worker an actual caller and both signatures to check. This replay tests one argument pattern per declaration, before decorators or method binding, and never executes the function.
+
 ```python
 from collections import defaultdict, Counter
 from hashlib import sha256
@@ -2999,6 +3001,25 @@ from zipfile import ZipFile
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 import re
 import ast
+from inspect import Parameter, Signature
+
+def declared_signature(args):
+    positional = args.posonlyargs + args.args
+    required = len(positional) - len(args.defaults)
+    params = [Parameter(arg.arg, Parameter.POSITIONAL_ONLY if i < len(args.posonlyargs)
+                        else Parameter.POSITIONAL_OR_KEYWORD,
+                        default=Parameter.empty if i < required else None)
+              for i, arg in enumerate(positional)]
+    if args.vararg:
+        params.append(Parameter(args.vararg.arg, Parameter.VAR_POSITIONAL))
+    for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True):
+        params.append(Parameter(arg.arg, Parameter.KEYWORD_ONLY,
+                                default=Parameter.empty if default is None else None))
+    if args.kwarg:
+        params.append(Parameter(args.kwarg.arg, Parameter.VAR_KEYWORD))
+    return Signature(params)
+
+binding = Counter()
 
 def function_nodes(data):
     tree = ast.parse(data)
@@ -3057,6 +3078,18 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
                         old_fields, new_fields = definition_fields(left), definition_fields(right)
                         differences = tuple(k for k in old_fields if old_fields[k] != new_fields[k])
                         outside_changes[differences] += 1
+                        if "parameters" in differences:
+                            prior, later = (declared_signature(node.args) for node in (left, right))
+                            args = [None] * len(left.args.posonlyargs)
+                            kwargs = {arg.arg: None for arg in left.args.args + left.args.kwonlyargs}
+                            prior.bind(*args, **kwargs)
+                            try:
+                                later.bind(*args, **kwargs)
+                            except TypeError as error:
+                                binding["rejected"] += 1
+                                print("rejected", old_name, name, path, left.name, n, hits[0], error)
+                            else:
+                                binding["accepted"] += 1
                         if differences:
                             outside_examples.setdefault(differences, (old_name, name, path, n, hits[0], left.name))
                     if changed and body_example is None:
@@ -3065,6 +3098,7 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(dict(counts), sum(counts.values()), example)
 print(sorted(body_checks.items()), body_example)
 print(sorted(outside_changes.items()), outside_examples)
+print(dict(binding))
 ```
 
 ### Why are there extra unhashed files after installing a wheel?
