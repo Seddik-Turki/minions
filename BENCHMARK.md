@@ -11940,6 +11940,8 @@ Across 9,883 adjacent-release comparisons of undecorated synchronous module-leve
 
 With descending index versions 9, 7 and 3 and installed version 8, both helpers produced `[9,8,7,3]`. Pip 20.3 consumed all three index candidates during the call. Pip 21.0 consumed zero during the call and only one by the time the first result was requested. A release reviewer checking final output alone would miss this difference for a caller that stops early. The example measures input consumption on an in-memory fixture. Resolver latency was unmeasured.
 
+A second fixture yielded index version 9 and then raised a synthetic error. In 20.3 the call itself raised before delivering a candidate. In 21.0, with installed version 8, the caller received 9 and saw the error on its second `next()`. With installed version 10, it received 10 and 9 and saw the error on its third `next()`. A caller stopping after the first result would therefore observe a candidate in both 21.0 cases even though neither source could finish. For a worker interpreting a partial run, report the delivered prefix and whether the source reached exhaustion.
+
 Pass the pinned wheel directory to this scan. It pairs declarations by module path and function name, excludes repeated direct definitions, and reads compiled code flags without importing the modules. Parameter annotations are outside the comparison.
 
 ```python
@@ -12014,6 +12016,25 @@ for version in ("20.3", "21.0"):
     after_first = len(seen)
     output = [first] + [c.version for c in result]
     print(version, at_call, after_first, output)
+
+    def interrupted():
+        yield SimpleNamespace(version=9)
+        raise ValueError("synthetic source interrupted")
+
+    for installed in (8, 10):
+        delivered = []
+        stage = "call"
+        try:
+            result = namespace[fn.name](SimpleNamespace(version=installed), interrupted())
+            while True:
+                stage = f"next {len(delivered) + 1}"
+                delivered.append(next(result).version)
+        except ValueError as exc:
+            if str(exc) != "synthetic source interrupted":
+                raise
+            print(version, installed, delivered, stage)
+        except StopIteration:
+            raise AssertionError("source error did not propagate")
 ```
 
 #### Reusing identical source files across releases
