@@ -725,6 +725,10 @@ To cover a requested number of unmatched CSV rows with the fewest record lookups
 
 Give the researcher the keys in `unmatchedCoverage.keys`. Each row count is the number of queued records a successful lookup could resolve. Check `targetReached` before reporting coverage. The minimum lookup count assumes equal effort per key. If each site has its own target, count coverage at each site for the proposed shared list. A pooled target can be met while an individual site falls short.
 
+To avoid researching the same missing record twice, keep a reviewed-key CSV with the queue's key column names. For a budget of 50 new investigations, run `python bench/check-csv-lookup.py queue.csv lookup.csv --key ID --top-unmatched 50 --reviewed-keys reviewed.csv`. Repeat `--key` for a composite identifier. Use a header-only reviewed file for the first round. Before the next round, add the keys the team finished investigating. An investigation can end without a verified match, so keep its outcome alongside the key and add only verified records to the lookup table.
+
+Check `reviewedUnmatched.rows` for the number of still-unmatched queue rows linked to prior investigations. The exact join totals include those rows. If the target is additional coverage, use `--cover-unmatched ROWS` with the same reviewed file and check `unmatchedCoverage.targetReached`. [Monthly research queue replay](sidekick://benchmarks/topics/what-if-each-worker-researches-a-new-identifier)
+
 After enrichment, use `--one-match-pairs QUEUE_ID_COLUMN LOOKUP_ID_COLUMN` to verify individual assignments. For one review per matched lookup record, use `--one-match-counts LOOKUP_ID_COLUMN` and give the worker each record with its queue-row count. Sum those weights when reporting how many queued rows a finding affects.
 
 ## Reporting CSV lookup coverage
