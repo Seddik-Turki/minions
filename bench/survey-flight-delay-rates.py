@@ -83,17 +83,27 @@ def joint_review_plans(path):
     print(f"Joint lower bound: {lower_bound} reviews (required credit {required_credit}, "
           f"excess credit {excess_credit}, scale {scale})")
 
-    for order in (("month", "carrier"), ("carrier", "month")):
+    plans = (("month", "carrier"), ("carrier", "month"), ("weighted", "month", "carrier"))
+    for order in plans:
         chosen, covered = set(), Counter()
         sizes = []
         for dimension in order:
             for row in flights:
-                group = getattr(row, dimension)
-                if row.identifier not in chosen and covered[group] < targets[group]:
+                if row.identifier in chosen:
+                    continue
+                if dimension == "weighted":
+                    select = row.delay * (weights[row.month] + weights[row.carrier]) > scale
+                else:
+                    group = getattr(row, dimension)
+                    select = covered[group] < targets[group]
+                if select:
                     chosen.add(row.identifier)
                     covered[row.month] += row.delay
                     covered[row.carrier] += row.delay
             sizes.append(len(chosen))
+            if dimension == "weighted":
+                unmet = sum(covered[g] < target for g, target in targets.items())
+                print(f"Weighted seed before repair: {unmet} unmet targets out of {len(targets)}")
 
         for delay, identifier, month, carrier in reversed(flights):
             if (identifier in chosen and covered[month] - delay >= targets[month]
@@ -111,7 +121,11 @@ def joint_review_plans(path):
         assert all(check[row.month] - row.delay < targets[row.month]
                    or check[row.carrier] - row.delay < targets[row.carrier]
                    for row in flights if row.identifier in chosen)
-        print(f"{order[0]} first: {sizes[0]} initial, {sizes[1]} covering both, {len(chosen)} after pruning")
+        if order[0] == "weighted":
+            print(f"Weighted seed: {sizes[0]} initial, {sizes[1]} after monthly deficits, "
+                  f"{sizes[2]} covering both, {len(chosen)} after pruning")
+        else:
+            print(f"{order[0]} first: {sizes[0]} initial, {sizes[1]} covering both, {len(chosen)} after pruning")
 
 
 def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False):
