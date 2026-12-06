@@ -109,22 +109,37 @@ def shared_bodies(rows):
     return {"bodies": bodies, "occurrences": occurrences}
 
 
-def compare_bodies(before_rows, after_rows):
+def compare_bodies(before_rows, after_rows, *, by_case=False):
     def inventory(rows):
         packet = shared_bodies(rows)
         counts = Counter(row["body"] for row in packet["occurrences"])
-        return {json.dumps(body, sort_keys=True): (index, counts[index])
+        labels = defaultdict(Counter)
+        if by_case:
+            for row in packet["occurrences"]:
+                key = (row["suite"], row["case"].get("classname"), row["case"].get("name"))
+                labels[row["body"]][key] += 1
+        return {json.dumps(body, sort_keys=True): (index, counts[index], labels.get(index, {}))
                 for index, body in enumerate(packet["bodies"])}
 
     before, after = inventory(before_rows), inventory(after_rows)
-    changes = []
+    changes, case_changes = [], []
     for key in dict.fromkeys((*before, *after)):
-        old_index, old_count = before.get(key, (None, 0))
-        new_index, new_count = after.get(key, (None, 0))
+        old_index, old_count, old_labels = before.get(key, (None, 0, {}))
+        new_index, new_count, new_labels = after.get(key, (None, 0, {}))
         if old_count != new_count:
             changes.append({"beforeBody": old_index, "beforeCount": old_count,
                             "afterBody": new_index, "afterCount": new_count})
-    return {"beforeDistinct": len(before), "afterDistinct": len(after), "changes": changes}
+        for label in dict.fromkeys((*old_labels, *new_labels)):
+            left, right = old_labels.get(label, 0), new_labels.get(label, 0)
+            if left != right:
+                suite, classname, name = label
+                case_changes.append({"suite": suite, "classname": classname, "name": name,
+                                     "beforeBody": old_index, "beforeCount": left,
+                                     "afterBody": new_index, "afterCount": right})
+    report = {"beforeDistinct": len(before), "afterDistinct": len(after), "changes": changes}
+    if by_case:
+        report["caseChanges"] = case_changes
+    return report
 
 
 def ambiguous_messages(rows):
@@ -329,7 +344,11 @@ if __name__ == "__main__":
                       help="compare exact diagnostic occurrence counts with another local report")
     view.add_argument("--body", type=int, metavar="INDEX", help="read one zero-based diagnostic body from the same report and selection")
     view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
+    parser.add_argument("--by-case", action="store_true",
+                        help="with --compare-bodies, also compare body counts per suite, classname and testcase name")
     args = parser.parse_args()
+    if args.by_case and args.compare_bodies is None:
+        parser.error("--by-case requires --compare-bodies")
     if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.body is not None) and args.report is None and args.failure_rows is None:
         parser.error("--index, --case, --body, --shared-bodies, --ambiguous-messages and --smallest-bytes need a local or archive report")
     if args.case and min(args.case) < 1:
@@ -353,7 +372,7 @@ if __name__ == "__main__":
 
             rows = report_rows(args.report)
             if args.compare_bodies is not None:
-                sys.stdout.buffer.write(json_line(compare_bodies(rows, report_rows(args.compare_bodies))))
+                sys.stdout.buffer.write(json_line(compare_bodies(rows, report_rows(args.compare_bodies), by_case=args.by_case)))
             else:
                 emit_rows(list(rows) if args.require_complete else rows, args)
         except IncompleteCoverage as error:

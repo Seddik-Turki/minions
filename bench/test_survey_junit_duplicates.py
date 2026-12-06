@@ -51,6 +51,23 @@ class SharedBodiesTest(unittest.TestCase):
             partial = subprocess.run(cmd, capture_output=True)
             self.assertEqual((partial.returncode, partial.stdout), (3, b""))
 
+    def test_by_case_exposes_a_swap_with_equal_body_counts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            before, after = (Path(folder) / name for name in ("before.xml", "after.xml"))
+            def write(path, labels):
+                path.write_text('<testsuite name="export">' + ''.join(
+                    f'<testcase classname="{cls}" name="{name}"><failure>timeout</failure></testcase>'
+                    for cls, name in labels) + '</testsuite>')
+            write(before, [("A", "csv"), ("A", "csv"), ("B", "csv")])
+            write(after, [("B", "csv"), ("A", "zip"), ("A", "csv")])
+            report = json.loads(run("--compare-bodies", str(after), "--by-case", report=before))
+            self.assertEqual(report["changes"], [])
+            self.assertEqual([(r["suite"], r["classname"], r["name"], r["beforeCount"], r["afterCount"],
+                               r["beforeBody"], r["afterBody"]) for r in report["caseChanges"]],
+                             [("export", "A", "csv", 2, 1, 0, 0), ("export", "A", "zip", 0, 1, 0, 0)])
+            with self.assertRaises(subprocess.CalledProcessError):
+                run("--by-case", report=before)
+
     def test_smallest_bytes_matches_the_shorter_complete_cli_output(self):
         with tempfile.TemporaryDirectory() as folder:
             report = Path(folder) / "report.xml"
