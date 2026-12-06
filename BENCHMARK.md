@@ -1984,6 +1984,47 @@ for c in sorted({v for pair in flips for v in pair}):
           round(float(pooled[c]*100), 2), round(float(unweighted[c]*100), 2))
 ```
 
+#### Which days need missing flight outcomes checked before a dashboard can report a pass?
+
+Suppose the daily target is at least 75% of all scheduled flights arriving less than 15 minutes late. Treat a blank arrival delay as an unresolved outcome. In the pinned 2013 flights CSV, **219 of 365 dates passed under every assignment of the missing outcomes, 133 failed under every assignment, and 13 could go either way**. Restricting the denominator to flights with recorded delays would mark seven of those 13 dates as passing and six as failing. A reviewer can concentrate follow-up on the 13 dates.
+
+On January 21, 674 of 912 flights were known to qualify and ten outcomes were missing. The target required 684. Verifying one more late flight would establish failure, while establishing a pass would require all ten missing flights to qualify. This is a sensitivity check for a dashboard whose policy leaves missing outcomes open. A policy counting cancellations as failures needs cancellation evidence or an explicit rule for blanks.
+
+To replay in SQLite, import the pinned CSV as `flights`. Workers handling parts of a date can return three counts per date. Add those counts across workers before applying the threshold.
+
+```sql
+WITH daily AS (
+  SELECT year, month, day, count(*) AS scheduled,
+         sum(CASE WHEN nullif(arr_delay, '') IS NOT NULL
+                   AND cast(arr_delay AS INTEGER) < 15 THEN 1 ELSE 0 END) AS qualifying,
+         sum(CASE WHEN nullif(arr_delay, '') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM flights GROUP BY year, month, day
+), decisions AS (
+  SELECT CASE WHEN 4 * qualifying >= 3 * scheduled THEN 'pass'
+              WHEN 4 * (qualifying + missing) < 3 * scheduled THEN 'fail'
+              ELSE 'unresolved' END AS all_scheduled,
+         CASE WHEN missing = scheduled THEN 'unknown'
+              WHEN 4 * qualifying >= 3 * (scheduled - missing) THEN 'pass'
+              ELSE 'fail' END AS observed_only
+  FROM daily
+)
+SELECT all_scheduled, observed_only, count(*) AS days
+FROM decisions GROUP BY all_scheduled, observed_only ORDER BY 1, 2;
+```
+
+To assign follow-up, keep the two CTEs above and replace the final SELECT with the query below. It returns the original CSV row ID for each missing outcome on an unresolved date, plus the two stopping counts for that date. The queue contains **1,259 of the 9,430 missing outcomes**. February 8 accounts for 475 of the queued flights. Ten verified late outcomes would settle that date as a failure, while 466 verified qualifying outcomes would settle it as a pass. Count each resolved flight once and stop reviewing the date when either count is reached. These are thresholds for additional evidence. The CSV alone cannot recover those outcomes.
+
+```sql
+SELECT f.year, f.month, f.day, cast(f.rownames AS INTEGER) AS flight_row,
+       (3 * d.scheduled + 3) / 4 - d.qualifying AS qualifying_needed,
+       d.qualifying + d.missing - (3 * d.scheduled + 3) / 4 + 1 AS late_needed
+FROM flights AS f JOIN daily AS d USING (year, month, day)
+WHERE nullif(f.arr_delay, '') IS NULL
+  AND 4 * d.qualifying < 3 * d.scheduled
+  AND 4 * (d.qualifying + d.missing) >= 3 * d.scheduled
+ORDER BY cast(f.year AS INTEGER), cast(f.month AS INTEGER), cast(f.day AS INTEGER), flight_row;
+```
+
 #### Which carrier comparisons survive missing arrival outcomes?
 
 A different operational question includes every flight with a recorded departure delay. In the pinned export, 328,521 flights met that rule, 80,100 had a recorded arrival delay of at least 15 minutes, and 1,175 had an unknown arrival outcome. Count each unknown as either late or on time for this sensitivity check. The resulting bounds establish a strict order for **116 of 120 carrier pairs**. Either order is attainable for 9E/WN, DL/US, DL/VX and US/VX. Each flight belongs to one carrier, so opposing bounds for a pair can be attained together.
