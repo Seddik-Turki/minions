@@ -12928,6 +12928,48 @@ Pip's main function calls a factory that looks up the requested command in `pip/
 
 Run the [wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-pip-main`. Read `addedCommands`, `removedCommands` and `retargetedCommands` to identify which subcommands need a closer look, then read the affected module and class from `subcommandTargets`. The replay handles both the older ordered list and the later dictionary. The counts describe source declarations. To check usability, run the requested subcommand in the target environment.
 
+#### Which pip subcommand implementations changed behind stable registry entries?
+
+For a dependency upgrade review, follow each retained command's registry entry to its shipped class and compare the statements in its `run` method. In the 27 pinned pip wheels, all 448 release/command entries resolved to a top-level class with a directly defined `run`. Across adjacent releases, 430 comparisons kept the same module and class name. The method body changed in 101 of those comparisons. A worker filtering solely for renamed command targets would skip all 101.
+
+The `install` body changed on 23 transitions, and `download` and `wheel` each changed on 16. Those three commands account for 55 of the 101 changed bodies. These are counts of syntax-tree differences. A changed body can preserve behavior, and an unchanged one can call a helper whose behavior changed. Use the list to select source for review before testing the operation of interest.
+
+Run this offline replay from the checkout with the pinned wheel directory as its argument. It verifies wheel digests and parses the shipped sources with Python's AST (measured on CPython 3.12). Method signatures and decorators are outside the body comparison.
+
+```python
+import ast, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+helpers = runpy.run_path("bench/survey-pip-vendoring.py")
+counts, changed = Counter(), Counter()
+old = {}
+for filename in sorted(helpers["PUBLISHED"], key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    version = filename.split("-")[1]
+    wheel = helpers["pinned_wheel"](Path(sys.argv[1]), version)
+    current = {}
+    with ZipFile(wheel) as archive:
+        for name, target in helpers["pip_command_registry"](archive).items():
+            module, cls = target.split(":")
+            member = module.replace(".", "/") + ".py"
+            tree = ast.parse(archive.read(member), filename=member)
+            classes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls]
+            assert len(classes) == 1
+            methods = [n for n in classes[0].body if isinstance(n, ast.FunctionDef) and n.name == "run"]
+            assert len(methods) <= 1
+            body = tuple(ast.dump(stmt) for stmt in methods[0].body) if methods else None
+            counts["direct" if methods else "no direct run"] += 1
+            current[name] = target, body
+            if name in old and old[name][0] == target:
+                counts["stable target comparisons"] += 1
+                if old[name][1] != body:
+                    counts["different run body"] += 1
+                    changed[name] += 1
+    old = current
+print(dict(counts), dict(sorted(changed.items())))
+```
+
 #### Did the CLI reject a missing subcommand or fail during startup?
 
 Run the [pip wheel replay](bench/survey-pip-vendoring.py) with `DIRECTORY --compare-subcommand-help inspect` under the interpreter being evaluated. It checks the source registry, then runs top-level help and command-specific help in separate processes from each extracted, digest-verified wheel with site packages disabled. The output includes both exit codes and the final diagnostic on failure. A successful command-specific probe must also show the requested command in its usage.
