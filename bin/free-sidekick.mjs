@@ -990,7 +990,7 @@ Commands:
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   skills status [--workspace DIR] [--host codex|claude]  Compare project skill files without writing
   runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
-  reference search <words> | find <phrase> | read <uri>  Look up installed workflow guidance offline
+  reference search <words> | find [--] <phrase> | read <uri>  Look up installed workflow guidance offline
   benchmarks suggest <question> [--receipts | --replays]                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N] [--whole-words]  Find studies by substring or whole-word matches
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
@@ -1037,8 +1037,8 @@ Commands:
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
-// Literal benchmark searches can include flag names, including --help.
-const separator = command === 'benchmarks' && rest[0] === 'find' ? rest.indexOf('--') : -1;
+// Literal benchmark and reference searches can include flag names, including --help.
+const separator = (command === 'benchmarks' || command === 'reference') && rest[0] === 'find' ? rest.indexOf('--') : -1;
 const optionArgs = separator < 0 ? rest : rest.slice(0, separator);
 const helpRequested = command === 'help' || isHelpFlag(command) || optionArgs.some(isHelpFlag);
 const options = parseArgs(optionArgs, command === 'benchmarks' && rest[0] === 'search' ? ['whole-words'] : []);

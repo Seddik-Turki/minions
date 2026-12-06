@@ -347,6 +347,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const referenceCli=(...args)=>execFileSync(process.execPath,[cli,'reference',...args],{cwd:dir,env,encoding:'utf8'});
     assert.deepEqual(JSON.parse(referenceCli('search','digest','BRANCH','coverage')),coverageHits);
     assert.deepEqual(JSON.parse(referenceCli('find','Can we combine these coverage reports?')),coverageHits);
+    const byteGuides=findWorkflow('--chunk-bytes');
+    assert.ok(byteGuides.some(hit=>hit.title==='Splitting CSV work across assignments'));
+    assert.deepEqual(JSON.parse(referenceCli('find','--','--chunk-bytes')),byteGuides);
+    assert.deepEqual(JSON.parse(referenceCli('find','--','--help')),findWorkflow('--help'));
     assert.equal(referenceCli('read',coverageHits[0].uri).trimEnd(),coverageGuide.trimEnd());
 
     assert.match(coverageGuide,/source revision or file digest/);
