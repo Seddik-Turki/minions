@@ -3516,6 +3516,8 @@ Sequence 2 returns a null `stopHeadsign`, an `effectiveHeadsign` of `Harbor Loop
 
 Across the pinned feed, 203 of 2,423,195 distinct trip and stop pairs visit the stop more than once. For **17 pairs covering 34 visits**, the effective destination label changes between visits. A worker answering a destination question for one of these pairs needs the stop sequence or another way to identify the visit. For example, the 09:50 visit to `Boat-Lovejoy` on `Boat-F10-0950-Lovejoy-F10-A-AM-Weekday-Fall-26` shows `Logan Airport via Commonwealth Pier` at sequence 0. The 10:40 visit shows `Commonwealth Pier` at sequence 4.
 
+For a passenger asking which destination to board for, filter visits by pickup eligibility first. **All 17 pairs** have one regular pickup (code 0) and one visit with no pickup (code 1). Across all 203 repeated pairs, zero have conflicting labels among regular pickups. At Lovejoy, the 09:50 visit allows boarding and the 10:40 visit only allows alighting. This result concerns scheduled regular pickup in the pinned feed.
+
 Recount from the same feed with `python recount.py MBTA.zip`:
 
 ```python
@@ -3528,16 +3530,20 @@ with zipfile.ZipFile(sys.argv[1]) as feed:
     first, repeats = {}, {}
     for r in rows("stop_times"):
         key = r["trip_id"], r["stop_id"]
-        visit = int(r["stop_sequence"]), r["stop_headsign"] or defaults[key[0]]
+        visit = int(r["stop_sequence"]), r["stop_headsign"] or defaults[key[0]], r.get("pickup_type") or "0"
         if key in first:
             repeats.setdefault(key, [first[key]]).append(visit)
         else:
             first[key] = visit
-    conflicts = {k: sorted(v) for k, v in repeats.items() if len({label for _, label in v}) > 1}
+    conflicts = {k: sorted(v) for k, v in repeats.items() if len({label for _, label, _ in v}) > 1}
     print(len(first), len(repeats), len(conflicts), sum(map(len, conflicts.values())))
     if conflicts:
         example = min(conflicts)
         print(example, conflicts[example])
+    pickup_pairs = [sorted(p for _, _, p in visits) for visits in conflicts.values()]
+    print(sum(pair == ["0", "1"] for pair in pickup_pairs))
+    print(sum(len({label for _, label, p in visits if p == "0"}) > 1
+              for visits in repeats.values()))
 ```
 
 
