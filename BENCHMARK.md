@@ -2984,6 +2984,10 @@ For each adjacent pair of pinned wheels, inspect byte-changed Python files prese
 
 For example, `def main(args=None):` in `pip/_internal/__init__.py` moved from line 9 in pip 20.0 to line 8 in 20.1. A host can check the original coordinate first, then search the same file for an exact quote before asking a worker to revisit it. A unique hit recovers the text location. Checking whether the function's behavior or the worker's original conclusion still holds requires reading the new implementation. The counts cover declaration-opening text, including the first lines of multiline signatures, and exclude files that disappeared.
 
+Does locating the same declaration recover the same implementation? Restrict the replay to exact declaration-opening lines unique in both files and recognized as function definitions at both coordinates by Python 3.12.16. Of 16,944 such pairs, 1,961 had different parsed bodies. At an unchanged line number, 435 of 4,408 bodies differed. Among uniquely relocated lines, 1,526 of 12,536 differed. For example, the initializer in `pip/_internal/cache.py` moved from line 265 in 20.0 to 261 in 20.1. Its new call to `TempDirectory` explicitly passes `globally_managed=True`; the earlier call supplied only the directory kind.
+
+The comparison checks the ordered syntax trees of body statements, including docstrings, without source positions. It ignores formatting and ordinary comments. It excludes the outer function's decorators, defaults and annotations. The counts describe structural differences; establishing an effect on callers requires inspecting the changed code and its dependencies.
+
 ```python
 from collections import defaultdict, Counter
 from hashlib import sha256
@@ -2992,6 +2996,15 @@ import runpy, sys
 from zipfile import ZipFile
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 import re
+import ast
+
+def function_nodes(data):
+    tree = ast.parse(data)
+    return {node.lineno: node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+body_checks = Counter()
+body_example = None
 previous = None
 counts = Counter()
 example = None
@@ -3007,6 +3020,8 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
                 continue
             old, new = ([line.removesuffix(b"\r") for line in data.split(b"\n")]
                         for data in (old_files[path], files[path]))
+            before = function_nodes(old_files[path])
+            after = function_nodes(files[path])
             frequency = Counter(old)
             locations = defaultdict(list)
             for n, line in enumerate(new, 1):
@@ -3024,8 +3039,16 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
                 else:
                     state = "ambiguous elsewhere" if hits else "absent"
                 counts[state] += 1
+                if len(hits) == 1 and n in before and hits[0] in after:
+                    left, right = before[n], after[hits[0]]
+                    changed = ([ast.dump(stmt) for stmt in left.body] !=
+                               [ast.dump(stmt) for stmt in right.body])
+                    body_checks[state, changed] += 1
+                    if changed and body_example is None:
+                        body_example = old_name, name, path, n, hits[0], left.name
     previous = name, files
 print(dict(counts), sum(counts.values()), example)
+print(sorted(body_checks.items()), body_example)
 ```
 
 ### Why are there extra unhashed files after installing a wheel?
