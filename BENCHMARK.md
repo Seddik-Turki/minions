@@ -10581,6 +10581,34 @@ A second [sensor-window replay](bench/survey-har-overlap.py) compares all 64 con
 
 A free worker received five public summary lines, including an explicit statement that accuracy was unmeasured. Groq's `openai/gpt-oss-120b` cited the four count lines correctly and calculated 1,345 test windows matching on exactly one half, 2,600 on either and 347 on neither. Its answer went on to characterize overall performance without predictions or labels. The parent marked the answer incorrect for that inference. The worker used two requests, 785 input tokens and 1,014 output tokens. When reviewing a split, check numerical agreement and performance claims separately.
 
+#### How large can a review sample be with equal coverage per person and activity?
+
+Suppose reviewers need an equal number of recorded windows for each participant doing each of the six activities, sampled without replacement within each published split. In training, all 126 person/activity combinations were represented. Participant 22 walking downstairs supplied the smallest group, with 36 windows, so the maximum balanced sample is **4,536 of 7,352 windows**. In testing, participant 10 walking downstairs supplied 38, giving **2,052 of 2,947 windows** across 54 groups. Both limits are attainable by taking that many windows from each group.
+
+Balancing the six activity totals alone would allow 5,916 training windows and 2,520 test windows. Those larger budgets cannot meet the additional equal-per-person requirement. For a review handoff, check the smallest requested group before allocating work. These bounds count windows, which may share sensor readings.
+
+Run the following with the pinned outer UCI archive as the argument. It checks the full participant-by-activity grid so a missing combination contributes a zero.
+
+```python
+import io, sys
+from collections import Counter
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        root = f"UCI HAR Dataset/{split}/"
+        people = data.read(root + f"subject_{split}.txt").split()
+        labels = data.read(root + f"y_{split}.txt").split()
+        pairs = Counter(zip(map(int, people), map(int, labels), strict=True))
+        subjects = sorted({p for p, _ in pairs})
+        activities = range(1, 7)
+        cells = {(p, a): pairs[p, a] for p in subjects for a in activities}
+        cap = min(cells.values())
+        by_activity = {a: sum(cells[p, a] for p in subjects) for a in activities}
+        print(split, len(people), len(cells), cap, len(cells)*cap, sorted(k for k,v in cells.items() if v==cap),
+              min(by_activity.values())*6)
+```
+
 #### How many activities can a shared-window lookup identify?
 
 The optional `--label-lookup` replay indexes both ends of the training windows by participant and exact three-axis readings. For each test window it predicts only if all matching training labels agree. The held-out label enters only when scoring the prediction. On the seed-42 random split, the lookup correctly classified **2,600 of 2,600 answered windows**, with 347 unmatched windows and zero conflicting labels. Coverage was 2,600/2,947 (88.2%). On the published participant split it abstained on all 2,947 windows. Accuracy among answered windows is therefore undefined for that split. The comparison measures how many answers an exact lookup can obtain from reused readings in this dataset. It does not quantify how the split changes the accuracy of a trained activity classifier.
