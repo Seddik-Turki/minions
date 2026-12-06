@@ -6,15 +6,41 @@ import sqlite3
 from pathlib import Path
 
 
+def report_service_date_join(db):
+    db.execute("""create unique index service_key on flights
+                  (printf('%04d-%02d-%02d', year, month, day), origin, carrier, flight)""")
+    rows = db.execute("""
+        with paired as (
+            select case when b.rownames is null then 'unmatched'
+                        when a.rownames = b.rownames then 'same row'
+                        else 'wrong row' end as pairing,
+                   cast(nullif(a.dep_delay, '') as integer) >= 15 as actual_late,
+                   cast(nullif(b.dep_delay, '') as integer) >= 15 as joined_late
+            from flights a left join flights b
+              on substr(a.time_hour, 1, 10) = printf('%04d-%02d-%02d', b.year, b.month, b.day)
+             and a.origin = b.origin and a.carrier = b.carrier and a.flight = b.flight
+        )
+        select pairing, count(*), count(actual_late), count(joined_late),
+               sum(coalesce(actual_late, 0)), sum(coalesce(joined_late, 0)),
+               count(*) filter (where actual_late = 1 and joined_late = 0),
+               count(*) filter (where actual_late = 0 and joined_late = 1)
+        from paired group by pairing order by pairing
+    """)
+    print("Pairing | flights | source observed | joined observed | source late | joined late | late to below threshold | below threshold to late")
+    for row in rows:
+        print(" | ".join(map(str, row)))
+
+
 def replay(path):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
-    fields = ("rownames", "year", "month", "day", "carrier", "flight", "origin", "dest", "sched_dep_time")
+    fields = ("rownames", "year", "month", "day", "carrier", "flight", "origin", "dest", "sched_dep_time", "time_hour", "dep_delay")
     db = sqlite3.connect(":memory:")
     db.execute("create table flights (" + ", ".join(fields) + ")")
     with path.open(encoding="utf-8", newline="") as stream:
-        db.executemany("insert into flights values (?,?,?,?,?,?,?,?,?)",
+        placeholders = ", ".join("?" for _ in fields)
+        db.executemany(f"insert into flights values ({placeholders})",
                        (tuple(row[key] for key in fields) for row in csv.DictReader(stream)))
     # Deliver the two inclusive ranges in source order, with 1,000 rows in both.
     db.execute("""create view delivered as
@@ -63,6 +89,7 @@ def replay(path):
               f"union bounds {first + second - max_shared}..{first + second - min_shared}, "
               f"shared hits {shared}, actual union {total}")
         assert first + second - shared == total
+    report_service_date_join(db)
     db.close()
 
 

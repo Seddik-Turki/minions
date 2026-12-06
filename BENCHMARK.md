@@ -4666,6 +4666,10 @@ SELECT count(*) AS output_rows, count(*) FILTER (WHERE actual = expected) AS cor
 FROM matched;
 ```
 
+**Can a delay dashboard hide these mismatches?** We counted departures delayed by at least 15 minutes, keeping blank delays unknown. Restricting the audit to the 32,003 wrong-row matches gave 10,902 recorded late departures on the source side and 10,851 after the join, a difference of just 51. Yet among the 29,793 with a recorded delay on both sides, 5,754 late departures moved below the threshold and 5,652 crossed it in the opposite direction. Dropping unmatched rows would also hide 2,321 recorded late departures from the source.
+
+For a threshold report assembled from worker outputs, request both directions of disagreement on paired records and a separate count of known outcomes left unmatched. The signed difference alone hides opposing errors. Replay with `python bench/survey-flight-retry-keys.py flights.csv` to see source and joined denominators for each pairing.
+
 ## Comparing inventory plans with unknown supplier eligibility
 
 A synthetic inventory comparison asked whether changing plans guarantees an increase in qualifying units when supplier eligibility is uncertain. Each supplier keeps its qualification across the old and new plans. Qualifying A changed from 10 to 15 units, ineligible B from 30 to 10, and unknown C, D and E from 4 to 8, 9 to 2, and 12 to 12 respectively. Across all eight assignments of the unknowns the attainable changes were -2, +2, +5 and +9 units. One Groq GPT-OSS 120B worker correctly gave the bounds and concluded that an increase was uncertain. Its maximum qualified A, C and E; its minimum qualified A and D. The receipt attached no source excerpts. The parent checked the cited CSV rows and both assignments. The tool-backed run used two requests, 803 input tokens and 799 output tokens.
