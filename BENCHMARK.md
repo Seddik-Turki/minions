@@ -8907,6 +8907,27 @@ SELECT COUNT(*) AS exits, COUNT(next_m) AS seen_again,
 FROM followup WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3);
 ```
 
+**How many routes returned within three months of an exit alert?** Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
+
+Dropping every alert whose deadline falls after December would discard four already observed returns. For example, LGA–CAE triggered in October and returned in December, before its January deadline. Conversely, LGA–MSN triggered in May and returned in September, after its August deadline. Run this against the same 2013 table to inspect the classification of each exit. Month numbers above 12 denote months of the following year.
+
+```sql
+WITH active AS (
+  SELECT DISTINCT origin, dest, CAST(month AS INTEGER) AS m FROM flights
+), visits AS (
+  SELECT origin, dest, m, LEAD(m) OVER (PARTITION BY origin, dest ORDER BY m) AS next_m
+  FROM active
+), exits AS (
+  SELECT *, m + 3 AS alert, m + 6 AS deadline FROM visits
+  WHERE m + 3 <= 12 AND (next_m IS NULL OR next_m > m + 3)
+)
+SELECT origin, dest, alert, next_m, deadline,
+       CASE WHEN next_m <= deadline THEN 'returned'
+            WHEN deadline <= 12 THEN 'did not return within horizon'
+            ELSE 'unresolved' END AS outcome
+FROM exits ORDER BY alert, origin, dest;
+```
+
 How often would an unchanged airport count hide a change of origin? Across all nine shifts of a three-month window in the pinned 2013 flights CSV, 851 destination-window pairs had flights in both windows. In 43 pairs the set of origin airports changed. Comparing only the number of origins detects 42 and misses one. AVL went from two January rows at EWR to three April rows at LGA, with no February or March rows. Both windows therefore show one origin. The counts describe the flight export; they do not establish a permanent timetable change.
 
 Run this SQLite query after importing the pinned CSV as `flights`. It counts each continuing destination once per shift, regardless of flight volume. The three result columns are continuing pairs, pairs with a changed origin set, and changed pairs with equal origin counts.
