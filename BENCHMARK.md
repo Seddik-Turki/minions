@@ -9172,6 +9172,50 @@ A daily 02:30 schedule in 2025 produces 365 local slots per zone ID. Across all 
 
 For a schedule audit, group candidate instants by zone and local date before totaling them. Use execution records to establish how the scheduler handled each exceptional slot. The replay checks both fold values by converting to UTC and back. An independent forward scan of UTC quarter-hours reproduced all three group sizes. Reproduce with `python bench/survey-tzdata.py OLD_WHEEL NEW_WHEEL --daily-schedule` using the same 2025.1 and 2025.2 wheels as the [zone inventory replay](bench/survey-tzdata.py).
 
+#### Can a timezone migration move a job without changing its daily run count?
+
+For the 2025 daily 02:30 schedule, all 597 zone IDs shared by tzdata 2025.1 and 2025.2 had identical sets of UTC candidates on every local date. The new ID `America/Coyhaique` requires a separate migration question. If a job previously used `America/Santiago` and switches to Coyhaique, **154 scheduled UTC instants change**, from April 6 through September 6 inclusive. Each affected local slot has one candidate under both configurations. A check limited to missing or repeated runs would report zero differences. Using `America/Punta_Arenas` as the old ID instead gives zero changed instants for this schedule and year. The old configured ID is therefore required to answer the migration question.
+
+Run this check from the repository root with the two pinned wheels as arguments. It compares the candidate instants directly and skips identical zone files.
+
+```python
+import runpy, sys
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+survey = runpy.run_path("bench/survey-tzdata.py")
+old, new = [survey["zone_files"](Path(p), digest)
+            for p, digest in zip(sys.argv[1:], survey["DIGESTS"], strict=True)]
+def candidates(local, zone):
+    result = set()
+    for fold in (0, 1):
+        utc = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+        if utc.astimezone(zone).replace(tzinfo=None) == local:
+            result.add(utc)
+    return result
+
+def compare(first, second):
+    zones = [ZoneInfo.from_file(BytesIO(data)) for data in (first, second)]
+    moved, resized = [], []
+    for day in range(365):
+        local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
+        a, b = [candidates(local, zone) for zone in zones]
+        if a != b:
+            moved.append(local.date())
+        if len(a) != len(b):
+            resized.append(local.date())
+    return moved, resized
+
+shared = old.keys() & new.keys()
+assert len(shared) == 597 and new.keys() - old.keys() == {"America/Coyhaique"}
+assert all(old[k] == new[k] or compare(old[k], new[k]) == ([], []) for k in shared)
+for k in ("America/Santiago", "America/Punta_Arenas"):
+    moved, resized = compare(old[k], new["America/Coyhaique"])
+    print(k, len(moved), moved[:1], moved[-1:], len(resized))
+```
+
 ### Distinguishing duplicate dispatch from a retried attempt
 
 In a complete synthetic 600-row log, exact job and slot matching selected eight records. The [local replay](bench/replay-scheduler-dispatch.mjs) counted two candidate rows, one dispatch ID, two distinct started attempts and one successful attempt. Lines 80 and 129 repeat the same start record. Attempt A1 failed on line 208, A2 started on 415, and A2 completed on 596.
