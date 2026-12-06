@@ -13419,6 +13419,8 @@ For an audit of activity-label changes, count ordered transitions between adjace
 
 When one interior activity label is missing within a participant's sequence, equal neighboring labels permit zero or two changes across the gap. Different neighbors permit one or two changes. Masking each eligible row separately gave 7,310 training cases (6,792 equal neighbors) and 2,929 test cases (2,707 equal neighbors). The true count attained the minimum in every case. A new sequence can still exceed that minimum. For example, A-B-A has two changes despite equal visible neighbors. Return the possible counts when the hidden label is unavailable.
 
+Masking consecutive blocks shows the first failure of the endpoint estimate at **six hidden labels** in each split. At that width it undercounts in 2 of 7,205 eligible training blocks and 1 of 2,884 test blocks. For participant 19, training rows 3,953 and 3,960 both have label 2. The six intervening rows all have label 3, so the two visible endpoints conceal both a departure from label 2 and a return. Test rows 733 through 740 show the same pattern for participant 9. These counts enumerate overlapping candidate gaps with both endpoints inside one participant's sequence.
+
 When one worker must review a participant's entire sequence, the CSV planner can keep participants intact. The pinned manifests have one contiguous block per participant. With eight contiguous assignments, preserving those blocks raises the smallest feasible maximum from **919 to 1,101 rows** in training and from **369 to 582 rows** in testing. Those are increases of 19.8% and 57.7% in the busiest assignment's row count. A worker can count all within-participant transitions in its own assignment with this layout. Row counts measure workload only when rows take comparable effort.
 
 To reproduce the planner comparison, write a CSV with header `participant,activity` followed by the `rows` from the replay below, in manifest order. Run `python bench/locate-csv-records.py manifest.csv --max-chunks 8` and then add `--keep-group participant`. Compare `minimumRowLimit` in the two reports.
@@ -13452,6 +13454,25 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
                 assert actual in possible
                 gaps[tuple(sorted(possible)), actual] += 1
         print(split, sum(gaps.values()), sorted(gaps.items()))
+        changes = [0]
+        for left, right in zip(labels, labels[1:]):
+            changes.append(changes[-1] + (left != right))
+        # Each participant occupies one uninterrupted block in this manifest.
+        assert len(list(groupby(people))) == len(set(people))
+        for width in range(1, 7):
+            eligible = 0
+            misses = []
+            for left in range(len(rows) - width - 1):
+                right = left + width + 1
+                if people[left] != people[right]:
+                    continue
+                eligible += 1
+                actual = changes[right] - changes[left]
+                if actual > (labels[left] != labels[right]):
+                    misses.append((left + 1, right + 1, actual))
+            if misses:
+                print(split, width, eligible, len(misses), misses[0])
+                break
         expected = sum(1 for _ in groupby(rows))
         for width in (64, 256):
             chunks = [rows[i:i+width] for i in range(0, len(rows), width)]
