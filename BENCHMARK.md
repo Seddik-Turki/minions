@@ -12555,6 +12555,56 @@ const oversized = reports.find(([p]) => p.endsWith('boosttest/testcase17/result.
 console.log('oversized tokens and distinct bodies', packet([oversized], true), oversized[1].length);
 ```
 
+### Can a reviewer triage the oversized Boost.Test version failure from a smaller packet?
+
+For the question "Which versions and files illustrate the mismatch, where was it reported, and can we identify the build step responsible?", the full inventory above exceeded the evidence budget. A local scan instead matched 518 version-mismatch lines in the diagnostic. It retained one example per observed version, the counts, and both source-location lines. The two location lines accounted for every other nonblank line. These line numbers address the decoded diagnostic text, including its leading blank lines.
+
+The complete worker evidence below used 548 UTF-8 bytes and 150 o200k_base tokens with no final newline.
+
+```text
+Case: ModuleInfoTest.DLLInfoTest / VersionInfoTest; kind=failure
+Parsed body: 518 full-line version mismatch entries; 518 distinct file names, case-sensitive.
+Expected version 11324 on all 518 entries.
+Observed version 11319 on 508 entries; observed version 1 on 10 entries.
+Body line 3: [Error] - Version Information of CheckOpenGL.exe is wrong: '11319' instead of '11324'
+Body line 4: Version Information of DeviceTerminal.exe is wrong: '1' instead of '11324'
+Body line 522: == [File] - source/TS_DeploymentTest.cpp
+Body line 523: == [Line] - 250
+```
+
+One tool-backed Gemini `gemini-3.5-flash-lite` run on `sidekick-gemini-lite` correctly returned the expected version, both observed versions, both example filenames and the reported source location. It left the causal build step unknown. The parent verified those claims against the XML and accepted the answer. The worker used two requests, 764 input tokens and 153 output tokens. It did not repeat the frequency counts, which the task did not request. This trial tested a narrow triage question. Listing every affected filename would require different evidence, and no full-body worker comparison was run.
+
+To check the evidence, pass the pinned Jenkins xUnit ZIP to this local replay.
+
+```python
+import hashlib, re, runpy, sys
+from collections import Counter
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"
+with ZipFile(archive) as z:
+    member, = [n for n in z.namelist() if n.endswith("/boosttest/testcase17/result.xml")]
+    root = ET.fromstring(z.read(member))
+rows = runpy.run_path("bench/survey-junit-duplicates.py")["failure_rows"]
+row, = rows(root, include_retries=True, require_complete=True)
+pattern = re.compile(r"(?:\[Error\] - )?Version Information of (.+?) is wrong: '([^']*)' instead of '([^']*)'")
+lines = row["text"].split("\n")
+records, other = [], []
+for i, line in enumerate(lines, 1):
+    match = pattern.fullmatch(line.strip())
+    if match:
+        records.append((i, *match.groups()))
+    elif line.strip():
+        other.append((i, line.strip()))
+print("matching lines, distinct names", len(records), len({r[1] for r in records}))
+print("observed", Counter(r[2] for r in records), "expected", Counter(r[3] for r in records))
+print("other lines",len(other),[(i,l[:120]) for i,l in other[:12]])
+print("first and last", records[0],records[-1])
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
