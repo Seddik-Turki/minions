@@ -904,18 +904,20 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const groqDeprecations={source:groqDeprecationsUrl,observedAt:groq.observedAt,stale:groq.stale,
     lastFailure:groq.lastFailure,...(groq.readError && {readError:groq.readError}),
     notices:groq.observedAt ? notices : null};
+  const claims=omni.observedAt && !omni.readError ? omni.entries.flatMap(({id,claims})=>
+    claims.filter(claim=>claim.model===model).map(claim=>{
+      const provider=knownProvider(id);
+      const terms=provider?.termsSource && provider.freeTier ? {provider:provider.id,text:provider.freeTier,
+        sourceUrl:provider.termsSource,checkedAt:provider.termsCheckedAt ?? null} : null;
+      return {provider:id,...claim,...(terms && {providerTerms:terms})};
+    })) : null;
   const omniRouteEvidence={source:omniEvidenceUrl,ledgerFile:omni.ledgerFile,previousLedgerFile:omni.previousLedgerFile,observedAt:omni.observedAt,stale:omni.stale,
     previousObservedAt:omni.previousObservedAt,listingChanges:omni.listingChanges,
     claimChanges:omni.claimChanges?.filter(change=>change.model===model) ?? null,
     summaryChanges:omni.summaryChanges?.filter(change=>change.model===model) ?? null,
     lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),
-    claims:omni.observedAt && !omni.readError ? omni.entries.flatMap(({id,claims})=>
-      claims.filter(claim=>claim.model===model).map(claim=>{
-        const provider=knownProvider(id);
-        const terms=provider?.termsSource && provider.freeTier ? {provider:provider.id,text:provider.freeTier,
-          sourceUrl:provider.termsSource,checkedAt:provider.termsCheckedAt ?? null} : null;
-        return {provider:id,...claim,...(terms && {providerTerms:terms})};
-      })) : null};
+    listing:omni.readError ? 'unreadable_snapshot' : claims===null ? 'no_snapshot' :
+      claims.length ? 'listed' : 'absent_from_snapshot',claims};
   return {model,sources,omniRouteEvidence,groqDeprecations,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(providerDeprecations.length && {providerDeprecations}),
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),

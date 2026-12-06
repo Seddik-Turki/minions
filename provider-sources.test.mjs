@@ -879,6 +879,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(failed.groqDeprecations.bundledRouteMatches,fresh.groqDeprecations.bundledRouteMatches);
   const ledger=(await findModelLeads('exact/id')).omniRouteEvidence;
   assert.equal(ledger.stale,true);
+  assert.equal(ledger.listing,'listed');
   const wire='  '+JSON.stringify({schemaVersion:1,evidence:['sambanova','fixture-before'].map(provider=>({
     provider,modelId:'exact/id',checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
         ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n';
@@ -895,7 +896,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(ledger.claims.map(({providerTerms,summary,...claim})=>claim),['sambanova','fixture-before'].map(provider=>({provider,model:'exact/id',
     claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01',
     ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})})));
-  assert.deepEqual((await findModelLeads('Exact/id')).omniRouteEvidence.claims,[]);
+  const absentLedger=(await findModelLeads('Exact/id')).omniRouteEvidence;
+  assert.deepEqual(absentLedger.claims,[]);
+  assert.equal(absentLedger.listing,'absent_from_snapshot');
   const migration=(await findModelLeads('older')).groqDeprecations;
   assert.equal(migration.stale,true);
   assert.deepEqual(migration.notices,[
@@ -1153,6 +1156,13 @@ test('scouting reuses recent observations and retains independent search evidenc
   const staleNotice=(await providerScout({refresh:true})).groqDeprecations;
   assert.equal(staleNotice.stale,true);
   assert.deepEqual(staleNotice.noticeChanges,editedNotice.noticeChanges);
+  const ledgerDir=join(home,'.free-sidekick','provider-sources','omniroute-evidence');
+  const latestLedger=readdirSync(ledgerDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+  await writeFile(join(ledgerDir,latestLedger),'{');
+  const damagedLedger=(await findModelLeads('exact/id')).omniRouteEvidence;
+  assert.equal(damagedLedger.listing,'unreadable_snapshot');
+  assert.equal(damagedLedger.claims,null);
+  assert.ok(damagedLedger.readError.includes(latestLedger));
   const noticeDir=join(home,'.free-sidekick','provider-sources','groq-deprecations');
   const latestNoticeFile=readdirSync(noticeDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
   const noticePath=join(noticeDir,latestNoticeFile);
@@ -1249,6 +1259,7 @@ test('failure and recovery are scoped to a source and preserve its last good com
   assert.equal(cold.refreshCommand,'free-sidekick providers sources refresh');
   assert.equal(cold.documentedLeads,undefined);
   assert.equal(cold.omniRouteEvidence.claims,null);
+  assert.equal(cold.omniRouteEvidence.listing,'no_snapshot');
   assert.equal(cold.huggingFacePromotions.listing,'no_snapshot');
   const bundled=await findModelLeads('Qwen/Qwen2.5-7B-Instruct');
   assert.deepEqual(bundled.documentedLeads,[{provider:'siliconflow',status:'research_only',
