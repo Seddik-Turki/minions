@@ -161,6 +161,14 @@ If the worker returns only line references, ask it to name the values those line
 
 Look for `matchingLines: 2`, `occurrences: 3` and `scannedLines: 4` in the same receipt entry. The second line contributes two occurrences. If the receipt lacks `countEvidence`, the worker's answer alone leaves the tool check unverified. [Larger log trial](BENCHMARK.md#counting-matching-log-lines-without-paging-through-hits)
 
+**Try a large-log review offline.** Which continuous stretch of time contains half the alerts in a 4.75-million-record system log? From the Minions installation, run this command with Python 3:
+
+```sh
+python bench/rank-hourly-alerts.py --half-alert-window demo/bgl-hourly-counts.csv
+```
+
+The bundled hourly counts reproduce the earliest qualifying 64-hour window, with 192,925 of 348,460 alerts. This gives a reviewer a time range to inspect before sharing log excerpts with a worker. [Data and verification method](BENCHMARK.md#what-is-the-shortest-continuous-window-containing-half-the-recorded-alerts)
+
 ### Pick a first task in your project
 
 Choose a read-only investigation you would normally give a native subagent. A CI log with several retries is a good example when the final error leaves the cause unclear. Give the host the path to a log you are comfortable sharing with the selected provider:
