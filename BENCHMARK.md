@@ -3581,13 +3581,17 @@ FROM days;
 
 ### How much follow-up does a missing-day shortlist need?
 
-On the same 337 shards of 1,000 flights each (the last is shorter), a full reduction returns 9,179 carrier-day counts. A two-pass alternative first collects each shard's date range and its zero-count keys: 124 key occurrences, or 123 distinct candidates. For each candidate, query only shards whose date ranges include its date, skipping shards that already reported zero for that key. This takes 303 candidate/shard checks. Returning only positive matches gives 112 replies that clear 110 distinct candidates. The remaining 13 keys exactly match the full reduction.
+On the same 337 shards of 1,000 flights each (the last is shorter), a full reduction returns 9,179 carrier-day counts. A two-pass alternative first collects each shard's date range and its zero-count keys: 124 key occurrences, or 123 distinct candidates. For each candidate, query only shards whose date ranges include its date, skipping shards that already reported zero for that key. This takes 303 candidate/shard checks across 52 shards. Batching all candidate keys for each shard requires 52 follow-up requests. Returning only positive matches gives 112 replies that clear 110 distinct candidates. The remaining 13 keys exactly match the full reduction.
 
 Use this approach when workers retain access to their shards for a second round. Confirm that all requested shards completed before interpreting a missing positive reply. The counts measure logical keys exchanged. The second pass also sends candidate keys and needs per-shard completion records. Elapsed time and token use were not measured.
 
-To replay in SQLite, keep the `fragments` definition above and replace the query starting at `), days AS` with:
+Import the pinned nycflights13 flights CSV as `flights` in SQLite. Its one-based `rownames` column preserves the shard boundaries. Run this query to count the follow-up work.
 
 ```sql
+WITH fragments AS (
+  SELECT (CAST(rownames AS INTEGER) - 1) / 1000 AS shard,
+         carrier, year, month, day, COUNT(NULLIF(arr_delay, '')) AS observed
+  FROM flights GROUP BY shard, carrier, year, month, day
 ), windows AS (
   SELECT shard, MIN(year*10000 + month*100 + day) AS first_day,
          MAX(year*10000 + month*100 + day) AS last_day
@@ -3601,7 +3605,8 @@ To replay in SQLite, keep the `fragments` definition above and replace the query
   WHERE f.observed IS NULL OR f.observed > 0
 )
 SELECT (SELECT COUNT(*) FROM fragments) AS full_count_rows,
-       COUNT(*) AS candidate_checks, SUM(observed > 0) AS positive_replies,
+       COUNT(*) AS candidate_checks, COUNT(DISTINCT shard) AS queried_shards,
+       SUM(observed > 0) AS positive_replies,
        (SELECT COUNT(*) FROM candidates c WHERE NOT EXISTS (
           SELECT 1 FROM checks x WHERE x.carrier=c.carrier AND x.year=c.year
           AND x.month=c.month AND x.day=c.day AND x.observed > 0)) AS confirmed_days
