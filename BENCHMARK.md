@@ -2182,6 +2182,39 @@ A Gemini 3.5 Flash Lite worker read the six monthly rows and correctly identifie
 
 A fresh delegation on the same Gemini route received the same six rows with an added instruction to minimize qualifying_needed and sum late_needed. It returned both failure totals and all six monthly addends correctly. For AA it selected July but paired it with June's value of 33. July's threshold is 16. The receipt reproduced all six source rows accurately, so citation coverage alone would have accepted an incorrect recommendation. This second answer was also reviewed as incorrect (two requests, 764 input tokens, 472 output tokens). Each prompt was tried once.
 
+#### Which months should reviewers check when two more must pass?
+
+Change the annual policy to require ten passing months. AA and US each have eight certain passes and three unresolved months. A reviewer now needs two monthly passes to prove success, or two monthly failures to rule it out. The cheapest months depend on which outcome the reviewer is trying to establish.
+
+| Carrier | Fewest additional qualifying arrivals proving an annual pass | Fewest additional late arrivals proving an annual failure |
+|---|---|---|
+| AA | 49 across July (16) and June (33) | 54 across December (12) and June (42) |
+| US | 25 across December (1) and April (24) | 42 across June (13) and April (29) |
+
+For any unresolved target, let `u` be the number of open months and `k` the additional passes required. Sum the `k` smallest monthly pass costs for the cheapest proof of success. Sum the `u-k+1` smallest failure costs for the cheapest proof of failure. Each flight contributes to one month, so evidence counts add across selected months. Enumerating all candidate month subsets agreed with both minima in all 21 unresolved carrier/target combinations in the export. Actual lookup effort depends on the outcomes recovered.
+
+In the [monthly service replay](#did-an-airline-meet-its-on-time-target-in-enough-months), retain the `months` and `bounds` CTEs and replace the final SELECT with the following continuation. It also identifies VX, whose nine certain passes leave one open month. Fourteen qualifying arrivals or one late arrival would settle its ten-month target.
+
+```sql
+, open_months AS (
+  SELECT m.carrier, m.month, 10-b.min_months AS passes_needed,
+         b.max_months-10+1 AS failures_needed,
+         (3*m.flights+3)/4-m.on_time AS pass_cost,
+         m.on_time+m.missing-(3*m.flights+3)/4+1 AS fail_cost
+  FROM months AS m JOIN bounds AS b USING (carrier)
+  WHERE b.min_months < 10 AND b.max_months >= 10
+    AND 4*m.on_time < 3*m.flights AND 4*(m.on_time+m.missing) >= 3*m.flights
+), ranked AS (
+  SELECT *, row_number() OVER (PARTITION BY carrier ORDER BY pass_cost, cast(month AS INTEGER)) AS p,
+            row_number() OVER (PARTITION BY carrier ORDER BY fail_cost, cast(month AS INTEGER)) AS f
+  FROM open_months
+)
+SELECT carrier,
+       sum(CASE WHEN p <= passes_needed THEN pass_cost ELSE 0 END) AS min_qualifying,
+       sum(CASE WHEN f <= failures_needed THEN fail_cost ELSE 0 END) AS min_late
+FROM ranked GROUP BY carrier ORDER BY carrier;
+```
+
 #### Which days need missing flight outcomes checked before a dashboard can report a pass?
 
 Suppose the daily target is at least 75% of all scheduled flights arriving less than 15 minutes late. Treat a blank arrival delay as an unresolved outcome. In the pinned 2013 flights CSV, **219 of 365 dates passed under every assignment of the missing outcomes, 133 failed under every assignment, and 13 could go either way**. Restricting the denominator to flights with recorded delays would mark seven of those 13 dates as passing and six as failing. A reviewer can concentrate follow-up on the 13 dates.
