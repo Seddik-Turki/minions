@@ -4266,6 +4266,49 @@ if example:
         print(trip, "examples missing from this trip:", sorted(all_stops - stops)[:3])
 ```
 
+Would keeping a single trip also preserve the earliest scheduled arrival at every reachable stop? Of the 412 tied departure slots, one boarding visit could reproduce the full destination set in 318, but only 294 had a visit that also attained the earliest arrival at every destination. In the other 24 of those 318 slots, keeping a trip with full destination coverage could still give a rider a later arrival.
+
+There were 5,324 slot-and-destination pairs reachable from at least two boarding visits. Their arrival times differed in 1,918 pairs across 213 slots. The largest spread was 13 minutes: on route 66, direction 1, two visits departed stop 926 at 14:51 and reached stop 1323 at 15:17 and 15:30. Each visit is scored by its earliest scheduled regular drop-off at that exact stop after boarding, including when a trip visits it more than once. A rider choosing a trip needs the arrival associated with that trip. For this pinned service date the relevant regular drop-offs had recorded arrival times. Continue the preceding replay with:
+
+```python
+wanted = {trip for choices in options.values() for trip, _, _ in choices}
+calls = defaultdict(list)
+with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
+    for r in csv.DictReader(TextIOWrapper(raw)):
+        if r["trip_id"] in wanted and r["drop_off_type"] in ("", "0"):
+            h, m, s = map(int, r["arrival_time"].split(":"))
+            calls[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], 3600*h + 60*m + s))
+summary = Counter()
+largest = None
+for key, choices in sorted(options.items()):
+    per_visit = []
+    by_stop = defaultdict(list)
+    for trip, seq, stops in choices:
+        arrivals = {}
+        for later, stop, seconds in calls[trip]:
+            if later > seq:
+                arrivals[stop] = min(arrivals.get(stop, seconds), seconds)
+        assert arrivals.keys() == stops
+        per_visit.append(arrivals)
+        for stop, seconds in arrivals.items():
+            by_stop[stop].append(seconds)
+    fastest = {stop: min(values) for stop, values in by_stop.items()}
+    summary["one visit preserves all earliest arrivals"] += any(a == fastest for a in per_visit)
+    differs = False
+    for stop, values in by_stop.items():
+        if len(values) < 2:
+            continue
+        summary["shared destinations"] += 1
+        spread = max(values) - min(values)
+        if spread:
+            differs = True
+            summary["different arrivals"] += 1
+            if largest is None or spread > largest[0]:
+                largest = (spread, key, stop, sorted(values))
+    summary["slots with arrival differences"] += differs
+print(dict(summary), largest)
+```
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
