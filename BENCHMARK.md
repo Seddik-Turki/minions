@@ -9300,7 +9300,7 @@ Schedule: local 02:30 Africa/Ceuta maps to 00:30Z or 01:30Z. Selection policy un
 00:54Z job=BETA attempt=b2 event=completed
 ```
 
-Gemini 3.5 Flash Lite read the log and returned all four verdicts correctly. A started on time and finished late. B started on time, and its completion remained unknown because the only completion with attempt ID `b2` belonged to job `BETA`. The partial export leaves open whether B finished outside the recorded lines. All five cited lines matched the supplied text. The accepted run used two requests, 714 input tokens and 283 output tokens. In this example dispatch evidence resolved the start question even though the repeated-time selection policy was unavailable.
+Gemini 3.5 Flash Lite read the log and returned all four verdicts correctly. A started on time and finished late. B started on time, and its completion remained unknown because the only completion with attempt ID `b2` belonged to job `BETA`. The partial export leaves open whether B finished outside the recorded lines. All five cited lines matched the supplied text. The accepted run used two requests, 714 input tokens and 283 output tokens. In this example dispatch evidence resolved the start question even though the repeated-time selection policy was unavailable. [Synthetic execution log, worker answer and usage](bench/receipts/partial-deadline-execution.json)
 
 ### Distinguishing duplicate dispatch from a retried attempt
 

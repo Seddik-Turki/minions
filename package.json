@@ -95,6 +95,7 @@
     "bench/survey-har-overlap.py",
     "bench/survey-ci-job-order.py",
     "bench/receipts/bgl-three-tag-ranking.json",
+    "bench/receipts/partial-deadline-execution.json",
     "bench/receipts/airport-backlog-priority.json",
     "bench/receipts/bundled-demo-stdio.json",
     "bench/receipts/flight-service-level-interpretation.json",
