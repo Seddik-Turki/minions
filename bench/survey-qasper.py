@@ -1125,6 +1125,20 @@ def assigned_packet_texts(path, question_id, passage_id=None):
     raw = Path(path).read_bytes()
     encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
     packet = json.loads(raw.decode(encoding), object_pairs_hook=unique_fields)
+    if isinstance(packet, dict) and "questions" not in packet and isinstance(packet.get("questionId"), str):
+        rows = packet.get("passages")
+        if not isinstance(rows, list) or not isinstance(packet.get("question"), str):
+            raise ValueError("invalid single-question handoff")
+        texts = {}
+        for row in rows:
+            if (not isinstance(row, dict) or not isinstance(row.get("text"), str)
+                    or any(type(row.get(k)) is not int or row[k] < 1 for k in ("section", "paragraph"))):
+                raise ValueError("invalid passage in single-question handoff")
+            key = f"S{row['section']}P{row['paragraph']}"
+            if key in texts:
+                raise ValueError(f"duplicate passage coordinate in single-question handoff: {key}")
+            texts[key] = row["text"]
+        packet = {"paper": packet.get("paper"), "questions": [{"id": packet["questionId"], "passages": texts}]}
     if not isinstance(packet, dict) or not isinstance(packet.get("paper"), str) or not isinstance(packet.get("questions"), list):
         raise ValueError("invalid review packet")
     source = packet.get("passages")
@@ -2003,7 +2017,7 @@ if __name__ == "__main__":
                         help="with --check-quote, exit 3 if the excerpt fails the selected matching rule")
     parser.add_argument("--check-quote", metavar="TEXT",
                         help="with --cited-passage, report whether the supplied passage contains this exact substring")
-    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Return the exact text of one question-scoped citation in a saved review or batch packet")
+    parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Return the exact text of one question-scoped citation in a saved single-question handoff, review or batch packet")
     parser.add_argument("--list-oversized-questions", action="store_true", help="List question IDs and measured payload sizes still over budget after splitting")
     parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
     parser.add_argument("--packet-output", type=Path, metavar="NEW_FILE", help="Write a review passage packet directly to a new UTF-8 file")

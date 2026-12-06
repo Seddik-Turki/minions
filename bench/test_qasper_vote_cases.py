@@ -16,6 +16,22 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_followup_citations_use_source_coordinates(self):
+        packet = {"paper": "p", "questionId": "q", "question": "Which result?", "passages": [
+            {"rank": 4, "section": 2, "paragraph": 9, "text": "evidence"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "packet.json"
+            path.write_text(json.dumps(packet), encoding="utf8")
+            read = survey["cited_packet_passage"]
+            self.assertEqual(read(path, "q", "S2P9")["text"], "evidence")
+            for qid, coordinate in [("q", "S1P4"), ("other", "S2P9")]:
+                with self.assertRaises(ValueError):
+                    read(path, qid, coordinate)
+            packet["passages"] *= 2
+            path.write_text(json.dumps(packet), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "duplicate passage coordinate"):
+                read(path, "q", "S2P9")
+
     def test_disjoint_pages_preserve_rank_and_original_coordinates(self):
         q = {"question_id": "q", "question": "needle"}
         paper = {"qas": [q], "full_text": [{"paragraphs": ["other", "", "needle", "also unrelated"]}]}
