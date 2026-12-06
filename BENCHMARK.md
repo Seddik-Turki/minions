@@ -2738,6 +2738,26 @@ GROUP BY p.wheelchair_boarding, s.wheelchair_boarding
 ORDER BY platform_code, station_code;
 ```
 
+#### Does every scheduled visit at an accessible platform allow pickup?
+
+All 31 platforms in the preceding comparison appear in the pinned schedule. Their 1,965 stop-time rows all belong to trips marked wheelchair accessible. Of those visits, **1,894 allow regular pickup and 71 prohibit pickup**. A departure board that checks only the platform and trip flags would include those 71 prohibited pickups. These totals cover service templates across the feed. To answer for a particular departure, also select the service date, trip and stop sequence and check current advisories. [GTFS stop-time fields](https://gtfs.org/documentation/schedule/reference/#stop_timestxt)
+
+Import `stops.txt`, `trips.txt` and `stop_times.txt` as text columns in tables named after the files. This query preserves the pickup and trip flags for each combination.
+
+```sql
+WITH platforms AS (
+  SELECT p.stop_id FROM stops AS p
+  JOIN stops AS s ON s.stop_id = p.parent_station
+  WHERE p.location_type IN ('', '0') AND s.location_type = '1'
+    AND p.wheelchair_boarding = '1' AND s.wheelchair_boarding = '2'
+)
+SELECT st.pickup_type, t.wheelchair_accessible, COUNT(*) AS visits
+FROM platforms AS p JOIN stop_times AS st ON st.stop_id = p.stop_id
+JOIN trips AS t ON t.trip_id = st.trip_id
+GROUP BY st.pickup_type, t.wheelchair_accessible
+ORDER BY st.pickup_type, t.wheelchair_accessible;
+```
+
 #### Is half the average departure gap a good estimate of passenger wait?
 
 On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
