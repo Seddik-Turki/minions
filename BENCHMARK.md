@@ -8781,6 +8781,46 @@ for i in range(len(months)-3):
 print(totals)
 ```
 
+#### Was an aircraft entering the quarterly report observed earlier in the year?
+
+Across the nine quarterly shifts in the pinned 2013 flight export, **346 of 829** additions of a carrier and tail-number pair were returns after an earlier observation. Looking forward from the removals, **346 of 836** removed pairs appeared again later in the year. Each count refers to a transition. The two 346s describe opposite ends of the same gaps, spanning 329 distinct pairs. AA and N343AA, for example, appeared in March and October with no matching observations in April through September.
+
+With three-month windows, a pair drops out and then re-enters if two consecutive observed months have at least three whole unobserved months between them. Counting those gaps directly reproduces the 346. For a review, report the earlier or later observation when one exists and state the boundaries of the export. January supplies no earlier history and December supplies no later history. An observation gap alone gives no acquisition, disposal or ownership date.
+
+Run with the pinned flights CSV as the first argument. Each transition row gives the starting month of the older window, additions, additions seen earlier, removals and removals seen later.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+months = [set() for _ in range(12)]
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as src:
+    for row in csv.DictReader(src):
+        if row["tailnum"].strip():
+            months[int(row["month"])-1].add((row["carrier"], row["tailnum"]))
+totals = Counter()
+for i in range(9):
+    before = set.union(*months[i:i+3])
+    after = set.union(*months[i+1:i+4])
+    added, removed = after-before, before-after
+    earlier = set().union(*months[:i])
+    later = set().union(*months[i+4:])
+    returned, seen_again = added & earlier, removed & later
+    totals.update(added=len(added), earlier=len(returned), removed=len(removed), later=len(seen_again))
+    print(i+1, len(added), len(returned), len(removed), len(seen_again))
+print(dict(totals))
+
+history = defaultdict(list)
+for month, pairs in enumerate(months, 1):
+    for pair in pairs:
+        history[pair].append(month)
+gaps = [(pair, a, b) for pair, active in history.items()
+        for a, b in zip(active, active[1:]) if b-a > 3]
+print("gaps, distinct pairs:", len(gaps), len({pair for pair,a,b in gaps}))
+print("example:", min(gaps))
+print("absent months:", sorted(Counter(b-a-1 for pair,a,b in gaps).items()))
+assert len(gaps) == totals["earlier"] == totals["later"]
+```
+
 #### Can missing airport metadata reverse a carrier comparison?
 
 For each carrier, measure the fraction of recorded arrival delays at least 15 minutes late. Dropping the four unmatched destinations from the preceding study reversed none of the 120 annual carrier pairs, but reversed four of 1,335 comparable carrier pairs within a month: B6/WN in May, B6/VX in June, B6/MQ in July, and DL/UA in September. Each pair had recorded arrivals on both sides of the join.
