@@ -168,6 +168,19 @@ def replay(path, transitions=False, threshold_packets=False):
     print(f"Shared missing-flight late probability: {len(shared_crossings)} pairs reverse")
     for probability, a, b in sorted(shared_crossings):
         print(f"  {a}, {b}: tie at {probability} ({float(probability):.2%})")
+    cuts = sorted({Fraction(0), Fraction(1)} | {p for p, _, _ in shared_crossings})
+    # Between adjacent crossings every pair keeps its order. At a crossing ties share a rank.
+    probes = sorted(set(cuts) | {(left + right) / 2 for left, right in zip(cuts, cuts[1:])})
+    rank_paths = {carrier: [] for carrier in bounds}
+    for probability in probes:
+        expected = {c: low + probability * (high - low) for c, (low, high) in bounds.items()}
+        for carrier, rate in expected.items():
+            rank_paths[carrier].append(1 + sum(other < rate for other in expected.values()))
+    for carrier, ranks in rank_paths.items():
+        endpoints = ranks[0], ranks[-1]
+        if min(ranks) < min(endpoints) or max(ranks) > max(endpoints):
+            print(f"Interior rank outside endpoints: {carrier} endpoints {endpoints}, "
+                  f"full range {min(ranks)} to {max(ranks)}")
     print(f"All-record comparisons: {strict} fixed strict orders, "
           f"{reversible} admit both strict orders, {touching} other (tie possible)")
 
