@@ -1,0 +1,104 @@
+{
+  "task": "Two independent timetable lookups start at the stop and time in the header. A also gives next stop 34 at 06:37. B instead gives previous stop 33 at 06:36. For each, give every compatible trip ID and say whether a unique trip is identified. Cite terminal:N for the evidence. Under 80 words.",
+  "source": {
+    "archiveSha256": "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af",
+    "arguments": [
+      "--service-date",
+      "2026-12-07",
+      "--trip-matches",
+      "9",
+      "1",
+      "10033",
+      "06:36:00"
+    ]
+  },
+  "expected": {
+    "A": [
+      "78172089",
+      "78180924"
+    ],
+    "B": [
+      "78180924"
+    ]
+  },
+  "runs": [
+    {
+      "terminalOutput": "2026-12-07 route 9 direction 1 stop 10033 06:36:00. All matching regular-pickup trips are listed below. All times are scheduled.\ntripId=78172089 previous=33@06:35:00 next=34@06:37:00\ntripId=78180924 previous=33@06:36:00 next=34@06:37:00",
+      "receipt": {
+        "delegationId": "a80448cd-5940-465e-ba78-210da9234fd6",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "**A:** Compatible trips: 78172089, 78180924. Unique trip: No (terminal:2,3).\n\n**B:** Compatible trips: 78180924. Unique trip: Yes (terminal:3).",
+        "attempts": [
+          {
+            "delegationId": "a80448cd-5940-465e-ba78-210da9234fd6",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 765,
+            "outputTokens": 81,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 1269
+          }
+        ],
+        "turn": 1
+      },
+      "review": "accepted"
+    },
+    {
+      "terminalOutput": "2026-12-07 route 9 direction 1 stop 10033 06:36:00. All matching regular-pickup trips are listed below. All times are scheduled.\ntripId=78180924 previous=33@06:36:00 next=34@06:37:00\ntripId=78172089 previous=33@06:35:00 next=34@06:37:00",
+      "receipt": {
+        "delegationId": "bbf1a52c-5174-4865-903d-6b75a7a16d23",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "**A (next 34 at 06:37):** Compatible trip IDs are 78180924 and 78172089 (terminal:2, 3). A unique trip is not identified.\n\n**B (previous 33 at 06:36):** Compatible trip ID is 78180924 (terminal:2). A unique trip is identified.",
+        "attempts": [
+          {
+            "delegationId": "bbf1a52c-5174-4865-903d-6b75a7a16d23",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 765,
+            "outputTokens": 113,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 1714
+          }
+        ],
+        "turn": 1
+      },
+      "review": "accepted"
+    }
+  ]
+}

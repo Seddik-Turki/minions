@@ -3816,6 +3816,8 @@ print("end or blank", sum(s is None or t == "" for cand in follow.values() for s
 
 For the route 9 pair, the preceding call separates the trips: both came from stop 33, but trip `78172089` listed 06:35 there and trip `78180924` listed 06:36. The lookup returns `previousCall` alongside `nextCall` so the reviewer can ask about the call that differs.
 
+In two live runs a worker read the two route 9 candidate rows, once in each order. Both times it returned both IDs when given the shared next call and selected only `78180924` when given the 06:36 departure from stop 33. Its citation for the unique match moved from terminal line 3 to line 2 when the rows were reversed. Both answers passed content review. Each run on gemini-lite (`gemini-3.5-flash-lite`) used two requests and 765 input tokens; the replies used 81 and 113 output tokens respectively. These trials checked the same two timetable questions. [Worker prompts, answers and usage](bench/receipts/gtfs-adjacent-calls.json)
+
 Across the 412 ambiguous lookups, 397 had a recorded previous stop and departure time for every candidate. On those 397, the previous stop/time pair alone identified every candidate in 87 lookups, and the next pair alone did so in 89. Their overlap was 43. Asking about both sides resolved 134 lookups, including one where neither side alone resolved every candidate. In the remaining 263 at least two trips still shared both adjacent calls. This comparison requires recorded calls on both sides and uses scheduled times throughout.
 
 Continue the preceding replay to verify that comparison:
