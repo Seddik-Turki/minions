@@ -757,6 +757,19 @@ export async function compareProviderLeads(id) {
     return {source:source.id,url:source.url,listing,observedAt:saved.observedAt ?? null,
       stale:saved.stale,lastFailure:saved.lastFailure,...(saved.readError && {readError:saved.readError}),claims};
   }));
+  let nvidiaInventory;
+  if(known?.id==='nvidia') {
+    const {url,observedAt,stale,lastFailure,readError,entries}=await scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,false,false);
+    const inventory=new Set(entries.map(row=>row.id));
+    nvidiaInventory={source:url,observedAt,stale,lastFailure,...(readError && {readError}),
+      count:observedAt && !readError ? inventory.size : null};
+    for(const source of sources) {
+      const ids=[...new Set(source.claims.flatMap(row=>row.models))].sort();
+      if(!ids.length || !observedAt || readError || source.readError) continue;
+      const directoryOnlyIds=ids.filter(model=>!inventory.has(model));
+      source.nvidiaComparison={comparedIds:ids.length,listedInBoth:ids.length-directoryOnlyIds.length,directoryOnlyIds};
+    }
+  }
   const listedAddresses=new Map();
   for(const source of sources) {
     for(const url of new Set(source.claims.map(row=>row.listedApiBaseUrl).filter(Boolean))) {
@@ -768,6 +781,7 @@ export async function compareProviderLeads(id) {
   return {requestedId:id,dossierUri:'sidekick://providers/research/'+(known?.id ?? id),catalogId:known?.id ?? null,curatedTerms:known?.freeTier ?? null,
     accountLimitsUrl:known?.accountLimitsUrl ?? null,
     curatedTermsSource:known?.termsSource ?? null,curatedTermsCheckedAt:known?.termsCheckedAt ?? null,
+    ...(nvidiaInventory && {nvidiaInventory}),
     ...(apiBaseUrlVariants.length>1 ? {apiBaseUrlVariants} : {}),sources};
 }
 

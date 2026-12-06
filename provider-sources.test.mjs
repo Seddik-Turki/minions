@@ -804,6 +804,16 @@ test('scouting reuses recent observations and retains independent search evidenc
       observedAt:claim.observedAt,sourceUpdatedAt:claim.sourceUpdatedAt,stale:false}]);
   }
   assert.equal((await findModelLeads('nvidia/prior')).nvidiaInventory.directoryListings,undefined);
+  const nvidiaComparison=await compareProviderLeads('nvidia-nim');
+  assert.equal(nvidiaComparison.nvidiaInventory.count,2);
+  const directory=nvidiaComparison.sources.find(row=>row.source==='free-llm-com');
+  assert.equal(directory.nvidiaComparison.listedInBoth,1);
+  assert.equal(directory.nvidiaComparison.comparedIds,16);
+  assert.equal(directory.nvidiaComparison.directoryOnlyIds.length,15);
+  assert.ok(directory.nvidiaComparison.directoryOnlyIds.includes('google/gemma-4-31b-it'));
+  assert.equal(nvidiaComparison.sources.find(row=>row.source==='open-free-llm-api').nvidiaComparison,undefined);
+  assert.deepEqual((await compareProviderLeads('nvidia')).nvidiaInventory,nvidiaComparison.nvidiaInventory);
+  assert.equal(hf.nvidiaInventory,undefined);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
   assert.equal(requests,16);
