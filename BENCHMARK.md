@@ -9428,30 +9428,7 @@ Suppose eight workers each review whole file diffs. In the same weekly patch, sp
 
 Assign the largest remaining file to the worker with the fewest bytes so far. The busiest worker then receives exactly 1,700,563 bytes, a 31.7% reduction in its input. This meets the smallest possible maximum for whole-file assignments on this patch, since one worker must take the largest file. A per-worker limit below that size requires splitting at least that file. Both assignments distribute the same total bytes. These figures measure rendered Git patch bytes; model tokens, review time and review quality require separate measurements.
 
-```python
-import re
-import subprocess
-
-def diff(*options):
-    return subprocess.check_output(["git", "diff", "--no-renames", "--no-color",
-        "--src-prefix=a/", "--dst-prefix=b/", "--no-ext-diff", "--no-textconv", "--full-index", "--unified=3", "--diff-algorithm=myers",
-        *options, "94d62eaf", "50bf0826"])
-
-patch = diff()
-# Git prefixes hunk content with a marker, so only a file header starts this way.
-starts = [m.start() for m in re.finditer(b"^diff --git ", patch, re.MULTILINE)]
-assert starts[0] == 0
-sizes = [end - start for start, end in zip(starts, starts[1:] + [len(patch)])]
-paths = diff("--name-only", "-z").split(b"\0")[:-1]
-assert len(paths) == len(sizes)
-loads = [0] * 8
-for size in sorted(sizes, reverse=True):
-    slot = loads.index(min(loads))
-    loads[slot] += size
-blocks = [sum(sizes[i*len(sizes)//8:(i+1)*len(sizes)//8]) for i in range(8)]
-print(len(sizes), len(patch), paths[sizes.index(max(sizes))], max(sizes))
-print(blocks, loads)
-```
+Run the [weekly patch replay](bench/survey-weekly-patch.py) with `python bench/survey-weekly-patch.py PATH_TO_MINIONS_CHECKOUT` using a checkout containing both pinned commits.
 
 #### When does one Git hunk exceed a worker's entire packet budget?
 
@@ -9465,26 +9442,7 @@ A release reviewer can split a file patch into independently identified excerpts
 
 The largest required excerpt was 1,557,034 bytes including its file header. In `BENCHMARK.md`, its hunk header starts with `@@ -510,11 +1370,13094 @@`. Even a 1 MiB assignment needs a finer split for that hunk. A reviewer can request a numbered range from the revised document for a question about the new text. A review of the edits themselves also needs the corresponding removed lines. The budgets here cover patch evidence before instructions or response allowances.
 
-Continue the preceding Python replay with this block. A file without a unified hunk stays indivisible.
-
-```python
-for cap in (65536, 262144, 1048576):
-    oversized_files = rescued = 0
-    blocked = []
-    for path, start, size in zip(paths, starts, sizes):
-        if size <= cap:
-            continue
-        oversized_files += 1
-        body = patch[start:start+size]
-        hunks = [m.start() for m in re.finditer(b"^@@ ", body, re.MULTILINE)]
-        largest = max((hunks[0] + end - pos for pos, end in
-                       zip(hunks, hunks[1:] + [size])), default=size)
-        if largest <= cap:
-            rescued += 1
-        else:
-            blocked.append((largest, path))
-    print(cap, oversized_files, rescued, len(blocked), max(blocked, default=None))
-```
+Run the [weekly patch replay](bench/survey-weekly-patch.py) with `python bench/survey-weekly-patch.py PATH_TO_MINIONS_CHECKOUT` using a checkout containing both pinned commits. A file without a unified hunk stays indivisible.
 
 ## Looking up known fields in a minified JSON report
 

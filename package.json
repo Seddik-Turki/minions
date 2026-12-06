@@ -235,6 +235,7 @@
     "bench/compare-json-lookup.py",
     "bench/receipts/json-lookup.json",
     "bench/compare-release-churn.py",
+    "bench/survey-weekly-patch.py",
     "bench/receipts/release-churn.json",
     "bench/compare-zip-builds.py",
     "bench/audit-receipt-evidence.py",
