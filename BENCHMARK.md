@@ -5068,6 +5068,44 @@ for a,b in pairwise(map(commands,sys.argv[1:])):
     print("edited in place", sorted(k for k in same if a[k][0]==b[k][0] and a[k][1]!=b[k][1]))
 ```
 
+#### Does an unchanged npm launcher preserve behavior under a different invocation name?
+
+Across npm 10.9.2, 11.0.0 and 11.1.0, the 54-byte `bin/npm-cli.js` and its direct dependency `lib/cli.js` stayed byte-identical. The latter resolves `lib/cli/entry.js` and loads it after engine validation. In 10.9.2 that entry module replaced the launcher argument with `npm -g` when the invocation path ended in `g`. The 11.0.0 release removed that branch.
+
+To check the consequence, copy the shipped launcher beside itself under the name `npmg` and ask both copies for `config get global`. On Node 24.19.0 on Windows, the ordinary launcher printed `false` in all three releases. The renamed launcher printed **true, false, false** in release order. All six commands exited successfully. A worker checking only the launcher diff or only the ordinary invocation would miss this change. This exercises a deliberately renamed file in the extracted package; the registry archives need not expose that alias in a normal installation.
+
+Replay with Python 3.12+, Node on PATH and the three registry tarballs in the order above. The test isolates the npm configuration and runs the config lookup offline.
+
+```python
+import hashlib, os, shutil, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as scratch:
+    root = Path(scratch)
+    home = root / "home"
+    home.mkdir()
+    env = {k: v for k, v in os.environ.items()
+           if not k.lower().startswith("npm_config_") and k.upper() != "NODE_OPTIONS"}
+    env.update(HOME=str(home), USERPROFILE=str(home), npm_config_offline="true",
+               npm_config_userconfig=str(home/"user.npmrc"), npm_config_globalconfig=str(home/"global.npmrc"),
+               npm_config_cache=str(home/"cache"), npm_config_update_notifier="false")
+    pins = ["5cd1e5ab971ea6333f910bc2d50700167c5ef4e66da279b2a3efc874c6b116e4",
+            "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+            "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+    assert [hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in sys.argv[1:]] == pins
+    for i, archive_path in enumerate(sys.argv[1:]):
+        dest = root / str(i)
+        with tarfile.open(archive_path) as archive:
+            archive.extractall(dest, filter="data")
+        launcher = dest/"package/bin/npm-cli.js"
+        alias = launcher.with_name("npmg")
+        shutil.copyfile(launcher, alias)
+        for entry in (launcher, alias):
+            result = subprocess.run(["node", entry, "config", "get", "global"], cwd=home,
+                                    env=env, text=True, capture_output=True, check=True)
+            print(Path(archive_path).name, entry.name, result.stdout.strip())
+```
+
 ### Does naming one bundled dependency ship just one package?
 
 In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
