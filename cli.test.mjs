@@ -3245,6 +3245,40 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
 });
 
+test('first-worker demo quotes all four cited build records through the MCP server',async t=>{
+  const {dir:home,own}=await ownedTempDir(t,'minions-first-demo-');
+  const mock=path.join(home,'demo-provider.mjs');
+  await writeFile(mock,`
+    globalThis.fetch=async (url,opts)=>{
+      if(new URL(url).hostname!=='api.groq.com') throw Error('Unexpected test request');
+      const {model,messages}=JSON.parse(opts.body);
+      const message=messages.at(-1).role==='tool'
+        ? {role:'assistant',content:'Missing path: assets/icons/pause.svg (terminal:7)\\nFailed stage: asset-manifest (terminal:8)\\nSkipped stage: package-web (terminal:10)\\nCache retry outcome: succeeded (terminal:4)'}
+        : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+      return Response.json({model,choices:[{message}]});
+    };
+  `);
+  const child=own(spawn(process.execPath,['--import',pathToFileURL(mock).href,bin,'serve','--workspace',home],{
+    env:{...env,HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home,
+      SIDEKICK_ENV_FILE:path.join(home,'empty.env'),SIDEKICK_MEMORY:path.join(home,'memory'),SIDEKICK_GROQ_FREE_KEY:'synthetic'},
+    stdio:['pipe','pipe','inherit']}));
+  child.stdout.setEncoding('utf8');
+  const resource=await rpc(child,{jsonrpc:'2.0',id:1,method:'resources/read',params:{
+    uri:'sidekick://benchmarks/sources/demo%2Fasset-build.log'}});
+  const terminalOutput=resource.result.contents[0].text;
+  const reply=await rpc(child,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',arguments:{
+    task:'Read the build log and cite each finding.',terminalOutput,onlyRoute:'groq',nativeFallback:false,compact:false}}});
+  const receipt=JSON.parse(reply.result.content[0].text);
+  assert.equal(receipt.status,'completed');
+  assert.deepEqual(receipt.attempts[0].tools,['read_file']);
+  const rows=terminalOutput.split(/\r?\n/);
+  assert.deepEqual(receipt.sourceLines,[7,8,10,4].map(line=>({file:'<terminal>',line,text:rows[line-1]})));
+  assert.match(rows[6],/missing: assets\/icons\/pause\.svg/);
+  assert.match(rows[7],/asset-manifest failed with exit code 2/);
+  assert.match(rows[9],/package-web skipped/);
+  assert.match(rows[3],/cache restore succeeded/);
+});
+
 test('MCP delegate names a missing capture or image by its relative path, without the workspace root or hosted inference',async t=>{
   // Reproduces the missing-capture run: a sibling capture exists, the one an old receipt names does not.
   const {dir:workspace,own}=await ownedTempDir(t,'minions-missing-capture-');
