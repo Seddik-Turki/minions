@@ -59,6 +59,14 @@ class HourlyAlertTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "repeated"):
                 verify(path, 1)
 
+    def test_conflicting_omission_caps_cannot_certify_a_winner(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["verify_shortlists"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "counts.jsonl"
+            path.write_text('{"hours":[[0,8]],"minHour":0,"maxHour":3600,"maxOmitted":8,"maxOmitted":0}')
+            with self.assertRaisesRegex(ValueError, r"counts[.]jsonl:1: repeated packet field maxOmitted"):
+                verify(path, 1)
+
     def test_export_keeps_observed_bounds_and_next_count(self):
         emit = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["shortlist_packet"]
         with tempfile.TemporaryDirectory() as directory:

@@ -80,6 +80,15 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
             "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
 
 
+def unique_packet_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"repeated packet field {key}")
+        fields[key] = value
+    return fields
+
+
 def verify_shortlists(path, limit):
     """Bound top-K membership from one range-aware JSON packet per disjoint slice."""
     lower = defaultdict(int)
@@ -88,7 +97,7 @@ def verify_shortlists(path, limit):
     with path.open(encoding="utf-8-sig") as stream:
         for line_number, line in enumerate(stream, 1):
             try:
-                packet = json.loads(line)
+                packet = json.loads(line, object_pairs_hook=unique_packet_fields)
                 if not isinstance(packet, dict):
                     raise ValueError("expected a packet object")
                 lo, hi, cap = (packet[key] for key in ("minHour", "maxHour", "maxOmitted"))
