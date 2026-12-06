@@ -7897,6 +7897,48 @@ for budget in (10, 50, 100):
           sum(late[k] for k in best), len(set(fixed) & set(best)))
 ```
 
+### How often should a missing-record review queue change?
+
+For each month from July through December, select 50 aircraft identifiers from flights missing a lookup record. Rank them by frequency in a trailing window ending before the forecast month. Hold the aircraft lookup fixed throughout. Both policies allocate 300 monthly list positions across the six forecasts.
+
+| Ranking history | July | Aug | Sept | Oct | Nov | Dec | Flights on that month's list | Distinct identifiers selected | Flights covered if verified records remain usable |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Previous month | 1,278 | 1,372 | 1,085 | 1,312 | 1,131 | 1,172 | 7,350 | 98 | 9,946 |
+| Previous six months | 1,307 | 1,475 | 1,308 | 1,201 | 954 | 990 | 7,235 | 68 | 7,961 |
+
+Among 24,959 later misses, the shorter lookback covered 115 more flights on the active lists, but would require researching 30 more distinct identifiers if each were investigated once. The longer lookback led in July through September and the shorter one led in October through December. For a team maintaining a reusable lookup, the last column counts flights from each identifier's **first selection onward**, assuming every investigation succeeds. Rankings still use the original missing-record stream. A system that removes resolved keys and fills those slots with new work would need a separate replay.
+
+Run with the same two CSV arguments as the preceding study.
+
+```python
+import csv, sys
+from collections import Counter
+with open(sys.argv[2], newline="", encoding="utf-8-sig") as f:
+    known = {r["tailnum"] for r in csv.DictReader(f)}
+months = [Counter() for _ in range(13)]
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as f:
+    for row in csv.DictReader(f):
+        tail = row["tailnum"]
+        if tail and tail not in known:
+            months[int(row["month"])][tail] += 1
+
+def top50(counts):
+    return set(sorted(counts, key=lambda t: (-counts[t], t))[:50])
+
+for lookback in (1, 6):
+    ever_selected = set()
+    scores = []
+    reusable = 0
+    for month in range(7, 13):
+        history = sum(months[month-lookback:month], Counter())
+        chosen = top50(history)
+        scores.append(sum(months[month][tail] for tail in chosen))
+        ever_selected.update(chosen)
+        reusable += sum(months[month][tail] for tail in ever_selected)
+    print(lookback, scores, sum(scores), len(ever_selected), reusable)
+print("all missing rows", sum(sum(c.values()) for c in months[7:]))
+```
+
 ### Does a shared research queue cover half the missing flights at each airport?
 
 The 135-tail queue meets the pooled target but reaches half at LGA alone. Independently taking the shortest queue for each airport and merging the lists uses 214 distinct tails. A shared queue meets all three targets with 181 tails. At each step it selects the tail covering the most flights still needed across the airports, breaking ties by tail number. Flights beyond an airport's target add zero to that step's score. The resulting queue is feasible. The exact minimum for these targets is 172, as verified below.
