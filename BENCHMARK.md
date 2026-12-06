@@ -4756,6 +4756,29 @@ SELECT sum(pending) AS lookup_rows,
 FROM keys;
 ```
 
+#### Would accepting a single known delay repair a missing flight record?
+
+Suppose a worker searches the same export for a flight with a recorded delay matching the queued row's date, origin, and flight number. Of 8,255 queued rows, 7,926 had no such candidate, 320 had exactly one, and nine had two. **Every one of the 320 single candidates belonged to another carrier.** Copying those delays would assign 37 records a delay of at least an hour using another airline's flight. The actual delays of the queued flights remain unknown. Including carrier in the join left all 8,255 without a donor in this export.
+
+This SQLite replay keeps the recorded-delay condition on the donor side of the left join so queued rows with zero candidates stay visible. The delay threshold is scored only for rows with exactly one candidate.
+
+```sql
+WITH candidates AS (
+  SELECT q.rownames, count(d.rownames) AS n,
+         max(CASE WHEN q.carrier=d.carrier THEN 1 ELSE 0 END) AS carrier_matches,
+         max(CAST(d.dep_delay AS INTEGER)) AS candidate_delay
+  FROM flights AS q LEFT JOIN flights AS d
+    ON (q.year,q.month,q.day,q.origin,q.flight) = (d.year,d.month,d.day,d.origin,d.flight)
+   AND nullif(d.dep_delay,'') IS NOT NULL
+  WHERE nullif(q.dep_delay,'') IS NULL
+  GROUP BY q.rownames
+)
+SELECT n, count(*) AS queued_rows,
+       count(*) FILTER (WHERE n=1 AND carrier_matches=1) AS same_carrier_singletons,
+       count(*) FILTER (WHERE n=1 AND candidate_delay>=60) AS singletons_at_least_60
+FROM candidates GROUP BY n ORDER BY n;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
