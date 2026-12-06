@@ -28,6 +28,17 @@ class AnnotationEvidenceTest(unittest.TestCase):
                                 {"text": "metrics", "exactBodyLocations": []},
                                 {"text": "Setup", "exactBodyLocations": ["S1P1"], "exactSectionHeadings": ["S2"]}])
 
+    def test_section_passages_keep_source_numbering(self):
+        read = survey["section_passages"]
+        paper = {"p": {"full_text": [{"section_name": "Same", "paragraphs": []},
+                                     {"section_name": "Same", "paragraphs": [" ", " text "]}]}}
+        self.assertEqual(read(paper, "p", "S2"), {"paper": "p", "section": "S2", "heading": "Same",
+                                                 "paragraphs": [{"id": "p/S2P2", "text": " text "}]})
+        self.assertEqual(read(paper, "p", "S1")["paragraphs"], [])
+        for pid, sid in [("unknown", "S2"), ("p", "S0"), ("p", "S01"), ("p", "S3"), ("p", "S2P1")]:
+            with self.subTest(pid=pid, sid=sid), self.assertRaises(ValueError):
+                read(paper, pid, sid)
+
     def test_reference_packet_requires_one_question(self):
         first, second = ({"question_id": "q", "answers": [{"answer": {"evidence": [text]}}]}
                          for text in ("first", "second"))

@@ -703,6 +703,20 @@ def abstention_votes(papers, select=None, *, group_for_review=False):
     }
 
 
+def section_passages(papers, paper_id, section_id):
+    if paper_id not in papers:
+        raise ValueError(f"unknown paper ID: {paper_id}")
+    sections = papers[paper_id]["full_text"]
+    if not re.fullmatch(r"S[1-9][0-9]*", section_id):
+        raise ValueError("expected a one-based section ID such as S1")
+    for index, section in enumerate(sections, 1):
+        if section_id == f"S{index}":
+            return {"paper": paper_id, "section": section_id, "heading": section["section_name"],
+                    "paragraphs": [{"id": f"{paper_id}/{section_id}P{number}", "text": text}
+                                   for number, text in enumerate(section["paragraphs"], 1) if text.strip()]}
+    raise ValueError(f"unknown section {section_id} in paper {paper_id}")
+
+
 def annotation_evidence(papers, paper_id, question_id, annotation_id):
     if paper_id not in papers:
         raise ValueError(f"unknown paper ID: {paper_id}")
@@ -1895,6 +1909,8 @@ if __name__ == "__main__":
     parser.add_argument("--abstract-coverage", action="store_true", help="Compare abstract matches for answer spans and selected evidence")
     parser.add_argument("--polarity-agreement", action="store_true", help="Compare evidence sets for opposite yes/no annotations")
     parser.add_argument("--abstention-votes", action="store_true", help="Count answerability votes and unresolved ties per question")
+    parser.add_argument("--section-passages", nargs=2, metavar=("PAPER", "SECTION"),
+                        help="Read a section by one-based ID, with original paper-qualified paragraph IDs")
     parser.add_argument("--annotation-evidence", nargs=3, metavar=("PAPER", "QUESTION", "ANNOTATION"),
                         help="show recorded evidence, exact paragraph, heading and caption matches, and whitespace-equivalent body candidates")
     parser.add_argument("--reference-packet", metavar="QUESTION_ID", help="Write the smaller UTF-8 JSON evidence packet for one question")
@@ -2052,6 +2068,12 @@ if __name__ == "__main__":
     if args.exclude_writer_answers:
         papers = {pid: {**paper, "qas": [exclude_writer_answer(q) for q in paper["qas"]]}
                   for pid, paper in papers.items()}
+    if args.section_passages:
+        try:
+            print(json.dumps(section_passages(papers, *args.section_passages)))
+        except ValueError as error:
+            parser.error(str(error))
+        sys.exit(0)
     if args.annotation_evidence:
         try:
             print(json.dumps(annotation_evidence(papers, *args.annotation_evidence)))
