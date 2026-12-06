@@ -4868,6 +4868,27 @@ Run `python bench/survey-flight-retry-keys.py flights.csv` with the pinned file 
 
 A synthetic worker test also checked whether the reported overlap count was feasible. Batch L counted six hits in rows 1–7 and batch R counted five in rows 3–10, with one binary outcome per row. Only two rows belong exclusively to L, so at least four of its hits must lie in the overlap. Enumerating all 1,024 assignments gave three answers: without an overlap count the union can contain six or seven hits, four shared hits fixes the union at seven, and three shared hits is inconsistent. In one grouped request, a Groq worker got all three answers and the constraint right. It cited the correct row numbers using spaces where the prompt asked for `terminal:N`. The live receipt supplied no source-line quotes. Replaying that same answer and five-row capture through the release worker with a mocked provider returned all five original rows in order. The release parser accepts parenthesized references such as `(terminal 3)`, including with a narrow no-break space. The trial did not record the live server fingerprint, so the reason for the difference is unknown. The run used two provider requests, 896 input tokens and 1,851 output tokens. [Worker input, answer and separate scores](bench/receipts/batch-overlap-feasibility.json)
 
+#### Can two workers join flight records after dropping the carrier?
+
+If a worker exports local date, origin and flight number but drops the carrier, different airlines can reuse the remaining key. In the pinned 336,776-row export, 13,063 such keys repeat. Joining two complete projections on those fields produces 27,168 extra candidate rows. Adding destination still leaves 348 repeated keys. Adding scheduled departure time instead leaves 23. Including both resolves every collision in this export. Keeping the carrier in the original key also gives a unique match, as checked above.
+
+To audit proposed fields before requesting another worker export, group once per candidate key and sum `n * (n - 1)`. With the same records on both sides, a group of size `n` contributes `n * n` join rows, including `n` correct matches. For different exports, measure multiplicities on each side separately. Replay on the imported flights table:
+
+```sql
+WITH variants(label, use_dest, use_time) AS (
+  VALUES ('base',0,0), ('destination',1,0), ('time',0,1), ('both',1,1)
+), sizes AS (
+  SELECT label, COUNT(*) AS n
+  FROM flights CROSS JOIN variants
+  GROUP BY label, year, month, day, origin, flight,
+           CASE WHEN use_dest THEN dest END,
+           CASE WHEN use_time THEN sched_dep_time END
+)
+SELECT label, COUNT(*) AS keys, SUM(n > 1) AS repeated_keys,
+       SUM(n * (n - 1)) AS extra_join_rows
+FROM sizes GROUP BY label ORDER BY label;
+```
+
 #### Can a unique flight key join to the wrong day?
 
 A schedule worker and an outcomes worker can each produce one row per flight and still disagree about which date identifies it. In the pinned NYC flights export, the year, month and day columns give the local departure date. The scheduled hour in `time_hour` is expressed in UTC. We simulated a parent joining the UTC date from the schedule to the local date in the outcomes, with the same origin, carrier and flight number on both sides.
