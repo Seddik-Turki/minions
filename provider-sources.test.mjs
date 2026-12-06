@@ -664,6 +664,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   await saveProviderFinding('only-in-web-search',finding);
   await saveProviderFinding('groq',finding);
   const cold=await providerScout();
+  const {compareProviderLeads}=await adapter();
+  const coldNvidia=await compareProviderLeads('nvidia');
+  for(const source of coldNvidia.sources)
+    assert.deepEqual(source.nvidiaComparisonUnavailable,{directory:'no_snapshot',inventory:'no_snapshot'});
   assert.equal(cold.groqDeprecations.bundledRouteMatches,null);
   assert.deepEqual(cold.recordedLeads,[{provider:'only-in-web-search',latestFinding:finding,findingCount:1,
     dossierUri:'sidekick://providers/research/only-in-web-search'}]);
@@ -760,7 +764,6 @@ test('scouting reuses recent observations and retains independent search evidenc
     tier:p.free_tier,category:p.category,signup:p.signup_requirement,...(p.credits && {creditTerms:p.credits})
   });
   assert.ok(!fresh.candidates.some(row=>row.provider==='sail-research'));
-  const {compareProviderLeads}=await adapter();
   const hf=await compareProviderLeads('hugging-face');
   assert.equal(hf.catalogId,'huggingface');
   assert.match(hf.curatedTerms,/no included monthly inference credits/);
@@ -837,7 +840,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(directory.nvidiaComparison.comparedIds,16);
   assert.equal(directory.nvidiaComparison.directoryOnlyIds.length,15);
   assert.ok(directory.nvidiaComparison.directoryOnlyIds.includes('google/gemma-4-31b-it'));
-  assert.equal(nvidiaComparison.sources.find(row=>row.source==='open-free-llm-api').nvidiaComparison,undefined);
+  assert.equal(directory.nvidiaComparisonUnavailable,undefined);
+  const aggregateOnly=nvidiaComparison.sources.find(row=>row.source==='open-free-llm-api');
+  assert.equal(aggregateOnly.nvidiaComparison,undefined);
+  assert.deepEqual(aggregateOnly.nvidiaComparisonUnavailable,{directory:'no_exact_ids',inventory:'available'});
   assert.deepEqual((await compareProviderLeads('nvidia')).nvidiaInventory,nvidiaComparison.nvidiaInventory);
   assert.equal(hf.nvidiaInventory,undefined);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));

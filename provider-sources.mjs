@@ -886,7 +886,13 @@ export async function compareProviderLeads(id) {
       count:observedAt && !readError ? inventory.size : null};
     for(const source of sources) {
       const ids=[...new Set(source.claims.flatMap(row=>row.models))].sort();
-      if(!ids.length || !observedAt || readError || source.readError) continue;
+      if(!ids.length || !observedAt || readError || source.readError) {
+        source.nvidiaComparisonUnavailable={
+          directory:source.listing==='listed' ? (ids.length ? 'exact_ids' : 'no_exact_ids') : source.listing,
+          inventory:readError ? 'unreadable_snapshot' : observedAt ? 'available' : 'no_snapshot',
+        };
+        continue;
+      }
       const directoryOnlyIds=ids.filter(model=>!inventory.has(model));
       source.nvidiaComparison={comparedIds:ids.length,listedInBoth:ids.length-directoryOnlyIds.length,directoryOnlyIds};
     }
