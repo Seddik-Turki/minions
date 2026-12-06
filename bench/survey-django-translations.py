@@ -43,17 +43,27 @@ def survey(wheel):
         print(f"{key}: {value}")
 
 
-def lookup_plural(path, singular, plural, counts, context=None):
-    with path.open("rb") as stream:
-        catalog = GNUTranslations(stream)
+def lookup_plural(path, singular, plural, counts, context=None, fallbacks=()):
+    catalogs = []
+    for file in (path, *fallbacks):
+        with file.open("rb") as stream:
+            catalogs.append((file, GNUTranslations(stream)))
     key = singular if context is None else f"{context}\x04{singular}"
     results = []
     for n in counts:
-        index = catalog.plural(n)
-        message = (catalog.ngettext(singular, plural, n) if context is None else
-                   catalog.npgettext(context, singular, plural, n))
-        results.append(dict(count=n, pluralIndex=index, template=message,
-                            source="catalog" if (key, index) in catalog._catalog else "fallback"))
+        for file, catalog in catalogs:
+            index = catalog.plural(n)
+            if (key, index) in catalog._catalog:
+                row = dict(count=n, pluralIndex=index, template=catalog._catalog[key, index], source="catalog")
+                if fallbacks:
+                    row["catalogPath"] = str(file)
+                break
+        else:
+            row = dict(count=n, pluralIndex=None if fallbacks else index,
+                       template=singular if n == 1 else plural, source="fallback")
+            if fallbacks:
+                row["catalogPath"] = None
+        results.append(row)
     return results
 
 
@@ -63,12 +73,14 @@ if __name__ == "__main__":
     parser.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
     parser.add_argument("--count", action="append", type=int, help="integer count to probe; repeat for multiple counts")
     parser.add_argument("--context", help="exact gettext message context")
+    parser.add_argument("--fallback-catalog", action="append", type=Path, default=[], metavar="FILE",
+                        help="try an additional compiled catalog in argument order; repeat for multiple files")
     args = parser.parse_args()
     if args.lookup_plural:
         if not args.count:
             parser.error("--lookup-plural requires at least one --count")
-        print(json.dumps(lookup_plural(args.input, *args.lookup_plural, args.count, args.context), indent=2))
-    elif args.count is not None or args.context is not None:
-        parser.error("--count and --context require --lookup-plural")
+        print(json.dumps(lookup_plural(args.input, *args.lookup_plural, args.count, args.context, args.fallback_catalog), indent=2))
+    elif args.count is not None or args.context is not None or args.fallback_catalog:
+        parser.error("--count, --context and --fallback-catalog require --lookup-plural")
     else:
         survey(args.input)
