@@ -4801,7 +4801,9 @@ To reproduce directory utilization, reverse both the files and the key mapping: 
 
 In a tool-backed trial we supplied only the two default lookup reports and the one-code-per-directory-row rule. Groq `openai/gpt-oss-120b` correctly cited the forward and reverse reports for 97.7% flight coverage and 6.9% directory utilization. It also recovered the 101 matched distinct destinations and correctly identified their denominator as unknown. We scored the overall answer incorrect because its final sentence offered total flight rows as a proxy for distinct codes. Repeated destinations make that substitution invalid.
 
-To complete the evidence, append `--top-unmatched 1` to the forward command. Its `distinctUnmatchedKeys` counts all four unmatched codes even though it names only one. The full denominator is 101 + 4 = 105. The trial used two requests, 970 reported input tokens and 1,388 output tokens. [Prompt, aggregate inputs, answer and review](bench/receipts/airport-lookup-denominators.json)
+For a count-only handoff, run the forward checker with `--distinct-keys`. Its `distinctKeys` object reports 105 complete queue keys, 1,458 complete lookup keys and 101 keys present on both sides. Repeated rows contribute once per key. With the existing row counts this single report supplies all three denominators and numerators in this study. This option was added after the worker trial.
+
+To list an example as well, append `--top-unmatched 1` to the forward command. Its `distinctUnmatchedKeys` counts all four unmatched codes even though it names only one. The full denominator is 101 + 4 = 105. The trial used two requests, 970 reported input tokens and 1,388 output tokens. [Prompt, aggregate inputs, answer and review](bench/receipts/airport-lookup-denominators.json)
 
 #### Can missing airport metadata reverse a carrier comparison?
 

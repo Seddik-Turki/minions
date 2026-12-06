@@ -27,6 +27,19 @@ class LookupTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nonnegative"):
                 audit(*args, top_unmatched=-1)
 
+    def test_distinct_keys_count_intersection_once(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "d.csv"
+            queue.write_text('id\nA\nA\nB\nC\nC\n""\n')
+            lookup.write_text('id\nA\nA\nB\nD\n""\n')
+            plain = audit(queue, lookup, ["id"])
+            report = audit(queue, lookup, ["id"], distinct_keys=True)
+            self.assertEqual(report.pop("distinctKeys"), {"queue": 3, "lookup": 3, "matched": 2})
+            self.assertEqual(report, plain)
+            queue.write_text("id\n")
+            self.assertEqual(audit(queue, lookup, ["id"], distinct_keys=True)["distinctKeys"],
+                             {"queue": 0, "lookup": 3, "matched": 0})
+
     def test_require_one_match_exit_and_report(self):
         script = Path(__file__).with_name("check-csv-lookup.py")
         with tempfile.TemporaryDirectory() as root:

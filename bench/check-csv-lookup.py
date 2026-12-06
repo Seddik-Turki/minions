@@ -23,7 +23,7 @@ def keys(path, fields):
             yield tuple(row[column] for column in columns)
 
 
-def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0):
+def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     candidates = Counter()
@@ -34,6 +34,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0):
         else:
             candidates[key] += 1
 
+    matched_keys = set()
     unmatched = Counter()
     empty = zero = one = many = pairs = 0
     for key in keys(queue, fields):
@@ -42,9 +43,11 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0):
             continue
         count = candidates[key]
         pairs += count
+        if distinct_keys and count:
+            matched_keys.add(key)
         if count == 0:
             zero += 1
-            if top_unmatched:
+            if top_unmatched or distinct_keys:
                 unmatched[key] += 1
         elif count == 1:
             one += 1
@@ -53,6 +56,9 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0):
     report = {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
             "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}
+    if distinct_keys:
+        report["distinctKeys"] = {"queue": len(matched_keys) + len(unmatched), "lookup": len(candidates),
+                                  "matched": len(matched_keys)}
     if top_unmatched:
         ranked = nsmallest(top_unmatched, unmatched, key=lambda k: (-unmatched[k], k))
         report["distinctUnmatchedKeys"] = len(unmatched)
@@ -69,6 +75,8 @@ if __name__ == "__main__":
                         help="match differently named columns; repeat for composite keys")
     parser.add_argument("--top-unmatched", type=int, default=0, metavar="N",
                         help="list up to N complete unmatched keys by queue-row count, then key")
+    parser.add_argument("--distinct-keys", action="store_true",
+                        help="count distinct complete queue keys, lookup keys and keys common to both")
     parser.add_argument("--require-one-match", action="store_true",
                         help="exit 3 if any queue row lacks exactly one lookup candidate")
     args = parser.parse_args()
@@ -77,7 +85,8 @@ if __name__ == "__main__":
     try:
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
-                       args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched)
+                       args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
+                       distinct_keys=args.distinct_keys)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
