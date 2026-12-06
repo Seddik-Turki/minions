@@ -1,4 +1,5 @@
 """Compare distinct CSV keys in two consecutive rolling calendar-month windows."""
+from collections import Counter
 import argparse
 import csv
 import json
@@ -6,7 +7,9 @@ import re
 import sys
 
 
-def compare(path, year_field, month_field, key_field, start, width):
+def compare(path, year_field, month_field, key_field, start, width, min_active_months=1):
+    if not 1 <= min_active_months <= width:
+        raise ValueError("--min-active-months must be between 1 and the window length")
     year, month = map(int, start.split("-"))
     first = year * 12 + month - 1
     periods = [set() for _ in range(width + 1)]
@@ -35,12 +38,16 @@ def compare(path, year_field, month_field, key_field, start, width):
     missing = [label(i) for i, keys in enumerate(periods) if not keys]
     if missing:
         raise ValueError("No observed rows for required months: " + ", ".join(missing))
-    retained = set().union(*periods[1:-1])
-    old = retained | periods[0]
-    new = retained | periods[-1]
-    return {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
+    retained = Counter(key for month_keys in periods[1:-1] for key in month_keys)
+    stable = {key for key, count in retained.items() if count >= min_active_months}
+    old = stable | {key for key in periods[0] if retained[key] + 1 >= min_active_months}
+    new = stable | {key for key in periods[-1] if retained[key] + 1 >= min_active_months}
+    result = {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
             "oldDistinct": len(old), "newDistinct": len(new),
             "added": sorted(new-old), "removed": sorted(old-new)}
+    if min_active_months != 1:
+        result["minActiveMonths"] = min_active_months
+    return result
 
 
 if __name__ == "__main__":
@@ -50,6 +57,8 @@ if __name__ == "__main__":
         parser.add_argument("--" + field, required=True, metavar="COLUMN")
     parser.add_argument("--start", required=True, metavar="YYYY-MM", help="first month of the older window")
     parser.add_argument("--months", required=True, type=int, help="months in each window")
+    parser.add_argument("--min-active-months", type=int, default=1,
+                        help="minimum distinct months with at least one row for the key (default: 1)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", args.start):
         parser.error("--start must be YYYY-MM")
@@ -57,7 +66,7 @@ if __name__ == "__main__":
     if first_year < 1 or not 1 <= args.months <= (9999-first_year)*12 + 12-first_month:
         parser.error("expected a positive window length with both windows inside years 0001 through 9999")
     try:
-        result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months)
+        result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months, args.min_active_months)
         print(json.dumps(result))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(f"Could not compare windows: {error}")
