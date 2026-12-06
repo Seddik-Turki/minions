@@ -3,6 +3,7 @@ from collections import Counter
 import argparse
 import csv
 import json
+from operator import itemgetter
 import re
 import sys
 
@@ -10,6 +11,9 @@ import sys
 def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None):
     if not 1 <= min_active_months <= width:
         raise ValueError("--min-active-months must be between 1 and the window length")
+    key_fields = [key_field] if isinstance(key_field, str) else list(key_field)
+    if not key_fields or len(set(key_fields)) != len(key_fields):
+        raise ValueError("Expected distinct key columns")
     year, month = map(int, start.split("-"))
     first = year * 12 + month - 1
     periods = [set() for _ in range(width + 1)]
@@ -18,13 +22,15 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     with open(path, encoding="utf-8-sig", newline="") as stream:
         rows = csv.reader(stream, strict=True)
         header = next(rows, [])
-        fields = [year_field, month_field, key_field]
+        fields = [year_field, month_field, *key_fields]
         if require_nonblank is not None:
             fields.append(require_nonblank)
         for name in fields:
             if header.count(name) != 1:
                 raise ValueError(f"Expected exactly one header named {name}")
-        y, m, k = (header.index(name) for name in (year_field, month_field, key_field))
+        y, m = header.index(year_field), header.index(month_field)
+        key_indexes = [header.index(name) for name in key_fields]
+        read_key = itemgetter(*key_indexes)
         required = header.index(require_nonblank) if require_nonblank is not None else None
         for row in rows:
             if not row:
@@ -38,11 +44,13 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
                 observed_months.add(offset)
                 if required is not None and not row[required].strip():
                     continue
-                if not row[k].strip():
-                    raise ValueError(f"CSV line {rows.line_num}: empty {key_field}")
-                periods[offset].add(row[k])
+                for index in key_indexes:
+                    if not row[index].strip():
+                        raise ValueError(f"CSV line {rows.line_num}: empty {header[index]}")
+                key = read_key(row)
+                periods[offset].add(key)
                 if evidence:
-                    first_lines.setdefault((offset, row[k]), rows.line_num)
+                    first_lines.setdefault((offset, key), rows.line_num)
     def label(offset):
         y, m = divmod(first + offset, 12)
         return f"{y:04}-{m+1:02}"
@@ -56,24 +64,29 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     result = {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
             "oldDistinct": len(old), "newDistinct": len(new),
             "added": sorted(new-old), "removed": sorted(old-new)}
+    if len(key_fields) > 1:
+        result["keyColumns"] = key_fields
     if require_nonblank is not None:
         result["requiredNonblank"] = require_nonblank
     if min_active_months != 1:
         result["minActiveMonths"] = min_active_months
     if evidence:
-        result["activeMonthEvidence"] = {
+        locations = {
             key: [{"month": label(i), "csvEndLine": first_lines[i, key]}
                   for i, keys in enumerate(periods) if key in keys]
             for key in sorted(old ^ new)
         }
+        result["activeMonthEvidence"] = locations if len(key_fields) == 1 else [
+            {"key": key, "months": months} for key, months in locations.items()]
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file")
-    for field in ("year", "month", "key"):
+    for field in ("year", "month"):
         parser.add_argument("--" + field, required=True, metavar="COLUMN")
+    parser.add_argument("--key", required=True, action="append", metavar="COLUMN", help="repeat for a composite key")
     parser.add_argument("--start", required=True, metavar="YYYY-MM", help="first month of the older window")
     parser.add_argument("--months", required=True, type=int, help="months in each window")
     parser.add_argument("--min-active-months", type=int, default=1,

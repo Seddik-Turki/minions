@@ -37,3 +37,18 @@ class RollingWindowEvidenceTest(unittest.TestCase):
             missing = subprocess.run(cmd + ["2026-02"], capture_output=True, text=True)
             self.assertEqual((missing.returncode, missing.stdout), (1, ""))
             self.assertIn("2026-03", missing.stderr)
+
+    def test_composite_keys_preserve_component_boundaries_in_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pairs.csv"
+            path.write_text("year,m,left,right\n2026,1,A-B,C\n2026,2,A,B-C\n", encoding="utf8")
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "year", "--month", "m", "--key", "left", "--key", "right",
+                   "--start", "2026-01", "--months", "1", "--evidence"]
+            report = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(report["keyColumns"], ["left", "right"])
+            self.assertEqual(report["added"], [["A", "B-C"]])
+            self.assertEqual(report["removed"], [["A-B", "C"]])
+            self.assertEqual(report["activeMonthEvidence"], [
+                {"key": ["A", "B-C"], "months": [{"month": "2026-02", "csvEndLine": 3}]},
+                {"key": ["A-B", "C"], "months": [{"month": "2026-01", "csvEndLine": 2}]}])
