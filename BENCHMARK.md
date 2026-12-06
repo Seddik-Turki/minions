@@ -7359,26 +7359,7 @@ SELECT (departed > 0) AS has_recorded_departure, COUNT(*) AS destination_days, S
 FROM daily WHERE scored = 0 GROUP BY (departed > 0) ORDER BY (departed > 0);
 ```
 
-##### Can weekly reviewers recover reporting gaps that cross a Sunday?
-
-For the 22 two-day gaps above, summing counts from separate calendar months happened to recover all 22. Splitting the same records into Monday–Sunday weeks recovered only **19** within weeks. The three missing pairs were all for Oklahoma City (OKC), ending Monday January 14, February 4 and April 8, 2013.
-
-Each worker can return its within-week count plus the destination IDs with zero scored arrivals on its opening Monday and closing Sunday. Include a destination only if a flight was scheduled that day. Across the export, this required 30 Monday and 21 Sunday destination entries. Once every weekly slice is accounted for, intersect each Sunday list with the following Monday list and add the sizes of the intersections. This recovered the three pairs exactly. Matching the dates as well as the destination prevents a missing weekly report from bridging unrelated weeks.
-
-The following independent join enumerates the cross-week pairs directly from daily scores. To check month boundaries instead, replace the weekday condition with `substr(a.d,1,7) <> substr(b.d,1,7)`.
-
-```sql
-WITH daily AS (
-  SELECT dest, printf('%04d-%02d-%02d', year, month, day) AS d
-  FROM flights GROUP BY dest, d HAVING COUNT(NULLIF(arr_delay, '')) = 0
-)
-SELECT b.dest, a.d AS first_date, b.d AS second_date
-FROM daily a JOIN daily b ON b.dest = a.dest AND b.d = date(a.d, '+1 day')
-WHERE strftime('%w', b.d) = '1'
-ORDER BY b.d, b.dest;
-```
-
-### Were arrival delays missing for two consecutive calendar days?
+#### Were arrival delays missing for two consecutive calendar days?
 
 In the pinned NYC flights export, a monitor comparing each destination's scheduled day with its previous scheduled day finds **26 pairs** with no arrival-delay score on either day. Only **22 pairs** are one calendar day apart. For Birmingham (BHM), August 30 and September 2 are adjacent in the destination report because no flights to BHM were scheduled in the export on August 31 or September 1. Columbia (CAE) accounts for the other three gaps. These are counts of overlapping pairs: a three-day run contributes two.
 
@@ -7398,6 +7379,25 @@ WITH daily AS (
 SELECT COUNT(*) AS adjacent_scheduled_pairs,
        SUM(service_date = date(previous_date, '+1 day')) AS consecutive_calendar_pairs
 FROM neighbors WHERE scored = 0 AND previous_scored = 0;
+```
+
+#### Can weekly reviewers recover reporting gaps that cross a Sunday?
+
+For the 22 two-day gaps above, summing counts from separate calendar months happened to recover all 22. Splitting the same records into Monday–Sunday weeks recovered only **19** within weeks. The three missing pairs were all for Oklahoma City (OKC), ending Monday January 14, February 4 and April 8, 2013.
+
+Each worker can return its within-week count plus the destination IDs with zero scored arrivals on its opening Monday and closing Sunday. Include a destination only if a flight was scheduled that day. Across the export, this required 30 Monday and 21 Sunday destination entries. Once every weekly slice is accounted for, intersect each Sunday list with the following Monday list and add the sizes of the intersections. This recovered the three pairs exactly. Matching the dates as well as the destination prevents a missing weekly report from bridging unrelated weeks.
+
+The following independent join enumerates the cross-week pairs directly from daily scores. To check month boundaries instead, replace the weekday condition with `substr(a.d,1,7) <> substr(b.d,1,7)`.
+
+```sql
+WITH daily AS (
+  SELECT dest, printf('%04d-%02d-%02d', year, month, day) AS d
+  FROM flights GROUP BY dest, d HAVING COUNT(NULLIF(arr_delay, '')) = 0
+)
+SELECT b.dest, a.d AS first_date, b.d AS second_date
+FROM daily a JOIN daily b ON b.dest = a.dest AND b.d = date(a.d, '+1 day')
+WHERE strftime('%w', b.d) = '1'
+ORDER BY b.d, b.dest;
 ```
 
 ### Does every blank date on a reporting calendar need a missing-data alert?
