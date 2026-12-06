@@ -11,6 +11,15 @@ rank_hours = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py"
 
 
 class HourlyAlertTest(unittest.TestCase):
+    def test_separate_hours_stop_at_threshold_and_merge_adjacent_ranges(self):
+        select = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["half_alert_hours"]
+        for counts in [{}, {0: (0, 10)}]:
+            self.assertEqual(select(counts)["ranges"], [])
+        counts = {h * 3600: (1, 4) for h in [8, 7, 4, 1, 0]}
+        self.assertEqual(select(counts), {"totalAlerts": 5, "requiredAlerts": 3, "coveredAlerts": 3,
+                         "selectedRecords": 12, "hourStarts": [0, 3600, 14400],
+                         "ranges": [{"start": 0, "endExclusive": 7200}, {"start": 14400, "endExclusive": 18000}]})
+
     def test_bundled_bgl_review_window(self):
         root = Path(__file__).resolve().parents[1]
         report = subprocess.check_output(
