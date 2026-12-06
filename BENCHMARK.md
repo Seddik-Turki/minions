@@ -7359,6 +7359,28 @@ SELECT (departed > 0) AS has_recorded_departure, COUNT(*) AS destination_days, S
 FROM daily WHERE scored = 0 GROUP BY (departed > 0) ORDER BY (departed > 0);
 ```
 
+#### Were arrival delays missing for two consecutive calendar days?
+
+In the pinned NYC flights export, a monitor comparing each destination's scheduled day with its previous scheduled day finds **26 pairs** with no arrival-delay score on either day. Only **22 pairs** are one calendar day apart. For Birmingham (BHM), August 30 and September 2 are adjacent in the destination report because no flights to BHM were scheduled in the export on August 31 or September 1. Columbia (CAE) accounts for the other three gaps. These are counts of overlapping pairs: a three-day run contributes two.
+
+Keep every scheduled destination-day while finding its predecessor, then test both scores and the date difference. Filtering out scored days before computing the predecessor can join isolated missing reports across a day with scores. The result describes reporting coverage for flights from the three NYC origins.
+
+```sql
+WITH daily AS (
+  SELECT dest, printf('%04d-%02d-%02d', year, month, day) AS service_date,
+         COUNT(NULLIF(arr_delay, '')) AS scored
+  FROM flights GROUP BY dest, service_date
+), neighbors AS (
+  SELECT dest, service_date, scored,
+         LAG(scored) OVER w AS previous_scored,
+         LAG(service_date) OVER w AS previous_date
+  FROM daily WINDOW w AS (PARTITION BY dest ORDER BY service_date)
+)
+SELECT COUNT(*) AS adjacent_scheduled_pairs,
+       SUM(service_date = date(previous_date, '+1 day')) AS consecutive_calendar_pairs
+FROM neighbors WHERE scored = 0 AND previous_scored = 0;
+```
+
 ### Does every blank date on a reporting calendar need a missing-data alert?
 
 Build a 2013 calendar for each of the 16 carriers appearing in the pinned nycflights13 flights CSV. Of the 5,840 carrier-date slots, 5,419 have a recorded arrival delay, 13 have scheduled flight rows with every delay blank, and 408 have no flight row. A dashboard that labels all 421 empty slots as missing delay reports conflates two questions. Carrier OO illustrates the difference: 333 dates have no flight row and three have flight rows with no recorded delay.
