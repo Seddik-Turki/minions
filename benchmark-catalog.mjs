@@ -46,6 +46,10 @@ function markdownSections(document,maxDepth=3) {
     return {title:heading.title,markdown:document.slice(heading.index,headings[index+1]?.index).trim()};
   });
 }
+function markdownFragment(title) {
+  return title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu,'').replace(/ /g,'-');
+}
+
 function topicId(title) {
   return title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 }
@@ -91,7 +95,7 @@ async function loadBenchmarkSnapshot() {
   // A Markdown fragment identifies a heading in the complete report. MCP serves each topic separately.
   const fragments=new Map();
   for(const {title,uri} of topics) {
-    const fragment=title.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu,'').replace(/ /g,'-');
+    const fragment=markdownFragment(title);
     if(!fragments.has(fragment)) fragments.set(fragment,uri);
   }
   const sections=topics.map(({title,markdown,uri,subtopics=[]})=>{
@@ -136,7 +140,8 @@ export async function manualSectionText(id) {
 
 export async function readmeSectionText(id) {
   const document=await readFile(new URL('./README.md',import.meta.url),'utf8');
-  const section=markdownSections(document,4).find(row=>topicId(row.title)===id);
+  const sections=markdownSections(document,4);
+  const section=sections.find(row=>topicId(row.title)===id) ?? sections.find(row=>markdownFragment(row.title)===id);
   if(!section) return null;
   let text=section.markdown.replace(/\]\(#([a-z0-9-]+)\)/g,(_,target)=>']('+readmePrefix+target+')');
   if(text.includes('](BENCHMARK.md')) {
