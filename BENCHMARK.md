@@ -11562,6 +11562,8 @@ if "--packet-pairs" not in sys.argv[2:]:
 
 For the same 2,947 windows, choosing each row by serialized bytes used 128,944 input tokens. Choosing by token count used 119,714. **The byte rule selected a strictly more expensive encoding for 666 windows.** A fixed bitmap used 119,732 tokens, just 18 above the per-row minimum. Lists won on seven windows, tied on five, and used 214,711 tokens when applied to every window. Repeated Base64 characters in sparse bitmaps can occupy fewer tokens than their character count suggests.
 
+List and bitmap byte lengths tied in 39 windows. In window 515, both encodings used 105 bytes for the same 28 selected IDs. Choosing the list on that tie cost 59 tokens versus 33 for the bitmap.
+
 These totals tokenize each JSON row separately, including its LF, using `o200k_base`. A different tokenizer, a combined prompt, or instructions teaching a worker to decode the bitmap can change the comparison. This is an input-size study. A worker's ability to interpret these encodings remains untested.
 
 Save the preceding Python replay as `select.py` and the following as `count.cjs`. With `js-tiktoken` 1.0.21 available, run `python select.py ARCHIVE --packet-pairs | node count.cjs`. The transport escaping around each pair is removed before tokenization.
@@ -11572,11 +11574,13 @@ const enc = require("js-tiktoken").getEncoding("o200k_base");
 
 async function count() {
   const sums = {lists: 0, bitmaps: 0, byteChoice: 0, tokenChoice: 0};
-  let rows = 0, byteChoiceWorse = 0, listWins = 0, ties = 0;
+  let rows = 0, byteChoiceWorse = 0, listWins = 0, ties = 0, byteTies = 0;
   for await (const line of readline.createInterface({input: process.stdin, crlfDelay: Infinity})) {
     const [list, bitmap] = JSON.parse(line);
     const a = enc.encode(list).length, b = enc.encode(bitmap).length;
-    const byBytes = Buffer.byteLength(list) <= Buffer.byteLength(bitmap) ? a : b;
+    const listBytes = Buffer.byteLength(list), bitmapBytes = Buffer.byteLength(bitmap);
+    if (listBytes === bitmapBytes) byteTies++;
+    const byBytes = listBytes <= bitmapBytes ? a : b;
     sums.lists += a;
     sums.bitmaps += b;
     sums.byteChoice += byBytes;
@@ -11586,7 +11590,7 @@ async function count() {
     if (byBytes > Math.min(a, b)) byteChoiceWorse++;
     rows++;
   }
-  console.log({rows, ...sums, byteChoiceWorse, listWins, ties});
+  console.log({rows, ...sums, byteChoiceWorse, listWins, ties, byteTies});
 }
 count().catch(error => { console.error(error); process.exitCode = 1; });
 ```
