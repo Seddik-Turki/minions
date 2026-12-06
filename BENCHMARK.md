@@ -3101,6 +3101,42 @@ print(sorted(outside_changes.items()), outside_examples)
 print(dict(binding))
 ```
 
+### Did the caller change when the method kept the same argument count?
+
+Across the 27 digest-pinned pip wheels, `pip/_internal/` contains one explicit attribute call named `prepare_distribution_metadata` per wheel, always in `operations/prepare.py`. Comparing its parsed expression across 26 adjacent upgrades finds three changes. Pip 22.2 appended `check_build_deps` and pip 26.2 appended `allow_editables`. Counting positional arguments catches those two changes and misses the third.
+
+In pip 25.1, lines 71–73 pass `finder, build_isolation, check_build_deps`. In 25.2, lines 77–79 pass `build_env_installer, build_isolation, check_build_deps`. The first parameter after `self` in `distributions/base.py` changed from `finder` annotated as `PackageFinder` (line 47 starts the declaration) to `build_env_installer` annotated as `BuildEnvironmentInstaller` (line 49). An old three-positional-argument call still binds by count, but its first value now lands in the installer parameter. For a migration review, ask the worker to line up the old and new argument expressions with their destination parameters. Proving that an external caller supplies a suitable object takes evidence from that caller.
+
+Replay with the wheel directory as the first argument. The scan compares normalized Python expressions and counts repeated occurrences. Dynamic lookups and calls made outside `pip/_internal/` are outside its scope.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import ast, runpy, sys, zipfile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+method = "prepare_distribution_metadata"
+prior = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    calls = Counter()
+    with zipfile.ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            if not path.startswith("pip/_internal/") or not path.endswith(".py"):
+                continue
+            data = archive.read(path)
+            if method.encode() not in data:
+                continue
+            for node in ast.walk(ast.parse(data)):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == method:
+                    calls[path, ast.unparse(node)] += 1
+    if calls != prior:
+        print(name, dict(calls))
+    prior = calls
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
