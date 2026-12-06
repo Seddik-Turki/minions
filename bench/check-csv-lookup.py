@@ -104,7 +104,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
         report["topExpansion"] = [{"key": list(k), "queueRows": expanding[k],
                                    "lookupRows": candidates[k], "extraRows": extra_rows(k)} for k in ranked]
     if distinguish_by is not None:
-        values = {key: set() for key in expanding}
+        values = {key: Counter() for key in expanding}
         missing = set()
         repeated = set()
         for *parts, value in keys(lookup, [*lookup_fields, distinguish_by]):
@@ -113,14 +113,18 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
                 continue
             if value == "":
                 missing.add(key)
-            elif value in values[key]:
-                repeated.add(key)
             else:
-                values[key].add(value)
+                values[key][value] += 1
+                if values[key][value] == 2:
+                    repeated.add(key)
         resolved = values.keys() - missing - repeated
+        unique_rows = {key: sum(n == 1 for n in counts.values()) for key, counts in values.items()}
         report["distinguishingField"] = {
             "column": distinguish_by, "ambiguousKeys": len(values), "fullyDistinguishedKeys": len(resolved),
             "fullyDistinguishedQueueRows": sum(expanding[key] for key in resolved),
+            "ambiguousLookupRows": sum(candidates[key] for key in expanding),
+            "uniquelyIdentifiableLookupRows": sum(unique_rows.values()),
+            "partiallyDistinguishedKeys": sum(0 < n < candidates[key] for key, n in unique_rows.items()),
             "unresolvedKeys": {
                 "missingOnly": len(missing - repeated), "repeatedNonemptyOnly": len(repeated - missing),
                 "missingAndRepeatedNonempty": len(missing & repeated),

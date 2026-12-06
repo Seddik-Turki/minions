@@ -9004,6 +9004,8 @@ python bench/check-csv-lookup.py flights.csv flights.csv --key year --key month 
 
 Destination distinguishes all 24 ambiguous keys (48 queue rows). Origin also distinguishes all 24, while aircraft tail number distinguishes 17. In all seven unresolved pairs, both flights had the same recorded tail number. Asking the traveler for that number would still leave two candidates. The report separates keys with missing values, repeated nonempty values, or both. Repeated blanks count only as missing. The checker gives a key credit only if every candidate has a distinct, nonempty value in the selected column. It counts what a follow-up could resolve. The original join still reports 48 rows with multiple matches until the queue supplies those answers.
 
+**What if only some answers identify a single flight?** Repeat the command with `--key origin` in place of `--key carrier`. Across 13,063 ambiguous keys, a supplied destination uniquely identifies 25,690 of 26,386 candidate lookup rows. Exactly one key is partially distinguished. On October 1 at JFK, flight number 423 has one CLT row and two LAX rows. A CLT answer selects one flight. A LAX answer leaves two candidates. These counts describe lookup rows. The number of tickets a reviewer can close depends on the answers received.
+
 Run the following with the pinned flights CSV path as its argument.
 
 ```python

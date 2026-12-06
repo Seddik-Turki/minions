@@ -20,7 +20,8 @@ class LookupTest(unittest.TestCase):
                 report = audit(q, d, ["key"], ["other"], distinguish_by="clue", index_queue=indexed)
                 self.assertEqual(report["distinguishingField"], {
                     "column": "clue", "ambiguousKeys": 5, "fullyDistinguishedKeys": 1,
-                    "fullyDistinguishedQueueRows": 2,
+                    "fullyDistinguishedQueueRows": 2, "ambiguousLookupRows": 11,
+                    "uniquelyIdentifiableLookupRows": 3, "partiallyDistinguishedKeys": 1,
                     "unresolvedKeys": {"missingOnly": 2, "repeatedNonemptyOnly": 1, "missingAndRepeatedNonempty": 1},
                 })
                 self.assertEqual(report["multipleMatches"], 6)
