@@ -13462,6 +13462,12 @@ A worker that can read several participant ranges can reduce the training maximu
 
 At the optimal training cap, the eight assignments require at least **16 contiguous source ranges** in total. The contiguous plan uses eight ranges and peaks at 1,101 rows. Keeping the peak at 1,003 therefore costs eight additional ranges. The test split reaches its 582-row optimum with eight ranges. The replay tries increasing range budgets and verifies the winning allocation against the original row order. These counts measure logical ranges. Several ranges can be sent in one request.
 
+| Total source ranges allowed | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Minimum peak training rows | 1,101 | 1,089 | 1,061 | 1,017 | 1,015 | 1,009 | 1,007 | 1,007 | 1,003 |
+
+Three additional ranges capture 84 of the 98 rows of possible peak reduction (85.7%). A fifteenth range gives no improvement over fourteen. The replay verifies a feasible assignment at each reported peak and rejects a cap one row smaller under the same range budget.
+
 ```python
 import io, sys
 from collections import Counter
@@ -13516,6 +13522,10 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
                 assert 1 + sum(owner[p] != owner[q] for p, q in zip(participants, participants[1:])) == budget
                 print(split, cap, budget, compact)
                 break
+        if split == "train":
+            for budget, peak in enumerate((1101, 1089, 1061, 1017, 1015, 1009, 1007, 1007, 1003), start=8):
+                assert assignment(sizes, peak, budget) is not None
+                assert assignment(sizes, peak - 1, budget) is None
 ```
 
 #### What context does a worker need to flag changes between adjacent rows?
