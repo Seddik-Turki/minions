@@ -11687,6 +11687,16 @@ For the 21 aligned file pairs with separated edits, a parent holding the old fil
 
 Tokenizing each file packet separately with `js-tiktoken@1.0.21` and `o200k_base` gave 14,248 tokens for continuous excerpts and 1,138 for separate changed regions. The latter used fewer tokens for each of the 21 pairs. Run `python bench/survey-pip-vendoring.py DIRECTORY --excerpt-packet-tokens` with the tokenizer available to Node to reproduce the comparison. These are payload tokens. The study did not measure worker answer quality or billed usage.
 
+A synthetic worker trial checked whether the replacement-only format supports a claim about the direction of a change. The terminal input was:
+
+```text
+Replacement packet for synthetic config.py. Each row is [one-based destination line, new text].
+[14,"max_jobs = 7"]
+[119,"retry_delay = 3"]
+```
+
+The task was “Read the packet. Give each replacement value and its destination file line, with terminal:N citations to the packet. Can we determine whether either value increased? Explain briefly.” Gemini `gemini-3.5-flash-lite` on `sidekick-gemini-lite` returned both assignments and destination lines correctly, citing terminal lines 2 and 3 respectively. It said that deciding whether either value increased requires the previous values. The parent checked both citations against the packet and accepted the answer. The worker used `read_file`, two requests, 598 input tokens and 137 output tokens. This single trial tested interpretation of replacement rows. To ask how values changed, include the corresponding prior lines in the worker input.
+
 #### Which changed file replaced the most lines of source?
 
 Does the largest file explain why a release grew? Across 26 adjacent pairs of the 27 pinned pip wheels, the total uncompressed size of files under `pip/` increased in 19 pairs. In just one of those 19 did a largest file in the later wheel also have the largest positive byte change. For 20.1 to 20.2 the package tree grew by 41,800 bytes. The largest final file was `pip/_vendor/certifi/cacert.pem` at 282,394 bytes. The largest increase belonged to `pip/_internal/resolution/resolvelib/factory.py` at 9,595 bytes.
