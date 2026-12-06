@@ -2489,7 +2489,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
       NODE_OPTIONS:'--import='+pathToFileURL(path.join(home,'offline.mjs')).href};
     for(const key of ['SystemRoot','TEMP','TMP','TMPDIR']) if(process.env[key]) base[key]=process.env[key];
     const {spawnSync}=await import('node:child_process');
-    const cli=(env,...args)=>spawnSync(process.execPath,[bin,...args,'--workspace',home],{cwd:home,env,encoding:'utf8',timeout:20000});
+    const cli=(env,...args)=>spawnSync(process.execPath,[bin,...args,'--workspace',home],{cwd:path.dirname(path.dirname(bin)),env,encoding:'utf8',timeout:20000});
 
     const missing=cli(base,'connect');
     assert.equal(missing.status,1);
@@ -2511,6 +2511,20 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.doesNotMatch(keyLine('openrouter'),/key found/);
     assert.match(keyLine('groq'),/node bin\/free-sidekick\.mjs keys set groq/);
     assert.doesNotMatch(keyLine('groq'),/keys login/);
+
+    const outsideDoctor=spawnSync(process.execPath,[bin,'doctor','--workspace',home],
+      {cwd:home,env:base,encoding:'utf8',timeout:20000});
+    assert.equal(outsideDoctor.status,0,outsideDoctor.stderr);
+    const outsideLauncher=outsideDoctor.stdout.match(/(node .+?) keys set groq/)?.[1];
+    assert.ok(outsideLauncher,outsideDoctor.stdout);
+    assert.doesNotMatch(outsideDoctor.stdout,/from the Minions checkout root/i);
+    const shell=process.platform==='win32'
+      ? path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe') : '/bin/sh';
+    const args=process.platform==='win32' ? ['-NoProfile','-NonInteractive','-Command'] : ['-c'];
+    const version=spawnSync(shell,[...args,outsideLauncher+' --version'],
+      {cwd:home,env:{...process.env,...base,PATH:path.dirname(process.execPath)},encoding:'utf8',timeout:10000});
+    assert.equal(version.status,0,version.stderr);
+    assert.equal(version.stdout.trim(),JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version);
 
     const disabled={...base,SIDEKICK_OPENCODE_CLI:'0'};
     const doctorOff=cli(disabled,'doctor');

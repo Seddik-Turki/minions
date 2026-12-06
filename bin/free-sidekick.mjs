@@ -774,8 +774,6 @@ async function openCodeState() {
 
 // ---------- Diagnostics ----------
 function setupLauncher() {
-  const modulesDir = path.dirname(packageRoot);
-  if (path.basename(modulesDir) !== 'node_modules') return 'node bin/free-sidekick.mjs';
   let script = path.relative(process.cwd(), path.join(packageRoot, 'bin', 'free-sidekick.mjs')).split(path.sep).join('/');
   if (script.startsWith('-')) script = './' + script;
   if (/^[a-z0-9_./:-]+$/i.test(script)) return 'node ' + script;
