@@ -561,6 +561,9 @@ test('scouting reuses recent observations and retains independent search evidenc
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
+    if(url.endsWith('/quality/free-catalog-evidence.json')) return Response.json({schemaVersion:1,
+      evidence:['groq',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
+        checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))});
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
@@ -706,7 +709,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(fresh.searchBrief.modelNameSource,'requested');
   assert.deepEqual(fresh.searchBrief.modelNames,['Example Family','Fixture-2']);
-  assert.equal(requests,17);
+  assert.equal(requests,18);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);
   assert.match(brief,/unknown for unresolved conflicts or inaccessible terms/i);
@@ -839,7 +842,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(hf.nvidiaInventory,undefined);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
-  assert.equal(requests,17);
+  assert.equal(requests,18);
   const {refreshProviderLeads,savedProviderLeads}=await adapter();
   const sourceId='free-llm-com';
   const before=await savedProviderLeads(sourceId);
@@ -914,6 +917,12 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(runtime.daily_limit,'Unlimited');
   runtime.base_url='https://example.test/api';
   const mixed=await providerScout({refresh:true});
+  assert.equal(cold.omniRouteEvidence.uncataloguedIds,null);
+  assert.deepEqual(fresh.omniRouteEvidence.uncataloguedIds,['fixture-before']);
+  assert.deepEqual(mixed.omniRouteEvidence.newIds,['fixture-new']);
+  assert.deepEqual((await providerScout({summary:true})).omniRouteEvidence.uncataloguedIds,['fixture-new']);
+  assert.equal(failed.omniRouteEvidence.stale,true);
+  assert.deepEqual(failed.omniRouteEvidence.entries,fresh.omniRouteEvidence.entries);
   assert.equal(fresh.omniRouteCatalog.previousRevision,null);
   assert.deepEqual(mixed.omniRouteCatalog.previousRevision,fresh.omniRouteCatalog.entries[0]);
   assert.deepEqual(mixed.omniRouteCatalog.newIds,['d'.repeat(40)]);

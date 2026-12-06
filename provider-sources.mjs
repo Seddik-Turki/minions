@@ -90,6 +90,7 @@ export async function uncataloguedProviderLeads() {
   };
 }
 
+const omniEvidenceUrl='https://raw.githubusercontent.com/cheaper-inference/OmniRoute/HEAD/config/quality/free-catalog-evidence.json';
 const groqDeprecationsUrl='https://console.groq.com/docs/deprecations.md';
 const nvidiaInventoryUrl='https://integrate.api.nvidia.com/v1/models';
 const electronInventoryUrl='https://api.electronhub.ai/v1/models';
@@ -269,6 +270,24 @@ async function inventoryRows(response,url) {
   }
 }
 
+function omniEvidenceProviders(document) {
+  if(document?.schemaVersion!==1 || !Array.isArray(document.evidence) || !document.evidence.length)
+    throw Error('Invalid OmniRoute evidence ledger');
+  const providers=new Map(),seen=new Set();
+  for(const row of document.evidence) {
+    const url=typeof row?.sourceUrl==='string' && URL.canParse(row.sourceUrl) ? new URL(row.sourceUrl) : null;
+    if(!validProviderId(row?.provider) || !validListedModel(row.modelId) || !realDate(row.checkedAt) ||
+      typeof row.claim!=='string' || !row.claim.trim() || !url || url.protocol!=='https:' || url.username || url.password)
+      throw Error('Invalid OmniRoute evidence row');
+    const key=JSON.stringify([row.provider,row.modelId]);
+    if(seen.has(key)) throw Error('Duplicate OmniRoute provider/model evidence');
+    seen.add(key);
+    if(!providers.has(row.provider)) providers.set(row.provider,{id:row.provider,claims:[]});
+    providers.get(row.provider).claims.push({model:row.modelId,claim:row.claim,sourceUrl:url.href,checkedAt:row.checkedAt});
+  }
+  return [...providers.values()];
+}
+
 function groqDeprecationEntries(document) {
   const models=new Map();
   const lines=document.split(/\r?\n/);
@@ -340,6 +359,7 @@ async function scoutEvidence(id,url,refresh,due,now,query) {
       if(!response.ok) throw Error('HTTP '+response.status);
       let entries,firstPageTotal,coverage,sourceUrls;
       if(id==='directory-feed') entries=parseDiscoveryFeed(await response.text());
+      else if(id==='omniroute-evidence') entries=omniEvidenceProviders(await response.json());
       else if(id==='groq-deprecations') entries=groqDeprecationEntries(await response.text());
       else if(id==='nvidia-inventory') {
         entries=(await inventoryRows(response,url)).map(({id})=>({id}));
@@ -568,7 +588,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
   const leads=await uncataloguedProviderLeads();
   const today=now.toISOString().slice(0,10);
   const month=today.slice(0,7);
-  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,...searches]=await Promise.all([
+  const [changelog,omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,omniRouteEvidence,...searches]=await Promise.all([
     scoutEvidence('directory-feed',feedUrl,refresh,due,now),
     ...['omniroute-guide','omniroute-catalog','omniroute-retired'].map(id=>scoutEvidence(id,
       'https://api.github.com/repos/cheaper-inference/OmniRoute/contents/'+omniFiles[id].path,refresh,due,now)),
@@ -576,6 +596,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     scoutEvidence('electronhub-tools',electronInventoryUrl,refresh,due,now),
     scoutEvidence('nvidia-inventory',nvidiaInventoryUrl,refresh,due,now),
     scoutEvidence('groq-deprecations',groqDeprecationsUrl,refresh,due,now),
+    scoutEvidence('omniroute-evidence',omniEvidenceUrl,refresh,due,now),
     ...repositoryQueries(now).map(([key,query])=>scoutEvidence('repository-'+key,
       'https://api.github.com/search/repositories?q='+encodeURIComponent(query)+'&per_page=100',refresh,due,now,query)),
   ]);
@@ -611,6 +632,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     else if(offers.size>1) recordedOfferCounts.multiple++;
     else recordedOfferCounts[offers.values().next().value]++;
   }
+  omniRouteEvidence.uncataloguedIds=omniRouteEvidence.observedAt ? omniRouteEvidence.entries
+    .map(row=>row.id).filter(id=>!knownProvider(id)).sort() : null;
   const groqRoutes=providerRoutes('groq');
   const groqRows=new Map(groqDeprecations.entries.map(entry=>[entry.id,entry.notices]));
   groqDeprecations.bundledRouteCount=groqRoutes.length;
@@ -628,7 +651,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     staleSnapshots:snapshots.filter(source=>source.stale).length,
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
-  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+  const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,omniRouteEvidence,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
@@ -664,6 +687,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
         offers:[...new Set(latestOfferEvidence.findings.map(f=>f.offer))].sort()})})),
     huggingFacePromotions:{...summarizeInventory(huggingFacePromotions),
       listedToolModelsByProvider:huggingFacePromotions.observedAt ? Object.fromEntries([...toolModelCounts].sort(([a],[b])=>a.localeCompare(b))) : null},
+    omniRouteEvidence:summarizeInventory(omniRouteEvidence),
     groqDeprecations:summarizeInventory(groqDeprecations),
     electronHubTools:summarizeInventory(electronHubTools),
     nvidiaInventory:summarizeInventory(nvidiaInventory),
