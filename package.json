@@ -143,6 +143,7 @@
     "bench/survey-flight-order-digests.py",
     "bench/survey-flight-percentiles.py",
     "bench/survey-flight-backlog-packets.py",
+    "bench/survey-flight-review-schedule.py",
     "bench/survey-flight-lookup-shortlists.py",
     "bench/survey-flight-delay-rates.py",
     "bench/survey-flight-retry-keys.py",

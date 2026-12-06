@@ -2874,38 +2874,7 @@ The previous-calendar-day rule with alphabetical ties required 202 switches acro
 
 One alternative is to stay at the current airport whenever it ties for yesterday's largest backlog. Use alphabetical order when the current airport is outside that tie. This covered 3,328 records with 181 switches, gaining 90 over EWR. Under a constant penalty measured in equivalent records per switch, its break-even penalty is 90/181, about 0.497. Both policies were evaluated on the same historical year. Travel time, actual review throughput and performance on future dates are unmeasured.
 
-Keep the last assigned airport when splitting this replay across monthly workers. Resetting it in January is correct for this study; resetting at every month would change the decision rule and omit cross-month switches. Run this Python replay beside the pinned CSV.
-
-```python
-import csv
-from collections import Counter, defaultdict
-from datetime import date, timedelta
-
-daily = defaultdict(Counter)
-with open("flights.csv", newline="", encoding="utf-8-sig") as flights:
-    for row in csv.DictReader(flights):
-        day = date(int(row["year"]), int(row["month"]), int(row["day"]))
-        daily[day][row["origin"]] += row["dep_time"] == ""
-
-for keep_on_tie in (False, True):
-    previous = None
-    switches = covered = 0
-    monthly_gain = Counter()
-    for day in sorted(daily):
-        yesterday = daily.get(day - timedelta(days=1))
-        if yesterday is None:
-            previous = None
-            continue
-        leaders = sorted(origin for origin, count in yesterday.items()
-                         if count == max(yesterday.values()))
-        origin = previous if keep_on_tie and previous in leaders else leaders[0]
-        switches += previous is not None and origin != previous
-        covered += daily[day][origin]
-        monthly_gain[day.month] += daily[day][origin] - daily[day]["EWR"]
-        previous = origin
-    print(keep_on_tie, covered, switches, sum(monthly_gain.values()),
-          sorted(monthly_gain.items()))
-```
+Keep the last assigned airport when splitting this replay across monthly workers. Resetting it in January is correct for this study; resetting at every month would change the decision rule and omit cross-month switches. Run `python bench/survey-flight-review-schedule.py flights.csv` with Python 3.11 or later. The output includes covered records, switches and monthly gains over EWR for each policy. [Scheduling replay](bench/survey-flight-review-schedule.py).
 
 ### Can monthly workers preserve a schedule that depends on yesterday’s assignment?
 
@@ -2915,37 +2884,7 @@ The parent needs only 34 results (one for January and three for each later month
 
 Coverage can differ too. Suppose the reviewer enters February at LGA and yesterday's counts tied EWR and LGA for largest backlog. Keeping LGA and resetting to alphabetical EWR make different assignments. If today's missing counts are five at LGA and zero at EWR, the reset loses five. The method assumes the incoming airport fully determines how the policy resolves a tie. A policy with a minimum stay would also need the remaining stay duration.
 
-Run this continuation after the [switch-cost replay](sidekick://benchmarks/topics/does-moving-the-reviewer-between-airports-earn-back-the-switching-cost), using its `daily` table and `timedelta` import.
-
-```python
-def replay(dates, incoming):
-    origin = incoming
-    covered = switches = 0
-    for day in dates:
-        prev = daily[day - timedelta(days=1)]
-        leaders = sorted(k for k in prev if prev[k] == max(prev.values()))
-        selected = origin if origin in leaders else leaders[0]
-        switches += origin is not None and selected != origin
-        covered += daily[day][selected]
-        origin = selected
-    return origin, covered, switches
-
-dates = sorted(day for day in daily if day - timedelta(days=1) in daily)
-months = [[day for day in dates if day.month == m] for m in range(1, 13)]
-origins = sorted({origin for counts in daily.values() for origin in counts})
-packets = [{start: replay(block, start) for start in ([None] if i == 0 else origins)}
-           for i, block in enumerate(months)]
-origin = None
-covered = switches = 0
-for packet in packets:
-    origin, found, moved = packet[origin]
-    covered += found
-    switches += moved
-assert (origin, covered, switches) == replay(dates, None)
-reset = [replay(block, None) for block in months]
-print(sum(map(len, packets)), origin, covered, switches,
-      sum(row[1] for row in reset), sum(row[2] for row in reset))
-```
+Run `python bench/survey-flight-review-schedule.py flights.csv` with Python 3.11 or later. The monthly replay reports results with carried and reset assignments. [Scheduling replay](bench/survey-flight-review-schedule.py).
 
 ### Which airport needs the most departure records checked today?
 
