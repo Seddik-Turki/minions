@@ -12842,6 +12842,60 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
             print(split, width, len(chunks), local, joins, expected, len(set(rows)))
 ```
 
+#### What context does a worker need to flag changes between adjacent rows?
+
+For this review, flag the later row when two adjacent manifest rows have the same participant and activity and their first feature (`tBodyAcc-mean()-X`) differs by more than 0.1. This is a workload for comparing consecutive exported values. The threshold is a review choice and has no clinical interpretation.
+
+| Split | Rows per shard | Extra predecessor values sent | Flags with isolated shards | Flags with context | Missed in isolation |
+|---|---:|---:|---:|---:|---:|
+| Train | 64 | 110 | 1,074 | 1,092 | 18 |
+| Train | 256 | 26 | 1,088 | 1,092 | 4 |
+| Test | 64 | 44 | 367 | 373 | 6 |
+| Test | 256 | 10 | 372 | 373 | 1 |
+
+For example, test rows 192 and 193 both belong to participant 2, activity 4. Their values are 0.27097605 and 0.41364162. A worker starting at row 193 misses the change unless it receives the predecessor value. When the parent knows the boundary labels, it can supply that one value only where the pair continues. The worker owns the later row and uses the predecessor solely for comparison. This recovered exactly the full-scan set of flagged row IDs at both shard sizes, with no duplicate assignments. The packet needs one feature per predecessor, out of 561 in each source row.
+
+Replay on the pinned outer archive with this Python snippet. It uses the original decimal strings for the threshold comparison.
+
+```python
+import hashlib, io, sys
+from decimal import Decimal
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        prefix = f"UCI HAR Dataset/{split}/"
+        def read(stem):
+            return data.read(prefix + stem + "_" + split + ".txt").splitlines()
+        rows = [(int(p), int(a), Decimal(x.split()[0].decode("ascii")))
+                for p, a, x in zip(read("subject"), read("y"), read("X"), strict=True)]
+        def changes(start, stop, previous):
+            hits = set()
+            for i in range(start, stop):
+                current = rows[i]
+                if previous and previous[:2] == current[:2] and abs(current[2] - previous[2]) > Decimal("0.1"):
+                    hits.add(i + 1)
+                previous = current
+            return hits
+        truth = changes(0, len(rows), None)
+        for width in (64, 256):
+            bare, repaired = set(), set()
+            contexts = 0
+            for start in range(0, len(rows), width):
+                stop = min(start + width, len(rows))
+                previous = None
+                if start and rows[start-1][:2] == rows[start][:2]:
+                    contexts += 1
+                    previous = rows[start-1]
+                bare.update(changes(start, stop, None))
+                repaired.update(changes(start, stop, previous))
+            assert repaired == truth and bare <= truth
+            print(split, width, contexts, len(truth), len(bare), sorted(truth - bare)[:3])
+```
+
 #### How large can a review sample be with equal coverage per person and activity?
 
 Suppose reviewers need an equal number of recorded windows for each participant doing each of the six activities, sampled without replacement within each published split. In training, all 126 person/activity combinations were represented. Participant 22 walking downstairs supplied the smallest group, with 36 windows, so the maximum balanced sample is **4,536 of 7,352 windows**. In testing, participant 10 walking downstairs supplied 38, giving **2,052 of 2,947 windows** across 54 groups. Both limits are attainable by taking that many windows from each group.
