@@ -3820,6 +3820,38 @@ leaders = sorted(k for k, g in max_gap.items() if g == worst)
 print(worst, len(leaders), leaders[0], eligible[leaders[0]])
 ```
 
+For passengers arriving at any instant within the hour, 29,791 groups passed the interior-gap check. Testing the opening first ruled out 429: the first departure was more than 15 minutes after the hour began. Of those that passed the opening, another 615 had a gap over 15 minutes from the final departure to the next departure on the same service date. At route 101, direction 1, stop 2706, the six departures from 15:08 through 15:40 were at most ten minutes apart. A rider arriving just after 15:40 faced a wait of almost 21 minutes until 16:01.
+
+The full check confirmed 28,472 groups within the threshold throughout the hour. For the remaining 275 there was no later departure in the selected service date's trips. The replay records those separately; an assessment of actual calendar-date service would also need departures scheduled under adjacent service dates. All counts concern scheduled regular pickup at the same route, direction and stop.
+
+```python
+from bisect import bisect_left
+departures = defaultdict(list)
+for (*place, hour), seconds in times.items():
+    departures[tuple(place)].extend(hour * 3600 + s for s in seconds)
+for clocks in departures.values():
+    clocks.sort()
+outcomes = Counter()
+example = None
+for key, slots in sorted(eligible.items()):
+    if max_gap[key] > 900:
+        continue
+    place, hour = key[:-1], key[-1]
+    clocks = departures[place]
+    i = bisect_left(clocks, (hour + 1) * 3600)
+    if slots[0] > 900:
+        outcomes["opening exceeds"] += 1
+    elif i == len(clocks):
+        outcomes["no later same-service-date departure"] += 1
+    elif clocks[i] - (hour * 3600 + slots[-1]) > 900:
+        outcomes["closing exceeds"] += 1
+        if example is None:
+            example = (key, slots, clocks[i])
+    else:
+        outcomes["within throughout"] += 1
+print(outcomes, example)
+```
+
 #### Does sorting a trip by clock time preserve its stop order?
 
 A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
