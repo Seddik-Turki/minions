@@ -4690,6 +4690,33 @@ FROM delays CROSS JOIN cutoffs
 GROUP BY m, origin, t ORDER BY m, origin, t;
 ```
 
+#### Could any airport lead July's 60-minute departure count?
+
+Among flights with a recorded departure delay, JFK led EWR by three in July. To test how much that result depends on missing records, let each scheduled flight with unknown delay contribute either zero or one qualifying departure. This bounds a hypothetical completion of the data. A flight that never departed can have an undefined departure delay.
+
+| July airport | Recorded departures at least 60 minutes late | Unknown departure delays | Largest possible count |
+| --- | ---: | ---: | ---: |
+| EWR | 1,412 | 279 | 1,691 |
+| JFK | 1,415 | 211 | 1,626 |
+| LGA | 1,050 | 450 | 1,500 |
+
+All three airports can lead outright under this assumption. For example, if 366 of LGA's unknown records qualify and none of JFK's or EWR's do, LGA reaches 1,416. Across all twelve months, the recorded leader is guaranteed to remain the sole count leader in 12 months at the one-minute cutoff, nine at 15 minutes, eight at 30, and five at 60. An agent comparing airports can request two counts per airport and threshold: observed qualifiers and missing outcomes. Because each departure belongs to just one airport, a candidate's upper bound and every rival's lower bound can be attained together. Strict comparisons below test for a sole leader; equality permits a tie.
+
+```sql
+WITH thresholds(t) AS (VALUES (1),(15),(30),(60)),
+bounds AS (
+  SELECT CAST(month AS INTEGER) AS m, origin, t,
+         count(*) FILTER (WHERE CAST(nullif(dep_delay,'') AS INTEGER) >= t) AS lo,
+         count(*) FILTER (WHERE nullif(dep_delay,'') IS NULL) AS missing
+  FROM flights CROSS JOIN thresholds GROUP BY CAST(month AS INTEGER), origin, t
+)
+SELECT a.m, a.t, a.origin, a.lo, a.lo + a.missing AS hi,
+       a.lo > max(b.lo + b.missing) AS guaranteed_unique,
+       a.lo + a.missing > max(b.lo) AS possible_unique
+FROM bounds AS a JOIN bounds AS b ON a.m=b.m AND a.t=b.t AND a.origin<>b.origin
+GROUP BY a.m,a.t,a.origin,a.lo,a.missing ORDER BY a.m,a.t,a.origin;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
