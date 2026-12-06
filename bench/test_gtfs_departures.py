@@ -111,6 +111,13 @@ class DepartureSurveyTest(unittest.TestCase):
             result = json.loads(subprocess.check_output(cmd + ["--boarding-stops"]))["twoServiceDayWindow"]
             self.assertEqual(result.pop("boardingStops"), dict(scheduled=3, regular=1, conditionalOnly=1, noPickup=1))
             self.assertEqual(result, plain)
+            with ZipFile(path, "a") as feed:
+                feed.writestr("stops.txt", "stop_id,parent_station\nA,P\nB,P\nP,\nC,\n")
+            both = json.loads(subprocess.check_output(cmd + ["--boarding-stops", "--boarding-places"]))
+            window = both["twoServiceDayWindow"]
+            self.assertEqual(window["boardingStops"]["scheduled"], 3)
+            self.assertEqual(window["boardingPlaces"], dict(scheduled=2, regular=1, conditionalOnly=0, noPickup=1))
+
 
 
 class StopVisitsTest(unittest.TestCase):

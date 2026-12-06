@@ -210,7 +210,12 @@ def stop_visits(path, trip_id, stop_id, *, headsigns=False):
     return dict(tripId=trip_id, stopId=stop_id, visits=visits)
 
 
-def survey(path, day=None, *, boarding_stops=False):
+def boarding_counts(served, regular, conditional):
+    return dict(scheduled=len(served), regular=len(regular), conditionalOnly=len(conditional - regular),
+                noPickup=len(served - regular - conditional))
+
+
+def survey(path, day=None, *, boarding_stops=False, boarding_places=False):
     before, after = set(), set()
     rows = blank = overnight = early = late = 0
     with ZipFile(path) as archive:
@@ -223,7 +228,7 @@ def survey(path, day=None, *, boarding_stops=False):
             current_count = previous_count = 0
             pickup_types = dict.fromkeys(('0', '1', '2', '3'), 0)
         required = ("trip_id", "departure_time")
-        if boarding_stops:
+        if boarding_stops or boarding_places:
             required += ("stop_id",)
             served, regular, conditional = set(), set(), set()
         for row in records(archive, "stop_times.txt", required):
@@ -251,7 +256,7 @@ def survey(path, day=None, *, boarding_stops=False):
                     if pickup not in pickup_types:
                         raise ValueError(f"unknown pickup_type {pickup} at record {rows}")
                     pickup_types[pickup] += 1
-                    if boarding_stops:
+                    if boarding_stops or boarding_places:
                         stop = row["stop_id"]
                         if not stop.strip():
                             raise ValueError(f"missing stop_id at record {rows} in boarding window")
@@ -262,6 +267,18 @@ def survey(path, day=None, *, boarding_stops=False):
                             conditional.add(stop)
             early += hour < 2
             late += 24 <= hour < 26
+        if boarding_places:
+            parents = {}
+            for row in records(archive, "stops.txt", ("stop_id",)):
+                stop = row["stop_id"]
+                if stop in parents:
+                    raise ValueError(f"duplicate stop_id {stop!r} in stops.txt")
+                parents[stop] = row.get("parent_station") or stop
+            for stop in served:
+                if stop not in parents or parents[stop] not in parents:
+                    raise ValueError(f"unresolved stop or parent for {stop!r} in stops.txt")
+            place_counts = boarding_counts(*({parents[stop] for stop in ids}
+                                             for ids in (served, regular, conditional)))
     with path.open("rb") as source:
         digest = file_digest(source, "sha256").hexdigest()
     result = dict(sha256=digest, stopTimeRows=rows, blankDepartures=blank,
@@ -273,9 +290,9 @@ def survey(path, day=None, *, boarding_stops=False):
                                              currentService00To02=current_count,
                                              previousService24To26=previous_count, pickupTypeCounts=pickup_types)
         if boarding_stops:
-            result["twoServiceDayWindow"]["boardingStops"] = dict(
-                scheduled=len(served), regular=len(regular), conditionalOnly=len(conditional - regular),
-                noPickup=len(served - regular - conditional))
+            result["twoServiceDayWindow"]["boardingStops"] = boarding_counts(served, regular, conditional)
+        if boarding_places:
+            result["twoServiceDayWindow"]["boardingPlaces"] = place_counts
     return result
 
 
@@ -300,7 +317,11 @@ if __name__ == "__main__":
                         help="With --route-stops, include only trips scheduled on this service date")
     parser.add_argument("--boarding-stops", action="store_true",
                         help="With --date, count distinct stops by the best pickup available in the window")
+    parser.add_argument("--boarding-places", action="store_true",
+                        help="With --date, group stops by direct parent station or standalone stop ID")
     args = parser.parse_args()
+    if args.boarding_places and not args.date:
+        parser.error("--boarding-places requires --date")
     if args.boarding_stops and not args.date:
         parser.error("--boarding-stops requires --date")
     if args.headsigns and not args.stop_visits:
@@ -328,7 +349,7 @@ if __name__ == "__main__":
             parser.exit(1, f"Could not read {label}: {error}\n")
     else:
         try:
-            result = survey(args.archive, args.date, boarding_stops=args.boarding_stops)
+            result = survey(args.archive, args.date, boarding_stops=args.boarding_stops, boarding_places=args.boarding_places)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
             parser.exit(1, f"Could not read schedule: {error}\n")
     print(json.dumps(result, indent=2))
