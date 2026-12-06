@@ -274,16 +274,23 @@ function omniEvidenceProviders(document) {
   if(document?.schemaVersion!==1 || !Array.isArray(document.evidence) || !document.evidence.length)
     throw Error('Invalid OmniRoute evidence ledger');
   const providers=new Map(),seen=new Set();
-  for(const row of document.evidence) {
+  for(const [index,row] of document.evidence.entries()) {
     const url=typeof row?.sourceUrl==='string' && URL.canParse(row.sourceUrl) ? new URL(row.sourceUrl) : null;
     if(!validProviderId(row?.provider) || !validListedModel(row.modelId) || !realDate(row.checkedAt) ||
       typeof row.claim!=='string' || !row.claim.trim() || !url || url.protocol!=='https:' || url.username || url.password)
-      throw Error('Invalid OmniRoute evidence row');
+      throw Error('Invalid OmniRoute evidence row at /evidence/'+index);
     const key=JSON.stringify([row.provider,row.modelId]);
-    if(seen.has(key)) throw Error('Duplicate OmniRoute provider/model evidence');
+    if(seen.has(key)) throw Error('Duplicate OmniRoute provider/model evidence at /evidence/'+index);
     seen.add(key);
     if(!providers.has(row.provider)) providers.set(row.provider,{id:row.provider,claims:[]});
-    providers.get(row.provider).claims.push({model:row.modelId,claim:row.claim,sourceUrl:url.href,checkedAt:row.checkedAt});
+    const claim={model:row.modelId,claim:row.claim,sourceUrl:url.href,checkedAt:row.checkedAt};
+    for(const field of ['sourceType','verifiedBy']) {
+      if(row[field]==null) continue;
+      if(typeof row[field]!=='string' || !row[field].trim())
+        throw Error('Invalid OmniRoute attribution at /evidence/'+index+'/'+field);
+      claim[field]=row[field];
+    }
+    providers.get(row.provider).claims.push(claim);
   }
   return [...providers.values()];
 }

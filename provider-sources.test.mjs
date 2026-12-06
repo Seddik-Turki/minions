@@ -563,7 +563,8 @@ test('scouting reuses recent observations and retains independent search evidenc
     if(offline) return new Response(null,{status:503});
     if(url.endsWith('/quality/free-catalog-evidence.json')) return new Response('  '+JSON.stringify({schemaVersion:1,
       evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
-        checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))})+'\r\n');
+        checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
+        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n');
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
@@ -878,7 +879,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   const ledger=(await findModelLeads('exact/id')).omniRouteEvidence;
   assert.equal(ledger.stale,true);
   const wire='  '+JSON.stringify({schemaVersion:1,evidence:['sambanova','fixture-before'].map(provider=>({
-    provider,modelId:'exact/id',checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free'}))})+'\r\n';
+    provider,modelId:'exact/id',checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
+        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n';
   assert.equal(ledger.ledgerFile.sha256,createHash('sha256').update(wire).digest('hex'));
   assert.deepEqual(ledger.ledgerFile,fresh.omniRouteEvidence.ledgerFile);
   assert.equal(cold.omniRouteEvidence.ledgerFile,null);
@@ -888,7 +890,8 @@ test('scouting reuses recent observations and retains independent search evidenc
     sourceUrl:'https://cloud.sambanova.ai/plans',checkedAt:'2026-12-06'});
   assert.equal(ledger.claims[1].providerTerms,undefined);
   assert.deepEqual(ledger.claims.map(({providerTerms,...claim})=>claim),['sambanova','fixture-before'].map(provider=>({provider,model:'exact/id',
-    claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01'})));
+    claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01',
+    ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})})));
   assert.deepEqual((await findModelLeads('Exact/id')).omniRouteEvidence.claims,[]);
   const migration=(await findModelLeads('older')).groqDeprecations;
   assert.equal(migration.stale,true);
