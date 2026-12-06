@@ -4670,6 +4670,26 @@ WITH monthly AS (
 SELECT * FROM ranked WHERE by_count = 1 OR by_minutes = 1 ORDER BY m, origin;
 ```
 
+#### Does a delay threshold change which airport gets reviewed?
+
+July's count leader changes with the threshold. EWR led JFK 5,325 to 5,045 departures at least one minute late. JFK led EWR at 15 minutes (3,194 to 3,176), 30 minutes (2,320 to 2,297), and 60 minutes (1,415 to 1,412). Each cutoff includes flights exactly at the threshold.
+
+For delay minutes, specify what each qualifying flight contributes. A 45-minute delay at a 30-minute cutoff contributes 45 full minutes or 15 excess minutes. Across the 12 months and four cutoffs below, the two minute totals produced different airport leaders once. In September at 30 minutes, EWR led on full minutes (79,730 across 872 flights). LGA had 77,964 across 789. Subtracting the 30-minute allowance for each qualifying flight put LGA first, 54,294 excess minutes to EWR's 53,570. A worker can return the qualifying count and full minutes per airport; the parent can reconstruct excess minutes exactly as `full_minutes - t * qualifying`.
+
+```sql
+WITH cutoffs(t) AS (VALUES (1),(15),(30),(60)),
+delays AS (
+  SELECT CAST(month AS INTEGER) AS m, origin,
+         CAST(nullif(dep_delay,'') AS INTEGER) AS d FROM flights
+)
+SELECT m, origin, t,
+       count(*) FILTER (WHERE d >= t) AS qualifying,
+       sum(CASE WHEN d >= t THEN d ELSE 0 END) AS full_minutes,
+       sum(CASE WHEN d >= t THEN d-t ELSE 0 END) AS excess_minutes
+FROM delays CROSS JOIN cutoffs
+GROUP BY m, origin, t ORDER BY m, origin, t;
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
