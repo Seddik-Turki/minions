@@ -13603,6 +13603,21 @@ print("label bytes, full path bytes",
       sum(len(s.encode()) for s in labels.values()), sum(len(p.encode()) for p in labels))
 ```
 
+For a worker returning the complete list of affected artifacts to a parent that holds the inventory, the response format changes the budget. As compact JSON arrays in source order with a final LF, the full paths took 10,937 bytes and 3,420 `o200k_base` tokens. The shortened labels took 9,095 bytes and 2,653 tokens. With 3,000 tokens available for the list itself, only the shortened version fit. The difference of 767 tokens measures the serialized answer payload. Instructions, versions, and any model reasoning would require additional allowance.
+
+Replay the serialization with `js-tiktoken@1.0.21` available to Node:
+
+```python
+import json, subprocess
+for name, entries in (("full paths", paths), ("short labels", [labels[p] for p in paths])):
+    packet = json.dumps(entries, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+    counter = """const bytes = require('fs').readFileSync(0);
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+console.log(bytes.length, enc.encode(bytes.toString('utf8')).length);"""
+    result = subprocess.check_output(["node", "-e", counter], input=packet, text=False)
+    print(name, result.decode().strip())
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
