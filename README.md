@@ -274,6 +274,8 @@ The receipt includes both answers and every worker attempt, including retries. E
 
 </details>
 
+When you already know the aircraft ID, filter the log locally before handing it to a worker. In one synthetic trial, the same Gemini worker read either all 60 rows or the four rows for the requested aircraft. Both answers identified the two flights tied at the latest eligible minute. Filtering reduced reported **worker input from 2,020 to 689 tokens (65.9%)**. Each arm ran once. Parent usage and billed credits were unmeasured. [Inspect the inputs, answers and token counts](bench/receipts/tied-flight-filter.json)
+
 **When the parent can search locally, start there.** In 54 matched Sonnet sessions on one request-trace task, each arm passed the citation rubric in 17 of 18 runs. These Sonnet totals include cache reads and cache creation. Across the three fixtures, explicitly delegating used 63% to 137% more host tokens at the median than letting the installed parent choose. That parent searched locally in all 18 runs. These figures measure token usage. Billing and weekly-limit savings depend on the host and were not measured here. [Matched experiment](BENCHMARK.md#matched-direct-local-search-and-delegated-runs-on-one-host-model-2026-11-29)
 
 Direct reads also varied by task. On the timer bug, a direct read preserved the helper using 71,985 host tokens, and Minions used 33% fewer. In a separate build-log comparison, direct reading scored 3/3 using 48,067 host tokens and delegation scored 2/3 using 48,182. Three later Opus pairs scored equally, with delegation using 135%, 34% and 1% more host tokens on a 480-line log, a 5,000-line log and a three-file trace, respectively. [Measurements](BENCHMARK.md)
