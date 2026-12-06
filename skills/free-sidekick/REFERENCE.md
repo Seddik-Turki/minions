@@ -836,3 +836,9 @@ For duplicate Python methods, run `python bench/survey-python-identifiers.py --r
 ## Checking Python runtime imports
 
 For a Python runtime dependency review, include the enclosing guard and its binding with the import. Look for other imports of the same module before inferring runtime behavior. [Type-checking import survey](sidekick://benchmarks/topics/is-a-python-import-used-only-for-type-checking)
+
+## Rounding sensor readings before delegation
+
+Write down what the worker must recover. For an activity classifier, compare the prediction for every window before and after rounding. For a threshold filter, specify the units and inclusive or exclusive endpoints, then compare the selected sensor IDs in each window. In the HAR replay, 21 windows kept the same count while selecting different sensors.
+
+If a rounded value could represent readings on either side of a cutoff, send the original decimal string for that value or compute the qualifying IDs locally. For example, 0.1046 is below 0.1048 and rounds to 0.105 at three decimal places. Checking only for rounded values equal to the cutoff would miss this case. When sending integer thousandths, include the scale and measure tokens on the complete rendered packet. [Sensor threshold replay](sidekick://benchmarks/topics/can-a-held-out-activity-window-come-from-a-training-participant/can-rounded-readings-preserve-the-count-while-changing-which-sensors-qualify)
