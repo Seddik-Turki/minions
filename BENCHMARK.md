@@ -13065,7 +13065,7 @@ The first task was: "Read the supplied CSV. Starting at row ID 41, report each l
 | Original | gemini-3.5-flash-lite | 2 | 758 | 22 | 1 of 3 | 0 | Yes |
 | Integer arithmetic hint | gemini-3.5-flash-lite | 2 | 840 | 39 | 2 of 3 | 2 | No |
 
-The packet held the precision needed for the decision, yet both replies lost a qualifying row. For this deterministic task, compute the IDs locally and pass them to a worker when interpretation is needed. One trial per prompt on this synthetic fixture leaves the effect of the hint on typical performance unmeasured.
+Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --feature-changes test 1 0.1` to retrieve the 373 qualifying test row IDs locally. The command takes a one-based feature column, compares adjacent rows within the same participant and activity, and returns the later one-based row ID for each strict threshold crossing. The packet held the precision needed for the decision, yet both replies lost a qualifying row. For this deterministic task, compute the IDs locally and pass them to a worker when interpretation is needed. One trial per prompt on this synthetic fixture leaves the effect of the hint on typical performance unmeasured.
 
 #### How large can a review sample be with equal coverage per person and activity?
 

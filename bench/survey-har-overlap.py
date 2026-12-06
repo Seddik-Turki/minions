@@ -6,6 +6,7 @@ import random
 from array import array
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from math import dist
 from contextlib import ExitStack
 from zipfile import ZipFile
@@ -136,9 +137,7 @@ def confusion_report(predictions, labels, subjects, offset):
                 actualParticipantWindows=dict(sorted(actual_counts.items())), pairs=pairs)
 
 
-def feature_row(data, split, row_number):
-    if split not in ("train", "test") or row_number < 1:
-        raise ValueError("Expected train or test and a positive one-based row")
+def feature_names(data):
     names = []
     with data.open("UCI HAR Dataset/features.txt") as source:
         for width, line in enumerate(source, 1):
@@ -146,6 +145,13 @@ def feature_row(data, split, row_number):
             if int(position) != width:
                 raise ValueError(f"Unexpected feature position on dictionary line {width}")
             names.append(feature)
+    return names
+
+
+def feature_row(data, split, row_number):
+    if split not in ("train", "test") or row_number < 1:
+        raise ValueError("Expected train or test and a positive one-based row")
+    names = feature_names(data)
     with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
         for index, line in enumerate(source, 1):
             if index == row_number:
@@ -171,6 +177,37 @@ def finite_decimal(token):
     if not value.is_finite():
         raise ValueError(f"Expected a finite decimal, got {token!r}")
     return value
+
+
+def feature_changes(data, split, column, threshold):
+    if split not in ("train", "test"):
+        raise ValueError("SPLIT must be train or test")
+    column = int(column)
+    names = feature_names(data)
+    if not 1 <= column <= len(names):
+        raise ValueError(f"Expected a feature column between 1 and {len(names)}")
+    limit = Fraction(finite_decimal(threshold))
+    if limit < 0:
+        raise ValueError("Change threshold must be nonnegative")
+    hits = []
+    eligible = 0
+    previous_group = previous_value = None
+    with ExitStack() as stack:
+        streams = [stack.enter_context(data.open(f"UCI HAR Dataset/{split}/{field}_{split}.txt"))
+                   for field in ("subject", "y", "X")]
+        for index, (subject, activity, vector) in enumerate(zip(*streams, strict=True), 1):
+            values = vector.split()
+            if len(values) != len(names):
+                raise ValueError(f"Feature count differs from dictionary at {split} row {index}")
+            group = (int(subject), int(activity))
+            value = Fraction(finite_decimal(values[column - 1].decode("ascii")))
+            if group == previous_group:
+                eligible += 1
+                if abs(value - previous_value) > limit:
+                    hits.append(index)
+            previous_group, previous_value = group, value
+    return dict(split=split, column=column, feature=names[column-1], thresholdExclusive=threshold,
+                eligiblePairs=eligible, rows=hits)
 
 
 def feature_interval(data, split, row_number, lower, upper, requested=None):
@@ -200,6 +237,8 @@ def main():
     parser.add_argument("--centroid-errors", action="store_true",
                         help="export published-split error counts by actual and predicted activity")
     lookups = parser.add_mutually_exclusive_group()
+    lookups.add_argument("--feature-changes", nargs=3, metavar=("SPLIT", "COLUMN", "THRESHOLD"),
+                         help="list later row IDs where a same-person, same-activity adjacent change exceeds THRESHOLD")
     lookups.add_argument("--feature-interval", nargs=4, metavar=("SPLIT", "ROW", "LOWER", "UPPER"),
                          help="list one-based columns with LOWER <= recorded decimal < UPPER")
     lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
@@ -210,7 +249,7 @@ def main():
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
     lookup = args.feature_values or args.feature_interval
-    if lookup and any((args.centroid_errors, args.review_rows, args.centroid,
+    if (lookup or args.feature_changes) and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
         parser.error("Feature lookups must run standalone")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
@@ -218,6 +257,13 @@ def main():
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        if args.feature_changes:
+            try:
+                result = feature_changes(data, *args.feature_changes)
+            except (ValueError, KeyError) as error:
+                parser.error(str(error))
+            print(json.dumps(result))
+            return
         if lookup:
             split, row, *criteria = lookup
             try:

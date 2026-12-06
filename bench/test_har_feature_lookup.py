@@ -19,6 +19,8 @@ class FeatureLookupTest(unittest.TestCase):
         inner = io.BytesIO()
         with ZipFile(inner, "w") as data:
             data.writestr("UCI HAR Dataset/features.txt", "1 band\n2 Band\n3 band\n")
+            data.writestr("UCI HAR Dataset/train/subject_train.txt", "1\n1\n")
+            data.writestr("UCI HAR Dataset/train/y_train.txt", "2\n2\n")
             data.writestr("UCI HAR Dataset/train/X_train.txt", "0 1 2\n-0.000 4 5.00e-03\n")
             data.writestr("UCI HAR Dataset/test/X_test.txt", "7 8 9\n")
         with ZipFile(self.archive, "w") as outer:
@@ -29,6 +31,16 @@ class FeatureLookupTest(unittest.TestCase):
             [sys.executable, SCRIPT, self.archive, "--feature-values", split, str(row), name],
             capture_output=True, text=True,
         )
+
+    def test_strict_feature_changes(self):
+        cmd = [sys.executable, SCRIPT, self.archive, "--feature-changes", "train", "2"]
+        for threshold, rows in [("3", []), ("2.999999999999999999999999999999", [2])]:
+            result = subprocess.run([*cmd, threshold], capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(result.stdout), dict(split="train", column=2, feature="Band",
+                             thresholdExclusive=threshold, eligiblePairs=1, rows=rows))
+        for threshold in ("-1", "NaN"):
+            result = subprocess.run([*cmd, threshold], capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (2, b""))
 
     def test_exact_columns_and_decimal_text(self):
         for split, row, name, expected in [
