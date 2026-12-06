@@ -237,6 +237,20 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
                   v[field]["stopId"] == call["stopId"] and v[field][clock_key] == call[clock_key]
                   for field, call in filters.items())]
     result.update(distinctTrips=len({v["tripId"] for v in visits}), visits=visits)
+    if result["distinctTrips"] > 1:
+        resolving = []
+        for field in ("previousCall", "nextCall"):
+            owners = {}
+            for visit in visits:
+                call = visit[field]
+                if not call or not call["stopId"] or not call[clock_key]:
+                    break
+                clue = (call["stopId"], call[clock_key])
+                if owners.setdefault(clue, visit["tripId"]) != visit["tripId"]:
+                    break
+            else:
+                resolving.append(field)
+        result["tripResolvingCalls"] = resolving
     return result
 
 

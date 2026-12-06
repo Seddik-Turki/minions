@@ -62,6 +62,9 @@ class ScheduledTripMatchTest(unittest.TestCase):
                 return json.loads(subprocess.check_output(cmd + list(args)))
             prev = ["--previous-call", "P", "08:00:00"]
             nxt = ["--next-call", "N", "08:00:00"]
+            self.assertEqual(find()["tripResolvingCalls"], ["nextCall"])
+            self.assertEqual(find(*prev)["tripResolvingCalls"], ["nextCall"])
+            self.assertNotIn("tripResolvingCalls", find(*nxt))
             self.assertEqual(find(*prev)["distinctTrips"], 2)
             self.assertEqual(find(*nxt)["visits"][0]["stopSequence"], 4)
             combined = find(*prev, *nxt)

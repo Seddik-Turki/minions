@@ -4292,6 +4292,8 @@ On December 7, 2026, the MBTA feed had 411 route, direction, stop and arrival-ti
 
 For example, two route 10 trips in direction 0 reached stop 16 at 14:05 and stop 17 at 14:06. Ask when the rider reached the previous stop, 15. An arrival there at 14:04 identifies trip `78172973`, while 14:05 identifies `78181597`. The follow-up needs the clock as well as the stop ID. Replay the first answer with `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --arrivals --trip-matches 10 0 16 14:05:00 --previous-call 15 14:04:00`.
 
+For lookups with multiple remaining trips, the CLI lists the usable sides in `tripResolvingCalls`. An empty list means that neither single question distinguishes every trip. The calculation uses the visits remaining after any supplied call filters.
+
 Append this to the preceding pickup-permission replay to reproduce the four counts.
 
 ```python
