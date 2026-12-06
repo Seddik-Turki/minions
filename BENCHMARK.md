@@ -1934,6 +1934,56 @@ print(len(days), min(row_sizes), max(row_sizes), low, packets(low), packets(low-
       sum(size > low for size in row_sizes), header)
 ```
 
+#### Can averaging worker delay rates reverse an airline comparison?
+
+For the 34 date-preserving assignments above, ask what share of each carrier's flights arrived at least 15 minutes late during 2013. Of 336,776 flights, 327,346 had a recorded arrival delay and 80,100 met the threshold. Each assignment returned two counts per carrier with observed arrivals: qualifying flights and observed flights. Summing each count before dividing reproduced the direct full-file rate for all 16 carriers. The 521 carrier-assignment pairs used 7,423 bytes as 34 compact JSON objects, one per line, excluding instructions and transport overhead.
+
+Giving every nonempty assignment equal weight reversed **7 of 120 carrier pairs**. Six reversals involved OO, whose seven qualifying flights among 29 observed arrivals gave 24.14% pooled versus 35.55% averaged across its 11 nonempty assignments. The effect also occurred for two carriers present in all 34 assignments: 9E was below WN on pooled rates (25.57% versus 25.69%) and above WN on the assignment average (26.05% versus 25.64%).
+
+Run from the Minions checkout with the pinned flights CSV path. A carrier absent from a packet contributes zero to both counts. A rate with a zero denominator is undefined.
+
+```python
+import csv, json, subprocess, sys
+from collections import defaultdict
+from fractions import Fraction
+from itertools import combinations
+
+path = sys.argv[1]
+cmd = [sys.executable, "bench/locate-csv-records.py", path, "--max-chunks", "34"]
+for field in ("year", "month", "day"):
+    cmd.extend(["--keep-group", field])
+chunks = json.loads(subprocess.check_output(cmd))["chunks"]
+by_carrier = defaultdict(list)
+packet_bytes = 0
+with open(path, encoding="utf-8-sig", newline="") as stream:
+    reader = csv.DictReader(stream)
+    for chunk in chunks:
+        counts = defaultdict(lambda: [0, 0])
+        for _ in range(chunk["records"]):
+            row = next(reader)
+            if row["arr_delay"] == "NA" or not row["arr_delay"]:
+                continue
+            pair = counts[row["carrier"]]
+            pair[0] += int(row["arr_delay"]) >= 15
+            pair[1] += 1
+        for carrier, pair in counts.items():
+            by_carrier[carrier].append(pair)
+        packet_bytes += len((json.dumps(counts, separators=(",", ":")) + "\n").encode())
+    assert next(reader, None) is None
+
+pooled, unweighted = {}, {}
+for carrier, cells in by_carrier.items():
+    pooled[carrier] = Fraction(sum(n for n, d in cells), sum(d for n, d in cells))
+    unweighted[carrier] = sum(Fraction(n, d) for n, d in cells) / len(cells)
+flips = [(a, b) for a, b in combinations(sorted(pooled), 2)
+         if (pooled[a]-pooled[b]) * (unweighted[a]-unweighted[b]) < 0]
+print("cells", sum(map(len, by_carrier.values())), "bytes", packet_bytes, "reversals", flips)
+for c in sorted({v for pair in flips for v in pair}):
+    cells = by_carrier[c]
+    print(c, sum(n for n, d in cells), sum(d for n, d in cells), len(cells),
+          round(float(pooled[c]*100), 2), round(float(unweighted[c]*100), 2))
+```
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
