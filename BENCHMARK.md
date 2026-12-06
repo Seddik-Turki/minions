@@ -836,6 +836,45 @@ for floor in (1, 100, 1000):
           "top-ten overlap", len(set(count_order[:10]) & set(share_order[:10])))
 ```
 
+### How many local alert hours establish the global top ten?
+
+A reviewer needs the ten UTC hours with the largest alert counts across the full BGL log. Keep the same 48 disjoint slices of 100,000 records (the final slice is shorter) and apply no minimum volume. Each slice returns up to the requested number of hours in descending alert count, breaking ties by earliest hour, plus the largest omitted count or zero if it omitted nothing.
+
+| Hours requested per slice | Named rows returned | True top-ten hours recovered | Tenth retained count | Upper bound for any outsider |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 48 | 3 | 1,285 | 68,642 |
+| 3 | 142 | 8 | 2,096 | 40,724 |
+| 5 | 224 | 10 | 6,144 | 9,898 |
+| 10 | 415 | 10 | 6,144 | 6,345 |
+| 11 | 450 | 10 | 6,144 | 6,019 |
+
+Five rows per slice happened to recover the ten hours. Even at ten rows per slice, a partially reported challenger could still reach 6,345 under these bounds. At eleven rows, the weakest selected hour already had 6,144 alerts, while every outsider could reach at most 6,019. That proves membership using 450 named rows and 48 cutoff counts, compared with 3,666 rows for the full hourly merge. Exact totals and ordering within the ten can require a recount of just those hours.
+
+For a named challenger, add its retained count to the omission caps from slices that omitted it. A wholly unseen hour can reach at most the sum of all caps. Stop when the weakest selected lower bound strictly exceeds both kinds of upper bound. Compare against the full-log result by continuing the preceding Python replay.
+
+```python
+slice_counts = collections.defaultdict(dict)
+for (part, hour), (alerts, _) in slices.items():
+    slice_counts[part][hour] = alerts
+truth = sorted(hours, key=lambda h: (-hours[h][0], h))[:10]
+for depth in (1, 3, 5, 10, 11):
+    totals = collections.Counter()
+    missing = {}
+    for part, counts in slice_counts.items():
+        order = sorted(counts, key=lambda h: (-counts[h], h))
+        kept = order[:depth]
+        cap = counts[order[depth]] if len(order) > depth else 0
+        missing[part] = (set(kept), cap)
+        for h in kept:
+            totals[h] += counts[h]
+    top = sorted(totals, key=lambda h: (-totals[h], h))[:10]
+    unseen = sum(cap for _, cap in missing.values())
+    outsider = max([unseen] + [totals[h] + sum(cap for kept, cap in missing.values() if h not in kept)
+                              for h in totals.keys() - set(top)])
+    print(depth, sum(len(kept) for kept, _ in missing.values()), len(set(top) & set(truth)),
+          totals[top[-1]], unseen, outsider, totals[top[-1]] > outsider)
+```
+
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
 
 Across the pinned BGL archive, 640 UTC hours contained a tagged alert with a recorded node ID. In the hour starting June 14, 2005 at 16:00 UTC, 20,480 distinct IDs reported alerts. Its busiest recorded second contained 75 distinct IDs. The archive-wide one-second peak occurred in the hour starting September 8 at 14:00 UTC. That hour reached 1,024 IDs, with 155 in a single second.
