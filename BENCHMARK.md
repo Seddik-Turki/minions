@@ -5676,7 +5676,7 @@ filtered = [row for row in rows if row.split()[1] == "tail=SYN-31"]
 assert [rows.index(row) + 1 for row in filtered] == [9, 24, 40, 53]
 ```
 
-The live receipts omitted the excerpts, but the checkout at `1567025e` recovered both quotes from each saved answer offline. In both inputs the quoted text identified Q8 as `departed=no` and Q1 as `departed=yes`. This establishes what the checkout parser can recover with the exact input. The cause of the omission in the serving runtime remains unverified.
+The live receipts omitted the excerpts, but the checkout at `1567025e` recovered both quotes from each saved answer offline. In both inputs the quoted text identified Q8 as `departed=no` and Q1 as `departed=yes`. This establishes what the checkout parser can recover with the exact input. The cause of the omission in the serving runtime remains unverified. [Exact inputs, worker replies and reported usage](bench/receipts/tied-flight-filter.json)
 
 To repeat the citation check from the checkout, continue the fixture above:
 
