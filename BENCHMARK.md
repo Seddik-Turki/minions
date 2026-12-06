@@ -10183,6 +10183,42 @@ For a named package and target, run the resolver locally first. If a worker inte
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-python-targets` with Python 3.12 on the pinned corpus. [Replay script](bench/survey-pip-vendoring.py)
 
+#### Can a wheel's metadata version reveal which tool built it?
+
+A build migration review needs two fields from the project's own `.dist-info` directory: `Generator` in `WHEEL` and `Metadata-Version` in `METADATA`. Across the 27 pinned pip wheels, both changes in reported generator family left the metadata version unchanged. From pip 24.0 to 24.1, the generator changed from `bdist_wheel (0.42.0)` to `setuptools (70.1.0)` while metadata stayed at 2.1. From 25.2 to 25.3, it changed from `setuptools (80.9.0)` to `flit 3.12.0` while metadata stayed at 2.4.
+
+The reverse signal also fails here: both metadata-version changes occurred under setuptools, from 2.1 to 2.2 at pip 25.0 and from 2.2 to 2.4 at 25.1. To audit the reported generator, have a worker return the two headers and wheel digest together. The generator string describes the artifact's own declaration; establishing the full build environment requires separate provenance.
+
+Run from the checkout with the pinned wheel directory as the argument. The replay excludes nested vendored metadata.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+counts = Counter()
+previous = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as archive:
+        wheel_path, = [p for p in archive.namelist()
+                       if p.count("/") == 1 and p.endswith(".dist-info/WHEEL")]
+        prefix = wheel_path.rsplit("/", 1)[0]
+        wheel = BytesParser().parsebytes(archive.read(wheel_path))
+        meta = BytesParser().parsebytes(archive.read(prefix + "/METADATA"))
+    family = wheel["Generator"].split()[0]
+    current = (family, meta["Metadata-Version"])
+    counts[current] += 1
+    if current != previous:
+        print(meta["Version"], wheel["Generator"], current[1])
+    previous = current
+print(sorted(counts.items()))
+```
+
 ### Can one Python patch version block a wheel upgrade?
 
 None of the 27 pinned pip wheels declared an exclusion for an individual Python patch release. A synthetic control held the filename tags and Python 3.11 classifier constant. Package version 1.0 declared `>=3.11`, while 1.1 declared `>=3.11,!=3.11.1`. Pip 26.2 resolved six requests offline with exactly these two wheels available.
