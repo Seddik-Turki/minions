@@ -17370,6 +17370,31 @@ for worst, negative_total, labels in (min(candidates), min(candidates, key=lambd
 print("Minimum worst rate:", min(rate_candidates))
 ```
 
+#### Do review priorities change when one participant's errors are withheld?
+
+Keep the activity classifier and its predictions fixed. Choose the two confusion categories to review using eight test participants, then count the selected errors on the ninth. Repeat until each participant has been held out once. Minimizing the worst remaining error rate selected the full-cohort choice in eight of nine folds. The exception mattered: withholding participant 18 changed the choice to sitting-to-standing and standing-to-sitting. It covered only 14 of that participant's 72 mistakes, leaving 58 of 364 windows with unchecked mistakes (15.9%). Participant 18 supplied 53 of the 59 downstairs-to-upstairs errors in the full test set.
+
+Across the nine disjoint held-out groups, the worst-rate rule covered 142 of 456 errors, compared with 186 for choosing by total volume. The largest remaining participant rate was 58/364 (15.9%) versus 63/364 (17.3%). Each rule may select different categories across folds. These totals evaluate the selection procedure on the nine observed participants. They do not describe the coverage of one fixed pair of categories.
+
+Append this to the preceding review replay. Only categories present among the eight selection participants are eligible. Break ties for the worst-rate rule by greater covered volume, then by sorted label pairs. For the volume rule, break ties by sorted label pairs. Each output row gives the held-out participant, error count, window count, and the choices and held-out coverage for each rule.
+
+```python
+for held in sorted(windows, key=int):
+    train = sorted(set(windows) - {held})
+    choices = []
+    visible = [row for row in report["pairs"]
+               if any(row["participantCounts"].get(p, 0) for p in train)]
+    for rows in combinations(visible, 2):
+        covered = Counter(rows[0]["participantCounts"]) + Counter(rows[1]["participantCounts"])
+        worst = max(Fraction(totals[p] - covered[p], windows[p]) for p in train)
+        count = sum(covered[p] for p in train)
+        labels = tuple(sorted((row["actual"], row["predicted"]) for row in rows))
+        choices.append((worst, -count, labels, covered[held]))
+    minimax = min(choices, key=lambda x: x[:3])
+    volume = min(choices, key=lambda x: (x[1], x[2]))
+    print(held, totals[held], windows[held], minimax[2:], volume[2:])
+```
+
 #### Who had the most sitting-to-standing errors, and who had the highest rate?
 
 Participant 20 had the most sitting windows classified as standing: 27 errors out of 66 actual sitting windows (40.9%). Participant 9 had the highest rate: 23 of 50 (46.0%). The ranking also changes for the reverse mistake. Participant 4 had 17 of 56 standing windows classified as sitting (30.4%), while participant 9 had 16 of 45 (35.6%).
