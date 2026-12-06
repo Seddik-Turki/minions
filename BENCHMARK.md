@@ -2178,6 +2178,8 @@ WHERE 4*b.min_months < 3*b.active AND 4*b.max_months >= 3*b.active
 ORDER BY m.carrier, cast(m.month AS INTEGER);
 ```
 
+A Gemini 3.5 Flash Lite worker read the six monthly rows and correctly identified December for US with one qualifying arrival. It also selected July for AA but reported one qualifying arrival where its own cited line specifies 16. For both carriers it treated zero qualifying arrivals as proof of failure without obtaining any late outcomes. The answer was reviewed as incorrect. The trial used two requests, 696 input tokens and 307 output tokens. Keep the thresholds and outcome labels with the recommendation so a parent can check the arithmetic. [Prompt, rows, answer and usage](bench/receipts/flight-carrier-review.json)
+
 #### Which days need missing flight outcomes checked before a dashboard can report a pass?
 
 Suppose the daily target is at least 75% of all scheduled flights arriving less than 15 minutes late. Treat a blank arrival delay as an unresolved outcome. In the pinned 2013 flights CSV, **219 of 365 dates passed under every assignment of the missing outcomes, 133 failed under every assignment, and 13 could go either way**. Restricting the denominator to flights with recorded delays would mark seven of those 13 dates as passing and six as failing. A reviewer can concentrate follow-up on the 13 dates.

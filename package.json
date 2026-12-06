@@ -163,6 +163,7 @@
     "bench/survey-destination-desk-hours.py",
     "bench/survey-flight-weather-join.py",
     "bench/test-flight-weather-scoring.py",
+    "bench/receipts/flight-carrier-review.json",
     "bench/receipts/flight-weather-join.json",
     "bench/receipts/aircraft-month-union.json",
     "bench/receipts/weather-station-overlaps.json",
