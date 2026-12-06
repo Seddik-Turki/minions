@@ -11742,6 +11742,8 @@ For release triage, hand the worker the affected function, parameter and both de
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --compare-function-defaults` on the pinned wheels. The scan reads top-level definitions directly in the module body, excluding names defined more than once. It compares normalized default expressions without importing pip. JSON null means the parameter is required, while the string `"None"` denotes an explicit Python default.
 
+The remaining 117 declaration pairs changed parameter layout. Comparing retained parameters by name in those pairs found three more default changes, all from optional to required: `install_given_reqs.global_options` lost its empty-tuple default in 20.2, `call_subprocess.command_desc` lost its explicit `None` default in 22.0, and `_get_index_content.session` lost its explicit `None` default in 22.3. Read `defaultChangesWithLayoutChanges` for the exact paths and release pairs. For these functions a caller review needs to check both how arguments bind and whether a formerly optional one was omitted.
+
 #### Can a parameter keep its name and break a positional call?
 
 Among the 117 paired declarations whose layouts changed, 32 individual parameters moved from positional-or-keyword to keyword-only. For example, between pip 21.2 and 21.3, `pip/_internal/utils/deprecation.py` made `deprecated`'s `reason`, `replacement`, `gone_in` and `issue` keyword-only. A reviewer searching for removed parameter names would miss all four.

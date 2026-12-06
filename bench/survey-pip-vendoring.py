@@ -473,6 +473,7 @@ def compare_function_defaults(wheels):
     kind_changes = Counter()
     shifted_pairs = 0
     changes = []
+    mixed_changes = []
     binding_changes = []
     lost_keywords = []
     for wheel in wheels:
@@ -490,12 +491,13 @@ def compare_function_defaults(wheels):
             paired += 1
             old_layout, old = previous[path, name]
             new_layout, new = current[path, name]
+            edits = {param: {"before": value, "after": new[param]}
+                     for param, value in old.items() if param in new and value != new[param]}
+            if edits:
+                rows = changes if old_layout == new_layout else mixed_changes
+                rows.append(dict(before=prior_version, after=version, path=path, function=name, parameters=edits))
             if old_layout == new_layout:
                 same_layout += 1
-                edits = {param: {"before": value, "after": new[param]}
-                         for param, value in old.items() if value != new[param]}
-                if edits:
-                    changes.append(dict(before=prior_version, after=version, path=path, function=name, parameters=edits))
             else:
                 accepted_names = {param for kind, param in new_layout if kind in ("positional", "keyword")}
                 lost = [param for kind, param in old_layout
@@ -520,7 +522,8 @@ def compare_function_defaults(wheels):
         previous, prior_version = current, version
     return {"paired": paired, "sameLayout": same_layout, "changedDefaults": len(changes), "changes": changes,
             "parameterKindChanges": dict(kind_changes), "pairsWithShiftedPositionalNames": shifted_pairs,
-            "bindingChanges": binding_changes, "lostNamedKeywords": lost_keywords}
+            "bindingChanges": binding_changes, "lostNamedKeywords": lost_keywords,
+            "defaultChangesWithLayoutChanges": mixed_changes}
 
 
 def compare_syntax(wheels):
