@@ -13565,6 +13565,44 @@ for packet in (flat, grouped, runs):
     subprocess.run(["node", "-e", counter], input=wire.encode(), check=True)
 ```
 
+#### How much of an artifact path does a reviewer need to cite?
+
+For a review that returns artifact names against a fixed inventory, 508 of the 518 Jenkins paths could be identified by basename alone under case-insensitive matching. Five needed a longer directory suffix. The remaining five needed an explicit root marker. For example, `Sisbase.dll` matches two paths as a suffix, while `./Sisbase.dll` identifies the root entry and `analySIS/Sisbase.dll` identifies the nested copy.
+
+With that convention the 518 labels occupied 7,539 UTF-8 bytes, compared with 9,381 for the full paths, excluding separators and serialization. The parent needs the same inventory to resolve a returned label. Check each label against every candidate before accepting a citation. These figures measure label bytes only.
+
+Continue the pinned Jenkins replay with the extracted `records`:
+
+```python
+from collections import defaultdict
+suffixes = defaultdict(set)
+paths = [path for _, path, _, _ in records]
+for path in paths:
+    parts = path.casefold().split("/")
+    for i in range(len(parts)):
+        suffixes["/".join(parts[i:])].add(path)
+labels = {}
+for path in paths:
+    parts = path.split("/")
+    for i in reversed(range(len(parts))):
+        suffix = "/".join(parts[i:])
+        if suffixes[suffix.casefold()] == {path}:
+            labels[path] = suffix
+            break
+    else:
+        labels[path] = "./" + path
+for path, label in labels.items():
+    matches = ({p for p in paths if p.casefold() == label[2:].casefold()}
+               if label.startswith("./") else suffixes[label.casefold()])
+    assert matches == {path}
+print("basename, longer suffix, anchored",
+      sum("/" not in s for s in labels.values()),
+      sum("/" in s and not s.startswith("./") for s in labels.values()),
+      sum(s.startswith("./") for s in labels.values()))
+print("label bytes, full path bytes",
+      sum(len(s.encode()) for s in labels.values()), sum(len(p.encode()) for p in labels))
+```
+
 ### Will a complete JUnit diagnostic report fit the worker's input budget?
 
 With 1,024 tokens reserved for diagnostic text, ordinary rows fit for 74 of 84 nonempty reports. Selecting the smaller UTF-8 representation admitted two more whole reports. At 512 tokens both approaches admitted 61; at 2,048 both admitted 77. These limits cover the serialized evidence alone. Reserve room separately for the task, tools and answer.
