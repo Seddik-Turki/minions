@@ -677,6 +677,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(cold.repositorySearch.observedAt,null);
   assert.equal(cold.searchBrief.modelNameSource,'bundled_routes');
   assert.equal(cold.searchBrief.modelNames.length,3);
+  assert.deepEqual(cold.searchBrief.modelTermsQueries,cold.searchBrief.modelNames.map(name=>name+' API free pricing rate limits official documentation'));
   for(const [date,due] of [['2026-12-07',false],['2026-12-08',true],['2026-12-09',true]]) {
     const report=await providerScout({now:new Date(date+'T00:00:00Z'),summary:true});
     const end=report.searchBrief.scheduledOfferEnds.find(row=>row.provider==='hetzner');
@@ -715,6 +716,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.ok(fresh.searchBrief.queries.some(q=>q.includes('free Example Family API')));
   assert.equal(fresh.searchBrief.modelNameSource,'requested');
   assert.deepEqual(fresh.searchBrief.modelNames,['Example Family','Fixture-2']);
+  assert.deepEqual(fresh.searchBrief.modelTermsQueries,['Example Family API free pricing rate limits official documentation','Fixture-2 API free pricing rate limits official documentation']);
   assert.equal(requests,18);
   const brief=fresh.searchBrief.actions.join(' ');
   assert.match(brief,/follow provider mentions to official pricing or API terms/i);

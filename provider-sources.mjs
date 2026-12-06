@@ -703,6 +703,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     candidateCount:snapshots.length ? leads.candidates.length : null,
   };
   const report={refreshResults,...leads,catalogCoverage,recordedLeads,recordedOfferCounts,changelog:{...announcementEvidence,...changelog},omniRouteGuide,omniRouteCatalog,omniRouteRetired,huggingFacePromotions,electronHubTools,nvidiaInventory,groqDeprecations,omniRouteEvidence,repositorySearch,searchBrief:{month,scheduledOfferEnds,modelNames,modelNameSource:models.length?'requested':'bundled_routes',feed:'https://free-llm.com/changelog-feed',
+    modelTermsQueries:modelNames.map(name=>name+' API free pricing rate limits official documentation'),
     freeInferencing:{index:'https://freeinferencing.com/catalog-search.json',recordTemplate:'https://freeinferencing.com/provider/{id}.md'},
     queries:['LLM inference API "free tier" rate limits tool calling documentation',
       'new free inference API gateway '+month,'new free tier tool calling API '+month,...modelNames.map(m=>'free '+m+' API '+month),'LLM API free tier discontinued '+month],
@@ -710,6 +711,7 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
       ? 'The directory feed is stale. Date cached announcements by changelog.observedAt and inspect lastFailure or readError before reporting new activity.'
       : 'The directory feed is unavailable. Report its announcement count as unknown and inspect changelog.lastFailure or changelog.readError.'] : []),
       'On an OmniRoute retirement-ledger change, check the provider, exact model ID, reason, retiredAt and any revivedAt. Follow the cited first-party evidence. A missing ID in a public inventory establishes a listing observation for that endpoint and date; verify account eligibility and billing separately.',
+      'If a model search yields only directory mentions, try its undated modelTermsQueries entry. Confirm the exact API ID, provider and account terms on the official page.',
       'Read dated feed entries and search beyond the catalogs for independently sourced candidates. When seeking hosted capacity, verify a remote offer separately for any loopback listing.',
       'For Free Inferencing, filter its index locally by model and freeKind. Open the matching provider record by its exact directory ID and verify the linked primary sources. Check the record date as well as the index asOf.',
       'Open distinct directory pages from the search results and follow provider mentions to official pricing or API terms. Save the official URL with --source, the directory URL with --discovery-source and the date with --checked-at.',
