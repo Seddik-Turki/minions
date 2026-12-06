@@ -85,7 +85,8 @@ def stop_visits(path, trip_id, stop_id):
             visits.append(dict(stopSequence=int(sequence), arrivalTime=row.get("arrival_time") or None,
                                departureTime=row.get("departure_time") or None,
                                timepoint=row.get("timepoint") or None,
-                               pickupType=row.get("pickup_type") or None))
+                               pickupType=row.get("pickup_type") or None,
+                               dropOffType=row.get("drop_off_type") or None))
     visits.sort(key=lambda visit: visit["stopSequence"])
     return dict(tripId=trip_id, stopId=stop_id, visits=visits)
 
