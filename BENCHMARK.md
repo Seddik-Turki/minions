@@ -5053,6 +5053,39 @@ print(len(known), sum(est == actual for est, actual in known), low, high)
 print(len(missing_changes), sum(c < low for c in missing_changes), sum(c > high for c in missing_changes))
 ```
 
+#### How many flight records would have triggered review at the time?
+
+A data-quality reviewer can flag an estimated delay change outside the range previously observed on completed flights. To replay a monthly review, freeze the range on the first day of each month using recorded outcomes from earlier months of the same 2013 archive. January supplies the initial history (26,398 known outcomes and 70 estimates with no earlier reference). Use the same 647 February-December estimates for both comparisons.
+
+The historical rule flagged **207 of 647** estimates. Using the full year's range retrospectively flagged **137 of those same 647**, hiding 70 cases from the historical review queue. In February alone the January range was -69 to +129 minutes and flagged 22 of 49 estimates; the full-year range flagged eight. Among 300,948 recorded outcomes in February-December, ten genuine observed changes also exceeded their prior ranges. A flag calls for a source check. The missing outcomes have no ground truth here for scoring imputation errors.
+
+Run on the pinned flights CSV imported into SQLite. Each worker can return monthly extrema of observed changes; the host merges those extrema in month order before applying them to the next month's records.
+
+```sql
+WITH rows AS (
+  SELECT CAST(month AS INTEGER) AS m, CAST(dep_delay AS INTEGER) AS dep,
+         CAST(NULLIF(arr_delay,'') AS INTEGER) AS arrival,
+         CAST(arr_time AS INTEGER) AS actual, CAST(sched_arr_time AS INTEGER) AS scheduled
+  FROM flights WHERE NULLIF(dep_delay,'') IS NOT NULL AND NULLIF(arr_time,'') IS NOT NULL
+    AND NULLIF(sched_arr_time,'') IS NOT NULL
+), changes AS (
+  SELECT m, arrival-dep AS observed,
+         (((actual/100*60+actual%100-scheduled/100*60-scheduled%100-dep+720)%1440+1440)%1440)-720 AS estimated
+  FROM rows
+), monthly AS (
+  SELECT m, MIN(observed) AS lo, MAX(observed) AS hi FROM changes GROUP BY m
+), bounds AS (
+  SELECT m, MIN(lo) OVER prior AS prior_lo, MAX(hi) OVER prior AS prior_hi,
+         MIN(lo) OVER () AS year_lo, MAX(hi) OVER () AS year_hi
+  FROM monthly WINDOW prior AS (ORDER BY m ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)
+)
+SELECT COUNT(observed) AS known, SUM(observed NOT BETWEEN prior_lo AND prior_hi) AS known_flagged,
+       SUM(observed IS NULL) AS missing,
+       SUM(observed IS NULL AND estimated NOT BETWEEN prior_lo AND prior_hi) AS flagged_at_time,
+       SUM(observed IS NULL AND estimated NOT BETWEEN year_lo AND year_hi) AS flagged_in_hindsight
+FROM changes JOIN bounds USING (m) WHERE prior_lo IS NOT NULL;
+```
+
 ### Could missing arrivals reverse the comparison?
 
 Suppose every departure with a recorded delay is in scope and each unknown arrival outcome may count either way. Define a late arrival as at least 15 minutes late, including exactly 15. Among departures delayed at least an hour, 26,768 of 27,059 were known late arrivals and 257 had unknown outcomes. Their late-arrival share therefore falls between 98.92% and 99.87%. For departures delayed less than an hour, the corresponding counts were 53,332 known late and 918 unknown out of 301,462, giving 17.69% to 18.00%.
