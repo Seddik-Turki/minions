@@ -12804,6 +12804,44 @@ A second [sensor-window replay](bench/survey-har-overlap.py) compares all 64 con
 
 A free worker received five public summary lines, including an explicit statement that accuracy was unmeasured. Groq's `openai/gpt-oss-120b` cited the four count lines correctly and calculated 1,345 test windows matching on exactly one half, 2,600 on either and 347 on neither. Its answer went on to characterize overall performance without predictions or labels. The parent marked the answer incorrect for that inference. The worker used two requests, 785 input tokens and 1,014 output tokens. When reviewing a split, check numerical agreement and performance claims separately.
 
+#### How many contiguous row ranges does a sharded review queue need?
+
+Suppose a reviewer needs one inclusive source-row range per uninterrupted run of a participant/activity pair. The pinned UCI HAR manifests contain **280 training ranges and 120 test ranges** in file order. A pair can recur after other labels, so the 126 distinct training pairs and 54 distinct test pairs undercount the work. Splitting the manifests into consecutive files creates the opposite error when a run crosses a split.
+
+| Manifest | Rows per shard | Shards | Sum of local range counts | Boundaries joining the same pair | Full-file ranges |
+|---|---:|---:|---:|---:|---:|
+| Train | 64 | 115 | 390 | 110 | 280 |
+| Train | 256 | 29 | 306 | 26 | 280 |
+| Test | 64 | 47 | 164 | 44 | 120 |
+| Test | 256 | 12 | 130 | 10 | 120 |
+
+For a count, each nonempty shard can return its local count and its first and last pair. Restore source order and subtract one for each contiguous boundary with equal pairs. To dispatch the ranges themselves, retain their row coordinates and merge the touching endpoints. A gap in the supplied rows leaves continuity across that gap unknown. These counts describe adjacent manifest rows. Inferring physical activity bouts would require recording-session or timing evidence.
+
+Run this replay on the outer archive. It checks the merged count against a direct grouping of each complete manifest.
+
+```python
+import hashlib, io, sys
+from itertools import groupby
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        prefix = f"UCI HAR Dataset/{split}/"
+        people = data.read(prefix + f"subject_{split}.txt").split()
+        labels = data.read(prefix + f"y_{split}.txt").split()
+        rows = list(zip(people, labels, strict=True))
+        expected = sum(1 for _ in groupby(rows))
+        for width in (64, 256):
+            chunks = [rows[i:i+width] for i in range(0, len(rows), width)]
+            local = sum(1 + sum(a != b for a, b in zip(chunk, chunk[1:])) for chunk in chunks)
+            joins = sum(left[-1] == right[0] for left, right in zip(chunks, chunks[1:]))
+            assert local - joins == expected
+            print(split, width, len(chunks), local, joins, expected, len(set(rows)))
+```
+
 #### How large can a review sample be with equal coverage per person and activity?
 
 Suppose reviewers need an equal number of recorded windows for each participant doing each of the six activities, sampled without replacement within each published split. In training, all 126 person/activity combinations were represented. Participant 22 walking downstairs supplied the smallest group, with 36 windows, so the maximum balanced sample is **4,536 of 7,352 windows**. In testing, participant 10 walking downstairs supplied 38, giving **2,052 of 2,947 windows** across 54 groups. Both limits are attainable by taking that many windows from each group.
