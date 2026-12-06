@@ -3806,6 +3806,20 @@ if flips:
     print(flips[0], sorted(times[flips[0]].items()))
 ```
 
+Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
+
+Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
+
+```python
+eligible = {key: sorted(c) for key, c in times.items() if len(c) >= 4}
+max_gap = {key: max(b - a for a, b in zip(slots, slots[1:]))
+              for key, slots in eligible.items()}
+print(len(eligible), sum(g > 900 for g in max_gap.values()), sum(g == 900 for g in max_gap.values()))
+worst = max(max_gap.values())
+leaders = sorted(k for k, g in max_gap.items() if g == worst)
+print(worst, len(leaders), leaders[0], eligible[leaders[0]])
+```
+
 #### Does sorting a trip by clock time preserve its stop order?
 
 A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
