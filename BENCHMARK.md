@@ -850,6 +850,8 @@ A reviewer needs the ten UTC hours with the largest alert counts across the full
 
 Five rows per slice happened to recover the ten hours. Even at ten rows per slice, a partially reported challenger could still reach 6,345 under these bounds. At eleven rows, the weakest selected hour already had 6,144 alerts, while every outsider could reach at most 6,019. That proves membership using 450 named rows and 48 cutoff counts, compared with 3,666 rows for the full hourly merge. Exact totals and ordering within the ten can require a recount of just those hours.
 
+Adding each slice's minimum and maximum observed UTC hour lets the reviewer exclude that slice's omission cap for any hour outside its range. Use extrema over all records in the slice, including hours with zero alerts. With four named hours per slice, the largest remaining challenger had an upper bound of 11,821. With five it fell to 4,096, below the tenth retained count of 6,144. The range-aware proof therefore used 224 named rows, 48 cutoff counts and 96 hour boundaries. It covers even hours that appeared on no shortlist by checking every UTC hour between the outermost boundaries.
+
 For a named challenger, add its retained count to the omission caps from slices that omitted it. A wholly unseen hour can reach at most the sum of all caps. Stop when the weakest selected lower bound strictly exceeds both kinds of upper bound. Compare against the full-log result by continuing the preceding Python replay.
 
 ```python
@@ -857,7 +859,10 @@ slice_counts = collections.defaultdict(dict)
 for (part, hour), (alerts, _) in slices.items():
     slice_counts[part][hour] = alerts
 truth = sorted(hours, key=lambda h: (-hours[h][0], h))[:10]
-for depth in (1, 3, 5, 10, 11):
+ranges = {part: (min(counts), max(counts)) for part, counts in slice_counts.items()}
+first = min(lo for lo, hi in ranges.values())
+last = max(hi for lo, hi in ranges.values())
+for depth in (1, 3, 4, 5, 10, 11):
     totals = collections.Counter()
     missing = {}
     for part, counts in slice_counts.items():
@@ -871,8 +876,13 @@ for depth in (1, 3, 5, 10, 11):
     unseen = sum(cap for _, cap in missing.values())
     outsider = max([unseen] + [totals[h] + sum(cap for kept, cap in missing.values() if h not in kept)
                               for h in totals.keys() - set(top)])
+    range_bound = max((totals[h] + sum(cap for part, (kept, cap) in missing.items()
+                                       if ranges[part][0] <= h <= ranges[part][1] and h not in kept)
+                       for h in range(first, last + 1, 3600) if h not in top), default=0)
+    if totals[top[-1]] > range_bound:
+        assert set(top) == set(truth)
     print(depth, sum(len(kept) for kept, _ in missing.values()), len(set(top) & set(truth)),
-          totals[top[-1]], unseen, outsider, totals[top[-1]] > outsider)
+          totals[top[-1]], unseen, outsider, range_bound)
 ```
 
 ### Which hour reached the most nodes, and which had the sharpest alert burst?
