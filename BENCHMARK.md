@@ -2474,6 +2474,42 @@ for target in (600, 630, 660):
     print(target, sum(x >= 600 for x in counts), min(counts), max(counts))
 ```
 
+#### Can a 600-record audit cover every carrier?
+
+The single-pass sample above includes 14 of the export's 16 carriers. It misses F9 (685 source records) and OO (32). For a review that needs at least one example per carrier, reserve each carrier's smallest priority/ID pair, then fill the remaining slots from the ordinary priority order, skipping IDs already reserved. At the same 600-record budget, 598 original selections survive. F9 row 307035 and OO row 306423 replace 9E row 224025 and EV row 19627. This is a coverage-oriented review sample; pooling its selected outcomes without accounting for the selection rule can distort a fleet estimate.
+
+The parent can recover this sample from overlapping shards. Each worker sends its first 600 distinct records plus its earliest record for each carrier outside that shortlist. The minimum for each carrier must be one of the worker minima. The unreserved fill records all come from the global first 600: reserving records can only improve a previously lower-ranked record's position if higher-ranked records are skipped, and every skipped reservation already occupies a sample slot. The two workers returned 602 and 603 distinct candidates, respectively. After merging by source ID, the parent had 1,200 candidates and recovered the same 600 IDs as the complete scan.
+
+Replay from the pinned `flights.csv`:
+
+```python
+import csv, hashlib
+
+with open("flights.csv", newline="") as stream:
+    ordered = sorted((hashlib.sha256(("minions-flight-sample-v1/" + r["rownames"]).encode()).digest(),
+                      int(r["rownames"]), r["carrier"]) for r in csv.DictReader(stream))
+
+def minima(rows):
+    first = {}
+    for row in rows:
+        first.setdefault(row[2], row)
+    return set(first.values())
+
+def sample(rows):
+    chosen = minima(rows)
+    for row in rows:
+        if len(chosen) == 600:
+            break
+        chosen.add(row)
+    return chosen
+
+shards = ([r for r in ordered if r[1] <= 101000], [r for r in ordered if r[1] >= 100001])
+summaries = [set(rows[:600]) | minima(rows) for rows in shards]
+merged = sorted(set.union(*summaries))
+assert sample(merged) == sample(ordered)
+print([len(s) for s in summaries], len(merged), sorted(r[1:] for r in sample(merged) - set(ordered[:600])))
+```
+
 ### Which carrier has more missing departure times on a typical day?
 
 A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.
