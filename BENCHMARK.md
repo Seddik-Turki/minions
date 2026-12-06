@@ -3556,6 +3556,29 @@ Ask workers for integer counts when the parent must certify a ranking. EV's mini
 
 Averaging daily rates also changes which dates contribute. The pinned CSV has 5,432 distinct carrier-days with scheduled flights, but only 5,419 have any recorded arrival delay. The other 13 contain 21 scheduled flights. A report built by filtering blank delays before grouping makes those days disappear. To audit an equal-day average, have each shard return the scheduled count, observed count and late count per carrier and date. Sum matching groups before counting days with zero observations, since a second shard can supply a delay for the same day. The flight delay replay prints both day counts.
 
+### Can a worker certify a carrier-day with no recorded delay from one shard?
+
+With consecutive 1,000-row shards in the pinned flights CSV, workers would find 124 carrier-day fragments with zero recorded arrival delays. Deduplicating the flagged dates by carrier still flags 123 carrier-days. Another shard holds a recorded delay for 110 of them. Only 13 carrier-days lack a recorded delay across the whole file. At 10,000 rows per shard there are 20 false alarms, and at 50,000 there is still one.
+
+Have each worker report the carrier, date and observed count for every group it sees, including groups with zero observations. The parent can then sum by carrier and date and select totals of zero. If workers send only their zero-count groups, the parent lacks the positive counts needed to clear false alarms. This SQLite replay uses the CSV's one-based row identifiers to reproduce the original shard boundaries.
+
+```sql
+WITH fragments AS (
+  SELECT (CAST(rownames AS INTEGER) - 1) / 1000 AS shard,
+         carrier, year, month, day, COUNT(NULLIF(arr_delay, '')) AS observed
+  FROM flights GROUP BY shard, carrier, year, month, day
+), days AS (
+  SELECT carrier, year, month, day, SUM(observed = 0) AS blank_fragments,
+         SUM(observed) AS observed
+  FROM fragments GROUP BY carrier, year, month, day
+)
+SELECT SUM(blank_fragments) AS blank_fragments,
+       SUM(blank_fragments > 0) AS days_flagged_locally,
+       SUM(blank_fragments > 0 AND observed > 0) AS false_alarms,
+       SUM(observed = 0) AS days_without_delays
+FROM days;
+```
+
 ### Which carriers keep a top-three place with incomplete arrival data?
 
 Rank carriers by the share of all scheduled flights arriving less than 15 minutes late, using the same missing-outcome assumptions as above. Count only strictly better rivals so tied carriers share a rank. HA always ranks first and AS always ranks second. Four other carriers can place third: AA, DL, US and VX. Each can also fall to sixth. A shortlist that must include every possible top-three carrier therefore needs six names. The remaining ten carriers cannot reach third.
