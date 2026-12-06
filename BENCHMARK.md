@@ -5150,6 +5150,21 @@ for (const node of process.argv.slice(2)) {
     print("manifests", len(ranges), "root range", ranges[root])
 ```
 
+#### Can a worker summarize a Node compatibility range using only its minimum?
+
+In npm 8.19.4, comparing Node 14.0.0 with each declared minimum produced **65 false passes across 135 explicit ranges**. The root package was among them. Node 13.0.0 and 15.0.0 each produced 65 false passes too. For each of those three targets, the affected manifests shared just three distinct range strings. A compact worker packet can therefore preserve each distinct range verbatim and attach its affected paths. Reducing each range to its lowest version loses gaps between supported release lines.
+
+To reproduce, use the preceding archive replay with targets `12.13.0 13.0.0 14.0.0 14.15.0 15.0.0 16.0.0` and replace the embedded JavaScript with the following. It prints the target, false-pass count, whether the root is a false pass, and the number of distinct ranges involved. The false-pass counts in order are `0 65 65 0 65 0`. A zero means the shortcut agreed with full range evaluation for that target. Individual ranges can still exclude it.
+
+```js
+const semver = require(process.argv[1]);
+const ranges = Object.entries(JSON.parse(require("fs").readFileSync(0,"utf8"))).filter(([,r]) => r != null);
+for (const node of process.argv.slice(2)) {
+  const wrong = ranges.filter(([,r]) => semver.gte(node, semver.minVersion(r)) && !semver.satisfies(node,r));
+  console.log(node, wrong.length, wrong.some(([p]) => p === "package/package.json"), new Set(wrong.map(([,r]) => r)).size);
+}
+```
+
 ### Does naming one bundled dependency ship just one package?
 
 In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
