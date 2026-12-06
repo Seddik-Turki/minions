@@ -15,6 +15,19 @@ survey = runpy.run_path(str(Path(__file__).with_name("survey-qasper.py")))
 votes = survey["abstention_votes"]
 
 
+class RankedHandoffTest(unittest.TestCase):
+    def test_disjoint_pages_preserve_rank_and_original_coordinates(self):
+        q = {"question_id": "q", "question": "needle"}
+        paper = {"qas": [q], "full_text": [{"paragraphs": ["other", "", "needle", "also unrelated"]}]}
+        def page(first, last):
+            return survey["measure"]({"p": paper}, method="bm25", question_id="q", rank_range=(first, last))
+        self.assertEqual(page(2, 9)["rankedParagraphs"], 3)
+        rows = page(1, 1)["passages"] + page(2, 9)["passages"]
+        self.assertEqual([(r["rank"], r["paragraph"], r["text"]) for r in rows],
+                         [(1, 3, "needle"), (2, 1, "other"), (3, 4, "also unrelated")])
+        self.assertEqual(page(4, 6)["passages"], [])
+
+
 class AnnotationEvidenceTest(unittest.TestCase):
     def test_heading_evidence_preserves_repeated_sections_and_paragraph_matches(self):
         answer = {"unanswerable": False, "evidence": ["Metrics", "metrics", "Setup"]}

@@ -879,23 +879,29 @@ def paper_index(paper):
     return rows, vocabulary, frequency, lengths
 
 
-def indexed_handoff(paper_id, question, index, method):
+def indexed_handoff(paper_id, question, index, method, rank_range=None):
     rows, vocabulary, frequency, lengths = index
     ranked = rank_paragraphs(question, vocabulary, frequency, lengths, method)
+    if rank_range is not None:
+        first, last = rank_range
+        passages = [{"rank": rank, "section": rows[i][0], "paragraph": rows[i][1], "text": rows[i][2]}
+                    for rank, i in enumerate(ranked[first - 1:last], first)]
+        return {"paper": paper_id, "questionId": question["question_id"], "question": question["question"],
+                "method": method, "rankedParagraphs": len(ranked), "passages": passages}
     selected = sorted(neighboring_positions(ranked[:3], len(rows)))
     return {"paper": paper_id, "questionId": question["question_id"], "question": question["question"],
             "passages": [{"section": rows[i][0], "paragraph": rows[i][1], "text": rows[i][2]}
                          for i in selected]}
 
 
-def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None, answerability=False):
+def measure(papers, pilot=False, evidence_present=False, method="overlap", neighbors=False, question_id=None, answerability=False, rank_range=None):
     if question_id is not None:
         match = locate_question(papers, question_id)
         if match is None:
             return None
         paper_id, question = match
         if not answerability:
-            return indexed_handoff(paper_id, question, paper_index(papers[paper_id]), method)
+            return indexed_handoff(paper_id, question, paper_index(papers[paper_id]), method, rank_range)
         selected_question = question
         papers = {paper_id: papers[paper_id]}
     counts = Counter(papers=len(papers))
@@ -1937,6 +1943,8 @@ if __name__ == "__main__":
     parser.add_argument("--method", choices=("overlap", "bm25"), default="overlap")
     parser.add_argument("--neighbors", action="store_true",
                         help="Compare adjacent context around three hits with equally many ranked paragraphs")
+    parser.add_argument("--rank-range", type=int, nargs=2, metavar=("FIRST", "LAST"),
+                        help="With --question-id, emit only these inclusive one-based retrieval ranks in score order")
     parser.add_argument("--question-id", help="Emit a worker handoff with adjacent passages and one-based source locations")
     parser.add_argument("--evidence-locations", action="store_true", help="Measure ambiguous paragraph locations for exact evidence prefixes")
     parser.add_argument("--capture-windows", action="store_true", help="Compare bounded BM25 capture windows with complete body evidence sets")
@@ -2114,6 +2122,10 @@ if __name__ == "__main__":
         parser.error("--batch-json-byte-limit must be nonnegative")
     modes = [args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
+    if args.rank_range is not None:
+        first, last = args.rank_range
+        if args.question_id is None or not 1 <= first <= last:
+            parser.error("--rank-range requires --question-id and 1 <= FIRST <= LAST")
     if sum(modes) > 1:
         parser.error("select a single corpus measurement or handoff mode")
     if args.cited_passage is not None:
@@ -2327,7 +2339,7 @@ if __name__ == "__main__":
     else:
         try:
             result = measure(papers, args.pilot or args.evidence_present, args.evidence_present,
-                             args.method, args.neighbors, args.question_id, args.answerability)
+                             args.method, args.neighbors, args.question_id, args.answerability, args.rank_range)
         except ValueError as error:
             parser.error(str(error))
     if result is None:
