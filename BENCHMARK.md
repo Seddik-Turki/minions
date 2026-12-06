@@ -13417,6 +13417,10 @@ For a count, each nonempty shard can return its local count and its first and la
 
 For an audit of activity-label changes, count ordered transitions between adjacent rows for the same participant. A new participant starts a separate sequence. With 64-row shards, summing local transition tables gives **255 of 259** training transitions and **109 of 111** test transitions. Every transition type still appears in the local totals, so checking only the set of label pairs would miss the error. At width 256 the shortfalls are two and one. Adding the transition at each touching boundary recovers every ordered pair's count in both splits. These are changes in manifest order.
 
+When one worker must review a participant's entire sequence, the CSV planner can keep participants intact. The pinned manifests have one contiguous block per participant. With eight contiguous assignments, preserving those blocks raises the smallest feasible maximum from **919 to 1,101 rows** in training and from **369 to 582 rows** in testing. Those are increases of 19.8% and 57.7% in the busiest assignment's row count. A worker can count all within-participant transitions in its own assignment with this layout. Row counts measure workload only when rows take comparable effort.
+
+To reproduce the planner comparison, write a CSV with header `participant,activity` followed by the `rows` from the replay below, in manifest order. Run `python bench/locate-csv-records.py manifest.csv --max-chunks 8` and then add `--keep-group participant`. Compare `minimumRowLimit` in the two reports.
+
 Run this replay on the outer archive. It checks the merged count against a direct grouping of each complete manifest.
 
 ```python
