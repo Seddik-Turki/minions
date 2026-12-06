@@ -15,8 +15,10 @@ class HourlyAlertTest(unittest.TestCase):
         window = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["half_alert_window"]
         self.assertIsNone(window({0: (0, 10)})["window"])
         hours = {h * 3600: (n, n) for h, n in [(0, 3), (2, 3), (100, 3), (102, 2)]}
-        self.assertEqual(window(hours), {"totalAlerts": 11, "requiredAlerts": 6,
-                         "window": {"start": 0, "endExclusive": 10800, "elapsedHours": 3, "alerts": 6}})
+        hours[3600] = (0, 50)
+        hours[10800] = (0, 75)
+        self.assertEqual(window(hours), {"totalAlerts": 11, "totalRecords": 136, "requiredAlerts": 6,
+                         "window": {"start": 0, "endExclusive": 10800, "elapsedHours": 3, "alerts": 6, "records": 56}})
         hours[102 * 3600] = (3, 3)
         self.assertEqual(window(hours)["window"]["start"], 0)
 

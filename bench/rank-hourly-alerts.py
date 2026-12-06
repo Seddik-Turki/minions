@@ -84,7 +84,8 @@ def half_alert_window(counts):
     """Shortest whole-hour interval covering half the alerts, earliest on ties."""
     total = sum(alerts for alerts, _ in counts.values())
     required = (total + 1) // 2
-    result = {"totalAlerts": total, "requiredAlerts": required, "window": None}
+    result = {"totalAlerts": total, "totalRecords": sum(records for _, records in counts.values()),
+              "requiredAlerts": required, "window": None}
     if total == 0:
         return result
     hours = sorted(hour for hour in counts if counts[hour][0])
@@ -102,6 +103,9 @@ def half_alert_window(counts):
             best_span = span
             result["window"] = {"start": start, "endExclusive": end + 3600,
                                 "elapsedHours": span, "alerts": alerts}
+    window = result["window"]
+    window["records"] = sum(records for hour, (_, records) in counts.items()
+                            if window["start"] <= hour < window["endExclusive"])
     return result
 
 
