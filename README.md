@@ -62,6 +62,8 @@ If you received a tester `.bundle` file, give the agent its local path in this m
 
 > Use Minions in this project from the Git bundle at "<full path to the bundle>". Clone its `codex/batch-reply-validator` branch into a separate folder I can keep. Compare the installed commit with the branch in the bundle and tell me the commit. Follow that checkout's README for FreeOnly setup and the cited-line check.
 
+To prepare a bundle for testers, run `git bundle create minions-testers.bundle refs/heads/codex/batch-reply-validator` from a checkout whose local tester branch points to the intended release commit. Before sharing, run `git bundle list-heads minions-testers.bundle` and check that it lists the expected commit beside `refs/heads/codex/batch-reply-validator`. A bundle containing only the remote-tracking ref will not support the branch clone below.
+
 The agent can read the supplied commit with `git bundle list-heads "<bundle>" refs/heads/codex/batch-reply-validator`, clone with `git clone --branch codex/batch-reply-validator --single-branch "<bundle>" "<stable-directory>"`, and compare with `git -C "<stable-directory>" rev-parse HEAD`. This works without GitHub credentials. The clone's origin points to the local bundle. For a later tester build, use the newly supplied bundle. Hosted worker setup still needs access to the chosen provider.
 
 **For the agent handling that request:**
