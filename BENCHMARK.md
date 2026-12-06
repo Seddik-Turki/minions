@@ -4230,6 +4230,62 @@ print(len(different), sum(not matches.get((*k[:-1], a)) for k, t, a in different
 print(min(different))
 ```
 
+#### Can pickup permission answer where a rider can get off?
+
+Hold the arrival time fixed and change only the permission filter. On December 7, 2026 in the pinned MBTA feed, 398,330 timed visits allowed both regular pickup and regular drop-off. Another 18,854 allowed regular drop-off alone and 18,122 allowed regular pickup alone; 2,768 allowed neither. These figures count visits, so multiple trips can contribute to the same lookup.
+
+Across the 434,815 route, direction, stop and arrival-time keys with either permission, substituting pickup for drop-off gave 18,823 empty results where regular alighting was available, and 18,086 nonempty results where it was unavailable. A further 22 keys returned trips under both filters but disagreed on which trips. At route 16, direction 0, stop 13 at 06:31, a pickup filter returned trips `78592163` and `78941784`. Only `78941784` allowed regular drop-off. A worker answering an alighting question needs the drop-off rule on the specific trip visit. A nonempty result under both filters can still include an ineligible trip.
+
+Replay with the pinned GTFS ZIP as the first argument. Blank and zero permission codes count as regular service.
+
+```python
+import csv
+import sys
+import runpy
+from collections import Counter, defaultdict
+from datetime import date
+from io import TextIOWrapper
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-gtfs-departures.py")
+with ZipFile(sys.argv[1]) as feed:
+    active = survey["active_services"](feed, date(2026, 12, 7))
+    with feed.open("trips.txt") as raw:
+        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
+    results = defaultdict(lambda: [set(), set()])
+    visits = Counter()
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            t = r["trip_id"]
+            if t not in routes or not r["arrival_time"]:
+                continue
+            board = r["pickup_type"] in ("", "0")
+            alight = r["drop_off_type"] in ("", "0")
+            visits[board, alight] += 1
+            key = (*routes[t], r["stop_id"], r["arrival_time"])
+            if board:
+                results[key][0].add(t)
+            if alight:
+                results[key][1].add(t)
+states = Counter()
+examples = {}
+for key, (board, alight) in sorted(results.items()):
+    if board == alight:
+        label = "equal"
+    elif not alight:
+        label = "pickup only"
+    elif not board:
+        label = "drop-off only"
+    else:
+        label = "different nonempty"
+    states[label] += 1
+    examples.setdefault(label, (key, sorted(board), sorted(alight)))
+print(visits, states)
+for label in sorted(examples):
+    print(label, examples[label])
+```
+
 #### Can two individually valid timetable clues identify a nonexistent trip?
 
 For a route 66 lookup on the December 7 service date, two trips called at stop 11149 at 06:18 in direction 0. A previous departure from stop 1148 at 06:17 selected trip `78174749`. A next departure from stop 11148 at 06:19 selected trip `78172213`. Supplying both clues returned zero matching visits. When evidence comes from separate workers, ask each to retain the trip and visit identifiers so the parent can check that both clues apply to the same visit.
