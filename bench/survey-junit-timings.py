@@ -90,13 +90,16 @@ def encoded(result):
 
 
 def count_leaf_suite_totals(root, counts):
-    # Only called on the digest-checked archives. Compare like-for-like direct case timings.
+    if root.tag not in {"testsuite", "testsuites"}:
+        raise ValueError("expected an unqualified JUnit testsuite or testsuites root")
     for suite in root.iter("testsuite"):
         cases = suite.findall("testcase")
         if not cases or suite.find("testsuite") is not None:
             continue
         reported = seconds(suite.get("time", ""))
         durations = [seconds(case.get("time", "")) for case in cases]
+        if reported is not None and any(value is not None and value > reported for value in durations):
+            counts["suite_below_individual_case"] += 1
         if reported is None or None in durations:
             counts["suite_total_incomplete"] += 1
             continue
@@ -203,7 +206,11 @@ if __name__ == "__main__":
     parser.add_argument("--summary", action="store_true", help="report the maximum recorded seconds and tie count without case rows")
     parser.add_argument("--failure-times", action="store_true",
                         help="count positive, zero, missing and invalid times on cases with direct failure/error elements")
+    parser.add_argument("--suite-totals", action="store_true",
+                        help="compare leaf suite times with direct case sums and individual case durations")
     args = parser.parse_args()
+    if args.suite_totals and (args.report is None or args.summary or args.exclude_skipped or args.failure_times):
+        parser.error("--suite-totals requires --report and cannot be combined with other projections")
     if args.failure_times and (args.report is None or args.summary or args.exclude_skipped):
         parser.error("--failure-times requires --report and cannot be combined with ranking options")
     if args.summary and args.report is None:
@@ -213,7 +220,11 @@ if __name__ == "__main__":
     if args.report is not None and not args.archives:
         try:
             root = ET.parse(args.report).getroot()
-            result = failure_times(root) if args.failure_times else slowest(root, args.exclude_skipped, args.summary)
+            if args.suite_totals:
+                result = Counter()
+                count_leaf_suite_totals(root, result)
+            else:
+                result = failure_times(root) if args.failure_times else slowest(root, args.exclude_skipped, args.summary)
         except (OSError, ValueError, ET.ParseError) as error:
             parser.exit(2, f"{parser.prog}: {error}\n")
         sys.stdout.buffer.write(encoded(result))
