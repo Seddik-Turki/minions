@@ -559,7 +559,7 @@ test('scouting reuses recent observations and retains independent search evidenc
     requests++;
     assert.equal(options.headers['User-Agent'],'free-sidekick-research/1.0');
     if(offline) return new Response(null,{status:503});
-    if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'}]});
+    if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'},{id:'nvidia/cosmos-reason2-8b'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
     if(url==='https://api.electronhub.ai/v1/models') {
       const chat={metadata:{function_call:true},endpoints:['/v1/chat/completions'],
@@ -795,6 +795,15 @@ test('scouting reuses recent observations and retains independent search evidenc
   const expired=await providerScout({summary:true,now:new Date('2027-03-01T00:00:00Z')});
   assert.deepEqual(expired.changelog.latestAnnouncements,[]);
   assert.deepEqual(Object.values(expired.changelog.recentEventCounts),[0,0,0,0,0]);
+  for(const [model,comparison] of [['nvidia/cosmos-reason2-8b','listed_in_both'],
+      ['google/gemma-4-31b-it','directory_only_in_compared_snapshots']]) {
+    const lookup=await findModelLeads(model);
+    assert.equal(lookup.nvidiaInventory.comparison,comparison);
+    const claim=lookup.sources.find(row=>row.source==='free-llm-com');
+    assert.deepEqual(lookup.nvidiaInventory.directoryListings,[{source:'free-llm-com',
+      observedAt:claim.observedAt,sourceUpdatedAt:claim.sourceUpdatedAt,stale:false}]);
+  }
+  assert.equal((await findModelLeads('nvidia/prior')).nvidiaInventory.directoryListings,undefined);
   assert.equal(cached.omniRouteGuide.entries[0].id,'a'.repeat(40));
   await providerScout({due:true});
   assert.equal(requests,16);
@@ -863,7 +872,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(mixed.nvidiaInventory.newIds,['nvidia/next']);
   assert.equal((await findModelLeads('nvidia/prior')).nvidiaInventory.listing,'absent_from_snapshot');
   assert.equal((await findModelLeads('nvidia/next')).nvidiaInventory.listing,'listed');
-  assert.equal((await providerScout({summary:true})).nvidiaInventory.count,1);
+  assert.equal((await providerScout({summary:true})).nvidiaInventory.count,2);
   const offerEdit=[
     {provider:runtime.slug,field:'listedLoopbackEndpoint',before:true,after:false},
     {provider:gateway.slug,field:'listedCredits',before:'$5/month',after:'One-time signup credit'},

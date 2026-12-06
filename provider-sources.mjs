@@ -725,6 +725,13 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     lastFailure:nvidia.lastFailure,...(nvidia.readError && {readError:nvidia.readError}),
     listing:nvidia.readError ? 'unreadable_snapshot' : !nvidia.observedAt ? 'no_snapshot' :
       nvidia.entries.some(entry=>entry.id===model) ? 'listed' : 'absent_from_snapshot'};
+  const directoryListings=sources.filter(source=>source.claims.some(claim=>knownProvider(claim.provider)?.id==='nvidia'))
+    .map(({source,observedAt,sourceUpdatedAt,stale})=>({source,observedAt,sourceUpdatedAt,stale}));
+  if(directoryListings.length) {
+    nvidiaInventory.directoryListings=directoryListings;
+    nvidiaInventory.comparison=nvidiaInventory.listing==='listed' ? 'listed_in_both' :
+      nvidiaInventory.listing==='absent_from_snapshot' ? 'directory_only_in_compared_snapshots' : 'unavailable';
+  }
   return {model,sources,huggingFacePromotions,electronHubTools,nvidiaInventory,
     ...(sources.some(source=>source.removals?.length) ? {removalGuidance:'A directory removal is a research lead. Check current provider evidence before retiring a route. Before moving work, verify the destination model, free terms, data handling, consent and a synthetic tool-backed call.'} : {}),
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
