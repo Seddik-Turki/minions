@@ -6603,6 +6603,49 @@ for rev in revs:
 print(dict(counts))
 ```
 
+### What can alternate catalog snapshots miss?
+
+Using the pinned mnfst history, retain every second revision that changed `data.json`. Compare both possible starting positions. Each gives 19 complete three-revision windows after excluding rejected catalogs. In each sampling schedule, one window hid listings that were present only in the skipped middle revision. The first schedule missed two provider/model pairs, and the second missed three. Neither schedule hid a one-revision disappearance between two matching listings in these windows.
+
+For example, the Cerebras listing for `gemma-4-31b` appeared at `63825b23` and was absent at both `af7174ba` and `ad3675dd`. An endpoint-only comparison would show no change for that pair. This measures evidence lost when sampling by revision. The history provides neither a calendar refresh interval nor proof of when inference was available.
+
+Pass a local clone of `mnfst/awesome-free-llm-apis` to this Python replay. A key is the exact provider display name together with the case-sensitive model ID.
+
+```python
+import json, subprocess, sys
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", sys.argv[1], *args], encoding="utf-8")
+
+tip = "96fcf4a2f93050b545eb35cca4d568cebf80d1e2"
+history = []
+for rev in git("rev-list", "--reverse", "--first-parent", tip, "--", "data.json").splitlines():
+    if rev.startswith(("2709e7e", "fa6ec51")):
+        history.append(None)
+        continue
+    rows = json.loads(git("show", rev + ":data.json"))["providers"]
+    ids = {(p["name"], m["id"]) for p in rows for m in p["models"]
+           if isinstance(m.get("id"), str) and m["id"]}
+    history.append((rev, ids))
+
+for phase in (0, 1):
+    windows = brief = gaps = affected = 0
+    for i in range(phase, len(history)-2, 2):
+        triple = history[i:i+3]
+        if None in triple:
+            continue
+        (r0, a), (r1, b), (r2, c) = triple
+        transient = b - (a | c)
+        interrupted = (a & c) - b
+        windows += 1
+        brief += len(transient)
+        gaps += len(interrupted)
+        affected += bool(transient or interrupted)
+        if transient or interrupted:
+            print(r0[:8], r1[:8], r2[:8], sorted(transient), sorted(interrupted))
+    print("phase", phase, "windows", windows, "affected", affected, "brief", brief, "gaps", gaps)
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
