@@ -2098,6 +2098,8 @@ For the same daily 75% target, **the longest failure streak was exactly 11 conse
 
 The number of distinct failure streaks still depended on the unresolved dates. Across all 8,192 possible daily assignments, it ranged from 54 to 57. Each assignment is attainable because the dates have disjoint flights and each unresolved date can independently pass or fail. The assignment counts are a sensitivity analysis and give no probabilities. For a worker asked only for the longest outage under this daily rule, the settled dates already certify the answer.
 
+For a reviewer who needs the exact number of streaks, only **five of the 13 unresolved dates** can change it: February 8, 9 and 10, April 14 and December 7. Those dates contain 928 of the 1,259 missing outcomes in the daily follow-up queue. Changing April 14 from pass to fail always adds one isolated streak. Changing December 7 from pass to fail always joins two streaks into one. February 9 can add a streak, join two, or leave the count unchanged, depending on its neighbors. Resolve the daily verdicts for these five dates using the earlier stopping counts; flight outcomes on the other eight dates cannot affect this metric.
+
 Run this replay on the pinned flights CSV. It checks calendar continuity before treating adjacent rows as consecutive dates.
 
 ```python
@@ -2129,6 +2131,7 @@ for day in dates:
 
 streak_counts = Counter()
 winners = set()
+counts_by_assignment = {}
 for assignment in product((False, True), repeat=len(unresolved)):
     for index, failed in zip(unresolved, assignment):
         flags[index] = failed
@@ -2137,10 +2140,23 @@ for assignment in product((False, True), repeat=len(unresolved)):
         if failed:
             run = [day for day, _ in rows]
             periods.append((len(run), run[0], run[-1]))
+    counts_by_assignment[assignment] = len(periods)
     streak_counts[len(periods)] += 1
     longest = max(length for length, _, _ in periods)
     winners.add(tuple(p for p in periods if p[0] == longest))
 print(winners, sorted(streak_counts.items()))
+
+queue = []
+for bit, i in enumerate(unresolved):
+    changes = Counter()
+    for assignment, count in counts_by_assignment.items():
+        if not assignment[bit]:
+            flipped = assignment[:bit] + (True,) + assignment[bit+1:]
+            changes[counts_by_assignment[flipped] - count] += 1
+    if any(delta != 0 for delta in changes):
+        queue.append((dates[i], days[dates[i]][2]))
+        print(dates[i], sorted(changes.items()))
+print("dates to check", len(queue), "missing flights", sum(n for _, n in queue))
 ```
 
 #### Which carrier comparisons survive missing arrival outcomes?
