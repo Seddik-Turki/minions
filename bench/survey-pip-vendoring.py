@@ -1765,12 +1765,15 @@ def compare_import_paths(wheels):
     rows = []
     for wheel in wheels:
         with ZipFile(wheel) as archive:
-            names = set(archive.namelist())
+            names = Counter(archive.namelist())
             collisions = []
             for init in sorted(name for name in names if name.endswith("/__init__.py")):
                 module = init.removesuffix("/__init__.py") + ".py"
                 if module not in names:
                     continue
+                for member in (module, init):
+                    if names[member] > 1:
+                        raise ValueError(f"duplicate wheel member {member} in {wheel.name}")
                 with TemporaryDirectory() as scratch:
                     module_path = Path(archive.extract(module, scratch))
                     archive.extract(init, scratch)
