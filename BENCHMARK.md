@@ -2988,6 +2988,8 @@ Does locating the same declaration recover the same implementation? Restrict the
 
 The comparison checks the ordered syntax trees of body statements, including docstrings, without source positions. It ignores formatting and ordinary comments. It excludes the outer function's decorators, defaults and annotations. The counts describe structural differences; establishing an effect on callers requires inspecting the changed code and its dependencies.
 
+Among the 14,983 matched declarations whose parsed bodies stayed the same, 314 changed their parsed parameters, decorators or return annotation. The disjoint counts were 136 parameters only, 31 decorators only, 39 return annotation only, 107 parameters with return annotation, and one parameters with decorators. Parameter comparison includes names, kinds, defaults and argument annotations. For example, `parse_links` in `pip/_internal/index/collector.py` gained the `with_cached_html_pages` decorator between pip 20.0 and 20.1 while keeping its declaration line text and body. A reviewer checking a claim about caching needs the decorator and its implementation as well as the function body. These counts concern parsed definitions and do not classify runtime compatibility.
+
 ```python
 from collections import defaultdict, Counter
 from hashlib import sha256
@@ -3005,6 +3007,13 @@ def function_nodes(data):
 
 body_checks = Counter()
 body_example = None
+outside_changes = Counter()
+outside_examples = {}
+def definition_fields(node):
+    return {"parameters": ast.dump(node.args),
+            "decorators": tuple(map(ast.dump, node.decorator_list)),
+            "return annotation": ast.dump(node.returns) if node.returns else None}
+
 previous = None
 counts = Counter()
 example = None
@@ -3044,11 +3053,18 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
                     changed = ([ast.dump(stmt) for stmt in left.body] !=
                                [ast.dump(stmt) for stmt in right.body])
                     body_checks[state, changed] += 1
+                    if not changed:
+                        old_fields, new_fields = definition_fields(left), definition_fields(right)
+                        differences = tuple(k for k in old_fields if old_fields[k] != new_fields[k])
+                        outside_changes[differences] += 1
+                        if differences:
+                            outside_examples.setdefault(differences, (old_name, name, path, n, hits[0], left.name))
                     if changed and body_example is None:
                         body_example = old_name, name, path, n, hits[0], left.name
     previous = name, files
 print(dict(counts), sum(counts.values()), example)
 print(sorted(body_checks.items()), body_example)
+print(sorted(outside_changes.items()), outside_examples)
 ```
 
 ### Why are there extra unhashed files after installing a wheel?
