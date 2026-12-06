@@ -4949,6 +4949,38 @@ For example, the lockfile records 14 locations for `brace-expansion`, spanning t
 
 Download the [pinned lockfile](https://raw.githubusercontent.com/npm/cli/a481f5728046929817e2282cd9e12ee66ce41307/package-lock.json) and [registry archive](https://registry.npmjs.org/npm/-/npm-11.0.0.tgz), then run `python bench/survey-npm-lock-locations.py package-lock.json --tarball npm-11.0.0.tgz`. The script verifies both SHA-256 digests. [Worker input, answer and usage](bench/receipts/npm-lock-locations.json)
 
+#### Can identical npm file contents share a permissions review?
+
+A package reviewer looking for executable files needs the tar member's mode as well as its payload. In the [npm 8.19.4 registry tarball](https://registry.npmjs.org/npm/-/npm-8.19.4.tgz), 1,887 regular file paths contained 1,770 distinct payloads by SHA-256. Exactly one payload group had different permission bits: the LICENSE files under `aproba` and `read-cmd-shim` had mode 0644, while the byte-identical `wide-align/LICENSE` had mode 0755. A worker may review the license text once. Copying the first path's mode to its siblings would hide the executable bits on the third file. This is archive metadata; the installed permissions depend on the extraction environment.
+
+| npm registry version | Regular file paths | Distinct payloads | Payload groups with mixed modes |
+|---|---:|---:|---:|
+| 8.19.4 | 1,887 | 1,770 | 1 |
+| 10.9.2 | 2,408 | 1,986 | 0 |
+| 11.0.0 | 2,368 | 1,968 | 0 |
+| 11.1.0 | 2,373 | 1,974 | 0 |
+
+A different queue compares the same path across releases. Between 10.9.2 and 11.0.0, 1,977 regular files retained both content and mode, 274 retained paths changed content, 157 disappeared and 117 appeared. No shared path changed its permission bits. An audit of changes across releases would therefore miss the earlier within-release example if it only looked for mode transitions.
+
+For the within-release replay, pass the four registry tarballs in table order. The scan reads regular members directly without extracting them to the reviewer's filesystem.
+
+```python
+import hashlib, sys, tarfile
+from collections import defaultdict
+
+for path in sys.argv[1:]:
+    groups = defaultdict(list)
+    with tarfile.open(path, "r:gz") as archive:
+        for item in archive:
+            if item.isfile():
+                digest = hashlib.sha256(archive.extractfile(item).read()).digest()
+                groups[digest].append((item.name, item.mode & 0o777))
+    mixed = [g for g in groups.values() if len({mode for _, mode in g}) > 1]
+    print(sum(map(len, groups.values())), len(groups), len(mixed))
+    for group in mixed:
+        print([(name, oct(mode)) for name, mode in group])
+```
+
 ### Does naming one bundled dependency ship just one package?
 
 In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
