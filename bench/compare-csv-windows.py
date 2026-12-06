@@ -97,7 +97,7 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
             if prior != current:
                 changes.append({"group": group, "oldCount": len(prior), "newCount": len(current),
                                 "removed": sorted(prior-current), "added": sorted(current-prior)})
-        result.update(groupColumn=member_changes_by, memberColumns=[k for k in key_fields if k != member_changes_by],
+        result.update(windowMonths=width, groupColumn=member_changes_by, memberColumns=[k for k in key_fields if k != member_changes_by],
                       continuingGroups=len(continuing_groups), changedGroups=changes)
     else:
         result.update(added=sorted(new-old), removed=sorted(old-new))

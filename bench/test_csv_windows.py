@@ -62,6 +62,7 @@ class RollingWindowEvidenceTest(unittest.TestCase):
                    "--year", "y", "--month", "m", "--key", "tag", "--key", "node",
                    "--start", "2026-01", "--months", "1"]
             groups = json.loads(subprocess.check_output(cmd + ["--member-changes-by", "node"]))
+            self.assertEqual(groups["windowMonths"], 1)
             self.assertEqual(groups["continuingGroups"], 2)
             self.assertEqual(groups["memberColumns"], ["tag"])
             self.assertEqual(groups["changedGroups"], [

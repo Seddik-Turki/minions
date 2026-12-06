@@ -50,6 +50,40 @@
       },
       "review": "incorrect",
       "reason": "Correct swap and permanence, but called the three-month windows two-month."
+    },
+    {
+      "mode": "groupedWithWindowMonths",
+      "terminalOutput": "{\"oldWindow\": [\"2013-01\", \"2013-03\"], \"newWindow\": [\"2013-02\", \"2013-04\"], \"oldDistinct\": 200, \"newDistinct\": 201, \"windowMonths\": 3, \"groupColumn\": \"dest\", \"memberColumns\": [\"origin\"], \"continuingGroups\": 96, \"changedGroups\": [{\"group\": \"AVL\", \"oldCount\": 1, \"newCount\": 1, \"removed\": [[\"EWR\"]], \"added\": [[\"LGA\"]]}, {\"group\": \"BWI\", \"oldCount\": 3, \"newCount\": 2, \"removed\": [[\"LGA\"]], \"added\": []}, {\"group\": \"IAH\", \"oldCount\": 2, \"newCount\": 3, \"removed\": [], \"added\": [[\"JFK\"]]}, {\"group\": \"MEM\", \"oldCount\": 3, \"newCount\": 2, \"removed\": [[\"JFK\"]], \"added\": []}, {\"group\": \"SDF\", \"oldCount\": 2, \"newCount\": 3, \"removed\": [], \"added\": [[\"JFK\"]]}], \"keyColumns\": [\"dest\", \"origin\"]}",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "AVL. Removed: EWR. Added: LGA. \n\nThe export does not establish whether the change was permanent. It only compares sliding 3-month windows (\"2013-01\" to \"2013-03\" versus \"2013-02\" to \"2013-04\"), providing a snapshot rather than long-term data (evidence: `oldWindow`, `newWindow`, `windowMonths`).",
+      "usage": {
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 847,
+        "outputTokens": 114,
+        "tools": [
+          "read_file"
+        ],
+        "usageComplete": true,
+        "httpAttempts": 2
+      },
+      "review": "accepted"
+    }
+  ],
+  "unavailableAttempts": [
+    {
+      "mode": "groupedWithWindowMonths",
+      "reason": "transient_network",
+      "route": "sidekick-gemini-lite",
+      "requests": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "tools": [],
+      "usageComplete": false,
+      "httpAttempts": 1
     }
   ]
 }
