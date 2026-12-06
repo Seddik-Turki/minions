@@ -1,9 +1,10 @@
 """Compare the packaged zone IDs and sampled offsets in two pinned tzdata wheels."""
 import argparse
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import hashlib
 import json
+import re
 from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
@@ -32,12 +33,18 @@ def utc_candidates(local, zone):
     return candidates
 
 
-def compare_schedule(old, new):
+def local_clock(value):
+    if not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        raise argparse.ArgumentTypeError("expected a local time in HH:MM format (00:00 through 23:59)")
+    return time.fromisoformat(value)
+
+
+def compare_schedule(old, new, clock=time(2, 30)):
     ranges = []
     changed = count_changed = 0
     previous = None
     for day in range(365):
-        local = datetime(2025, 1, 1, 2, 30) + timedelta(days=day)
+        local = datetime.combine(date(2025, 1, 1), clock) + timedelta(days=day)
         before, after = utc_candidates(local, old), utc_candidates(local, new)
         if before == after:
             continue
@@ -49,7 +56,7 @@ def compare_schedule(old, new):
         else:
             ranges.append({"firstDate": stamp, "lastDate": stamp})
         previous = day
-    return dict(oldZone=old.key, newZone=new.key, localTime="02:30", year=2025, comparedDates=365,
+    return dict(oldZone=old.key, newZone=new.key, localTime=clock.isoformat(timespec="minutes"), year=2025, comparedDates=365,
                 changedDates=changed, candidateCountChangedDates=count_changed, changedRanges=ranges)
 
 
@@ -124,9 +131,13 @@ if __name__ == "__main__":
     parser.add_argument("new", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--compare-schedule", nargs=2, metavar=("OLD_ZONE", "NEW_ZONE"),
-                      help="compare UTC instants for the 2025 daily 02:30 schedule and report changed date ranges")
+                      help="compare UTC instants for a daily schedule in 2025 and report changed date ranges")
     mode.add_argument("--daily-schedule", action="store_true", help="count 2025 daily 02:30 slots using the newer wheel")
+    parser.add_argument("--local-time", type=local_clock, metavar="HH:MM",
+                        help="daily local run time for --compare-schedule (default 02:30)")
     args = parser.parse_args()
+    if args.local_time is not None and not args.compare_schedule:
+        parser.error("--local-time requires --compare-schedule")
     old_files, new_files = (zone_files(path, digest) for path, digest in zip([args.old, args.new], DIGESTS))
     if args.compare_schedule:
         old_name, new_name = args.compare_schedule
@@ -135,7 +146,7 @@ if __name__ == "__main__":
                 parser.error(f"Unknown zone ID {name!r} in {release} wheel")
         old_zone = ZoneInfo.from_file(BytesIO(old_files[old_name]), key=old_name)
         new_zone = ZoneInfo.from_file(BytesIO(new_files[new_name]), key=new_name)
-        print(json.dumps(compare_schedule(old_zone, new_zone), indent=2))
+        print(json.dumps(compare_schedule(old_zone, new_zone, args.local_time or time(2, 30)), indent=2))
         raise SystemExit(0)
     if args.daily_schedule:
         survey_daily_schedule(new_files)
