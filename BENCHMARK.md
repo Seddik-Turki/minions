@@ -5847,6 +5847,40 @@ scores = (mean([Fraction(s, n) for s, n in merged.values()]),
 print(len(daily_means), len(daily), len(merged), [round(float(x), 4) for x in scores])
 ```
 
+#### Can partitioning by aircraft shrink the monthly score reports?
+
+When the parent needs just the fleet-wide aircraft-weighted score, assign every flight with the same tail to the same worker. On the same 27,020 December flights, 31 deterministic tail partitions held **693 to 1,200 flights** apiece. Each worker returned three values: its tail count and the exact numerator and denominator of the sum of its per-tail mean errors. Adding the fractions and dividing once by the total tail count reproduced the direct score exactly (27.2698514 minutes, rounded).
+
+The 31 reports totaled **1,091 UTF-8 bytes** versus **327,991 bytes** for 31 daily reports listing per-tail error sums and flight counts. Both sizes count compact JSON with one LF per report. This comparison covers returned payloads only. Tail partitioning requires regrouping the source records, and the three-value reports cannot answer a later question about an individual tail. Use the daily keyed records when that detail is needed.
+
+Continue the preceding replay. CRC-32 chooses a partition; each worker still groups by the full tail identifier. Decimal strings preserve the fraction integers for readers with limited numeric precision.
+
+```python
+import json, zlib
+
+def packet_bytes(packet):
+    return len((json.dumps(packet, separators=(",", ":")) + "\n").encode("utf-8"))
+
+by_day = defaultdict(list)
+for (day, tail), (loss, n) in sorted(daily.items()):
+    by_day[day].append([tail, loss, n])
+
+buckets = [[] for _ in range(31)]
+for tail, (loss, n) in merged.items():
+    bucket = zlib.crc32(tail.encode("utf-8")) % len(buckets)
+    buckets[bucket].append((loss, n))
+reports, loads = [], []
+for bucket in buckets:
+    subtotal = sum((Fraction(loss, n) for loss, n in bucket), Fraction())
+    reports.append([len(bucket), str(subtotal.numerator), str(subtotal.denominator)])
+    loads.append(sum(n for _, n in bucket))
+decoded = [json.loads(json.dumps(packet)) for packet in reports]
+score = sum(Fraction(int(p), int(q)) for _, p, q in decoded) / sum(k for k, _, _ in decoded)
+assert score == scores[0] and sum(loads) == 27020
+print(len(reports), sum(packet_bytes(p) for p in by_day.values()),
+      sum(packet_bytes(p) for p in reports), min(loads), max(loads), float(score))
+```
+
 ### Can January and December flight records establish monthly aircraft presence?
 
 Across 336,776 scheduled flight records, 2,678 distinct nonblank tail numbers appeared in both January and December. Only **1,792** appeared in every calendar month. An endpoint-only comparison would mark **886** tails as continuously observed despite at least one missing month. For example, `N5DFAA` was recorded in January and December only. Use the source's local `month` field for this question. A missing tail-month describes this dataset's observations and leaves the aircraft's activity elsewhere unknown.
