@@ -3535,13 +3535,15 @@ FROM possible p LEFT JOIN served f ON f.origin = p.origin AND f.dest = p.dest
 LEFT JOIN served r ON r.origin = p.dest AND r.dest = p.origin;
 ```
 
-### Does a vehicle block serve two routes under the same service ID?
+#### Does a vehicle block serve two routes under the same service ID?
 
 A planner looking for trips that continue onto another route might start by grouping the trips table by `block_id`. In the pinned MBTA feed, 1,916 of 4,618 nonblank block IDs appear on several routes. Requiring at least two routes under a common service ID leaves 1,778. For the other 138, the route labels come from different service IDs. For example, block `B800-11` lists Green-B under five service IDs and Green-C under four. Each of its nine service IDs lists just one route. Of 97,969 trip templates, 4,586 have a blank block ID and are excluded from both counts.
 
 For a dated rider inquiry, resolve all service IDs active on the requested date and check consecutive trips, their times and their stops before reporting a through journey. Different service IDs can overlap on a date. These counts screen the templates for further review.
 
-Run this replay with the pinned MBTA schedule ZIP as its argument.
+Across the 19 declared service dates (November 24 through December 12, 2026), 1,786 block IDs had trips on multiple routes on at least one date. That includes eight of the 138 blocks that a common-service-ID filter would discard. All eight qualified on November 24, 25 and 27 only. For example, on November 24 block `S_CC1-1` had active trips on CR-Fairmount and CR-NewBedford under separate service IDs. The other 130 never had two routes active on the same service date in this feed.
+
+From the repository root, run this replay with the pinned MBTA schedule ZIP as its argument.
 
 ```python
 from collections import defaultdict
@@ -3564,6 +3566,32 @@ within = {b for b, services in blocks.items() if any(len(routes) > 1 for routes 
 print(total, missing, len(blocks), len(pooled), len(within), len(pooled - within))
 print({route: sum(routes == {route} for routes in blocks["B800-11"].values())
        for route in ("Green-B", "Green-C")})
+
+from datetime import date, timedelta
+import runpy
+gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
+ever = set()
+daily = []
+with zipfile.ZipFile(path) as feed:
+    info, = gtfs["records"](feed, "feed_info.txt")
+    day = date.fromisoformat(info["feed_start_date"])
+    end = date.fromisoformat(info["feed_end_date"])
+    while day <= end:
+        active = gtfs["active_services"](feed, day)
+        both = set()
+        for block in pooled:
+            routes = {route for service in blocks[block].keys() & active
+                      for route in blocks[block][service]}
+            if len(routes) > 1:
+                both.add(block)
+        if day.isoformat() == "2026-11-24":
+            print(sorted((service, sorted(routes)) for service, routes in blocks["S_CC1-1"].items()
+                         if service in active))
+        ever.update(both)
+        daily.append((day.isoformat(), len(both), len(both - within)))
+        day += timedelta(days=1)
+print(daily)
+print(len(ever), len(ever - within), len(within - ever))
 ```
 
 #### Which direct train journeys are scheduled on both Friday and Saturday?
