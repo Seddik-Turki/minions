@@ -64,6 +64,50 @@
         10
       ],
       "findingsValidWithReplayedLines": true
+    },
+    {
+      "task": "Read the build log using read_file. Report cacheRetryOutcome (exact words from the log), missingInputPath, failedStage and skippedDownstreamStage. Return one raw JSON object, with each field shaped exactly like {\"value\":\"...\",\"citation\":\"<terminal>:N\"}. Keep the literal angle brackets around terminal in every citation. Replace N with its line number. Use no Markdown or comments.",
+      "status": "completed",
+      "answer": "{\"cacheRetryOutcome\":{\"value\":\"cache restore succeeded\",\"citation\":\"<terminal>:4\"},\"missingInputPath\":{\"value\":\"assets/icons/pause.svg\",\"citation\":\"<terminal>:7\"},\"failedStage\":{\"value\":\"asset-manifest\",\"citation\":\"<terminal>:8\"},\"skippedDownstreamStage\":{\"value\":\"package-web\",\"citation\":\"<terminal>:10\"}}",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 4,
+          "text": "09:41:03 cache restore succeeded"
+        },
+        {
+          "file": "<terminal>",
+          "line": 7,
+          "text": "09:41:06 manifest input missing: assets/icons/pause.svg"
+        },
+        {
+          "file": "<terminal>",
+          "line": 8,
+          "text": "09:41:06 asset-manifest failed with exit code 2"
+        },
+        {
+          "file": "<terminal>",
+          "line": 10,
+          "text": "09:41:08 package-web skipped: prerequisite asset-manifest failed"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "sidekick-cerebras-gptoss",
+          "requests": 2,
+          "inputTokens": 676,
+          "outputTokens": 448,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "liveReceiptVerification": "passed"
     }
   ]
 }
