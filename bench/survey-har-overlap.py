@@ -173,14 +173,20 @@ def finite_decimal(token):
     return value
 
 
-def feature_interval(data, split, row_number, lower, upper):
+def feature_interval(data, split, row_number, lower, upper, requested=None):
     lo, hi = finite_decimal(lower), finite_decimal(upper)
     if lo >= hi:
         raise ValueError("Lower bound must be less than upper bound")
     _, values = feature_row(data, split, row_number)
-    columns = [i for i, token in enumerate(values, 1) if lo <= finite_decimal(token) < hi]
-    return dict(split=split, row=row_number, lowerInclusive=lower, upperExclusive=upper,
-                columns=columns)
+    candidates = range(1, len(values) + 1)
+    result = dict(split=split, row=row_number, lowerInclusive=lower, upperExclusive=upper)
+    if requested is not None:
+        if any(i not in candidates for i in requested):
+            raise ValueError(f"Expected feature column IDs between 1 and {len(values)}")
+        candidates = sorted(set(requested))
+        result["requestedColumns"] = candidates
+    result["columns"] = [i for i in candidates if lo <= finite_decimal(values[i - 1]) < hi]
+    return result
 
 
 def main():
@@ -198,7 +204,11 @@ def main():
                          help="list one-based columns with LOWER <= recorded decimal < UPPER")
     lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
                         help="show all exact-name columns and their recorded values at one matrix row")
+    parser.add_argument("--columns", type=int, nargs="+", metavar="ID",
+                        help="restrict --feature-interval to these one-based feature IDs")
     args = parser.parse_args()
+    if args.columns and not args.feature_interval:
+        parser.error("--columns requires --feature-interval")
     lookup = args.feature_values or args.feature_interval
     if lookup and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
@@ -215,8 +225,10 @@ def main():
             except ValueError:
                 parser.error("Feature lookup expects a positive one-based row number")
             try:
-                operation = feature_values if args.feature_values else feature_interval
-                result = operation(data, split, row_number, *criteria)
+                if args.feature_values:
+                    result = feature_values(data, split, row_number, *criteria)
+                else:
+                    result = feature_interval(data, split, row_number, *criteria, requested=args.columns)
             except ValueError as error:
                 parser.error(str(error))
             print(json.dumps(result))

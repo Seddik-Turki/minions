@@ -68,6 +68,17 @@ class FeatureLookupTest(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), dict(split="train", row=2,
                              lowerInclusive=lower, upperExclusive=upper, columns=expected))
 
+    def test_interval_query_columns(self):
+        cmd = [sys.executable, SCRIPT, self.archive, "--feature-interval", "train", "2", "0", "1", "--columns"]
+        result = subprocess.run([*cmd, "3", "2", "3"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["requestedColumns"], [2, 3])
+        self.assertEqual(json.loads(result.stdout)["columns"], [3])
+        for invalid in ("0", "4"):
+            result = subprocess.run([*cmd, invalid], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stdout, "")
+
     def test_interval_rejects_invalid_bounds(self):
         for lower, upper in [("5", "5"), ("6", "5"), ("NaN", "5"), ("0", "Infinity"), ("x", "2")]:
             result = subprocess.run([sys.executable, SCRIPT, self.archive, "--feature-interval",

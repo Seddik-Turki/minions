@@ -11665,6 +11665,8 @@ For the same 2,947 windows, choosing each row by serialized bytes used 128,944 i
 
 List and bitmap byte lengths tied in 39 windows. In window 515, both encodings used 105 bytes for the same 28 selected IDs. Choosing the list on that tie cost 59 tokens versus 33 for the bitmap.
 
+Would one fixed encoding work for a reviewer assigned a whole participant? The bitmap used fewer input tokens than the list for each of the nine test participants. The smallest reduction was 37.3% for participant 18 (22,472 list tokens versus 14,087 bitmap tokens over 364 windows). The largest was 48.9% for participant 10 (24,304 versus 12,423 over 294 windows). To reproduce the comparison, pair each output row of `select.py ARCHIVE --packet-pairs` with the corresponding row of `test/subject_test.txt` in the inner archive. Sum each encoding's row token counts by participant and divide the difference by that participant's list total.
+
 These totals tokenize each JSON row separately, including its LF, using `o200k_base`. A different tokenizer, a combined prompt, or instructions teaching a worker to decode the bitmap can change the comparison. This is an input-size study. The membership trial below tests one window on one worker.
 
 Save the preceding Python replay as `select.py` and the following as `count.cjs`. With `js-tiktoken` 1.0.21 available, run `python select.py ARCHIVE --packet-pairs | node count.cjs`. The transport escaping around each pair is removed before tokenization.
@@ -11675,9 +11677,18 @@ const enc = require("js-tiktoken").getEncoding("o200k_base");
 
 async function count() {
   const sums = {lists: 0, bitmaps: 0, byteChoice: 0, tokenChoice: 0};
+  const query = [28, 32, 197, 198, 559, 561];
+  let projectedTokens = 0, projectedBytes = 0, emptyAnswers = 0, selectedHits = 0;
   let rows = 0, byteChoiceWorse = 0, listWins = 0, ties = 0, byteTies = 0;
   for await (const line of readline.createInterface({input: process.stdin, crlfDelay: Infinity})) {
     const [list, bitmap] = JSON.parse(line);
+    const [window, ids] = JSON.parse(list);
+    const hits = query.filter(id => ids.includes(id));
+    const projected = JSON.stringify([window, hits]) + "\n";
+    projectedTokens += enc.encode(projected).length;
+    projectedBytes += Buffer.byteLength(projected);
+    selectedHits += hits.length;
+    if (hits.length === 0) emptyAnswers++;
     const a = enc.encode(list).length, b = enc.encode(bitmap).length;
     const listBytes = Buffer.byteLength(list), bitmapBytes = Buffer.byteLength(bitmap);
     if (listBytes === bitmapBytes) byteTies++;
@@ -11691,12 +11702,15 @@ async function count() {
     if (byBytes > Math.min(a, b)) byteChoiceWorse++;
     rows++;
   }
+  console.log({projectedTokens, projectedBytes, selectedHits, emptyAnswers});
   console.log({rows, ...sums, byteChoiceWorse, listWins, ties, byteTies});
 }
 count().catch(error => { console.error(error); process.exitCode = 1; });
 ```
 
 #### Can a worker read a sensor bitmap as readily as a list?
+
+When the six columns are known before delegation, the host can intersect each window's selection with those columns locally. Across 2,947 windows, the six-column query in the replay above had 3,602 matching window/column pairs. Keeping one row per window, including 686 empty answers, used 39,153 bytes and 19,365 tokens. The full bitmap rows used 119,732 tokens under the same tokenizer and row boundaries. The smaller packet answers this fixed question directly. For one window, run `python bench/survey-har-overlap.py ARCHIVE --feature-interval test 515 -0.037 0.105 --columns 28 32 197 198 559 561`. The result records the query IDs and returns matching columns in ascending order. A reviewer investigating other columns needs the original selection or a new query.
 
 Two fresh Groq GPT-OSS-120B delegations received the same six membership queries and decoding instructions for test window 515. Only the selection encoding changed. Both packets were 105 bytes. The list produced the exact requested JSON array `[28,197,561]`, confirmed against the original decimals. That run used two requests, 865 input tokens and 336 output tokens. The bitmap attempt also used two requests and read the supplied packet. It used 840 input tokens and 2,547 output tokens, and the harness returned no usable answer.
 
