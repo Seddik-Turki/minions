@@ -7325,6 +7325,27 @@ for month in range(8, 13):
 print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
 ```
 
+**Can rack activity establish activity for a particular node?** Every one of the 11,580 gap events had an ordinary row in its rack during the trigger month. All target IDs had the recognized rack prefix (an initial R, two uppercase hexadecimal digits and a hyphen). A rack-only lookup therefore reported activity for every event, including all 7,682 for which the exact node ID had no row. This compares attribution in the recorded log. The underlying hardware state is unknown.
+
+Archive line 1,579,007 names `R00-M0-N0-C:J08-U11` in a July 8 `KERNTERM` alert. The target ID had no August row. Line 2,911,369 records ordinary activity on August 2 for `R00-M0-N6`. Both IDs start with `R00-`; the August row supplies evidence about a different ID. To reproduce the counts, continue the preceding Python replay:
+
+```python
+import re
+from collections import Counter
+coarse = {m: {node[:3] for node in ids if re.match(rb"R[0-9A-F]{2}-", node)} for m, ids in ordinary.items()}
+counts = Counter()
+for month, node in sorted(seen | silent):
+    if not re.match(rb"R[0-9A-F]{2}-", node):
+        counts["unknown prefix"] += 1
+    elif node[:3] not in coarse.get(month, set()):
+        counts["no rack row"] += 1
+    elif (month, node) in seen:
+        counts["exact"] += 1
+    else:
+        counts["rack only"] += 1
+print(counts)
+```
+
 How many distinct node IDs had a gap? The 11,580 events belonged to 10,923 recorded IDs. Of these, 10,266 had one event and 657 had two. Each outcome happened at most once per ID in this period, so the distinct counts within each outcome still read 663 returned, 6,209 expired and 4,708 unresolved. Adding those counts double-counts 657 IDs. Among the overlaps, 615 IDs had both a returned and an unresolved event, 41 had both a returned and an expired event, and one had both an expired and an unresolved event. An unresolved event describes one observation period for that node.
 
 Add `--count-alert-keys --summary` to the alert replay below to obtain the distinct counts directly. The `distinctKeys.any` field counts the union across outcomes. Each outcome counts a key once even if several events for that key have the same outcome. To inspect the overlaps, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
