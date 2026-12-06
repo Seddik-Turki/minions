@@ -14054,3 +14054,11 @@ Gemini 3.5 Flash Lite chose the combined search in **3/3** runs. Each receipt co
 On the pinned Blue Gene/L archive, 708 of 4,747,963 rows contained lowercase `memory` and 427,963 contained lowercase `error`. The two markers shared 141 rows, beginning at BGL.log line 190,377. Adding the separate counts gives 428,671. Counting distinct matching rows gives **428,530**, independently reproduced by streaming the archive through ripgrep with both fixed strings. Reproduce the counts with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --marker-overlap memory error`. These are literal matches anywhere on the raw row, including headers and messages. Interpreting them as severity or incident counts would require additional evidence.
 
 For large captures with known literals, count the union directly in one local pass. With ripgrep, `rg --no-heading -F -c -e ALPHA -e BETA capture.log` counts matching lines once. Compute separate marker counts only if the question asks for them. For multiple files, preserve the per-file scope when combining counts.
+
+Replay the Commonwealth Pier visit with the pinned schedule archive:
+
+```sh
+python bench/survey-gtfs-departures.py MBTA.zip --stop-visits Boat-F10-1040-Lovejoy-F10-A-AM-Weekday-Fall-26 Boat-Commonwealth --headsigns
+```
+
+Sequence 2 returns a null `stopHeadsign`, an `effectiveHeadsign` of `Harbor Loop`, and `trip_headsign` as its source.

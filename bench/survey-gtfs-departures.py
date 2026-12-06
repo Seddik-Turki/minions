@@ -183,7 +183,7 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
     return result
 
 
-def stop_visits(path, trip_id, stop_id):
+def stop_visits(path, trip_id, stop_id, *, headsigns=False):
     visits = []
     with ZipFile(path) as archive:
         for row in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence")):
@@ -194,6 +194,18 @@ def stop_visits(path, trip_id, stop_id):
                                timepoint=row.get("timepoint") or None,
                                pickupType=row.get("pickup_type") or None,
                                dropOffType=row.get("drop_off_type") or None))
+            if headsigns:
+                visits[-1]["stopHeadsign"] = row.get("stop_headsign") or None
+        if headsigns and visits:
+            matches = [r.get("trip_headsign") or None for r in records(archive, "trips.txt", ("trip_id",))
+                       if r["trip_id"] == trip_id]
+            if len(matches) != 1:
+                raise ValueError(f"Expected one trips.txt row for {trip_id!r}, found {len(matches)}")
+            for visit in visits:
+                stop_label = visit["stopHeadsign"]
+                visit["tripHeadsign"] = matches[0]
+                visit["effectiveHeadsign"] = stop_label or matches[0]
+                visit["headsignSource"] = "stop_headsign" if stop_label else "trip_headsign" if matches[0] else None
     visits.sort(key=lambda visit: visit["stopSequence"])
     return dict(tripId=trip_id, stopId=stop_id, visits=visits)
 
@@ -263,11 +275,15 @@ if __name__ == "__main__":
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
+    parser.add_argument("--headsigns", action="store_true",
+                        help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--drop-off-examples", action="store_true",
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
     parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="With --route-stops, include only trips scheduled on this service date")
     args = parser.parse_args()
+    if args.headsigns and not args.stop_visits:
+        parser.error("--headsigns requires --stop-visits")
     if args.service_date and not args.route_stops:
         parser.error("--service-date requires --route-stops")
     if args.drop_off_examples and not args.route_stops:
@@ -286,7 +302,7 @@ if __name__ == "__main__":
                                      service_date=args.service_date)
             else:
                 label = "stop visits"
-                result = stop_visits(args.archive, *args.stop_visits)
+                result = stop_visits(args.archive, *args.stop_visits, headsigns=args.headsigns)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
             parser.exit(1, f"Could not read {label}: {error}\n")
     else:

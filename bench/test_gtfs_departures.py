@@ -30,6 +30,33 @@ class TripTransferTest(unittest.TestCase):
 
 
 class DepartureSurveyTest(unittest.TestCase):
+    def test_headsign_is_resolved_for_each_visit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")), str(path)]
+            def write(trips):
+                with ZipFile(path, "w") as feed:
+                    feed.writestr("trips.txt", trips)
+                    feed.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,stop_headsign\n"
+                                  "T,S,3,\nT,S,1,Pier\n")
+            write("trip_id,trip_headsign\nT,Loop\n")
+            args = [*cmd, "--stop-visits", "T", "S"]
+            plain = json.loads(subprocess.check_output(args))["visits"]
+            self.assertNotIn("effectiveHeadsign", plain[0])
+            visits = json.loads(subprocess.check_output([*args, "--headsigns"]))["visits"]
+            self.assertEqual([(v["stopSequence"], v["stopHeadsign"], v["tripHeadsign"],
+                               v["effectiveHeadsign"], v["headsignSource"]) for v in visits],
+                             [(1, "Pier", "Loop", "Pier", "stop_headsign"),
+                              (3, None, "Loop", "Loop", "trip_headsign")])
+            write("trip_id\nT\n")
+            blank = json.loads(subprocess.check_output([*args, "--headsigns"]))["visits"][1]
+            self.assertIsNone(blank["effectiveHeadsign"])
+            self.assertIsNone(blank["headsignSource"])
+            for trips in ("trip_id\n", "trip_id\nT\nT\n"):
+                write(trips)
+                bad = subprocess.run([*args, "--headsigns"], capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (1, b""))
+
     def test_missing_field_and_blank_departure(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
