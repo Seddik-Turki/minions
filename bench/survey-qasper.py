@@ -1980,6 +1980,8 @@ if __name__ == "__main__":
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--word-boundaries", action="store_true",
                         help="with --check-quote, also test whether word-character ends meet Unicode word boundaries")
+    parser.add_argument("--require-quote-match", action="store_true",
+                        help="with --check-quote, exit 3 if the excerpt fails the selected matching rule")
     parser.add_argument("--check-quote", metavar="TEXT",
                         help="with --cited-passage, report whether the supplied passage contains this exact substring")
     parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Return the exact text of one question-scoped citation in a saved review or batch packet")
@@ -2062,6 +2064,8 @@ if __name__ == "__main__":
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
     if args.group_wording and not args.evidence_folds:
         parser.error("--group-wording requires --evidence-folds")
+    if args.require_quote_match and args.check_quote is None:
+        parser.error("--require-quote-match requires --check-quote")
     if args.word_boundaries and args.check_quote is None:
         parser.error("--word-boundaries requires --check-quote")
     if args.check_quote is not None and (args.cited_passage is None or not args.check_quote.strip()):
@@ -2108,6 +2112,8 @@ if __name__ == "__main__":
                 if args.word_boundaries:
                     passage["wordBoundedMatch"] = word_bounded_quote(text, args.check_quote)
             print(json.dumps(passage))
+            if args.require_quote_match and not passage["wordBoundedMatch" if args.word_boundaries else "quoteMatches"]:
+                sys.exit(3)
         except (OSError, ValueError) as error:
             parser.error(str(error))
         sys.exit(0)

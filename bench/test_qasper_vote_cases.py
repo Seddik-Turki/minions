@@ -207,7 +207,13 @@ class CombinedHandoffTest(unittest.TestCase):
             for excerpt, expected in [("Alpha  beta", True), ("Alpha beta", False), ("alpha", False), ("neighbor", False)]:
                 result = json.loads(subprocess.check_output([*cli, "S1P1", "--check-quote", excerpt]))
                 self.assertEqual(result, {"paper": "p", "questionId": "q", "passageId": "S1P1", "quoteMatches": expected})
-            rejected = subprocess.run([*cli, "S1P2", "--check-quote", "neighbor"], capture_output=True)
+            for quote, flags, status in [("neighbor", [], 3), ("Alph", [], 0),
+                                         ("Alph", ["--word-boundaries"], 3), ("beta", ["--word-boundaries"], 0)]:
+                command = [*cli, "S1P1", "--check-quote", quote, *flags]
+                baseline = subprocess.check_output(command)
+                gated = subprocess.run([*command, "--require-quote-match"], capture_output=True)
+                self.assertEqual((gated.returncode, gated.stdout, gated.stderr), (status, baseline, b""))
+            rejected = subprocess.run([*cli, "S1P2", "--check-quote", "neighbor", "--require-quote-match"], capture_output=True)
             self.assertEqual(rejected.returncode, 2)
             self.assertEqual(rejected.stdout, b"")
 
