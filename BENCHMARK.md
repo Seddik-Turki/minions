@@ -7300,6 +7300,31 @@ Run `python bench/compare-csv-windows.py flights.csv --year year --month month -
 
 For aggregate questions add `--summary`. On the pinned BGL system log, we tracked months in which each recorded node ID had at least one alert-tagged row from July through December 2005, using the date field in the log. One absent month triggered a monitoring event. The node could return in either of the next two months. Among 11,580 events, 663 returned within the deadline, 6,209 expired and 4,708 were unresolved at the cutoff. These are changes in observed alert activity. A node can appear in several events, and silence alone cannot establish node health.
 
+**Did a node still produce records during a gap in alerts?** In 3,898 of the 11,580 gap events (33.7%), the same node ID had at least one row tagged `-` in the trigger month. Those events involved 3,881 distinct IDs. For the other 7,682 events, the archive contained no row for that ID that month. Neither result establishes continuous uptime or downtime.
+
+For example, archive line 2,413,092 records a July 19 `KERNTERM` alert for `R01-M0-N2-C:J04-U11`. Its August alert inventory was empty, yet line 3,078,863 records an August 21 `INFO` message under that exact ID about a corrected memory error. The second row establishes activity on that date. To replay, pass the pinned BGL.zip as the first argument.
+
+```python
+import hashlib, sys, zipfile
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+alerts, ordinary = defaultdict(set), defaultdict(set)
+with zipfile.ZipFile(path) as archive, archive.open("BGL.log") as rows:
+    for row in rows:
+        tag, _, date, node = row.split(None, 4)[:4]
+        if node not in (b"-", b"NULL") and b"2005.07" <= date[:7] <= b"2005.12":
+            (ordinary if tag == b"-" else alerts)[int(date[5:7])].add(node)
+seen, silent = set(), set()
+for month in range(8, 13):
+    gaps = alerts[month - 1] - alerts[month]
+    seen.update((month, node) for node in gaps & ordinary[month])
+    silent.update((month, node) for node in gaps - ordinary[month])
+print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
+```
+
 How many distinct node IDs had a gap? The 11,580 events belonged to 10,923 recorded IDs. Of these, 10,266 had one event and 657 had two. Each outcome happened at most once per ID in this period, so the distinct counts within each outcome still read 663 returned, 6,209 expired and 4,708 unresolved. Adding those counts double-counts 657 IDs. Among the overlaps, 615 IDs had both a returned and an unresolved event, 41 had both a returned and an expired event, and one had both an expired and an unresolved event. An unresolved event describes one observation period for that node.
 
 Add `--count-alert-keys --summary` to the alert replay below to obtain the distinct counts directly. The `distinctKeys.any` field counts the union across outcomes. Each outcome counts a key once even if several events for that key have the same outcome. To inspect the overlaps, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
