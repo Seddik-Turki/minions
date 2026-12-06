@@ -3057,6 +3057,62 @@ print("example trips", len(example_trips), "both in order",
 print("trip 78896276", sorted(example_trips["78896276"]))
 ```
 
+#### How much boarding-time ambiguity can remain on a known trip?
+
+In the pinned MBTA timetable, 4,975 of 97,969 scheduled trip templates visited different stop IDs with the same exact stop name. Counting successive occurrences of each name in trip sequence order gave 5,526 transitions between distinct IDs. Stops with other names can intervene. This count gives each trip template one pass, regardless of how many service dates use it.
+
+For the 214 visits paired between stops 13618 and 90620 on route 34E, the second listed departure was **4 to 9 minutes later**, with a median of 7 minutes. Trip 78896276 lists 06:57 at 13618 and 07:03 at 90620. Every pair has `timepoint=0` on both stops, so these are differences between approximate timetable values. A host answering a rider can quote both listed times with their stop IDs until the location is resolved. Actual vehicle times require observation data.
+
+The replay below checks that this archive groups rows by trip before processing one trip at a time. Supply the pinned schedule ZIP as its first argument.
+
+```python
+import csv, io, sys
+from collections import Counter, defaultdict
+from itertools import groupby
+from statistics import median
+from zipfile import ZipFile
+
+def rows(feed, name):
+    with feed.open(name + ".txt") as raw:
+        yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+
+def seconds(t):
+    h, m, s = map(int, t.split(":"))
+    return 3600*h + 60*m + s
+
+with ZipFile(sys.argv[1]) as z:
+    names = {r["stop_id"]: r["stop_name"] for r in rows(z, "stops")
+             if r["location_type"] in ("", "0") and r["stop_name"]}
+    seen, gaps, flags = set(), Counter(), Counter()
+    affected, pairs, example = 0, 0, None
+    for trip, records in groupby(rows(z, "stop_times"), lambda r: r["trip_id"]):
+        assert trip not in seen
+        seen.add(trip)
+        prior = {}
+        hits = 0
+        for r in sorted(records, key=lambda r: int(r["stop_sequence"])):
+            stop = r["stop_id"]
+            if stop not in names:
+                continue
+            name = names[stop]
+            if name in prior and prior[name]["stop_id"] != stop:
+                hits += 1
+                prev = prior[name]
+                if (prev["stop_id"], stop) == ("13618", "90620"):
+                    delta = seconds(r["departure_time"]) - seconds(prev["departure_time"])
+                    gaps[delta] += 1
+                    flags[prev["timepoint"], r["timepoint"]] += 1
+                    if trip == "78896276":
+                        example = (prev["departure_time"], r["departure_time"], delta)
+            prior[name] = r
+        affected += hits > 0
+        pairs += hits
+print("trips", len(seen), "affected", affected, "successive same-name visits at different IDs", pairs)
+ordered = sorted(gaps.elements())
+print("example pairs", len(ordered), "min/median/max", ordered[0], median(ordered), ordered[-1])
+print("flags", flags, "example", example)
+```
+
 #### Can a station-level accessibility filter hide a platform with an accessible path?
 
 In the pinned MBTA schedule, **31 of 922 child platforms** explicitly report an accessible path from outside while their 16 parent stations carry wheelchair boarding code `2`. For example, Windsor Gardens platform `FB-0166-B1` carries code `1` and its parent `place-FB-0166` carries code `2`. Filtering stations first would discard that platform. For a specific platform, read its own flag first. Only a zero or blank child flag calls for inheriting the station value. All 922 platforms in this release had explicit values. A trip-specific accessibility answer also needs vehicle information and current service conditions. [GTFS stops.txt reference](https://gtfs.org/documentation/schedule/reference/#stopstxt)
