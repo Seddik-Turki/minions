@@ -3,9 +3,9 @@
 # dependencies = ["markdown-it-py==4.0.0", "html5lib==1.1"]
 # ///
 """Compare two renderer presets on the pinned CommonMark 0.31.2 corpus."""
+import argparse
 import hashlib
 import json
-import sys
 from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
@@ -13,7 +13,12 @@ from pathlib import Path
 import html5lib
 from markdown_it import MarkdownIt
 
-raw = Path(sys.argv[1]).read_bytes()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("corpus", type=Path)
+parser.add_argument("--diagnose", nargs="+", metavar="ID=pass|fail",
+                    help="match observed exact-HTML verdicts against six candidate settings")
+args = parser.parse_args()
+raw = args.corpus.read_bytes()
 digest = hashlib.sha256(raw).hexdigest()
 if digest != "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20":
     raise SystemExit("Expected the original CommonMark 0.31.2 spec.json bytes")
@@ -26,6 +31,31 @@ def tree(node):
 examples = json.loads(raw)
 original = MarkdownIt("commonmark")
 candidate = MarkdownIt("default")
+if args.diagnose:
+    by_id = {str(item["example"]): item for item in examples}
+    observed = {}
+    for entry in args.diagnose:
+        example, _, verdict = entry.partition("=")
+        if example not in by_id or verdict not in ("pass", "fail"):
+            parser.error(f"Expected an existing example ID and pass or fail, got {entry!r}")
+        if example in observed and observed[example] != verdict:
+            parser.error(f"Conflicting verdicts for example {example}")
+        observed[example] = verdict
+    settings = {"commonmark": original, "default": candidate}
+    for rule in ("reference", "escape", "fence", "code"):
+        settings[f"commonmark-without-{rule}"] = MarkdownIt("commonmark").disable(rule)
+    matching = []
+    for name, renderer in settings.items():
+        for example, verdict in observed.items():
+            item = by_id[example]
+            passed = renderer.render(item["markdown"]) == item["html"]
+            if passed != (verdict == "pass"):
+                break
+        else:
+            matching.append(name)
+    print(json.dumps({"observed": observed, "candidateCount": len(settings), "matching": matching}))
+    raise SystemExit(0)
+
 # Hold the default preset fixed while restoring each option separately and together.
 overrides = {
     "html": {"html": True},
