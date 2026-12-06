@@ -14,6 +14,20 @@ votes = survey["abstention_votes"]
 
 
 class AnnotationEvidenceTest(unittest.TestCase):
+    def test_marked_caption_matches_stay_scoped_and_keep_ambiguity(self):
+        texts = ["FLOAT SELECTED: Table 1", "Table 1", "FLOAT SELECTED: table 1"]
+        question = {"question_id": "q", "answers": [{"annotation_id": "a",
+                    "answer": {"unanswerable": False, "evidence": texts}}]}
+        paper = {"qas": [question], "full_text": [{"paragraphs": ["Table 1"]}],
+                 "figures_and_tables": [{"caption": "Table 1", "file": "first.png"},
+                                        {"caption": "Table 1", "file": "second.png"}]}
+        other = {"figures_and_tables": [{"caption": "table 1", "file": "other.png"}]}
+        rows = survey["annotation_evidence"]({"p": paper, "other": other}, "p", "q", "a")["evidence"]
+        self.assertEqual(rows[0]["exactCaptionMatches"], [{"index": 1, "file": "first.png"},
+                                                         {"index": 2, "file": "second.png"}])
+        self.assertEqual(rows[1], {"text": "Table 1", "exactBodyLocations": ["S1P1"]})
+        self.assertEqual(rows[2]["exactCaptionMatches"], [])
+
     def test_exact_scoped_matches_and_annotation_order(self):
         find = survey["annotation_evidence"]
         answer = {"annotation_id": "a", "answer": {"unanswerable": False, "evidence": ["X", "X ", "X"]}}

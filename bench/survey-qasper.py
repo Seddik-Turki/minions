@@ -710,9 +710,20 @@ def annotation_evidence(papers, paper_id, question_id, annotation_id):
             if text.strip():
                 positions.setdefault(text, []).append(f"S{sec}P{para}")
     answer = matches[0]["answer"]
+    evidence = []
+    marker = "FLOAT SELECTED: "
+    for text in answer["evidence"]:
+        entry = {"text": text, "exactBodyLocations": positions.get(text, [])}
+        if text.startswith(marker):
+            caption = text[len(marker):]
+            entry["exactCaptionMatches"] = [
+                {"index": i, "file": item["file"]}
+                for i, item in enumerate(paper["figures_and_tables"], 1) if item["caption"] == caption
+            ]
+        evidence.append(entry)
     return {"paper": paper_id, "questionId": question_id, "annotationId": annotation_id,
-            "unanswerable": answer["unanswerable"],
-            "evidence": [{"text": t, "exactBodyLocations": positions.get(t, [])} for t in answer["evidence"]]}
+            "unanswerable": answer["unanswerable"], "evidence": evidence}
+
 
 
 def reference_packets(question):
