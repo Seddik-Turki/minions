@@ -6,10 +6,21 @@ import unittest
 from pathlib import Path
 
 
-locate = runpy.run_path(str(Path(__file__).with_name("locate-csv-records.py")))["locate"]
+module = runpy.run_path(str(Path(__file__).with_name("locate-csv-records.py")))
+locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_chunk_ranges_cover_complete_records(self):
+        text = '"two\nline",v\na,1\n\nb,"start\nend"\nc,3\n'
+        self.assertEqual(module["plan_chunks"](io.StringIO(text), 2), {
+            "headerLastLine": 2, "records": 3,
+            "chunks": [{"firstLine": 3, "lastLine": 6, "records": 2},
+                       {"firstLine": 7, "lastLine": 7, "records": 1}],
+        })
+        with self.assertRaisesRegex(ValueError, "expected 2"):
+            module["plan_chunks"](io.StringIO("a,b\n1,2\n3\n"), 1)
+
     def test_counts_need_only_the_matching_field(self):
         text = "status,note\npending,one\ndone,two\npending,three\n"
         self.assertEqual(locate(io.StringIO(text), "status", "pending", None, 0),

@@ -5,6 +5,36 @@ import json
 from pathlib import Path
 
 
+def record_spans(reader, header):
+    end = reader.line_num
+    for row in reader:
+        start, end = end + 1, reader.line_num
+        if not row:
+            continue
+        if len(row) != len(header):
+            raise ValueError(f"Record on lines {start}-{end} has {len(row)} fields, expected {len(header)}")
+        yield start, end, row
+
+
+def plan_chunks(stream, size, *, delimiter=","):
+    if size < 1:
+        raise ValueError("--chunk-records must be positive")
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
+    header = next(reader, [])
+    if not header:
+        raise ValueError("Expected a header row")
+    header_end = reader.line_num
+    chunks = []
+    total = 0
+    for start, end, _ in record_spans(reader, header):
+        if total % size == 0:
+            chunks.append({"firstLine": start, "lastLine": end, "records": 0})
+        chunks[-1]["lastLine"] = end
+        chunks[-1]["records"] += 1
+        total += 1
+    return {"headerLastLine": header_end, "records": total, "chunks": chunks}
+
+
 def locate(stream, field, value, id_field, limit, *, delimiter=","):
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
@@ -17,13 +47,7 @@ def locate(stream, field, value, id_field, limit, *, delimiter=","):
     id_col = header.index(id_field) if id_field is not None else None
     total = matched = 0
     hits = []
-    end = reader.line_num
-    for row in reader:
-        start, end = end + 1, reader.line_num
-        if not row:
-            continue
-        if len(row) != len(header):
-            raise ValueError(f"Record on lines {start}-{end} has {len(row)} fields, expected {len(header)}")
+    for start, end, row in record_spans(reader, header):
         total += 1
         if row[match_col] == value:
             matched += 1
@@ -35,18 +59,28 @@ def locate(stream, field, value, id_field, limit, *, delimiter=","):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
-    parser.add_argument("--field", required=True)
-    parser.add_argument("--equals", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--field")
+    mode.add_argument("--chunk-records", type=int, metavar="N", help="plan inclusive line ranges of up to N data records")
+    parser.add_argument("--equals")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
-    parser.add_argument("--limit", type=int, default=20)
+    parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
-    if args.limit < 0:
+    if args.field is not None and args.equals is None:
+        parser.error("--field requires --equals")
+    if args.chunk_records is not None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
+        parser.error("--chunk-records cannot be combined with match options")
+    if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:
         with args.file.open(encoding="utf-8-sig", newline="") as stream:
-            result = locate(stream, args.field, args.equals, args.id_field, args.limit,
-                            delimiter="\t" if args.tsv else ",")
+            delimiter = "\t" if args.tsv else ","
+            if args.chunk_records is not None:
+                result = plan_chunks(stream, args.chunk_records, delimiter=delimiter)
+            else:
+                limit = 20 if args.limit is None else args.limit
+                result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
     print(json.dumps(result, ensure_ascii=True))

@@ -1803,6 +1803,8 @@ Splitting a CSV stream resets the parser's knowledge of whether a quoted field i
 
 Run `python bench/replay-csv-spectrum.py ARCHIVE --compare-cuts`. This fixture replay compares the concatenated parsed chunks with the original parsed rows in order. To split a larger export, parse it once and end each worker's assignment after a complete record. Keep the original physical line span when the worker needs to cite the source. The thirteen cuts describe this fixture collection; their failure rate is specific to its examples.
 
+Run `python bench/locate-csv-records.py export.csv --chunk-records 100` to plan assignments of up to 100 complete data records. Supply the header (lines 1 through `headerLastLine`) with each inclusive chunk range. Blank physical records are skipped. One quoted record can span many lines, so the record limit alone gives no byte or token bound. Across the twelve fixtures, reopening every range for chunk sizes 1, 2 and 3 reconstructed the original records in order in all 36 plans.
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
