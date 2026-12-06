@@ -7759,6 +7759,36 @@ for (const p of doc.providers.filter(p => local.has(p.slug))) {
 console.log(local.size, groups.size, [...groups].filter(([, ids]) => ids.length > 1));"
 ```
 
+#### Does an exact model hit identify a hosted API?
+
+For a host seeking remote inference, filter each provider claim for the exact ID separately. In the pinned free-llm.com fixture, 375 distinct case-sensitive model IDs had listings. For 38 IDs every claim pointed to loopback; seven more had only unknown endpoint scope. Of the other 330 IDs, 327 had only non-loopback claims, two mixed non-loopback and unknown, and one mixed local and non-loopback. These counts describe directory evidence. A non-loopback address alone establishes neither live service nor free eligibility.
+
+For example, `flint-40b` appeared at Jan AI and LM Studio, both loopback. The exact ID `gpt-oss-20b` appeared at those same local runtimes and at OVH AI with a non-loopback endpoint. Dropping a model as soon as one local hit appears would discard the OVH lead; counting all three as hosted would inflate the shortlist. In `providers leads --model gpt-oss-20b`, inspect each free-llm.com claim's `providerOffer.endpointScope` before choosing a provider to verify.
+
+Replay offline with the pinned fixture:
+
+```sh
+node --input-type=module -e "
+import fs from 'node:fs';
+import {parseProviderSource} from './provider-sources.mjs';
+const doc = JSON.parse(fs.readFileSync('bench/fixtures/free-llm-com.catalog.json'));
+const byModel = new Map();
+for (const row of parseProviderSource('free-llm-com', doc)) {
+  const scope = row.listedLoopbackEndpoint === true ? 'loopback'
+    : row.listedLoopbackEndpoint === false ? 'non_loopback' : 'unknown';
+  for (const id of row.models) {
+    if (!byModel.has(id)) byModel.set(id, new Set());
+    byModel.get(id).add(scope);
+  }
+}
+const counts = new Map();
+for (const scopes of byModel.values()) {
+  const group = [...scopes].sort().join('+');
+  counts.set(group, (counts.get(group) ?? 0) + 1);
+}
+console.log(byModel.size, Object.fromEntries(counts));"
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
