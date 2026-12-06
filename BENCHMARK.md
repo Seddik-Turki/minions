@@ -584,6 +584,104 @@ For a one-minute gap alert, 140 adjacent pairs had epoch fields exactly 60 secon
 
 The same replay compares complete archive bytes for adjacent records with identical displayed timestamps. Four of the eight tied pairs are byte-identical. The other four contain distinct records. In rows 4,364,806 and 4,364,807 even the message body matches, but the node fields differ. Keeping one row per displayed timestamp would silently discard four distinct records. For a review of repeated messages, keep node identity, original row positions and occurrence counts available. Two identical archived rows establish repetition in the file; they leave the number of underlying incidents unknown.
 
+#### Did a node stop logging when its alerts disappeared?
+
+On the pinned BGL system log, we tracked months in which each recorded node ID had at least one alert-tagged row from July through December 2005, using the date field in the log. One absent month triggered a monitoring event. The node could return in either of the next two months. Among 11,580 events, 663 returned within the deadline, 6,209 expired and 4,708 were unresolved at the cutoff. These are changes in observed alert activity. A node can appear in several events, and silence alone cannot establish node health.
+
+**Did a node still produce records during a gap in alerts?** In 3,898 of the 11,580 gap events (33.7%), the same node ID had at least one row tagged `-` in the trigger month. Those events involved 3,881 distinct IDs. For the other 7,682 events, the archive contained no row for that ID that month. Neither result establishes continuous uptime or downtime.
+
+For example, archive line 2,413,092 records a July 19 `KERNTERM` alert for `R01-M0-N2-C:J04-U11`. Its August alert inventory was empty, yet line 3,078,863 records an August 21 `INFO` message under that exact ID about a corrected memory error. The second row establishes activity on that date. To replay, pass the pinned BGL.zip as the first argument.
+
+```python
+import hashlib, sys, zipfile
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+alerts, ordinary = defaultdict(set), defaultdict(set)
+with zipfile.ZipFile(path) as archive, archive.open("BGL.log") as rows:
+    for row in rows:
+        tag, _, date, node = row.split(None, 4)[:4]
+        if node not in (b"-", b"NULL") and b"2005.07" <= date[:7] <= b"2005.12":
+            (ordinary if tag == b"-" else alerts)[int(date[5:7])].add(node)
+seen, silent = set(), set()
+for month in range(8, 13):
+    gaps = alerts[month - 1] - alerts[month]
+    seen.update((month, node) for node in gaps & ordinary[month])
+    silent.update((month, node) for node in gaps - ordinary[month])
+print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
+```
+
+**Would searching only INFO find every node that still logged something?** Among the 3,898 gap events with an ordinary row for the same ID in the trigger month, 3,895 had at least one row whose severity field was `INFO`. Three had ordinary records only at other levels. For `R06-M1-NF` in August and `R03-M1-NC` in December, the levels were `ERROR`, `SEVERE` and `WARNING`. For `R63-M0-L2` in December the only level was `WARNING`. Archive line 4,651,491 is a December 8 hardware warning naming that link card. It records a shutdown message, so it is evidence of a log entry at that time and supplies no assurance of subsequent operation.
+
+To reproduce the severity filter in the preceding replay, initialize `info = defaultdict(set)` before reading the archive. Inside the accepted date and ID branch, add the following after recording the monthly membership. Then count `sum(node in info[m] for m, node in seen)`. The short RAS KERNEL header omits the repeated ID after the timestamp.
+
+```python
+fields = row.split(None, 9)
+index = 7 if fields[5:7] == [b"RAS", b"KERNEL"] else 8
+if tag == b"-" and fields[index] == b"INFO":
+    info[int(date[5:7])].add(node)
+```
+
+**Can rack activity establish activity for a particular node?** Every one of the 11,580 gap events had an ordinary row in its rack during the trigger month. All target IDs had the recognized rack prefix (an initial R, two uppercase hexadecimal digits and a hyphen). A rack-only lookup therefore reported activity for every event, including all 7,682 for which the exact node ID had no row. This compares attribution in the recorded log. The underlying hardware state is unknown.
+
+Archive line 1,579,007 names `R00-M0-N0-C:J08-U11` in a July 8 `KERNTERM` alert. The target ID had no August row. Line 2,911,369 records ordinary activity on August 2 for `R00-M0-N6`. Both IDs start with `R00-`; the August row supplies evidence about a different ID. To reproduce the counts, continue the preceding Python replay:
+
+```python
+import re
+from collections import Counter
+coarse = {m: {node[:3] for node in ids if re.match(rb"R[0-9A-F]{2}-", node)} for m, ids in ordinary.items()}
+counts = Counter()
+for month, node in sorted(seen | silent):
+    if not re.match(rb"R[0-9A-F]{2}-", node):
+        counts["unknown prefix"] += 1
+    elif node[:3] not in coarse.get(month, set()):
+        counts["no rack row"] += 1
+    elif (month, node) in seen:
+        counts["exact"] += 1
+    else:
+        counts["rack only"] += 1
+print(counts)
+```
+
+How many distinct node IDs had a gap? The 11,580 events belonged to 10,923 recorded IDs. Of these, 10,266 had one event and 657 had two. Each outcome happened at most once per ID in this period, so the distinct counts within each outcome still read 663 returned, 6,209 expired and 4,708 unresolved. Adding those counts double-counts 657 IDs. Among the overlaps, 615 IDs had both a returned and an unresolved event, 41 had both a returned and an expired event, and one had both an expired and an unresolved event. An unresolved event describes one observation period for that node.
+
+Add `--count-alert-keys --summary` to the alert replay below to obtain the distinct counts directly. The `distinctKeys.any` field counts the union across outcomes. Each outcome counts a key once even if several events for that key have the same outcome. To inspect the overlaps, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
+
+```python
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+report = json.loads(Path("events.json").read_bytes())
+by_key = defaultdict(list)
+for event in report["events"]:
+    key = event["key"]
+    by_key[tuple(key) if isinstance(key, list) else key].append(event["outcome"])
+print(len(by_key), Counter(map(len, by_key.values())))
+print(Counter(tuple(sorted(set(outcomes))) for outcomes in by_key.values()))
+```
+
+The full JSON used 1,662,565 bytes and the summary used 177, excluding the terminal newline. All aggregate fields were identical. The size comparison measures checker output; neither packet was sent to a worker. To replay, prepare the node-month CSV from BGL.zip with the snippet below, then run `python bench/compare-csv-windows.py nodes.csv --year y --month m --key node --start 2005-07 --through 2005-12 --absent-months 1 --followup-months 2 --summary`. Omit `--summary` for individual event dates and keys.
+
+```python
+import csv
+import sys
+from zipfile import ZipFile
+
+active = set()
+with ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as rows:
+    for row in rows:
+        tag, _, date, node = row.split(None, 4)[:4]
+        if tag != b"-" and node not in (b"NULL", b"-") and b"2005.07" <= date[:7] <= b"2005.12":
+            active.add((2005, int(date[5:7]), node.decode()))
+with open("nodes.csv", "w", newline="") as output:
+    writer = csv.writer(output)
+    writer.writerow(["y", "m", "node"])
+    writer.writerows(sorted(active))
+```
+
 #### Did recurring node alerts increase while the overall alerting population fell?
 
 In the pinned Blue Gene/L log, **8,013** distinct node IDs had a tagged alert in July–September 2005 and **6,908** in August–October. Requiring an alert in **every month** reversed the direction: **520** node IDs qualified in the earlier window and **1,024** in the later one. Of the 1,024, 512 continued from the prior window and 512 entered. Eight previously qualifying IDs dropped out. An operator interested in persistent alerts would therefore get a different answer from a dashboard of all nodes seen.
@@ -7297,102 +7395,6 @@ Carrier attribution changed within one shared event. LGA-to-ROC had a September 
 #### How many routes returned within three months of an exit alert?
 
 Run `python bench/compare-csv-windows.py flights.csv --year year --month month --key origin --key dest --start 2013-01 --through 2013-12 --absent-months 3 --followup-months 3` for the event ledger. Change the cutoff to replay an earlier dashboard. Each event includes the last active month, alert month, inclusive deadline, next active month observed by the cutoff, and outcome. The input must cover every month in the range; use source-level checks to establish that each monthly export is complete.
-
-For aggregate questions add `--summary`. On the pinned BGL system log, we tracked months in which each recorded node ID had at least one alert-tagged row from July through December 2005, using the date field in the log. One absent month triggered a monitoring event. The node could return in either of the next two months. Among 11,580 events, 663 returned within the deadline, 6,209 expired and 4,708 were unresolved at the cutoff. These are changes in observed alert activity. A node can appear in several events, and silence alone cannot establish node health.
-
-**Did a node still produce records during a gap in alerts?** In 3,898 of the 11,580 gap events (33.7%), the same node ID had at least one row tagged `-` in the trigger month. Those events involved 3,881 distinct IDs. For the other 7,682 events, the archive contained no row for that ID that month. Neither result establishes continuous uptime or downtime.
-
-For example, archive line 2,413,092 records a July 19 `KERNTERM` alert for `R01-M0-N2-C:J04-U11`. Its August alert inventory was empty, yet line 3,078,863 records an August 21 `INFO` message under that exact ID about a corrected memory error. The second row establishes activity on that date. To replay, pass the pinned BGL.zip as the first argument.
-
-```python
-import hashlib, sys, zipfile
-from collections import defaultdict
-from pathlib import Path
-
-path = Path(sys.argv[1])
-assert hashlib.sha256(path.read_bytes()).hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
-alerts, ordinary = defaultdict(set), defaultdict(set)
-with zipfile.ZipFile(path) as archive, archive.open("BGL.log") as rows:
-    for row in rows:
-        tag, _, date, node = row.split(None, 4)[:4]
-        if node not in (b"-", b"NULL") and b"2005.07" <= date[:7] <= b"2005.12":
-            (ordinary if tag == b"-" else alerts)[int(date[5:7])].add(node)
-seen, silent = set(), set()
-for month in range(8, 13):
-    gaps = alerts[month - 1] - alerts[month]
-    seen.update((month, node) for node in gaps & ordinary[month])
-    silent.update((month, node) for node in gaps - ordinary[month])
-print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
-```
-
-**Would searching only INFO find every node that still logged something?** Among the 3,898 gap events with an ordinary row for the same ID in the trigger month, 3,895 had at least one row whose severity field was `INFO`. Three had ordinary records only at other levels. For `R06-M1-NF` in August and `R03-M1-NC` in December, the levels were `ERROR`, `SEVERE` and `WARNING`. For `R63-M0-L2` in December the only level was `WARNING`. Archive line 4,651,491 is a December 8 hardware warning naming that link card. It records a shutdown message, so it is evidence of a log entry at that time and supplies no assurance of subsequent operation.
-
-To reproduce the severity filter in the preceding replay, initialize `info = defaultdict(set)` before reading the archive. Inside the accepted date and ID branch, add the following after recording the monthly membership. Then count `sum(node in info[m] for m, node in seen)`. The short RAS KERNEL header omits the repeated ID after the timestamp.
-
-```python
-fields = row.split(None, 9)
-index = 7 if fields[5:7] == [b"RAS", b"KERNEL"] else 8
-if tag == b"-" and fields[index] == b"INFO":
-    info[int(date[5:7])].add(node)
-```
-
-**Can rack activity establish activity for a particular node?** Every one of the 11,580 gap events had an ordinary row in its rack during the trigger month. All target IDs had the recognized rack prefix (an initial R, two uppercase hexadecimal digits and a hyphen). A rack-only lookup therefore reported activity for every event, including all 7,682 for which the exact node ID had no row. This compares attribution in the recorded log. The underlying hardware state is unknown.
-
-Archive line 1,579,007 names `R00-M0-N0-C:J08-U11` in a July 8 `KERNTERM` alert. The target ID had no August row. Line 2,911,369 records ordinary activity on August 2 for `R00-M0-N6`. Both IDs start with `R00-`; the August row supplies evidence about a different ID. To reproduce the counts, continue the preceding Python replay:
-
-```python
-import re
-from collections import Counter
-coarse = {m: {node[:3] for node in ids if re.match(rb"R[0-9A-F]{2}-", node)} for m, ids in ordinary.items()}
-counts = Counter()
-for month, node in sorted(seen | silent):
-    if not re.match(rb"R[0-9A-F]{2}-", node):
-        counts["unknown prefix"] += 1
-    elif node[:3] not in coarse.get(month, set()):
-        counts["no rack row"] += 1
-    elif (month, node) in seen:
-        counts["exact"] += 1
-    else:
-        counts["rack only"] += 1
-print(counts)
-```
-
-How many distinct node IDs had a gap? The 11,580 events belonged to 10,923 recorded IDs. Of these, 10,266 had one event and 657 had two. Each outcome happened at most once per ID in this period, so the distinct counts within each outcome still read 663 returned, 6,209 expired and 4,708 unresolved. Adding those counts double-counts 657 IDs. Among the overlaps, 615 IDs had both a returned and an unresolved event, 41 had both a returned and an expired event, and one had both an expired and an unresolved event. An unresolved event describes one observation period for that node.
-
-Add `--count-alert-keys --summary` to the alert replay below to obtain the distinct counts directly. The `distinctKeys.any` field counts the union across outcomes. Each outcome counts a key once even if several events for that key have the same outcome. To inspect the overlaps, save the detailed checker output below as `events.json` and run this from the same directory. Group on the full key when using composite identifiers.
-
-```python
-import json
-from collections import Counter, defaultdict
-from pathlib import Path
-
-report = json.loads(Path("events.json").read_bytes())
-by_key = defaultdict(list)
-for event in report["events"]:
-    key = event["key"]
-    by_key[tuple(key) if isinstance(key, list) else key].append(event["outcome"])
-print(len(by_key), Counter(map(len, by_key.values())))
-print(Counter(tuple(sorted(set(outcomes))) for outcomes in by_key.values()))
-```
-
-The full JSON used 1,662,565 bytes and the summary used 177, excluding the terminal newline. All aggregate fields were identical. The size comparison measures checker output; neither packet was sent to a worker. To replay, prepare the node-month CSV from BGL.zip with the snippet below, then run `python bench/compare-csv-windows.py nodes.csv --year y --month m --key node --start 2005-07 --through 2005-12 --absent-months 1 --followup-months 2 --summary`. Omit `--summary` for individual event dates and keys.
-
-```python
-import csv
-import sys
-from zipfile import ZipFile
-
-active = set()
-with ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as rows:
-    for row in rows:
-        tag, _, date, node = row.split(None, 4)[:4]
-        if tag != b"-" and node not in (b"NULL", b"-") and b"2005.07" <= date[:7] <= b"2005.12":
-            active.add((2005, int(date[5:7]), node.decode()))
-with open("nodes.csv", "w", newline="") as output:
-    writer = csv.writer(output)
-    writer.writerow(["y", "m", "node"])
-    writer.writerows(sorted(active))
-```
 
 Starting the clock at the end of the third absent month, 11 of 34 exit events had a return within the next three calendar months, 15 had a full three months without a return, and eight were unresolved at the December cutoff. The all-alert return fraction is therefore between 11/34 and 19/34 (32.4% to 55.9%). The eight unresolved routes are distinct. Both bounds are attainable given the export: all eight could remain absent through their deadlines, or all eight could return in January 2014. These are bounds on the observed cohort, not a forecast.
 

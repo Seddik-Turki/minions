@@ -356,7 +356,7 @@ Run this example from the Minions package directory, with the input CSV path, co
 python bench/compare-csv-windows.py activity.csv --year year --month month --key node --start 2025-07 --through 2025-12 --absent-months 1 --followup-months 2 --count-alert-keys --summary
 ```
 
-Read `alerts` for gap events and `distinctKeys.any` for affected systems. A system can have several gaps and appear under several outcomes. For a return rate across events, the lower bound is `returned / alerts` and the upper bound is `(returned + unresolved) / alerts` when at least one alert exists. Omit `--summary` to inspect the alert date, deadline and observed return for an individual event. [Fixed-horizon replay](sidekick://benchmarks/topics/did-a-carrier-route-launch-or-reappear-in-the-monthly-inventory/how-many-routes-returned-within-three-months-of-an-exit-alert)
+Read `alerts` for gap events and `distinctKeys.any` for affected systems. A system can have several gaps and appear under several outcomes. For a return rate across events, the lower bound is `returned / alerts` and the upper bound is `(returned + unresolved) / alerts` when at least one alert exists. Omit `--summary` to inspect the alert date, deadline and observed return for an individual event. [Node activity during alert gaps](sidekick://benchmarks/topics/do-fatal-log-records-identify-alerts/did-a-node-stop-logging-when-its-alerts-disappeared) and [Fixed-horizon replay](sidekick://benchmarks/topics/did-a-carrier-route-launch-or-reappear-in-the-monthly-inventory/how-many-routes-returned-within-three-months-of-an-exit-alert)
 
 ### Splitting CSV work across assignments
 
