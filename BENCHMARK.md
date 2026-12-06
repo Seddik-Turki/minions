@@ -2723,6 +2723,52 @@ In the pinned MBTA archive, none of the 275 station IDs appeared directly in the
 
 Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --station-visits place-rugg`. For Ruggles, the station ID returned zero direct rows while 16 child IDs had 16,149 scheduled records together. The lookup reports each direct child stop or platform, including any with zero rows. A header-only stop-time table with a stop ID column yields zero scheduled records. Missing required columns, duplicate headers or inconsistent row widths make the lookup exit 1 before printing a count. It excludes entrances and other location types. Counts cover the whole feed's service templates. A departure board for a specific day also needs the service calendar, time window and pickup rules.
 
+#### Is half the average departure gap a good estimate of passenger wait?
+
+On Saturday, December 5, the East Boston boat pattern `Boat-EastBoston-0-1` at `Boat-Lewis` listed ten distinct regular-pickup departure times between 09:00 and 17:00. Eight gaps lasted 30 minutes each. The gap from noon to 15:30 lasted 210 minutes. Half the average gap gives **25 minutes**. A passenger arriving uniformly between the first departure at 09:00 and the last at 16:30 would wait **57 minutes on average** for the next listed departure.
+
+A gap of length *g* contributes *g* minutes of arrival opportunity, with an average wait of *g*/2 inside it. Weighting by that opportunity gives Σ*g*² / (2Σ*g*). On the same date, 4,688 route-pattern and stop pairs had at least ten distinct regular-pickup departure times in the window. The weighted wait was strictly higher for 4,454 pairs and higher by at least one minute for eight. The boat example had the largest difference. These estimates assume riders arrive independently of the timetable and can board the next departure in that pattern. Actual rider waits require observations.
+
+Run this from the checkout with the pinned feed ZIP as the first argument. Each pair's arrival window begins at its first qualifying departure and ends at its last. Simultaneous departures count as one opportunity.
+
+```python
+import sys
+from collections import defaultdict
+from datetime import date
+from fractions import Fraction
+from itertools import pairwise
+from runpy import run_path
+from zipfile import ZipFile
+
+gtfs = run_path("bench/survey-gtfs-departures.py")
+times = defaultdict(set)
+with ZipFile(sys.argv[1]) as feed:
+    active = gtfs["active_services"](feed, date(2026, 12, 5))
+    patterns = {t["trip_id"]: t["route_pattern_id"] for t in gtfs["records"](feed, "trips.txt")
+                if t["service_id"] in active and t["route_pattern_id"]}
+    for row in gtfs["records"](feed, "stop_times.txt"):
+        pattern = patterns.get(row["trip_id"])
+        if not pattern or (row["pickup_type"] or "0") != "0":
+            continue
+        h, m, s = map(int, row["departure_time"].split(":"))
+        second = h * 3600 + m * 60 + s
+        if 9 * 3600 <= second < 17 * 3600:
+            times[pattern, row["stop_id"]].add(second)
+
+results = []
+for key, departures in times.items():
+    if len(departures) < 10:
+        continue
+    gaps = [b - a for a, b in pairwise(sorted(departures))]
+    shortcut = Fraction(sum(gaps), 2 * len(gaps))
+    wait = Fraction(sum(g * g for g in gaps), 2 * sum(gaps))
+    results.append((wait - shortcut, key, shortcut, wait))
+print(len(results), sum(diff > 0 for diff, *_ in results),
+      sum(diff >= 60 for diff, *_ in results))
+diff, key, shortcut, wait = max(results)
+print(key, len(times[key]), round(float(shortcut), 2), round(float(wait), 2))
+```
+
 ### Review a language-tag migration against the IANA registry
 
 The IANA registry dated 2026-11-30 contained 9,301 records. Among 303 deprecated records, 171 had an explicit Preferred-Value and 132 had none. A migration that relies on an explicit replacement therefore needs a review path. Match by record type as well as subtag. The totals cover registry records, including whole tags, and do not measure affected application strings. [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
