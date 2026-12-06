@@ -3764,6 +3764,53 @@ for dimensions in (0, 1, 2):
         print(k, sorted(collisions[k]))
 ```
 
+#### Can the next scheduled stop distinguish otherwise identical timetable matches?
+
+For each of the 412 ambiguous stop/time/route/direction lookups above, compare the very next scheduled call on each candidate trip, ordered by numeric stop sequence. All 871 candidate matches had a next stop with a departure time. A detail resolves every candidate in a lookup when each candidate gives a different answer. Partial resolution means at least one answer identifies a single trip and another answer still matches several trips.
+
+| Additional timetable detail | All candidates distinguishable | Only some distinguishable | No candidate distinguishable |
+|---|---:|---:|---:|
+| Next stop ID | 8 | 1 | 403 |
+| Next departure time | 91 | 10 | 311 |
+| Both | 94 | 10 | 308 |
+
+At stop 10642 on route 39, direction 1, three trips listed 06:44. All three next served stop 1936, but at 06:46, 06:47 and 06:48 respectively. A reviewer with the next **scheduled** time can select one of them. For the route 9 pair at stop 10033, both next served stop 34 at 06:37. Reporting a single trip there still requires additional evidence. These comparisons describe the pinned December 7 service schedule.
+
+Append this block to the preceding [stop-and-time lookup replay](#does-a-stop-and-departure-time-identify-a-single-scheduled-trip). Retain all calls on each candidate trip when looking up its successor, including calls where regular pickup is unavailable.
+
+```python
+# Continue from the four-field lookup above.
+from collections import Counter
+
+visits = defaultdict(list)
+wanted = set().union(*collisions.values())
+with ZipFile(sys.argv[1]) as archive:
+    for r in rows("stop_times.txt"):
+        if r["trip_id"] in wanted:
+            visits[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"],
+                                         r["departure_time"], r["pickup_type"]))
+follow = defaultdict(dict)
+for trip, schedule in visits.items():
+    schedule.sort()
+    assert len({r[0] for r in schedule}) == len(schedule)
+    for i, (_, stop, clock, pickup) in enumerate(schedule):
+        key = (stop, clock, *trips[trip])
+        if key in collisions and pickup in ("", "0"):
+            after = schedule[i+1][1:3] if i+1 < len(schedule) else (None, None)
+            assert trip not in follow[key]
+            follow[key][trip] = after
+assert {k: set(v) for k, v in follow.items()} == collisions
+for indexes in ((0,), (1,), (0, 1)):
+    outcomes = Counter()
+    for candidates in follow.values():
+        signatures = Counter(tuple(pair[i] for i in indexes) for pair in candidates.values())
+        outcomes["all" if max(signatures.values()) == 1 else
+                 "some" if 1 in signatures.values() else "none"] += 1
+    print(indexes, dict(outcomes))
+print(follow[("10033", "06:36:00", "9", "1")])
+print("end or blank", sum(s is None or t == "" for cand in follow.values() for s,t in cand.values()))
+```
+
 #### Can the final stop identify the trip headsign?
 
 A reviewer preparing a list of destinations for a route might keep one label per direction and final stop. On the pinned MBTA feed, **69 of 880 route/direction/final-stop keys** have multiple trip headsigns. Those keys cover 12,754 of 97,969 trip IDs. Even choosing the most frequent label for each key would assign the wrong recorded headsign to **1,444 trips**.
