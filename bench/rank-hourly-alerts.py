@@ -1,0 +1,57 @@
+"""Rank UTC hours from disjoint log slices. Input CSV columns: hourStart,alerts,records."""
+import argparse
+import csv
+import json
+import re
+from collections import defaultdict
+from fractions import Fraction
+from pathlib import Path
+
+
+def rank_hours(paths, minimum, limit):
+    hours = defaultdict(lambda: [0, 0])
+    seen = set()
+    for path in paths:
+        resolved = path.resolve()
+        if resolved in seen:
+            raise ValueError(f"repeated input file: {path}")
+        seen.add(resolved)
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            rows = csv.DictReader(stream, strict=True)
+            fields = ("hourStart", "alerts", "records")
+            if not rows.fieldnames or any(rows.fieldnames.count(f) != 1 for f in fields):
+                raise ValueError(f"{path}: expected one column each for {', '.join(fields)}")
+            for row in rows:
+                start, alerts, records = (row[f] or "" for f in fields)
+                if (None in row or not re.fullmatch(r"-?[0-9]+", start)
+                        or not all(re.fullmatch(r"[0-9]+", s) for s in (alerts, records))):
+                    raise ValueError(f"{path}:{rows.line_num}: expected integer hourStart, alerts and records")
+                start, alerts, records = map(int, (start, alerts, records))
+                if start % 3600 or alerts > records:
+                    raise ValueError(f"{path}:{rows.line_num}: unaligned UTC hour or alerts exceed records")
+                hours[start][0] += alerts
+                hours[start][1] += records
+
+    eligible = [h for h in hours if hours[h][1] >= minimum]
+    def top(score):
+        ranked = sorted(eligible, key=lambda h: (-score(h), h))[:limit]
+        return [{"hourStart": h, "alerts": hours[h][0], "records": hours[h][1]} for h in ranked]
+
+    return {"observedHours": len(hours), "eligibleHours": len(eligible),
+            "byAlertCount": top(lambda h: hours[h][0]),
+            "byAlertShare": top(lambda h: Fraction(*hours[h]))}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv", nargs="+", type=Path, help="counts from nonoverlapping log slices")
+    parser.add_argument("--min-records", type=int, default=1)
+    parser.add_argument("--top", type=int, default=10)
+    args = parser.parse_args()
+    if min(args.min_records, args.top) < 1:
+        parser.error("--min-records and --top must be positive")
+    try:
+        result = rank_hours(args.csv, args.min_records, args.top)
+    except (ValueError, OSError, csv.Error) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(result, indent=2))
