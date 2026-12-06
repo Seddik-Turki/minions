@@ -314,6 +314,7 @@
     "bench/score-release-audit.mjs",
     "bench/score-migration-evidence.py",
     "bench/survey-week-sql.sql",
+    "bench/compare-airport-backup-coverage.sql",
     "bench/compare-flight-service-levels.sql",
     "bench/compare-flight-ranking-cutoffs.sql",
     "bench/compare-weather-hour-coverage.sql",
