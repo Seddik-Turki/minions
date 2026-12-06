@@ -13006,12 +13006,40 @@ with ZipFile(path) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"
             if ids:
                 add("request", [(i,) for i in sorted(ids)])
                 add("reply", [(i, rows[i-1][3]) for i in sorted(ids)])
+            first_owned = rows[start][0]
+            header = (f"{split} rows: id,person,activity,value. Report later IDs from {first_owned} onward "
+                      "where adjacent rows have the same person and activity and the absolute value "
+                      "difference exceeds 0.1. Compare the decimal values as printed.\n")
+            expected = {j+1 for j in range(max(start, 1), stop)
+                        if rows[j-1][1:3] == rows[j][1:3]
+                        and abs(Decimal(rows[j][3]) - Decimal(rows[j-1][3])) > Decimal(".1")}
+            for kind in ("exactWithTask", "mixedWithTask"):
+                values = []
+                for i, person, activity, raw in chunk:
+                    value = format(Decimal(raw).normalize(), "f")
+                    if kind == "mixedWithTask" and i not in ids:
+                        value = str(rounded[i-1])
+                    values.append((i, person, activity, value))
+                add(kind, values)
+                body = packets[kind][-1]
+                parsed = [line.split(",") for line in body.splitlines()]
+                actual = {int(b[0]) for a, b in zip(parsed, parsed[1:])
+                          if int(b[0]) >= first_owned and a[1:3] == b[1:3]
+                          and abs(Decimal(a[3]) - Decimal(b[3])) > Decimal(".1")}
+                assert actual == expected
+                packets[kind][-1] = header + body
 counter = """const enc=require('js-tiktoken').getEncoding('o200k_base');
 const data=JSON.parse(require('fs').readFileSync(0,'utf8'));
 for(const [kind,packets] of Object.entries(data))
   console.log(kind, packets.length, packets.reduce((n,p)=>n+enc.encode(p).length,0));"""
 subprocess.run(["node", "-e", counter], input=json.dumps(packets).encode(), check=True)
 ```
+
+#### Can a single packet preserve every strict-threshold decision?
+
+When the sender has the original decimals, it can identify uncertain pairs before dispatch. For both endpoints of each uncertain pair, put the original value in the first packet using lossless decimal notation. Round the other rows to three decimals. Workers can then apply the same strict threshold to the printed values without requesting another packet. An endpoint shared by two pairs can safely gain precision because its original value stays inside the rounding interval used to certify the other pair.
+
+On the 10,299 sensor rows, the replay above compared each packet's decoded flags against the original decimal decisions. Both formats recovered the same 1,465 later-row IDs. The 41 packets containing exact decimals throughout used **134,075 tokens**. The 41 packets mixing exact and rounded decimals used **113,669 tokens**, a reduction of **20,406 (15.2%)**. Both counts include the same per-packet task, split name, first owned row and CSV fields. This measures the inputs for this specific decision. Other questions about the same values may need more precision. A local threshold check suffices when the flag list itself is the only deliverable.
 
 #### How large can a review sample be with equal coverage per person and activity?
 
