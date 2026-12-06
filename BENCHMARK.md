@@ -7325,6 +7325,17 @@ for month in range(8, 13):
 print(len(seen), len(silent), len({node for _, node in seen}), min(seen))
 ```
 
+**Would searching only INFO find every node that still logged something?** Among the 3,898 gap events with an ordinary row for the same ID in the trigger month, 3,895 had at least one row whose severity field was `INFO`. Three had ordinary records only at other levels. For `R06-M1-NF` in August and `R03-M1-NC` in December, the levels were `ERROR`, `SEVERE` and `WARNING`. For `R63-M0-L2` in December the only level was `WARNING`. Archive line 4,651,491 is a December 8 hardware warning naming that link card. It records a shutdown message, so it is evidence of a log entry at that time and supplies no assurance of subsequent operation.
+
+To reproduce the severity filter in the preceding replay, initialize `info = defaultdict(set)` before reading the archive. Inside the accepted date and ID branch, add the following after recording the monthly membership. Then count `sum(node in info[m] for m, node in seen)`. The short RAS KERNEL header omits the repeated ID after the timestamp.
+
+```python
+fields = row.split(None, 9)
+index = 7 if fields[5:7] == [b"RAS", b"KERNEL"] else 8
+if tag == b"-" and fields[index] == b"INFO":
+    info[int(date[5:7])].add(node)
+```
+
 **Can rack activity establish activity for a particular node?** Every one of the 11,580 gap events had an ordinary row in its rack during the trigger month. All target IDs had the recognized rack prefix (an initial R, two uppercase hexadecimal digits and a hyphen). A rack-only lookup therefore reported activity for every event, including all 7,682 for which the exact node ID had no row. This compares attribution in the recorded log. The underlying hardware state is unknown.
 
 Archive line 1,579,007 names `R00-M0-N0-C:J08-U11` in a July 8 `KERNTERM` alert. The target ID had no August row. Line 2,911,369 records ordinary activity on August 2 for `R00-M0-N6`. Both IDs start with `R00-`; the August row supplies evidence about a different ID. To reproduce the counts, continue the preceding Python replay:
