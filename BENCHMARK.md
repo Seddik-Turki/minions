@@ -3852,6 +3852,40 @@ for key, slots in sorted(eligible.items()):
 print(outcomes, example)
 ```
 
+Adding adjacent service dates resolved all 275 outstanding cases. In each, a rider arriving just after the last departure from the selected service date still had a scheduled wait longer than 15 minutes. For route 109, direction 0, stop 7417, the final departure at service time 25:45 was 01:45 on December 8. The next regular pickup was at 05:35 that morning. An independent union of each departure's 15-minute coverage interval also found zero of the 275 hours fully covered. This follow-up checks only those 275 cases; neighboring services could also change an earlier same-date failure.
+
+To reproduce the closing-gap check, retain the original route, direction and stop, apply each neighboring date's calendar, and shift its times onto the December 7 timeline. All regular-pickup hours in this feed are below 48, so services originating before December 6 cannot contribute. The last hour under review and its following 15 minutes end before December 10.
+
+```python
+from datetime import timedelta
+pending = [k for k, slots in eligible.items() if max_gap[k] <= 900 and slots[0] <= 900
+           and departures[k[:-1]][-1] < (k[-1] + 1) * 3600]
+assert len(pending) == 275
+places = {k[:-1] for k in pending}
+merged = {p: set(departures[p]) for p in places}
+with ZipFile(sys.argv[1]) as feed:
+    offsets = {d: active_services(feed, date(2026, 12, 7) + timedelta(days=d)) for d in (-1, 1, 2)}
+    with feed.open("trips.txt") as raw:
+        trips = {r["trip_id"]: (r["route_id"], r["direction_id"], r["service_id"])
+                 for r in csv.DictReader(TextIOWrapper(raw))}
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            if not r["departure_time"] or r["pickup_type"] not in ("", "0"):
+                continue
+            h, m, s = map(int, r["departure_time"].split(":"))
+            assert 0 <= h < 48
+            route, direction, service = trips[r["trip_id"]]
+            place = (route, direction, r["stop_id"])
+            if place in places:
+                for d, active in offsets.items():
+                    if service in active:
+                        merged[place].add(86400*d + 3600*h + 60*m + s)
+for key in pending:
+    last = departures[key[:-1]][-1]
+    assert not any(last < t <= last + 900 for t in merged[key[:-1]])
+print(len(pending), "groups with a closing gap longer than 15 minutes")
+```
+
 #### Does sorting a trip by clock time preserve its stop order?
 
 A rider looking at the wall clock would see 23:58 followed by 00:00. In the pinned MBTA feed, trip `77655892` records those departures as `23:58:00` at stop 70121 (sequence 260) and `24:00:00` at stop 70117 (sequence 270). Sorting the displayed clock values puts the second stop first. Keep elapsed seconds from the start of the service day when ordering departures, and use the stop sequence to break ties.
