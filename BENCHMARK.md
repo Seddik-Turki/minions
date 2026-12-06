@@ -17334,12 +17334,15 @@ The error report reads five inner archive members: the training and test feature
 
 On the 2,947 held-out HAR windows, choosing two confusion categories by total volume covers 229 of 456 mistakes but leaves one participant with 63 unchecked windows. If the review goal is to minimize the largest remaining count for any participant, the unique best choice among all 55 pairs is sitting classified as standing plus walking downstairs classified as walking upstairs. Together they cover 188 mistakes and leave at most 52 unchecked for anyone. That trades 41 reviewed windows overall for 11 fewer in the worst remaining count. These are counts of test windows; participant error rates require separate denominators.
 
+Weighting by participant test-set size gives the same unique choice here. Its worst remaining rate is 52/354 (14.7%) for participant 20. Choosing by total review volume leaves participant 18 with 63/364 (17.3%). The denominator includes all test windows for that person, including windows that the classifier got right. Checking a category marks its mistakes as reviewed; model predictions stay fixed.
+
 Use this when the budget permits inspecting **two entire confusion categories**. Have workers return counts by actual label, predicted label and participant. Add those counts across disjoint input shards before selecting categories. For the pinned HAR replay, pipe the JSON from `--centroid-errors` into this Python script. It prints the selected label pairs, windows reviewed and largest remaining count, first for the participant objective and then for total coverage.
 
 ```python
 import json
 import sys
 from collections import Counter
+from fractions import Fraction
 from itertools import combinations
 
 report = json.load(sys.stdin)
@@ -17347,15 +17350,24 @@ totals = Counter()
 for pair in report["pairs"]:
     totals.update(pair["participantCounts"])
 
+windows = Counter()
+for people in report["actualParticipantWindows"].values():
+    windows.update(people)
+assert sum(windows.values()) == report["testWindows"]
+
 candidates = []
+rate_candidates = []
 for left, right in combinations(report["pairs"], 2):
     covered = Counter(left["participantCounts"]) + Counter(right["participantCounts"])
     worst = max(totals[p] - covered[p] for p in totals)
     labels = sorted((row["actual"], row["predicted"]) for row in (left, right))
     candidates.append((worst, -sum(covered.values()), labels))
+    rate = max(Fraction(totals[p] - covered[p], windows[p]) for p in windows)
+    rate_candidates.append((rate, -sum(covered.values()), labels))
 
 for worst, negative_total, labels in (min(candidates), min(candidates, key=lambda row: (row[1], row[0], row[2]))):
     print(labels, -negative_total, worst)
+print("Minimum worst rate:", min(rate_candidates))
 ```
 
 #### Who had the most sitting-to-standing errors, and who had the highest rate?
