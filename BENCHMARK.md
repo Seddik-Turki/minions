@@ -5024,6 +5024,50 @@ for archive_path in sys.argv[1:]:
         print("Declared paths without a leading shebang:", sorted(targets - shebang))
 ```
 
+#### Which npm commands need review when a release changes?
+
+For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
+
+| npm versions | Added declarations | Dropped | Same path and bytes | Same path, edited bytes | Moved, same bytes | Moved and edited |
+|---|---:|---:|---:|---:|---:|---:|
+| 8.19.4 to 10.9.2 | 5 | 4 | 4 | 5 | 1 | 3 |
+| 10.9.2 to 11.0.0 | 0 | 1 | 17 | 0 | 0 | 0 |
+| 11.0.0 to 11.1.0 | 0 | 0 | 17 | 0 | 0 | 0 |
+
+The first comparison gives reviewers two different assignments. The root `npx` target kept its path but its bytes changed, so a worker checking only the command map would miss the edit. The bundled `pacote` entry moved from `lib/bin.js` to `bin/index.js` with identical contents, so its review concerns path resolution. In the next comparison the nested `pacote` declaration under `@npmcli/metavuln-calculator` disappeared while the top-level bundled `pacote` declaration survived. Keep the manifest location when reporting which command disappeared. This inventory covers entry-point files; unchanged entry-point bytes leave dependency behavior untested.
+
+Replay with the same four registry tarballs in version order:
+
+```python
+import hashlib, json, posixpath, re, sys, tarfile
+from collections import Counter
+from itertools import pairwise
+
+manifest = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
+def commands(path):
+    result = {}
+    with tarfile.open(path) as archive:
+        for item in archive.getmembers():
+            if not item.isfile() or not manifest.fullmatch(item.name):
+                continue
+            pkg = json.load(archive.extractfile(item))
+            bins = pkg.get("bin", {})
+            if isinstance(bins, str):
+                bins = {pkg["name"].split("/")[-1]: bins}
+            for name, rel in bins.items():
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(item.name), rel))
+                digest = hashlib.sha256(archive.extractfile(target).read()).hexdigest()
+                result[item.name, name] = target, digest
+    return result
+
+for a,b in pairwise(map(commands,sys.argv[1:])):
+    same = a.keys() & b.keys()
+    groups = Counter((a[k][0] != b[k][0], a[k][1] != b[k][1]) for k in same)
+    print("added", sorted(b.keys()-a.keys()), "dropped", sorted(a.keys()-b.keys()))
+    print("target path/content changed", sorted(groups.items()))
+    print("edited in place", sorted(k for k in same if a[k][0]==b[k][0] and a[k][1]!=b[k][1]))
+```
+
 ### Does naming one bundled dependency ship just one package?
 
 In an offline replay with npm 11.17.0, the publisher declared two direct dependencies. One of them, `sample-mid`, depended on `sample-leaf`. All three packages were installed side by side in the synthetic publisher. With an empty `bundleDependencies` list, its tarball contained zero dependency manifests. Naming only `sample-mid` included both its manifest and the hoisted leaf's manifest. The other direct dependency stayed outside the archive in both runs.
