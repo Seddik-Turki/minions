@@ -14761,6 +14761,53 @@ assert results == {key: value for key, value in expected.items() if key != "vers
 print(results)
 ```
 
+Across 27 pinned pip wheels, seven urllib3 version strings produce four distinct rows of outcomes for Requests’ bundled `check_compatibility` function. This gives a release reviewer three upgrades to inspect for these inputs. Pip 20.3 first accepts 1.26.7. Pip 23.2 first accepts 1.27.0 and 2.0.0, because the minimum minor version of 21 applies only when the major version is 1. Pip 26.2 first accepts the four-component string 2.0.0.1 by taking the first three components before unpacking. A review confined to three-component examples would miss that last change.
+
+| Pinned pip releases | Wheels | 1.20.9 | 1.21.0 | 1.26.7 | 1.27.0 | 2.0.0 | 2.26.0 | 2.0.0.1 |
+|---|---:|---|---|---|---|---|---|---|
+| 20.0 through 20.2 | 3 | AssertionError | pass | AssertionError | AssertionError | AssertionError | AssertionError | ValueError |
+| 20.3 through 23.1 | 11 | AssertionError | pass | pass | AssertionError | AssertionError | AssertionError | ValueError |
+| 23.2 through 26.1 | 12 | AssertionError | pass | pass | pass | pass | pass | ValueError |
+| 26.2 | 1 | AssertionError | pass | pass | pass | pass | pass | pass |
+
+To replay, pass the pinned wheel directory as the first argument to this Python 3.10+ snippet from the repository root. It verifies each archive digest before compiling the single function with assertions enabled, fixes chardet at 3.0.4, and groups consecutive releases by their seven results. A pass means the function returned normally for those inputs. Package installation and end-to-end dependency compatibility require separate checks.
+
+```python
+import ast
+import hashlib
+import runpy
+import sys
+from itertools import groupby
+from pathlib import Path
+from zipfile import ZipFile
+
+versions = ("1.20.9", "1.21.0", "1.26.7", "1.27.0", "2.0.0", "2.26.0", "2.0.0.1")
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+rows = []
+for filename, digest in pins.items():
+    path = Path(sys.argv[1]) / filename
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"Wheel digest mismatch for {filename}")
+    with ZipFile(path) as wheel:
+        module = ast.parse(wheel.read("pip/_vendor/requests/__init__.py"))
+    function, = [n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "check_compatibility"]
+    namespace = {}
+    exec(compile(ast.Module(body=[function], type_ignores=[]), filename, "exec", optimize=0), namespace)
+    args = ["3.0.4"] if len(function.args.args) == 2 else ["3.0.4", None]
+    outcomes = []
+    for version in versions:
+        try:
+            namespace["check_compatibility"](version, *args)
+        except (AssertionError, ValueError) as error:
+            outcomes.append(type(error).__name__)
+        else:
+            outcomes.append("pass")
+    rows.append((filename.split("-")[1], outcomes))
+for outcomes, group in groupby(rows, key=lambda row: row[1]):
+    releases = [release for release, _ in group]
+    print(releases[0], releases[-1], len(releases), *outcomes)
+```
+
 Run with the pinned wheel directory as the first argument. Each example shows the newer wheel, member path, and its uncompressed and compressed lengths.
 
 ```python
