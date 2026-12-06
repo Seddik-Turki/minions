@@ -250,6 +250,14 @@ Freeze each threshold using outcomes available at the decision cutoff. Keep the 
 
 To measure hindsight bias, apply the historical and full-period thresholds to exactly the same review rows. Count which row IDs change verdict. For missing outcomes, an out-of-range estimate identifies a case to inspect. To assess the rule on known outcomes, score those separately. [Historical review queue replay](sidekick://benchmarks/topics/can-arrival-clock-times-fill-a-missing-delay/how-many-flight-records-would-have-triggered-review-at-the-time)
 
+## Checking a scheduled transit transfer
+
+For a GTFS timed transfer, start with the service date and the two trip IDs. Look up each trip's service in `calendar.txt` and apply additions and removals in `calendar_dates.txt`. Match the boarding and alighting visits by stop ID and sequence. A station can contain several platforms, and a trip can visit a stop twice. For a direct journey, check pickup at the origin and drop-off at the destination.
+
+Read the transfer row's restrictions on trips and routes. When both trip IDs are specified, both must match in the stated direction. For a walking-time question, keep the scheduled gap, published minimum time and any directed pathway evidence separate. A blank duration leaves the walking time unknown. For example, a four-minute departure gap can coexist with timed transfer rules for other trains using the same platforms.
+
+Filter the feed locally. Give the worker a small table containing the candidate trips, stops, times, applicable rules and any missing fields. Ask it to cite the rule and the candidate row for each conclusion. For an audit of the whole schedule, count missed and extra rule-and-date pairs separately so replacements remain visible.
+
 ## Checking whether two peaks occurred together
 
 When a question asks whether two thresholds were reached in the same observation, check how the summary was built. A maximum for each column can come from a different row. Screen groups locally. A known maximum below its threshold rules out a joint event among the contributing rows when that maximum covers all relevant values. Keep groups with both maxima high and groups with missing maxima separate.
