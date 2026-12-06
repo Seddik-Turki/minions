@@ -773,6 +773,17 @@ async function openCodeState() {
 }
 
 // ---------- Diagnostics ----------
+function setupLauncher() {
+  const modulesDir = path.dirname(packageRoot);
+  if (path.basename(modulesDir) !== 'node_modules') return 'node bin/free-sidekick.mjs';
+  const toProject = path.relative(process.cwd(), path.dirname(modulesDir));
+  if (path.basename(packageRoot) === 'free-sidekick' &&
+      (!toProject || toProject.split(path.sep).every(segment => segment === '..'))) {
+    return 'node ' + path.posix.join(toProject.split(path.sep).join('/'), 'node_modules/free-sidekick/bin/free-sidekick.mjs');
+  }
+  return 'free-sidekick';
+}
+
 async function doctor(options) {
   const workspace = await prepareEnvironment(options);
   const major = Number(process.versions.node.split('.')[0]);
@@ -804,19 +815,10 @@ async function doctor(options) {
   if (retiredSources.length) {
     line(null, 'Direct Codestral routing was retired. Minions ignores the Mistral credential in ' + retiredSources.join(', ') + '.');
   }
-  let keyLauncher = 'free-sidekick';
-  if (keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
-    const modulesDir = path.dirname(packageRoot);
-    if (path.basename(modulesDir) === 'node_modules') {
-      const toProject = path.relative(process.cwd(), path.dirname(modulesDir));
-      if (path.basename(packageRoot) === 'free-sidekick' &&
-          (!toProject || toProject.split(path.sep).every(segment => segment === '..'))) {
-        keyLauncher = 'node ' + path.posix.join(toProject.split(path.sep).join('/'), 'node_modules/free-sidekick/bin/free-sidekick.mjs');
-      }
-    } else {
-      keyLauncher = 'node bin/free-sidekick.mjs';
-      line(null, 'Run the provider setup commands below from the Minions checkout root.');
-    }
+  const keyLauncher = setupLauncher();
+  if (keyLauncher === 'node bin/free-sidekick.mjs' &&
+      keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
+    line(null, 'Run the provider setup commands below from the Minions checkout root.');
   }
   for (const p of keyed) {
     const hasKey = Boolean(process.env[p.keyEnv]);
@@ -1630,10 +1632,12 @@ else switch (command) {
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : compatibility && !compatibility.ok ? compatibility.reason+' '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
+      const launcherCommand = setupLauncher();
+      const commandScope = launcherCommand === 'node bin/free-sidekick.mjs' ? ' from the Minions checkout root' : '';
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
-        '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
+        '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with '+launcherCommand+' keys set groq'+commandScope+'.'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.'+
-        '\nTo research other providers, run free-sidekick providers scout --due --summary (from a checkout: node bin/free-sidekick.mjs providers scout --due --summary). Verify each lead against the official terms before proposing setup.');
+        '\nTo research other providers, run '+launcherCommand+' providers scout --due --summary'+commandScope+'. Verify each lead against the official terms before proposing setup.');
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');
     if(isLocalRuntime(receipt.served.provider) && local?.id===receipt.served.provider) {
