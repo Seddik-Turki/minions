@@ -1025,6 +1025,7 @@ Commands:
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   demo [--json]                                Replay the bundled build-log answer offline
+  demo --research                              Compare grouped and separate answers on two papers offline
   demo --verify RECEIPT.json                   Check a saved worker's quoted demo lines
   demo --verify-findings RECEIPT.json          Check structured finding values and their citations
   --version                                    Print the installed Minions package version
@@ -1054,7 +1055,28 @@ else switch (command) {
       process.exitCode = result.status ?? 1;
       break;
     }
-    if (rest.length && !json) fail('Usage: free-sidekick demo [--json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
+    if (rest.length === 1 && rest[0] === '--research') {
+      try {
+        const file = path.join(packageRoot, 'bench/receipts/qasper-two-datasets.json');
+        const trial = JSON.parse(readFileSync(file, 'utf8'));
+        const tokens = usage => usage.reduce((total, row) => total + row.inputTokens + row.outputTokens, 0);
+        console.log(`Offline research demo · saved answers from ${trial.served.model}`);
+        console.log('Question: What datasets are used?');
+        console.log('\nSource excerpts');
+        for (const row of trial.rows) {
+          const passage = row.inputLine.slice(row.passageId.length + 1);
+          console.log(`${row.passageId}: ${passage.split(/(?<=\.)\s+/, 1)[0]}`);
+        }
+        console.log(`\nTogether (${tokens(trial.usage)} recorded worker tokens)`);
+        console.log(trial.answer);
+        const runs = trial.separate.runs;
+        console.log(`\nSeparately (${tokens(runs.map(run => run.usage))} recorded worker tokens)`);
+        for (const run of runs) console.log(run.answer);
+        console.log('\nCheck each passage ID against its source excerpt. Token totals include worker input and output.');
+      } catch (error) { fail(error.message); }
+      break;
+    }
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--research | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
     try {
       const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));

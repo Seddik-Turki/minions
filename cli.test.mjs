@@ -3263,6 +3263,15 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
 });
 
+test('research demo compares the two saved answers with source excerpts offline',()=>{
+  const output=execFileSync(process.execPath,[bin,'demo','--research'],{encoding:'utf8'});
+  assert.match(output,/2004\.02363\/S2P2: Dataset:.*Craigslist Bargaining dataset/);
+  assert.match(output,/1603\.03876\/S8P1: We used .*PDTB 2\.0/);
+  assert.match(output,/Together \(965 recorded worker tokens\)/);
+  assert.match(output,/Separately \(1459 recorded worker tokens\)/);
+  assert.ok(output.includes('PDTB 2.0 (or PDTB), S8P1'));
+});
+
 test('demo verifies structured finding values and citation assignment',async t=>{
   const {dir}=await ownedTempDir(t,'minions-demo-findings-');
   const saved=path.join(dir,'receipt.json');

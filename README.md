@@ -25,7 +25,13 @@ If you’d use this on your own build logs, [star Minions on GitHub](https://git
 <details>
 <summary>Try a research example offline: compare one worker reading two papers with two separate workers</summary>
 
-From the same installation directory, open the saved trial:
+From the same installation directory, compare both answers with the cited passages:
+
+```sh
+node bin/free-sidekick.mjs demo --research
+```
+
+To inspect the full passages, prompts and recorded usage, open the saved trial:
 
 ```sh
 node bin/free-sidekick.mjs benchmarks receipt bench/receipts/qasper-two-datasets.json
