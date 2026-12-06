@@ -5216,6 +5216,45 @@ print("top ten", sum(visits[k] for k in unknown[:10]), "first", unknown[0], visi
 print("full inventory unknown", sum(code(r) == "0" for r in stops.values() if r["location_type"] in ("", "0")))
 ```
 
+#### Which two stop reviews reach the most distinct routes?
+
+On December 7, 2026, 115 distinct route IDs served the 480 stops with unknown boarding labels and regular pickup. A reviewer with a two-stop budget could reach at most **12 routes**. Enumerating all 114,960 pairs found three ways to reach that maximum. All three included stop `11323`, Malcolm X Blvd opp O'Bryant HS.
+
+| Second stop | Distinct routes across both stops | Scheduled pickup visits across both stops |
+| --- | ---: | ---: |
+| `1587`, Franklin Park Zoo @ Entrance | 12 | 707 |
+| `5561`, Santilli Circle | 12 | 718 |
+| `5614`, Park St @ Hawthorne St | 12 | 961 |
+
+If scheduled visits break the tie, the Park St pair covers **254 more pickups** than the zoo pair. A worker reporting seven routes at Malcolm X Blvd and six at the zoo must count route `45` only once. Give the parent the route IDs so it can verify the union across workers. A route counts here when it has at least one eligible visit at either selected stop. Verifying two stop labels would still leave other stops on those routes unverified.
+
+Append this block to the December 7 stop-label replay. The score counts each route ID once across both directions.
+
+```python
+from collections import defaultdict
+from itertools import combinations
+
+routes = defaultdict(set)
+with zipfile.ZipFile(sys.argv[1]) as z:
+    trip_route = {r["trip_id"]: r["route_id"] for r in rows(z, "trips") if r["service_id"] in active}
+    for r in rows(z, "stop_times"):
+        stop = r["stop_id"]
+        if r["trip_id"] in trip_route and r["pickup_type"] in ("", "0") and code(stops[stop]) == "0":
+            routes[stop].add(trip_route[r["trip_id"]])
+
+def scores(pair):
+    a, b = pair
+    return len(routes[a] | routes[b]), visits[a] + visits[b]
+
+pairs = list(combinations(sorted(routes), 2))
+best = max(map(scores, pairs))
+print(len(routes), len(set.union(*routes.values())), len(pairs))
+for pair in pairs:
+    if scores(pair)[0] == best[0]:
+        a, b = pair
+        print(pair, scores(pair), sorted(routes[a] & routes[b]))
+```
+
 #### Does a weekday accessibility review queue hold up on weekends?
 
 If a team can verify only ten distinct stops, rank each stop by its total eligible visits across the service dates of interest. Each stop-time row belongs to one stop, so these weights add without double counting. Across the pinned feed's 19 service dates (November 24 through December 12, 2026), the December 7 list selected exactly the ten stops that maximized total coverage. They accounted for **43,062 of 330,850** regular-pickup visits with unknown boarding labels. The tenth stop had 2,822 visits and the eleventh had 2,790. This is a retrospective check within one schedule release.
