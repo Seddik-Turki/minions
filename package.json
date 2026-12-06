@@ -465,6 +465,7 @@
     "bench/receipts/notice-attribution-layouts.json",
     "bench/receipts/shared-id-ranking-bounds.json",
     "bench/receipts/provider-outage-survivors.json",
+    "bench/receipts/wheel-compatibility-assertions.json",
     "bench/receipts/qasper-two-datasets.json",
     "bench/receipts/tied-flight-filter.json",
     "bench/receipts/python-method-index.json",

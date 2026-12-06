@@ -14722,6 +14722,8 @@ Across 26 adjacent pip wheel comparisons, 168 shared Python paths changed bytes 
 
 For example, in pip 20.2 and 20.3, `pip/_vendor/requests/__init__.py` occupied 4,465 uncompressed bytes and 1,762 compressed bytes. Its urllib3 compatibility check on line 63 changed from `assert minor <= 25` to `assert minor <= 26`. For a release-review handoff, first compare the actual content across shared paths, then provide the worker with the old and new lines for the changed condition. No package installation or execution is required for this replay.
 
+One Gemini 3.5 Flash Lite worker read lines 57 through 64 from each version and classified three numeric urllib3 versions under the assertions. It treated the comment naming 1.21.1 as a patch-level check and rejected 1.21.0 for both releases. Both actually accept it. It correctly rejected 1.26.7 in pip 20.2 but called the 20.3 result unknown; that version accepts it. Both reject 2.26.0 as the worker reported. Its quoted ranges match the supplied source text. This single trial concerns the urllib3 assertions only. It used two requests, 916 input and 273 output tokens. [Prompt, source excerpts, expected results and worker answer](bench/receipts/wheel-compatibility-assertions.json)
+
 Run with the pinned wheel directory as the first argument. Each example shows the newer wheel, member path, and its uncompressed and compressed lengths.
 
 ```python
