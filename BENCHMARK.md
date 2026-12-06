@@ -6541,6 +6541,26 @@ for size in (2, 3, 4):
           [group for group in groups if coverage(group) == best])
 ```
 
+How should the host answer “how much survives any one provider loss”? The two widest four-provider selections each started with 64 distinct IDs and retained at least 42 after any single provider was excluded. That was the highest minimum count across all 23,751 selections. Yet **zero specific IDs** in either selection survived every possible exclusion. The remaining IDs depended on which provider was removed.
+
+For a workload pinned to specific model IDs, count the intersection of the four surviving inventories. The unique selection maximizing that intersection was Jan AI, Kilo Gateway, LM Studio and OpenRouter. It started with 29 IDs, retained at least 23 after one exclusion, and kept the same 15 IDs through all four scenarios. This is provider-level redundancy in directory listings. Shared upstream infrastructure and actual route health are outside the calculation.
+
+Continue the preceding replay with:
+
+```python
+scores = {}
+for group in combinations(sorted(models), 4):
+    surviving = [set.union(*(models[p] for p in triple)) for triple in combinations(group, 3)]
+    scores[group] = coverage(group), min(map(len, surviving)), len(set.intersection(*surviving))
+
+widest = max(full for full, worst, common in scores.values())
+most_common = max(common for full, worst, common in scores.values())
+print("maximum worst-case count:", max(worst for full, worst, common in scores.values()))
+for group, (full, worst, common) in scores.items():
+    if full == widest or common == most_common:
+        print(group, full, worst, common)
+```
+
 ### Which exact model IDs disappear when two providers are excluded?
 
 A team with a provider allowlist can ask Minions to measure how much of a directory it could still use. In the pinned mnfst fixture, 16 providers listed 78 provider/model pairs covering 72 distinct model IDs. Of those IDs, 66 appeared at one provider and six appeared at two. Excluding Cohere alone removed 11 IDs from this directory. Excluding Kilo Code or OpenRouter alone removed three apiece, yet excluding both removed ten, leaving 62. Four IDs had exactly those two providers. Adding the individual losses understated the joint loss for three of the 120 provider pairs. These counts describe directory coverage. Runtime availability and eligibility require separate checks.
