@@ -7338,6 +7338,27 @@ Ask workers for integer counts when the parent must certify a ranking. EV's mini
 
 Averaging daily rates also changes which dates contribute. The pinned CSV has 5,432 distinct carrier-days with scheduled flights, but only 5,419 have any recorded arrival delay. The other 13 contain 21 scheduled flights. A report built by filtering blank delays before grouping makes those days disappear. To audit an equal-day average, have each shard return the scheduled count, observed count and late count per carrier and date. Sum matching groups before counting days with zero observations, since a second shard can supply a delay for the same day. The flight delay replay prints both day counts.
 
+#### Did any flights depart on days with no arrival-delay scores for a destination?
+
+An operations dashboard built from scored arrivals drops **245 of 31,229 scheduled destination-days** in the pinned 2013 NYC departures export. On 47 of those days, at least one flight had a recorded departure. Those 47 days account for 50 scheduled flights, 47 departure clocks and 27 arrival clocks. The remaining 198 days account for 287 flights with neither clock recorded. Destination-day here groups all three NYC origins by destination and scheduled departure date.
+
+For example, Asheville (AVL) on July 23 has one scheduled flight, CSV row ID `271327`. Its departure clock is `843`, its arrival clock is `1755`, and its arrival delay is blank. A worker reporting “no flights” from the empty scored subset would miss that record. Start with the schedule to preserve the reporting population, count the clocks separately, and leave the delay outcome unknown.
+
+Import the pinned flights CSV as `flights` with text columns. This SQLite query yields one row per departure-evidence group among destination-days with zero scores.
+
+```sql
+WITH daily AS (
+  SELECT month, day, dest, COUNT(*) AS scheduled,
+         COUNT(NULLIF(dep_time, '')) AS departed,
+         COUNT(NULLIF(arr_time, '')) AS arrival_clocks,
+         COUNT(NULLIF(arr_delay, '')) AS scored
+  FROM flights GROUP BY month, day, dest
+)
+SELECT (departed > 0) AS has_recorded_departure, COUNT(*) AS destination_days, SUM(scheduled) AS flights,
+       SUM(departed) AS recorded_departures, SUM(arrival_clocks) AS recorded_arrival_clocks
+FROM daily WHERE scored = 0 GROUP BY (departed > 0) ORDER BY (departed > 0);
+```
+
 ### Does every blank date on a reporting calendar need a missing-data alert?
 
 Build a 2013 calendar for each of the 16 carriers appearing in the pinned nycflights13 flights CSV. Of the 5,840 carrier-date slots, 5,419 have a recorded arrival delay, 13 have scheduled flight rows with every delay blank, and 408 have no flight row. A dashboard that labels all 421 empty slots as missing delay reports conflates two questions. Carrier OO illustrates the difference: 333 dates have no flight row and three have flight rows with no recorded delay.
