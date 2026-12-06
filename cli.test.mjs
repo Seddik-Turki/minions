@@ -2050,7 +2050,13 @@ test('quota history keeps reversals, listing gaps and failures in source order',
     assert.equal(healthy.listing,'listed');
     assert.equal(healthy.claims[0].provider,'fixture-healthy');
   }
+  // Invalid JSON cannot establish which side of the cutoff the observation belongs to.
+  assert.ok(resource(asOfPath+'/summary').error.message.includes(diagnostic));
   const observedAt=new Date(1700000000012).toISOString();
+  await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows:{privateText}}));
+  assert.deepEqual(read('--as-of',cutoff,'--summary'),historical);
+  assert.deepEqual(JSON.parse(resource(asOfPath+'/summary').result.contents[0].text),historical);
+  assert.ok(resource('mnfst/groq/as-of/'+encodeURIComponent(observedAt)).error.message.includes(corrupt));
   for(const rows of [undefined,{},[null],[{provider:'groq'}],[{provider:'groq',models:model}]]) {
     await writeFile(path.join(dir,corrupt),JSON.stringify({observedAt,rows}));
     const error=resource('mnfst/groq').error;

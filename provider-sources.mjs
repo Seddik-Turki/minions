@@ -933,13 +933,14 @@ async function observationFiles(id) {
 
 class InvalidSnapshotError extends Error {}
 
-async function readObservation(id,name) {
+async function readObservation(id,name,cutoff) {
   const text=await readFile(join(directory(id),name),'utf8');
   let observation;
   try { observation=JSON.parse(text); }
   catch { throw new InvalidSnapshotError('Invalid JSON in saved provider snapshot '+id+'/'+name); }
   if(typeof observation?.observedAt!=='string' || !Number.isFinite(Date.parse(observation.observedAt)))
     throw new InvalidSnapshotError('Missing or invalid observation time in saved provider snapshot '+id+'/'+name);
+  if(cutoff!==undefined && Date.parse(observation.observedAt)>cutoff) return null;
   if(!name.endsWith('.failed.json') && communitySources.some(source=>source.id===id)) {
     const rows=observation.rows;
     if(!Array.isArray(rows) || !rows.every(row=>validProviderId(row?.provider) &&
@@ -998,8 +999,8 @@ export async function savedModelQuotaHistory(sourceId, provider, model, {summary
   let latestListingCheck=null;
   const listingHistory={firstListedAt:null,reappearances:0,latestReappearance:null};
   for(const file of files) {
-    const observation=await readObservation(sourceId,file);
-    if(cutoff!==undefined && Date.parse(observation.observedAt)>cutoff) continue;
+    const observation=await readObservation(sourceId,file,cutoff);
+    if(observation===null) continue;
     observations++;
     const failed=file.endsWith('.failed.json');
     const row=failed ? null : observation.rows.find(item=>item.provider===provider);
