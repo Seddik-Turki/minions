@@ -5012,7 +5012,7 @@ print("all", dict(totals))
 
 Of the 79 questions whose annotations all say unanswerable, three had only one annotation. The other 76 had at least two distinct recorded worker IDs. If the evaluation also requires two IDs different from the question writer's ID, 73 questions qualify. The five fold denominators under that rule are 17, 11, 11, 15 and 19. All 79 questions have a recorded writer ID, so missing writer identity contributes no exclusions here.
 
-This rule starts with unanimous labels and filters by support. Removing the writer's vote before deciding unanimity would define a different population and could admit previously disputed questions. Distinct IDs establish attribution in the archive. They do not establish independent judgment. Recompute from the checkout with the pinned archive as the argument:
+This rule starts with unanimous labels and filters by support. Removing the writer's vote before deciding unanimity gave exactly the same 73 questions at the two-other-ID threshold. At a minimum of one other ID, however, the order changed the set from 79 to 82 questions. The three additions were in folds 1 (one) and 4 (two). In each case the writer marked the question answerable and the remaining vote or votes marked it unanswerable. This changes the reference set before any model answer is scored. Distinct IDs establish attribution in the archive. They do not establish independent judgment. Recompute from the checkout with the pinned archive as the argument:
 
 ```python
 import json, subprocess, sys, tarfile
@@ -5026,14 +5026,19 @@ for fold in folds:
     for pid in fold["papers"]:
         for q in papers[pid]["qas"]:
             votes = q["answers"]
+            writer = q.get("question_writer")
+            assert writer and all(a.get("worker_id") for a in votes)
+            others = [a for a in votes if a["worker_id"] != writer]
+            if others and all(a["answer"]["unanswerable"] for a in others):
+                counts["writer_excluded_first_one"] += 1
+                counts["writer_excluded_first_two"] += len({a["worker_id"] for a in others}) >= 2
             if not votes or not all(a["answer"]["unanswerable"] for a in votes):
                 continue
             workers = {a.get("worker_id") for a in votes if a.get("worker_id")}
             counts["unanimous"] += 1
             counts["two_annotations"] += len(votes) >= 2
             counts["two_worker_ids"] += len(workers) >= 2
-            writer = q.get("question_writer")
-            counts["unknown_writer"] += not bool(writer)
+            counts["one_nonwriter_id"] += bool(workers - {writer})
             counts["two_nonwriter_ids"] += bool(writer) and len(workers - {writer}) >= 2
     print(fold["fold"], dict(counts))
 ```
