@@ -434,7 +434,7 @@ if __name__ == "__main__":
                       help="show the first differing stop visit in numeric sequence order")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
-    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“26:00 and same-day 00:00ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“02:00 stop records")
+    mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00 to 26:00 and same-day 00:00 to 02:00 stop records")
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--drop-off-examples", action="store_true",
