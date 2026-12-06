@@ -210,7 +210,7 @@ def stop_visits(path, trip_id, stop_id, *, headsigns=False):
     return dict(tripId=trip_id, stopId=stop_id, visits=visits)
 
 
-def survey(path, day=None):
+def survey(path, day=None, *, boarding_stops=False):
     before, after = set(), set()
     rows = blank = overnight = early = late = 0
     with ZipFile(path) as archive:
@@ -222,7 +222,11 @@ def survey(path, day=None):
             services = {r["trip_id"]: r["service_id"] for r in records(archive, "trips.txt")}
             current_count = previous_count = 0
             pickup_types = dict.fromkeys(('0', '1', '2', '3'), 0)
-        for row in records(archive, "stop_times.txt", ("trip_id", "departure_time")):
+        required = ("trip_id", "departure_time")
+        if boarding_stops:
+            required += ("stop_id",)
+            served, regular, conditional = set(), set(), set()
+        for row in records(archive, "stop_times.txt", required):
             rows += 1
             value = row["departure_time"]
             if not value:
@@ -247,6 +251,15 @@ def survey(path, day=None):
                     if pickup not in pickup_types:
                         raise ValueError(f"unknown pickup_type {pickup} at record {rows}")
                     pickup_types[pickup] += 1
+                    if boarding_stops:
+                        stop = row["stop_id"]
+                        if not stop.strip():
+                            raise ValueError(f"missing stop_id at record {rows} in boarding window")
+                        served.add(stop)
+                        if pickup == "0":
+                            regular.add(stop)
+                        elif pickup in ("2", "3"):
+                            conditional.add(stop)
             early += hour < 2
             late += 24 <= hour < 26
     with path.open("rb") as source:
@@ -259,6 +272,10 @@ def survey(path, day=None):
         result["twoServiceDayWindow"] = dict(date=day.isoformat(), declaredFeedCoverage=coverage,
                                              currentService00To02=current_count,
                                              previousService24To26=previous_count, pickupTypeCounts=pickup_types)
+        if boarding_stops:
+            result["twoServiceDayWindow"]["boardingStops"] = dict(
+                scheduled=len(served), regular=len(regular), conditionalOnly=len(conditional - regular),
+                noPickup=len(served - regular - conditional))
     return result
 
 
@@ -281,7 +298,11 @@ if __name__ == "__main__":
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
     parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="With --route-stops, include only trips scheduled on this service date")
+    parser.add_argument("--boarding-stops", action="store_true",
+                        help="With --date, count distinct stops by the best pickup available in the window")
     args = parser.parse_args()
+    if args.boarding_stops and not args.date:
+        parser.error("--boarding-stops requires --date")
     if args.headsigns and not args.stop_visits:
         parser.error("--headsigns requires --stop-visits")
     if args.service_date and not args.route_stops:
@@ -306,5 +327,8 @@ if __name__ == "__main__":
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
             parser.exit(1, f"Could not read {label}: {error}\n")
     else:
-        result = survey(args.archive, args.date)
+        try:
+            result = survey(args.archive, args.date, boarding_stops=args.boarding_stops)
+        except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
+            parser.exit(1, f"Could not read schedule: {error}\n")
     print(json.dumps(result, indent=2))

@@ -3245,38 +3245,7 @@ For Saturday, December 5, 2026 in Boston, join trips to active service IDs on bo
 
 For a departure board showing regular boarding opportunities, those 18,653 records cover **4,122 stop IDs**, but only **4,069** have a regular pickup in the window. There are 17,660 regular-pickup rows, 991 no-pickup rows and two rows requiring coordination with the driver (code 3). Of the 53 stops without regular pickup, two offer only conditional boarding and 51 have no pickup opportunity. A worker can answer the coverage question from the pickup counts and stop-ID sets without receiving every scheduled visit.
 
-Replay from the repository root with `python boarding.py MBTA.zip`:
-
-```python
-import runpy, sys
-from collections import Counter
-from datetime import date
-from zipfile import ZipFile
-
-gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
-with ZipFile(sys.argv[1]) as feed:
-    active = {h: gtfs["active_services"](feed, date(2026, 12, day))
-              for h, day in [(0, 5), (24, 4)]}
-    services = {r["trip_id"]: r["service_id"] for r in gtfs["records"](
-        feed, "trips.txt", ("trip_id", "service_id"))}
-    counts, stops, regular, conditional = Counter(), set(), set(), set()
-    for r in gtfs["records"](feed, "stop_times.txt", ("trip_id", "departure_time", "stop_id")):
-        if not r["departure_time"]:
-            continue
-        hour = int(r["departure_time"].split(":")[0])
-        window = 24 if hour in (24, 25) else 0
-        if hour - window not in (0, 1) or services[r["trip_id"]] not in active[window]:
-            continue
-        pickup = r.get("pickup_type") or "0"
-        counts[pickup] += 1
-        stops.add(r["stop_id"])
-        if pickup == "0":
-            regular.add(r["stop_id"])
-        if pickup in ("2", "3"):
-            conditional.add(r["stop_id"])
-    print(len(conditional - regular))
-    print(sorted(counts.items()), len(stops), len(regular), len(stops - regular))
-```
+Run `python bench/survey-gtfs-departures.py MBTA.zip --date 2026-12-05 --boarding-stops`. The three pickup categories in `twoServiceDayWindow.boardingStops` sum to its scheduled stop count.
 
 The same date-specific replay also counts scheduled pickup types. Of those 18,653 stop records, 17,660 had regular pickup, 991 prohibited pickup, and two required riders to coordinate with the driver. None required phoning the agency. A host answering “can I board?” should include the pickup condition alongside the service date and stop. These counts describe the published schedule and provide no live vehicle or capacity information. [GTFS stop-time pickup codes](https://gtfs.org/documentation/schedule/reference/#stop_timestxt)
 

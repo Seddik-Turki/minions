@@ -95,6 +95,23 @@ class DepartureSurveyTest(unittest.TestCase):
                     self.assertEqual(window["previousService24To26"], 0)
                     self.assertEqual(window["currentService00To02"], 0)
 
+    def test_boarding_stops_merge_across_service_days(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("trips.txt", "trip_id,service_id\nF,Friday\nS,Saturday\n")
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\n"
+                              "Friday,20261211,1\nSaturday,20261212,1\n")
+                feed.writestr("stop_times.txt", "trip_id,departure_time,stop_id,pickup_type\n"
+                              "F,24:00:00,A,2\nS,00:00:00,A,\nF,25:00:00,B,1\n"
+                              "S,01:59:59,B,3\nS,01:00:00,C,1\nS,02:00:00,D,0\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--date", "2026-12-12"]
+            plain = json.loads(subprocess.check_output(cmd))["twoServiceDayWindow"]
+            result = json.loads(subprocess.check_output(cmd + ["--boarding-stops"]))["twoServiceDayWindow"]
+            self.assertEqual(result.pop("boardingStops"), dict(scheduled=3, regular=1, conditionalOnly=1, noPickup=1))
+            self.assertEqual(result, plain)
+
 
 class StopVisitsTest(unittest.TestCase):
     def test_raw_flags_for_each_visit(self):
