@@ -2487,16 +2487,16 @@ import csv, hashlib
 
 with open("flights.csv", newline="") as stream:
     ordered = sorted((hashlib.sha256(("minions-flight-sample-v1/" + r["rownames"]).encode()).digest(),
-                      int(r["rownames"]), r["carrier"]) for r in csv.DictReader(stream))
+                      int(r["rownames"]), r["carrier"], int(r["month"])) for r in csv.DictReader(stream))
 
-def minima(rows):
+def minima(rows, key):
     first = {}
     for row in rows:
-        first.setdefault(row[2], row)
+        first.setdefault(key(row), row)
     return set(first.values())
 
-def sample(rows):
-    chosen = minima(rows)
+def sample(rows, key):
+    chosen = minima(rows, key)
     for row in rows:
         if len(chosen) == 600:
             break
@@ -2504,11 +2504,27 @@ def sample(rows):
     return chosen
 
 shards = ([r for r in ordered if r[1] <= 101000], [r for r in ordered if r[1] >= 100001])
-summaries = [set(rows[:600]) | minima(rows) for rows in shards]
-merged = sorted(set.union(*summaries))
-assert sample(merged) == sample(ordered)
-print([len(s) for s in summaries], len(merged), sorted(r[1:] for r in sample(merged) - set(ordered[:600])))
+carrier = lambda row: row[2]
+cell = lambda row: (row[2], row[3])
+def distributed(key):
+    summaries = [set(rows[:600]) | minima(rows, key) for rows in shards]
+    merged = sorted(set.union(*summaries))
+    selected = sample(merged, key)
+    assert selected == sample(ordered, key)
+    return selected
+
+base = set(ordered[:600])
+by_carrier = distributed(carrier)
+by_cell = distributed(cell)
+for selected in (base, by_carrier, by_cell):
+    print(len({cell(r) for r in selected}), len(selected - base), len(selected - by_carrier))
 ```
+
+#### Does covering every carrier and month cover their combinations?
+
+The carrier-covered sample spans all 16 carriers and all 12 months, yet it reaches only 124 of the 185 carrier-months present in the export. The largest missed group is US in October, with 1,846 source records. The unmodified 600-record sample reaches 122 groups.
+
+For a review that needs one example from every observed carrier-month, use the pair as the reservation key. The updated replay above recovers all 185 groups from the overlapping workers and keeps 539 of the carrier-covered records. Its 61 replacements are the minimum possible: each of the 61 missing groups requires a different incoming record. Starting from the unmodified sample requires 63 replacements. This checks representation of observed groups; investigating whether a missing group should have existed requires a separate expected inventory.
 
 ### Which carrier has more missing departure times on a typical day?
 
