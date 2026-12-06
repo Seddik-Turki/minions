@@ -8,7 +8,7 @@ import re
 import sys
 
 
-def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None, summary=False):
+def compare(path, year_field, month_field, key_field, start, width, min_active_months=1, *, evidence=False, require_nonblank=None, summary=False, count_continuing_by=None):
     if evidence and summary:
         raise ValueError("Choose either evidence or summary")
     if not 1 <= min_active_months <= width:
@@ -16,6 +16,9 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     key_fields = [key_field] if isinstance(key_field, str) else list(key_field)
     if not key_fields or len(set(key_fields)) != len(key_fields):
         raise ValueError("Expected distinct key columns")
+    if count_continuing_by is not None:
+        if not summary or count_continuing_by not in key_fields:
+            raise ValueError("--count-continuing-by requires --summary and a column selected by --key")
     year, month = map(int, start.split("-"))
     first = year * 12 + month - 1
     periods = [set() for _ in range(width + 1)]
@@ -66,9 +69,16 @@ def compare(path, year_field, month_field, key_field, start, width, min_active_m
     result = {"oldWindow": [label(0), label(width-1)], "newWindow": [label(1), label(width)],
               "oldDistinct": len(old), "newDistinct": len(new)}
     if summary:
-        continuing = len(old & new)
+        shared = old & new
+        continuing = len(shared)
         result.update(addedCount=len(new)-continuing, removedCount=len(old)-continuing,
                       continuingCount=continuing)
+        if count_continuing_by is not None:
+            count = continuing
+            if len(key_fields) > 1:
+                index = key_fields.index(count_continuing_by)
+                count = len({key[index] for key in shared})
+            result["continuingDistinct"] = {"column": count_continuing_by, "count": count}
     else:
         result.update(added=sorted(new-old), removed=sorted(old-new))
     if len(key_fields) > 1:
@@ -99,6 +109,8 @@ if __name__ == "__main__":
     parser.add_argument("--min-active-months", type=int, default=1,
                         help="minimum distinct months with at least one row for the key (default: 1)")
     parser.add_argument("--require-nonblank", metavar="COLUMN", help="count only rows with a nonblank value in this column")
+    parser.add_argument("--count-continuing-by", metavar="KEY_COLUMN",
+                        help="with --summary, count distinct values of this column among continuing keys")
     detail = parser.add_mutually_exclusive_group()
     detail.add_argument("--summary", action="store_true", help="return counts of added, removed and continuing keys")
     detail.add_argument("--evidence", action="store_true",
@@ -111,7 +123,8 @@ if __name__ == "__main__":
         parser.error("expected a positive window length with both windows inside years 0001 through 9999")
     try:
         result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months,
-                         args.min_active_months, evidence=args.evidence, require_nonblank=args.require_nonblank, summary=args.summary)
+                         args.min_active_months, evidence=args.evidence, require_nonblank=args.require_nonblank, summary=args.summary,
+                         count_continuing_by=args.count_continuing_by)
         print(json.dumps(result))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(f"Could not compare windows: {error}")

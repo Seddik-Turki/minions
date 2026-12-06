@@ -52,3 +52,20 @@ class RollingWindowEvidenceTest(unittest.TestCase):
             self.assertEqual(report["activeMonthEvidence"], [
                 {"key": ["A", "B-C"], "months": [{"month": "2026-02", "csvEndLine": 3}]},
                 {"key": ["A-B", "C"], "months": [{"month": "2026-01", "csvEndLine": 2}]}])
+
+    def test_project_only_after_intersecting_complete_keys(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "alerts.csv"
+            path.write_text("y,m,node,tag\n2026,1,A,X\n2026,1,A,Y\n2026,1,B,P\n"
+                            "2026,2,A,X\n2026,2,A,Y\n2026,2,B,Q\n", encoding="utf8")
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "y", "--month", "m", "--key", "tag", "--key", "node",
+                   "--start", "2026-01", "--months", "1"]
+            for column, expected in (("node", 1), ("tag", 2)):
+                report = json.loads(subprocess.check_output(cmd + ["--summary", "--count-continuing-by", column]))
+                self.assertEqual(report["continuingCount"], 2)
+                self.assertEqual(report["continuingDistinct"], {"column": column, "count": expected})
+            for args in (["--count-continuing-by", "node"], ["--summary", "--count-continuing-by", "m"]):
+                failed = subprocess.run(cmd + args, capture_output=True, text=True)
+                self.assertEqual((failed.returncode, failed.stdout), (1, ""))
+                self.assertIn("--count-continuing-by", failed.stderr)
