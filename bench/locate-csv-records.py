@@ -101,15 +101,17 @@ def plan_chunks(stream, size=None, *, delimiter=",", group_field=None, max_chunk
     return result
 
 
-def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(), group_presence=()):
+def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(), group_presence=(),
+           where_equals=()):
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
     if limit and id_field is None:
         raise ValueError("--id-field is required when returning record spans")
-    for name in (field, id_field, *group_by, *group_presence):
+    filters = [(field, value), *where_equals]
+    for name in (id_field, *group_by, *group_presence, *(name for name, _ in filters)):
         if name is not None and header.count(name) != 1:
             raise ValueError(f"Expected exactly one header named {name!r}")
-    match_col = header.index(field)
+    checks = [(header.index(name), expected) for name, expected in filters]
     id_col = header.index(id_field) if id_field is not None else None
     total = matched = 0
     hits = []
@@ -118,7 +120,7 @@ def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(),
     counts = {}
     for start, end, row in record_spans(reader, header):
         total += 1
-        if row[match_col] == value:
+        if all(row[col] == expected for col, expected in checks):
             matched += 1
             if group_columns or presence_columns:
                 values = tuple(row[i] for i in group_columns)
@@ -219,6 +221,8 @@ if __name__ == "__main__":
     parser.add_argument("--measure-bytes", action="store_true",
                         help="count original UTF-8 bytes in each chunk plus the repeated header")
     parser.add_argument("--equals")
+    parser.add_argument("--where-equals", nargs=2, action="append", default=[], metavar=("FIELD", "VALUE"),
+                        help="also require this exact field value in each match (repeatable)")
     parser.add_argument("--group-by", action="append", default=[], metavar="FIELD",
                         help="return the first matching span per exact field value (repeatable)")
     parser.add_argument("--group-presence", action="append", default=[], metavar="FIELD",
@@ -235,6 +239,8 @@ if __name__ == "__main__":
         parser.error("--field requires --equals")
     if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
         parser.error("Chunk planning cannot be combined with match options")
+    if args.field is None and args.where_equals:
+        parser.error("--where-equals requires --field")
     if args.field is None and (args.group_by or args.group_presence):
         parser.error("Grouping matches requires --field")
     if args.limit is not None and args.limit < 0:
@@ -252,7 +258,7 @@ if __name__ == "__main__":
             else:
                 limit = 20 if args.limit is None else args.limit
                 result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter,
-                                group_by=args.group_by, group_presence=args.group_presence)
+                                group_by=args.group_by, group_presence=args.group_presence, where_equals=args.where_equals)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
     print(json.dumps(result, ensure_ascii=True))

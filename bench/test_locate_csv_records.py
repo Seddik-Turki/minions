@@ -27,6 +27,17 @@ class RecordSpanTest(unittest.TestCase):
         self.assertEqual(sample(0)["omittedGroups"], 2)
         self.assertEqual(sample(2)["items"][1]["count"], 1)
 
+    def test_exact_filters_apply_together_before_counting_or_grouping(self):
+        text = "id,status,site,team\n1,,A,x\n2,,A, x\n3,,B,x\n4,ok,A,x\n5,,A,x\n"
+        filters = [("site", "A"), ("team", "x")]
+        def filtered(**options):
+            return locate(io.StringIO(text), "status", "", "id", 1, where_equals=filters, **options)
+        self.assertEqual(filtered(), {"records": 5, "matches": 2, "omitted": 1,
+                                      "items": [{"id": "1", "firstLine": 2, "lastLine": 2}]})
+        self.assertEqual(filtered(group_by=["site"])["items"][0]["count"], 2)
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            locate(io.StringIO(text), "status", "", None, 0, where_equals=[("unknown", "")])
+
     def test_chunk_ranges_cover_complete_records(self):
         text = '"two\nline",v\na,1\n\nb,"start\nend"\nc,3\n'
         self.assertEqual(module["plan_chunks"](io.StringIO(text), 2), {
