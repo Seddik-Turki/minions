@@ -6390,6 +6390,8 @@ for (const providers of models.values()) {
 console.log(counts);
 ```
 
+Model IDs in this replay are case-sensitive. To measure the effect of ignoring case, replace `row.models` in the inner loop with `row.models.map(id => id.toLowerCase())`. The denominator changes from 56 exact IDs to 58 lowercase keys. Of those keys, 30 have zero providers corroborated by another directory, 20 have one, and eight have at least two. For example, free-llm-com lists `stepfun-ai/Step-5-Preview` at ModelScope and `stepfun-ai/step-5-preview` at NVIDIA. Lowercasing makes those entries look like a two-provider fallback. Preserve each provider's published spelling when constructing a request. Whether either endpoint accepts the other spelling requires a live check.
+
 ### Which catalog offers explicitly describe recurring credits?
 
 In the pinned free-llm.com catalog, 25 of 85 providers supplied credit text. Three rows describe an amount per recurring period without giving a trial end date: Bytez (refresh every four weeks), SAIL Research (monthly with an attached payment method), and Vercel AI Gateway ($5/month). Regolo AI describes a daily token allowance inside a 30-day trial. These are directory claims about cadence. Account eligibility and continued availability require first-party confirmation.
