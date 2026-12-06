@@ -1,0 +1,35 @@
+{
+  "task": "Read the supplied schedule packet. It covers all visits at this stop on this route and direction across the feed's service dates. The last field is either all visits [dropOffCode,tripId,sequence] or groups [dropOffCode,count,exampleTripId,sequence]. Code 0 permits regular drop-off, code 1 prohibits it. Report the scheduled visit count for each permission and one exact trip ID and sequence for each. Can this packet establish whether regular drop-off is available on December 10? Give a short answer and cite the packet.",
+  "runs": [
+    {
+      "layout": "visits",
+      "terminalOutput": "[\"Mansfield\",\"CR-Foxboro\",\"1\",\"NEC-2040-01\",[[\"1\",\"Dec10PatsGame-889657-9168\",30],[\"0\",\"PatsvPackers-884290-9844\",30]]]\n",
+      "answer": "The packet shows two scheduled visits:\n\n* **Drop‑off prohibited (code 1)** – 1 visit. Example: trip **Dec10PatsGame‑889657‑9168**, sequence **30**【1:1】  \n* **Drop‑off allowed (code 0)** – 1 visit. Example: trip **PatsvPackers‑884290‑9844**, sequence **30**【1:1】\n\nBecause the only trip that can be identified as occurring on December 10 (“Dec10PatsGame…”) is marked with code 1 (prohibited), the packet does **not** provide evidence that regular drop‑off (code 0) is available on December 10. It only shows a prohibited‑drop‑off trip for that date.",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 936,
+      "outputTokens": 861,
+      "tools": [
+        "read_file"
+      ],
+      "sourceLines": [],
+      "verdict": "incorrect"
+    },
+    {
+      "layout": "groups",
+      "terminalOutput": "[\"Mansfield\",\"CR-Foxboro\",\"1\",\"NEC-2040-01\",[[\"0\",1,\"PatsvPackers-884290-9844\",30],[\"1\",1,\"Dec10PatsGame-889657-9168\",30]]]\n",
+      "answer": "The packet shows two visit‑groups:\n\n* Drop‑off code **0** (regular) – count **1**, example trip **PatsvPackers-884290-9844**, sequence **30**【1:1】  \n* Drop‑off code **1** (prohibited) – count **1**, example trip **Dec10PatsGame-889657-9168**, sequence **30**【1:1】\n\nBecause the only trip that can be identified as occurring on December 10 (the “Dec10PatsGame” trip) is in the prohibited group, the packet does **not** provide evidence that regular drop‑off (code 0) is available on that date. It only shows a prohibited drop‑off for the December 10 trip.  \n\n**Answer:** No – the packet cannot establish that regular drop‑off is available on December 10.",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 932,
+      "outputTokens": 544,
+      "tools": [
+        "read_file"
+      ],
+      "sourceLines": [],
+      "verdict": "incorrect"
+    }
+  ]
+}

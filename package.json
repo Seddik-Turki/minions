@@ -439,6 +439,7 @@
     "bench/receipts/loghub-recovery-prompt.json",
     "bench/receipts/sensor-scale-thresholds.json",
     "bench/receipts/flight-review-stopping-counts.json",
+    "bench/receipts/mansfield-drop-off.json",
     "bench/receipts/sensor-selection-membership.json",
     "bench/receipts/delay-rate-tipping-point.json",
     "bench/receipts/transit-trip-pair-citations.json",

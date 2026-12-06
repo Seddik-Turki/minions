@@ -3238,6 +3238,8 @@ For each mixed stop above, a reviewer needs to see which codes occur, how often,
 
 Use the compact packet when the question is whether permissions vary. A passenger asking about a particular trip still needs a lookup for that trip and sequence. The byte comparison covers compact JSON rows with one LF each. With js-tiktoken 1.0.21 and `o200k_base`, tokenizing each group independently gave 364,720 tokens for full visits and 7,675 for examples plus counts (97.9% fewer). The compact form used fewer tokens for 158 groups and more for one. At Mansfield (CR-Foxboro, direction 1, stop NEC-2040-01), the full visit row used 55 tokens and the compact row used 59. These totals exclude instructions, responses and provider overhead. Add `--tokens` after the archive path with js-tiktoken installed to replay the comparison.
 
+Two fresh Groq GPT-OSS-120B workers read the Mansfield packets, one per layout. Both counted one regular visit and one prohibited visit and identified sequence 30 for each. The grouped answer copied both trip IDs exactly. The full-list answer substituted nonbreaking hyphens in both IDs. Both said the packet could not establish regular drop-off on December 10, yet both also claimed the prohibited trip ran that day based on its name. Neither packet contained service dates. Both answers were reviewed as incorrect. The full-list run used two requests and 936 input / 861 output tokens; the grouped run used two requests and 932 input / 544 output tokens. Each cited an unrecognized marker and returned no structured source lines. This is one trial per layout. [Packets, answers and usage](bench/receipts/mansfield-drop-off.json)
+
 Append this block to the preceding Python replay to reproduce the comparison:
 
 ```python
