@@ -94,17 +94,14 @@ def stop_visits(path, trip_id, stop_id):
 def survey(path, day=None):
     before, after = set(), set()
     rows = blank = overnight = early = late = 0
-    with ZipFile(path) as archive, archive.open("stop_times.txt") as stream:
+    with ZipFile(path) as archive:
         if day:
             previous = active_services(archive, day - timedelta(days=1))
             current = active_services(archive, day)
             services = {r["trip_id"]: r["service_id"] for r in records(archive, "trips.txt")}
             current_count = previous_count = 0
             pickup_types = dict.fromkeys(('0', '1', '2', '3'), 0)
-        reader = csv.DictReader(TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
-        if not {"departure_time", "trip_id"} <= set(reader.fieldnames or []):
-            raise ValueError("stop_times.txt needs departure_time and trip_id")
-        for row in reader:
+        for row in records(archive, "stop_times.txt", ("trip_id", "departure_time")):
             rows += 1
             value = row["departure_time"]
             if not value:

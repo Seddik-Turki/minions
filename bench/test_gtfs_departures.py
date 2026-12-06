@@ -7,6 +7,23 @@ import unittest
 from zipfile import ZipFile
 
 
+class DepartureSurveyTest(unittest.TestCase):
+    def test_missing_field_and_blank_departure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")), str(path)]
+            header = "trip_id,stop_id,departure_time\n"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", header + "T,S,12:00:00\nT,S\n")
+            short = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((short.returncode, short.stdout), (1, b""))
+            self.assertIn(b"stop_times.txt:3: row width differs", short.stderr)
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", header + "T,S,12:00:00\nT,S,\n")
+            survey = json.loads(subprocess.check_output(cmd))
+            self.assertEqual((survey["stopTimeRows"], survey["blankDepartures"]), (2, 1))
+
+
 class StopVisitsTest(unittest.TestCase):
     def test_raw_flags_for_each_visit(self):
         with tempfile.TemporaryDirectory() as tmp:
