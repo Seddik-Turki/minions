@@ -36,6 +36,30 @@ def active_services(archive, day):
     return active
 
 
+def station_visits(path, station_id):
+    children = {}
+    direct = 0
+    name = None
+    with ZipFile(path) as archive:
+        for stop in records(archive, "stops.txt"):
+            kind = stop.get("location_type") or "0"
+            if stop["stop_id"] == station_id and kind == "1":
+                name = stop["stop_name"]
+            elif stop.get("parent_station") == station_id and kind == "0":
+                children[stop["stop_id"]] = 0
+        if name is None:
+            raise ValueError(f"unknown station ID: {station_id}")
+        for visit in records(archive, "stop_times.txt"):
+            key = visit["stop_id"]
+            if key == station_id:
+                direct += 1
+            elif key in children:
+                children[key] += 1
+    return dict(stationId=station_id, stationName=name, directRows=direct,
+                totalRows=direct + sum(children.values()),
+                childStops=[dict(stopId=key, rows=children[key]) for key in sorted(children)])
+
+
 def stop_visits(path, trip_id, stop_id):
     visits = []
     with ZipFile(path) as archive, archive.open("stop_times.txt") as stream:
@@ -112,13 +136,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--station-visits", metavar="STATION_ID",
+                      help="Count scheduled records on a station ID and its direct child stops or platforms")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
     args = parser.parse_args()
-    if args.stop_visits:
+    if args.station_visits is not None or args.stop_visits:
         try:
-            result = stop_visits(args.archive, *args.stop_visits)
+            if args.station_visits is not None:
+                result = station_visits(args.archive, args.station_visits)
+            else:
+                result = stop_visits(args.archive, *args.stop_visits)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
             parser.exit(1, f"Could not read stop visits: {error}\n")
     else:

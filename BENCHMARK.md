@@ -2703,6 +2703,12 @@ SELECT sum(n), count(*), sum(n - 1),
 FROM visits;
 ```
 
+#### Why does a station ID return no scheduled stops?
+
+In the pinned MBTA archive, none of the 275 station IDs appeared directly in the 2,423,398 stop-time rows. Following the direct parent relationship from stops and platforms recovered 454,892 scheduled records spread across 783 child IDs and 270 stations. Five stations had no scheduled record under either their own ID or a direct child stop or platform.
+
+Run `python bench/survey-gtfs-departures.py PATH_TO_ZIP --station-visits place-rugg`. For Ruggles, the station ID returned zero direct rows while 16 child IDs had 16,149 scheduled records together. The lookup reports each direct child stop or platform, including any with zero rows. It excludes entrances and other location types. Counts cover the whole feed's service templates. A departure board for a specific day also needs the service calendar, time window and pickup rules.
+
 ### Review a language-tag migration against the IANA registry
 
 The IANA registry dated 2026-11-30 contained 9,301 records. Among 303 deprecated records, 171 had an explicit Preferred-Value and 132 had none. A migration that relies on an explicit replacement therefore needs a review path. Match by record type as well as subtag. The totals cover registry records, including whole tags, and do not measure affected application strings. [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtag-registry/language-subtag-registry)
