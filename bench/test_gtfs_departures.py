@@ -68,6 +68,24 @@ class StopVisitsTest(unittest.TestCase):
 
 
 class RouteStopsTest(unittest.TestCase):
+    def test_drop_off_examples_keep_first_visit_per_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name\nS,Main\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id\n01,R,0\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,drop_off_type\n"
+                              "01,S,3,1\n01,S,5,\n01,S,7,0\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")), str(path)]
+            stop = json.loads(subprocess.check_output(
+                cmd + ["--route-stops", "R", "0", "Main", "--drop-off-examples"]))["stops"][0]
+            self.assertEqual(stop["dropOffExamples"], {
+                "0": {"tripId": "01", "stopSequence": 5}, "1": {"tripId": "01", "stopSequence": 3}})
+            self.assertEqual(stop["dropOffTypeCounts"], {"0": 2, "1": 1})
+            invalid = subprocess.run(cmd + ["--drop-off-examples"], capture_output=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertIn(b"requires --route-stops", invalid.stderr)
+
     def test_only_scheduled_exact_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

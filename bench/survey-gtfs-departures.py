@@ -105,7 +105,14 @@ def station_visits(path, station_id):
                 childStops=[dict(stopId=key, rows=children[key]) for key in sorted(children)])
 
 
-def route_stops(path, route, direction, name):
+def stop_sequence(row):
+    sequence = row["stop_sequence"]
+    if not sequence.isascii() or not sequence.isdecimal():
+        raise ValueError(f"invalid stop_sequence {sequence!r} for trip {row['trip_id']} at stop {row['stop_id']}")
+    return int(sequence)
+
+
+def route_stops(path, route, direction, name, *, drop_off_examples=False):
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
     with ZipFile(path) as archive:
@@ -116,7 +123,9 @@ def route_stops(path, route, direction, name):
                  if r["route_id"] == route and r["direction_id"] == direction}
         pickups = defaultdict(Counter)
         drop_offs = defaultdict(Counter)
-        for r in records(archive, "stop_times.txt", ("trip_id", "stop_id")):
+        examples = defaultdict(dict)
+        required = ("trip_id", "stop_id", "stop_sequence") if drop_off_examples else ("trip_id", "stop_id")
+        for r in records(archive, "stop_times.txt", required):
             stop = r["stop_id"]
             if stop in candidates and r["trip_id"] in trips:
                 for field, counts in (("pickup_type", pickups), ("drop_off_type", drop_offs)):
@@ -124,11 +133,20 @@ def route_stops(path, route, direction, name):
                     if code not in ("0", "1", "2", "3"):
                         raise ValueError(f"Unknown {field} {code!r} at stop {stop}")
                     counts[stop][code] += 1
-    return dict(routeId=route, directionId=direction, stopName=name,
-                stops=[dict(stopId=stop, parentStation=candidates[stop], scheduledRows=sum(pickups[stop].values()),
-                            pickupTypeCounts=dict(sorted(pickups[stop].items())),
-                            dropOffTypeCounts=dict(sorted(drop_offs[stop].items())))
-                       for stop in sorted(pickups)])
+                if drop_off_examples:
+                    sequence = stop_sequence(r)
+                    drop_code = r.get("drop_off_type") or "0"
+                    if drop_code not in examples[stop]:
+                        examples[stop][drop_code] = dict(tripId=r["trip_id"], stopSequence=sequence)
+    stops = []
+    for stop in sorted(pickups):
+        entry = dict(stopId=stop, parentStation=candidates[stop], scheduledRows=sum(pickups[stop].values()),
+                     pickupTypeCounts=dict(sorted(pickups[stop].items())),
+                     dropOffTypeCounts=dict(sorted(drop_offs[stop].items())))
+        if drop_off_examples:
+            entry["dropOffExamples"] = dict(sorted(examples[stop].items()))
+        stops.append(entry)
+    return dict(routeId=route, directionId=direction, stopName=name, stops=stops)
 
 
 def stop_visits(path, trip_id, stop_id):
@@ -137,10 +155,7 @@ def stop_visits(path, trip_id, stop_id):
         for row in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence")):
             if row["trip_id"] != trip_id or row["stop_id"] != stop_id:
                 continue
-            sequence = row["stop_sequence"] or ""
-            if not sequence.isascii() or not sequence.isdecimal():
-                raise ValueError(f"invalid stop_sequence {sequence!r} for trip {trip_id} at stop {stop_id}")
-            visits.append(dict(stopSequence=int(sequence), arrivalTime=row.get("arrival_time") or None,
+            visits.append(dict(stopSequence=stop_sequence(row), arrivalTime=row.get("arrival_time") or None,
                                departureTime=row.get("departure_time") or None,
                                timepoint=row.get("timepoint") or None,
                                pickupType=row.get("pickup_type") or None,
@@ -212,13 +227,17 @@ if __name__ == "__main__":
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00–26:00 and same-day 00:00–02:00 stop records")
+    parser.add_argument("--drop-off-examples", action="store_true",
+                        help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
     args = parser.parse_args()
+    if args.drop_off_examples and not args.route_stops:
+        parser.error("--drop-off-examples requires --route-stops")
     if args.station_visits is not None or args.stop_visits or args.route_stops:
         try:
             if args.station_visits is not None:
                 result = station_visits(args.archive, args.station_visits)
             elif args.route_stops:
-                result = route_stops(args.archive, *args.route_stops)
+                result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples)
             else:
                 result = stop_visits(args.archive, *args.stop_visits)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:

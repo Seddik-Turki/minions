@@ -3175,7 +3175,7 @@ Using the regular boarding IDs to answer an alighting question changed the candi
 
 Even an exact stop ID can leave the alighting answer open. Of 14,094 route, direction and stop-ID combinations, 159 allowed regular drop-off on some visits and had another code on others. They accounted for 37,614 scheduled visits, including 24,258 with regular drop-off. Counting visits weights trip templates by their stop occurrences; service frequency by calendar date is outside this calculation.
 
-For example, route 101 direction 0 at Main St @ Henry St (stop 5306) permits regular drop-off on 254 visits and prohibits it on four. Run `--stop-visits 78064194 5306` to see regular drop-off at sequence 10, or `--stop-visits 78259565 5306` to see prohibited drop-off at sequence 1. Both visits permit regular boarding. A host can use the route lookup to identify the stop, then request the trip ID when the rider needs an answer for a specific journey.
+For example, route 101 direction 0 at Main St @ Henry St (stop 5306) permits regular drop-off on 254 visits and prohibits it on four. Use `--route-stops 101 0 "Main St @ Henry St" --drop-off-examples` to retrieve the first trip and stop sequence in file order for each drop-off code. Run `--stop-visits 78064194 5306` to see regular drop-off at sequence 10, or `--stop-visits 78259565 5306` to see prohibited drop-off at sequence 1. Both visits permit regular boarding. A host can use the route lookup to identify the stop, then request the trip ID when the rider needs an answer for a specific journey.
 
 Run this replay with the pinned schedule ZIP as its first argument. In the transition counts, 2 denotes two or more IDs.
 
