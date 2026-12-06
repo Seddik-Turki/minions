@@ -4837,6 +4837,46 @@ Of all six two-code combinations, only SJU with BQN restored the full-schedule o
 
 To replay any subset without editing the airport directory, extend the preceding query's airport join to use a derived table. For the winning pair replace `LEFT JOIN airports AS a` with `LEFT JOIN (SELECT faa FROM airports UNION SELECT 'SJU' UNION SELECT 'BQN') AS a`. Omit either added code to replay a single repair. For the four absent codes, the counts of reversed pairs by number of repairs (zero through four) have minima 4, 1, 0, 0, 0 over the 16 subsets. No tied rates occurred in these comparisons.
 
+#### Was the destination desk on duty at the scheduled departure instant?
+
+For a coordination exercise, assume each destination desk operates daily from 09:00 inclusive to 17:00 exclusive on its local clock. Convert the NYC scheduled departure instant into destination time. The airport directory supplies both a numeric UTC offset (`tz`) and a named zone (`tzone`). In the pinned 2013 schedule, all 329,174 flights with a directory match have a named zone. Using the numeric offset year-round changed the local clock for 214,469 flights and changed the on-duty decision for 24,309. Both methods gave the same local calendar date for every matched flight. A date-only test would miss every clock discrepancy. The remaining 7,602 flights lack a directory match and stay unclassified.
+
+Run this Python replay with the pinned flights CSV, airport CSV and tzdata 2025.2 wheel as its three arguments. The desk hours are a scenario assumption. No airport operating schedule or actual arrival time enters the calculation.
+
+```python
+import csv, sys
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from zipfile import ZipFile
+from zoneinfo import ZoneInfo
+
+flights, airports, wheel = sys.argv[1:]
+with open(airports, encoding="utf-8", newline="") as stream:
+    directory = {row["faa"]: row for row in csv.DictReader(stream)}
+counts = Counter()
+with ZipFile(wheel) as archive, open(flights, newline="") as stream:
+    @lru_cache(None)
+    def named_zone(name):
+        with archive.open("tzdata/zoneinfo/" + name) as data:
+            return ZoneInfo.from_file(data, key=name)
+
+    for row in csv.DictReader(stream):
+        airport = directory.get(row["dest"])
+        if not airport or not airport["tzone"]:
+            counts["unknown"] += 1
+            continue
+        instant = datetime.fromisoformat(row["time_hour"].replace("Z", "+00:00"))
+        instant += timedelta(minutes=int(row["minute"]))
+        named = instant.astimezone(named_zone(airport["tzone"]))
+        fixed = instant.astimezone(timezone(timedelta(hours=float(airport["tz"]))))
+        counts["compared"] += 1
+        counts["different_wall_time"] += named.utcoffset() != fixed.utcoffset()
+        counts["different_date"] += named.date() != fixed.date()
+        counts["different_09_to_17"] += (9 <= named.hour < 17) != (9 <= fixed.hour < 17)
+print(dict(counts))
+```
+
 ### Which carrier accounted for the most arrival-delay minutes?
 
 On the pinned nycflights13 CSV, 80,100 flights arrived at least 15 minutes late. Their recorded delays summed to 5,010,922 flight-minutes. Counting only minutes beyond the 15-minute threshold gives 3,809,422. Both totals use the same flights, including arrivals exactly 15 minutes late. The latter contribute zero excess minutes. Neither measure weights the delay by passengers aboard.
