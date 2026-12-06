@@ -13144,6 +13144,8 @@ For each of 1,451 questions, take the three highest-ranked nonblank body paragra
 
 In paper `1702.02367`, question `272defe245d1c5c091d3bc51399181da2da5e5f0`, “In this work we propose a novel model” passes the gated quote check for both `S8P1` and `S1P4`. For a saved review packet, add `--require-distinct-quote` to `--cited-passage QUESTION ID --check-quote EXCERPT`. The checker lists `matchingAssignedIds` for that question and exits 3 unless the cited ID is the sole match. Add `--word-boundaries` to use the rule in this study. Request a distinguishing excerpt when several assigned IDs match. To judge the factual claim, read the surrounding paragraph. The counts measure mechanically chosen openings and cannot estimate the error rate of quotes selected by a worker.
 
+If an opening matched another assigned passage, trying the final words at the same length distinguished 1,284 of 1,566 one-word cases, 244 of 266 two-word cases, 54 of 56 four-word cases, and three of five eight-word cases. Each ending was checked against **both** other assigned passages. The two remaining eight-word cases came from one question in paper `1805.04558` asking for dataset sizes. Paragraphs `S2P6` and `S2P12` had identical openings and endings, but gave different training-set sizes. Eight-word spans starting at word six included the respective values 10,822 and 8,000. Of 129 possible eight-word positions in the first paragraph, 104 distinguished it from both neighbors. In the second, 64 of 89 did. When preparing a citation, choose an excerpt that includes the value being reported and check its assignment-local uniqueness.
+
 Replay from the checkout with the pinned Qasper archive as the first argument.
 
 ```python
@@ -13154,7 +13156,7 @@ survey = runpy.run_path("bench/survey-qasper.py")
 with tarfile.open(sys.argv[1]) as archive:
     papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
 
-ambiguous, affected = Counter(), Counter()
+ambiguous, affected, rescued = Counter(), Counter(), Counter()
 questions = assignments = 0
 example = None
 for pid, paper in papers.items():
@@ -13167,17 +13169,26 @@ for pid, paper in papers.items():
             collisions = 0
             for i in top:
                 text = rows[i][2]
-                words = list(re.finditer(r"\S+", text))[:n]
-                quote = text[words[0].start():words[-1].end()]
+                words = list(re.finditer(r"\S+", text))
+                quote = text[words[0].start():words[min(n, len(words)) - 1].end()]
                 others = [j for j in top if j != i and survey["word_bounded_quote"](rows[j][2], quote)]
                 if others:
                     collisions += 1
+                    ending = text[words[-min(n, len(words))].start():words[-1].end()]
+                    siblings = [rows[j][2] for j in top if j != i]
+                    def distinct(excerpt):
+                        return not any(survey["word_bounded_quote"](other, excerpt) for other in siblings)
+                    if distinct(ending):
+                        rescued[n] += 1
+                    elif n == 8:
+                        spans = [text[a.start():b.end()] for a, b in zip(words, words[7:])]
+                        print(pid, q["question_id"], rows[i][:2], len(spans), sum(map(distinct, spans)))
                     if n == 8 and example is None:
                         example = (pid, q["question_id"], rows[i][:2], rows[others[0]][:2], quote)
             ambiguous[n] += collisions
             affected[n] += bool(collisions)
 print(questions, assignments, dict(ambiguous), dict(affected))
-print(example)
+print(example, dict(rescued))
 ```
 
 #### Does a full paragraph identify its source paper?
