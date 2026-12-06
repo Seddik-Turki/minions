@@ -11754,6 +11754,37 @@ In the 27 pinned pip wheels, 62 paired internal function declarations lost a tot
 
 Read `lostNamedKeywords` in the `--compare-function-defaults` report to find the release pair, path and affected names. When a new signature collects extra keywords, the report names its variadic parameter. In that case inspect how the body handles the captured value before drawing a compatibility conclusion.
 
+#### Did pip pass the removed keyword or change the argument itself?
+
+In pip 20.0, the call to `warn_deprecated_install_options` at `pip/_internal/commands/install.py:304` passed a populated `RequirementSet` positionally. The helper built a list from its unnamed requirements and named values at lines 622–625. In 20.1 the caller obtains `reqs` from `get_requirements` at line 300 and passes it positionally at line 305. The helper declares a list of install requirements and iterates it directly at line 619. Each wheel contains one direct bare-name call. Neither supplies the removed `requirement_set=` keyword.
+
+This distinguishes two migration questions for a worker. A keyword search identifies a name the new declaration rejects. The positional caller needs a separate check of the object supplied and how the callee uses it. The source establishes this particular caller migration. It does not establish whether external code relied on the old keyword or object.
+
+Pass the pinned wheel directory to reproduce the call and parameter locations:
+
+```python
+import ast, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+target = "warn_deprecated_install_options"
+for version in ("20.0", "20.1"):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        for path in sorted(archive.namelist()):
+            if not path.endswith(".py"):
+                continue
+            source = archive.read(path)
+            if target.encode() not in source:
+                continue
+            tree = ast.parse(source, filename=path)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.FunctionDef) and node.name == target:
+                    print(version, path, node.lineno, "parameters", ast.unparse(node.args))
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == target:
+                    print(version, path, node.lineno, "call", ast.unparse(node))
+```
+
 #### Did a shipped caller omit the newly required arguments?
 
 A search for `print_results` in the Python sources of the pinned 21.2 wheel finds two direct calls. The call at `pip/_internal/commands/show.py:45` passes both `list_files=options.files` and `verbose=options.verbose`. It already passed both in 21.1 at line 47. The other call, at `pip/_internal/commands/search.py:61`, passes neither. That module defines its own `print_results` at line 129 with parameters `hits`, `name_column_width` and `terminal_width`. Counting that call against the changed declaration would create a false migration finding.
