@@ -5054,6 +5054,44 @@ Adding the origin airport to the dated flight number gave exactly one candidate 
 
 The checker counts candidates without materializing the join. For each matched key, its expansion is the queue frequency multiplied by the lookup frequency minus one copy per matched queue row. The total covers all keys even when the output lists only the largest contributors. Keys with equal expansion sort by their exact field strings. Use `--require-one-match` when every queued record must have exactly one candidate.
 
+#### How often does a random sample miss a duplicate flight key?
+
+A researcher checking the dated flight number on 10,000 uniformly sampled records would see a duplicate in only **2.09%** of samples. Across the full 336,776 rows, 336,728 keys occur once and 24 keys occur twice. Detecting a collision within a sample requires drawing both rows of at least one pair. Sampling 50,000 rows raises the detection probability to **41.43%**. The smallest sample with at least a 95% detection probability is **115,364 rows**.
+
+These probabilities assume sampling distinct rows uniformly without replacement and comparing keys only within the sample. They use the measured full-file key distribution. For an unfamiliar export, the sample size needed depends on how duplicates are distributed. For the README's uniqueness check, run the local checker over the entire file.
+
+The replay below uses inclusion-exclusion with exact fractions. Any specified set of *j* duplicate pairs is detected together when the sample contains its *2j* rows. The final search finds the first sample size that meets the threshold.
+
+```python
+import csv, sys
+from collections import Counter
+from fractions import Fraction
+from math import comb
+
+fields = ("year", "month", "day", "carrier", "flight")
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as src:
+    counts = Counter(tuple(row[f] for f in fields) for row in csv.DictReader(src))
+hist = Counter(counts.values())
+assert set(hist) == {1, 2}
+total, pairs = counts.total(), hist[2]
+
+def detected(sample):
+    return sum((-1)**(j + 1) * comb(pairs, j) *
+               Fraction(comb(sample, 2*j), comb(total, 2*j))
+               for j in range(1, pairs + 1))
+
+lo, hi = 0, total
+while lo < hi:
+    mid = (lo + hi) // 2
+    if detected(mid) >= Fraction(95, 100):
+        hi = mid
+    else:
+        lo = mid + 1
+print(total, hist, lo)
+for sample in (1000, 10000, 50000, lo - 1, lo):
+    print(sample, float(detected(sample)))
+```
+
 #### Can a join preserve the row count while losing queued records?
 
 Suppose a reviewer wants to attach the previous day's flights for the same carrier and aircraft to each departure. On the pinned flights CSV, 25 carrier-days with recorded tail numbers produced as many inner-join pairs as queued flights even though some flights had no match. This replay compares adjacent calendar dates and excludes blank tail numbers on both sides.
