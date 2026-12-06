@@ -3635,6 +3635,35 @@ SELECT COUNT(*) AS months, SUM(reach) AS reach_in_all, SUM(exceed) AS exceed_in_
 FROM required;
 ```
 
+#### Which carriers need extra reviews after the monthly target is met?
+
+Suppose the monthly half-coverage review has already happened. To reconstruct its reviewed flight IDs, sort each month's late arrivals by delay descending and numeric CSV row ID ascending, and take the shortest prefix covering at least half that month's delay minutes. Those 16,553 reviews also covered half the annual late-arrival minutes for 11 of 16 carriers. Five carriers still needed reviews: AA 41, B6 201, MQ 201, UA 368 and US 299. For US, the monthly plan covered 69,702 of the 94,833 minutes needed.
+
+Keeping those completed reviews fixed, **1,110 additional flights** were necessary and sufficient, bringing the total to 17,663. Ask workers to subtract the minutes already credited to each carrier, then take its highest-delay unreviewed flights until the deficit closes. Each flight belongs to one carrier, so these additional minima add. Simply combining the monthly and independently selected annual carrier review lists (using the same ID tie-break) produced 18,426 distinct flights, 763 more. A joint plan chosen before any work starts could use a different initial selection; this replay certifies the minimum additions to the specified completed work.
+
+```sql
+WITH late AS (
+  SELECT CAST(rownames AS INTEGER) AS id, month, carrier, CAST(arr_delay AS INTEGER) AS d
+  FROM flights WHERE NULLIF(arr_delay, '') IS NOT NULL AND CAST(arr_delay AS INTEGER) >= 15
+), monthly AS (
+  SELECT *, SUM(d) OVER (PARTITION BY month) AS month_total,
+         SUM(d) OVER (PARTITION BY month ORDER BY d DESC, id) - d AS before_row
+  FROM late
+), marked AS (
+  SELECT *, 2 * before_row < month_total AS picked FROM monthly
+), remaining AS (
+  SELECT *, SUM(d) OVER (PARTITION BY carrier) AS carrier_total,
+         SUM(d * picked) OVER (PARTITION BY carrier) AS already_reviewed
+  FROM marked
+), additions AS (
+  SELECT *, SUM(d) OVER (PARTITION BY carrier ORDER BY d DESC, id) - d AS prior_extra
+  FROM remaining WHERE picked = 0
+)
+SELECT carrier, COUNT(*) AS extra_reviews FROM additions
+WHERE 2 * (already_reviewed + prior_extra) < carrier_total
+GROUP BY carrier ORDER BY carrier;
+```
+
 ### Which delay rankings survive missing outcomes?
 
 An analyst can also ask how sensitive a ranking is to the 9,430 flight records with no arrival delay. For this question, keep every scheduled flight in the denominator and allow each unrecorded outcome to count as either late or on time. This is a sensitivity analysis. Some flights may never have arrived, and their actual arrival delay can be undefined.
