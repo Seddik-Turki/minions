@@ -2398,6 +2398,33 @@ Download the [pinned CSV](https://raw.githubusercontent.com/vincentarelbundock/R
 
 The observed-delay result depends on which rows count toward the target. As a sensitivity check, suppose every row must be scored and each missing delay could fall on either side of 60 minutes. November still passes even when all 233 missing rows miss the target. Nine months still fail even when every missing row meets it. September needs at least 404 of its 452 missing rows to meet the target, and October needs 136 of 236. Both verdicts are therefore undetermined under this policy. The replay prints each month's missing count, required rank and bounded verdict. These bounds assign no delay to a canceled flight and estimate no missing value.
 
+### Can the first 50 rows per month estimate late departures?
+
+Suppose twelve workers each receive one month of the pinned NYC flights export and return 50 example rows. The parent wants the share of recorded departure delays of at least 15 minutes. Selecting the first 50 by source row ID in each month yields **36 of 600 (6.0%)**. The full export gives **72,914 of 328,521 (22.2%)**. The monthly prefixes span only 12 service dates, although all twelve months are represented.
+
+At the same 600-row budget, choosing the midpoint row of each of 50 equal-width intervals in each month's source order reaches all 365 dates. This gives **139 late among 585 observed (23.8%)**; 15 selected rows have missing delays. The full export has 8,255 missing delays. The midpoint result is closer in this replay, but deterministic spacing and equal monthly allocations give no random-sample guarantee. If the question asks for the fleet rate, each worker can return just the exact late and observed counts for its complete month. Sum both across the twelve workers before dividing. Use row samples when the parent needs examples.
+
+Replay on the pinned single-year CSV imported as `flights`:
+
+```sql
+WITH RECURSIVE ranked AS (
+  SELECT month, day, CAST(NULLIF(dep_delay, '') AS INTEGER) AS delay,
+         row_number() OVER (PARTITION BY month ORDER BY CAST(rownames AS INTEGER)) AS pos,
+         count(*) OVER (PARTITION BY month) AS n
+  FROM flights
+), slots(i) AS (
+  VALUES(0) UNION ALL SELECT i + 1 FROM slots WHERE i < 49
+), chosen AS (
+  SELECT 'full' AS sample, * FROM ranked
+  UNION ALL SELECT 'first 50', * FROM ranked WHERE pos <= 50
+  UNION ALL SELECT 'spread 50', r.* FROM ranked r JOIN slots
+    ON r.pos = 1 + ((2*i + 1) * r.n) / 100
+)
+SELECT sample, count(*) AS rows, count(delay) AS observed,
+       sum(delay >= 15) AS late, count(DISTINCT printf('%02d-%02d',month,day)) AS dates
+FROM chosen GROUP BY sample ORDER BY sample;
+```
+
 ### Which carrier has more missing departure times on a typical day?
 
 A host reviewing data completeness can ask workers for either the share of scheduled flights with a blank departure time or the median of the daily shares. On the pinned 336,776-row flights table, switching to the median reversed 18 of the 120 carrier pairs. Another 66 pairs tied on the median because 12 of the 16 carriers had a median of zero.
