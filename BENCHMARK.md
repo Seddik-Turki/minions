@@ -2941,6 +2941,48 @@ print(Counter(tuple(sorted(p)) for p in paths.values()))
 print(len(without_number), without_number[:8])
 ```
 
+#### Can reversing two available catalogs change a plural message?
+
+Reversing regional and base catalog order changed the **selected template in 321 of 973 lookups** in the pinned Django release. The replay covers the nine regional/base pairs above. For each pair it takes every plural message key present on either side, preserves its context, and probes the seven test counts. Both catalogs supplied a slot in 441 lookups. Their templates were identical in 120 and differed in 321. The differences spanned 51 regional-locale and message combinations across seven locales. The 532 remaining lookups had at most one catalog hit, so changing order left the selected text unchanged.
+
+For a concrete regression test, look up `%(size)d byte` at count 1 in `ar_DZ` followed by `ar`, then reverse the files. The regional template contains the numeric placeholder and a trailing space. The base template contains neither. Compare the returned template and supplying path before deciding whether the wording meets the product requirement. The counts below compare unformatted strings exactly, including whitespace. They do not score translation quality.
+
+Run this with the same Django source archive:
+
+```python
+import gettext, re, sys, tarfile
+from collections import Counter
+
+catalogs = {}
+with tarfile.open(sys.argv[1]) as archive:
+    for member in archive:
+        match = re.fullmatch(r"[^/]+/django/conf/locale/([^/]+)/LC_MESSAGES/django\.mo", member.name)
+        if match:
+            catalogs[match[1]] = gettext.GNUTranslations(archive.extractfile(member))
+
+outcomes = Counter()
+changed_messages = set()
+for locale, regional in sorted(catalogs.items()):
+    base = locale.split("_")[0]
+    if base == locale or base not in catalogs:
+        continue
+    parent = catalogs[base]
+    messages = sorted({key[0] for cat in (regional, parent) for key in cat._catalog if isinstance(key, tuple)})
+    for message in messages:
+        for n in (0, 1, 2, 3, 7, 11, 1_000_000):
+            a = regional._catalog.get((message, regional.plural(n)))
+            b = parent._catalog.get((message, parent.plural(n)))
+            if a is None or b is None:
+                outcomes["one_or_neither"] += 1
+            elif a == b:
+                outcomes["both_same"] += 1
+            else:
+                outcomes["both_different"] += 1
+                changed_messages.add((locale, message))
+print(dict(outcomes), len(changed_messages))
+print(sorted({locale for locale, message in changed_messages}))
+```
+
 ### Audit ordinal rank labels separately from quantity messages
 
 On Node 24.19.0 with ICU 78.3 and CLDR 48.0, 180 of 217 resolved base locales exposed different ordinal and cardinal category sets. In seven more locales both sets contained the same categories, yet at least one integer from 0 through 200 selected a different category. For Swedish, rank 2 selected ordinal `one` while a quantity of 2 selected cardinal `other`. Checking only the list of template keys misses this error. The [runtime survey](bench/survey-plural-coverage.mjs) reports the first distinguishing integer for each of the seven locales. [Unicode plural rules](https://unicode.org/reports/tr35/tr35-numbers.html#Language_Plural_Rules)
