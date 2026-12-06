@@ -262,6 +262,12 @@ For an exact field match in a UTF-8 comma-separated export, use the [CSV record 
 
 Use a CSV parser on the original stream to filter records by field value. Keep the record ID and its physical source line span when preparing evidence for a worker. A quoted field can span multiple lines or contain text that resembles another record. Check a cited record against its parsed fields before including it in the answer. For a suspected import regression, compare field values through the original and transformed inputs, including embedded line endings.
 
+### Splitting CSV work across assignments
+
+Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
+
+If a worker needs every row for an entity, pass `--keep-group FIELD`. Repeat the option for each part of a composite key, such as `--keep-group year --keep-group month --keep-group day`. The planner reports an error if a group reappears later in the file. Preserve the original line references if you regroup the export. [Whole-day assignment replay](sidekick://benchmarks/topics/what-row-budget-lets-34-assignments-cover-every-whole-flight-day)
+
 ## Reviewing localized text
 
 For compiled gettext catalogs, compare the shipped translations and plural-selection metadata with a rebuild. Run actual message lookups at zero, ordinary counts, and boundaries named in the rule. Different indices can select the same translated text. Compute counts locally, then give a worker the disputed message, locale, counts, selected indices and returned strings if interpretation needs more context.
