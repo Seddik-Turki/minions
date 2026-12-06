@@ -884,6 +884,10 @@ Run `python bench/survey-loghub-levels.py BGL.zip --bgl-full --alert-tag-example
 
 Across 4,747,963 records (743,185,031 uncompressed bytes), the packet covered all 41 recorded alert tags in 9,664 UTF-8 bytes including one final LF. Its counts summed to 348,460 alert records. For example, `APPREAD` first appeared on line 14,738 and occurred 5,983 times. A host can use these examples to survey categories before requesting nearby lines for selected cases. One example per tag establishes coverage of tag names; message variation within a tag and incident causes require additional evidence. These sizes measure the archive and serialized output. Model usage was unmeasured.
 
+#### Can a worker distinguish the earliest alert example from the highest count?
+
+We gave a free worker the first three tags in the example packet, with first archive line and archive-wide count. In one tool-backed run, Groq `openai/gpt-oss-120b` identified APPREAD as earliest (archive line 14,738) and KERNDTLB as most frequent among the three (152,734 records). It correctly explained why the extract alone cannot establish the winner across every tag. The answer pointed to input rows 2 and 3 using escaped angle-bracket citation markers. The receipt contained no quoted source lines, so the parent verified the values against the supplied rows separately. The run used two requests, 802 input tokens and 377 output tokens. This trial measured answer and citation behavior on three public rows. [Prompt, input, reply and usage](bench/receipts/bgl-three-tag-ranking.json)
+
 ### How many local alert hours establish the global top ten?
 
 A reviewer needs the ten UTC hours with the largest alert counts across the full BGL log. Keep the same 48 disjoint slices of 100,000 records (the final slice is shorter) and apply no minimum volume. Each slice returns up to the requested number of hours in descending alert count, breaking ties by earliest hour, plus the largest omitted count or zero if it omitted nothing.
