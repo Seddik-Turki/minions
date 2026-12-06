@@ -3499,6 +3499,47 @@ print("with pattern: keys, mixed keys, minimum errors",len(patterns), sum(len(v)
       sum(v.total()-max(v.values()) for v in patterns.values()))
 ```
 
+#### Should a stop-level headsign carry forward to the next stop?
+
+For a worker answering which headsign a schedule assigns to a particular stop visit, provide the trip default and that visit's override. GTFS scopes `stop_headsign` to a single stop-time record. A blank value uses the trip default even when an earlier row supplied a different sign. [GTFS stop-time field definitions](https://gtfs.org/documentation/schedule/reference/#stop_timestxt)
+
+Across 2,423,398 stop-time rows in the pinned MBTA feed, 3,609 supplied a stop headsign. Of those, 3,487 differed from the trip default. Always using the trip label therefore loses 3,487 overrides. Carrying the last explicit sign forward introduces a different error on **5,342 blank rows across 768 trips**.
+
+For example, on `Boat-F10-1040-Lovejoy-F10-A-AM-Weekday-Fall-26`, sequence 2 at `Boat-Commonwealth` has a blank stop headsign. The recorded trip default gives `Harbor Loop`; forward-fill would give `Commonwealth Pier`. A review packet can omit earlier stop rows for this question if it preserves the trip ID, the trip default and the current row. This audit compares scheduled labels across the feed. It does not observe actual vehicle signage.
+
+```python
+import csv, hashlib, io, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as z:
+    def rows(member):
+        with z.open(member) as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
+            yield from csv.DictReader(text)
+    defaults = {r["trip_id"]: r["trip_headsign"] for r in rows("trips.txt")}
+    last, counts, affected = {}, Counter(), set()
+    example = None
+    for row in rows("stop_times.txt"):
+        trip, seq = row["trip_id"], int(row["stop_sequence"])
+        base, override = defaults[trip], row["stop_headsign"]
+        prev_seq, prev_sign = last.get(trip, (-1, base))
+        assert seq > prev_seq
+        correct, carried = override or base, override or prev_sign
+        counts["rows"] += 1
+        counts["explicit"] += bool(override)
+        counts["differsFromTrip"] += correct != base
+        if carried != correct:
+            counts["carryErrors"] += 1
+            affected.add(trip)
+            if example is None:
+                example = trip, seq, row["stop_id"], prev_sign, correct
+        last[trip] = seq, carried
+print(dict(counts), len(affected), example)
+```
+
 #### Can a scheduled stop match have no regular pickup?
 
 Across the pinned MBTA feed, 13,978 distinct (exact stop name, route ID, direction ID) combinations had scheduled stop/platform visits. **908 combinations had no regular pickup anywhere in their listed visits.** Of these, 823 had only prohibited pickup (code 1) and 85 had only driver-coordinated pickup (code 3). Blank pickup codes count as regular (code 0). Each combination counts once, regardless of service frequency.
