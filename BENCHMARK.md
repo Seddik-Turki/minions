@@ -17022,6 +17022,42 @@ for size in sizes.values():
 print("nine-participant cohorts with exactly 2947 windows:", ways[9, 2947])
 ```
 
+#### Which published class counts identify the sensor test cohort?
+
+Suppose a replication reviewer has the full participant-by-activity manifest, knows the test cohort contained nine whole participants and 2,947 windows, and has no test participant list. Adding the published count for activity 2 (471 windows) reduces the 18,768 candidate cohorts to 169. Adding activity 1 (496) leaves two. Adding activity 3 (420) selects the published cohort uniquely.
+
+All 15 possible pairs of activity totals still permit multiple cohorts (two to 18). Fifteen of the 20 triples identify the published cohort uniquely. This establishes the smallest number of **individual activity counts** needed under these assumptions for this archive. Reproducing row order, preprocessing or predictions requires separate checks.
+
+Append this to the cohort-size replay above. It enumerates sets of participants by matching the sizes of two halves of the manifest, then counts the activity totals each candidate satisfies.
+
+```python
+from collections import defaultdict
+from itertools import combinations
+
+people = sorted(sizes)
+per_person = Counter(rows)
+test_counts = Counter(label for _, label in rows[7352:])
+right = defaultdict(list)
+for k in range(10):
+    for group in combinations(people[15:], k):
+        right[k, sum(sizes[p] for p in group)].append(group)
+support = Counter()
+for k in range(10):
+    for left in combinations(people[:15], k):
+        for tail in right.get((9-k, 2947-sum(sizes[p] for p in left)), ()):
+            group = left + tail
+            matched = [a for a in sorted(test_counts)
+                       if sum(per_person[p, a] for p in group) == test_counts[a]]
+            for n in range(len(matched)+1):
+                support.update(combinations(matched, n))
+print("size alone", support[()])
+print("one activity", [(a, support[a,]) for a in sorted(test_counts)])
+print("two activities", sorted((pair, support[pair]) for pair in combinations(sorted(test_counts), 2)))
+print("all six", support[tuple(sorted(test_counts))])
+triples = list(combinations(sorted(test_counts), 3))
+print("unique triples", [t for t in triples if support[t] == 1])
+```
+
 #### How many contiguous row ranges does a sharded review queue need?
 
 Suppose a reviewer needs one inclusive source-row range per uninterrupted run of a participant/activity pair. The pinned UCI HAR manifests contain **280 training ranges and 120 test ranges** in file order. A pair can recur after other labels, so the 126 distinct training pairs and 54 distinct test pairs undercount the work. Splitting the manifests into consecutive files creates the opposite error when a run crosses a split.
