@@ -805,7 +805,11 @@ async function doctor(options) {
     line(null, 'Direct Codestral routing was retired. Minions ignores the Mistral credential in ' + retiredSources.join(', ') + '.');
   }
   if (keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
-    line(null, 'From the Minions checkout root, use node bin/free-sidekick.mjs in place of free-sidekick in the commands below. For example, run node bin/free-sidekick.mjs keys set groq.');
+    if (path.relative(path.resolve('node_modules', 'free-sidekick'), packageRoot) === '') {
+      line(null, 'From this project, use node node_modules/free-sidekick/bin/free-sidekick.mjs in place of free-sidekick in the commands below. For example, run node node_modules/free-sidekick/bin/free-sidekick.mjs keys set groq.');
+    } else if (path.basename(path.dirname(packageRoot)) !== 'node_modules') {
+      line(null, 'From the Minions checkout root, use node bin/free-sidekick.mjs in place of free-sidekick in the commands below. For example, run node bin/free-sidekick.mjs keys set groq.');
+    }
   }
   for (const p of keyed) {
     const hasKey = Boolean(process.env[p.keyEnv]);

@@ -110,6 +110,9 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const offline=path.join(dir,'offline.mjs');
     await writeFile(offline,"globalThis.fetch=async()=>{throw Error('offline fixture')};\n");
     isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
+    const doctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],{env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
+    assert.match(doctor,/node node_modules\/free-sidekick\/bin\/free-sidekick\.mjs keys set groq/);
+    assert.doesNotMatch(doctor,/From the Minions checkout root/);
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
