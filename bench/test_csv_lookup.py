@@ -62,6 +62,20 @@ class LookupTest(unittest.TestCase):
                 self.assertEqual(actual, expected)
                 self.assertEqual(len(reads), expected_reads)
 
+    def test_queue_index_counts_unrequested_and_incomplete_lookup_rows(self):
+        with tempfile.TemporaryDirectory() as root:
+            q, d = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            d.write_text("dst\nB\nB\nA\nA\n\nC\n")
+            for body in ("src\nA\nA\nX\n\n", "src\n"):
+                q.write_text(body)
+                args = q, d, ["src"], ["dst"]
+                options = dict(top_unmatched=3, top_expansion=3)
+                report = audit(*args, index_queue=True, **options)
+                self.assertEqual(report, audit(*args, **options))
+                self.assertEqual((report["lookupRows"], report["incompleteLookupKeys"]), (6, 1))
+            with self.assertRaisesRegex(ValueError, "full lookup"):
+                audit(q, d, ["src"], ["dst"], index_queue=True, distinct_keys=True)
+
     def test_distinct_keys_count_intersection_once(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "q.csv", Path(root) / "d.csv"

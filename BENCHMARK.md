@@ -5098,6 +5098,8 @@ For the same 10,000 uniformly sampled flight rows, the probability of exposing a
 
 A one-row queue illustrates the distinction. Use the dated flight number `2013,6,15,WN,2269` with the five key columns from the preceding replay. Against itself the queue reported one candidate and passed `--require-one-match`. Against the full flights CSV it reported two candidates and exited 3. A passing sampled queue establishes uniqueness only for the keys it probes.
 
+For a small queue and a large CSV lookup, pass `--index-queue` to the checker. It reads the queue first and retains match counts only for requested keys while scanning every lookup row. In the one-row WN 2269 example, the default and queue-indexed reports agreed on all 336,776 lookup rows, two candidate pairs and one extra match row with `--top-expansion 1`. On Windows with CPython 3.12.16, tracing Python allocations around each audit call with `tracemalloc` gave peak allocations of about 91 MiB and 0.20 MiB respectively. These figures cover traced allocations during the audit. A request for `--distinct-keys` needs the full lookup inventory.
+
 Append this to the sampling replay. A miss occurs when all 48 rows with ambiguous keys lie outside the sample. The fraction below counts placements of those 48 rows among the unsampled positions versus all positions.
 
 ```python

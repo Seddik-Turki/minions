@@ -25,28 +25,37 @@ def keys(path, fields):
             yield tuple(row[column] for column in columns)
 
 
-def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0):
+def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
+          index_queue=False):
     if top_unmatched < 0:
         raise ValueError("--top-unmatched must be nonnegative")
     if top_expansion < 0:
         raise ValueError("--top-expansion must be nonnegative")
+    if index_queue and distinct_keys:
+        raise ValueError("--distinct-keys requires the full lookup index")
     candidates = Counter()
     blank_lookup = 0
     if lookup_fields is None:
         lookup_fields = fields
+    same_keys = str(queue) == str(lookup) and fields == lookup_fields
+    queued = Counter(keys(queue, fields)) if index_queue and not same_keys else None
+    lookup_rows = 0
     for key in keys(lookup, lookup_fields):
+        lookup_rows += 1
         if "" in key:
             blank_lookup += 1
-        else:
+        elif queued is None or key in queued:
             candidates[key] += 1
 
     matched_keys = set()
     unmatched = Counter()
     expanding = Counter()
     empty = zero = one = many = pairs = 0
-    if str(queue) == str(lookup) and fields == lookup_fields:
+    if same_keys:
         queue_counts = candidates.items()
         empty = blank_lookup
+    elif queued is not None:
+        queue_counts = queued.items()
     else:
         queue_counts = ((key, 1) for key in keys(queue, fields))
     for key, frequency in queue_counts:
@@ -67,7 +76,7 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             many += frequency
             if top_expansion:
                 expanding[key] += frequency
-    report = {"queueRows": empty + zero + one + many, "lookupRows": blank_lookup + sum(candidates.values()),
+    report = {"queueRows": empty + zero + one + many, "lookupRows": lookup_rows,
             "incompleteQueueKeys": empty, "incompleteLookupKeys": blank_lookup,
             "zeroMatches": zero, "oneMatch": one, "multipleMatches": many, "candidatePairs": pairs}
     if distinct_keys:
@@ -99,7 +108,10 @@ if __name__ == "__main__":
                         help="list up to N complete unmatched keys by queue-row count, then key")
     parser.add_argument("--top-expansion", type=int, default=0, metavar="N",
                         help="rank matched keys by extra output rows beyond one match per queued row")
-    parser.add_argument("--distinct-keys", action="store_true",
+    indexing = parser.add_mutually_exclusive_group()
+    indexing.add_argument("--index-queue", action="store_true",
+                          help="retain only requested keys when scanning a large lookup for a small queue")
+    indexing.add_argument("--distinct-keys", action="store_true",
                         help="count distinct complete queue keys, lookup keys and keys common to both")
     gate = parser.add_mutually_exclusive_group()
     gate.add_argument("--require-at-most-one-match", action="store_true",
@@ -113,7 +125,7 @@ if __name__ == "__main__":
         report = audit(args.queue, args.lookup,
                        args.key + [q for q, _ in args.key_pair],
                        args.key + [d for _, d in args.key_pair], top_unmatched=args.top_unmatched,
-                       distinct_keys=args.distinct_keys, top_expansion=args.top_expansion)
+                       distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))
