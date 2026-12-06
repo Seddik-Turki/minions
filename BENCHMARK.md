@@ -5617,6 +5617,29 @@ print(ties, affected, ambiguous_next, dict(sorted(recorded.items())))
 print(min(examples) if examples else None)
 ```
 
+#### What does keeping the last matching flight row discard?
+
+Consider a lookup keyed by tail and scheduled minute that overwrites its previous value on every match. In source order it keeps a row with a recorded departure in only **6 of the 31 tied groups**. Reversing the input makes it keep a recorded departure in **all 31**. Reversal also changes the selected destination in **28 groups**. For N11119 on June 10, the same lookup therefore returns Raleigh–Durham with a blank departure in source order and Atlanta with a recorded departure in reverse order.
+
+This matters when workers read slices independently: merging their selected rows in completion order can change the answer. Have each slice return every candidate at its latest eligible minute. The parent keeps the greatest of those minutes and combines all candidates at that minute before applying the caller's selection rule. A question about recorded departures can filter on that field; the six pairs with two recorded departures still need a tie rule or an explicit ambiguous result.
+
+Continue the preceding replay. Within each group, the list preserves the CSV encounter order, so its first row is the last writer under reversal.
+
+```python
+from collections import Counter
+
+choices = Counter()
+dest_changes = 0
+for times in groups.values():
+    for flights in times.values():
+        if len(flights) < 2:
+            continue
+        first, last = flights[0], flights[-1]
+        choices[first[3], last[3]] += 1
+        dest_changes += first[2] != last[2]
+print(choices, dest_changes)
+```
+
 #### How many connections disappear when workers split the history by month?
 
 Monthly workers found 290,197 of the 324,026 consecutive same-tail pairs within their own slices. Another 31,421 pairs crossed into the immediately following month. Joining only neighboring months still missed 2,408 pairs because a tail can disappear from the extract for one or more months. For example, N693SW's January row 21,282 and April row 165,131 were consecutive eligible records for that tail. One pair spanned January to December.
