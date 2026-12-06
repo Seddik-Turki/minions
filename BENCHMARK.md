@@ -620,6 +620,32 @@ with TemporaryDirectory() as tmp:
                                        "removedCount", "continuingCount")))
 ```
 
+#### Did the same alert tag recur on each node in all three months?
+
+In the pinned BGL log, 520 node IDs had a tagged alert in each recorded month from July through September 2005. Only 13 had a tag in common across all three months (14 distinct node/tag pairs). From August through October, all 1,024 recurring node IDs had a common tag (2,006 pairs). A monthly worker can return distinct node/tag pairs. Intersect those sets across months before counting distinct nodes. Matching tags establish recurrence at this resolution; incident identity would require additional evidence.
+
+Run with the pinned BGL ZIP as the first argument. The columns are recurring nodes, nodes with a recurring tag, and recurring node/tag pairs.
+
+```python
+from collections import defaultdict
+from zipfile import ZipFile
+import sys
+
+tags = defaultdict(lambda: defaultdict(set))
+with ZipFile(sys.argv[1]) as z, z.open("BGL.log") as log:
+    for row in log:
+        tag, epoch, day, node, rest = row.split(None, 4)
+        if tag != b"-" and node not in (b"-", b"NULL") and b"2005.07" <= day[:7] <= b"2005.10":
+            tags[day[:7]][node].add(tag)
+period = [b"2005.07", b"2005.08", b"2005.09", b"2005.10"]
+for start in (0, 1):
+    window = [tags[m] for m in period[start:start+3]]
+    nodes = set.intersection(*(set(m) for m in window))
+    same = {node: set.intersection(*(m[node] for m in window)) for node in nodes}
+    common = {n for n in nodes if same[n]}
+    print(len(nodes), len(common), sum(map(len, same.values())))
+```
+
 #### How many distinct nodes appear in tagged alerts across the archive?
 
 In 4,747,963 BGL rows, 348,460 carried an alert tag. Of those, 271 had the literal `NULL` in the fourth field. Excluding missing identifiers, the remaining alerts named 31,374 distinct node strings. Summing the distinct counts from consecutive 250-row chunks gave 195,326 because identifiers recurred across chunks. A single chunk covering the archive returned 31,374 by either method.
