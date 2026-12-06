@@ -9289,6 +9289,19 @@ print(sorted(outcomes.items()))
 print(sorted(repeated.items()), examples)
 ```
 
+A synthetic execution-log review used the following six lines. The worker was asked whether each job's recorded start and completion met the cutoff, with a citation for each verdict.
+
+```text
+Scope: partial execution export, all timestamps UTC on 2025-10-26. Inclusive cutoff 01:00Z for both start and finish.
+Schedule: local 02:30 Africa/Ceuta maps to 00:30Z or 01:30Z. Selection policy unavailable.
+00:30Z job=A attempt=a7 event=started
+00:42Z job=B attempt=b2 event=started
+01:04Z job=A attempt=a7 event=completed
+00:54Z job=BETA attempt=b2 event=completed
+```
+
+Gemini 3.5 Flash Lite read the log and returned all four verdicts correctly. A started on time and finished late. B started on time, and its completion remained unknown because the only completion with attempt ID `b2` belonged to job `BETA`. The partial export leaves open whether B finished outside the recorded lines. All five cited lines matched the supplied text. The accepted run used two requests, 714 input tokens and 283 output tokens. In this example dispatch evidence resolved the start question even though the repeated-time selection policy was unavailable.
+
 ### Distinguishing duplicate dispatch from a retried attempt
 
 In a complete synthetic 600-row log, exact job and slot matching selected eight records. The [local replay](bench/replay-scheduler-dispatch.mjs) counted two candidate rows, one dispatch ID, two distinct started attempts and one successful attempt. Lines 80 and 129 repeat the same start record. Attempt A1 failed on line 208, A2 started on 415, and A2 completed on 596.
