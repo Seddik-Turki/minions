@@ -9006,6 +9006,8 @@ Destination distinguishes all 24 ambiguous keys (48 queue rows). Origin also dis
 
 **What if only some answers identify a single flight?** Repeat the command with `--key origin` in place of `--key carrier`. Across 13,063 ambiguous keys, a supplied destination uniquely identifies 25,690 of 26,386 candidate lookup rows. Exactly one key is partially distinguished. On October 1 at JFK, flight number 423 has one CLT row and two LAX rows. A CLT answer selects one flight. A LAX answer leaves two candidates. These counts describe lookup rows. The number of tickets a reviewer can close depends on the answers received.
 
+In a synthetic replay of this three-row pattern, two tickets independently confirmed CLT, one confirmed LAX and one had no answer. One Gemini 3.5 Flash Lite worker correctly counted one uniquely identifiable lookup row and two closable tickets. It kept the LAX ticket open with both candidates. It also kept the unanswered ticket open but reported no matching rows. All three original candidates remained possible because that ticket supplied no destination evidence. The worker cited the lookup and queue line ranges in prose, used two requests with 666 input and 293 output tokens, and received an incorrect review for the candidate list. [Input, answer, usage and expected candidates](bench/receipts/partial-flight-ticket-review.json)
+
 Run the following with the pinned flights CSV path as its argument.
 
 ```python

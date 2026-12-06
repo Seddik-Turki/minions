@@ -454,6 +454,7 @@
     "bench/receipts/transit-trip-pair-citations.json",
     "bench/receipts/ci-retry-coverage.json",
     "bench/receipts/lookup-reply-order.json",
+    "bench/receipts/partial-flight-ticket-review.json",
     "bench/receipts/airport-distinct-key-coverage.json",
     "bench/receipts/airport-lookup-denominators.json",
     "bench/receipts/lookup-coverage-report.json",

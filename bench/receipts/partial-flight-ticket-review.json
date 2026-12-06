@@ -1,0 +1,57 @@
+{
+  "task": "Review this ticket queue against its complete lookup group. For each ticket state the matching row IDs and whether it can close now. Report how many lookup rows the destination field can uniquely identify and how many tickets can close. Cite terminal line numbers.",
+  "terminalOutput": "Lookup for one flight key: row_id,destination\nR71,CLT\nR83,LAX\nR29,LAX\nQueue for that same key: ticket_id,confirmed_destination\nT4,CLT\nT5,LAX\nT6,CLT\nT7,unknown (no answer yet)",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "answer": "Based on the terminal output (lines 1–9), here is the review of the ticket queue against the lookup group:\n\n### Ticket Matching and Closure Status\n* **T4** (Destination: CLT)\n  * **Matching Row IDs:** R71\n  * **Can close now:** Yes\n* **T5** (Destination: LAX)\n  * **Matching Row IDs:** R83, R29\n  * **Can close now:** No (destination field matches multiple rows, so it cannot uniquely identify a single lookup row)\n* **T6** (Destination: CLT)\n  * **Matching Row IDs:** R71\n  * **Can close now:** Yes\n* **T7** (Destination: unknown)\n  * **Matching Row IDs:** None\n  * **Can close now:** No\n\n### Summary Findings\n* **Unique Identification:** The destination field can uniquely identify **1** lookup row (destination \"CLT\" maps uniquely to row R71; \"LAX\" maps to two rows, R83 and R29).\n* **Tickets able to close:** **2** tickets can close (T4 and T6).\n\n### Terminal Line Citations\n* Lookup data: Lines 1–4\n* Queue data: Lines 5–9",
+  "attempts": [
+    {
+      "delegationId": "b0ac925c-b47d-4a70-a8cf-6e1c86b28980",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "gemini",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "requests": 2,
+      "inputTokens": 666,
+      "outputTokens": 293,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1570
+    }
+  ],
+  "verdict": "incorrect",
+  "expected": {
+    "uniquelyIdentifiableLookupRows": 1,
+    "closableTickets": [
+      "T4",
+      "T6"
+    ],
+    "remainingCandidates": {
+      "T4": [
+        "R71"
+      ],
+      "T5": [
+        "R83",
+        "R29"
+      ],
+      "T6": [
+        "R71"
+      ],
+      "T7": [
+        "R71",
+        "R83",
+        "R29"
+      ]
+    }
+  }
+}
