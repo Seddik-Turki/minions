@@ -1984,6 +1984,57 @@ for c in sorted({v for pair in flips for v in pair}):
           round(float(pooled[c]*100), 2), round(float(unweighted[c]*100), 2))
 ```
 
+#### Which carrier comparisons survive missing arrival outcomes?
+
+A different operational question includes every flight with a recorded departure delay. In the pinned export, 328,521 flights met that rule, 80,100 had a recorded arrival delay of at least 15 minutes, and 1,175 had an unknown arrival outcome. Count each unknown as either late or on time for this sensitivity check. The resulting bounds establish a strict order for **116 of 120 carrier pairs**. Either order is attainable for 9E/WN, DL/US, DL/VX and US/VX. Each flight belongs to one carrier, so opposing bounds for a pair can be attained together.
+
+For 9E, 4,422 of 17,416 departures were known late and 122 outcomes were unknown. For WN, the corresponding counts were 3,094 of 12,083 and 39 unknown. If none of WN's unknowns counted as late, 38 of 9E's unknowns would have to count as late for its rate to exceed WN's. If all 39 counted as late, 9E would need 94. Those are tipping points under explicit assumptions. The file does not tell us which assignment occurred. A worker returning late and observed counts for the preceding question also needs the unknown count to answer this one.
+
+Run from the checkout with the pinned flights CSV as the first argument.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+from fractions import Fraction
+from itertools import combinations
+
+counts = defaultdict(Counter)
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as f:
+    for r in csv.DictReader(f):
+        if r["dep_delay"] in ("", "NA"):
+            continue
+        c = counts[r["carrier"]]
+        c["departed"] += 1
+        if r["arr_delay"] in ("", "NA"):
+            c["unknown"] += 1
+        elif int(r["arr_delay"]) >= 15:
+            c["late"] += 1
+
+def bounds(c):
+    return Fraction(c["late"], c["departed"]), Fraction(c["late"] + c["unknown"], c["departed"])
+
+outcomes = Counter()
+overlap = []
+for a, b in combinations(sorted(counts), 2):
+    la, ha = bounds(counts[a])
+    lb, hb = bounds(counts[b])
+    if ha < lb or hb < la:
+        outcomes["strict"] += 1
+    elif la < hb and lb < ha:
+        outcomes["either"] += 1
+        overlap.append((a,b))
+    else:
+        outcomes["touch"] += 1
+print(sum(counts.values(), Counter()), outcomes, overlap)
+for a in ("9E","WN"):
+    print(a, counts[a], [round(float(x)*100,3) for x in bounds(counts[a])])
+for wn_unknown_late in (0, counts["WN"]["unknown"]):
+    wn = counts["WN"]
+    nine_e = counts["9E"]
+    minimum_late = (wn["late"] + wn_unknown_late) * nine_e["departed"] // wn["departed"] + 1
+    print(wn_unknown_late, minimum_late - nine_e["late"])
+```
+
 ### Verifying a cited CSV record
 
 A seven-line synthetic input had three records. A quoted note in the first record (R-17, status done, lines 2–4) contained the literal line R-99,failed,decoy. The second record, R-23, had status failed and spanned lines 5–6. The final record had status done. We verified these boundaries with Python csv.DictReader and its line_num counter.
