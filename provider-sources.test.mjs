@@ -566,7 +566,12 @@ test('scouting reuses recent observations and retains independent search evidenc
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
       groqChange==='edited' ? '| older | 1/8/25 | next |' : '| older | 1/6/25 | newer or other (text only) |',
       '| older | 2/6/25 | — |',
-      '| newer | 3/6/25 | older |','| old-prefix | 4/6/25 | xyz/newer newer:free NEWER |'
+      '| newer | 3/6/25 | older |','| old-prefix | 4/6/25 | xyz/newer newer:free NEWER |',
+      '', '### [Specific offer](#specific-offer)', 'Enterprise users have separate terms.',
+      '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
+      '| scoped | 1/1/26 | next |', '', '### [External link](https://example.test/other)',
+      '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
+      '| unscoped | 1/2/26 | next |'
     ].join('\n'));
     if(url==='https://integrate.api.nvidia.com/v1/models') return Response.json({data:[{id:routerOnly?'nvidia/next':'nvidia/prior'},{id:'nvidia/cosmos-reason2-8b'}]});
     if(url.endsWith('/changelog-feed')) return new Response(feed);
@@ -859,6 +864,9 @@ test('scouting reuses recent observations and retains independent search evidenc
       replacementNotices:[{model:'newer',notices:[{shutdownDate:'2025-03-06',replacementText:'older',sourceLine:5}]}]},
     {shutdownDate:'2025-02-06',replacementText:'—',sourceLine:4}
   ]);
+  assert.equal((await findModelLeads('scoped')).groqDeprecations.notices[0].sectionUrl,
+    'https://console.groq.com/docs/deprecations#specific-offer');
+  assert.equal((await findModelLeads('unscoped')).groqDeprecations.notices[0].sectionUrl,undefined);
   assert.equal((await findModelLeads('old-prefix')).groqDeprecations.notices[0].replacementNotices,undefined);
   assert.deepEqual((await findModelLeads('Older')).groqDeprecations.notices,[]);
   assert.equal(failed.huggingFacePromotions.stale,true);

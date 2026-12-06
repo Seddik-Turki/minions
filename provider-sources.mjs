@@ -272,7 +272,12 @@ async function inventoryRows(response,url) {
 function groqDeprecationEntries(document) {
   const models=new Map();
   const lines=document.split(/\r?\n/);
+  let sectionUrl;
   for(let i=0;i<lines.length;i++) {
+    if(/^\s*#{1,6}\s/.test(lines[i])) {
+      const anchor=/^\s*###\s+\[.+\]\(#([a-zA-Z0-9_-]+)\)\s*$/.exec(lines[i]);
+      sectionUrl=anchor ? 'https://console.groq.com/docs/deprecations#'+anchor[1] : undefined;
+    }
     if(!lines[i].trimStart().startsWith('|')) continue;
     const cells=line=>line.trim().slice(1,-1).split('|').map(cell=>cell.trim());
     const [modelHeader,dateHeader,replacementHeader]=cells(lines[i]);
@@ -288,7 +293,7 @@ function groqDeprecationEntries(document) {
       if(!line.trimEnd().endsWith('|') || row.length!==3 || !/^[\w./:-]+$/.test(model) || !realDate(shutdownDate) || !replacement)
         throw Error('Invalid Groq deprecation row at line '+(i+1));
       if(!models.has(model)) models.set(model,{id:model,notices:[]});
-      models.get(model).notices.push({shutdownDate,replacementText:replacement,sourceLine:i+1});
+      models.get(model).notices.push({shutdownDate,replacementText:replacement,sourceLine:i+1,...(sectionUrl && {sectionUrl})});
     }
     if(i<first) throw Error('Empty Groq deprecation table');
   }
