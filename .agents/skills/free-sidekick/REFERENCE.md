@@ -36,6 +36,12 @@ Give the worker explicit inclusion and exclusion criteria, stable record IDs and
 
 For agreement among reviewers, have each worker count agreeing pairs and all within-item pairs for its disjoint items. Pool those counts for a pair-weighted rate. For an item-weighted rate, sum the per-item agreement fractions and divide by the number of items with at least two reviews. Report how many items were ineligible. A single annotation provides no agreement measurement. Keep reference accuracy separate from reviewer agreement.
 
+## Combining weekly worker reports
+
+Before dispatch, record the start date of every assigned week, including partial weeks at the edges of the requested period. Ask each worker to return its week ID even when its count is zero. Before adding results, check that each assigned ID appears exactly once. Request any missing weeks and resolve duplicate replies for the same assignment before counting them. A plausible total can survive both a missing report and a duplicated retry. [Replay of all 106 missing and duplicate reports](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/does-a-correct-total-prove-that-every-weekly-worker-reported)
+
+For consecutive-day gaps, count pairs inside each week locally. Also return the affected destination IDs on Monday and Sunday. After ordering reports by date, add one cross-week pair for each destination shared by a Sunday and the very next Monday. If the caller needs the gap locations, include the end date or day offset and destination of each within-week pair. [Handoff formats and measured token counts](sidekick://benchmarks/topics/could-missing-arrivals-reverse-the-comparison/how-much-evidence-does-a-worker-need-to-return-for-a-weekly-gap-count)
+
 ## Pooling multiple tests across research batches
 
 When a study specifies Benjamini-Hochberg (BH) across one hypothesis family, keep that family intact through the final calculation. Assign disjoint batches and a stable ID to each test. Have a local parser return the number of valid tests in each batch and every ID and exact raw p-value at or below the target false discovery rate. Resolve missing or invalid values according to the study protocol before counting. If a worker must extract values from prose or a table, ask for the source location of each value and verify the extraction against the original.
