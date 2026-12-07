@@ -15208,6 +15208,8 @@ For each of the 1,374 ambiguous window starts in the preceding Qasper replay, ex
 
 In paper `1909.02855`, "in which we independently control for four different" matches `S1P3`, `S10P1` and `S17P1`. The preceding word `paradigm` leaves two candidates, as does the following word `variables:`. Together they identify only `S1P3`. Run the packaged `--quote-locations` lookup with the ten-word quote to check it.
 
+In a [live worker check](bench/receipts/qasper-surrounding-words.json), Groq GPT-OSS-120B read three short excerpts from this paper and identified all three locations for the eight-word quote and only S1P3 for the ten-word quote. Both sets matched the full-paper lookup. The worker used two requests, 835 input tokens and 675 output tokens. Its answer cited the correct three input rows using escaped angle brackets. The live receipt omitted sourceLines. Replaying the answer with the checkout's citation parser recovered all three rows for verification. This trial supplied both quotes and tested matching them. It did not ask the worker to discover the extra words.
+
 Asking for up to four words on each side resolved 1,001 of the 1,374 initially ambiguous excerpts. Even with eight on each side, 165 remained ambiguous. For those, request the paper-local paragraph coordinate and check the finding against the passage. This replay counts possible excerpt positions with their true surrounding words. It measures neither the accuracy of worker follow-ups nor their token cost.
 
 ```python
