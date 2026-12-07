@@ -22130,10 +22130,12 @@ For full path coverage, pass `--unpaired-members "pip/*.py"` alongside `--change
 
 When a release adds a path, can a reviewer reuse a previous file inspection? Of the 311 Python path additions, 305 appeared for the first time in this 27-wheel sample. Six returned after an absence. Five files under `pip/_vendor/distlib/_backport/` returned in 22.1 with exactly their 21.3 bytes after disappearing in 22.0. The sixth, `pip/_vendor/packaging/__about__.py`, was last seen in 20.2 and returned in 21.0 with different bytes. For a returning path, give the worker the last release containing it and compare the payloads. A matching digest can support reuse of a file-content inspection; the effect of reintroducing the file still depends on the receiving release.
 
+Searching by payload across paths gives a second way to assign review work. Of the 311 added Python paths, seven had a byte-identical payload in the immediately preceding wheel. Two matched a single prior path and five matched several. Six more matched only older wheels, each at one distinct historical path. The remaining 298 had no earlier match among the sampled Python files. For example, the payload added at `pip/_vendor/pep517/in_process/_in_process.py` in 21.1 matched an older `pip/_vendor/pep517/_in_process.py`, even though the 21.0 version of that path differed. A worker comparing only adjacent releases would miss that reusable content check. Preserve release and path in the ticket when reporting the match.
+
 Run from the checkout root with the pinned wheel directory as the argument. The first wheel establishes the starting inventory.
 
 ```python
-from collections import Counter
+from collections import Counter, defaultdict
 from hashlib import sha256
 from pathlib import Path
 import runpy, sys, zipfile
@@ -22142,6 +22144,8 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 previous = {}
 last_seen = {}
 adds = Counter()
+history = defaultdict(set)
+origins = Counter()
 removals = 0
 for index, (name, digest) in enumerate(pins.items()):
     wheel = Path(sys.argv[1]) / name
@@ -22152,8 +22156,15 @@ for index, (name, digest) in enumerate(pins.items()):
         assert len(paths) == len(set(paths))
         current = {p: sha256(archive.read(p)).digest() for p in paths}
     if index:
+        prior_paths = defaultdict(set)
+        for path, value in previous.items():
+            prior_paths[value].add(path)
         removals += len(previous.keys() - current.keys())
         for path in sorted(current.keys() - previous.keys()):
+            value = current[path]
+            sources = prior_paths.get(value) or history.get(value, set())
+            window = "previous" if value in prior_paths else "older" if sources else "unseen"
+            origins[window, min(2, len(sources))] += 1  # 2 means two or more distinct paths
             if path in last_seen:
                 prior, old_digest = last_seen[path]
                 kind = "returned unchanged" if current[path] == old_digest else "returned changed"
@@ -22161,15 +22172,23 @@ for index, (name, digest) in enumerate(pins.items()):
             else:
                 kind = "first observed"
             adds[kind] += 1
+    for path, value in current.items():
+        history[value].add(path)
     last_seen.update({p: (release, value) for p, value in current.items()})
     previous = current
 print(dict(adds), removals)
+print(sorted(origins.items()))
 ```
 
-Append this block to the preceding ordered-digest replay with the same pinned wheel directory.
+Continue the replay above to compare sizes and payloads across paired paths.
 
 ```python
 from collections import Counter
+from zipfile import ZipFile
+directory = Path(sys.argv[1])
+def digest(data):
+    return sha256(data).digest()
+
 counts = Counter()
 release_counts = Counter()
 sizes = {}
