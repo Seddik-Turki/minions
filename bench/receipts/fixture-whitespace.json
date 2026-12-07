@@ -1,0 +1,54 @@
+{
+  "task": "Identify the matching synthetic fixture. A has a dash alone on line 2. B has a dash followed by three ASCII spaces on line 2. Use read_file on <terminal> with line 2 and column 1, and report the fixture letter, the exact line encoded as a JSON string, and the citation.",
+  "runs": [
+    {
+      "expectedFixture": "B",
+      "terminalOutput": "items\n-   \nend",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**Fixture:** B  \n**Exact line (JSON string):** \"-   \"  \n**Citation:** \\<terminal\\>:2",
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 830,
+          "outputTokens": 274,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "expectedFixture": "A",
+      "terminalOutput": "items\n-\nend",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "Fixture **A** \u2013 the line is exactly a dash with no trailing spaces.\n\n```json\n\"-\"\n```\n\nSource: `<terminal>` line\u202f2.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "-"
+        }
+      ],
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 784,
+          "outputTokens": 185,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ]
+}

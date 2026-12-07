@@ -4704,6 +4704,24 @@ A live Groq worker (`openai/gpt-oss-120b`) received two separate synthetic three
 
 The first reply escaped both angle brackets in its terminal citation. Its live receipt omitted `sourceLines`, so the parent checked the quote directly against the supplied text. Replaying both verbatim answers against their captures with the development checkout's `replayTerminalCitations` recovered line 2 with its original spacing in both cases. This pair exercises exact reads and receipt verification. It has one run per input and no parent-only usage comparison.
 
+[Saved inputs, replies and worker usage](bench/receipts/fixture-whitespace.json)
+
+From the checkout root, run this block with `node --input-type=module` to check the quotes. Each result prints the fixture letter and the recovered line as a JSON string so its trailing spaces remain visible.
+
+```javascript
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { replayTerminalCitations } from './worker.mjs';
+
+const trial = JSON.parse(readFileSync('bench/receipts/fixture-whitespace.json', 'utf8'));
+for (const run of trial.runs) {
+  const expected = run.terminalOutput.split('\n')[1];
+  const replay = replayTerminalCitations(run.answer, run.terminalOutput, run.sourceLines);
+  assert.deepEqual(replay.sourceLines, [{file: '<terminal>', line: 2, text: expected}]);
+  console.log(run.expectedFixture, JSON.stringify(expected));
+}
+```
+
 #### Which Markdown fixtures distinguish six candidate renderer settings?
 
 Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
