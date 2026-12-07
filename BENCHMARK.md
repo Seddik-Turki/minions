@@ -27029,3 +27029,30 @@ for (const rows of layouts) {
   console.log(rows.length, sizes.reduce((sum, size) => sum + size, 0), Math.max(...sizes));
 }
 ```
+
+## Was the first scheduled flight at each airport at least 15 minutes late?
+
+A punctuality reviewer asks about the flight with the earliest scheduled departure on each airport-day. On the pinned 2013 NYC flights CSV, 158 of 1,095 airport-days had several flights at that minute. A handoff containing one arbitrary first row can give opposite verdicts even when all delays are present. At EWR on February 3, rows 112914, 112915 and 112934 all had a scheduled departure of 06:00. Their departure delays were −3, +2 and +28 minutes.
+
+Return every row tied at the earliest scheduled minute, keeping its flight ID and recorded delay. For a summary, the parent needs the candidate count and three flags indicating whether any candidate was late, below threshold or missing a delay. Across the 336,776 rows, 41 airport-days had only late candidates and 1,022 had only below-threshold candidates. Of the 32 remaining days, 20 had both recorded outcomes, seven had only missing delays, four had below-threshold and missing delays, and one had all three. A missing delay leaves the verdict unresolved under this rule. A policy that counts cancellations separately needs its own outcome definition.
+
+Replay in SQLite after importing the pinned CSV with headers into `flights`. The rank keeps every flight tied on the schedule. For sharded inputs, retain each shard's earliest minute and tied candidates per airport-day, then combine only shards attaining the global minimum for that airport-day.
+
+```sql
+WITH ranked AS (
+  SELECT origin, month, day, dep_delay,
+         dense_rank() OVER (
+           PARTITION BY origin, month, day ORDER BY CAST(sched_dep_time AS INTEGER)
+         ) AS clock_rank
+  FROM flights
+), cohorts AS (
+  SELECT origin, month, day, count(*) AS candidates,
+         max(CASE WHEN CAST(NULLIF(dep_delay, '') AS INTEGER) >= 15 THEN 1 ELSE 0 END) AS late,
+         max(CASE WHEN CAST(NULLIF(dep_delay, '') AS INTEGER) < 15 THEN 1 ELSE 0 END) AS within_limit,
+         max(CASE WHEN NULLIF(dep_delay, '') IS NULL THEN 1 ELSE 0 END) AS missing
+  FROM ranked WHERE clock_rank = 1 GROUP BY origin, month, day
+)
+SELECT late, within_limit, missing, count(*) AS airport_days,
+       sum(candidates > 1) AS tied_days
+FROM cohorts GROUP BY late, within_limit, missing ORDER BY 1, 2, 3;
+```
