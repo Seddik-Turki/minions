@@ -1079,6 +1079,53 @@ for body in sorted(untagged):
 print("first cross-label example:", witness)
 ```
 
+#### Can a representative alert identify the affected device?
+
+When preparing a device-impact report, a worker may explain repeated wording once. The parent still needs the node field from each occurrence. Across the full pinned BGL archive, 348,189 tagged records had a recorded node ID. Grouping by exact message body yielded 49,001 bodies overall, while grouping the identified records by (body, node) yielded 112,472 distinct pairs. A further 271 tagged records lacked a node ID. For 109 bodies every occurrence lacked one.
+
+Of the message bodies, 10,844 appeared on multiple recorded nodes and accounted for 280,411 identified rows. Copying the **first known node** for each body onto all its identified rows would give the right ID on 78,657 rows and the wrong ID on 269,532. Even choosing the **most frequent node** per body with hindsight could match only 230,942 rows, leaving 117,247 incorrect assignments. This is an upper bound for any rule that always assigns the same node to a given exact body on this archive.
+
+For example, the 63,491 tagged `data storage interrupt` rows span 22,529 node IDs. The first recorded ID, `R10-M0-N5-C:J09-U11`, occurs on just three of those rows. The most frequent ID occurs four times. For a question about which devices were affected, return the locally counted IDs or frequencies alongside the wording explanation. A representative quotation can illustrate the message while its header identifies only that occurrence.
+
+```python
+import sys, zipfile
+from collections import Counter, defaultdict
+
+rows = Counter()
+nodes = defaultdict(Counter)
+missing = Counter()
+first_node = {}
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
+    for line, raw in enumerate(stream, 1):
+        raw = raw.rstrip(b"\r\n")
+        fields = raw.split(None, 9)
+        if fields[0] == b"-":
+            continue
+        node = fields[3]
+        short = fields[5:7] == [b"RAS", b"KERNEL"]
+        if short:
+            fields = raw.split(None, 8)
+        body_index = 8 if short else 9
+        body = fields[body_index] if len(fields) > body_index else b""
+        rows[body] += 1
+        if node in (b"NULL", b"-"):
+            missing[body] += 1
+        else:
+            first_node.setdefault(body, node)
+            nodes[body][node] += 1
+
+print("known node rows", sum(rows.values()) - sum(missing.values()))
+print("bodies and known body/node pairs", len(rows), sum(map(len, nodes.values())))
+multi = {b for b, counts in nodes.items() if len(counts) > 1}
+print("multi-node bodies and their known rows", len(multi), sum(sum(nodes[b].values()) for b in multi))
+print("only missing nodes", sum(b not in nodes for b in rows), "missing rows", sum(missing.values()))
+first_hits = sum(counts[first_node[b]] for b, counts in nodes.items())
+best_hits = sum(max(counts.values()) for counts in nodes.values())
+print("known rows matching first or most frequent node", first_hits, best_hits)
+body = b"data storage interrupt"
+print("example", rows[body], len(nodes[body]), first_node[body], nodes[body][first_node[body]], max(nodes[body].values()))
+```
+
 #### Would explanations from earlier alerts cover the next half of the log?
 
 A host preparing for the next shift might ask workers to explain the most frequent alert messages in advance. To measure the opportunity, freeze the list after archive line 2,373,981 and test it on the remaining 2,373,982 records. Use the exact message body and consider only rows the source already tags as alerts. The early half contains 229,848 tagged rows with 6,207 bodies. The later half contains 118,612 tagged rows with 42,818 bodies.
