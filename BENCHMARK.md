@@ -25074,6 +25074,43 @@ with ZipFile(data) as archive:
         print(split, n, len(sizes), min(sizes.values()), max(sizes.values()), flips)
 ```
 
+#### Can rounded participant means establish the sign of a pooled sensor feature?
+
+Suppose each participant’s worker sends a window count and means rounded to the nearest decimal place requested. To review all 561 features, weight each mean by its participant’s window count. Since the weights are positive and sum to one after normalization, half a rounding unit on either side of the weighted mean bounds the exact pooled mean. When that interval includes zero, ask for exact sums for that feature.
+
+| Decimal places | Training columns needing exact sums under this rule | Test columns needing exact sums | Wrong test signs if the rounded estimate is used directly |
+| ---: | ---: | ---: | ---: |
+| 2 | 7 | 4 | 1 |
+| 3 | 0 | 1 | 0 |
+| 4 | 0 | 1 | 0 |
+| 5 | 0 | 0 | 0 |
+
+At two decimals, column 54 in the test split gives −0.000285 from the rounded participant means, while the exact window average is +0.000042. At four decimals the estimate is positive but its interval still crosses zero. At five decimals the interval is entirely positive (approximately +0.0000381 through +0.0000481). Thus three decimals plus one exact column follow-up suffice for all test signs on this export. This bound covers rounding of the reported summaries only.
+
+Append this block inside the preceding replay’s split loop, immediately after its final print. Rounding uses exact fractions with ties to even.
+
+```python
+        for places in (2, 3, 4, 5):
+            scale = 10**places
+            half = Fraction(1, 2*scale)
+            wrong = 0
+            unresolved = []
+            for j in range(len(next(iter(sums.values())))):
+                total = Fraction(sum(row[j] for row in sums.values()))
+                rounded_total = sum(
+                    sizes[k] * round(Fraction(row[j]) * scale / sizes[k]) for k, row in sums.items()
+                )
+                estimate = Fraction(rounded_total, n*scale)
+                estimated_sign = (estimate > 0) - (estimate < 0)
+                exact_sign = (total > 0) - (total < 0)
+                wrong += estimated_sign != exact_sign
+                if abs(estimate) <= half:
+                    unresolved.append(j+1)
+                else:
+                    assert estimate * total > 0
+            print(split, places, wrong, unresolved)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
