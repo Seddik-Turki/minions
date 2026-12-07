@@ -20684,14 +20684,17 @@ For each cutoff, the parent needs the IDs of qualifying events. In the first str
 | 300 | 19 | 61,831 | 18 | 61,830 |
 | 500 | 21 | 61,833 | 25 | 61,837 |
 
-At 10 km the parent would send back 2,839 IDs to recover 37 exclusions. Giving the worker the predicate avoids that repeated list. The shorter reply answers this threshold only; the original depths support future thresholds without another lookup. If the cutoff is already known before the first handoff, a local filter can return qualifying IDs directly. These counts cover serialized message contents in both directions. They exclude prompts, tool envelopes, model reasoning and billing.
+At 10 km the parent would send back 2,839 IDs to recover 37 exclusions. Giving the worker the predicate avoids that repeated list. The exclusion list settles the requested cutoff. The ID lookup gives exact depths for the 2,839 events displayed at 10 km, so the parent can also resolve cutoffs inside that rounding bin. At 11 km, 61 other events fall in the new boundary bin. Only the full original-depth packet in this comparison gives the parent every measurement for arbitrary later cutoffs. If the cutoff is already known before the first handoff, a local filter can return qualifying IDs directly. These counts cover serialized message contents in both directions. They exclude prompts, tool envelopes, model reasoning and billing.
 
 Replay using the pinned CSV above and js-tiktoken 1.0.21. Save the two blocks as `depth-packets.py` and `count.cjs`, then run `python depth-packets.py CATALOG.csv | node count.cjs js-tiktoken` with the tokenizer installed beside the counter. Each initial packet, request and reply is encoded separately as compact JSON, in catalog order, without a trailing newline.
 
 ```python
-import csv, json, sys
+import csv, hashlib, json, sys
 from decimal import Decimal, ROUND_HALF_UP
 
+with open(sys.argv[1], "rb") as source:
+    if hashlib.sha256(source.read()).hexdigest() != "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b":
+        sys.exit("Expected the pinned USGS catalog")
 with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
     rows = []
     for row in csv.DictReader(file):
