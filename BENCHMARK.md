@@ -9794,6 +9794,38 @@ SELECT (SELECT count(*) FROM shifted WHERE offset=1) AS next_month_rows,
        count(gap) AS boundaries, min(gap) AS min_separation_minutes FROM gaps;
 ```
 
+#### How much predecessor evidence does a severe-delay review need?
+
+A reviewer opens one ticket for each departure delayed by at least three hours and asks which recorded NYC departure immediately preceded it for the same aircraft. Of 3,945 tickets, monthly workers could answer 3,485 from their own rows. Another 428 needed the last departure group from the aircraft's previous active month. The remaining 32 had no earlier recorded departure anywhere in the eligible export.
+
+Keep a directory of active months per aircraft. Workers can resolve interior tickets locally and send the parent only the 460 tickets lacking a local predecessor. Using the directory, the parent can close 32 as first departures and request 428 earlier endpoint groups. These are logical lookups that can be batched by month. The counts assume a complete month directory and the chronological separation verified above.
+
+Filtering the input to severe delays before finding predecessors loses the very records the reviewer needs. It produced no predecessor for 1,881 tickets that had one and an older predecessor for another 1,848. For example, row 27474 (tail N901XJ, 327 minutes late) follows row 336598, delayed just 18 minutes. Filtering first instead points to row 278854, delayed 198 minutes. The earlier delay alone does not establish the cause of the later one.
+
+Replay on the pinned CSV. Apply the ticket threshold after computing the preceding distinct instant. For a ticket requiring source rows, return all IDs at that instant.
+
+```sql
+WITH timed AS (
+  SELECT tailnum, year*12 + month AS m, CAST(rownames AS INTEGER) AS id,
+         CAST(dep_delay AS INTEGER) AS delay,
+         unixepoch(time_hour)/60 + CAST(minute AS INTEGER) + CAST(dep_delay AS INTEGER) AS t
+  FROM flights WHERE tailnum <> '' AND dep_time <> '' AND dep_delay <> ''
+), ranked AS (
+  SELECT *, max(t) OVER fleet AS prior, max(t) OVER shard AS local_prior,
+         max(CASE WHEN delay >= 180 THEN t END) OVER
+           (PARTITION BY tailnum ORDER BY t GROUPS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS prior_severe
+  FROM timed
+  WINDOW fleet AS (PARTITION BY tailnum ORDER BY t GROUPS BETWEEN 1 PRECEDING AND 1 PRECEDING),
+         shard AS (PARTITION BY tailnum,m ORDER BY t GROUPS BETWEEN 1 PRECEDING AND 1 PRECEDING)
+)
+SELECT count(*) AS tickets, sum(local_prior = prior) AS local_answers,
+       sum(local_prior IS NULL AND prior IS NOT NULL) AS boundary_answers,
+       sum(prior IS NULL) AS first_departures,
+       sum(prior_severe IS NULL AND prior IS NOT NULL) AS missed_after_filter,
+       sum(prior_severe < prior) AS older_after_filter
+FROM ranked WHERE delay >= 180;
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
