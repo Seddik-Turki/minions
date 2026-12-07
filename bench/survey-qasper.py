@@ -2042,7 +2042,20 @@ def paired_index(papers, report_overlap=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Paired answer and evidence example for the Qasper test v0.3 archive:\n"
+            "python bench/survey-qasper.py ARCHIVE --extractive-answers 1611.06322 "
+            "57ee20f494d8ce3fae46028c3f3551d180dba3e0 --check-answer-span Chinese "
+            "--check-answer-passage 1611.06322/S10P2\n\n"
+            "Replace ARCHIVE with the archive path.\n"
+            "Repeat each span, passage or caption option for every item in the proposed answer.\n"
+            "The paired check compares the full evidence text set with the annotations for those spans.\n"
+            "Read pairedCheck.matchingAnnotationIds in stdout.\nExit 0 means a recorded pair matched, "
+            "3 means no pair matched, and 2 indicates a usage error such as an unknown passage ID."
+        ),
+    )
     parser.add_argument("archive", help="Path to the QASPER archive, or an exported JSON packet with --cited-passage")
     parser.add_argument("--pilot", action="store_true", help="Emit three matched reranking cases and scoring keys")
     parser.add_argument("--evidence-present", action="store_true",
