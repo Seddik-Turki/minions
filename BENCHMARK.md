@@ -22704,6 +22704,63 @@ print(doc_counts, mixed_example)
 print(dict(ambiguity))
 ```
 
+#### Does a docstring citation include anything outside the expression?
+
+Across 79,050 docstring occurrences in the Python members of the 27 pinned wheels, 79,049 occupied physical lines with only whitespace outside the expression. One citation also included a lint directive. In pip 21.1, `pip/_vendor/tenacity/_utils.py` lines 143–149 end with `# noqa: E501` after the closing quotes. A reviewer quoting those physical lines should keep the directive separate from the documentation. No occurrence in this corpus shared its boundary lines with a definition header or a following executable statement. A one-line definition such as `def f(): "example"` still needs that distinction when reviewing other inputs.
+
+Run this replay with the pinned wheel directory. Each release/path occurrence counts separately. AST column offsets index UTF-8 bytes, so the replay first decodes the source in its declared encoding, normalizes physical newlines and then indexes its UTF-8 representation.
+
+```python
+from functools import lru_cache
+from io import BytesIO
+from tokenize import detect_encoding
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+import ast, hashlib, runpy, sys, warnings
+
+@lru_cache(maxsize=None)
+def boundaries(source):
+    encoding, _ = detect_encoding(BytesIO(source).readline)
+    text = source.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.encode("utf-8").split(b"\n")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(text)
+    counts = Counter()
+    examples = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if ast.get_docstring(node, clean=False) is None:
+            continue
+        expr = node.body[0]
+        prefix = lines[expr.lineno-1][:expr.col_offset].strip()
+        suffix = lines[expr.end_lineno-1][expr.end_col_offset:].strip()
+        kind = "definition prefix" if prefix else "standalone"
+        if suffix:
+            kind += " + " + ("comment" if suffix.startswith(b"#") else "syntax")
+        counts[kind] += 1
+        examples.setdefault(kind, (expr.lineno, expr.end_lineno, prefix[:70], suffix[:70]))
+    return counts, examples
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+totals = Counter()
+first = {}
+for name, digest in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as wheel:
+        for p in wheel.namelist():
+            if p.startswith("pip/") and p.endswith(".py"):
+                counts, examples = boundaries(wheel.read(p))
+                totals.update(counts)
+                for kind, example in examples.items():
+                    first.setdefault(kind, (name, p, example))
+print(totals)
+print({k: v for k, v in first.items() if k != "standalone"})
+```
+
 #### How much documentation sits in added or removed files?
 
 A reviewer auditing documentation across adjacent releases needs the added and removed paths as well as edits at shared paths. The 27 pinned pip wheels yielded 862 changed docstring inventories at shared paths. Inspecting the unpaired paths added **423 documented file occurrences** to the review queue, for 1,285 release/path tickets before checking for moves.
