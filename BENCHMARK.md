@@ -3145,41 +3145,7 @@ In the 26 adjacent pinned pip upgrades, 285 file paths under `pip/` disappeared 
 
 The four empty-file matches show why even a unique candidate needs review. One removed initializer in 20.0 matched three newly added initializers in 20.1. In 25.0 → 25.1 the only empty removed path was `pip/_vendor/resolvelib/compat/__init__.py` and the only empty added path was `pip/_vendor/dependency_groups/py.typed`. Their contents and candidate counts agree, yet the filenames serve different roles. Give the worker both paths, the payload length, and all alternatives before asking it to trace a move. To establish history, check the source change or its callers. The wheel comparison covers byte-preserving candidates only.
 
-Replay with the pinned wheel directory as the first argument. Version-specific distribution metadata is outside the `pip/` package tree.
-
-```python
-from collections import defaultdict
-from hashlib import sha256
-from pathlib import Path
-from zipfile import ZipFile
-import runpy, sys
-
-pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
-previous = None
-removed_count = added_count = 0
-for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
-    wheel = Path(sys.argv[1]) / name
-    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
-    with ZipFile(wheel) as archive:
-        files = [i for i in archive.infolist() if i.filename.startswith("pip/") and not i.is_dir()]
-        current = {i.filename: archive.read(i) for i in files}
-        assert len(files) == len(current)
-    if previous is not None:
-        old_name, old = previous
-        removed = defaultdict(list)
-        added = defaultdict(list)
-        for path in sorted(old.keys() - current.keys()):
-            removed[old[path]].append(path)
-        for path in sorted(current.keys() - old.keys()):
-            added[current[path]].append(path)
-        removed_count += sum(map(len, removed.values()))
-        added_count += sum(map(len, added.values()))
-        for payload, paths in removed.items():
-            if payload in added:
-                print(old_name, name, len(payload), paths, added[payload])
-    previous = name, current
-print(removed_count, added_count)
-```
+Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--all-files`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
 
 ### Why are there extra unhashed files after installing a wheel?
 
@@ -16215,34 +16181,45 @@ Across 26 consecutive comparisons of the 27 pinned pip wheels, 278 Python paths 
 
 One more content match had three possible destinations. The empty `distributions/source/__init__.py` removed in 20.1 matched all three added initializers under `pip/_internal/resolution/`. A worker reviewing the import failure can follow the unique source body to `sdist.py` and report all three candidates for the empty initializer. The wheel contents establish byte equality. Inferring a historical rename or a change in runtime behavior takes additional evidence.
 
-Run this replay from the repository root with the pinned wheel directory as its first argument. Each release pair prints removed and added counts followed by matching file lengths and paths.
+Run this replay from the repository root with the pinned wheel directory as its first argument. By default it compares Python files. Add `--all-files` to include every file under `pip/`, including type markers. Each release pair prints removed and added counts followed by matching lengths and paths. The final line gives totals across all upgrades.
 
 ```python
 import runpy
-import sys
+import argparse
 from collections import defaultdict
 from pathlib import Path
 from zipfile import ZipFile
 
 survey = runpy.run_path("bench/survey-pip-vendoring.py")
+parser = argparse.ArgumentParser()
+parser.add_argument("directory", type=Path)
+parser.add_argument("--all-files", action="store_true")
+args = parser.parse_args()
 previous = {}
+total_removed = total_added = 0
 for filename in survey["PUBLISHED"]:
     version = filename.split("-")[1]
-    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    wheel = survey["pinned_wheel"](args.directory, version)
     with ZipFile(wheel) as archive:
-        current = {p: archive.read(p) for p in archive.namelist()
-                   if p.startswith("pip/") and p.endswith(".py")}
+        files = [i for i in archive.infolist() if i.filename.startswith("pip/") and not i.is_dir()
+                 and (args.all_files or i.filename.endswith(".py"))]
+        current = {i.filename: archive.read(i) for i in files}
+        assert len(current) == len(files)
     if previous:
         removed, added = defaultdict(list), defaultdict(list)
         for path in sorted(previous.keys() - current.keys()):
             removed[previous[path]].append(path)
         for path in sorted(current.keys() - previous.keys()):
             added[current[path]].append(path)
-        print(last, version, len(previous.keys() - current.keys()), len(current.keys() - previous.keys()))
+        lost, gained = sum(map(len, removed.values())), sum(map(len, added.values()))
+        total_removed += lost
+        total_added += gained
+        print(last, version, lost, gained)
         for body, paths in removed.items():
             if body in added:
                 print(" ", len(body), paths, added[body])
     previous, last = current, version
+print("total removed and added:", total_removed, total_added)
 ```
 
 #### Which callers followed a module to its new path?
