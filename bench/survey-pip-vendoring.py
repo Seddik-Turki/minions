@@ -151,6 +151,29 @@ def source_lines_and_ignores(source, member):
         return stream.read().split("\n"), tree.type_ignores
 
 
+def python_declarations(directory, release):
+    wheel = pinned_wheel(directory, release)
+    rows = []
+    with ZipFile(wheel) as archive:
+        for member, field in (("WHEEL", "Tag"), ("METADATA", "Requires-Python")):
+            path = f"pip-{release}.dist-info/{member}"
+            raw = archive.read(path)
+            values = BytesParser().parsebytes(raw).get_all(field, [])
+            if not values or (field == "Requires-Python" and len(values) != 1):
+                raise ValueError(f"{wheel.name}: expected {field} in {path}")
+            selected = []
+            for number, line in enumerate(raw.decode("utf-8").split("\n"), 1):
+                line = line.removesuffix("\r")
+                if not line:
+                    break
+                if line.lower().startswith(field.lower() + ":"):
+                    selected.append(line.split(":", 1)[1].strip())
+                    rows.append({"member": path, "line": number, "text": line})
+            if selected != values or any(not value for value in selected):
+                raise ValueError(f"{path}: cannot represent {field} as complete single-line evidence")
+    return {"wheel": wheel.name, "sha256": PUBLISHED[wheel.name], "rows": rows}
+
+
 def compare_type_ignore_search(wheels):
     cache = {}
     totals = Counter()
@@ -2195,6 +2218,8 @@ if __name__ == "__main__":
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
+    comparisons.add_argument("--python-declarations", nargs="+", metavar="VERSION",
+                             help="quote wheel tags and the Python requirement from each requested pinned release")
     comparisons.add_argument("--compare-permissions", type=Path, metavar="AFTER_WHEEL",
                              help="compare stored Unix permissions and console scripts in two local wheels")
     comparisons.add_argument("--compare-member", nargs=2, metavar=("AFTER_WHEEL", "BASENAME"),
@@ -2317,6 +2342,11 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.python_declarations:
+        try:
+            result = [python_declarations(args.directory, version) for version in args.python_declarations]
+        except (ValueError, OSError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
     elif args.type_ignore_lines:
         before, after, member = args.type_ignore_lines
         if not member.endswith(".py"):

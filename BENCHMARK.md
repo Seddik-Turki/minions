@@ -3426,6 +3426,8 @@ In a fresh delegation with the same task and served model, the parent withheld t
 
 A third fresh delegation used the same three-line excerpt and model. The prompt explicitly offered admits, excludes and unknown from excerpt, and requested the missing member and field for an unknown. The worker chose admits for both releases. It treated the missing 26.1 excerpt row as evidence that the release imposed no restriction. Its three cited source lines matched, but the 26.1 decision was unsupported and the full wheel contradicts it. This run used three requests, 1,116 input tokens and 1,095 output tokens, including one failed tool call. Both incomplete-input answers failed, in opposite directions. For this check, the parent can detect the missing release-specific header before delegation and retrieve it from the archive. Each prompt was tried once.
 
+To prepare the cited evidence for these two releases locally, run `python bench/survey-pip-vendoring.py DIRECTORY --python-declarations 26.0 26.1`. The command verifies each requested wheel's digest and prints its archive name plus the member, line number and text of each declaration. It requires only the requested pinned wheels. A missing release or digest mismatch stops the lookup before any rows are printed.
+
 Run this from the checkout root with the wheel directory as its first argument. Scanning stops at the blank line that ends the header block. The assertion checks the selected values against a header parser, including multiplicity and order.
 
 ```python
