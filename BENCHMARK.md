@@ -3573,6 +3573,51 @@ for (declared, installed), n in sorted(counts.items()):
     print(n, declared, installed)
 ```
 
+#### Can a pip launcher inside the requested prefix report the host release?
+
+Yes. On Windows x64 with CPython 3.12.16 and host pip 26.2.2, we installed each of two pinned wheels twice. Each destination contained the requested release’s `.dist-info` directory. We invoked its `Scripts/pip.exe` by absolute path from a temporary working directory with `PYTHONHOME` and `PYTHONPATH` unset.
+
+| Requested wheel | Fresh `--prefix` launcher reported | Fresh virtual environment launcher reported |
+| --- | --- | --- |
+| pip 24.0 | 26.2.2 from the host site-packages | 24.0 from the virtual environment |
+| pip 24.1 | 26.2.2 from the host site-packages | 24.1 from the virtual environment |
+
+All four commands exited successfully. When verifying a release, compare the requested version and destination with both fields in `pip --version`: the version and the directory following `from`. In this trial, checking only the exit status and the launcher’s absolute path would have accepted both prefix installations as running the requested release.
+
+Windows replay from the checkout root, with the pinned wheel directory as its first argument:
+
+```python
+import hashlib, os, runpy, subprocess, sys, tempfile, venv
+from pathlib import Path
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+env = os.environ.copy()
+for key in ("PYTHONHOME", "PYTHONPATH", "ENSUREPIP_OPTIONS"):
+    env.pop(key, None)
+for version in ("24.0", "24.1"):
+    name = f"pip-{version}-py3-none-any.whl"
+    wheel = (Path(sys.argv[1]) / name).resolve()
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        isolated = root / "venv"
+        venv.EnvBuilder(with_pip=False).create(isolated)
+        python = isolated / "Scripts" / "python.exe"
+        for target, options, destination in (
+            ("prefix", [], ["--ignore-installed", "--prefix", str(root / "prefix")]),
+            ("venv", ["--python", str(python)], []),
+        ):
+            subprocess.run([sys.executable, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                            *options, "install", "--no-index", "--no-deps", "--no-compile",
+                            "--no-warn-script-location", *destination, str(wheel)],
+                           cwd=root, env=env, check=True, stdout=subprocess.DEVNULL)
+            install = root / target
+            assert (install / "Lib" / "site-packages" / f"pip-{version}.dist-info").is_dir()
+            launcher = install / "Scripts" / "pip.exe"
+            result = subprocess.check_output([str(launcher), "--version"], env=env, cwd=root, text=True)
+            print(version, target, result.strip())
+```
+
 #### Did a wheel metadata edit change the declared Python requirements?
 
 For a compatibility review, give the worker the repeated `Tag` headers from `WHEEL` and the `Requires-Python` header from `METADATA` for both releases. In the 26 pinned pip transitions, eight pairs had byte-identical `WHEEL` files. Of the 18 edited pairs, 17 changed only the generator header values. Only pip 20.3 to 21.0 changed the declared tags: it dropped `py2-none-any` and retained `py3-none-any`. Expanded filename tags agreed with the internal tags on all 27 wheels.
