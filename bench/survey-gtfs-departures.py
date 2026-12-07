@@ -609,6 +609,8 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
     result = dict(routeId=route, directionId=direction)
     result["stopCode" if by_code else "stopName"] = name
     result["stops"] = stops
+    if count_pickup_trips:
+        result["regularPickupTripsAcrossStops"] = len(set().union(*regular_trips.values()))
     if service_date is not None:
         result.update(serviceDate=service_date.isoformat(), declaredCoverage=coverage)
     return result
@@ -764,7 +766,7 @@ if __name__ == "__main__":
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--count-pickup-trips", action="store_true",
-                        help="count distinct trips with regular pickup at each returned route stop")
+                        help="count distinct regular-pickup trips at each stop and across all matching stops")
     parser.add_argument("--drop-off-examples", action="store_true",
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
     parser.add_argument("--arrivals", action="store_true",

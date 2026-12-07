@@ -495,13 +495,15 @@ class RouteStopsTest(unittest.TestCase):
             with ZipFile(path, "w") as feed:
                 feed.writestr("stops.txt", "stop_id,stop_name\nA,Main\nB,Main\n")
                 feed.writestr("trips.txt", "trip_id,route_id,direction_id\nT,R,0\nU,R,0\nV,R,0\n")
-                feed.writestr("stop_times.txt", "trip_id,stop_id,pickup_type\nT,A,1\nT,A,0\nT,A,\nU,A,0\nV,A,2\nT,B,3\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,pickup_type\nT,A,1\nT,A,0\nT,A,\nU,A,0\nV,A,2\nT,B,3\nT,B,0\nV,B,0\n")
             cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
                    str(path), "--route-stops", "R", "0", "Main"]
-            rows = json.loads(subprocess.check_output(cmd + ["--count-pickup-trips"]))["stops"]
+            report = json.loads(subprocess.check_output(cmd + ["--count-pickup-trips"]))
+            self.assertEqual(report["regularPickupTripsAcrossStops"], 3)
+            rows = report["stops"]
             self.assertEqual([(r["stopId"], r["scheduledRows"], r["regularPickupTrips"]) for r in rows],
-                             [("A", 5, 2), ("B", 1, 0)])
-            self.assertEqual([r.pop("regularPickupTrips") for r in rows], [2, 0])
+                             [("A", 5, 2), ("B", 3, 2)])
+            self.assertEqual([r.pop("regularPickupTrips") for r in rows], [2, 2])
             self.assertEqual(rows, json.loads(subprocess.check_output(cmd))["stops"])
 
     def test_stop_code_matches_text_and_returns_all_scheduled_ids(self):
