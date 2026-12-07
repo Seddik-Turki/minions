@@ -24,6 +24,17 @@ class PairwiseRankingTests(unittest.TestCase):
         for a, b in ("AB", "BC", "XY"):
             self.assertLess(order.index(a), order.index(b))
 
+    def test_uniqueness_and_swap_witness(self):
+        for rows in ("", "A,B\nB,C\n"):
+            unique = self.check(rows)
+            self.assertTrue(unique["uniqueOrder"])
+            self.assertNotIn("swappableNeighbors", unique)
+        fork = self.check("A,C\nB,C\n")
+        self.assertFalse(fork["uniqueOrder"])
+        self.assertEqual(fork["swappableNeighbors"], fork["order"][:2])
+        self.assertEqual(set(fork["swappableNeighbors"]), {"A", "B"})
+        self.assertNotIn("uniqueOrder", self.check("A,B\nB,A\n"))
+
     def test_cycle_cites_source_and_closes(self):
         result = self.check('A,B\nA,B\nB,"C\nC"\n"C\nC",D\nD,A\n')
         edges = result["cycle"]

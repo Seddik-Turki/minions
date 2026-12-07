@@ -40,7 +40,13 @@ def check(path, winner, loser):
         evidence = [{"winner": a, "loser": b, "line": first_line[a, b]}
                     for a, b in zip(cycle, cycle[1:])]
         return {**result, "consistent": False, "cycle": evidence}
-    return {**result, "consistent": True, "order": order}
+    result.update(consistent=True, order=order, uniqueOrder=True)
+    # A path between adjacent names in a valid order cannot have an intermediate node.
+    for a, b in zip(order, order[1:]):
+        if (a, b) not in first_line:
+            result.update(uniqueOrder=False, swappableNeighbors=[a, b])
+            break
+    return result
 
 
 def main():
