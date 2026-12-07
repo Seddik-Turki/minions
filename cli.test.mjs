@@ -3418,6 +3418,27 @@ test('review rows export one full row per line across distinct column citations'
   assert.equal(run('--review-rows','--require-complete-rows'),expected);
 });
 
+test('review row byte cap measures the full UTF-8 JSONL before exporting',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-review-byte-cap-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const text='\u{1F680}\t"quoted"'+ 'x'.repeat(400);
+  await writeFile(saved,JSON.stringify({answer:'terminal:1 terminal:2',terminalOutput:text+'\r\nsecond'}));
+  const run=(...flags)=>spawnSync(process.execPath,[script,...flags,saved],{encoding:'utf8'});
+  const plain=run('--review-rows');
+  const expected=[JSON.stringify([1,text]),JSON.stringify([2,'second']),''].join('\n');
+  assert.equal(plain.stdout,expected);
+  const size=Buffer.byteLength(expected);
+  const capped=(limit)=>run('--review-rows','--require-complete-rows','--max-review-bytes',String(limit));
+  assert.equal(capped(size).stdout,expected);
+  const over=capped(size-1);
+  assert.equal(over.status,1);
+  assert.equal(over.stdout,'');
+  assert.match(over.stderr,new RegExp('require '+size+' UTF-8 bytes'));
+  for(const limit of ['0','-1','1.5','9007199254740992']) assert.equal(capped(limit).status,1);
+  assert.equal(run('--max-review-bytes',String(size)).status,1);
+});
+
 test('review row exports flag partial citation coverage on stderr',async t=>{
   const {dir}=await ownedTempDir(t,'minions-partial-review-');
   const saved=path.join(dir,'receipt.json');
