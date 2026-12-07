@@ -21452,6 +21452,7 @@ with zipfile.ZipFile(sys.argv[1]) as outer:
             return data.read("UCI HAR Dataset/" + path).decode().splitlines()
         features = [line.split()[1] for line in lines("features.txt")]
         columns = [features.index("tGravityAcc-mean()-" + axis) for axis in "XYZ"]
+        people = list(map(int, lines("test/subject_test.txt")))
         labels = list(map(int, lines("test/y_test.txt")))
         rows = [[float(fields[i]) for i in columns]
                 for fields in map(str.split, lines("test/X_test.txt"))]
@@ -21476,6 +21477,35 @@ for i, j in itertools.combinations(range(3), 2):
     average = sum(s[0]*correlation(*centered(*s)) for s in stats) / len(rows)
     print("XYZ"[i]+"XYZ"[j], len(rows), len(stats), round(pooled,5),
           round(within,5), round(average,5))
+```
+
+Does the reversal survive removing one participant? The test split contains nine people. For each exclusion, recompute the activity means on the remaining windows. All nine exclusions preserved the X/Y reversal. The X/Z reversal survived only five, and the Y/Z reversal survived eight.
+
+| Axes | Exclusions retaining opposite signs | Within-activity correlation range | Omitted participant IDs for which the reversal disappears |
+| --- | ---: | ---: | --- |
+| X/Y | 9 of 9 | +0.05193 to +0.17744 | None |
+| X/Z | 5 of 9 | -0.06056 to +0.16546 | 4, 10, 13, 18 |
+| Y/Z | 8 of 9 | -0.40273 to +0.03985 | 9 |
+
+To support this follow-up, retain the six totals for each participant and activity. The 54 summaries per axis pair support all nine exclusions without sending individual windows again. An activity-only summary loses the information needed to remove a specific participant. These ranges describe sensitivity within this recorded cohort. Append this block to the replay above to print the omitted ID and both correlations for every exclusion.
+
+```python
+for i, j in itertools.combinations(range(3), 2):
+    cells = defaultdict(lambda: [0]*6)
+    for person, activity, row in zip(people, labels, rows, strict=True):
+        x, y = row[i], row[j]
+        key = person, activity
+        cells[key] = [a+b for a,b in zip(cells[key], (1,x,y,x*x,y*y,x*y))]
+    results = []
+    for omitted in sorted(set(people)):
+        by_activity = []
+        for activity in sorted(set(labels)):
+            kept = [v for (p,a), v in cells.items() if p != omitted and a == activity]
+            by_activity.append(tuple(map(sum, zip(*kept))))
+        pooled = correlation(*centered(*map(sum, zip(*by_activity))))
+        within = correlation(*map(sum, zip(*(centered(*v) for v in by_activity))))
+        results.append((omitted, pooled, within))
+    print("XYZ"[i]+"XYZ"[j], len(cells), [(p,round(a,5),round(b,5)) for p,a,b in results])
 ```
 
 #### Which held-out sensor measurements fall outside the training range?
