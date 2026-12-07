@@ -3340,6 +3340,15 @@ test('demo verifies structured finding values and citation assignment',async t=>
   const verify=()=>spawnSync(process.execPath,[bin,'demo','--verify-findings',saved],{encoding:'utf8'});
   await writeFile(saved,JSON.stringify(trial));
   assert.equal(verify().status,0);
+  const wrongQuote=trial.sourceLines.map(row=>row.line===8 ? {...row,text:'unexpected receipt text'} : row);
+  await writeFile(saved,JSON.stringify({...trial,sourceLines:wrongQuote}));
+  for(const mode of ['--verify','--verify-findings']) {
+    const result=spawnSync(process.execPath,[bin,'demo',mode,saved],{encoding:'utf8'});
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.ok(result.stderr.includes('demo log line 8. Expected: '+trial.sourceLines.find(row=>row.line===8).text));
+    assert.ok(!result.stderr.includes('unexpected receipt text'));
+  }
   const fileQuotes=trial.sourceLines.map(row=>({...row,file:'demo/asset-build.log'}));
   await writeFile(saved,JSON.stringify({...trial,sourceLines:fileQuotes}));
   const fileResult=verify();
