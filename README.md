@@ -4,9 +4,9 @@
 
 **Let Claude Code or Codex hand a long investigation to a free model.** A Minions worker reads the files or log you give it and returns a short answer with line citations. Your main agent can keep working, check the evidence, and make the change.
 
-In one build-log pilot, Claude Code used **48,091 host tokens with Minions versus 169,836 with a native subagent**. Both answers passed all three checks. A direct local search can be cheaper when you already know what to look for. The experiments measured tokens, and your plan determines how usage translates into credits. [See the comparisons](#what-the-benchmarks-show)
+In one build-log pilot, Claude Code used **48,091 host tokens with Minions versus 169,836 with a native subagent**. Both answers passed all three checks. A direct local search can be cheaper when you already know what to look for. The experiments measured tokens, and your plan determines how usage translates into credits. [Inspect the build-log pilot](build-log-pilot.json) or [compare other workloads](#what-the-benchmarks-show).
 
-[Set up Minions](#ask-your-coding-agent) · [Run the offline demo](#try-the-saved-build-log-demo) · [Try a live build-log investigation](#try-a-build-log-investigation) | [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) | [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
+[See a worker answer and check its four citations](#try-the-saved-build-log-demo) · [Set up Minions](#ask-your-coding-agent) · [Try a live build-log investigation](#try-a-build-log-investigation) | [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) | [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
 
 [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
