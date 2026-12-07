@@ -5588,13 +5588,14 @@ import csv
 import runpy
 import sys
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 from io import TextIOWrapper
 from zipfile import ZipFile
 
 active_services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+service_day = date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 12, 7)
 with ZipFile(sys.argv[1]) as feed:
-    active = active_services(feed, date(2026, 12, 7))
+    active = active_services(feed, service_day)
     with feed.open("trips.txt") as raw:
         routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
                   for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
@@ -5653,7 +5654,7 @@ Append this block to the strictly-later replay above. The second date's clocks i
 last = {key:max(counts) for key, counts in daily.items() if counts[max(counts)] > 1}
 tomorrow = {}
 with ZipFile(sys.argv[1]) as feed:
-    active = active_services(feed, date(2026, 12, 8))
+    active = active_services(feed, service_day + timedelta(days=1))
     with feed.open("trips.txt") as raw:
         routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
                   for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
@@ -5673,6 +5674,8 @@ for key, end in sorted(last.items()):
     print(key, end, first, None if first is None else first-end,
           "copied first", 86400 + min(daily[key]))
 ```
+
+Friday to Saturday exposed both ways the copied clock could fail. Run the three blocks together with `2026-12-11` as the second argument. Of 413 tied Friday departure times, ten ended their group's service day. Copying Friday's first clock gave the wrong Saturday result in all ten. Nine groups had no regular pickup for that exact route, direction and stop on the Saturday service date. The remaining group, route 216 direction 0 at stop 3242, resumed at 08:56 on Saturday, 55 minutes earlier than Friday's 09:51 first departure. Its scheduled interval from Friday 14:43 was 18 hours 13 minutes. For an overnight lookup, record whether the next date was covered by the feed and queried successfully before reporting a group as having no service. December 12 is the final covered service date in this pinned release.
 
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
