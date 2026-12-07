@@ -16260,6 +16260,45 @@ for paper, record in papers.items():
 print(dict(counts))
 ```
 
+#### Can separate answer and citation checks accept an unrecorded combination?
+
+Across 960 Qasper test questions with eligible extractive answers and evidence, annotators supplied **1,661 distinct answer–evidence pairs**. A checker that accepts any recorded answer and any recorded evidence set for the same question admits **2,494 pairs**. The additional 833 combinations occur in 308 questions. These are extra combinations under exact reference matching. Establishing whether any particular combination is supported requires reading the cited text.
+
+For “How is intent annotated?” in paper 1911.10742, the two eligible annotations illustrate the difference. One has three short spans and cites S3P1. The other has longer spans, including a description of semantic slots, and cites S3P1, S3P2 and S3P3. Checking the two fields independently would accept the longer answer with S3P1 alone. No eligible annotation records that pairing.
+
+Replay on the pinned Qasper archive. Count each distinct pair once per question. Compare answer spans as case-folded, trimmed sets and supporting evidence as sets of exact nonblank strings.
+
+```python
+import json, sys, tarfile
+from collections import Counter
+from itertools import product
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+totals = Counter()
+for paper, record in papers.items():
+    for qa in record["qas"]:
+        observed = set()
+        for ref in qa["answers"]:
+            a = ref["answer"]
+            spans = a["extractive_spans"]
+            evidence = frozenset(p for p in a["evidence"] if p.strip())
+            if evidence and spans and all(s.strip() for s in spans) and not a["unanswerable"]:
+                observed.add((frozenset(s.strip().casefold() for s in spans), evidence))
+        if not observed:
+            continue
+        answers, supports = map(set, zip(*observed))
+        extra = set(product(answers, supports)) - observed
+        totals["questions"] += 1
+        totals["observed pairs"] += len(observed)
+        totals["independently accepted pairs"] += len(answers)*len(supports)
+        totals["unrecorded pairs"] += len(extra)
+        totals["affected questions"] += bool(extra)
+        if extra and totals["affected questions"] == 1:
+            print("first affected", paper, qa["question_id"], len(observed), len(extra))
+print(dict(totals))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
