@@ -19462,6 +19462,8 @@ For a host repairing citations, try the original quote first. When several lines
 
 For the 1,181 ambiguous starts, compare each candidate's immediately preceding and following physical lines with the original excerpt, using the available neighbor at a file boundary. This resolved 866 to the correct unique line. Another 188 retained several candidates including the correct one, and 127 lost all candidates. No unique context match pointed to the wrong statement in this sample. In `pip/_vendor/requests/compat.py`, line 53 of pip 20.0 says `builtin_str = str`. Both lines 54 and 71 in pip 20.1 have that text, but only line 54 is followed by `bytes = str`. If nearby lines have changed or the excerpt still repeats, inspect the enclosing code before citing a location.
 
+Choosing the matching line nearest the old line number gave a unique correct choice for 970 of the 1,181 ambiguous starts and a unique wrong choice for 188. Of 23 equal-distance ties, 22 included the corresponding statement; one excluded it. For example, in pip 20.2 line 77 of `pip/_internal/self_outdated_check.py` returned early when the state file path was missing. In 20.3 the nearest matching `return` was line 73, inside the path ownership check. The original guard and return moved to lines 68 and 69. Check the guard before carrying the finding forward.
+
 Append this block to the preceding replay. It checks every search result against the target line established by the tree comparison.
 
 ```python
@@ -19477,6 +19479,7 @@ def source_rows(version, path):
 
 matches = Counter()
 context_results = Counter()
+nearest_results = Counter()
 for old_version, version, path, old, new in moved_pairs:
     left = source_rows(old_version, path)
     right = source_rows(version, path)
@@ -19493,6 +19496,9 @@ for old_version, version, path, old, new in moved_pairs:
             print(key, old_version, version, path, a, b, sorted(hits)[:5])
         matches[key] += 1
         if len(hits) > 1:
+            distance = min(abs(line-a) for line in hits)
+            closest = {line for line in hits if abs(line-a) == distance}
+            nearest_results[len(closest), b in closest] += 1
             offsets = [d for d in (-1, 1) if 1 <= a+d <= len(left)]
             candidates = {h for h in hits if all(1 <= h+d <= len(right) and
                           left[a+d-1] == right[h+d-1] for d in offsets)}
@@ -19500,6 +19506,7 @@ for old_version, version, path, old, new in moved_pairs:
             context_results[result, b in candidates] += 1
 print(sorted(matches.items()))
 print(sorted(context_results.items()))
+print(sorted(nearest_results.items()))
 ```
 
 #### Do first and last appearances prove a file was shipped in every release between them?
