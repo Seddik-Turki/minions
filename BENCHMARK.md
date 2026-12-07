@@ -16735,6 +16735,58 @@ print("best single expansion mismatches:", sum(len(rows) - max(collections.Count
 print("ADR:", by_short["ADR"])
 ```
 
+#### Will the paragraphs around an abbreviation explain it?
+
+For a worker reading one research passage, adding its two neighbors recovered 287 additional use combinations with a definition in the Qasper test archive. There were 4,417 distinct (paper, abbreviation, use paragraph) combinations for abbreviations with at least one literal definition somewhere in that paper. Of those, 1,192 had a definition in the same paragraph. Including one paragraph on each side raised coverage to 1,479, leaving 2,938 without a definition in the window. Even a ten-paragraph radius reached only 2,578.
+
+| Nonblank paragraphs on each side | Uses with a definition in the window |
+| ---: | ---: |
+| 0 | 1,192 |
+| 1 | 1,479 |
+| 2 | 1,692 |
+| 5 | 2,085 |
+| 10 | 2,578 |
+
+For example, `1805.04558/S4P2` contains `ADR`. The matching definition is 18 nonblank body paragraphs away at `S1P1`. For 91 use combinations, every matching definition occurs later in the paper. Send the use passage and request a paper-scoped definition lookup when its meaning matters. Check the definition against the use, especially when the paper has multiple expansions.
+
+This counts case-sensitive standalone ASCII abbreviations of two to six letters, once per paragraph. It includes the paragraph that defines the term. Windows follow nonblank body paragraphs in source order across section boundaries. The denominator excludes abbreviations with no match under the literal initials rule above. Presence measures access to candidate evidence; worker comprehension was unmeasured.
+
+Replay from the checkout root with the pinned Qasper test archive.
+
+```python
+import collections, json, re, runpy, sys, tarfile
+helpers = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+distances = collections.Counter()
+only_later = 0
+example = None
+for paper_id, paper in papers.items():
+    passages = list(helpers["body_passages"](paper))
+    uses = collections.defaultdict(list)
+    candidates = set()
+    for i, (_, text) in enumerate(passages):
+        for short in set(re.findall(r"\b[A-Z]{2,6}\b", text, re.ASCII)):
+            uses[short].append(i)
+        candidates.update(re.findall(r"\(([A-Z]{2,6})\)", text))
+    offsets = {position: i for i, (position, _) in enumerate(passages)}
+    for short in sorted(candidates):
+        matches = helpers["abbreviation_definitions"]({paper_id: paper}, short)["matches"]
+        if not matches:
+            continue
+        defined = {offsets[m["passageId"].split("/")[1]] for m in matches}
+        for i in uses[short]:
+            distance = min(abs(i - j) for j in defined)
+            distances[distance] += 1
+            only_later += i < min(defined)
+            if example is None and distance >= 10 and short == "ADR":
+                example = (paper_id, short, passages[i][0], matches[0]["passageId"], distance)
+print("use pairs", sum(distances.values()), "only later", only_later)
+for radius in (0, 1, 2, 5, 10):
+    print(radius, sum(n for d, n in distances.items() if d <= radius))
+print("example", example)
+```
+
 #### Would a paragraph-number check catch a citation copied from another paper?
 
 Across the 416 Qasper test papers, we paired questions with identical wording in different papers whenever both had at least one answerable annotation supported by a single distinct nonblank paragraph matching the body verbatim. For each ordered pair, we looked up each distinct evidence coordinate from the first question in the second paper. Of 209 lookups, 60 pointed outside the second paper’s nonblank paragraphs, 143 pointed to a real paragraph outside its single-paragraph reference sets, and six landed on a reference paragraph there too. A check that only opens the paragraph would accept 149 of the 209 substitutions. This counts constructed substitutions. It does not estimate how often workers make the error or judge support beyond the recorded annotations.
