@@ -13852,6 +13852,42 @@ Save the pinned [weather.csv](https://raw.githubusercontent.com/vincentarelbundo
 .read "/path/to/minions/bench/compare-weather-hour-coverage.sql"
 ```
 
+### Can workers replace a missing weather reading with zero before computing correlation?
+
+Of 26,115 airport weather observations in the pinned NYC export, only 4,993 contained both wind gust and pressure. Another 344 had gust alone, 18,393 had pressure alone, and 2,385 had neither. For a correlation between *recorded* gust and pressure, each airport worker must calculate all six totals (paired count, two sums, two sums of squares and one cross-product) over the same eligible rows. Report missingness separately. Filling blanks with zero changed the correlation from -0.23694 to +0.04293.
+
+Across 28 pairs of the eight numeric fields listed in the replay, three changed sign under zero filling. All three involved wind gust. The unit is one weather row, with equal weight per observation across the three airports. Genuine recorded zeros remain eligible. These values describe associations in this export; why a measurement is absent requires separate evidence.
+
+| Fields | Rows with both values | Pearson correlation on paired rows | After filling all blanks with zero |
+| --- | ---: | ---: | ---: |
+| Humidity and wind gust | 5,337 | +0.06838 | -0.28516 |
+| Wind gust and pressure | 4,993 | -0.23694 | +0.04293 |
+| Wind gust and visibility | 5,337 | -0.17527 | +0.05249 |
+
+Run with the pinned weather CSV as the first argument using Python 3.10 or newer.
+
+```python
+import csv, hashlib, itertools, statistics, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "e69580cc3c18070692b6bf2f52e890803a313507c23283b15f06dbbae86451cf"
+with path.open(newline="", encoding="utf-8") as source:
+    records = list(csv.DictReader(source))
+fields = ("temp", "dewp", "humid", "wind_speed", "wind_gust", "precip", "pressure", "visib")
+changes = []
+for x, y in itertools.combinations(fields, 2):
+    paired = [(float(r[x]), float(r[y])) for r in records if r[x] and r[y]]
+    complete = statistics.correlation(*zip(*paired))
+    filled = statistics.correlation([float(r[x] or 0) for r in records],
+                                    [float(r[y] or 0) for r in records])
+    if complete * filled < 0:
+        changes.append((x, y, len(paired), round(complete, 5), round(filled, 5)))
+print("observations", len(records), "pairs", len(list(itertools.combinations(fields, 2))))
+for row in changes:
+    print(*row)
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
