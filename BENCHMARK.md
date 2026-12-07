@@ -26680,3 +26680,68 @@ assert {r: middle(v) for r, v in direct.items()} == {r: pair[0] for r, pair in d
 assert middle([d for v in direct.values() for d in v]) == lower_median(all_trips)
 print("CR-Foxboro trip definitions and profiles", stats["CR-Foxboro"][:2])
 ```
+
+#### What is the median duration of a scheduled departure over the feed period?
+
+For November 24 through December 12, 2026 inclusive, the MBTA calendar schedules 289,322 trip occurrences across 190 routes. Their lower median duration is **30 minutes**. Counting each of the 97,969 trip definitions once gave 29 minutes. In this export, 415 definitions have no active service date in the 19-day window. Of the 190 routes that actually have a scheduled occurrence, 79 have a different median under service-date weighting. On route 77, the 1,043 definitions have a lower median of 32 minutes, while the 3,421 scheduled occurrences have a lower median of 33 minutes.
+
+For a worker handoff, retain the service ID alongside each route's duration histogram. Multiply the histogram counts by the number of active dates for that service, including calendar exceptions, then merge. Summing the histograms once per active date produced exactly the same counts for every duration. This answers a scheduled-service question. Actual operations and passenger experience would need different evidence. The replay checks that this feed has no frequency-based trips before counting one occurrence per active trip and service date.
+
+From the checkout root, run this block with Python 3.11 or later and the pinned MBTA ZIP path. It uses the calendar reader from the [GTFS survey](bench/survey-gtfs-departures.py).
+
+```python
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from pathlib import Path
+import csv, hashlib, io, itertools, runpy, sys, zipfile
+
+path = Path(sys.argv[1])
+with path.open("rb") as f:
+    assert hashlib.file_digest(f, "sha256").hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
+def rows(z, name):
+    with io.TextIOWrapper(z.open(name), encoding="utf-8-sig", newline="") as f:
+        yield from csv.DictReader(f)
+def seconds(clock):
+    h, m, s = map(int, clock.split(":"))
+    return h * 3600 + m * 60 + s
+def median(hist):
+    rank = (hist.total() + 1) // 2
+    for duration, count in sorted(hist.items()):
+        rank -= count
+        if rank <= 0:
+            return duration
+
+with zipfile.ZipFile(path) as z:
+    assert "frequencies.txt" not in z.namelist() or not list(rows(z, "frequencies.txt"))
+    info, = rows(z, "feed_info.txt")
+    start, end = (date.fromisoformat(info[k]) for k in ("feed_start_date", "feed_end_date"))
+    active = [gtfs["active_services"](z, start + timedelta(days=n)) for n in range((end-start).days+1)]
+    days = Counter(service for services in active for service in services)
+    lookup = {r["trip_id"]: (r["route_id"], r["service_id"]) for r in rows(z, "trips.txt")}
+    by_service = defaultdict(Counter)
+    seen = set()
+    for trip, group in itertools.groupby(rows(z, "stop_times.txt"), key=lambda r: r["trip_id"]):
+        assert trip not in seen
+        seen.add(trip)
+        calls = sorted(group, key=lambda r: int(r["stop_sequence"]))
+        duration = seconds(calls[-1]["arrival_time"]) - seconds(calls[0]["departure_time"])
+        by_service[lookup[trip]][duration] += 1
+    assert seen == lookup.keys()
+
+definitions, runs = defaultdict(Counter), defaultdict(Counter)
+expanded = Counter()
+for (route, service), hist in by_service.items():
+    definitions[route].update(hist)
+    if days[service]:
+        runs[route].update({d: n * days[service] for d, n in hist.items()})
+    for services in active:
+        if service in services:
+            expanded.update(hist)
+fleet = sum(runs.values(), Counter())
+assert fleet == expanded
+print(start, end, fleet.total(), median(fleet), len(runs), len(definitions))
+print(sum(median(h) != median(definitions[r]) for r, h in runs.items()))
+print("route 77", definitions["77"].total(), runs["77"].total(), median(definitions["77"]), median(runs["77"]))
+print("inactive definitions", sum(h.total() for (_, service), h in by_service.items() if not days[service]))
+```
