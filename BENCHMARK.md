@@ -13381,6 +13381,8 @@ SELECT k, COUNT(*) AS eligible_pairs, SUM((p1-p2)*(w1-w2)<0) AS reversals
 FROM pairs GROUP BY k ORDER BY k;
 ```
 
+In one [worker trial](bench/receipts/carrier-reversal-membership.json), Groq GPT-OSS 120B received the two lists for thresholds 30 and 100. It correctly identified 9E/EV entering, 9E/MQ and FL/WN leaving, and AA/MQ remaining, and cited both rows accurately. Its explanation used the eligible-pair totals (48 and 45). The reversal lists themselves shrank from three pairs to two. The worker made two requests using 797 input and 604 output tokens. The trial measured interpretation of the supplied lists.
+
 #### Can pairwise route comparisons form a leaderboard?
 
 Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
