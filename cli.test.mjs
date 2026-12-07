@@ -3351,6 +3351,18 @@ test('offline replay expands only truncated cited lines from the supplied captur
   assert.ok(!Object.hasOwn(compact.sourceLines[0],'fullText'));
 });
 
+test('offline replay resolves nonbreaking spaces around terminal citation colons',async()=>{
+  const {replayTerminalCitations}=await import('./worker.mjs');
+  const path=new URL('./bench/receipts/qualified-build-review-rows.json',import.meta.url);
+  const receipt=JSON.parse(await readFile(path,'utf8'));
+  const rows=receipt.terminalOutput.split('\n');
+  const replay=answer=>replayTerminalCitations(answer,receipt.terminalOutput).sourceLines??[];
+  assert.deepEqual(replay(receipt.answer).map(({line,text})=>[line,text]),[1,4,3,2].map(n=>[n,rows[n-1]]));
+  assert.deepEqual(replay('terminal\u00a0:\u00a02-3').map(row=>row.line),[2,3]);
+  for(const invalid of ['terminal\n:\u202f2','terminal\u202f:\n2','nonterminal\u202f:\u202f2'])
+    assert.deepEqual(replay(invalid),[]);
+});
+
 test('offline replay labels each exact saved excerpt separately',async t=>{
   const {dir}=await ownedTempDir(t,'minions-excerpt-origin-');
   const saved=path.join(dir,'receipt.json');

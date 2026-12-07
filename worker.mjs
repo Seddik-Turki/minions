@@ -960,7 +960,7 @@ function citedSourceLines(answer,{items,lineStarts},showUnknownMarkers=false) {
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
       /【read_file line(?:=|[ \t]+)([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?】/g,
-      /(?:^|[\s(;`,|\[])(\*\*|["'])?terminal:(?<first>[1-9]\d*)(?:[-\u2010\u2011\u2013](?<last>[1-9]\d*)|:(?<column>\d+))?\1(?=$|【|[\s;!?)`|\]]|,(?!\d)|\.(?=\s|$))/gi,
+      /(?:^|[\s(;`,|\[])(\*\*|["'])?terminal[\u00a0\u202f]*:[\u00a0\u202f]*(?<first>[1-9]\d*)(?:[-\u2010\u2011\u2013](?<last>[1-9]\d*)|:(?<column>\d+))?\1(?=$|【|[\s;!?)`|\]]|,(?!\d)|\.(?=\s|$))/gi,
       /\(terminal(?:(?::[^\S\r\n]+lines?)|(?:[^\S\r\n]+rows?))?[^\S\r\n]+([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /\(term:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /【1†L([1-9]\d*)(?:[-\u2010\u2011\u2013]L([1-9]\d*))?】/g,
