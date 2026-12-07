@@ -21428,6 +21428,56 @@ for sample in (set(range(len(windows))), early, late, early & late):
     print(len(sample & correct), len(sample))
 ```
 
+#### Does averaging activity-level correlations recover the fleet correlation?
+
+A reviewer asks whether two gravity axes vary together across the recorded test windows. Six workers each hold the windows for one activity. Which statistics should they send? On all 2,947 UCI HAR test windows, each pair of mean gravity axes changed the sign of its Pearson correlation after subtracting each activity's mean. A window-count-weighted average of the six local correlations also missed the magnitude of the within-activity result.
+
+| Mean gravity axes | All windows pooled | After subtracting activity means | Weighted average of local correlations |
+| --- | ---: | ---: | ---: |
+| X and Y | -0.70156 | +0.14178 | +0.38103 |
+| X and Z | -0.64309 | +0.02595 | +0.08054 |
+| Y and Z | +0.48996 | -0.11545 | -0.02411 |
+
+For one axis pair, each activity worker can send six numbers: window count, both column sums, both sums of squares and the sum of paired products. To answer the pooled question, add the six summaries component by component before centering. To describe variation around each activity's own mean, center each activity's sums first, add the centered sums and compute one correlation. Preserve the recorded pairing of axes within each window. These descriptive results weight each window equally and give no estimate of causation or independent participant effects.
+
+Replay with the pinned UCI HAR outer ZIP as the first argument (Python 3.10+). Output columns after the axis pair are windows, activities and the three correlations in table order.
+
+```python
+import io, itertools, math, sys, zipfile
+from collections import defaultdict
+
+with zipfile.ZipFile(sys.argv[1]) as outer:
+    with zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        def lines(path):
+            return data.read("UCI HAR Dataset/" + path).decode().splitlines()
+        features = [line.split()[1] for line in lines("features.txt")]
+        columns = [features.index("tGravityAcc-mean()-" + axis) for axis in "XYZ"]
+        labels = list(map(int, lines("test/y_test.txt")))
+        rows = [[float(fields[i]) for i in columns]
+                for fields in map(str.split, lines("test/X_test.txt"))]
+
+def centered(n, sx, sy, xx, yy, xy):
+    return xx - sx*sx/n, yy - sy*sy/n, xy - sx*sy/n
+
+def correlation(xx, yy, xy):
+    return xy / math.sqrt(xx * yy)
+
+for i, j in itertools.combinations(range(3), 2):
+    groups = defaultdict(list)
+    for label, row in zip(labels, rows, strict=True):
+        groups[label].append((row[i], row[j]))
+    stats = []
+    for pairs in groups.values():
+        x, y = zip(*pairs)
+        stats.append((len(x), sum(x), sum(y), sum(a*a for a in x),
+                      sum(b*b for b in y), sum(a*b for a,b in pairs)))
+    pooled = correlation(*centered(*map(sum, zip(*stats))))
+    within = correlation(*map(sum, zip(*(centered(*s) for s in stats))))
+    average = sum(s[0]*correlation(*centered(*s)) for s in stats) / len(rows)
+    print("XYZ"[i]+"XYZ"[j], len(rows), len(stats), round(pooled,5),
+          round(within,5), round(average,5))
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
