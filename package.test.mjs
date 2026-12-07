@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {existsSync} from 'node:fs';
+import {statSync} from 'node:fs';
 import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -9,14 +9,33 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('a fresh install of the tarball can start MCP and open the README references',async()=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
+  const nodeDir=path.dirname(process.execPath);
   let npmCli=process.env.npm_execpath;
+  let npmCommand=process.execPath;
+  if(npmCli && !statSync(npmCli,{throwIfNoEntry:false})?.isFile())
+    throw Error('Cannot locate npm CLI. Run npm run test:package to use the npm installation on PATH.');
   if(!npmCli && process.platform==='win32') {
-    const directories=[path.dirname(process.execPath), ...(process.env.PATH || '').split(path.delimiter).filter(Boolean)];
-    npmCli=directories.map(dir=>path.join(dir,'node_modules','npm','bin','npm-cli.js')).find(file=>existsSync(file));
-    assert.ok(npmCli,'Could not locate npm-cli.js. Run npm run test:package with your npm installation.');
+    const dirs=[nodeDir,...(process.env.PATH ?? '').split(path.delimiter)];
+    for(const entry of dirs) {
+      const dir=entry.replace(/^"(.*)"$/,'$1');
+      if(!path.isAbsolute(dir)) continue;
+      const cli=path.join(dir,'node_modules','npm','bin','npm-cli.js');
+      const node=path.join(dir,'node.exe');
+      if(statSync(cli,{throwIfNoEntry:false})?.isFile() && statSync(node,{throwIfNoEntry:false})?.isFile()) {
+        npmCli=cli;
+        npmCommand=node;
+        break;
+      }
+    }
+    if(!npmCli) throw Error('Cannot locate npm CLI. Run npm run test:package to use the npm installation on PATH.');
+  } else if(!npmCli) {
+    const bundled=path.resolve(nodeDir,'../lib/node_modules/npm/bin/npm-cli.js');
+    if(statSync(bundled,{throwIfNoEntry:false})?.isFile()) npmCli=bundled;
+    else npmCommand='npm';
   }
+  const npmArgs=npmCli ? [npmCli] : [];
   const dir=await mkdtemp(path.join(tmpdir(),'minions-packed-'));
-  const npm=(args,cwd,options={})=>execFileSync(npmCli ? process.execPath : 'npm',npmCli ? [npmCli,...args] : args,
+  const npm=(args,cwd,options={})=>execFileSync(npmCommand,[...npmArgs,...args],
     {cwd,encoding:'utf8',timeout:90000,...options});
   try {
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
