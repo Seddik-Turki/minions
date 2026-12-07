@@ -6270,6 +6270,51 @@ for trip,g in keys.items():
 print(sorted(trace.items()))
 ```
 
+#### How many ride counts still need stop order after checking trip IDs?
+
+Across the 236,584 reachable MBTA stop pairs in the preceding replay, counting distinct trips shared by both eligible endpoints resolved 2,654 of the 2,679 overestimates from separate endpoint counts. The other 25 still included trips with no permitted boarding before alighting. This is a retrospective comparison against ordered schedules. The shared-trip count alone cannot tell a worker which 25 queries need the extra check.
+
+| What reduced the estimate to the verified count? | Reachable pairs |
+|---|---:|
+| Separate counts already exact | 233,905 |
+| Only intersecting eligible trip IDs | 2,654 |
+| Only enforcing visit order | 23 |
+| Both checks reduced the estimate | 2 |
+
+For the ferry from `Boat-Logan` to `Boat-Aquarium` on route `Boat-F6`, direction 1, ten trips allowed boarding and ten allowed alighting. Nine trip IDs appeared in both sets. Only five trips offered the ride in the requested order. The route lookup with `--endpoint-counts` confirms 10/10/9/5. For a stop visited multiple times, comparing the earliest eligible boarding with the latest eligible alighting establishes whether *any* ordered ride exists on that trip. Each qualifying trip counts once.
+
+Append to the preceding systemwide replay. The two flags record whether intersecting IDs and then checking order each reduced the estimate.
+
+```python
+from itertools import product
+buckets = Counter()
+examples = {}
+for group,weights in sorted(patterns.items()):
+    board,alight,both,ordered = Counter(),Counter(),Counter(),Counter()
+    for stops,n in weights.items():
+        starts = {s for s,p,d in stops if p}
+        ends = {s for s,p,d in stops if d}
+        board.update({s:n for s in starts})
+        alight.update({s:n for s in ends})
+        # One contribution per pattern and pair, even for a repeated stop.
+        both.update({(s,t):n for s,t in product(starts,ends) if s!=t})
+        first,last = {},{}
+        for i,(s,p,d) in enumerate(stops):
+            if p:
+                first.setdefault(s,i)
+            if d:
+                last[s] = i
+        ordered.update({(s,t):n for s,t in product(starts,ends) if s!=t and first[s]<last[t]})
+    for (s,t),n in sorted(ordered.items()):
+        upper = min(board[s],alight[t])
+        overlap = both[s,t]
+        assert n <= overlap <= upper
+        key = (upper>overlap,overlap>n)
+        buckets[key] += 1
+        examples.setdefault(key,(group,s,t,upper,overlap,n))
+print(sorted(buckets.items()),examples)
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
