@@ -15288,6 +15288,59 @@ for depth, result in counts.items():
           sum(k == n for k, n in fully_eligible), len(fully_eligible))
 ```
 
+#### Which unresolved questions should get the next three passages?
+
+In the annotated Qasper replay, 745 eligible questions were still missing a complete evidence set after the first three BM25 paragraphs. A reviewer might prioritize the 120 questions that already had some evidence. Ranks four through six completed 27 of those questions (22.5%). They also completed 157 of the 625 questions that initially had **no** evidence (25.1%). A partial-only queue would have missed 157 of the 184 available recoveries.
+
+| Follow-up queue after depth three | Questions revisited | Additional paragraph selections | Newly covered questions | Papers newly complete on every eligible question |
+| --- | ---: | ---: | ---: | ---: |
+| Partial evidence | 120 | 360 | 27 | 6 |
+| No evidence | 625 | 1,875 | 157 | 28 |
+| Both queues | 745 | 2,235 | 184 | 37 |
+| Only the last unresolved question of a paper | 129 | 387 | 27 | 27 |
+
+The last row answers a different review need. If each finished paper can be released separately, selecting the 129 papers with exactly one unresolved eligible question recovered **27 of the 37** assignments that could become complete at depth six. It left 157 recoverable questions outside that queue. The partial and no-evidence rows overlap in the papers they revisit; three more papers finished only when both kinds of questions received follow-up. The initial 44 complete papers require no follow-up.
+
+These queues use annotation checks from the first pass. In a live investigation the parent would need a trustworthy way to mark questions as supported or unresolved. No worker self-assessment was tested. Paragraph selections count once per question even when questions retrieve the same passage. To replay, run this from the checkout root with the pinned test archive as the first argument.
+
+```python
+import json, runpy, sys, tarfile
+from collections import Counter
+
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+
+transitions = Counter()
+added_rows = Counter()
+completed_papers = Counter()
+last_questions = Counter()
+for pid, paper in papers.items():
+    states = []
+    for depth in (3, 6):
+        report = survey["paper_evidence_coverage"](pid, paper, depth)
+        states.append({qid: state for state, ids in report["questionIds"].items() for qid in ids})
+    before, after = states
+    assert before.keys() == after.keys()
+    body_size = sum(1 for _ in survey["body_passages"](paper))
+    extra = min(6, body_size) - min(3, body_size)
+    eligible = [qid for qid, state in before.items() if state in ("complete", "partial", "none")]
+    for qid in eligible:
+        transitions[before[qid], after[qid]] += 1
+        added_rows[before[qid]] += extra
+    open_ids = [qid for qid in eligible if before[qid] != "complete"]
+    if len(open_ids) == 1:
+        qid = open_ids[0]
+        last_questions[before[qid], after[qid]] += 1
+    for selected in ((), ("partial",), ("none",), ("partial", "none")):
+        if eligible and all((after[qid] if before[qid] in selected else before[qid]) == "complete"
+                            for qid in eligible):
+            completed_papers[selected] += 1
+print(sorted(transitions.items()))
+print(dict(added_rows), dict(completed_papers))
+print(sorted(last_questions.items()))
+```
+
 #### Can held-out questions share cited evidence with development questions?
 
 To audit a proposed five-fold evaluation within the pinned Qasper test archive, assign each question to a fold by SHA-256 of its question ID, then treat the other four folds as development data. Of 1,451 questions, 1,309 had at least one answerable annotation citing a body paragraph after whitespace normalization. For **451 of those 1,309**, another fold had a question citing the same text in the same paper. There were 321 distinct paper/text pairs spanning folds. A question counts once even when several citations overlap.
