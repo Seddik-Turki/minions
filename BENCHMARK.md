@@ -21301,6 +21301,7 @@ sources = [
     ("tests/data/", "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"),
     ("src/test/resources/", "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"),
 ]
+case_reports = []
 reports = []
 counts = Counter()
 prior = defaultdict(set)
@@ -21318,6 +21319,7 @@ for archive, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
                 continue
             current = defaultdict(set)
             rows = list(api["failure_rows"](root, include_retries=True, require_complete=True))
+            case_reports.append(rows)
             packet = api["shared_bodies"](rows)
             frequencies = Counter(r["body"] for r in packet["occurrences"])
             reports.append([name, [[b, frequencies[i]] for i, b in enumerate(packet["bodies"])]])
@@ -21339,6 +21341,40 @@ for archive, (prefix, digest) in zip(sys.argv[1:], sources, strict=True):
             for key, bodies in current.items():
                 prior[key].update(bodies)
 print(dict(counts))
+```
+
+#### Can a recurring test name identify the diagnostic to send a worker?
+
+In the same 169-report replay, 219 of 227 diagnostic occurrences had nonblank suite, class and test names. For 171 occurrences that combination had never appeared in an earlier report. Another 19 had several earlier bodies for that label. That left 29 occurrences where the parent could retrieve exactly one previously seen body by name. It matched the current body for 16 and differed for 13.
+
+In the Jenkins Boost.Test fixtures, suite 2, testcase 2 of both `boosttest/testcase2/result.xml` and `boosttest/testcase3/result.xml` reports the same named test and the same failed assertion, `check i == j failed [1 != 2]`. The first body points to `test.cpp` line 16 and the second to line 21. A worker handed the earlier body would have the wrong location for the second report. Compare the current projected body before reusing its text, and keep each occurrence's report path and case coordinates.
+
+Append this block to the preceding replay. Each report enters the lookup only after all its rows have been scored.
+
+```python
+known = defaultdict(set)
+outcomes = Counter()
+for rows in case_reports:
+    pending = []
+    for row in rows:
+        label = (row["suite"], row["case"].get("classname"), row["case"].get("name"))
+        if not all(field and field.strip() for field in label):
+            outcomes["incomplete label"] += 1
+            continue
+        body = json.dumps({k: row[k] for k in ("kind", "attributes", "text", "parts") if k in row},
+                          sort_keys=True)
+        previous = known[label]
+        if not previous:
+            status = "first report"
+        elif len(previous) > 1:
+            status = "ambiguous history"
+        else:
+            status = "same body" if body in previous else "changed body"
+        outcomes[status] += 1
+        pending.append((label, body))
+    for label, body in pending:
+        known[label].add(body)
+print(dict(outcomes))
 ```
 
 ### How much does sharing JUnit bodies across reports save in a batch review?
