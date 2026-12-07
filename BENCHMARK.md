@@ -26774,6 +26774,57 @@ Use the wheel member path and verified payload digest to select same-path change
 
 For a review focused on Python syntax, a second pass can group the 3,448 byte changes. On Python 3.12.16, parsing both revisions with type comments enabled and comparing AST dumps without position attributes gave 2,880 different trees and 568 equal trees. Every changed pair parsed. Repeating the comparison with the default parser made 21 of the 2,880 different pairs compare equal, bringing the equal-tree count to 589. After zeroing only the line-number field on type-ignore directives, eight of those 21 pairs compared equal and 13 still differed. In pip 20.2 to 20.3, three unchanged expressions carrying ignore directives in wheel_builder.py moved from lines 277, 300 and 305 to 275, 298 and 303. Check the affected statement before dismissing a location-only difference. To retrieve the six cited rows with their exact text, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --type-ignore-lines 20.2 20.3 pip/_internal/wheel_builder.py`. For that member pair, the two raw sources totalled 19,027 bytes. The indented JSON report with LF newlines used 1,213 bytes; a literal search for `# type: ignore` returned the same six lines in 498 bytes formatted as `version:line:original text` plus LF. Across all 11,548 Python file occurrences in the 27 wheels, that literal matched 2,691 parser-recognized directive lines, missed nine and added five. Repeated releases count separately. Run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-type-ignore-search` to retrieve all 14 disagreements with release, path, line number and source text. For example, pip 24.2 pkg_resources/__init__.py line 3319 uses `# type:ignore[arg-type]` without the space, and pip 22.0 rich/repr.py line 73 uses a double comment marker `## type: ignore` that matches the substring. The byte measurements describe input representations only. File scope also changes the result. The 27 pinned pip wheels contained no .pyi files. In the separately pinned NumPy 2.1.3 CPython 3.12 Windows x64 wheel, Python 3.12.16 parsed all 405 .py members and all 196 .pyi members. One .py member contained eight type-ignore directives; 20 stub members contained 335. A source-only scan would therefore omit 335 of 343 recorded directives in that artifact. This inventory includes every matching member in the wheel, including typing tests. Splitting by exact directory component `tests` placed 229 implementation files and 108 stubs inside those directories, with zero directives in either group. All 343 directives occurred outside that path scope. Seven directives had an empty tag and 336 named a single code. Of those, 302 named `misc`. The replay preserves the exact tag strings, including eight `[type-var]` entries and one `[typevar]` entry. These are annotations in source; their presence does not establish that a checker would emit those errors. Replay with `python bench/replay-pip-candidates.py --typing-inventory numpy-2.1.3-cp312-cp312-win_amd64.whl`. Directory membership alone does not establish public API status. For a typing review, retain the type-comment-aware comparison and inspect the source diff: the AST also records the line number of a type-ignore directive, so a moved directive alone can change this result. An equal tree can still conceal a relevant release change: between pip 20.0 and 20.1, `pip/_internal/__init__.py` lost its interpreter shebang. Keep the equal-tree group available for packaging, launcher and tooling reviews. These results do not establish runtime equivalence. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-syntax`.
 
+#### Which coverage comments can a syntax review overlook?
+
+A test maintainer asks which edited Python files changed the source lines marked `pragma: no cover`. Across 3,448 paired edits in 27 pinned pip wheels, 59 changed the multiset of marked line prefixes (the stripped source text before each matching comment). A queue based on syntax-tree changes catches 58. The remaining edit, in `pip/_vendor/distlib/index.py` from 22.1 to 22.2, added `# pragma: no cover` to the existing `except ImportError:` at line 15. The type-comment-aware AST stayed equal.
+
+Counting matching comments per file catches 46 of the 59 edits. The other 13 kept their counts while changing marked text. For example, entering 20.2, `pip/_vendor/packaging/_compat.py` changed a marked line from `if MYPY_CHECK_RUNNING:` to `if TYPE_CHECKING:`. For this task, give a worker the before and after marked lines, preserving repeated occurrences. The replay compares comment tokens on physical lines. Identical marked text can occur in different scopes, and the result measures source annotations rather than executed coverage.
+
+Replay with Python 3.12 and the pinned wheel directory as the first argument. The two Boolean output columns indicate equal syntax trees and equal marker counts, respectively.
+
+```python
+import ast, hashlib, io, re, runpy, sys, tokenize
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pattern = re.compile(r"\bpragma:\s*no\s+cover\b", re.I)
+cache = {}
+def inventory(data):
+    digest = hashlib.sha256(data).digest()
+    if digest not in cache:
+        tree = ast.parse(data, type_comments=True)
+        marks = Counter()
+        for token in tokenize.tokenize(io.BytesIO(data).readline):
+            if token.type == tokenize.COMMENT and pattern.search(token.string):
+                marks[token.line[:token.start[1]].strip()] += 1
+        cache[digest] = hashlib.sha256(ast.dump(tree).encode()).digest(), marks
+    return digest
+
+previous = {}
+counts = Counter()
+examples = {}
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        current = {p: inventory(wheel.read(p)) for p in wheel.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    for p in sorted(previous.keys() & current.keys()):
+        if previous[p] == current[p]:
+            continue
+        before_tree, before = cache[previous[p]]
+        after_tree, after = cache[current[p]]
+        if before == after:
+            continue
+        key = (before_tree == after_tree, before.total() == after.total())
+        counts[key] += 1
+        examples.setdefault(key, (version, p, list((before-after).items())[:1], list((after-before).items())[:1]))
+    previous = current
+for key in sorted(counts):
+    print(key, counts[key], examples[key])
+```
+
 #### Which changes disappear from a first-to-last wheel comparison?
 
 Across the 27 sampled pip wheels from 20.0 through 26.2, 676 Python paths appeared under `pip/`. Comparing presence and SHA-256 at the two endpoints showed differences for 592 paths. An audit across every sampled release found changes at 80 more paths. Of those, 79 appeared only between the endpoints. The other, `pip/_vendor/msgpack/exceptions.py`, stayed present: its bytes differed in 21.0 and returned to their starting value in 21.1. Only four paths stayed present with identical bytes throughout.
