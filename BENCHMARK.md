@@ -7062,6 +7062,58 @@ for name in ("Washington St @ School St", "Park Street"):
 
 ```
 
+#### Can a stop-code inventory cover every scheduled boarding location?
+
+In the pinned MBTA feed, all 7,034 nonblank `stop_code` values on stop and platform rows were unique and exactly matched the corresponding `stop_id`. A worker using a supplied nonblank code as an ID would therefore find the right record in this snapshot. A worker building a boarding inventory from nonblank codes would lose locations: 722 of the 7,756 stops and platforms had a blank code.
+
+Joining scheduled regular pickups by `stop_id` found 7,499 locations and 2,314,265 stop-time rows. Of those, **572 locations and 32,776 rows** had no stop code. Kenmore - 512 Commonwealth Ave (ID `9070150`) contributed 1,949 such rows. These are scheduled entries across the feed, with repeated trips and stops retained. A date-specific count requires the service calendar. Preserve the original ID on each review ticket and leave its rider-facing code blank when the source does.
+
+Run with the pinned MBTA ZIP as the first argument.
+
+```python
+import csv, hashlib, io, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as archive, archive.open("stops.txt") as raw:
+    rows = list(csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")))
+by_id = {r["stop_id"]: r for r in rows}
+assert len(by_id) == len(rows)
+groups = defaultdict(list)
+counts = Counter()
+for row in rows:
+    if row["location_type"] not in ("", "0"):
+        continue
+    code = row["stop_code"]
+    if not code:
+        counts["blank"] += 1
+        continue
+    groups[code].append(row)
+    if code == row["stop_id"]:
+        counts["same"] += 1
+    elif code in by_id:
+        counts["other ID"] += 1
+    else:
+        counts["no ID"] += 1
+print(counts, "distinct codes", len(groups))
+print("shared codes", sum(len(rs)>1 for rs in groups.values()))
+platforms = {r["stop_id"]:r for r in rows if r["location_type"] in ("", "0")}
+scheduled = Counter()
+with ZipFile(feed) as archive, archive.open("stop_times.txt") as raw:
+    for visit in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
+        if visit["stop_id"] in platforms and visit.get("pickup_type", "") in ("", "0"):
+            scheduled[visit["stop_id"]] += 1
+missing = {s:n for s,n in scheduled.items() if not platforms[s]["stop_code"]}
+print("regular pickup IDs and rows", len(scheduled), sum(scheduled.values()))
+print("without a code", len(missing), sum(missing.values()))
+print("blank code with platform code", sum(not r["stop_code"] and bool(r["platform_code"]) for r in platforms.values()))
+s = max(missing, key=missing.get)
+print(s, platforms[s]["stop_name"], platforms[s]["platform_code"], missing[s])
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
