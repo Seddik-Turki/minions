@@ -3107,6 +3107,8 @@ Across the 27 digest-pinned pip wheels, `pip/_internal/` contains one explicit a
 
 In pip 25.1, lines 71–73 pass `finder, build_isolation, check_build_deps`. In 25.2, lines 77–79 pass `build_env_installer, build_isolation, check_build_deps`. The first parameter after `self` in `distributions/base.py` changed from `finder` annotated as `PackageFinder` (line 47 starts the declaration) to `build_env_installer` annotated as `BuildEnvironmentInstaller` (line 49). An old three-positional-argument call still binds by count, but its first value now lands in the installer parameter. For a migration review, ask the worker to line up the old and new argument expressions with their destination parameters. Proving that an external caller supplies a suitable object takes evidence from that caller.
 
+In one [worker trial on four normalized excerpts](bench/receipts/pip-same-arity-caller.json), Groq served `openai/gpt-oss-120b`. The answer identified the first positional argument, named both expressions, and left the outcome for external callers open. The receipt quoted both caller lines (2 and 4). The answer also referred to the declarations on lines 1 and 3, which we checked against the input directly. The worker used `read_file` and two requests totaling 855 input and 626 output tokens. With four short lines, direct inspection is sufficient. This trial measured answer quality on one example.
+
 Replay with the wheel directory as the first argument. The scan compares normalized Python expressions and counts repeated occurrences. Dynamic lookups and calls made outside `pip/_internal/` are outside its scope.
 
 ```python
