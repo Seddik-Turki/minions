@@ -209,6 +209,20 @@ def coverage_directives(source, member):
             if token.type == COMMENT and pattern.search(token.string)]
 
 
+def scoped_coverage_directives(source, member):
+    rows = coverage_directives(source, member)
+    if not rows:
+        return rows
+    tree = ast.parse(source, filename=member)
+    definitions = sorted((node for node in ast.walk(tree)
+                          if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))),
+                         key=lambda node: (node.lineno, node.col_offset))
+    for row in rows:
+        row["definitionSpans"] = [{"name": node.name, "line": node.lineno, "endLine": node.end_lineno}
+                                  for node in definitions if node.lineno <= row["line"] <= node.end_lineno]
+    return rows
+
+
 def directive_rows(directory, version, member, extract):
     wheel = pinned_wheel(directory, version)
     with ZipFile(wheel) as archive:
@@ -2255,6 +2269,8 @@ if __name__ == "__main__":
     comparisons.add_argument("--move-candidates", choices=("python", "all"),
                              help="group removed and added pip/ paths with identical bytes at adjacent releases")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
+    comparisons.add_argument("--scoped-coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="include named class and function AST spans containing each marked line")
     comparisons.add_argument("--coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote comment lines matching pragma: no cover in one Python member of two pinned wheels")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
@@ -2363,9 +2379,13 @@ if __name__ == "__main__":
             result = [python_declarations(args.directory, version) for version in args.python_declarations]
         except (ValueError, OSError, BadZipFile, KeyError) as error:
             parser.error(str(error))
-    elif args.type_ignore_lines or args.coverage_lines:
-        before, after, member = args.type_ignore_lines or args.coverage_lines
-        extract = coverage_directives if args.coverage_lines else type_ignore_directives
+    elif args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines:
+        before, after, member = args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines
+        extract = type_ignore_directives
+        if args.coverage_lines:
+            extract = coverage_directives
+        elif args.scoped_coverage_lines:
+            extract = scoped_coverage_directives
         if not member.endswith(".py"):
             parser.error("expected a .py archive member")
         try:
