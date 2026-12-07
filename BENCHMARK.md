@@ -22599,6 +22599,62 @@ for name in survey["PUBLISHED"]:
 print(sum(counts.values()), sorted(counts.items()), len(states))
 ```
 
+#### Which edited Python files need a documentation reviewer?
+
+A release lead can give a worker a smaller queue when the task is specifically to review edits whose syntax-tree differences are confined to docstrings. Across 26 adjacent transitions in the 27 pinned pip wheels, 3,448 same-path Python files changed bytes. With CPython 3.12.16, 568 pairs already had equal type-comment-aware syntax trees, 164 more matched after removing docstrings, and 2,716 still differed. The 164 candidate edits occurred in 21 transitions. For example, in `pip/_internal/commands/show.py` the edit from 20.0 to 20.1 changed “informations” to “information” in a function docstring. The raw diff confirms this was the only changed line for that pair.
+
+Give a documentation reviewer both release labels, the full path and the source diff. Tree equality ignores ordinary comments and formatting, so other textual edits may coexist with a docstring change. Docstrings are observable through Python's `__doc__` attribute and may supply help text. A review of all documentation changes would also need the files with mixed code and docstring edits.
+
+Run from the checkout with the pinned wheel directory as the argument. The parser reads archived source without importing it. Only a leading string expression in a module, class or function body qualifies as a docstring.
+
+```python
+from pathlib import Path
+from zipfile import ZipFile
+from collections import Counter
+from functools import lru_cache
+import ast, hashlib, runpy, sys, warnings
+
+@lru_cache(maxsize=None)
+def fingerprints(payload):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = compile(payload, "<wheel member>", "exec", ast.PyCF_ONLY_AST | ast.PyCF_TYPE_COMMENTS)
+    def fingerprint():
+        return hashlib.sha256(ast.dump(tree, include_attributes=False).encode()).digest()
+    original = fingerprint()
+    for scope in ast.walk(tree):
+        if isinstance(scope, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if ast.get_docstring(scope, clean=False) is not None:
+                del scope.body[0]
+    return original, fingerprint()
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+names = sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."))))
+previous = {}
+counts = Counter()
+examples = []
+for name in names:
+    wheel_path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel_path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel_path) as z:
+        current = {p: z.read(p) for p in z.namelist() if p.startswith("pip/") and p.endswith(".py")}
+    for p in sorted(current.keys() & previous.keys()):
+        if previous[p] == current[p]:
+            continue
+        old, old_stripped = fingerprints(previous[p])
+        new, new_stripped = fingerprints(current[p])
+        if old == new:
+            counts["equalTree"] += 1
+        elif old_stripped == new_stripped:
+            counts["docstringTreeChanges"] += 1
+            examples.append((name.split("-")[1], p))
+        else:
+            counts["otherTreeChanges"] += 1
+    previous = current
+print(dict(counts), len({name for name, path in examples}))
+print(examples[:3])
+```
+
 #### Which Python paths gained their first statement beyond a docstring?
 
 Across the 26 adjacent release comparisons, 304 Python paths went from absent to containing a statement beyond a module docstring. No existing path moved into that class from an empty file, comments or a lone docstring. A queue limited to edits of existing files would therefore miss all 304 arrivals. Give the worker an added-path inventory for this question. The unit is a path in one transition, so a rename or a returning file can count as an arrival.
