@@ -9767,6 +9767,33 @@ for tail, rows in sorted(by_tail.items()):
 print(len(months), packets, endpoints, bridges, skipped, longest, example)
 ```
 
+#### Can workers keep the export's month labels for a predecessor lookup?
+
+In the flight export, 1,356 eligible departures from 892 aircraft fall in the next UTC month when indexed by actual departure instant. A parent assigning the twelve recorded months to workers can still recover every aircraft's preceding recorded departure on this dataset. Across 33,839 boundaries between consecutive nonempty recorded months for the same aircraft, the earliest instant in the later shard was always strictly after the latest in the earlier shard. The smallest separation was 420 minutes. A row-by-row comparison against the complete chronological history found zero differing predecessor sets across 328,521 flights.
+
+For this lookup, have each worker send its earliest and latest actual timestamps alongside its endpoint flight IDs per aircraft. Compare successive nonempty shards for the same aircraft. A strict separation certifies the chronological handoff even when the shard labels use a different calendar. On equality, merge the tied timestamp groups before assigning predecessors; on overlap, request the rows from the overlapping interval and merge them in timestamp order. For a report counting flights **by actual UTC month**, the 1,356 shifted flights still belong in the following month's total.
+
+Run this check after importing the pinned CSV into SQLite. It compares the two month definitions and computes the smallest per-aircraft boundary separation in minutes.
+
+```sql
+WITH timed AS (
+  SELECT tailnum, year*12 + month AS m,
+         unixepoch(time_hour)/60 + CAST(minute AS INTEGER) + CAST(dep_delay AS INTEGER) AS t
+  FROM flights WHERE tailnum <> '' AND dep_time <> '' AND dep_delay <> ''
+), span AS (
+  SELECT tailnum,m,min(t) AS lo,max(t) AS hi FROM timed GROUP BY tailnum,m
+), gaps AS (
+  SELECT lo - lag(hi) OVER (PARTITION BY tailnum ORDER BY m) AS gap FROM span
+), shifted AS (
+  SELECT *, strftime('%Y',t*60,'unixepoch')*12 + strftime('%m',t*60,'unixepoch') - m AS offset
+  FROM timed
+)
+SELECT (SELECT count(*) FROM shifted WHERE offset=1) AS next_month_rows,
+       (SELECT count(*) FROM shifted WHERE offset NOT IN (0,1)) AS other_shift,
+       (SELECT count(DISTINCT tailnum) FROM shifted WHERE offset=1) AS affected_tails,
+       count(gap) AS boundaries, min(gap) AS min_separation_minutes FROM gaps;
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
