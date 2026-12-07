@@ -4763,6 +4763,62 @@ for weights in (counts, sizes):
 print("sections", len(sections), "total bytes", sum(sizes.values()), "largest section", max(sizes.items(), key=lambda item: item[1]))
 ```
 
+#### Can the renderer review fit both a byte limit and a token limit?
+
+Give each fixture packet a 17,000-byte transport allowance and a 6,800-token input allowance, with prompts budgeted separately. On the same four-worker assignment, balancing by bytes alone exceeded the token cap twice. Balancing by section tokens alone exceeded the byte cap twice. The corpus fits both limits with all 26 sections intact.
+
+| Assignment | Largest packet in bytes | Largest packet in tokens | Workers within both caps |
+| --- | ---: | ---: | ---: |
+| Balance by bytes | 16,586 | 6,957 | 2 of 4 |
+| Balance by tokens | 18,008 | 6,683 | 2 of 4 |
+| Byte assignment with two section swaps | 16,915 | 6,798 | 4 of 4 |
+
+Starting from the byte assignment, exchange *Code spans* with *Indented code blocks*, and *Images* with *Fenced code blocks*. This is one feasible assignment. Measure each assembled packet in its final order with the target tokenizer. The tightest packet here leaves just two tokens of fixture allowance.
+
+Save the following as a CommonJS script beside `js-tiktoken@1.0.21` and pass the pinned CommonMark JSON path as its argument. Token counts use `o200k_base`.
+
+```javascript
+const {readFileSync} = require('node:fs');
+const {createHash} = require('node:crypto');
+const {getEncoding} = require('js-tiktoken');
+const raw = readFileSync(process.argv[2]);
+if (createHash('sha256').update(raw).digest('hex') !== 'd431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20') throw Error('Unexpected corpus');
+const enc = getEncoding('o200k_base');
+const groups = new Map();
+for (const {example,section,markdown,html} of JSON.parse(raw)) {
+  const line = JSON.stringify([example,section,markdown,html]) + '\n';
+  groups.set(section, (groups.get(section) ?? '') + line);
+}
+const sections = Array.from(groups, ([name,text]) => ({
+  name, text, bytes: Buffer.byteLength(text), tokens: enc.encode(text).length
+}));
+for (const unit of ['bytes','tokens']) {
+  const packets = Array.from({length:4}, () => ({load:0,items:[]}));
+  const ranked = [...sections].sort((a,b) => b[unit]-a[unit] || (a.name < b.name ? -1 : 1));
+  for (const section of ranked) {
+    const p = packets.reduce((a,b) => b.load < a.load ? b : a);
+    p.load += section[unit];
+    p.items.push(section);
+  }
+  function sizes() {
+    return packets.map(p => {
+      const text = p.items.map(s => s.text).join('');
+      return [Buffer.byteLength(text), enc.encode(text).length];
+    });
+  }
+  console.log(unit, sizes());
+  if (unit === 'bytes') {
+    for (const [left,right] of [['Code spans','Indented code blocks'],['Images','Fenced code blocks']]) {
+      const a = packets.find(p => p.items.some(s => s.name === left)).items;
+      const b = packets.find(p => p.items.some(s => s.name === right)).items;
+      const i = a.findIndex(s => s.name === left), j = b.findIndex(s => s.name === right);
+      [a[i],b[j]] = [b[j],a[i]];
+    }
+    console.log('after swaps', sizes());
+  }
+}
+```
+
 #### Which Markdown fixtures distinguish six candidate renderer settings?
 
 Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
