@@ -15269,6 +15269,63 @@ for extra in (1, 2, 4, 8):
     print(extra, *(totals[extra, side] for side in ("before", "after", "both")))
 ```
 
+#### When can the host repair an ambiguous paper citation locally?
+
+If the worker already supplied a target paragraph coordinate and a verbatim quote, the host can check which words would make that quote unique in the paper before asking for another worker turn. For each of the 1,374 ambiguous excerpt starts above, we supplied the recorded target coordinate to `--extend-quote`'s lookup function. It considered contiguous extensions at every occurrence of the base quote in that paragraph. The denominator counts excerpt starts in each distinct cited text once per paper. It does not weight worker responses.
+
+| Minimum total words added | Excerpt starts |
+| --- | ---: |
+| 1 | 487 |
+| 2 | 260 |
+| 3 to 4 | 252 |
+| 5 or more | 370 |
+| No identifying extension | 5 |
+
+Of 1,369 resolvable cases, 1,227 had one shortest extension, 141 had two and one had three. A checker that expects one predetermined string could reject a valid shortest answer in those 142 tied cases. Check the proposed quote against the full set and verify that it supports the claim. This local operation uses a supplied coordinate. If the intended paragraph is unknown, the host still needs evidence identifying it.
+
+The largest minimum was 28 added words. For paper `1906.01502`, try `--extend-quote 1906.01502 S1P3 "accommodate a target language with different word order."`. An exhaustive search over target substrings also found no unique quote through 27 added words and exactly one at 28. This is a case where retaining the coordinate can save a long quotation.
+
+```python
+import json, runpy, sys, tarfile
+from collections import Counter, defaultdict
+
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+lengths, ties = Counter(), Counter()
+longest = None
+for pid, paper in papers.items():
+    body = survey["quote_body"](paper)
+    locations = {tuple(text.split()): pos for pos, text in body.items()}
+    cited = {tuple(e.split()) for q in paper["qas"] for a in q["answers"]
+             if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]} & locations.keys()
+    for width in {min(8, len(words)) for words in cited}:
+        owners = defaultdict(set)
+        for pos, text in body.items():
+            words = text.split()
+            for i in range(len(words) - width + 1):
+                owners[tuple(words[i:i+width])].add(pos)
+        for words in sorted(cited):
+            if min(8, len(words)) != width:
+                continue
+            pos = locations[words]
+            for i in range(len(words) - width + 1):
+                base = words[i:i+width]
+                if len(owners[base]) < 2:
+                    continue
+                result = survey["shortest_quote_extensions"](body, pos, list(base))
+                added = result["addedWords"]
+                lengths[added] += 1
+                if added is not None:
+                    ties[len(result["quotes"])] += 1
+                    assert all(survey["quote_locations"](body, q.split()) == [pos] for q in result["quotes"])
+                    if longest is None or added > longest[0]:
+                        longest = added, pid, pos, " ".join(base)
+print("minimum added words", sorted((k,v) for k,v in lengths.items() if k is not None))
+print("unresolvable", lengths[None], "solution counts", sorted(ties.items()))
+print("longest", longest)
+```
+
 #### Can a second excerpt resolve an ambiguous research citation?
 
 When a worker's opening quote matches several paragraphs in a paper, ask for a second excerpt from the same passage and intersect the two sets of matching positions. On the pinned Qasper split, the first eight words uniquely located 2,743 of 2,766 distinct cited body texts counted once per paper. For the 23 ambiguous openings, taking the last eight words resolved 15: the closing quote alone identified 14, and one more needed both excerpts together. Eight still needed a paragraph coordinate or other evidence. Using closing quotes alone across the whole corpus would also lose 38 locations that opening quotes uniquely identified. This measures position lookup. Reading the identified passage is still necessary to verify the answer.
