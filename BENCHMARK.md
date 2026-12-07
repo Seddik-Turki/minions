@@ -9679,12 +9679,23 @@ For all 66 month pairs, the parent can start with the 8-bit reports and ask for 
 | Selected 12-bit children | 1,977 | 18,000 | 21,072 | 1 |
 | Selected 16-bit children | 3 | 9 | 21,081 | 0 |
 
-Only June and October needed the third round. Their counts became exact at 3,164 and 3,163. The other ten months still had nonzero interval widths, but all 66 strict comparisons agreed with a full scan of the tail IDs. The three rounds returned **15,868 fewer count rows** than the single uniform 16-bit report (36,949 rows). Both comparisons count occupied bucket reports, including every intermediate row in the adaptive run. The adaptive run also needs two rounds of follow-up requests. Request bytes, token usage and latency were unmeasured.
+Only June and October needed the third round. Their counts became exact at 3,164 and 3,163. The other ten months still had nonzero interval widths, but all 66 strict comparisons agreed with a full scan of the tail IDs. The three rounds returned **15,868 fewer count rows** than the single uniform 16-bit report (36,949 rows). Both comparisons count occupied bucket reports, including every intermediate row in the adaptive run. The adaptive run also needs two rounds of follow-up requests.
+
+How does the choice change when the parent and workers exchange JSON? Count each monthly request and response separately using o200k_base. The request carries the month, requested depth, and either null for the whole month or a sorted array of integer parent prefixes. Each reply carries the month, depth and sorted count rows. For the exact-list baseline the request carries the month and `airport-lists`, and the reply carries the month and three sorted airport lists.
+
+| Strategy | Monthly request/reply pairs | Request tokens | Response tokens | Total payload tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Uniform 16-bit counts | 12 | 72 | 553,733 | 553,805 |
+| Adaptive counts, all three rounds | 26 | 4,104 | 308,757 | 312,861 |
+| Exact tail-ID lists | 12 | 84 | 252,177 | 252,261 |
+
+Selective refinement saved 240,944 payload tokens against uniform 16-bit counts. Where the parent may receive identifiers, the exact lists settled the same ranking in one round and used **60,600 fewer tokens** than selective refinement. The count-only protocols keep tail strings out of replies. These are tokenizer measurements of compact message bodies under a shared schema. No model calls, provider billing or network latency enter the comparison.
 
 Append this to the preceding replay, which loads the pinned CSV and defines `groups`, `digest` and `bounds`. The parent chooses its requests from the count intervals. The replay uses tail IDs to simulate worker responses and checks the final ranking against the full union.
 
 ```python
 leaves = {}
+exchanges = defaultdict(list)
 def report(keys, month, bits):
     buckets = defaultdict(lambda: [set(), set(), set()])
     for index, airport in enumerate(("EWR", "JFK", "LGA")):
@@ -9692,9 +9703,16 @@ def report(keys, month, bits):
             prefix = digest[tail] >> (16 - bits)
             if keys is None or prefix >> 4 in keys:
                 buckets[prefix][index].add(tail)
-    for prefix, sets in buckets.items():
-        interval = bounds([len(s) for s in sets], [len(a & b) for a, b in combinations(sets, 2)])
+    rows = []
+    for prefix, sets in sorted(buckets.items()):
+        sizes = [len(s) for s in sets]
+        overlaps = [len(a & b) for a, b in combinations(sets, 2)]
+        rows.append([prefix, *sizes, *overlaps])
+        interval = bounds(sizes, overlaps)
         leaves[month, bits, prefix] = interval["minimum"]["union"], interval["maximum"]["union"]
+    request = [month, bits, sorted(keys) if keys is not None else None]
+    response = [month, bits, rows]
+    exchanges[bits].append((request, response))
     return len(buckets)
 
 total = sum(report(None, month, 8) for month in groups)
@@ -9721,6 +9739,24 @@ assert not unresolved
 actual = {month: len(set.union(*airports.values())) for month, airports in groups.items()}
 assert all(low <= actual[m] <= high for m, (low, high) in intervals.items())
 assert sorted(actual, key=actual.get) == sorted(intervals, key=intervals.get)
+
+if tokenizer:
+    rounds = list(exchanges.items())
+    exchanges.clear()
+    for month in groups:
+        report(None, month, 16)
+    rounds.append(("uniform 16", exchanges[16]))
+    exact_messages = []
+    for month, airports in groups.items():
+        lists = [sorted(airports[code]) for code in ("EWR", "JFK", "LGA")]
+        exact_messages.append(([month, "airport-lists"], [month, lists]))
+    rounds.append(("exact IDs", exact_messages))
+    for label, messages in rounds:
+        texts = [json.dumps(body, separators=(",", ":")) for pair in messages for body in pair]
+        lengths = json.loads(subprocess.check_output(["node", "-e", token_script], cwd=tokenizer,
+                             input=json.dumps(texts).encode("utf-8")))
+        print(label, len(messages), "request tokens", sum(lengths[::2]),
+              "response tokens", sum(lengths[1::2]))
 ```
 
 #### How cheaply can the parent recover every airport's exact aircraft list?
