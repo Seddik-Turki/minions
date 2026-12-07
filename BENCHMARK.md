@@ -20028,6 +20028,43 @@ print("nonempty integer edges", sum(bool(depths[k]) for k in bins))
 print("widest remaining uncertainty", max(n - depths[k] for k, n in bins.items()))
 ```
 
+#### Does the catalog meet a minimum event count?
+
+Suppose each month has already supplied its integer depth histogram and edge counts. A reviewer asks whether at least T events reached 10.5 km. The parent can answer yes for T up to 3,356 and no for T above 3,425. Only the 69 targets between those decisions need a follow-up. Ask one month for its qualifying count within the open interval (10, 11) km. Each qualifying event raises the lower bound, and each remaining event from that interval lowers the upper bound. Stop as soon as either bound decides the question.
+
+Replaying each integer target from 1 through 6,397 as a separate query, 6,328 needed zero follow-ups. Calendar order took 323 monthly lookups across the 69 remaining queries. Asking the month with the most unresolved events first took 302, with calendar order breaking ties. Both orders needed nine replies to establish at least 3,388 and all twelve to rule out 3,389. Every decision agreed with a full count. These totals assume fresh queries against existing summaries. If the same depth cutoff will be queried repeatedly, caching all twelve replies gives the exact count once.
+
+Append this block to the catalog replay above.
+
+```python
+cut = Decimal("10.5")
+uncertain, qualified = {}, {}
+for month, rows in months.items():
+    partial = [h for _, h in rows.values() if 10 < h < 11]
+    uncertain[month] = len(partial)
+    qualified[month] = sum(h >= cut for h in partial)
+
+known = sum(h >= 11 for _, h in events.values())
+truth = sum(h >= cut for _, h in events.values())
+def decide(target, order):
+    low, high = known, known + sum(uncertain.values())
+    requests = 0
+    for month in order:
+        if low >= target or high < target:
+            break
+        if uncertain[month]:
+            requests += 1
+            low += qualified[month]
+            high -= uncertain[month] - qualified[month]
+    assert (low >= target) == (truth >= target) and (low >= target or high < target)
+    return requests
+
+for order in (sorted(months), sorted(months, key=lambda m: (-uncertain[m], m))):
+    counts = [decide(t, order) for t in range(1, len(events) + 1)]
+    print("no follow-up, total follow-ups, worst", counts.count(0), sum(counts), max(counts))
+    print("targets 3388 and 3389", decide(3388, order), decide(3389, order))
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
