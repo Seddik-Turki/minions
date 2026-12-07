@@ -26745,3 +26745,43 @@ print(sum(median(h) != median(definitions[r]) for r, h in runs.items()))
 print("route 77", definitions["77"].total(), runs["77"].total(), median(definitions["77"]), median(runs["77"]))
 print("inactive definitions", sum(h.total() for (_, service), h in by_service.items() if not days[service]))
 ```
+
+#### Can workers verify a proposed median without returning every duration?
+
+For a candidate duration, have each disjoint route and service group report its total, the number strictly below the candidate and the number equal to it. Weight all three by active service dates and sum. For a nonempty population the lower median equals the candidate exactly when the target rank is greater than the below count and no greater than the below-plus-equal count.
+
+Here the target is rank 144,661 of 289,322 scheduled trip occurrences. At 29 minutes, just 141,626 trips are at or below the candidate, so the median must be higher. At 30 minutes, 141,626 are strictly below and 7,398 equal it. Their block occupies ranks 141,627 through 149,024, which certifies 30 minutes. The same check at 33 minutes points lower. A rejected candidate gives the direction for a follow-up but leaves the exact value open.
+
+Using each route's trip-definition median as its proposed schedule-weighted median confirmed 111 of 190 active routes. The scheduled median was higher on 76 and lower on three. The replay compares all verdicts against full route histograms and independently checks the three fleet totals against the date-expanded counts. For a new candidate, workers must retain the underlying counts or reread their input.
+
+Append to the preceding service-calendar replay.
+
+```python
+def counts_at(hist, candidate):
+    return (hist.total(), sum(n for d, n in hist.items() if d < candidate), hist[candidate])
+
+def direction(total, below, equal):
+    rank = (total + 1) // 2
+    assert total > 0 and 0 <= below <= below + equal <= total
+    if rank <= below:
+        return "lower"
+    if rank > below + equal:
+        return "higher"
+    return "confirmed"
+
+for candidate in (1740, 1800, 1980):
+    reports = [tuple(days[service] * n for n in counts_at(h, candidate))
+               for (_, service), h in by_service.items() if days[service]]
+    totals = tuple(map(sum, zip(*reports)))
+    assert totals == counts_at(expanded, candidate)
+    print(candidate, totals, direction(*totals))
+
+verdicts = Counter()
+for route, hist in runs.items():
+    candidate = median(definitions[route])
+    result = direction(*counts_at(hist, candidate))
+    truth = median(hist)
+    assert result == ("lower" if truth < candidate else "higher" if truth > candidate else "confirmed")
+    verdicts[result] += 1
+print(sorted(verdicts.items()))
+```
