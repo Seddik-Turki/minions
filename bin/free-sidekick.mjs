@@ -1073,11 +1073,15 @@ else switch (command) {
       }));
       const native = arms.find(row => row.arm === 'native');
       const free = arms.find(row => row.arm === 'free');
+      const nativeTotal = native.hostTokens + native.freeWorkerTokens;
+      const freeTotal = free.hostTokens + free.freeWorkerTokens;
+      const combinedTokensSaved = nativeTotal - freeTotal;
+      const combinedPercentReduction = Number((100 * combinedTokensSaved / nativeTotal).toFixed(1));
       const hostTokensSaved = native.hostTokens - free.hostTokens;
       const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
       if (rest.includes('--json')) {
         console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
-          arms, evidence, hostTokensSaved, hostPercentReduction, billingMeasured: false}));
+          arms, evidence, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
       } else {
         console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
         for (const row of arms) {
@@ -1085,6 +1089,8 @@ else switch (command) {
           console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
         }
         console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
+        console.log(`Including reported worker tokens, Minions used ${freeTotal.toLocaleString('en-US')} tokens versus ${nativeTotal.toLocaleString('en-US')} for the native run (${combinedPercentReduction}% fewer).`);
+        console.log('Both approaches used a free gateway. The native run included one child Read and two parent Reads.');
         console.log('Host counts come from each Claude Code final result event. Billing and plan credits were unmeasured.');
         console.log('Check the failed stage, missing file and skipped stage against the saved answers:');
         for (const row of evidence) console.log(`${pilot.fixture}:${row.line}  ${row.text}`);
