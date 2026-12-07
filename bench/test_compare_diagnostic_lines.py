@@ -75,3 +75,24 @@ class CitationLookupTest(unittest.TestCase):
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
             after.write_bytes(b"x\n")
             self.assertEqual(json.loads(subprocess.check_output(command + ["2"]))["exactLines"], [])
+
+    def test_lookup_scoped_to_nested_definition(self):
+        with TemporaryDirectory() as directory:
+            before, after = (Path(directory) / name for name in ("before.py", "after.py"))
+            body = "    async def fetch(self):\n        return 1\n"
+            before.write_text("class A:\n" + body + "class B:\n" + body, encoding="utf8")
+            after.write_text("class B:\n" + body + "class A:\n" + body, encoding="utf8")
+            command = [sys.executable, str(Path(__file__).with_name("compare-diagnostic-lines.py")),
+                       str(before), str(after), "--python-definition"]
+            result = subprocess.run(command, capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (2, b""))
+            command += ["--locate-line", "3", "--limit", "1"]
+            report = json.loads(subprocess.check_output(command))
+            self.assertEqual(report, {"beforeLine": 3, "definitionPath": ["A", "fetch"],
+                                      "exactLines": [6], "contextLines": [], "exactCount": 1, "contextCount": 0})
+            after.write_text("class B:\n" + body, encoding="utf8")
+            self.assertEqual(json.loads(subprocess.check_output(command))["exactCount"], 0)
+            after.write_text("class B(\n", encoding="utf8")
+            invalid = subprocess.run(command, capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
+            self.assertIn(b"after.py", invalid.stderr)

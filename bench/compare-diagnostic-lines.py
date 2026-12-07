@@ -1,5 +1,6 @@
 """Compare two diagnostic captures by exact line and occurrence count."""
 import argparse
+import ast
 import codecs
 from collections import Counter
 import hashlib
@@ -44,9 +45,25 @@ def windows(lines):
         yield previous, current, None
 
 
+def lookup_input(path, encoding, scope_to_definition):
+    lines = read_lines(path, encoding)
+    if not scope_to_definition:
+        return lines, None
+    rows = list(lines)
+    tree = ast.parse("\n".join(rows), filename=str(path), type_comments=True)
+    # Enclosing nodes precede nested definitions in the breadth-first walk.
+    owners = [()] * (len(rows) + 1)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            owner = (*owners[node.lineno], node.name)
+            owners[node.lineno:node.end_lineno + 1] = [owner] * (node.end_lineno - node.lineno + 1)
+    return iter(rows), owners
+
+
 def locate_line(args):
     source = None
-    for number, window in enumerate(windows(read_lines(args.before, args.before_encoding)), 1):
+    lines, old_owners = lookup_input(args.before, args.before_encoding, args.python_definition)
+    for number, window in enumerate(windows(lines), 1):
         if number == args.locate_line:
             source = window
     if source is None:
@@ -55,7 +72,10 @@ def locate_line(args):
     hits = []
     contextual = []
     exact_count = context_count = 0
-    for number, (left, text, right) in enumerate(windows(read_lines(args.after, args.after_encoding)), 1):
+    lines, new_owners = lookup_input(args.after, args.after_encoding, args.python_definition)
+    for number, (left, text, right) in enumerate(windows(lines), 1):
+        if new_owners is not None and new_owners[number] != old_owners[args.locate_line]:
+            continue
         if text == quote:
             exact_count += 1
             if args.limit is None or len(hits) < args.limit:
@@ -65,6 +85,8 @@ def locate_line(args):
                 if args.limit is None or len(contextual) < args.limit:
                     contextual.append(number)
     report = {"beforeLine": args.locate_line, "exactLines": hits, "contextLines": contextual}
+    if old_owners is not None:
+        report["definitionPath"] = old_owners[args.locate_line]
     if args.limit is not None:
         report.update(exactCount=exact_count, contextCount=context_count)
     return report
@@ -83,6 +105,8 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("--locate-line", type=int, metavar="N",
                         help="list exact target lines for before line N and those matching its available neighbors")
+    parser.add_argument("--python-definition", action="store_true",
+                        help="restrict lookup to hits under the same chain of Python class and function names")
     parser.add_argument("--limit", type=int, help="show up to this many entries per list, in first-seen order; lookup counts include all matches")
     parser.add_argument("--max-chars", type=int, help="limit the displayed prefix of each changed line in Unicode code points")
     parser.add_argument("--fail-on-added", action="store_true",
@@ -97,12 +121,14 @@ if __name__ == "__main__":
         parser.error("--max-chars must be nonnegative")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
+    if args.python_definition and args.locate_line is None:
+        parser.error("--python-definition requires --locate-line")
     if args.locate_line is not None:
         if args.locate_line < 1 or args.max_chars is not None or args.fail_on_added:
             parser.error("--locate-line needs a positive line number and cannot be combined with difference options")
         try:
             print(json.dumps(locate_line(args)))
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, SyntaxError, RecursionError) as error:
             parser.exit(1, f"Cannot locate source line: {error}\n")
         raise SystemExit(0)
     try:
