@@ -16694,6 +16694,51 @@ for paper in papers.values():
 print(sorted(results.items()))
 ```
 
+#### Would a paragraph-number check catch a citation copied from another paper?
+
+Across the 416 Qasper test papers, we paired questions with identical wording in different papers whenever both had at least one answerable annotation supported by a single distinct nonblank paragraph matching the body verbatim. For each ordered pair, we looked up each distinct evidence coordinate from the first question in the second paper. Of 209 lookups, 60 pointed outside the second paper’s nonblank paragraphs, 143 pointed to a real paragraph outside its single-paragraph reference sets, and six landed on a reference paragraph there too. A check that only opens the paragraph would accept 149 of the 209 substitutions. This counts constructed substitutions. It does not estimate how often workers make the error or judge support beyond the recorded annotations.
+
+For example, both papers ask “what was the baseline?” Paper `1708.05521` cites `S4P1`. Paper `1804.07445` also has an `S4P1`, but its only single-paragraph reference is `S7P1`. Keep the paper ID with the coordinate when handing evidence back to the parent.
+
+Replay with the pinned Qasper test archive as the first argument.
+
+```python
+import collections, itertools, json, sys, tarfile
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+questions = collections.defaultdict(list)
+for paper_id, paper in papers.items():
+    body = {(s, p): text for s, section in enumerate(paper["full_text"], 1)
+            for p, text in enumerate(section["paragraphs"], 1) if text.strip()}
+    for q in paper["qas"]:
+        evidence = set()
+        for annotation in q["answers"]:
+            answer = annotation["answer"]
+            paragraphs = {text for text in answer["evidence"] if text.strip()}
+            if not answer["unanswerable"] and len(paragraphs) == 1:
+                evidence.update(pos for pos, text in body.items() if text in paragraphs)
+        if evidence:
+            questions[q["question"]].append((paper_id, body, evidence))
+counts = collections.Counter()
+example = None
+for wording, rows in questions.items():
+    for source, target in itertools.permutations(rows, 2):
+        if source[0] == target[0]:
+            continue
+        for pos in sorted(source[2]):
+            if pos not in target[1]:
+                state = "absent"
+            elif pos in target[2]:
+                state = "also_evidence"
+            else:
+                state = "other_paragraph"
+                if example is None:
+                    example = (wording, source[0], target[0], pos, sorted(target[2]))
+            counts[state] += 1
+print(sum(counts.values()), dict(counts), example)
+```
+
 #### Which paper supplied a quote when two papers share its paragraph ID?
 
 The quote “We evaluate our model on three tasks:” occurs at `S7P1` in both `1805.07882` and `1606.02601`. Even the quote and local paragraph ID together leave the paper ambiguous. Run `python bench/survey-qasper.py ARCHIVE --locate-quote "We evaluate our model on three tasks:"` against the [pinned Qasper test archive](https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz). The [lookup](bench/survey-qasper.py) returns both paper-qualified positions across 416 papers. Append the paper IDs from the actual worker packet to restrict the search. A single match identifies a position only within the searched papers. For a saved handoff, pass the full citation to `--cited-passage QUESTION_ID PAPER_ID/S7P1` to verify the paper and coordinate together. A mismatched paper ID exits 2 with empty stdout even when the quote occurs at the same coordinate in the saved packet. If the worker also quotes "hyperparameter tuning to optimize performance on each task.", append `--also-contains "hyperparameter tuning to optimize performance on each task."` to the lookup. Across all 416 papers, only `1606.02601/S7P1` contains both excerpts. The other paragraph consists entirely of the seven-word opening, so a second excerpt from that short paragraph cannot distinguish it from the longer one.
