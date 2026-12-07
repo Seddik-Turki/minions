@@ -1,6 +1,6 @@
 # Minions weekly report, December 1–7, 2026
 
-Through December 7 at 08:28 Tunis time, the development branch added two demos people can run offline, expanded provider discovery, and shipped local tools for preparing and checking worker assignments. The [branch comparison](https://github.com/seddik-degla-ai/minions/compare/5483d191...fe41e491) covers 3,014 commits, 499 changed files and 224 added files under `bench/receipts`. These figures describe branch activity. Publication of a release is a separate milestone.
+Through December 7 at 09:25 Tunis time, the local development branch added offline demos, expanded free-route discovery and added tools for preparing and checking worker assignments. The comparison from `5483d191` through `1c6f8b64` covers 3,040 commits, 502 changed files and 226 added receipt files. The launch checks below identify what a visitor could access at the time of testing.
 
 ## What users can try
 
@@ -11,13 +11,18 @@ Through December 7 at 08:28 Tunis time, the development branch added two demos p
 | Investigate a free route | The scout surfaces OmniRoute claims by exact model ID, including the provider, source and check date. In a pinned NVIDIA comparison, 14 of 16 directory model IDs appeared in the inventory. Availability for a particular account and tool-calling support still require a probe. [Inventory receipt](../bench/receipts/omniroute-nvidia-listing-check.json) |
 | Prepare a bounded data task | The CSV planner can keep records together and budget for the transmitted line endings. On a 3,619-row BGL export, CRLF conversion pushed 14 of 15 reused ranges over 4,096 bytes. Planning for CRLF produced 16 packets, the largest 4,094 bytes. [Planner](../bench/locate-csv-records.py) · [Hourly data](../demo/bgl-hourly-counts.csv) |
 | Review a source citation after an upgrade | The Python lookup can narrow repeated quotes to the same class or function. Across 27 pip wheels, definition names and neighboring lines resolved 1,142 of 1,181 ambiguous moved statement citations in comparisons with unchanged syntax trees. [Lookup](../bench/compare-diagnostic-lines.py) |
-| Choose a CI performance investigation | The JUnit timing tool now ranks cumulative case seconds by suite, class or test and retains tied leaders. In one fixture, the suite with the slowest case accumulated 72.422 seconds, while a different suite accumulated 141.597. [Timing tool](../bench/survey-junit-timings.py) |
+| Choose a CI performance investigation | Rank one suite occurrence with `--cumulative-by suite-index` when browser runs share a name. A Jenkins fixture pooled 61.919 seconds from Chrome and 79.678 from Internet Explorer under one label. Use `--half-time-cases` to select cases covering half the recorded case time, including cutoff ties. [Timing tool](../bench/survey-junit-timings.py) |
+| Review uncertain measurements | For the pinned earthquake catalog, `--depth-review 40` selected the 334 of 6,397 events whose reported depth uncertainty could change whether they qualified. Each row includes its original CSV line. Of those 334, 163 had nominal depths below 40 km. [Review tool](../bench/replay-usgs-extrema.py) |
 
 ## What the savings evidence supports
 
 The clearest launch example remains the build-log pilot. With the same three checks passing in both runs, Claude Code used 48,091 host tokens with Minions and 169,836 with a native subagent, a 72% reduction in that comparison. Each arm ran once. The Minions worker attempts used another 2,027 tokens, for 50,118 combined and a 70.5% reduction. The native parent read the log twice and its child read it once. The Minions parent made one delegation call. A separate local-search study found that directly searching for known evidence could use fewer host tokens than delegation. Neither experiment measured a change in billed credits. [Build-log pilot](../build-log-pilot.json) · [Workflow comparisons](../README.md#what-the-benchmarks-show)
 
 The two-paper trial measures a different cost. Grouping used 965 worker tokens across two requests. Separate runs used 1,459 across four requests. Both approaches named both datasets. Only the grouped answer gave both full passage IDs. Host usage was unmeasured. [Research receipt](../bench/receipts/qasper-two-datasets.json)
+
+The CI and earthquake studies measured serialized inputs offline. Across 99 JUnit reports with positive total case time and complete timing coverage, sending the selected cases and coverage metadata used 7,859 tokens versus 68,452 for all case timings. On 35 of those reports, the full timing list was smaller. At the earthquake cutoff of 40 km, sending crossing rows and fixed counts used 6,193 tokens versus 112,086 for the same four fields across all events. Both replays use `o200k_base`. [CI replay](../BENCHMARK.md#how-much-context-does-a-ci-timing-review-packet-save) · [Earthquake replay](../BENCHMARK.md#what-does-it-cost-to-send-the-depth-review-queue)
+
+In a separate live four-case test, Groq's `openai/gpt-oss-120b` correctly distinguished the two cases needed to cover half the recorded time from the four returned when retaining ties. It used two requests, 830 input tokens and 841 output tokens. Replaying that answer also exposed a citation parser issue. Minions now retains the full short range in citations such as `【read_file line 2-5】`. [Trial receipt](../bench/receipts/junit-half-time-ties.json)
 
 ## Launch readiness
 
