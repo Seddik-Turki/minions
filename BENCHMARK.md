@@ -650,6 +650,12 @@ for term, groups in hits.items():
     print(term.decode(), [len(p.encode('utf-8')) for p in packets], tokens.strip())
 ```
 
+#### Which timeout questions can a five-row worker packet answer?
+
+If the question asks how often the two reported replies equal their corresponding expected commands, send the excerpt and occurrence count for each of the five late timeout groups. Include the first and last archive line in each group to support example lookups. Recounting the individual source records gives one with both values equal (archive line 1,523,435), one with only the operation reply equal (2,965,801), and 750 with neither equal (715 + 13 + 22). These comparisons describe values printed in the records.
+
+In a [worker trial](bench/receipts/bgl-timeout-command-agreement.json), Groq GPT-OSS 120B got all three counts and both requested examples right. It cited the correct table rows in its answer. Asked whether every line in the last category could be enumerated, it listed the three first lines and said they accounted for 750 occurrences. The table supplies six distinct endpoint lines for that category and omits the other 744. The answer left this limit unstated. The worker made two requests with 1,030 input and 826 output tokens. For an exhaustive list of source IDs, use the grouped location lists from the preceding replay.
+
 ### Retrieving a known alert line from a retained capture
 
 The pinned BGL.log (archive MD5 `4452953c470f2d95fcb32d5f6e733f7a`) was split in file order into 45 captures of at most 16 MiB, ending each capture on a whole record. For each of the 37 captures containing a labeled alert (first field other than `-`), the parent requested its first alert by the already-known line number. Across these lookups, reading the whole capture would consume 608,967,964 bytes. Trying a 64 KiB prefix then reading the remainder on a miss would consume 508,698,253 bytes. Only six requested lines ended within that prefix.

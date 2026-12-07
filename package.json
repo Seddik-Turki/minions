@@ -104,6 +104,7 @@
     "bench/receipts/bundled-demo-stdio.json",
     "bench/receipts/build-log-structured-findings.json",
     "bench/receipts/carrier-ranking-cycle.json",
+    "bench/receipts/bgl-timeout-command-agreement.json",
     "bench/receipts/bgl-late-match-columns.json",
     "bench/receipts/carrier-reversal-membership.json",
     "bench/receipts/flight-service-level-interpretation.json",
