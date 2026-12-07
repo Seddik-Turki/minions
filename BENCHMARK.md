@@ -5956,6 +5956,8 @@ Of 61 eligible top-level terminal receipts at `b6e2ea28`, 38 exported rows with 
 
 The largest complete export was 935 bytes, from `aircraft-manufacturer-rankings.json`. Each admitted export was byte-identical to its uncapped counterpart. These sizes cover the cited rows alone. A worker prompt and transport framing consume additional space.
 
+Pooling the 38 strict exports yields 118 rows but only ten distinct line numbers. Seven numbers refer to different text across receipts, accounting for 115 rows. A map keyed only by line number would retain ten rows and discard 108. For example, line 1 is manufacturer data in `aircraft-manufacturer-rankings.json` and a batch description in `batch-overlap-feasibility.json`. Keep the receipt ID with each row, or with its enclosing group, and ask for that ID alongside the original line number when a worker cites the combined handoff.
+
 Run from the checkout root with Python and Node. The replay reads each saved receipt from the pinned Git revision and measures the CLI's raw stdout before applying each cap.
 
 ```python
@@ -5971,6 +5973,7 @@ limits = (128, 512, 2048, 8192)
 accepted = Counter()
 reasons = Counter()
 sizes = []
+exports = {}
 with tempfile.TemporaryDirectory() as tmp:
     receipt = Path(tmp) / 'saved.json'
     for path in sorted(p for p in paths if p.endswith('.json')):
@@ -5987,6 +5990,7 @@ with tempfile.TemporaryDirectory() as tmp:
             continue
         size = len(out.stdout)
         sizes.append((size,path))
+        exports[path] = [json.loads(line) for line in out.stdout.splitlines()]
         for limit in limits:
             result = subprocess.run(cmd+['--max-review-bytes',str(limit)],capture_output=True)
             if size <= limit:
@@ -5995,6 +5999,15 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 assert result.returncode == 1 and not result.stdout and f'require {size} UTF-8 bytes'.encode() in result.stderr
 print(len(sizes),reasons,sorted(accepted.items()),max(sizes))
+from collections import defaultdict
+by_line = defaultdict(list)
+for path, rows in exports.items():
+    for number, text in rows:
+        by_line[number].append((path,text))
+scoped = sum(map(len, exports.values()))
+distinct_pairs = {(number,text) for rows in exports.values() for number,text in rows}
+conflicting = {n:rows for n,rows in by_line.items() if len({t for _,t in rows}) > 1}
+print(len(exports), scoped, len(by_line), len(distinct_pairs), len(conflicting), sum(map(len,conflicting.values())))
 ```
 
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
