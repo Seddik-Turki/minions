@@ -96,3 +96,17 @@ class CitationLookupTest(unittest.TestCase):
             invalid = subprocess.run(command, capture_output=True)
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
             self.assertIn(b"after.py", invalid.stderr)
+
+    def test_decorators_follow_the_named_definition(self):
+        with TemporaryDirectory() as directory:
+            before, after = (Path(directory) / name for name in ("old.py", "new.py"))
+            first = "    @property\n    def x(self): return 1\n"
+            second = "    @(\n        wrap\n    )\n    @property\n    async def y(self): return 2\n"
+            before.write_text("class C:\n" + first + second)
+            after.write_text("class C:\n" + second + first)
+            command = [sys.executable, str(Path(__file__).with_name("compare-diagnostic-lines.py")),
+                       str(before), str(after), "--python-definition", "--locate-line"]
+            for old, new, name in [(2, 7, "x"), (4, 2, "y"), (7, 5, "y")]:
+                report = json.loads(subprocess.check_output(command + [str(old)]))
+                self.assertEqual(report["definitionPath"], ["C", name])
+                self.assertEqual(report["exactLines"], [new])

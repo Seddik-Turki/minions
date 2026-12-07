@@ -19539,6 +19539,57 @@ print(sorted(scope_results.items()))
 print(sorted(handoff_results.items()))
 ```
 
+#### What should a worker cite when several methods use the same decorator?
+
+Across the 27 pinned pip wheels, 10,810 decorator occurrences occupied a physical line containing only `@property` and optional whitespace. For 9,575 occurrences the exact line repeated among property decorators under the same enclosing definition in that file. Including the decorated definition's own name reduced the ambiguous occurrences to four. All four were in pip 25.1's vendored `typing_extensions.py`. Looking up the `_UnpackAlias.__typing_unpacked_tuple_args__` decorator at line 2712 returned both 2712 and 2746, even after checking immediate neighbors. Each shipped occurrence counts once per release. This measures how well a locator identifies a decorator within one file. Matching the text and name across releases still requires checking the method in the target version.
+
+For decorator findings, send the release, path, decorated definition name, and quoted line. The citation lookup's `--python-definition` option includes decorators in the definition span. When a name repeats, inspect its surrounding code before reusing a citation.
+
+```python
+import ast
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+cache = {}
+totals = Counter()
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        for path in archive.namelist():
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            raw = archive.read(path)
+            digest = hashlib.sha256(raw).digest()
+            if digest not in cache:
+                # Pair each bare property decorator with its definition and parent names.
+                entries = []
+                lines = raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n").split(b"\n")
+                def visit(node, parents):
+                    if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                        owner = (*parents, node.name)
+                        for dec in node.decorator_list:
+                            if isinstance(dec, ast.Name) and dec.id == "property":
+                                quote = lines[dec.lineno-1]
+                                if quote.strip() == b"@property":
+                                    entries.append((quote, parents, owner))
+                        parents = owner
+                    for child in ast.iter_child_nodes(node):
+                        visit(child, parents)
+                visit(ast.parse(raw), ())
+                old = Counter((q, p) for q, p, o in entries)
+                new = Counter((q, o) for q, p, o in entries)
+                cache[digest] = Counter(total=len(entries),
+                    repeatedInParent=sum(old[q,p] > 1 for q,p,o in entries),
+                    repeatedInDefinition=sum(new[q,o] > 1 for q,p,o in entries))
+            totals.update(cache[digest])
+print(dict(totals))
+```
+
 #### Do first and last appearances prove a file was shipped in every release between them?
 
 A release reviewer wants to know which pinned pip wheels contain a particular Python path, or the exact bytes previously reviewed at that path. Sending one first-to-last range per key introduces false matches in both cases.

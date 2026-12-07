@@ -1,13 +1,15 @@
 """Compare two diagnostic captures by exact line and occurrence count."""
 import argparse
 import ast
+from bisect import bisect_left
 import codecs
 from collections import Counter
 import hashlib
 import json
-from io import TextIOWrapper
+from io import StringIO, TextIOWrapper
 from itertools import islice
 from pathlib import Path
+import tokenize
 
 
 def read_lines(path, encoding="auto"):
@@ -50,13 +52,28 @@ def lookup_input(path, encoding, scope_to_definition):
     if not scope_to_definition:
         return lines, None
     rows = list(lines)
-    tree = ast.parse("\n".join(rows), filename=str(path), type_comments=True)
+    source = "\n".join(rows)
+    tree = ast.parse(source, filename=str(path), type_comments=True)
+    # AST decorator expressions may start below the @ in a parenthesized decorator.
+    decorator_lines = []
+    at_start = True
+    for token in tokenize.generate_tokens(StringIO(source).readline):
+        if token.type == tokenize.NEWLINE:
+            at_start = True
+        elif token.type not in (tokenize.INDENT, tokenize.DEDENT, tokenize.COMMENT, tokenize.NL):
+            if at_start and token.string == "@":
+                decorator_lines.append(token.start[0])
+            at_start = False
     # Enclosing nodes precede nested definitions in the breadth-first walk.
     owners = [()] * (len(rows) + 1)
     for node in ast.walk(tree):
         if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
             owner = (*owners[node.lineno], node.name)
-            owners[node.lineno:node.end_lineno + 1] = [owner] * (node.end_lineno - node.lineno + 1)
+            start = node.lineno
+            if node.decorator_list:
+                stop = bisect_left(decorator_lines, start)
+                start = decorator_lines[stop - len(node.decorator_list)]
+            owners[start:node.end_lineno + 1] = [owner] * (node.end_lineno - start + 1)
     return iter(rows), owners
 
 
