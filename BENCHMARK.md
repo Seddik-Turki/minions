@@ -21508,6 +21508,81 @@ for i, j in itertools.combinations(range(3), 2):
     print("XYZ"[i]+"XYZ"[j], len(cells), [(p,round(a,5),round(b,5)) for p,a,b in results])
 ```
 
+#### How large is a worker handoff for participant-level correlation checks?
+
+A worker holding one participant's windows can return enough information for all three axis correlations and all nine participant exclusions in one message. For each activity, send the window count, three axis sums, three sums of squares and three cross-products. All nine workers together returned 54 activity summaries. The largest summary packet used 539 tokens, compared with 8,565 for the largest packet of decimal readings.
+
+| Representation (one compact JSON message per participant) | UTF-8 bytes | o200k_base tokens | Largest message (tokens) |
+| --- | ---: | ---: | ---: |
+| Activity and three decimal readings per window | 132,258 | 65,687 | 8,565 |
+| Activity and three scaled integer readings per window | 154,996 | 63,815 | 8,411 |
+| Ten integer totals per activity | 13,341 | 4,811 | 539 |
+
+The summary used 92.7% fewer payload tokens than the decimal-window representation. It preserves these correlations and loses the order and identity of individual windows. For example, a later request for the window with the largest reading requires access to the source again. The replay scales every reading by the same power of ten (13 decimal places here) and computes products with Python integers. Passing the totals as JSON strings preserves values above the exact-integer range of JavaScript Number. After serialization and decoding, the sums agreed exactly for every activity in the complete cohort and every single-participant exclusion. These measurements exclude prompts, provider calls and billing.
+
+Append this block to the correlation replay above. Supply the directory containing js-tiktoken 1.0.21 as the second argument. It prints packet count, bytes, tokens and maximum tokens for each row.
+
+```python
+import json, subprocess
+from decimal import Decimal
+
+with zipfile.ZipFile(sys.argv[1]) as outer:
+    with zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+        decimals = [[Decimal(fields[i]) for i in columns]
+                    for fields in map(str.split, lines("test/X_test.txt"))]
+places = -min(v.as_tuple().exponent for row in decimals for v in row)
+windows = defaultdict(list)
+source = defaultdict(list)
+for person, activity, row in zip(people, labels, decimals, strict=True):
+    source[person].append([activity, *map(str, row)])
+    windows[person].append([activity, *(str(int(v.scaleb(places))) for v in row)])
+
+def moments(x, y, z):
+    return (1, x, y, z, x*x, y*y, z*z, x*y, x*z, y*z)
+
+def add(table, activity, values):
+    old = table.get(activity, (0,)*10)
+    table[activity] = tuple(a+b for a,b in zip(old, values, strict=True))
+
+raw_packets, summary_packets = [], []
+for person, records in sorted(windows.items()):
+    cells = {}
+    for activity, *xyz in records:
+        add(cells, activity, moments(*map(int, xyz)))
+    raw_packets.append([person, places, records])
+    summary_packets.append([person, places, [[a, *map(str, totals)]
+                           for a, totals in sorted(cells.items())]])
+
+def encode(packet):
+    return json.dumps(packet, separators=(",", ":"))
+
+decimal_packets = [[p, records] for p, records in sorted(source.items())]
+for omitted in [None, *sorted(windows)]:
+    direct, merged = {}, {}
+    for packet in raw_packets:
+        person, scale, records = json.loads(encode(packet))
+        if person != omitted:
+            for activity, *xyz in records:
+                add(direct, activity, moments(*map(int, xyz)))
+    for packet in summary_packets:
+        person, scale, cells = json.loads(encode(packet))
+        if person != omitted:
+            for activity, *totals in cells:
+                add(merged, activity, tuple(map(int, totals)))
+    assert merged == direct
+
+counter = """const fs = require('fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+for (const arm of JSON.parse(fs.readFileSync(0,'utf8'))) {
+  const sizes = arm.map(s => enc.encode(s).length);
+  console.log(arm.length, arm.reduce((s,p)=>s+Buffer.byteLength(p),0),
+              sizes.reduce((a,b)=>a+b,0), Math.max(...sizes));
+}"""
+subprocess.run(["node", "-e", counter], cwd=sys.argv[2], check=True,
+               input=json.dumps([[encode(p) for p in packets]
+                                for packets in (decimal_packets, raw_packets, summary_packets)]).encode())
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
