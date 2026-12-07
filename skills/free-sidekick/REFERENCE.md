@@ -645,6 +645,8 @@ From the Minions checkout, run `python bench/survey-junit-timings.py --report re
 
 ### Slow test triage by share of recorded time
 
+When a JUnit suite time differs from its summed case times, run `python bench/survey-junit-timings.py --report results.xml --suite-totals --rounding-bounds`. Keep the original time strings with the result. Endpoint contact requires checking the reporter's tie rule. A disjoint result rules out rounding alone under the stated precision assumptions. To attribute the discrepancy to overlap, setup time or a clock issue, request runner timing evidence.
+
 To select cases covering at least half of a JUnit report's summed case time, run `python bench/survey-junit-timings.py --report results.xml --half-time-cases`. For a complete positive-time report, `minimumCases` gives the fewest cases needed. Hand off every row in `cases` when preserving ties. For durations of 4, 3, 3 and 3 seconds, two cases cover half, but all four belong in the tie-preserving review. Use the one-based suite and case indexes to retrieve diagnostics from the same report. If coverage is unknown, inspect the missing or invalid timings and the count outside the supported layout before selecting cases. A zero total supplies no positive case time to prioritize.
 
 ### Cumulative test time by suite or class

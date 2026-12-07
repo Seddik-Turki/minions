@@ -22720,6 +22720,8 @@ For example, `pytest_error.xml` reports 0.039 seconds for a suite whose only cas
 
 In one live handoff, Groq’s `openai/gpt-oss-120b` read four synthetic timing rows and cited each one accurately. It classified one of four correctly (the incomplete suite). It called both endpoint contacts and a disjoint pair positive-width overlaps. For suite A, the suite interval ends at 0.105 seconds, exactly where the summed case interval starts. For D, the worker correctly left the cause unknown despite misclassifying the intervals. Let the local checker compare bounds before asking a worker to explain discrepancies. This run used two requests, 887 input tokens and 954 output tokens. [Task, answer and checked excerpts](bench/receipts/junit-rounding-review.json)
 
+A second, fresh delegation on the same Groq model received the same task and rows, with the local checker’s counters appended to each row. The worker cited all four rows accurately and classified all four correctly, up from one in the original run. It missed both interpretation questions that the original answer got right. For B it proposed rounding the suite up and the case down, which applies different rules to equal values at the same precision. For D it described the shorter suite time as the cause; the XML establishes the discrepancy and leaves its cause unknown. The checker-assisted run used two requests, 958 input and 849 output tokens. Both answers were reviewed as incorrect overall. Each input was tried once.
+
 Replay from the repository root with the pinned junitparser and xunit-plugin ZIPs as the first and second arguments. Archive fixtures count separately, including input and result files.
 
 ```python

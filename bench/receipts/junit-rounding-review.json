@@ -43,5 +43,45 @@
       "read_file"
     ]
   },
-  "review": "incorrect"
+  "review": "incorrect",
+  "checkerAssisted": {
+    "terminalOutput": "Times in seconds. Assume nearest rounding at the last printed digit, nonnegative durations, inclusive bounds for screening. No runner trace.\nA suite=0.10 cases=0.054,0.052 checker={\"suite_total_below_case_sum\":1,\"rounding_touch\":1}\nB suite=0.005 cases=0.004 checker={\"suite_total_above_case_sum\":1,\"rounding_touch\":1}\nC suite=0.030 cases=missing,0.010 checker={\"suite_total_incomplete\":1,\"partial_case_sum_inconclusive\":1}\nD suite=0.001 cases=0.301 checker={\"suite_below_individual_case\":1,\"suite_total_below_case_sum\":1,\"rounding_disjoint\":1}",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "answer": "**A (line 2)** – suite 0.10 s is below the case‑sum 0.054+0.052 = 0.106 s but the checker flags `rounding_touch`; the two intervals meet only at an endpoint → **endpoint‑only**【terminal:2】  \n\n**B (line 3)** – suite 0.005 s is above the case‑sum 0.004 s, again with `rounding_touch`; they touch at a single point → **endpoint‑only**【terminal:3】  \nA deterministic rounding rule (e.g., round suite up, cases down) can fully explain B if the true durations are exactly equal.  \n\n**C (line 4)** – suite duration given but case data missing; the checker reports `suite_total_incomplete` and `partial_case_sum_inconclusive` → **incomplete**【terminal:4】  \n\n**D (line 5)** – suite 0.001 s is below each individual case (0.301 s) and the total case sum, with `rounding_disjoint`; there is no overlap → **disjoint**【terminal:5】  \nThus D shows why the suite and case durations differ: the suite is simply shorter, and rounding does not bridge the gap.  ",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "A suite=0.10 cases=0.054,0.052 checker={\"suite_total_below_case_sum\":1,\"rounding_touch\":1}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "B suite=0.005 cases=0.004 checker={\"suite_total_above_case_sum\":1,\"rounding_touch\":1}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 4,
+        "text": "C suite=0.030 cases=missing,0.010 checker={\"suite_total_incomplete\":1,\"partial_case_sum_inconclusive\":1}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 5,
+        "text": "D suite=0.001 cases=0.301 checker={\"suite_below_individual_case\":1,\"suite_total_below_case_sum\":1,\"rounding_disjoint\":1}"
+      }
+    ],
+    "usage": {
+      "requests": 2,
+      "inputTokens": 958,
+      "outputTokens": 849,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    },
+    "review": "incorrect"
+  }
 }
