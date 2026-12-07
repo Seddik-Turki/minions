@@ -6,7 +6,7 @@ Minions teaches Claude Code and Codex to hand off focused tasks to free workers.
 
 ![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
 
-**Try the build-log pilot.** In one Claude Code run per approach, Minions used 48,091 host tokens and a native subagent used 169,836. Both found all three issues. Counting the free worker attempts adds 2,027 tokens to the Minions total. The measured reduction was 72% for host tokens and 70.5% including worker tokens. Billing and plan credits were unmeasured. [Direct-read comparisons](#what-the-benchmarks-show)
+**Try the build-log pilot.** In one Claude Code run per approach, Minions used 48,091 host tokens and a native subagent used 169,836. Both identified the missing `pause.svg` file, the failed `asset-manifest` stage and the skipped `package-web` step. Counting the free worker attempts adds 2,027 tokens to the Minions total. The measured reduction was 72% for host tokens and 70.5% including worker tokens. Billing and plan credits were unmeasured. [Read the build log](demo/asset-build.log#L7-L10) and [inspect both saved answers and token counts](build-log-pilot.json). [Direct-read comparisons](#what-the-benchmarks-show)
 
 With Node.js 22 or newer, run this from the checkout to compare both saved answers with the original log.
 
