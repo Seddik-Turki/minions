@@ -27272,3 +27272,55 @@ SELECT CASE WHEN a = 0 THEN 'no recorded departure'
        count(*) AS airport_days
 FROM days GROUP BY outcome ORDER BY outcome;
 ```
+
+### Which flight left first on the local calendar date?
+
+For a civil-date report, regroup actual departures in America/New_York before choosing the earliest instant. In the pinned NYC export, 1,236 of 328,521 recorded departures crossed into the following date. Across the 1,095 airport-days of scheduled service, switching to civil dates preserved the first-flight ID set on 690 days and replaced it entirely on 405 (JFK 247, EWR 90, LGA 68). No sets overlapped partially.
+
+At Newark on January 17, row 14004 left at 04:53 local and was the earliest recorded departure scheduled for January 17. Row 13104, scheduled the previous day, left at 00:03 on January 17 and wins the civil-date lookup. A worker assigned a service-date file must send its after-midnight rows or their per-airport minimum and tied IDs to the next date's reviewer.
+
+The denominator is the 2013 scheduled-service export. Its January 1 results cannot rule out a delayed December 2012 flight. The export also contains a JFK departure on January 1, 2014 and omits flights scheduled for that date. The following replay compares the same 1,095 keys and lists the additional civil-date key separately. Run it with the pinned flights CSV and an installed IANA time zone database.
+
+```python
+import csv, sys
+from collections import Counter
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+zone = ZoneInfo("America/New_York")
+service, civil = {}, {}
+offsets = Counter()
+def record(groups, key, instant, identifier):
+    if key not in groups or instant < groups[key][0]:
+        groups[key] = instant, {identifier}
+    elif instant == groups[key][0]:
+        groups[key][1].add(identifier)
+
+with open(sys.argv[1], encoding="utf-8", newline="") as src:
+    for row in csv.DictReader(src):
+        if row["dep_delay"] == "":
+            continue
+        day = date(int(row["year"]), int(row["month"]), int(row["day"]))
+        instant = datetime.fromisoformat(row["time_hour"].replace("Z", "+00:00")) + timedelta(
+            minutes=int(row["minute"]) + int(row["dep_delay"]))
+        local = instant.astimezone(zone)
+        assert (local.hour * 100 + local.minute) == int(row["dep_time"]) % 2400
+        offsets[(local.date() - day).days] += 1
+        identifier = int(row["rownames"])
+        record(service, (row["origin"], day), instant, identifier)
+        record(civil, (row["origin"], local.date()), instant, identifier)
+
+states = Counter()
+by_origin = Counter()
+for key in sorted(service):
+    before = service[key][1]
+    after = civil[key][1]
+    state = "equal" if before == after else "overlap" if before & after else "disjoint"
+    states[state] += 1
+    if state != "equal":
+        by_origin[key[0]] += 1
+        if sum(by_origin.values()) == 1:
+            print(key, service[key], civil[key])
+print(sorted(offsets.items()), states, by_origin)
+print("civil-only keys", sorted(civil.keys() - service.keys()))
+```
