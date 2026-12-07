@@ -20117,6 +20117,46 @@ for cut in (10, 40, 41, 640):
     print(cut, dict(counts), examples.get("nominal_in"), examples.get("nominal_out"))
 ```
 
+#### What does it cost to send the depth review queue?
+
+For the 40 km sensitivity check, a full packet containing four fields per event used 112,086 tokens. Filtering locally and sending the 334 crossing rows plus counts of the 2,123 always eligible and 3,940 always ineligible events used 6,193 tokens (94.5% fewer). Both packets use the same column order and preserve original depth and error strings. Each crossing row carries its ending CSV line number so the reviewer can reopen the source. The smaller packet supports reviewing those rows and bounding the count at 40 km. Auditing an excluded event or choosing a different cutoff requires access to the source. The measurement covers serialized packet contents only.
+
+Append this block to the uncertainty replay above. Supply the CSV as the first argument and the installed `js-tiktoken` 1.0.21 module name or absolute module directory as the second. The replay uses `o200k_base` and checks all 334 citations against the pinned CSV.
+
+```python
+import json, subprocess
+reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
+all_rows, crossing = [], []
+above = below = 0
+for row in reader:
+    item = [reader.line_num, row["id"], row["depth"], row["depthError"]]
+    all_rows.append(item)
+    d, e = map(Decimal, item[2:])
+    if d - e >= 40:
+        above += 1
+    elif d + e < 40:
+        below += 1
+    else:
+        crossing.append(item)
+header = {"minimumDepthKm":40, "columns":["endingCsvLine","id","depth","depthError"]}
+packets = [dict(header, rows=all_rows),
+           dict(header, always=above, never=below, rows=crossing)]
+assert above + below + len(crossing) == len(all_rows)
+lines = raw.decode("utf-8-sig").splitlines()
+for line, key, depth, error in crossing:
+    cited = next(csv.DictReader([lines[0], lines[line - 1]]))
+    assert (key, depth, error) == (cited["id"], cited["depth"], cited["depthError"])
+token_count = """
+const input = require('node:fs').readFileSync(0, 'utf8');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+console.log(enc.encode(input).length);
+"""
+for packet in packets:
+    payload = json.dumps(packet, separators=(",", ":")).encode("utf-8")
+    tokens = subprocess.check_output(["node", "-e", token_count, sys.argv[2]], input=payload)
+    print(len(packet["rows"]), len(payload), int(tokens))
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
