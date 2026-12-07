@@ -5982,20 +5982,20 @@ with ZipFile(path) as feed:
     counts = Counter()
     for offset in range(19):
         target_day = date(2026,11,24) + timedelta(days=offset)
-        active = api['active_services'](feed,target_day)
+        active_on_date = api['active_services'](feed,target_day)
         for route,direction in sorted(patterns):
             saved = [t for t in chosen if service[t][1:] == (route,direction)]
             baseline = set.union(*(by_pattern[original[t]] for t in saved))
-            retained = set().union(*(by_pattern[original[t]] for t in saved if service[t][0] in active))
+            retained = set().union(*(by_pattern[original[t]] for t in saved if service[t][0] in active_on_date))
             current = set().union(*(by_pattern[p] for (sid,r,d),ps in pools.items()
-                                   if sid in active and (r,d)==(route,direction) for p in ps))
+                                   if sid in active_on_date and (r,d)==(route,direction) for p in ps))
             assert retained <= baseline & current
             counts['saved witness active'] += len(retained)
             counts['replacement needed'] += len((baseline & current)-retained)
             counts['no ride now'] += len(baseline-current)
             counts['new ride'] += len(current-baseline)
             if target_day == date(2026,12,6) and route=='66' and direction=='0':
-                replacement = min(t for t,(sid,r,d) in service.items() if sid in active and (r,d)==(route,direction)
+                replacement = min(t for t,(sid,r,d) in service.items() if sid in active_on_date and (r,d)==(route,direction)
                                   and any(a<b for a,s,p,_ in rows_by_trip[t] if p and s=='1111'
                                           for b,e,_,drop in rows_by_trip[t] if drop and e=='2168'))
                 print('December 6 replacement:', replacement)
