@@ -135,17 +135,19 @@ def cumulative_leaders(root, group_by, exclude_skipped=False):
         return result
 
     groups = defaultdict(list)
-    for suite in suites_in_order(root):
+    for suite_index, suite in enumerate(suites_in_order(root), 1):
         for case in suite.findall("testcase"):
             if exclude_skipped and case.find("skipped") is not None:
                 continue
-            if group_by == "suite":
+            if group_by == "suite-index":
+                key = (suite_index,)
+            elif group_by == "suite":
                 key = (suite.get("name"),)
             elif group_by == "class":
                 key = (case.get("classname"),)
             else:
                 key = (case.get("classname"), case.get("name"))
-            if not all(value and value.strip() for value in key):
+            if group_by != "suite-index" and not all(value and value.strip() for value in key):
                 result["missingLabels"] += 1
             elif coverage["overallRanking"] != "unknown":
                 groups[key].append(seconds(case.get("time")))
@@ -166,8 +168,21 @@ def cumulative_leaders(root, group_by, exclude_skipped=False):
             totals[key] = sum(nonzero[1:], nonzero[0])
     maximum = max(totals.values())
     winners = sorted(key for key in totals if totals[key] == maximum)
+    if group_by == "suite-index":
+        suites = list(suites_in_order(root))
+        parents = {child: parent for parent, suite in enumerate(suites, 1) for child in suite.findall("testsuite")}
+        leaders = []
+        for key in winners:
+            index = key[0]
+            suite = suites[index - 1]
+            parent = parents.get(suite)
+            leaders.append({"suiteIndex": index, "suite": suite.get("name"), "parentSuiteIndex": parent,
+                            "parentSuite": suites[parent - 1].get("name") if parent else None,
+                            "cases": len(groups[key])})
+    else:
+        leaders = [{"label": key, "cases": len(groups[key])} for key in winners]
     result.update(overallRanking="unique" if len(winners) == 1 else "tied", maximumSeconds=str(maximum),
-                  leaders=[{"label": key, "cases": len(groups[key])} for key in winners])
+                  leaders=leaders)
     return result
 
 
@@ -302,8 +317,8 @@ if __name__ == "__main__":
                         help="count positive, zero, missing and invalid times on cases with direct failure/error elements")
     parser.add_argument("--suite-totals", action="store_true",
                         help="compare leaf suite times with direct case sums and individual case durations")
-    parser.add_argument("--cumulative-by", choices=("suite", "class", "test"),
-                        help="rank sums of recorded case seconds by suite name, classname, or classname and test name")
+    parser.add_argument("--cumulative-by", choices=("suite", "suite-index", "class", "test"),
+                        help="rank sums of recorded case seconds by suite name, suite occurrence, classname, or classname and test name")
     parser.add_argument("--half-time-cases", action="store_true",
                         help="list the longest cases covering half the summed case time, including cutoff ties")
     args = parser.parse_args()
