@@ -9817,6 +9817,69 @@ for offset in (0, 1):
 print("months with fewer tokens", sum(a > b for a,b in zip(tokens[::2], tokens[1::2])))
 ```
 
+#### Should every monthly inventory be a standalone worker input?
+
+A worker that retains its previous aircraft inventory can receive only changed tail IDs. A fresh worker assigned one month must first reconstruct that month's starting state. On the same 336,776 flights, these two assignment patterns favored different packet schedules.
+
+| Months between full inventories | Tokens sending all 12 packets once | Most packets for one cold lookup | Largest cold lookup, tokens | Tokens for 12 independent cold lookups, one per month |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 159,587 | 1 | 13,538 | 159,587 |
+| 3 | 113,546 | 3 | 28,629 | 249,855 |
+| 6 | 101,965 | 6 | 51,006 | 385,839 |
+| 12 | 95,937 | 12 | 95,937 | 655,425 |
+
+One January snapshot followed by eleven updates saved **63,650 payload tokens** when the receiver consumed every month in order and retained state. Sending a fresh worker the packets needed for each month's lookup cost **495,838 extra tokens** under that same schedule compared with independent full inventories. A host with a local copy can apply updates itself and supply the worker with only the requested state. These are sums of separately tokenized payloads under o200k_base. They exclude prompts, context replay, cache pricing and outputs.
+
+The full packet uses the seven membership lists above. An update identifies its month and required base month. It groups each changed tail once by its new airport membership, with group zero reserved for removal. Unmentioned tails retain their previous membership. This assumes a single version per month within the pinned export. A revised archive would also need a version identifier. Append this to the preceding replay to verify every reconstructed membership map and count both access patterns.
+
+```python
+states = {}
+for month, sets in months.items():
+    states[month] = {tail: sum(1 << i for i, ids in enumerate(sets) if tail in ids)
+                     for tail in set.union(*sets)}
+
+for period in (1, 3, 6, 12):
+    packets = []
+    decoded = {}
+    base = None
+    starts = []
+    for month, current in sorted(states.items()):
+        snapshot = (month - 1) % period == 0
+        if snapshot:
+            groups = [[] for _ in range(7)]
+            for tail in sorted(current):
+                groups[current[tail]-1].append(tail)
+            packet = [month, groups]
+            start = len(packets)
+        else:
+            previous = states[month-1]
+            groups = [[] for _ in range(8)]
+            for tail in sorted(current.keys() | previous.keys()):
+                mask = current.get(tail, 0)
+                if mask != previous.get(tail, 0):
+                    groups[mask].append(tail)
+            packet = [month, month-1, groups]
+        packets.append(json.dumps(packet, separators=(",", ":")))
+        saved = json.loads(packets[-1])
+        if len(saved) == 2:
+            decoded = {tail: mask for mask, ids in enumerate(saved[1], 1) for tail in ids}
+        else:
+            assert saved[1] == base
+            for mask, ids in enumerate(saved[2]):
+                for tail in ids:
+                    if mask:
+                        decoded[tail] = mask
+                    else:
+                        del decoded[tail]
+        base = saved[0]
+        assert base == month and decoded == current
+        starts.append(start)
+    sizes = json.loads(subprocess.check_output(["node", "-e", script], cwd=sys.argv[2],
+                       input=json.dumps(packets).encode("utf-8")))
+    cold = [sum(sizes[start:i+1]) for i, start in enumerate(starts)]
+    print(period, sum(sizes), max(i+1-start for i, start in enumerate(starts)), max(cold), sum(cold))
+```
+
 ### Does a later test month measure performance on unfamiliar aircraft?
 
 A team evaluating arrival-delay predictions can split the pinned nycflights13 flights by month and still test predominantly on familiar aircraft. Taking January through November as training and December as evaluation, keep rows with a recorded arrival delay in each split. The training set has 300,326 flights. December has 27,020 eligible flights, all with a tail number, and 1,115 more with no arrival-delay label.
