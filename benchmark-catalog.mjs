@@ -158,6 +158,10 @@ export async function readmeSectionText(id) {
       (link,id)=>byHeading.has(id)?']('+byHeading.get(id)+')':link);
   }
   return text
+    .replace(/\[Line (\d+)\]\(([\w./-]+)#L\1\)/g,(link,line,file)=>{
+      const uri=artifactUris.get(file);
+      return sourceFiles.has(uri) ? '[Line '+line+']('+uri+')' : link;
+    })
     .replace(/\]\(docs\/MANUAL\.md#([a-z0-9-]+)\)/g,(_,target)=>']('+manualPrefix+target+')')
     .replace(/\]\(skills\/free-sidekick\/(SKILL|MODELS|REFERENCE)\.md\)/g,'](skill://free-sidekick/$1.md)')
     .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);

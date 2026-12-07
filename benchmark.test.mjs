@@ -204,6 +204,10 @@ test('README onboarding and demo sections link to the resources a host can read'
   const {readmeSectionText}=await import('./benchmark-catalog.mjs');
   const demo=await readmeSectionText('try-a-build-log-investigation');
   assert.ok(demo.includes('](sidekick://benchmarks/sources/demo%2Fasset-build.log)'));
+  const savedDemo=await readmeSectionText('try-the-saved-build-log-demo');
+  for(const line of [4,7,8,10]) {
+    assert.ok(savedDemo.includes('[Line '+line+'](sidekick://benchmarks/sources/demo%2Fasset-build.log)'));
+  }
   const setup=await readmeSectionText('more-free-workers-on-this-laptop');
   assert.ok(setup.includes('](sidekick://reference/provider-research-and-integration)'));
   const index=await readmeSectionText('explore-the-repo');
