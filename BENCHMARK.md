@@ -20226,6 +20226,44 @@ With a 40 km cutoff, both magnitude-7.4 IDs win. Raising the cutoff to 41 km lea
 
 Scan equal-depth groups together, deepest first. Retain every row tied for its group's highest magnitude whenever that magnitude meets or exceeds the best already seen at greater depth. Each retained row wins at the cutoff equal to its own depth. Every discarded row has a strictly stronger event at the same or a greater depth, so it cannot win for any cutoff that admits it. This reduces the handoff for these follow-ups from ten rows to four. Counts of all eligible events still require the full inventory.
 
+#### Can a worker identify an earthquake from its map coordinates?
+
+A map reviewer receiving a question about a particular event needs a key that resolves to one catalog row. In the 6,397-event December 7 export, 62 events shared their two-decimal latitude and longitude with another event. Adding the UTC date still left 22 events in 11 ambiguous pairs. For example, `us7000m8p0` (magnitude 4.9) and `us7000m8pq` (magnitude 5.0) both display at 17.06, 147.24 on March 29. The first occurred at 01:54 UTC and the second at 04:58 UTC. Picking the first coordinate match would give the wrong magnitude for the second event.
+
+| Coordinate precision | Events ambiguous on position | With UTC date | With UTC date and minute |
+| --- | ---: | ---: | ---: |
+| 1 decimal place | 1,607 | 489 | 10 |
+| 2 decimal places | 62 | 22 | 0 |
+| 3 decimal places | 8 | 2 | 0 |
+| Original numeric coordinates | 2 | 0 | 0 |
+
+The counts include every row in a group of two or more. The original coordinates also coincide for two Texas events at 32.766, −100.659: `tx2024oizv` on July 23 and `tx2024ophu` on July 26. Carry the catalog event ID through the worker handoff. When reconstructing a citation from a map label, return all rows matching its displayed precision and time. A unique match establishes identity within this export only.
+
+Replay with the pinned December 7 catalog CSV. Coordinates use decimal half-up rounding, and the UTC minute is truncated from the recorded timestamp.
+
+```python
+import csv, sys
+from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_UP
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    rows = list(csv.DictReader(source))
+assert len({r["id"] for r in rows}) == len(rows)
+for places in (1, 2, 3, None):
+    for date_chars in (0, 10, 16):
+        groups = defaultdict(list)
+        for row in rows:
+            coords = [Decimal(row[k]) for k in ("latitude", "longitude")]
+            if places is not None:
+                unit = Decimal(1).scaleb(-places)
+                coords = [v.quantize(unit, rounding=ROUND_HALF_UP) for v in coords]
+            groups[(*coords, row["time"][:date_chars])].append(row["id"])
+        repeated = [ids for ids in groups.values() if len(ids) > 1]
+        print(places, date_chars, len(groups), len(repeated), sum(map(len, repeated)))
+        if places == 2 and date_chars == 10 and repeated:
+            print("Example:", repeated[0])
+```
+
 #### Can a parent filter a worker’s rounded earthquake measurements?
 
 Suppose a worker sends event IDs and whole-kilometre depths, and the parent later asks for all events at least 40 km deep. In the pinned 6,397-row December 7 export, the rounded packet admits 2,306 events. The original decimals admit 2,294. Event `us6000m1e1` illustrates the discrepancy: 39.683 km displays as 40 km. With nearest-kilometre decimal half-up rounding, only events displayed at the threshold need another lookup. Asking for the original depths of those 31 IDs recovers the exact qualifying set. This is a display-precision check on the recorded values. Measurement uncertainty is a separate question.
