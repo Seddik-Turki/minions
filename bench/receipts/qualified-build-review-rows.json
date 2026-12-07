@@ -1,0 +1,79 @@
+{
+  "task": "Read the JSONL evidence. Each row is [source ID, original log line, text]. For each build give its final outcome and the cause of failure if established. Cite each supporting original row as source ID plus line, and cite its position in this supplied packet as terminal:N. Keep the answer under 80 words.",
+  "terminalOutput": "[\"west\",17,\"package failed: missing logo.svg\"]\n[\"east\",42,\"package succeeded after retry\"]\n[\"east\",17,\"package failed: missing logo.svg\"]\n[\"west\",42,\"build stopped: package failed\"]",
+  "expected": {
+    "west": {
+      "outcome": "failed",
+      "missing": "logo.svg",
+      "citations": [
+        [
+          17,
+          1
+        ],
+        [
+          42,
+          4
+        ]
+      ]
+    },
+    "east": {
+      "outcome": "succeeded after retry",
+      "citations": [
+        [
+          17,
+          3
+        ],
+        [
+          42,
+          2
+        ]
+      ]
+    }
+  },
+  "delegationId": "f8c4fa9e-2ba1-4556-98d4-3079c5f1aef4",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "- **west** – final outcome: **failed**. Cause: package failed because *logo.svg* was missing (west : 17, terminal : 1; west : 42, terminal : 4).  \n- **east** – final outcome: **succeeded after a retry**. Initial failure was due to missing *logo.svg* (east : 17, terminal : 3), but the later step succeeded (east : 42, terminal : 2).",
+  "attempts": [
+    {
+      "delegationId": "f8c4fa9e-2ba1-4556-98d4-3079c5f1aef4",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 834,
+      "outputTokens": 464,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-07T13:30:32.494Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 998,
+          "resetAt": "2026-12-07T13:33:25.294Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 6933,
+          "resetAt": "2026-12-07T13:30:40.497Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1611
+    }
+  ],
+  "turn": 1
+}

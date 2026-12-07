@@ -476,6 +476,7 @@
     "bench/receipts/mansfield-drop-off.json",
     "bench/receipts/sensor-selection-membership.json",
     "bench/receipts/delay-rate-tipping-point.json",
+    "bench/receipts/qualified-build-review-rows.json",
     "bench/receipts/weighted-trip-witness.json",
     "bench/receipts/dated-boarding-roster.json",
     "bench/receipts/transit-trip-pair-citations.json",
