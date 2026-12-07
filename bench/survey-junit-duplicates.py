@@ -97,10 +97,19 @@ def json_line(row):
     return (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
 
 
+def diagnostic_body(row):
+    return {key: row[key] for key in ("kind", "attributes", "text", "parts") if key in row}
+
+
+def body_sha256(body):
+    canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def shared_bodies(rows):
     bodies, occurrences, indexes = [], [], {}
     for row in rows:
-        body = {key: row[key] for key in ("kind", "attributes", "text", "parts") if key in row}
+        body = diagnostic_body(row)
         identity = json.dumps(body, sort_keys=True)
         if identity not in indexes:
             indexes[identity] = len(bodies)
@@ -114,8 +123,7 @@ def body_digests(rows):
     packet = shared_bodies(rows)
     counts = Counter(row["body"] for row in packet["occurrences"])
     for index, body in enumerate(packet["bodies"]):
-        canonical = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        yield {"body": index, "sha256": hashlib.sha256(canonical).hexdigest(), "occurrences": counts[index]}
+        yield {"body": index, "sha256": body_sha256(body), "occurrences": counts[index]}
 
 
 def compare_bodies(before_rows, after_rows, *, by_case=False):
@@ -175,6 +183,12 @@ def emit_rows(rows, args):
             raise ValueError(f"body index {args.body} outside selection with {len(bodies)} distinct bodies")
         sys.stdout.buffer.write(json_line(bodies[args.body]))
         return
+    if args.diagnostic_index:
+        for (suite, case), entries in groupby(rows, key=lambda row: (row["suiteIndex"], row["caseIndex"])):
+            for ordinal, row in enumerate(entries, 1):
+                sys.stdout.buffer.write(json_line({"suiteIndex": suite, "caseIndex": case, "diagnostic": ordinal,
+                                                   "kind": row["kind"], "sha256": body_sha256(diagnostic_body(row))}))
+        return
     if args.body_digests:
         rows = body_digests(rows)
     if args.ambiguous_messages:
@@ -199,7 +213,7 @@ def emit_rows(rows, args):
                 raise ValueError(f"diagnostic {args.diagnostic} outside case with {len(rows)} selected diagnostics")
             rows = [rows[args.diagnostic - 1]]
             if args.expect_body_sha256:
-                actual = next(body_digests(rows))["sha256"]
+                actual = body_sha256(diagnostic_body(rows[0]))
                 if actual != args.expect_body_sha256.lower():
                     raise ValueError(f"selected diagnostic body SHA-256 differs: got {actual}")
     for row in rows:
@@ -354,6 +368,8 @@ if __name__ == "__main__":
     selection.add_argument("--skipped-only", action="store_true", help="emit only skipped elements from a local report")
     selection.add_argument("--include-retries", action="store_true", help="also emit Surefire flaky and rerun diagnostics with their XML kinds")
     view = parser.add_mutually_exclusive_group()
+    view.add_argument("--diagnostic-index", action="store_true",
+                      help="list case coordinates, selected diagnostic ordinals, kinds and body digests")
     view.add_argument("--body-digests", action="store_true",
                       help="list each report-local body index, its projected content SHA-256 and occurrence count")
     view.add_argument("--ambiguous-messages", action="store_true",
@@ -379,8 +395,8 @@ if __name__ == "__main__":
         parser.error("--diagnostic needs --case SUITE CASE and a positive one-based index")
     if args.by_case and args.compare_bodies is None:
         parser.error("--by-case requires --compare-bodies")
-    if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.body_digests or args.body is not None) and args.report is None and args.failure_rows is None:
-        parser.error("--index, --case, --body, --shared-bodies, --body-digests, --ambiguous-messages and --smallest-bytes need a local or archive report")
+    if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.diagnostic_index or args.body_digests or args.body is not None) and args.report is None and args.failure_rows is None:
+        parser.error("--index, --diagnostic-index, --case, --body, --shared-bodies, --body-digests, --ambiguous-messages and --smallest-bytes need a local or archive report")
     if args.case and min(args.case) < 1:
         parser.error("suite and case indexes start at one")
     if args.compare_bodies is not None and args.report is None:

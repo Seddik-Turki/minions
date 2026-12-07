@@ -326,6 +326,24 @@ class FailureRowsTest(unittest.TestCase):
                     run(*args, report=report)
                 self.assertEqual(failed.exception.stdout, b"")
 
+    def test_diagnostic_index_round_trips_repeated_occurrences(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            report.write_text('<testsuite><testcase><rerunFailure>retry</rerunFailure>'
+                              '<error>final</error><error>final</error></testcase>'
+                              '<testcase><error>final</error></testcase></testsuite>')
+            options = ("--include-retries", "--require-complete")
+            index = [json.loads(line) for line in run(*options, "--diagnostic-index", report=report).splitlines()]
+            self.assertEqual([(r["caseIndex"], r["diagnostic"]) for r in index], [(1,1), (1,2), (1,3), (2,1)])
+            self.assertEqual(len({r["sha256"] for r in index}), 2)
+            rows = run(*options, report=report).splitlines()
+            for entry, expected in zip(index, rows, strict=True):
+                self.assertEqual(set(entry), {"suiteIndex", "caseIndex", "diagnostic", "kind", "sha256"})
+                selected = run(*options, "--case", str(entry["suiteIndex"]), str(entry["caseIndex"]),
+                               "--diagnostic", str(entry["diagnostic"]), "--expect-body-sha256",
+                               entry["sha256"], report=report)
+                self.assertEqual(selected.splitlines(), [expected])
+
     def test_index_omits_bodies_and_case_matches_full_output(self):
         full = [json.loads(line) for line in run("--include-retries", report=self.report).splitlines()]
         index = run("--include-retries", "--index", report=self.report).decode("utf8")
