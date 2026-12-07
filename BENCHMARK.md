@@ -15232,6 +15232,62 @@ for pid, paper in papers.items():
 print(counts)
 ```
 
+#### Does a paper assignment have enough retrieved evidence for every question?
+
+When a worker receives several questions about one paper, a parent may need a complete handoff for every question. On Qasper v0.3, 1,189 questions in 398 papers had at least one answerable annotation whose entire nonblank evidence set occurred in the body as exact paragraph text. For each eligible question, take its own top BM25 paragraphs and check whether they contain one complete annotation. A passage retrieved for a neighboring question earns no credit for this check.
+
+| BM25 depth per question | Questions covered | Mean coverage with equal weight per eligible paper | Papers with all eligible questions covered | Papers with some covered | Papers with none covered |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 444 / 1,189 (37.34%) | 37.30% | 44 | 231 | 123 |
+| 6 | 628 / 1,189 (52.82%) | 52.47% | 81 | 246 | 71 |
+
+Changing the weighting moved the average by less than half a percentage point at either depth. Requiring complete coverage for a paper changes the decision substantially. At depth six, only 81 of 398 assignments covered every eligible question. If the assignment includes **every recorded question**, only 231 of the 416 papers had a complete body reference available for each question in the first place. At depth three, 24 of those 231 had evidence for every question, rising to 45 at depth six. Paper `1905.00840`, for example, went from two of three questions covered to all three. A parent can request more evidence for the unresolved questions while retaining the completed handoffs. These counts measure annotated evidence retrieval. Worker answers were unmeasured.
+
+Run from the checkout root with the pinned test archive as the first argument.
+
+```python
+import json, runpy, sys, tarfile
+from fractions import Fraction
+
+survey = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+
+counts = {3: [], 6: []}
+for paper in papers.values():
+    rows, vocabulary, frequency, lengths = survey["paper_index"](paper)
+    body = {text for _, _, text in rows}
+    eligible = 0
+    hits = {3: 0, 6: 0}
+    for q in paper["qas"]:
+        refs = []
+        for annotation in q["answers"]:
+            answer = annotation["answer"]
+            ref = {s for s in answer["evidence"] if s.strip()}
+            if not answer["unanswerable"] and ref and ref <= body:
+                refs.append(ref)
+        if not refs:
+            continue
+        eligible += 1
+        rank = survey["rank_paragraphs"](q, vocabulary, frequency, lengths, "bm25")
+        for depth in hits:
+            selected = {rows[i][2] for i in rank[:depth]}
+            hits[depth] += any(ref <= selected for ref in refs)
+    if eligible:
+        for depth in hits:
+            counts[depth].append((hits[depth], eligible, len(paper["qas"])))
+for depth, result in counts.items():
+    total = sum(n for _, n, _ in result)
+    found = sum(k for k, _, _ in result)
+    equal_paper = sum(Fraction(k, n) for k, n, _ in result) / len(result)
+    all_hit = sum(k == n for k, n, _ in result)
+    none_hit = sum(k == 0 for k, _, _ in result)
+    fully_eligible = [(k, n) for k, n, size in result if n == size]
+    print(depth, found, total, round(100 * float(equal_paper), 2),
+          all_hit, len(result) - all_hit - none_hit, none_hit,
+          sum(k == n for k, n in fully_eligible), len(fully_eligible))
+```
+
 #### Can held-out questions share cited evidence with development questions?
 
 To audit a proposed five-fold evaluation within the pinned Qasper test archive, assign each question to a fold by SHA-256 of its question ID, then treat the other four folds as development data. Of 1,451 questions, 1,309 had at least one answerable annotation citing a body paragraph after whitespace normalization. For **451 of those 1,309**, another fold had a question citing the same text in the same paper. There were 321 distinct paper/text pairs spanning folds. A question counts once even when several citations overlap.
