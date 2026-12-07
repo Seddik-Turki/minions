@@ -13970,6 +13970,48 @@ print("all rows", len(records), round(merged, 5))
 print("retained rows", len(retained), round(correlation(totals(retained, "precip", "visib")), 5))
 ```
 
+### Did all three airports record high wind during the same hour?
+
+An incident reviewer wants dates when EWR, JFK and LGA all recorded wind speed of at least 20 mph in the same UTC hour. A worker at each airport could send its daily maximum. On the 26,115-row NYC weather export, that screen returned 60 candidate dates. Only 39 had a simultaneous recorded exceedance, across 129 hours. On January 22, EWR and JFK both qualified at 20:00 UTC. LGA qualified at seven other hours that day. All three daily maxima passed, yet there was no common hour.
+
+Ask each worker for the UTC date and a 24-bit integer with bit *h* set for each qualifying hour *h*. The parent takes the bitwise intersection of the three integers and can recover every qualifying hour. A missing reading contributes no evidence of an exceedance. This rule answers a question about recorded observations. For the replay, the complete export supplies all three workers' inputs.
+
+Run with the pinned weather CSV as the first argument. The assertion checks every decoded timestamp against a direct grouping of observations by hour.
+
+```python
+import csv, hashlib, sys
+from pathlib import Path
+from collections import defaultdict
+from functools import reduce
+from operator import and_
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "e69580cc3c18070692b6bf2f52e890803a313507c23283b15f06dbbae86451cf"
+with path.open(newline="", encoding="utf-8") as f:
+    records = list(csv.DictReader(f))
+
+airports = ("EWR", "JFK", "LGA")
+masks = defaultdict(lambda: dict.fromkeys(airports, 0))
+hourly = defaultdict(set)
+for row in records:
+    if row["wind_speed"] and float(row["wind_speed"]) >= 20:
+        stamp = row["time_hour"]
+        day, hour = stamp[:10], int(stamp[11:13])
+        masks[day][row["origin"]] |= 1 << hour
+        hourly[stamp].add(row["origin"])
+
+candidates = {day for day, reports in masks.items() if all(reports.values())}
+matches = {day: reduce(and_, reports.values()) for day, reports in masks.items()}
+alerts = {day for day, mask in matches.items() if mask}
+expected = {stamp for stamp, sites in hourly.items() if sites == set(airports)}
+decoded = {f"{day}T{hour:02}:00:00Z" for day, mask in matches.items()
+           for hour in range(24) if mask & (1 << hour)}
+assert decoded == expected
+print("candidate days", len(candidates), "confirmed days", len(alerts), "hours", len(decoded))
+day = min(candidates - alerts)
+print(day, {site: [h for h in range(24) if mask & (1 << h)] for site, mask in masks[day].items()})
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
