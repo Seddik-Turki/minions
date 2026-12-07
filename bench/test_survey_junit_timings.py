@@ -9,6 +9,21 @@ slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_half_time_cases_keep_cutoff_ties_and_original_positions(self):
+        root = ElementTree.fromstring('<testsuite><testcase><skipped/></testcase><testcase time=".4"/>'
+                                      '<testcase time=".3"/><testcase time=".3"/><testcase time=".3"/>'
+                                      '</testsuite>')
+        select = survey["half_time_cases"]
+        self.assertEqual(select(root)["status"], "unknown")
+        packet = select(root, True)
+        self.assertEqual(packet["minimumCases"], 2)
+        self.assertEqual([c["caseIndex"] for c in packet["cases"]], [2, 3, 4, 5])
+        self.assertEqual(packet["excludedSkipped"], 1)
+        for case in root:
+            case.set("time", "0")
+        self.assertEqual(select(root)["status"], "zero_total")
+        self.assertEqual(select(ElementTree.fromstring("<testsuite/>"))["status"], "no_cases")
+
     def test_cumulative_ties_and_incomplete_groups(self):
         root = ElementTree.fromstring('<testsuites><testsuite name="A"><testcase time=".1"/><testcase time=".2"/>'
                                       '</testsuite><testsuite name="B"><testcase time=".3"/></testsuite></testsuites>')

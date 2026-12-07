@@ -88,6 +88,42 @@ def slowest(root, exclude_skipped=False, summary=False):
     return result
 
 
+def half_time_cases(root, exclude_skipped=False):
+    coverage = slowest(root, exclude_skipped=exclude_skipped, summary=True)
+    report = {k: coverage[k] for k in ("timed", "missing", "invalid", "outsideSuiteLayout")}
+    if exclude_skipped:
+        report["excludedSkipped"] = coverage["excludedSkipped"]
+    report.update(status=coverage["overallRanking"], minimumCases=None, cases=[])
+    if report["status"] in {"unknown", "no_cases"}:
+        return report
+
+    timed = []
+    for suite_index, suite in enumerate(suites_in_order(root), 1):
+        for case_index, case in enumerate(suite.findall("testcase"), 1):
+            if exclude_skipped and case.find("skipped") is not None:
+                continue
+            duration = Fraction(seconds(case.get("time")))
+            timed.append((duration, suite_index, case_index, case))
+    total = sum(row[0] for row in timed)
+    if total == 0:
+        report.update(status="zero_total", minimumCases=0)
+        return report
+
+    subtotal = 0
+    cutoff = None
+    for duration, suite_index, case_index, case in sorted(timed, key=lambda row: row[0], reverse=True):
+        if cutoff is not None and duration < cutoff:
+            break
+        report["cases"].append({"suiteIndex": suite_index, "caseIndex": case_index,
+                                "name": case.get("name"), "time": case.get("time")})
+        subtotal += duration
+        if cutoff is None and 2 * subtotal >= total:
+            cutoff = duration
+            report["minimumCases"] = len(report["cases"])
+    report["status"] = "complete"
+    return report
+
+
 def cumulative_leaders(root, group_by, exclude_skipped=False):
     coverage = slowest(root, exclude_skipped=exclude_skipped, summary=True)
     result = {field: coverage[field] for field in ("timed", "missing", "invalid", "outsideSuiteLayout")}
@@ -268,7 +304,11 @@ if __name__ == "__main__":
                         help="compare leaf suite times with direct case sums and individual case durations")
     parser.add_argument("--cumulative-by", choices=("suite", "class", "test"),
                         help="rank sums of recorded case seconds by suite name, classname, or classname and test name")
+    parser.add_argument("--half-time-cases", action="store_true",
+                        help="list the longest cases covering half the summed case time, including cutoff ties")
     args = parser.parse_args()
+    if args.half_time_cases and (args.report is None or args.cumulative_by or args.summary or args.failure_times or args.suite_totals):
+        parser.error("--half-time-cases requires --report and cannot be combined with another projection")
     if args.cumulative_by and (args.report is None or args.summary or args.failure_times or args.suite_totals):
         parser.error("--cumulative-by requires --report and cannot be combined with another projection")
     if args.suite_totals and (args.report is None or args.summary or args.exclude_skipped or args.failure_times):
@@ -282,7 +322,9 @@ if __name__ == "__main__":
     if args.report is not None and not args.archives:
         try:
             root = ET.parse(args.report).getroot()
-            if args.cumulative_by:
+            if args.half_time_cases:
+                result = half_time_cases(root, args.exclude_skipped)
+            elif args.cumulative_by:
                 result = cumulative_leaders(root, args.cumulative_by, args.exclude_skipped)
             elif args.suite_totals:
                 result = Counter()
