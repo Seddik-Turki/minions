@@ -22318,6 +22318,8 @@ for i,j,product in [(0,1,7), (0,2,8), (1,2,9)]:
 
 #### Which participants need review across multiple axis pairs?
 
+Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --gravity-sign-changes test --min-changed-pairs 2` for the ticket IDs and supporting axis pairs. The threshold accepts one, two or three. When excluded comparisons could affect eligibility, the replay lists the participant under `unresolved` with the affected pairs.
+
 A sensor reviewer wants one ticket per participant whose correlation changed sign on at least two axis pairs. The test split has 12 pair-level changes across eight people. Four people qualify for a ticket (IDs 2, 13, 18 and 20). Adding the three pair counts would overstate the queue threefold.
 
 | Split | Participants | Pair-level changes | No change | One pair | Two pairs | Three pairs | Review tickets |

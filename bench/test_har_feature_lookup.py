@@ -74,6 +74,14 @@ class GravitySignTest(unittest.TestCase):
                 outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
             pairs = json.loads(subprocess.check_output(
                 [sys.executable, SCRIPT, archive, "--gravity-sign-changes", "test"]))["pairs"]
+            for minimum in (1, 2):
+                queue = json.loads(subprocess.check_output(
+                    [sys.executable, SCRIPT, archive, "--gravity-sign-changes", "test",
+                     "--min-changed-pairs", str(minimum)]))
+                ticket = {"participantId": 7, "changedPairs": ["XY"]}
+                self.assertEqual(queue["tickets"], [ticket] if minimum == 1 else [])
+                self.assertEqual(queue["unresolved"], [] if minimum == 1 else
+                                 [dict(ticket, excludedPairs=["XZ", "YZ"])])
         self.assertEqual(pairs["XY"]["changedParticipantIds"], [7])
         self.assertEqual((pairs["XY"]["positiveBefore"], pairs["XY"]["positiveAfter"]), (0, 1))
         for pair in ("XZ", "YZ"):

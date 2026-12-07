@@ -275,6 +275,26 @@ def gravity_sign_changes(data, split):
     return dict(split=split, participants=len(people), pairs=pairs)
 
 
+def gravity_review_queue(report, minimum):
+    changed = defaultdict(list)
+    unknown = defaultdict(list)
+    for pair, result in report["pairs"].items():
+        for person in result["changedParticipantIds"]:
+            changed[person].append(pair)
+        for person in result["zeroCrossProductParticipantIds"]:
+            unknown[person].append(pair)
+    tickets, unresolved = [], []
+    for person in sorted(changed.keys() | unknown.keys()):
+        flips = changed[person]
+        if len(flips) >= minimum:
+            tickets.append(dict(participantId=person, changedPairs=flips))
+        elif len(flips) + len(unknown[person]) >= minimum:
+            unresolved.append(dict(participantId=person, changedPairs=flips,
+                                   excludedPairs=unknown[person]))
+    return dict(split=report["split"], participants=report["participants"],
+                minChangedPairs=minimum, tickets=tickets, unresolved=unresolved)
+
+
 def training_range_exceptions(data, row_number, *more_rows):
     requested = (row_number, *more_rows)
     pending = set(requested)
@@ -403,7 +423,11 @@ def main():
                         help="show all exact-name columns and their recorded values at one matrix row")
     parser.add_argument("--columns", type=int, nargs="+", metavar="ID",
                         help="restrict --feature-interval to these one-based feature IDs")
+    parser.add_argument("--min-changed-pairs", choices=(1, 2, 3), type=int,
+                        help="with --gravity-sign-changes, list participants meeting this threshold and unresolved cases")
     args = parser.parse_args()
+    if args.min_changed_pairs is not None and not args.gravity_sign_changes:
+        parser.error("--min-changed-pairs requires --gravity-sign-changes")
     if args.individual_review_budget is not None and (not args.centroid_errors or args.individual_review_budget < 0):
         parser.error("--individual-review-budget requires --centroid-errors and a nonnegative budget")
     if args.columns and not args.feature_interval:
@@ -420,6 +444,8 @@ def main():
         if args.split_manifest or args.gravity_sign_changes:
             try:
                 result = gravity_sign_changes(data, args.gravity_sign_changes) if args.gravity_sign_changes else split_manifest(data)
+                if args.min_changed_pairs is not None:
+                    result = gravity_review_queue(result, args.min_changed_pairs)
             except (ValueError, KeyError) as error:
                 parser.error(str(error))
             print(json.dumps(result))
