@@ -3264,6 +3264,24 @@ test('lean MCP lets the host pin Ollama even when a hosted fallback is configure
   assert.ok(urls.every(u=>u.origin==='http://127.0.0.1:11434'));
 });
 
+test('build-log pilot replays both recorded answers and separates host and worker usage',async ()=>{
+  const args=[bin,'demo','--build-log-pilot'];
+  const text=execFileSync(process.execPath,args,{encoding:'utf8'});
+  const report=JSON.parse(execFileSync(process.execPath,[...args,'--json'],{encoding:'utf8'}));
+  const pilot=JSON.parse(await readFile(new URL('./build-log-pilot.json',import.meta.url),'utf8'));
+  assert.deepEqual(report.arms.map(r=>[r.arm,r.hostTokens,r.freeWorkerTokens]),[
+    ['native',169836,0],['free',48091,2027]]);
+  assert.equal(report.hostTokensSaved,121745);
+  assert.equal(report.hostPercentReduction,72);
+  for(const row of report.arms) {
+    assert.equal(row.answer,pilot.arms[row.arm].answer);
+    assert.ok(text.includes(row.answer));
+  }
+  assert.deepEqual(report.evidence.map(r=>r.line),[8,7,10]);
+  assert.match(text,/asset-build\.log:7 .*manifest input missing: assets\/icons\/pause\.svg/);
+  assert.equal(spawnSync(process.execPath,[...args,'--research']).status,1);
+});
+
 test('research demo compares the two saved answers with source excerpts offline',()=>{
   const output=execFileSync(process.execPath,[bin,'demo','--research'],{encoding:'utf8'});
   assert.match(output,/2004\.02363\/S2P2: Dataset:.*Craigslist Bargaining dataset/);

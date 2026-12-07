@@ -1027,6 +1027,7 @@ Commands:
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   demo [--json]                                Replay the bundled build-log answer offline
+  demo --build-log-pilot [--json]              Replay the native and Minions build-log comparison offline
   demo --research [--json]                     Compare grouped and separate answers on two papers offline
   demo --verify RECEIPT.json                   Check a saved worker's quoted demo lines
   demo --verify-findings RECEIPT.json          Check structured finding values and their citations
@@ -1055,6 +1056,38 @@ else switch (command) {
       const result = spawnSync(process.execPath, [checker, rest[1], ...(rest[0] === '--verify-findings' ? ['--findings'] : [])], {stdio: 'inherit'});
       if (result.error) fail(result.error.message);
       process.exitCode = result.status ?? 1;
+      break;
+    }
+    if (rest.includes('--build-log-pilot')) {
+      if (!(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
+        fail('Usage: free-sidekick demo --build-log-pilot [--json]');
+      const receiptFile = 'build-log-pilot.json';
+      const pilot = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
+      const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
+      const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
+      const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
+        arm, hostTokens: run.hostInputTokens + run.hostOutputTokens,
+        freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
+        answer: run.answer
+      }));
+      const native = arms.find(row => row.arm === 'native');
+      const free = arms.find(row => row.arm === 'free');
+      const hostTokensSaved = native.hostTokens - free.hostTokens;
+      const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
+      if (rest.includes('--json')) {
+        console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
+          arms, evidence, hostTokensSaved, hostPercentReduction}));
+      } else {
+        console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
+        for (const row of arms) {
+          const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
+          console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens, ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
+        }
+        console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
+        console.log('Check the failed stage, missing file and skipped stage against the saved answers:');
+        for (const row of evidence) console.log(`${pilot.fixture}:${row.line}  ${row.text}`);
+        console.log(`\nNative subagent answer\n${native.answer}\n\nMinions answer\n${free.answer}`);
+      }
       break;
     }
     const researchJson = rest.length === 2 && rest.includes('--research') && rest.includes('--json');
@@ -1117,7 +1150,7 @@ else switch (command) {
       } catch (error) { fail(error.message); }
       break;
     }
-    if (rest.length && !json) fail('Usage: free-sidekick demo [--research [--json] | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--build-log-pilot [--json] | --research [--json] | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
     try {
       const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
