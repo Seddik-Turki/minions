@@ -9669,6 +9669,60 @@ for bits in (0, 4, 8, 12, 16):
     print(bits, sent, sum(widths), max(widths), widths.count(0), ordered, intervals[7])
 ```
 
+#### Can workers settle the monthly aircraft ranking by refining only uncertain buckets?
+
+For all 66 month pairs, the parent can start with the 8-bit reports and ask for more detail only where it could change a comparison. Keep every exact bucket. For months whose intervals overlap, replace each uncertain bucket with its occupied 4-bit-deeper children. Sum the retained and replacement intervals by month before choosing the next requests. This assumes each response covers every occupied child of each requested parent.
+
+| Round | Parent buckets refined | Count rows returned this round | Cumulative rows | Month pairs still unresolved |
+| --- | ---: | ---: | ---: | ---: |
+| Initial 8-bit reports | — | 3,072 | 3,072 | 66 |
+| Selected 12-bit children | 1,977 | 18,000 | 21,072 | 1 |
+| Selected 16-bit children | 3 | 9 | 21,081 | 0 |
+
+Only June and October needed the third round. Their counts became exact at 3,164 and 3,163. The other ten months still had nonzero interval widths, but all 66 strict comparisons agreed with a full scan of the tail IDs. The three rounds returned **15,868 fewer count rows** than the single uniform 16-bit report (36,949 rows). Both comparisons count occupied bucket reports, including every intermediate row in the adaptive run. The adaptive run also needs two rounds of follow-up requests. Request bytes, token usage and latency were unmeasured.
+
+Append this to the preceding replay, which loads the pinned CSV and defines `groups`, `digest` and `bounds`. The parent chooses its requests from the count intervals. The replay uses tail IDs to simulate worker responses and checks the final ranking against the full union.
+
+```python
+leaves = {}
+def report(keys, month, bits):
+    buckets = defaultdict(lambda: [set(), set(), set()])
+    for index, airport in enumerate(("EWR", "JFK", "LGA")):
+        for tail in groups[month][airport]:
+            prefix = digest[tail] >> (16 - bits)
+            if keys is None or prefix >> 4 in keys:
+                buckets[prefix][index].add(tail)
+    for prefix, sets in buckets.items():
+        interval = bounds([len(s) for s in sets], [len(a & b) for a, b in combinations(sets, 2)])
+        leaves[month, bits, prefix] = interval["minimum"]["union"], interval["maximum"]["union"]
+    return len(buckets)
+
+total = sum(report(None, month, 8) for month in groups)
+for bits in (8, 12, 16):
+    intervals = {}
+    for month in groups:
+        spans = [span for (m, _, _), span in leaves.items() if m == month]
+        intervals[month] = tuple(map(sum, zip(*spans)))
+    unresolved = [(a, b) for a, b in combinations(sorted(groups), 2)
+                  if intervals[a][0] <= intervals[b][1] and intervals[b][0] <= intervals[a][1]]
+    print("depth", bits, "cumulative rows", total, "open pairs", len(unresolved))
+    if not unresolved or bits == 16:
+        break
+    open_months = {month for pair in unresolved for month in pair}
+    parents = defaultdict(set)
+    for (month, depth, prefix), (low, high) in list(leaves.items()):
+        if month in open_months and depth == bits and low < high:
+            parents[month].add(prefix)
+            del leaves[month, depth, prefix]
+    added = sum(report(keys, month, bits + 4) for month, keys in parents.items())
+    total += added
+    print("parents refined", sum(map(len, parents.values())), "child rows", added)
+assert not unresolved
+actual = {month: len(set.union(*airports.values())) for month, airports in groups.items()}
+assert all(low <= actual[m] <= high for m, (low, high) in intervals.items())
+assert sorted(actual, key=actual.get) == sorted(intervals, key=intervals.get)
+```
+
 #### How cheaply can the parent recover every airport's exact aircraft list?
 
 If one worker can read all three airport lists for a month and the parent needs the identifiers, send each distinct tail once. Place it into one of seven ordered lists according to its airports. In list order the memberships are EWR, JFK, EWR+JFK, LGA, EWR+LGA, JFK+LGA, and all three. For example, a tail in the third list belongs to both EWR and JFK. The parent reconstructs EWR by combining lists 1, 3, 5 and 7. The same fixed ordering applies to every month.
