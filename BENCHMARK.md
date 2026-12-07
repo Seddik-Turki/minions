@@ -5805,6 +5805,48 @@ for dimensions in (0, 1, 2):
         print(k, sorted(collisions[k]))
 ```
 
+#### Can the last overnight pickup also answer a drop-off question?
+
+A rider wants the last scheduled opportunity to get off at a stop. For service originating Friday, December 11, 2026 and continuing into Saturday, the pinned MBTA feed has 5,394 route/direction/stop groups with a regular pickup or drop-off after midnight. Of these, 179 allow only boarding during those overnight visits and 208 allow only alighting. Among the 5,007 groups allowing both, the last eligible arrival and departure clocks agree for 5,001. The last eligible arrival is earlier for three and later for three.
+
+At stop 86944 on route 70, direction 1, the last eligible departure is 01:10 but the last eligible arrival is 00:31. At stop 13 on route 16, direction 1, a rider can alight at 02:57 even though there is no regular overnight pickup there on that service date. For a worker reviewing the last trip, specify the rider's action and service date. Check the arrival clock and drop-off permission for alighting, or the departure clock and pickup permission for boarding. This comparison covers the Friday-service portion of Saturday. A full Saturday answer also requires the Saturday-service timetable.
+
+Run this block from the checkout with the pinned MBTA schedule ZIP as its argument. The example clocks are seconds after Saturday midnight.
+
+```python
+import runpy
+import sys
+from datetime import date
+from zipfile import ZipFile
+
+gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
+records = gtfs["records"]
+board, alight = {}, {}
+with ZipFile(sys.argv[1]) as feed:
+    active = gtfs["active_services"](feed, date(2026, 12, 11))
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"])
+             for r in records(feed, "trips.txt") if r["service_id"] in active}
+    for r in records(feed, "stop_times.txt"):
+        if r["trip_id"] not in trips:
+            continue
+        key = (*trips[r["trip_id"]], r["stop_id"])
+        for column, rule, latest in (("departure_time", "pickup_type", board),
+                                     ("arrival_time", "drop_off_type", alight)):
+            if r[rule] not in ("", "0") or not r[column]:
+                continue
+            h, m, s = map(int, r[column].split(":"))
+            if 24 <= h < 48:
+                clock = (h-24)*3600 + m*60 + s
+                latest[key] = max(latest.get(key, -1), clock)
+shared = board.keys() & alight.keys()
+print("boarding only, alighting only, both", len(board.keys()-shared),
+      len(alight.keys()-shared), len(shared))
+print("alighting earlier, same, later", sum(alight[k]<board[k] for k in shared),
+      sum(alight[k]==board[k] for k in shared), sum(alight[k]>board[k] for k in shared))
+for key in (("70","1","86944"), ("16","1","13")):
+    print(key, board.get(key), alight.get(key))
+```
+
 #### Do four scheduled stop visits give riders four different departure times?
 
 For the December 7, 2026 service date in the pinned MBTA feed, group regular-pickup visits by route, direction, stop ID and service-day hour. The 416,452 timed visits occupied 415,993 distinct departure seconds across 171,934 nonempty groups. At 412 departure seconds, multiple visits shared the same group and time. Counting visits instead of distinct times changed the answer for 48 groups at a threshold of four times per hour.
