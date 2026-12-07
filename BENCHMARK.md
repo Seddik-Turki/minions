@@ -27150,3 +27150,49 @@ for day, groups in sorted(packets.items()):
         print(day, len(truth), len(eligible), len(selected), sorted(examples.items()))
 print(dict(totals))
 ```
+
+### How many airline workers need a follow-up across all 32 days?
+
+If one worker holds each carrier's records and can accept a single request covering several days, the parent can collect all 58 examples in **seven follow-up assignments**. Nine carriers have eligible examples. Seven are each the sole eligible supplier for at least one airport-day and category. This forces AA, B6, DL, EV, FL, UA and US into every feasible plan. Together they cover every requirement, proving seven is the minimum under this ownership and batching rule.
+
+Assigning each requirement to its first eligible carrier in alphabetical order gives AA 28 examples, B6 nine, DL one, EV eleven, and FL, UA and US three each. This demonstrates feasibility with unrestricted batch size. A per-worker output limit would require checking those loads before dispatch. The count excludes the initial summary round and measures planned assignments only.
+
+Append this to the preceding replay. The parent chooses a team from the category flags. The local `evidence` map represents the flight IDs that each chosen carrier can return.
+
+```python
+providers = defaultdict(set)
+evidence = {}
+day_flags = {}
+for day, groups in packets.items():
+    clock = min(g[0][0] for g in groups)
+    day_flags[day] = clock, {r[2] for g in groups if g[0][0] == clock for r in g}
+for (day, carrier), group in rows.items():
+    candidates = earliest(group)
+    clock, labels = day_flags[day]
+    if candidates[0][0] != clock:
+        continue
+    if labels in ({"late"}, {"within"}):
+        continue
+    for _, identifier, label in candidates:
+        providers[day, label].add(carrier)
+        evidence.setdefault((day, label, carrier), identifier)
+
+carriers = sorted(set.union(*providers.values()))
+for size in range(1, len(carriers) + 1):
+    plans = [team for team in combinations(carriers, size)
+             if all(set(team) & owners for owners in providers.values())]
+    if plans:
+        break
+team = plans[0]
+requests = defaultdict(list)
+for (day, label), owners in sorted(providers.items()):
+    carrier = next(c for c in team if c in owners)
+    identifier = evidence[day, label, carrier]
+    requests[carrier].append((day, label, identifier))
+    assert any(row[1:] == (identifier, label) for row in earliest(days[day]))
+print(len(providers), len(carriers), size, len(plans), team)
+print({c: len(requests[c]) for c in team})
+forced = {next(iter(owners)) for owners in providers.values() if len(owners) == 1}
+assert forced == set(team)
+print(sorted(forced))
+```
