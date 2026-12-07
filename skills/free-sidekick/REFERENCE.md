@@ -104,13 +104,23 @@ Use the [Unicode case-folding replay](sidekick://benchmarks/topics/auditing-unic
 
 When a release changes a report version, search the downstream reader for the version check and the fields it consumes. Generate reports with both producer versions using the same input, then run the reader on each. Record whether it accepted the report and whether it returned the expected values. If the real reader is unavailable, name the operation your fixture exercises and leave other consumers unverified.
 
-For release archives with different checksums, run `python bench/compare-zip-builds.py BEFORE.zip AFTER.zip` locally. If the question is which contents changed despite equal compressed sizes, add `--same-size-examples 3`. Use the returned member path and one-based occurrence to select evidence for a follow-up.
-
 When a wheel review names only a filename, run `python bench/survey-pip-vendoring.py FILE.whl --find-member BASENAME` to identify candidate paths. An entry index locates a member within that archive. To establish a content change, compare the digests for the intended path in both releases or obtain the original change record. Run `python bench/survey-pip-vendoring.py BEFORE.whl --compare-member AFTER.whl BASENAME` for the per-path comparison. An ambiguous result retains all duplicate entries and their digests for inspection. [Wheel comparison trials](sidekick://benchmarks/topics/which-copy-of-a-file-changed-between-two-wheels)
 
 For an incomplete pip self-download migration report, use `python bench/compare-pip-downloads.py BEFORE.json AFTER.json`. Add `--release-note` for a local text summary with the confirmed failures and rerun list. Quote the minimum and maximum in `lostBaselinePasses` directly. The maximum already includes confirmed losses. Rerun the IDs in `lostBaselinePasses.missingAfter` to settle the count for the originally passing cohort.
 
 For a large release diff, compare file contents locally and give the worker the changed producer and reader excerpts. Ask it to identify the expression that could fail and an input that would demonstrate the failure. A small version-only diff and an available reader usually need just the local replay. In the [pip wheel study](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel), the same package-name and version lookup worked across both report formats.
+
+## Assigning ZIP member changes to release reviewers
+
+To build a review queue for Python files under `pip/`, run:
+
+```sh
+python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --unpaired-members "pip/*.py"
+```
+
+Use `changedMembers` for paired files whose contents changed, `addedMembers` for files to inspect in the new release, and `removedMembers` for files to inspect in the old release. The quoted glob matches nested paths and preserves case. Give each worker the release, full member path and one-based occurrence. If tickets carry only a path, add `--require-unique-names` so duplicate names are reported before assignment.
+
+For changes hidden by equal compressed sizes, add `--same-size-examples 3`. For possible moves, use `--move-candidates` and inspect the listed paths. Several files can have identical bytes. [Pinned wheel replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-file-sizes-identify-the-python-changes-to-hand-to-a-release-reviewer)
 
 ## Checking whether a CLI command works across releases
 
