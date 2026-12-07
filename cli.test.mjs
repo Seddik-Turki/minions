@@ -9,6 +9,29 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+test('build-log pilot replays both recorded answers and separates host and worker usage',async ()=>{
+  const args=[bin,'demo','--build-log-pilot'];
+  const text=execFileSync(process.execPath,args,{encoding:'utf8'});
+  const report=JSON.parse(execFileSync(process.execPath,[...args,'--json'],{encoding:'utf8'}));
+  const pilot=JSON.parse(await readFile(new URL('./build-log-pilot.json',import.meta.url),'utf8'));
+  assert.deepEqual(report.arms.map(r=>[r.arm,r.hostTokens,r.freeWorkerTokens]),[
+    ['native',169836,0],['free',48091,2027]]);
+  assert.deepEqual(report.arms.map(r=>[r.hostInputTokens,r.hostOutputTokens]),[[169188,648],[47718,373]]);
+  assert.equal(report.billingMeasured,false);
+  assert.match(text,/47,718 input \+ 373 output/);
+  assert.match(text,/Billing and plan credits were unmeasured/);
+  assert.equal(report.hostTokensSaved,121745);
+  assert.equal(report.hostPercentReduction,72);
+  for(const row of report.arms) {
+    assert.equal(row.answer,pilot.arms[row.arm].answer);
+    assert.ok(text.includes(row.answer));
+  }
+  assert.deepEqual(report.evidence.map(r=>r.line),[8,7,10]);
+  assert.match(text,/asset-build\.log:7 .*manifest input missing: assets\/icons\/pause\.svg/);
+  assert.equal(spawnSync(process.execPath,[...args,'--research']).status,1);
+});
+
+
 // Synthetic keys stop the CLI from reading the developer's saved keys.
 const env = {...process.env, SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia',
   SIDEKICK_OPENROUTER_FREE_KEY: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0', FREELLMAPI_URL: '',

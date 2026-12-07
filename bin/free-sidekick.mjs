@@ -785,6 +785,7 @@ First run:
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
+  demo --build-log-pilot [--json]              Replay the recorded build-log comparison offline
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
   connect [local|openrouter|opencode] [--workspace DIR]  Verify a worker and reuse its setup
@@ -816,6 +817,40 @@ const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isH
 const options = parseArgs(rest);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'demo': {
+    if (!rest.includes('--build-log-pilot') || !(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
+      fail('Usage: free-sidekick demo --build-log-pilot [--json]');
+    const receiptFile = 'build-log-pilot.json';
+    const pilot = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
+    const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
+    const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
+    const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
+      arm, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
+      hostTokens: run.hostInputTokens + run.hostOutputTokens,
+      freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
+      answer: run.answer
+    }));
+    const native = arms.find(row => row.arm === 'native');
+    const free = arms.find(row => row.arm === 'free');
+    const hostTokensSaved = native.hostTokens - free.hostTokens;
+    const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
+    if (rest.includes('--json')) {
+      console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
+        arms, evidence, hostTokensSaved, hostPercentReduction, billingMeasured: false}));
+    } else {
+      console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
+      for (const row of arms) {
+        const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
+        console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
+      }
+      console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
+      console.log('Host counts come from each Claude Code final result event. Billing and plan credits were unmeasured.');
+      console.log('Check the failed stage, missing file and skipped stage against the saved answers:');
+      for (const row of evidence) console.log(`${pilot.fixture}:${row.line}  ${row.text}`);
+      console.log(`\nNative subagent answer\n${native.answer}\n\nMinions answer\n${free.answer}`);
+    }
+    break;
+  }
   case 'serve':
     await prepareEnvironment(options);
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs')];
