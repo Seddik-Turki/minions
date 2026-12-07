@@ -75,5 +75,49 @@
     "correctOutputLocations": 2,
     "exactRequestedCitationForm": 0,
     "correctExecutionAssessment": true
+  },
+  "templateRun": {
+    "task": "Read the supplied excerpt using a tool. For each occurrence of bool(queue), give the documented expected output and cite its output line as terminal:N. Say whether the release checks establish that the examples passed.\nUse these three lines, replacing each placeholder, keeping the literal terminal: prefix, and putting the decimal output-line number immediately after the colon.\nFirst: <output> terminal:<N>\nSecond: <output> terminal:<N>\nExecution established: <yes or no and brief reason>",
+    "terminalOutput": "Excerpt from the release manual (expected examples)\n>>> queue = []\n>>> bool(queue)\nFalse\n>>> queue.append(\"draft\")\n>>> bool(queue)\nTrue\nRelease checks: no test-run record supplied.",
+    "delegationId": "6c07588b-eb0b-45ae-8947-c453c0faee42",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "First: False terminal:4  \nSecond: True terminal:7  \nExecution established: no – the release checks note “no test‑run record supplied,” so there’s no verification that the examples passed.",
+    "attempts": [
+      {
+        "delegationId": "6c07588b-eb0b-45ae-8947-c453c0faee42",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "groq",
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 906,
+        "outputTokens": 274,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 2225
+      }
+    ],
+    "turn": 1,
+    "review": {
+      "verdict": "accepted",
+      "correctOutputs": 2,
+      "correctOutputLocations": 2,
+      "exactRequestedCitationForm": 2,
+      "correctExecutionAssessment": true
+    }
   }
 }
