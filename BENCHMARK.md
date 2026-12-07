@@ -26584,3 +26584,53 @@ for layout, tickets in (("absolute", absolute), ("relative", relative), ("shared
     tokens = subprocess.check_output(["node", "-e", counter, sys.argv[2]], input=data)
     print(layout, len(data), int(tokens))
 ```
+
+#### Which routes benefit from sharing timing profiles?
+
+Across the pinned MBTA feed, 97,969 trip definitions cover 2,423,398 visits on 371 route IDs. Keeping a separate dictionary per route takes 10,073 distinct timing profiles. In all, 96,541 trips belong to a profile used at least twice on their own route. The other 1,428 trips have a unique profile. Each trip still needs its own ID, service ID, first departure and profile reference.
+
+The fleet total hides a useful split for assigning work. On 181 routes, no two trips share a profile. Together these routes have just 357 trip definitions, at most two per route. CapeFlyer has two trips and two profiles. On the Orange Line, 3,428 trips share 15 profiles, with 3,426 trips using a repeated profile. For a review of timetable shapes, a parent can give a worker one representative per distinct profile with a list of the trips it represents. Keep individual trip records for questions about service dates or the number of departures. These are counts of definitions in one feed, not counts of trips running on a particular day.
+
+Replay with Python 3.11 or later and the pinned ZIP. The comparison keys include the exact stop IDs, both permission codes and both relative clocks in numeric sequence order. It checks that every trip occurs in one contiguous block before relying on a streaming scan. Each route row reports trips, distinct profiles and trips belonging to repeated profiles.
+
+```python
+import csv, hashlib, io, itertools, json, sys, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+with path.open("rb") as source:
+    assert hashlib.file_digest(source, "sha256").hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+def rows(feed, name):
+    with io.TextIOWrapper(feed.open(name), encoding="utf-8-sig", newline="") as f:
+        yield from csv.DictReader(f)
+def seconds(clock):
+    h, m, s = map(int, clock.split(":"))
+    return h * 3600 + m * 60 + s
+
+profiles = defaultdict(Counter)
+seen = set()
+visits = 0
+with zipfile.ZipFile(path) as feed:
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in rows(feed, "trips.txt")}
+    for trip, group in itertools.groupby(rows(feed, "stop_times.txt"), key=lambda r: r["trip_id"]):
+        assert trip not in seen, "this streaming replay requires contiguous trip records"
+        seen.add(trip)
+        records = sorted(group, key=lambda r: int(r["stop_sequence"]))
+        assert len({int(r["stop_sequence"]) for r in records}) == len(records)
+        route, direction = trips[trip]
+        start = seconds(records[0]["departure_time"])
+        shape = [(r["stop_id"], r["pickup_type"] or "0", r["drop_off_type"] or "0",
+                  seconds(r["arrival_time"]) - start, seconds(r["departure_time"]) - start)
+                 for r in records]
+        signature = json.dumps([direction, shape], separators=(",", ":"))
+        profiles[route][signature] += 1
+        visits += len(records)
+assert seen == trips.keys()
+stats = {r: (sum(c.values()), len(c), sum(n for n in c.values() if n > 1)) for r, c in profiles.items()}
+print(len(stats), visits, tuple(map(sum, zip(*stats.values()))))
+no_reuse = [(r, n) for r, (n, k, _) in stats.items() if n == k]
+print(len(no_reuse), sum(n for _, n in no_reuse), max(n for _, n in no_reuse))
+for route in ("77", "Orange", "CapeFlyer"):
+    print(route, stats[route])
+```
