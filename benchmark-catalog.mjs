@@ -124,8 +124,12 @@ async function loadBenchmarkSnapshot() {
     const navigation=links.length ? '\n\nSubtopics\n\n'+links.join('\n') : '';
     text+=navigation;
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
+    const overview = navigation ? {
+      uri: uri.replace('/topics/', '/topic-overview/'),
+      resourceBytes: Buffer.byteLength(benchmarkOverview({navigation}, text))
+    } : undefined;
     const fields=sectionSearchFields(title,markdown);
-    return {title,uri,text,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
+    return {title,uri,text,overview,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
       replayCount:linkedUris(text,replayFiles).length,markdown,navigation,...fields,bodyWords:new Set(fields.searchMarkdown.match(benchmarkWords))};
   });
   return {sections,fragments};
@@ -203,7 +207,7 @@ export function suggestBenchmarks(sections,question,{requireReceipts=false,requi
     const weight=Math.log((sections.length+1)/(hits.length+1));
     if(!weight) continue;
     for(const section of hits) {
-      const row=scores.get(section) ?? {uri:section.uri,title:section.title,resourceBytes:section.resourceBytes,receiptCount:section.receiptCount,replayCount:section.replayCount,matched:[],score:0};
+      const row=scores.get(section) ?? {uri:section.uri,title:section.title,overview:section.overview,resourceBytes:section.resourceBytes,receiptCount:section.receiptCount,replayCount:section.replayCount,matched:[],score:0};
       row.matched.push(word);
       row.score+=weight*(section.titleWords.has(word)?3:1);
       scores.set(section,row);
@@ -211,7 +215,9 @@ export function suggestBenchmarks(sections,question,{requireReceipts=false,requi
   }
   return [...scores.values()].filter(row=>(!requireReceipts || row.receiptCount>0) && (!requireReplays || row.replayCount>0))
     .sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
-    .map(({uri,title,matched,resourceBytes,receiptCount,replayCount})=>({uri,title,matched,resourceBytes,receiptCount,replayCount}));
+    .map(({uri,title,matched,resourceBytes,receiptCount,replayCount,overview})=>({
+      uri,title,matched,resourceBytes,receiptCount,replayCount,...(overview ? {overview} : {})
+    }));
 }
 
 export function matchingBenchmarks(sections,query,related,{wholeWordsOnly=false}={}) {
