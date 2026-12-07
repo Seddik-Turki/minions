@@ -340,6 +340,14 @@ Read the transfer row's restrictions on trips and routes. When both trip IDs are
 
 Filter the feed locally. Give the worker a small table containing the candidate trips, stops, times, applicable rules and any missing fields. Ask it to cite the rule and the candidate row for each conclusion. For an audit of the whole schedule, count missed and extra rule-and-date pairs separately so replacements remain visible.
 
+### Finding a pickup after midnight
+
+For a rider asking for the next pickup, keep the route, direction, exact stop ID, pickup eligibility and requested civil date together. Say whether a departure exactly at the requested clock counts. If the rider just missed a departure, skip every visit at that same clock.
+
+Find which service dates can put an eligible trip inside the requested civil day. GTFS hours above 23 continue from the original service date. Check active services and calendar exceptions for each candidate date. For a small handoff, ask each date worker for its earliest eligible departure satisfying the cutoff, with the trip ID, original service date and recorded clock. Compare the resulting times on the same timeline. A worker with incomplete feed coverage cannot establish absence. If an earlier date's last eligible pickup is before the cutoff, its entire group can be skipped. Equality depends on the rider's question.
+
+On the pinned MBTA schedule, Friday service 24:05 and Saturday service 23:55 at the same stop both fell on Saturday. A Saturday-only lookup moved the first pickup almost a day. [Overnight pickup replay and cutoff counts](sidekick://benchmarks/topics/audit-overnight-departures-in-a-transit-schedule/do-four-scheduled-stop-visits-give-riders-four-different-departure-times)
+
 ### Matching timetable clues to the same visit
 
 For an exact boarding lookup, use the service date, route, direction, stop ID and recorded departure time. Run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-07 --trip-matches 66 0 11149 06:18:00`. Add `--previous-call 1148 06:17:00` and `--next-call 11148 06:19:00` together when both clues describe the same journey. Each clue alone selects a trip in the pinned feed. Together they leave zero visits. A missing recorded time can also prevent an exact match. [Timetable evidence replay](sidekick://benchmarks/topics/audit-overnight-departures-in-a-transit-schedule/can-two-individually-valid-timetable-clues-identify-a-nonexistent-trip)
