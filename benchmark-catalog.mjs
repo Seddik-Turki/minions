@@ -135,7 +135,9 @@ export async function readBenchmarkTopic(target) {
 
 export async function manualSectionText(id) {
   const document=await readFile(new URL('./docs/MANUAL.md',import.meta.url),'utf8');
-  return markdownSections(document,4).find(row=>topicId(row.title)===id)?.markdown ?? null;
+  const section=markdownSections(document,4).find(row=>topicId(row.title)===id);
+  if(!section) return null;
+  return section.markdown.replace(/\]\(\.\.\/README\.md#([a-z0-9-]+)\)/g,(_,target)=>']('+readmePrefix+target+')');
 }
 
 export async function readmeSectionText(id) {

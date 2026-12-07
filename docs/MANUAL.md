@@ -22,7 +22,7 @@ If you intended to use your saved Claude subscription and the method is `api_key
 pwsh -NoProfile -Command 'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue; (claude auth status --json | ConvertFrom-Json).authMethod'
 ```
 
-If the child reports `claude.ai`, you can launch Claude from the project for this session with `pwsh -NoProfile -Command 'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue; claude'`. The parent shell retains its setting. If you intended API-key authentication, correct the host key through your private credential setup instead. Once Claude accepts a prompt, verify a worker with the [quickstart file-read check](../README.md#quickstart).
+If the child reports `claude.ai`, you can launch Claude from the project for this session with `pwsh -NoProfile -Command 'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue; claude'`. The parent shell retains its setting. If you intended API-key authentication, correct the host key through your private credential setup instead. Once Claude accepts a prompt, verify a worker with the [live build-log investigation](../README.md#try-a-build-log-investigation).
 
 ## Keys
 

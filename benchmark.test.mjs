@@ -228,6 +228,9 @@ test('each linked README troubleshooting section resolves to the same heading in
     }
   }
   assert.ok(ids.has('claude-reports-an-invalid-api-key-before-calling-a-worker'));
+  const recovery=await manualSectionText('claude-reports-an-invalid-api-key-before-calling-a-worker');
+  assert.ok(recovery.includes('](sidekick://benchmarks/readme/try-a-build-log-investigation)'));
+  assert.match(await readmeSectionText('try-a-build-log-investigation'),/compact: false/);
   assert.equal(await manualSectionText('missing-section'),null);
 });
 
