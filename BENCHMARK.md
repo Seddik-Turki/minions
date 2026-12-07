@@ -25037,6 +25037,8 @@ In a wearable-sensor study, a worker for each participant can return a sum and a
 
 In the pinned UCI HAR test split, the nine participants contributed 288 to 381 windows each. Of 561 columns, only column 54 (`tGravityAcc-min()-Y`) changed sign. Its average across 2,947 recorded windows was **+0.000042**, while its average across nine participant means was **−0.003080** in the dataset's normalized units. Across the 7,352 training windows (21 participants, 281 to 409 windows each), zero columns changed sign. Both calculations use the same observations within each split. A sign change this close to zero is a difference in weighting and provides no physiological interpretation by itself.
 
+In one live trial, Groq’s `openai/gpt-oss-120b` received nine participant IDs, window counts and feature sums. It gave both formulas and signs correctly and transcribed all nine data rows. Its pooled numerator was exact. Its displayed sum of participant means was −0.02774 versus −0.027718 to six decimals, sufficient for the requested sign. The receipt resolved only line 2 as a source excerpt, even though the answer named rows 2 through 10. The worker made three requests (1,862 input and 2,755 output tokens). [Task, data and saved answer](bench/receipts/har-participant-means.json)
+
 Run with Python 3.10 or later and the pinned outer UCI ZIP. The replay identifies columns by one-based position and rounds only the displayed means.
 
 ```python
