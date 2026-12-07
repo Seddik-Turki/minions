@@ -5618,6 +5618,51 @@ For a synthetic Saturday 01:00 lookup on a non-DST day, NVIDIA Nemotron correctl
 
 Download the [MBTA static schedule](https://cdn.mbta.com/MBTA_GTFS.zip) and run `python bench/survey-gtfs-departures.py PATH_TO_ZIP`. The [offline replay](bench/survey-gtfs-departures.py) streams the stop-time table and reports the archive digest. The measured archive SHA-256 was `b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af`. The download URL tracks later releases.
 
+#### Can a timetable reviewer identify a route from its displayed name?
+
+A rider asking about “Harvard Square - Nubian Station” could mean bus route 1 or 66. Both have that exact long name and scheduled trips in this feed. “Arlington Center - Lechmere Station” likewise maps to routes 80 and 87. Together these four route IDs account for 4,175 of the 97,969 trip records. Carry the route ID into subsequent timetable lookups. When given only a shared label, return the candidates and ask for the bus number or another distinguishing detail.
+
+| Exact lookup key | Blank keys among 402 routes | Shared nonblank keys | Route IDs under shared keys | Route IDs under shared keys after restricting to routes with trips |
+| --- | ---: | ---: | ---: | ---: |
+| Short name | 27 | 24 | 207 | 184 |
+| Long name | 29 | 2 | 4 | 4 |
+| Short name when present, otherwise long name | 0 | 24 | 207 | 184 |
+| Ordered pair of short and long names | 0 | 0 | 0 | 0 |
+
+Filling a blank short name with a long name gives every route a label but leaves 207 IDs under shared labels. Even after restricting to the 371 routes referenced in `trips.txt`, that rule still leaves 184 IDs under 20 shared labels. The two-field key happened to identify every route in this archive. Repeat the uniqueness check for each feed version. A trip record establishes service somewhere in the schedule and requires a calendar check for travel on a specific date.
+
+Run with the pinned ZIP as the first argument. The replay preserves exact field strings and counts each trip record once.
+
+```python
+import csv, hashlib, io, sys
+from collections import defaultdict, Counter
+from pathlib import Path
+from zipfile import ZipFile
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == 'b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af'
+with ZipFile(path) as feed:
+    def records(name):
+        with feed.open(name) as raw, io.TextIOWrapper(raw, encoding='utf-8-sig', newline='') as text:
+            yield from csv.DictReader(text)
+    routes = list(records('routes.txt'))
+    trips = Counter(row['route_id'] for row in records('trips.txt'))
+assert len(routes) == len({r['route_id'] for r in routes})
+for scope, inventory in [('all',routes),('has trips',[r for r in routes if trips[r['route_id']]])]:
+    print(scope, len(inventory), sum(trips.values()))
+    for field in ('short','long','short else long','both'):
+        names = defaultdict(list)
+        for r in inventory:
+            short, long = r['route_short_name'], r['route_long_name']
+            label = {'short':short, 'long':long, 'short else long':short or long, 'both':(short,long)}[field]
+            names[label].append(r['route_id'])
+        blank = names.pop(('', '') if field == 'both' else '', [])
+        collisions = [ids for ids in names.values() if len(ids)>1]
+        ambiguous = [rid for ids in collisions for rid in ids]
+        print(field, len(blank), len(names), len(collisions), len(ambiguous), sum(trips[rid] for rid in ambiguous))
+        if field == 'long':
+            print([(label,ids) for label,ids in names.items() if len(ids)>1])
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
