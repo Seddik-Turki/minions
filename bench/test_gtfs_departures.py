@@ -123,13 +123,19 @@ class ScheduledTripMatchTest(unittest.TestCase):
                               "A,1,X,23:58:00,23:59:00,0\nA,2,Y,24:02:00,24:03:00,0\n"
                               "B,5,X,24:00:00,24:01:00,0\nB,9,Y,24:04:00,24:05:00,0\n"
                               "C,1,X,23:58:00,23:59:00,1\nD,1,X,23:58:00,23:59:00,0\n"
-                              "E,1,X,,23:59:00,0\n")
+                              "E,1,X,,23:59:00,0\n"
+                              "F,1,X,24:00:00,24:01:00,0\nF,2,Y,24:05:00,24:06:00,0\n"
+                              "G,1,X,00:00:00,00:00:00,0\n")
             cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path]
             def shift(left, right):
                 return json.loads(subprocess.check_output(cmd + ["--compare-trip-visits", left, right,
                                                                  "--check-clock-shift"]))["clockShift"]
             self.assertEqual(shift("A", "B"), {"seconds": 120, "firstException": None})
             self.assertEqual(shift("B", "A"), {"seconds": -120, "firstException": None})
+            self.assertEqual(shift("A", "F")["firstException"], {
+                "position": 2, "field": "arrival_time", "left": "24:02:00", "right": "24:05:00",
+                "stopId": "Y", "predictedRight": "24:04:00"})
+            self.assertEqual(shift("A", "G")["firstException"]["predictedRight"], "-00:01:00")
             self.assertEqual(shift("A", "C")["firstException"]["field"], "pickup_type")
             self.assertEqual(shift("A", "D")["firstException"], {"position": 2, "field": "visit", "missingSide": "right"})
             missing = subprocess.run(cmd + ["--compare-trip-visits", "A", "E", "--check-clock-shift"],

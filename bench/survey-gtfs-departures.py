@@ -249,14 +249,22 @@ def clock_shift(before, after):
             result["firstException"] = dict(position=position, field="visit", missingSide="left" if left is None else "right")
             break
         for field in ("stop_id", "pickup_type", "drop_off_type", "arrival_time", "departure_time"):
-            if field in ("arrival_time", "departure_time"):
-                delta = service_seconds(right, field, "right") - service_seconds(left, field, "left")
-                matches = delta == shift
+            clock_field = field in ("arrival_time", "departure_time")
+            if clock_field:
+                actual = service_seconds(right, field, "right")
+                predicted = service_seconds(left, field, "left") + shift
+                matches = actual == predicted
             else:
                 matches = left[1][field] == right[1][field]
             if not matches:
-                result["firstException"] = dict(position=position, field=field,
-                                                left=left[1][field], right=right[1][field])
+                exception = dict(position=position, field=field, left=left[1][field], right=right[1][field])
+                if clock_field:
+                    hours, remainder = divmod(abs(predicted), 3600)
+                    minutes, seconds = divmod(remainder, 60)
+                    sign = "-" if predicted < 0 else ""
+                    exception.update(stopId=right[1]["stop_id"],
+                                     predictedRight=f"{sign}{hours:02d}:{minutes:02d}:{seconds:02d}")
+                result["firstException"] = exception
                 return result
     return result
 
