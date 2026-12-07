@@ -534,6 +534,8 @@ A line-only terminal citation returns an excerpt starting at column 1. On the pi
 
 Archive line 851,103 is 723 characters long. Its first `error` starts at column 359 and its first `timeout` at 610 (one-based). With this record supplied as terminal line 1, `terminal:1` returned neither word. `terminal:1:359` returned a 300-character excerpt containing both. `terminal:1:610` returned the last 114 characters, including `timeout`. The offline replay's `--full-lines` option recovered the complete record in each case. A reviewer can request the match column on the first handoff, or inspect the original capture when an existing excerpt falls short.
 
+In a [single worker trial](bench/receipts/bgl-late-match-columns.json), Groq GPT-OSS 120B received archive lines 851,102 through 851,104. It found both literal positions on input line 2 and reported the timeout value of 1000. It used one read and two searches across four requests (3,913 worker input tokens and 550 output tokens). Its live receipt included only the 300-character prefix, which contains neither match. Replaying the saved answer with the development checkout recovered excerpts at columns 359 and 610. The first excerpt alone contains both matches and the timeout value. Run `node bench/replay-terminal-citations.mjs bench/receipts/bgl-late-match-columns.json` to inspect them offline. This trial measured answer and citation accuracy on a known record; searching locally for these two known literals also gives the exact positions.
+
 Recount with Python 3.11 or later, passing the pinned BGL ZIP as the first argument. Every record over 300 bytes is ASCII and the archive contains no ESC byte. The eight non-ASCII records are short enough to fit in full.
 
 ```python
