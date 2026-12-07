@@ -19264,6 +19264,48 @@ One more content match had three possible destinations. The empty `distributions
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --move-candidates python` from the Minions installation. For every file under `pip/`, including type markers, use `--move-candidates all`. The [packaged replay](bench/survey-pip-vendoring.py) checks the wheel pins and reports each transition's removed and added counts. Each matching group gives its payload length and every removed and added path with those bytes.
 
+#### Do first and last appearances prove a file was shipped in every release between them?
+
+A release reviewer wants to know which pinned pip wheels contain a particular Python path, or the exact bytes previously reviewed at that path. Sending one first-to-last range per key introduces false matches in both cases.
+
+| Key in the 27 wheels | Distinct keys | Keys with an interior gap | Interior gaps | Falsely included key/release pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Full Python path under `pip/` | 676 | 6 | 6 | 6 |
+| Full path and SHA-256 of its bytes | 3,928 | 196 | 202 | 218 |
+
+For example, `pip/_vendor/distlib/_backport/__init__.py` occurs in 21.3 and 22.1 but is absent in 22.0. The path `pip/_internal/cli/__init__.py` exists in all three of 20.3, 21.0 and 21.1. Its 132-byte payload returns in 21.1 after a different 136-byte payload in 21.0. A worker reusing a review by digest must still establish which payload the requested release ships.
+
+Give each worker an ordered slice of the pinned wheels. Ask for each key's consecutive runs of release indices. The parent can merge touching runs at shard boundaries and keep an interior gap explicit. Consecutive here means adjacent in the supplied 27-wheel inventory. Other pip releases are outside the comparison.
+
+Replay from the checkout with the pinned wheel directory as the first argument.
+
+```python
+import hashlib, runpy, sys
+from collections import defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+versions = [name.split("-")[1] for name in survey["PUBLISHED"]]
+paths, payloads = defaultdict(list), defaultdict(list)
+for index, version in enumerate(versions):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        for path in sorted(set(wheel.namelist())):
+            if path.startswith("pip/") and path.endswith(".py"):
+                digest = hashlib.sha256(wheel.read(path)).hexdigest()
+                paths[path].append(index)
+                payloads[path, digest].append(index)
+
+for inventory in (paths, payloads):
+    gaps = [(key, a, b) for key, indexes in inventory.items()
+            for a,b in zip(indexes, indexes[1:]) if b > a+1]
+    print(len(inventory), len({k for k,_,_ in gaps}), len(gaps),
+          sum(b-a-1 for _,a,b in gaps))
+    if gaps:
+        key, a, b = gaps[0]
+        print(key, versions[a], versions[a+1:b], versions[b])
+```
+
 #### Which callers followed a module to its new path?
 
 For the two unique content matches above, inspect the import statements inside each enclosing package. In pip 20.0, line 1 of `pip/_internal/distributions/__init__.py` imported `SourceDistribution` from `.source` by its absolute module name. The same file and line in 20.1 imported it from `.sdist`. This identifies a caller that adopted the new path and connects the file comparison to the import failure.
