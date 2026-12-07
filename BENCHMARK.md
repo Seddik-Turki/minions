@@ -20805,6 +20805,49 @@ print("same UTC date", sum(t.date() == u.date() for _, t, u in rows))
 print("longest lag", max(rows, key=lambda row: row[2] - row[1]))
 ```
 
+### Can a worker reconstruct a monthly earthquake ranking from the latest export?
+
+Suppose a reviewer asks for each month's highest reported magnitude as known 90 days after the month closed. One tempting handoff filters the current CSV to events in the month whose last update preceded the deadline, then asks a worker to rank the survivors. In the pinned 6,397-event export, that procedure returned the same set of leaders as the full retrospective ranking in five of twelve months. In the other seven, the two sets shared no event ID. At month close and at 30 days after close, every month's filtered pool was empty. Deadlines here are exclusive and measured from 00:00 UTC on the first day of the following month.
+
+For January, the full export ranks `us6000m0xl` first at magnitude 7.5. Its saved update is dated November 17, 2026. Filtering at the 90-day deadline instead ranks `us6000m2jp` first at 6.7. Its saved update is dated March 16, 2024. The CSV cannot tell what magnitude the first event carried at the deadline. Even agreement in the other five months compares only two rankings computed from this export. To answer the historical question, request a dated snapshot or a revision history that includes the values then available. If neither is supplied, report the historical leader as unresolved.
+
+Run with Python 3.11 or later and the pinned CSV path. The replay compares complete sets of tied IDs. Each discrepancy prints the start of the following month, the comparison outcome and both sets.
+
+```python
+import calendar, csv, hashlib, sys
+from collections import defaultdict
+from datetime import datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+months = defaultdict(list)
+with path.open(encoding="utf-8-sig", newline="") as source:
+    for row in csv.DictReader(source):
+        event = datetime.fromisoformat(row["time"])
+        updated = datetime.fromisoformat(row["updated"])
+        end = event.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        end += timedelta(days=calendar.monthrange(event.year, event.month)[1])
+        months[end].append((row["id"], Decimal(row["mag"]), updated))
+
+def leaders(rows):
+    peak = max((mag for _, mag, _ in rows), default=None)
+    return {event for event, mag, _ in rows if mag == peak}
+
+for days in (0, 30, 90):
+    counts = defaultdict(int)
+    for end, rows in sorted(months.items()):
+        eligible = [r for r in rows if r[2] < end + timedelta(days=days)]
+        full, selected = leaders(rows), leaders(eligible)
+        state = ("empty" if not selected else "same" if selected == full else
+                 "partial" if selected & full else "disjoint")
+        counts[state] += 1
+        if days == 90 and state != "same":
+            print(end.date(), state, sorted(full), sorted(selected))
+    print(days, dict(counts))
+```
+
 #### Can a worker identify an earthquake from its map coordinates?
 
 A map reviewer receiving a question about a particular event needs a key that resolves to one catalog row. In the 6,397-event December 7 export, 62 events shared their two-decimal latitude and longitude with another event. Adding the UTC date still left 22 events in 11 ambiguous pairs. For example, `us7000m8p0` (magnitude 4.9) and `us7000m8pq` (magnitude 5.0) both display at 17.06, 147.24 on March 29. The first occurred at 01:54 UTC and the second at 04:58 UTC. Picking the first coordinate match would give the wrong magnitude for the second event.
