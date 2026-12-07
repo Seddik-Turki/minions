@@ -19464,7 +19464,7 @@ For the 1,181 ambiguous starts, compare each candidate's immediately preceding a
 
 Choosing the matching line nearest the old line number gave a unique correct choice for 970 of the 1,181 ambiguous starts and a unique wrong choice for 188. Of 23 equal-distance ties, 22 included the corresponding statement; one excluded it. For example, in pip 20.2 line 77 of `pip/_internal/self_outdated_check.py` returned early when the state file path was missing. In 20.3 the nearest matching `return` was line 73, inside the path ownership check. The original guard and return moved to lines 68 and 69. Check the guard before carrying the finding forward.
 
-A worker can also send the enclosing class and function names with a quote. On the same 1,181 repeated lines, keeping only hits under the same chain of definition names left one correct candidate for 728 statement starts. The other 453 still had multiple candidates, including the correct line. For example, the quote from pip 20.2 line 164 in `pip/_internal/models/link.py` occurred only once inside `Link.egg_fragment` in 20.3, at line 165. Both `builtin_str` assignments above are at module scope, so the definition name provides no distinction there. This replay uses the line spans of class and function definitions. A renamed definition or a changed tree needs a separate check.
+A worker can also send the enclosing class and function names with a quote. On the same 1,181 repeated lines, keeping only hits under the same chain of definition names left one correct candidate for 728 statement starts. The other 453 still had multiple candidates, including the correct line. For example, the quote from pip 20.2 line 164 in `pip/_internal/models/link.py` occurred only once inside `Link.egg_fragment` in 20.3, at line 165. Both `builtin_str` assignments above are at module scope, so the definition name provides no distinction there. A two-step lookup resolved 1,142 of the 1,181 repeated quotes. First use the definition name when it leaves one hit. For the 453 still ambiguous, check the old neighbors among the remaining hits. This yielded another 414 unique locations, all correct. Of the 39 still unresolved, 12 retained the correct line among multiple hits and 27 lost the correct line during filtering. Send these 39 for inspection of the target source before reusing the citation. This replay uses the line spans of class and function definitions. A renamed definition or a changed tree needs a separate check.
 
 Append this block to the preceding replay. It checks every search result against the target line established by the tree comparison.
 
@@ -19493,6 +19493,7 @@ def definition_paths(rows):
     visit(ast.parse("\n".join(rows), type_comments=True), ())
     return owners
 
+handoff_results = Counter()
 scope_results = Counter()
 matches = Counter()
 context_results = Counter()
@@ -19525,10 +19526,17 @@ for old_version, version, path, old, new in moved_pairs:
                           left[a+d-1] == right[h+d-1] for d in offsets)}
             result = "unique" if len(candidates) == 1 else "multiple" if candidates else "absent"
             context_results[result, b in candidates] += 1
+            if len(scoped) == 1:
+                decision, selected = "definition", scoped
+            else:
+                selected = scoped & candidates
+                decision = "neighbors" if len(selected) == 1 else "unresolved"
+            handoff_results[decision, b in selected] += 1
 print(sorted(matches.items()))
 print(sorted(context_results.items()))
 print(sorted(nearest_results.items()))
 print(sorted(scope_results.items()))
+print(sorted(handoff_results.items()))
 ```
 
 #### Do first and last appearances prove a file was shipped in every release between them?
