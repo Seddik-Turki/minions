@@ -17365,6 +17365,31 @@ for revision in subprocess.check_output(["git", "log", "--format=%H", pin, "--",
             print(revision, *key, before[key], after[key])
 ```
 
+#### How many source pages does a free-tier review need to open?
+
+The 307 claims in the pinned OmniRoute ledger cite 58 distinct URL strings. Forty URLs occur on several rows. A reviewer can fetch each cited URL once per review run and reuse its contents across the rows that cite it. That schedules 249 fewer initial fetches than opening a page for every row. This counts fetch opportunities; it does not measure network traffic, token use, or the number of further sources needed to verify an offer.
+
+Keep the claim attached to its exact provider and model. Two shared URLs have more than one label: the Cloudflare Workers AI pricing URL covers five rows and the Composite features URL covers eight. Each group includes both `recurring-free-access` and `recurring-quota`. A host can reuse a fetched page while asking separately what passage, if any, supports each model's allowance. Copying the first row's verdict to every model on the page would lose a distinction already present in the ledger.
+
+Replay on the same pinned file. Group by the full URL, retaining path, query and fragment.
+
+```python
+import json
+from collections import defaultdict
+from pathlib import Path
+
+rows = json.loads(Path("free-catalog-evidence.json").read_text(encoding="utf-8"))["evidence"]
+pages = defaultdict(list)
+for row in rows:
+    pages[row["sourceUrl"]].append(row)
+print(len(rows), len(pages), sum(len(group) > 1 for group in pages.values()))
+for url, group in pages.items():
+    labels = sorted({row["claim"] for row in group})
+    if len(labels) > 1:
+        print(url, len(group), labels)
+```
+
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
