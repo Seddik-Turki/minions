@@ -27401,3 +27401,42 @@ print("partitions", sum(scores.values()), "best", score, "ties", scores[score])
 for g in (candidates[i], candidates[j], set(weights)-candidates[i]-candidates[j]):
     print(sorted(g), counts(g))
 ```
+
+### Does balancing activity counts also bring validation accuracy closer across workers?
+
+Using the same nearest-centroid classifier on both participant-disjoint plans, the fold accuracy spread grew from 2.359 to 12.292 percentage points when the worst activity-count spread fell from 52 to 16 windows. The first plan scored 1,973/2,451, 1,994/2,451 and 2,030/2,450. The activity-balanced plan scored 2,101/2,451, 2,080/2,451 and 1,799/2,450. Changing the participant assignment changes the training examples available to each fit.
+
+Both plans produced one out-of-fold prediction per training window. Of 7,352 windows, 5,850 were correct under both plans, 147 only under the first and 130 only under the second. The net difference of 17 correct predictions hides 277 windows whose correctness changed. For a worker comparison, retain the window ID with each held-out prediction so the parent can check coverage and report both directions of change. These results describe two prespecified assignments and one classifier on the published features.
+
+Append this block to the preceding replays and run from the checkout root. It reads only training features, computes each centroid from the fitting rows for that fold, and checks that every scored window appears exactly once per plan.
+
+```python
+import runpy
+from array import array
+from fractions import Fraction
+predict = runpy.run_path("bench/survey-har-overlap.py")["centroid_predictions"]
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with data.open("UCI HAR Dataset/train/X_train.txt") as stream:
+        features = [array("d", map(float, line.split())) for line in stream]
+assert len(features) == len(people) == len(labels)
+correct_rows = {}
+for name, first, second in (("window-balanced", left, middle),
+                            ("activity-balanced", candidates[best[1]], candidates[best[2]])):
+    correct_rows[name] = set()
+    scores_by_fold = []
+    seen = set()
+    for group in (first, second, set(weights) - first - second):
+        held = {idx for idx, person in enumerate(people) if person in group}
+        predictions = predict(features, labels, held)
+        assert set(predictions) == held and seen.isdisjoint(held)
+        seen.update(held)
+        correct = sum(value == labels[idx] for idx, value in predictions.items())
+        correct_rows[name].update(idx for idx, value in predictions.items() if value == labels[idx])
+        scores_by_fold.append((correct, len(held)))
+    assert len(seen) == len(people)
+    rates = [Fraction(c, n) for c, n in scores_by_fold]
+    print(name, scores_by_fold, sum(c for c, _ in scores_by_fold),
+          round(float(100 * (max(rates) - min(rates))), 3))
+a, b = correct_rows.values()
+print("first only", len(a-b), "second only", len(b-a), "both", len(a & b))
+```
