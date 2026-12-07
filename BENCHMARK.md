@@ -21866,6 +21866,65 @@ print(dict(totals))
 print(examples)
 ```
 
+#### Which occurrence of a repeated line should a release worker copy?
+
+A worker assembling a target file from base-file ranges can look at the line immediately after its current range. If that line matches, it can extend the range, even when the same text appeared earlier in the base. Across the 3,015 changed same-path Python files in the pinned wheel comparisons, this choice reduced the number of copy ranges from 509,160 to 51,044. The serialized recipes fell from 12,706,851 to 6,168,806 bytes (51.5%). They were smaller for 2,880 comparisons and equal for 135. Both versions reconstructed every CRLF-normalized target.
+
+For example, given base lines `A, blank, B, blank, C`, a worker copying the final three lines can send one range starting at B. Choosing the first blank would interrupt the range twice. Both policies below use the same literal text whenever a target line is absent from the base. The byte totals count only compact JSON copy and literal instructions. They exclude shared file identifiers and measure neither tokenizer usage nor billing.
+
+Append to the preceding release-review replay. Copy instructions use a zero-based start and a line count.
+
+```python
+import json
+def encode_recipe(base, target, first, continue_run):
+    ops = []
+    for line in target:
+        index = first.get(line)
+        if index is None:
+            text = line.decode('utf8', errors='surrogateescape')
+            if ops and ops[-1][0] == 'text':
+                ops[-1].append(text)
+            else:
+                ops.append(['text', text])
+            continue
+        if ops and ops[-1][0] == 'copy':
+            prior = ops[-1]
+            following = prior[1] + prior[2]
+            if index == following or (continue_run and following < len(base) and base[following] == line):
+                prior[2] += 1
+                continue
+        ops.append(['copy',index,1])
+    wire = json.dumps(ops,ensure_ascii=True,separators=(',',':')).encode('ascii')
+    rebuilt = []
+    for tag,*args in json.loads(wire):
+        if tag == 'copy':
+            start,count = args
+            rebuilt.extend(base[start:start+count])
+        else:
+            rebuilt.extend(x.encode('utf8',errors='surrogateescape') for x in args)
+    assert rebuilt == target
+    return (sum(op[0] == 'copy' for op in ops),
+            len(wire))
+
+measure = Counter()
+with ExitStack() as stack:
+    books = {v: stack.enter_context(ZipFile(directory/name)) for v,name in by_release.items()}
+    for tickets in changes.values():
+        for old,new,member in tickets:
+            a,b = [lines(books[v].read(member)) for v in (old,new)]
+            if a == b:
+                continue
+            first = {}
+            for pos,line in enumerate(a):
+                first.setdefault(line,pos)
+            simple,following = [encode_recipe(a,b,first,policy) for policy in (False,True)]
+            for tag,(runs,size) in zip(('first','continue'),(simple,following)):
+                measure[tag+' ranges'] += runs
+                measure[tag+' bytes'] += size
+            measure['smaller' if following[1]<simple[1] else 'larger' if following[1]>simple[1] else 'equal'] += 1
+print(dict(measure))
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
