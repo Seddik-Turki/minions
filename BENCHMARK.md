@@ -7130,6 +7130,51 @@ for s in sorted(excluded, key=lambda s: (-scheduled[s], s))[:3]:
     print(s, platforms[s]["stop_name"], scheduled[s])
 ```
 
+#### How many scheduled trips pick up at a stop visited twice?
+
+At Granite St @ Davis Rd (stop `4023`), route 238 direction 0 had 234 regular-pickup visits on 117 distinct scheduled trips in the pinned feed. Trip `78850125` visited at 06:05 (sequence 33) and again at 06:07 (sequence 36). For a rider asking how many boarding opportunities are on the timetable, keep both visits. For a question asking how many different trips serve the stop, count that trip ID once.
+
+Across all 13,168 route/direction/stop groups with regular pickup, the feed had 2,314,265 visits and 2,314,143 distinct trip/group pairs. Only three groups had repeated pickups on the same trip. Stop 4023 accounted for 117 of the 122 excess visits. These counts use the entire scheduled feed. Apply the service calendar before answering for a specific day.
+
+Run with the pinned MBTA ZIP as the first argument. The example uses the largest difference, with route, direction and stop ID as the tie-break.
+
+```python
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+import csv, hashlib, io, sys
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as archive:
+    def rows(member):
+        with archive.open(member) as raw:
+            yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+    stops = {r["stop_id"]: r["stop_name"] for r in rows("stops.txt") if r["location_type"] in ("", "0")}
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in rows("trips.txt")}
+    visits, distinct = Counter(), Counter()
+    seen = defaultdict(set)
+    example = {}
+    for r in rows("stop_times.txt"):
+        stop, trip = r["stop_id"], r["trip_id"]
+        if stop not in stops or r.get("pickup_type", "") not in ("", "0"):
+            continue
+        key = (*trips[trip], stop)
+        visits[key] += 1
+        if stop in seen[trip]:
+            example.setdefault(key, trip)
+        else:
+            distinct[key] += 1
+            seen[trip].add(stop)
+    excess = visits - distinct
+    print(len(visits), sum(visits.values()), sum(distinct.values()), len(excess), sum(excess.values()))
+    key = min(excess, key=lambda k: (-excess[k], k))
+    trip = example[key]
+    print(key, stops[key[2]], visits[key], distinct[key], trip)
+    print([(r["stop_sequence"], r["departure_time"]) for r in rows("stop_times.txt")
+           if r["trip_id"] == trip and r["stop_id"] == key[2] and r.get("pickup_type", "") in ("", "0")])
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
