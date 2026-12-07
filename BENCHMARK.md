@@ -9681,6 +9681,34 @@ SELECT count(*) AS adjacent_pairs,
 FROM pairs WHERE prev_dest IS NOT NULL;
 ```
 
+#### Can each airport identify an aircraft's previous recorded departure?
+
+A delay reviewer wants the immediately preceding recorded NYC departure for the same tail, across all three airports. A worker with only its airport's rows can return a plausible flight from hours earlier. For Newark flight row 877 (tail N630JB, 06:09 on January 2), the Newark worker would identify row 261 at 11:01 the previous day. LaGuardia row 627 at 17:53 that day was the actual preceding departure in the extract.
+
+Of 328,521 departures with a recorded tail, departure clock and delay, 4,037 had no earlier departure for that tail in the extract. Among the other 324,484, the airport-local lookup returned the complete preceding group for 260,451, an older group for 60,144 and no group for 3,889. All 64,033 discrepancies would require looking beyond the airport's rows. Assigning each tail to one worker keeps the eligible history together. The worker can return the current flight ID and its predecessor IDs, which the parent can use to fetch the relevant delay records.
+
+Replay in SQLite on the same pinned CSV. The actual departure instant is the scheduled hour plus scheduled minutes and departure delay. Compare strictly earlier instants and retain all rows tied at the previous instant. A prior instant shared by multiple origins could give an airport worker a partial group; the replay found zero such results. This answers a question about recorded NYC departures. Establishing the aircraft's preceding arrival requires additional flight coverage.
+
+```sql
+WITH timed AS (
+  SELECT tailnum, origin, unixepoch(time_hour)/60 + CAST(minute AS INTEGER)
+                                                 + CAST(dep_delay AS INTEGER) AS t
+  FROM flights WHERE tailnum <> '' AND dep_time <> '' AND dep_delay <> ''
+), neighbors AS (
+  SELECT *, max(t) OVER fleet AS prev, max(t) OVER airport AS local_prev,
+         min(origin) OVER fleet AS first_origin, max(origin) OVER fleet AS last_origin
+  FROM timed
+  WINDOW fleet AS (PARTITION BY tailnum ORDER BY t GROUPS BETWEEN 1 PRECEDING AND 1 PRECEDING),
+         airport AS (PARTITION BY tailnum, origin ORDER BY t GROUPS BETWEEN 1 PRECEDING AND 1 PRECEDING)
+)
+SELECT CASE WHEN prev IS NULL THEN 'first'
+            WHEN local_prev IS NULL THEN 'missing'
+            WHEN local_prev < prev THEN 'older'
+            WHEN first_origin <> last_origin THEN 'partial_tie'
+            ELSE 'exact' END AS outcome, count(*) AS departures
+FROM neighbors GROUP BY outcome;
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
