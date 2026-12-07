@@ -23223,6 +23223,61 @@ for layout in layouts:
     subprocess.run(["node", "-e", counter], input=wire.encode(), check=True)
 ```
 
+### How many CI reports give a worker an original example of every diagnostic?
+
+A CI reviewer may need one original report per distinct diagnostic body so a worker can inspect the surrounding testcase. Across the two pinned JUnit fixture archives, 84 of 169 eligible reports have diagnostics, including retry entries. Those 84 contain 154 distinct projected bodies. Body identity here includes the element kind, attributes, text and any projected child parts.
+
+**66 reports are necessary and sufficient** to exhibit every body. A body unique to a report makes that report mandatory in 55 cases. After taking those reports, 15 bodies remain uncovered. Eleven of the remaining bodies have mutually disjoint sets of candidate reports, so at least 11 more reports are required. The replay selects 11 and verifies complete coverage.
+
+Choosing the 66 reports with the most diagnostic occurrences covers 140 of the 154 bodies. With archive path breaking ties, that ordering takes all 84 nonempty reports to exhibit every body. Use the selected paths for an example-based investigation. Keep the full report index when the question asks which tests or builds were affected. This study measures report counts; report sizes and worker usage can vary.
+
+Append this block to the [two-archive diagnostic replay](#can-a-worker-reuse-a-junit-diagnostic-from-an-earlier-report). It prints one minimum set of archive paths in addition to the coverage counts.
+
+```python
+from functools import cache
+by_report = {name: {json.dumps(body, sort_keys=True) for body, _ in entries}
+             for name, entries in reports if entries}
+owners = defaultdict(set)
+for name, bodies in by_report.items():
+    for body in bodies:
+        owners[body].add(name)
+forced = {next(iter(names)) for names in owners.values() if len(names) == 1}
+remaining = frozenset(set(owners) - set().union(*(by_report[name] for name in forced)))
+
+@cache
+def cover(todo):
+    if not todo:
+        return ()
+    pivot = min(todo, key=lambda body: (len(owners[body]), body))
+    return min(((name,) + cover(todo - by_report[name]) for name in sorted(owners[pivot])),
+               key=lambda names: (len(names), names))
+
+chosen = forced | set(cover(remaining))
+assert set().union(*(by_report[name] for name in chosen)) == set(owners)
+print('nonempty reports',len(by_report),'distinct bodies',len(owners),'forced reports',len(forced),
+      'remaining bodies',len(remaining),'minimum reports',len(chosen))
+# Rank by occurrences, with path as the tie break, as a comparison.
+ranked = sorted(((sum(n for _, n in entries), name) for name, entries in reports if entries),
+                key=lambda item: (-item[0], item[1]))
+seen = set()
+for pos, (_, name) in enumerate(ranked, 1):
+    seen.update(by_report[name])
+    if pos == len(chosen):
+        print('bodies at the same budget by frequency',len(seen))
+    if len(seen) == len(owners):
+        print('reports required by frequency',pos)
+        break
+occupied = set()
+witnesses = []
+for body in sorted(remaining, key=lambda b: (len(owners[b]), b)):
+    if owners[body].isdisjoint(occupied):
+        witnesses.append(body)
+        occupied.update(owners[body])
+print('disjoint residual requirements',len(witnesses))
+assert len(chosen) == len(forced) + len(witnesses)
+print(json.dumps(sorted(chosen)))
+```
+
 ### Can whole JUnit reports fit into bounded worker packets?
 
 With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.
