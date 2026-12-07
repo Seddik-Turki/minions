@@ -9709,6 +9709,64 @@ SELECT CASE WHEN prev IS NULL THEN 'first'
 FROM neighbors GROUP BY outcome;
 ```
 
+#### What must monthly workers hand off to recover an aircraft's preceding departure?
+
+A monthly worker can resolve every departure after its aircraft's first distinct departure instant in that month. For the first instant, it needs the last group of flights from the aircraft's most recent nonempty month. Send one boundary record per active aircraft and month with its tail, month, and first and last groups of source IDs. Retain every ID at a tied instant. When the first and last group coincide, a single list serves both roles.
+
+On the same 328,521 eligible departures, the actual UTC instants span 13 calendar months, including January 2014. The replay produced 37,971 aircraft-month boundary records containing 71,084 source IDs when each endpoint ID was counted once per record. Joining these boundaries supplied predecessors for 33,934 departures. Looking only one calendar month back would miss 2,400 of those. For tail N5DFAA, the December 10 departure (row 91559) follows the January 27 departure (row 23089) across ten empty months. The boundary merge reproduced every source row's complete set of predecessor IDs, including empty sets for first departures. These are counts of records and IDs; serialized packet sizes depend on the encoding.
+
+Replay on the pinned flights CSV. Compare the merged mapping with a chronological scan of the complete tail history.
+
+```python
+import csv, sys
+from collections import defaultdict
+from datetime import datetime, timezone
+from itertools import groupby
+
+by_tail = defaultdict(list)
+with open(sys.argv[1], newline="") as source:
+    for row in csv.DictReader(source):
+        if row["tailnum"] and row["dep_time"] and row["dep_delay"]:
+            hour = datetime.fromisoformat(row["time_hour"].replace("Z", "+00:00"))
+            minute = int(hour.timestamp()) // 60 + int(row["minute"]) + int(row["dep_delay"])
+            by_tail[row["tailnum"]].append((minute, int(row["rownames"])))
+
+months = set()
+packets = endpoints = bridges = skipped = longest = 0
+example = None
+for tail, rows in sorted(by_tail.items()):
+    truth, rebuilt, shards = {}, {}, defaultdict(list)
+    previous = ()
+    for minute, group in groupby(sorted(rows), key=lambda r: r[0]):
+        ids = tuple(r[1] for r in group)
+        truth.update((i, previous) for i in ids)
+        previous = ids
+        utc = datetime.fromtimestamp(minute * 60, timezone.utc)
+        shards[utc.year * 12 + utc.month - 1].append(ids)
+    # Each month handles its interior and exports both boundary groups once.
+    boundaries = []
+    for month, groups in shards.items():
+        months.add(month)
+        for before, after in zip(groups, groups[1:]):
+            rebuilt.update((i, before) for i in after)
+        boundaries.append((month, groups[0], groups[-1]))
+        endpoints += len(set(groups[0]) | set(groups[-1]))
+    packets += len(boundaries)
+    previous, previous_month = (), None
+    for month, first, last in sorted(boundaries):
+        rebuilt.update((i, previous) for i in first)
+        if previous_month is not None:
+            bridges += len(first)
+            gap = month - previous_month - 1
+            if gap:
+                skipped += len(first)
+                if gap > longest:
+                    longest, example = gap, (tail, previous, first)
+        previous, previous_month = last, month
+    assert rebuilt == truth
+print(len(months), packets, endpoints, bridges, skipped, longest, example)
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
