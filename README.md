@@ -16,6 +16,8 @@ node bin/free-sidekick.mjs demo --build-log-pilot
 
 The replay runs offline and requires no provider key. The original pilot ran once per approach through a free gateway. In the native-subagent run, the child read the log and the parent made two additional Read calls.
 
+If you would use this on your next failed build, star Minions to find it again. To try it on your own log, follow the setup below.
+
 [Set up this checkout in Codex or Claude Code](#ask-your-coding-agent) · [Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
 ## <img src="assets/mission-icon.jpg" width="38" alt=""> Send the crew
