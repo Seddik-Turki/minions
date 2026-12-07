@@ -26634,3 +26634,49 @@ print(len(no_reuse), sum(n for _, n in no_reuse), max(n for _, n in no_reuse))
 for route in ("77", "Orange", "CapeFlyer"):
     print(route, stats[route])
 ```
+
+#### Can one representative per timetable profile answer a typical-trip question?
+
+For the 97,969 trip definitions in this feed, the lower median scheduled duration is **29 minutes**. Giving each of the 10,073 route-specific timing profiles one vote gives **33 minutes**. Here duration runs from the first departure to the last arrival, and the lower median uses one-based rank `ceil(n/2)`. The two weights produce different medians on 121 of 371 routes. On route 77 the trip median is 32 minutes and the profile median is 30. The Orange Line gives 33 minutes either way. The largest gap occurs on CR-Foxboro, where nine trips map to eight profiles and the respective lower medians are 60 minutes and four minutes.
+
+For this question a worker can send a histogram of duration in seconds weighted by the number of trip definitions each profile represents. The parent sums counts at equal durations across routes, then finds the fleet median. The replay checks all route medians and the fleet median against a second pass that sorts durations from the original trips. Calendar frequency and ridership would require other weights.
+
+Append the following to the full-feed profile replay.
+
+```python
+def lower_median(histogram):
+    rank = (histogram.total() + 1) // 2
+    cumulative = 0
+    for value, count in sorted(histogram.items()):
+        cumulative += count
+        if cumulative >= rank:
+            return value
+
+all_trips, all_profiles = Counter(), Counter()
+differences = {}
+for route, table in profiles.items():
+    weighted, unweighted = Counter(), Counter()
+    for signature, count in table.items():
+        direction, shape = json.loads(signature)
+        duration = shape[-1][3]  # Last arrival relative to first departure, in seconds.
+        weighted[duration] += count
+        unweighted[duration] += 1
+    all_trips.update(weighted)
+    all_profiles.update(unweighted)
+    differences[route] = (lower_median(weighted), lower_median(unweighted))
+print(lower_median(all_trips), lower_median(all_profiles))
+print(sum(a != b for a, b in differences.values()), differences["77"], differences["Orange"])
+route = max(sorted(differences), key=lambda r: abs(differences[r][0] - differences[r][1]))
+print(route, differences[route])
+direct = defaultdict(list)
+with zipfile.ZipFile(path) as feed:
+    for trip, group in itertools.groupby(rows(feed, "stop_times.txt"), key=lambda r: r["trip_id"]):
+        ordered = sorted(group, key=lambda r: int(r["stop_sequence"]))
+        duration = seconds(ordered[-1]["arrival_time"]) - seconds(ordered[0]["departure_time"])
+        direct[trips[trip][0]].append(duration)
+def middle(values):
+    return sorted(values)[(len(values) - 1) // 2]
+assert {r: middle(v) for r, v in direct.items()} == {r: pair[0] for r, pair in differences.items()}
+assert middle([d for v in direct.values() for d in v]) == lower_median(all_trips)
+print("CR-Foxboro trip definitions and profiles", stats["CR-Foxboro"][:2])
+```
