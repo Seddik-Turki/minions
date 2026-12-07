@@ -1,12 +1,14 @@
 <p align="center"><img src="assets/mission-crew.jpg" width="460" alt="The Side-Kicks crew salutes, delivers a mission ticket, and hauls a long printout."></p>
 
-**Give your coding agent a crew.** Claude Code or Codex assigns independent missions to free workers, keeps working, and collects short answers with evidence. A sidekick can trace a failure, check a screenshot, or follow a function across files. The main agent decides what matters and makes the change.
+# Minions
+
+Minions teaches Claude Code and Codex to hand off focused tasks to free workers. For a failed build, a worker can read the log and return the missing filename, the failed stage and the lines that support both findings. Your main agent keeps the raw log out of its conversation, checks the evidence and makes the change.
 
 ![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
 
-**Compared with a native subagent: 72% fewer host tokens with the same build-log score, and 50% fewer on the timer bug, with a fix that preserved the helper.** One run per arm on each task. The bars count host-reported input and output tokens. Free workers used another 2,027 tokens on the log and 2,776 on the retry bug. **Compared with the parent reading the files itself, the savings were smaller or absent.** On the retry task a direct read also preserved the helper and used 71,985 host tokens, so Side-Kicks used 33% fewer. On the same build log a direct read used 48,067 host tokens and scored 3/3, while delegation used 48,182 and scored 2/3. Later Claude Opus 5.5 pairs on a 480-line log, a 5,000-line log and a three-file trace scored equally, but delegation used 135%, 34% and 1% more host tokens. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
+**Try the build-log pilot.** In one Claude Code run per approach, Minions used 48,091 host tokens and a native subagent used 169,836. Both found all three issues. Counting the free worker attempts adds 2,027 tokens to the Minions total. The measured reduction was 72% for host tokens and 70.5% including worker tokens. Billing and plan credits were unmeasured. [Direct-read comparisons](#what-the-benchmarks-show)
 
-Replay both saved answers and check the three findings against the original log. From the checkout with Node.js 22 or newer, run:
+With Node.js 22 or newer, run this from the checkout to compare both saved answers with the original log.
 
 ```sh
 node bin/free-sidekick.mjs demo --build-log-pilot
@@ -104,6 +106,17 @@ Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minio
 The panel shows completed delegations, retry attempts, reported worker tokens, OpenCode cost coverage, and bytes removed by output capture. Parent token equivalents are estimates. To see measured comparisons with direct reads and searches, see the [benchmarks](BENCHMARK.md).
 
 ## What the benchmarks show
+
+The choice of baseline matters. Each of these early Claude Code comparisons used one run per approach.
+
+| Task and comparison | Host tokens | Outcome |
+| --- | --- | --- |
+| Build log, native subagent / Minions | 169,836 / 48,091 | Both scored 3/3. |
+| Timer bug, native subagent / Minions | 97,488 / 48,424 | Only the Minions fix preserved the helper. Its workers used another 2,776 tokens. |
+| Timer bug, direct read / Minions | 71,985 / 48,424 | Both fixes preserved the helper. Minions used 33% fewer host tokens. |
+| Build log, direct read / Minions in a separate comparison | 48,067 / 48,182 | The direct read scored 3/3 and Minions scored 2/3. |
+
+Later Claude Opus 5.5 comparisons on a 480-line log, a 5,000-line log and a three-file trace scored equally. Delegation used 135%, 34% and 1% more host tokens respectively. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
 
 **Search a known request ID first.** In 54 fresh Claude Sonnet 5.5 sessions, we compared direct inspection, Minions installed with delegation optional, and explicitly using a free worker. On the 6,010-line late-evidence fixture, explicit delegation used fewer host tokens in four of five repeats where both it and read-then-search passed the exact-answer and citation rubric (658,820 versus 734,285 tokens summed over those pairs). Against the installed parent doing one targeted search, delegation won zero of five equally correct pairs. Host totals include cache reads, cache creation and output. The [benchmark report](BENCHMARK.md) gives the full results, including failed answers and separate worker usage.
 
