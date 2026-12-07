@@ -19488,6 +19488,46 @@ subprocess.run(["node", "-e", split_counter], cwd=sys.argv[2], check=True,
 ```
 
 
+#### Which release reviews cover the most tickets before quota resets?
+
+A maintainer has 32 equally urgent release tickets and enough quota to inspect only some of the 20 distinct diffs. Each ticket belongs to exactly one comparison. Count a ticket as covered when its whole diff packet can be sent for review. At a cumulative allowance of 512 input tokens, taking the smallest packets first covers five tickets. Two larger packets cover twelve: the `requests/certs.py` comparison covers nine tickets for 279 tokens, and the `commands/check.py` comparison covers three for 216.
+
+| Cumulative input allowance | Tickets covered, smallest packets first | Maximum tickets covered | Minimum tokens for that coverage |
+| ---: | ---: | ---: | ---: |
+| 256 | 2 | 3 | 216 |
+| 512 | 5 | 12 | 495 |
+| 1,024 | 9 | 17 | 955 |
+| 2,048 | 20 | 20 | 1,800 |
+| 4,096 | 25 | 25 | 3,712 |
+
+Use the following block after the grouped diff replay. It measures each serialized packet separately and adds its cost once. It assumes all packets are eligible for the same route. Actual ticket closure requires a verified finding.
+
+```python
+counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const jobs = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(jobs.map(job => enc.encode(JSON.stringify(job)).length)));"""
+weights = json.loads(subprocess.check_output(["node","-e",counter], cwd=sys.argv[2],
+                                              input=json.dumps(grouped).encode()))
+packets = [(n, len(job[1])) for n, job in zip(weights, grouped, strict=True)]
+# Minimum tokens needed for each attainable number of tickets.
+least = {0: 0}
+for tokens, tickets in packets:
+    for covered, spent in list(least.items()):
+        count = covered + tickets
+        cost = spent + tokens
+        if count not in least or cost < least[count]:
+            least[count] = cost
+for cap in (256, 512, 1024, 2048, 4096):
+    spent = covered = 0
+    for tokens, tickets in sorted(packets, key=lambda pair: pair[0]):
+        if spent + tokens > cap:
+            break
+        spent += tokens
+        covered += tickets
+    best = max(count for count, cost in least.items() if cost <= cap)
+    print(cap, covered, best, least[best])
+```
+
 #### Which callers followed a module to its new path?
 
 For the two unique content matches above, inspect the import statements inside each enclosing package. In pip 20.0, line 1 of `pip/_internal/distributions/__init__.py` imported `SourceDistribution` from `.source` by its absolute module name. The same file and line in 20.1 imported it from `.sdist`. This identifies a caller that adopted the new path and connects the file comparison to the import failure.
