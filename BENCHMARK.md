@@ -13588,6 +13588,56 @@ for (const file of files) {
 console.log(files.length, totals);
 ```
 
+#### How much evidence should a second reviewer receive for a terminal citation?
+
+At `77c6060a`, 92 saved answer locations produced at least one terminal excerpt in offline replay. They yielded 250 cited rows. Eight rows across six answers were clipped. A reviewer checking a claim such as the absence of a carrier pair needs the entire relevant row. A shorter excerpt can hide the pair beyond its cutoff.
+
+| Data sent for each answer | Total o200k_base tokens across 92 answers |
+| --- | ---: |
+| Original terminal capture | 13,654 |
+| Full cited rows with original line numbers | 9,786 |
+| Default excerpts with original line numbers | 6,789 |
+| Smaller of original capture and full cited rows per answer | 8,952 |
+
+Sending only full cited rows reduced input for 63 answers and increased it for 29. JSON quoting and line numbers add overhead when an answer cites much of a short capture. Choosing the smaller representation per answer retained the complete cited lines for 4,702 fewer tokens (34.4%) than always sending the capture. For questions about omitted events, ordering beyond the cited rows or an uncited contradiction, give the reviewer the required surrounding records as well.
+
+Replay from the pinned checkout with Node in ES module mode and `js-tiktoken@1.0.21` installed. Count each answer location independently, including those sharing a capture. Each excerpt packet is JSONL containing line number and text. Complete cited text uses the replayer's normalized terminal lines. Counts exclude task prompts, worker outputs and tool envelopes.
+
+```javascript
+import {readFile, readdir} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {replayTerminalCitations} from './worker.mjs';
+const enc = createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base');
+const stats = {answers:0, citedRows:0, clippedRows:0, answersWithClipping:0,
+  captureTokens:0, fullCitedTokens:0, excerptTokens:0, cheapestTokens:0, smaller:0, equal:0, larger:0};
+for (const file of (await readdir('bench/receipts')).filter(s => s.endsWith('.json'))) {
+  const receipt = JSON.parse(await readFile('bench/receipts/' + file, 'utf8'));
+  const runs = [receipt, ...(Array.isArray(receipt.runs) ? receipt.runs : []), ...Object.values(receipt)];
+  for (const run of runs) {
+    if (typeof run?.answer !== 'string' || (run.status !== undefined && run.status !== 'completed')) continue;
+    const log = Object.hasOwn(run,'terminalOutput') ? run.terminalOutput : receipt.terminalOutput;
+    if (typeof log !== 'string') continue;
+    const {sourceLines:rows=[]} = replayTerminalCitations(run.answer, log, run.sourceLines, {fullLines:true});
+    if (!rows.length) continue;
+    const clipped = rows.filter(row => row.truncated).length;
+    const packet = full => rows.map(row =>
+      JSON.stringify([row.line, full ? (row.fullText ?? row.text) : row.text]) + '\n').join('');
+    const capture = enc.encode(log).length;
+    const full = enc.encode(packet(true)).length;
+    stats.answers++;
+    stats.citedRows += rows.length;
+    stats.clippedRows += clipped;
+    stats.answersWithClipping += Number(clipped > 0);
+    stats.captureTokens += capture;
+    stats.fullCitedTokens += full;
+    stats.cheapestTokens += Math.min(capture,full);
+    stats.excerptTokens += enc.encode(packet(false)).length;
+    stats[full < capture ? 'smaller' : full > capture ? 'larger' : 'equal']++;
+  }
+}
+console.log(stats);
+```
+
 #### Which single-route omissions remove an airline ranking reversal?
 
 At the 30-flight minimum, three carrier pairs reverse order when the reviewer switches from each carrier's own traffic mix to common route weights. A worker can reuse the same scheduled and missing-departure counts per route to check how much each finding depends on a single route. Remove the same route for both carriers, recompute both comparisons over the retained routes, and keep the minimum fixed.
