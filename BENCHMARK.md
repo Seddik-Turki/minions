@@ -22966,6 +22966,44 @@ assert len(sizes) == 2 * 1557
 print(results)
 ```
 
+Can a self-describing parsed report fit the assignments left over at 512 tokens? Declare the default expected output (empty string), exception (null) and inline options (empty object) once per report. Omit those fields from an example only when they equal the declared defaults. Keep the prompt, order, owner and enclosing source range. Decoding all 1,557 reports reproduced every full parsed object exactly.
+
+| Tokens available | Fit with defaults declared once | Additional fits over the two earlier layouts | Fit in any of the three layouts |
+| ---: | ---: | ---: | ---: |
+| 256 | 1,444 | 51 | 1,444 |
+| 512 | 1,555 | 8 | 1,555 |
+| 1,024 | 1,557 | 0 | 1,557 |
+
+At 512 tokens, this recovered eight of the ten previously oversized sessions for example-only review. For 301 of the 1,557 sessions the default declaration actually increased token count relative to the original parsed report; the other 1,256 shrank. Use the source excerpt when surrounding prose is part of the assignment. The comparison includes the default declaration in every encoded packet.
+
+```python
+defaults = {"expectedOutput": "", "expectedException": None, "inlineOptions": {}}
+compact = []
+for raw in messages[1::2]:
+    report = json.loads(raw)
+    for match in report["matches"]:
+        match["examples"] = [
+            {key: value for key, value in ex.items() if key not in defaults or value != defaults[key]}
+            for ex in match["examples"]
+        ]
+    report["exampleDefaults"] = defaults
+    encoded = packet(report)
+    decoded = json.loads(encoded)
+    fallback = decoded.pop("exampleDefaults")
+    for match in decoded["matches"]:
+        match["examples"] = [fallback | ex for ex in match["examples"]]
+    assert decoded == json.loads(raw)
+    compact.append(encoded)
+costs = json.loads(subprocess.check_output(["node", "-e", count], input=json.dumps(compact).encode()))
+for cap in (256, 512, 1024):
+    rows = list(zip(sizes[::2], sizes[1::2], costs, strict=True))
+    print(cap, sum(c <= cap for _, _, c in rows),
+          sum(min(s, p) > cap >= c for s, p, c in rows),
+          sum(min(s, p, c) <= cap for s, p, c in rows))
+print("compact vs full", sum(c < p for p, c in zip(sizes[1::2], costs, strict=True)),
+      sum(c == p for p, c in zip(sizes[1::2], costs, strict=True)))
+```
+
 #### Does a docstring citation include anything outside the expression?
 
 Across 79,050 docstring occurrences in the Python members of the 27 pinned wheels, 79,049 occupied physical lines with only whitespace outside the expression. One citation also included a lint directive. In pip 21.1, `pip/_vendor/tenacity/_utils.py` lines 143–149 end with `# noqa: E501` after the closing quotes. A reviewer quoting those physical lines should keep the directive separate from the documentation. No occurrence in this corpus shared its boundary lines with a definition header or a following executable statement. A one-line definition such as `def f(): "example"` still needs that distinction when reviewing other inputs.
