@@ -1126,6 +1126,59 @@ print("first-time reviews", len(new), "rows with new wording", sum(late[b] for b
 assert len(early.keys() | late.keys()) == 49_001 and early.total() + late.total() == 348_460
 ```
 
+#### How many recent alert explanations should a worker queue retain?
+
+Start with an empty cache at the midpoint of the BGL archive and read the remaining tagged records in file order. On a miss, count one wording review and retain its result under the exact body. On a hit, reuse that result and mark it most recently used. When the cache is full, evict the least recently used body. The capacity is a count of entries. The retained explanation lengths would determine the storage needed in bytes.
+
+| Cache entries | Reused explanations | Reviews needed | Repeat reviews after eviction |
+| ---: | ---: | ---: | ---: |
+| 1 | 27,235 | 91,377 | 48,559 |
+| 8 | 32,251 | 86,361 | 43,543 |
+| 64 | 32,643 | 85,969 | 43,151 |
+| 512 | 38,394 | 80,218 | 37,400 |
+| 4,096 | 64,556 | 54,056 | 11,238 |
+| Unlimited | 75,794 | 42,818 | 0 |
+
+Across 118,612 tagged rows, 42,818 bodies required a first review. A host targeting 90% of the 75,794 possible reuses on this suffix needed **5,877 entries** under this eviction policy. Capacity 5,876 yielded 68,212 hits, just below the target of 68,215; one more entry reached it. LRU hits increase monotonically with capacity because each entry survives until that many distinct other bodies have been accessed. Count the compulsory first reviews separately when budgeting worker calls. This simulation treats each miss as one review, assumes the wording task stays fixed and starts without explanations from the first half.
+
+```python
+import sys, zipfile
+from collections import OrderedDict
+
+capacities = (1, 8, 64, 512, 4096, 5876, 5877)
+caches = {k: OrderedDict() for k in capacities}
+hits = dict.fromkeys(capacities, 0)
+seen = set()
+total = 0
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
+    for line, raw in enumerate(stream, 1):
+        if line <= 2_373_981:
+            continue
+        raw = raw.rstrip(b"\r\n")
+        fields = raw.split(None, 9)
+        if fields[0] == b"-":
+            continue
+        if fields[5:7] == [b"RAS", b"KERNEL"]:
+            fields = raw.split(None, 8)
+            body = fields[8] if len(fields) > 8 else b""
+        else:
+            body = fields[9] if len(fields) > 9 else b""
+        total += 1
+        seen.add(body)
+        for k, cache in caches.items():
+            if body in cache:
+                hits[k] += 1
+                cache.move_to_end(body)
+            else:
+                if len(cache) == k:
+                    cache.popitem(last=False)
+                cache[body] = None
+assert (total, len(seen)) == (118612, 42818)
+for k in capacities:
+    misses = total - hits[k]
+    print(k, hits[k], misses, misses - len(seen))
+```
+
 #### Should workers send the log text now or wait for the parent to choose?
 
 On five million-record slices of the pinned BGL log (the final slice is shorter), each worker returned one candidate per alert tag using the rule above. The parent needed the original text of just 41 of the 96 candidates. Sending every candidate with its line number, local tag count and full text took **7,832 tokens**. Sending an index first, then requesting and returning the selected lines, took **5,608 tokens across both rounds**, 28.4% fewer. Both paths selected the same 41 archive lines in the same order. Each path also carried the local counts needed to account for all 348,460 tagged records.
