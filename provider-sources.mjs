@@ -367,18 +367,21 @@ function ledgerSourceUrls(file) {
   return [...urls].sort();
 }
 
-export async function savedOfferConditions() {
+export async function savedOfferConditions(providerId) {
+  if(providerId!==undefined && !validProviderId(providerId)) throw Error('Invalid provider ID');
+  const known=providerId===undefined ? undefined : knownProvider(providerId);
   const {entries,url,observedAt,ledgerFile,stale,lastFailure,readError} =
     await scoutEvidence('omniroute-evidence',omniEvidenceUrl,false,false);
   const groups = new Map();
   for (const {id:provider,claims} of entries) {
+    if(providerId!==undefined && provider!==providerId && (!known || knownProvider(provider)!==known)) continue;
     for (const {model,claim,sourceUrl,checkedAt,limitations=null} of claims) {
       const key = JSON.stringify([provider,claim,sourceUrl,checkedAt,limitations]);
       if (!groups.has(key)) groups.set(key,{provider,claim,sourceUrl,checkedAt,limitations,models:[]});
       groups.get(key).models.push(model);
     }
   }
-  return {url,observedAt,ledgerFile,stale,lastFailure,...(readError && {readError}),
+  return {...(providerId!==undefined && {provider:providerId}),url,observedAt,ledgerFile,stale,lastFailure,...(readError && {readError}),
     groups:observedAt ? [...groups.values()] : null};
 }
 

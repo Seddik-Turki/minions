@@ -958,6 +958,10 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(failed.omniRouteEvidence.distinctSourceUrlCount,1);
   assert.equal((await providerScout({summary:true})).omniRouteEvidence.distinctSourceUrlCount,1);
   const conditions=await savedOfferConditions();
+  assert.deepEqual((await savedOfferConditions('sambanova')).groups,
+    conditions.groups.filter(group=>group.provider==='sambanova'));
+  assert.deepEqual((await savedOfferConditions('fixture-absent')).groups,[]);
+  await assert.rejects(savedOfferConditions('Bad/ID'),/Invalid provider ID/);
   assert.equal(conditions.observedAt,mixed.omniRouteEvidence.observedAt);
   assert.deepEqual(conditions.groups.flatMap(({provider,models,...terms})=>
     models.map(model=>({provider,model,...terms}))),mixed.omniRouteEvidence.entries.flatMap(({id,claims})=>

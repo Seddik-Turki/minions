@@ -1012,7 +1012,7 @@ Commands:
   providers research                           List bundled provider findings and dossier links offline
   providers announcements TYPE [--id ID]           Read recent saved directory announcements by type or exact event ID
   providers deadlines [--as-of YYYY-MM-DD]                                           List due and upcoming offer checks from local evidence
-  providers offer-conditions                                                         Read saved OmniRoute offer conditions grouped across models
+  providers offer-conditions [--provider ID]                                         Read saved OmniRoute offer conditions grouped across models
   providers scout [--refresh | --due] [--models names] [--summary]                  Find unknown providers and prepare a dated web-search brief
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
@@ -1511,9 +1511,11 @@ else switch (command) {
       break;
     }
     if(options._[0]==='offer-conditions') {
-      if(options._.length!==1 || Object.keys(options).some(k=>k!=='_')) fail('Usage: free-sidekick providers offer-conditions');
+      const {validProviderId}=await import('../discovery.mjs');
+      if(options._.length!==1 || Object.keys(options).some(k=>!['_','provider'].includes(k)) ||
+        (options.provider!==undefined && !validProviderId(options.provider))) fail('Usage: free-sidekick providers offer-conditions [--provider ID]');
       const {savedOfferConditions}=await import('../provider-sources.mjs');
-      console.log(JSON.stringify(await savedOfferConditions()));
+      console.log(JSON.stringify(await savedOfferConditions(options.provider)));
       break;
     }
     if(options._[0]==='scout') {
