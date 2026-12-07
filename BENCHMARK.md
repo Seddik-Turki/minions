@@ -22609,6 +22609,10 @@ What if the documentation reviewer owns changes to docstrings even when the same
 
 A compact worker assignment can carry the release pair, file path, qualified owner and the added or removed text. Across these file pairs the inventory differences contained 1,444 removed and 2,059 added docstring occurrences. Rewording counts once on each side. Moving a documented definition to a differently named scope also changes the inventory. Repeated definitions at the same qualified name retain their multiplicity, but swapping their docstrings can leave the multiset unchanged. The denominator covers edited same-path Python members only.
 
+Can a worker identify each changed docstring by quoting it? With the release and full path already known, exact decoded docstring text matched multiple docstring occurrences for **52 of 3,503** added or removed occurrences. Adding the qualified owner resolved 44 of those 52. The eight remaining cases comprised five removals and three additions. These counts match whole parsed docstrings within the cited file on the corresponding side of the edit. Shorter excerpts can match more places.
+
+For example, pip 20.3's `pip/_internal/utils/compat.py` defines `get_terminal_size` twice, at lines 241 and 249, with the same docstring at lines 243–246 and 251–254. Neither documented definition appears in pip 21.0. A handoff that reports both removals should cite both old line ranges. When identical occurrences have different multiplicities between releases, the inventory delta establishes the count; assigning the change to a particular occurrence needs additional source evidence.
+
 Run from the checkout with the pinned wheel directory as the argument. The parser reads archived source without importing it. Only a leading string expression in a module, class or function body qualifies as a docstring.
 
 ```python
@@ -22651,6 +22655,7 @@ def doc_inventory(payload):
     return result
 
 doc_counts = Counter()
+ambiguity = Counter()
 mixed_example = []
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 names = sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."))))
@@ -22674,6 +22679,13 @@ for name in names:
             doc_counts[category] += 1
             removed = prior_docs - next_docs
             added = next_docs - prior_docs
+            for side, inventory, delta in (("before", prior_docs, removed), ("after", next_docs, added)):
+                text_counts = Counter()
+                for (_, text), n in inventory.items():
+                    text_counts[text] += n
+                for (owner, text), n in delta.items():
+                    ambiguity[side, "text ambiguous"] += n * (text_counts[text] > 1)
+                    ambiguity[side, "owner and text ambiguous"] += n * (inventory[owner, text] > 1)
             doc_counts["removed"] += removed.total()
             doc_counts["added"] += added.total()
             if category == "mixed" and not mixed_example:
@@ -22689,6 +22701,7 @@ for name in names:
 print(dict(counts), len({name for name, path in examples}))
 print(examples[:3])
 print(doc_counts, mixed_example)
+print(dict(ambiguity))
 ```
 
 #### Which Python paths gained their first statement beyond a docstring?
