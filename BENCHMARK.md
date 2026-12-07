@@ -26522,3 +26522,63 @@ print(sum(len(v) * 2 for v in visits.values()))
 audit_profiles(False)
 audit_profiles(True)
 ```
+
+#### What do the trip tickets and schedule dictionaries cost to send?
+
+For a worker comparing scheduled stop times across route 77, include each trip ID and service ID, its direction, ordered stops, pickup and drop-off codes, and both service-day clocks. All three compact JSON packets share the same three stop patterns. The relative layout stores a first departure and an offset vector on every trip. The shared layout sends each distinct pattern and offset-vector combination once, then sends a profile number and a first departure on each trip ticket.
+
+| Clock representation | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Absolute seconds on every trip | 463,481 | 227,187 |
+| Offsets on every trip | 345,225 | 184,314 |
+| Shared profiles and trip tickets | 86,995 | 41,371 |
+
+For this task the shared packet uses 77.6% fewer serialized tokens than sending offsets on every trip. A worker with a 50,000-token input allowance could receive the shared packet with 8,629 tokens left for instructions and other input. For a query about a specific civil date, the parent must also resolve the service calendar and its exceptions. The packet carries only the service IDs. This comparison measures input size and exact recovery of the selected fields. Worker accuracy, usage and billing were unmeasured.
+
+Append this block to the first route 77 replay and pass the pinned ZIP and the path to `js-tiktoken` 1.0.21. It decodes each serialized packet and checks the reconstructed trips against the source rows before printing counts.
+
+```python
+import json, subprocess
+
+patterns, profiles, absolute, relative, shared = {}, {}, [], [], []
+for trip in sorted(visits):
+    service, direction = trips[trip]
+    records = visits[trip]
+    pattern = (direction, tuple(r[1:4] for r in records))
+    pattern_id = patterns.setdefault(pattern, len(patterns))
+    clocks = tuple(t for r in records for t in r[4:])
+    start = clocks[1]
+    offsets = tuple(t - start for t in clocks)
+    profile_id = profiles.setdefault((pattern_id, offsets), len(profiles))
+    absolute.append([trip, service, pattern_id, clocks])
+    relative.append([trip, service, pattern_id, start, offsets])
+    shared.append([trip, service, profile_id, start])
+
+counter = """const fs = require('node:fs');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+console.log(enc.encode(fs.readFileSync(0, 'utf8')).length);"""
+for layout, tickets in (("absolute", absolute), ("relative", relative), ("shared", shared)):
+    packet = dict(route="77", layout=layout, patterns=list(patterns), trips=tickets)
+    if layout == "shared":
+        packet["profiles"] = list(profiles)
+    data = json.dumps(packet, separators=(",", ":")).encode()
+    decoded = json.loads(data)
+    restored = {}
+    for trip, service, key, *timing in decoded["trips"]:
+        if layout == "shared":
+            key, offsets = decoded["profiles"][key]
+            clocks = [timing[0] + x for x in offsets]
+        elif layout == "relative":
+            clocks = [timing[0] + x for x in timing[1]]
+        else:
+            clocks = timing[0]
+        direction, stops = decoded["patterns"][key]
+        assert (service, direction) == trips[trip]
+        assert stops == [list(r[1:4]) for r in visits[trip]]
+        assert clocks == [t for r in visits[trip] for t in r[4:]]
+        assert trip not in restored
+        restored[trip] = True
+    assert restored.keys() == trips.keys()
+    tokens = subprocess.check_output(["node", "-e", counter, sys.argv[2]], input=data)
+    print(layout, len(data), int(tokens))
+```
