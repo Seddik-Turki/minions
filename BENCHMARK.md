@@ -1019,6 +1019,76 @@ for width, local in shards.items():
         print(width, limit, sent, len(edges), max_nodes(edges))
 ```
 
+#### Should workers send the log text now or wait for the parent to choose?
+
+On five million-record slices of the pinned BGL log (the final slice is shorter), each worker returned one candidate per alert tag using the rule above. The parent needed the original text of just 41 of the 96 candidates. Sending every candidate with its line number, local tag count and full text took **7,832 tokens**. Sending an index first, then requesting and returning the selected lines, took **5,608 tokens across both rounds**, 28.4% fewer. Both paths selected the same 41 archive lines in the same order. Each path also carried the local counts needed to account for all 348,460 tagged records.
+
+| Message payload | Messages | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: | ---: |
+| All candidates with text | 5 | 18,247 | 7,832 |
+| Index with line, count, tag and node | 5 | 4,119 | 2,101 |
+| Requests for selected lines | 5 | 324 | 163 |
+| Replies with line and original text | 5 | 7,981 | 3,344 |
+
+The index lets the parent choose by tag and node before reading the messages. Use it when the log stays available for a second read and those fields suffice for selection. Sending all candidates delivers the evidence in one round. These figures measure serialized payloads and exclude the initial task instructions, tool envelopes, model reasoning and provider billing.
+
+Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second.
+
+```python
+import json, subprocess, sys, tempfile, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+counts = Counter()
+samples = {}
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
+    for line, raw in enumerate(stream, 1):
+        tag, _, _, node, _ = raw.split(None, 4)
+        if tag == b"-":
+            continue
+        key = (line - 1) // 1_000_000, tag.decode()
+        counts[key] += 1
+        known = node.decode() if node not in (b"-", b"NULL") else None
+        if key not in samples or (samples[key][1] is None and known is not None):
+            samples[key] = line, known, raw.rstrip(b"\r\n").decode()
+
+texts = {}
+index = defaultdict(list)
+eager = defaultdict(list)
+for (shard, tag), (line, node, text) in sorted(samples.items(), key=lambda kv: kv[1][0]):
+    count = counts[shard, tag]
+    index[shard].append([line, count, tag, node])
+    eager[shard].append([line, count, text])
+    texts[line] = text
+rows = [row for packet in index.values() for row in packet]
+def select(lines):
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "candidates.log"
+        source.write_bytes(("\n".join(lines) + "\n").encode())
+        result = subprocess.check_output([sys.executable, "bench/survey-loghub-levels.py",
+                                          str(source), "--distinct-node-examples"])
+    return [rows[r["line"] - 1][0] for r in json.loads(result)["examples"]]
+
+chosen = select([f"{tag} 0 0 {node or 'NULL'}" for _, _, tag, node in rows])
+assert chosen == select([texts[line] for line, *_ in rows])
+assert sum(counts.values()) == 348460 and len(chosen) == 41
+requests = defaultdict(list)
+for line in chosen:
+    requests[(line - 1) // 1_000_000].append(line)
+replies = [[[line, texts[line]] for line in lines] for lines in requests.values()]
+parts = [list(eager.values()), list(index.values()), list(requests.values()), replies]
+# Measure each compact JSON message independently, excluding a trailing newline.
+counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const parts = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+for (const part of parts) {
+  const messages = part.map(x => JSON.stringify(x));
+  console.log(messages.length, messages.reduce((s,x)=>s+Buffer.byteLength(x),0),
+              messages.reduce((s,x)=>s+enc.encode(x).length,0));
+}"""
+subprocess.run(["node", "-e", counter], cwd=sys.argv[2],
+               input=json.dumps(parts).encode(), check=True)
+```
+
 #### Which day brought the most newly affected nodes?
 
 A busy aggregate alert stream can hide long gaps for individual IDs. Among 348,189 tagged alerts with a recorded node ID, the largest gap between adjacent alerts anywhere was 330,071 seconds (under four days). Group those same alerts by ID and 5,812 IDs had at least one gap over seven days, for 11,888 such gaps. The largest was 17,514,476 seconds (over 202 days) between archive rows 738,941 and 4,746,538 for `R27-M0-NA-C:J11-U11`. To delegate a recurrence investigation, specify which records qualify and which ID must match at both ends. In 10,953 of the 11,888 long gaps, the archive contains at least one intervening untagged record for the same ID. The longest gap contains 95 such records. Inspect other event types before calling a gap silent. For the remaining 935 gaps the archive alone cannot distinguish an idle node, downtime, or missing telemetry. The comparison uses epoch seconds and includes only intervals bounded by two observed alerts. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --node-alert-gaps`.
