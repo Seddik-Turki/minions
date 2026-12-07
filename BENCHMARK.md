@@ -6486,6 +6486,40 @@ console.log(JSON.stringify([counts.length,...[0,1].map(i=>counts.reduce((a,p)=>a
 print(subprocess.check_output(['node','-e',counter],input=json.dumps(packets).encode()).decode().strip())
 ```
 
+#### What happens to the token budget when an unresolved route needs its full packet?
+
+Suppose the parent needs answers for every shared-stop pair and can send a group's full ordered packet once if any of its queries remain unresolved. Of the 31 groups where the position summary was smaller, nine could answer every query. The other 22 left 1,400 queries unresolved. Sending one fallback packet for each of those 22 groups added 31,107 tokens to the initial 159,496. The two-stage total was **190,603 input tokens**, 16,171 more than sending the full patterns initially for all groups.
+
+If the sender already has both representations and the full query list, it can check locally which summaries will suffice. Sending the smaller summary only for the nine groups it completely resolves, and full patterns for the other 353, takes **172,235 tokens**. That saves 2,197 tokens against the 174,432-token full-pattern baseline. These totals count outgoing data packets for the exhaustive workload. A smaller query list or a targeted reply containing only the requested answers would be a different comparison.
+
+Append to the preceding packet replay.
+
+```python
+counter = r"""const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const size = value => enc.encode(JSON.stringify(value)+'\n').length;
+let initial=0, fallback=0, groups=0, unresolved=0, complete=0, avoided=0;
+for (const [ordered,summary] of JSON.parse(fs.readFileSync(0,'utf8'))) {
+  const whole=size(ordered), brief=size(summary);
+  if (whole<=brief) { initial+=whole; continue; }
+  initial+=brief;
+  let pending=0;
+  for (const [s,board] of summary[3]) {
+    if (!board) continue;
+    for (const [t,,drop] of summary[3]) {
+      if (s===t || !drop || !(BigInt('0x'+board[0]) & BigInt('0x'+drop[0]))) continue;
+      const full=board[2]<drop[1] || board[4]<drop[3];
+      const zero=board[1]>=drop[2] || board[3]>=drop[4];
+      if (!full && !zero) pending++;
+    }
+  }
+  if (pending) { groups++; unresolved+=pending; fallback+=whole; }
+  else { complete++; avoided+=whole-brief; }
+}
+console.log({initial,groups,unresolved,fallback,total:initial+fallback,complete,avoided});"""
+subprocess.run(['node','-e',counter],input=json.dumps(packets).encode(),check=True)
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
