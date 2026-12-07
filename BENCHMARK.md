@@ -7642,9 +7642,12 @@ if example:
 
 Would keeping a single trip also preserve the earliest scheduled arrival at every reachable stop? Of the 412 tied departure slots, one boarding visit could reproduce the full destination set in 318, but only 294 had a visit that also attained the earliest arrival at every destination. In the other 24 of those 318 slots, keeping a trip with full destination coverage could still give a rider a later arrival.
 
-There were 5,324 slot-and-destination pairs reachable from at least two boarding visits. Their arrival times differed in 1,918 pairs across 213 slots. The largest spread was 13 minutes: on route 66, direction 1, two visits departed stop 926 at 14:51 and reached stop 1323 at 15:17 and 15:30. To inspect that pair, run `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 66 1 926 14:51:00 --drop-off-stop 1323`. Each returned visit identifies the first later regular drop-off by stop sequence and reports its recorded arrival time. A blank arrival stays null even if a departure clock or later timed visit exists. Each visit is scored by its earliest scheduled regular drop-off at that exact stop after boarding, including when a trip visits it more than once. A rider choosing a trip needs the arrival associated with that trip. For this pinned service date the relevant regular drop-offs had recorded arrival times. Continue the preceding replay with:
+There were 5,324 slot-and-destination pairs reachable from at least two boarding visits. Their arrival times differed in 1,918 pairs across 213 slots. The largest spread was 13 minutes: on route 66, direction 1, two visits departed stop 926 at 14:51 and reached stop 1323 at 15:17 and 15:30. To inspect that pair, run `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 66 1 926 14:51:00 --drop-off-stop 1323`. Each returned visit identifies the first later regular drop-off by stop sequence and reports its recorded arrival time. A blank arrival stays null even if a departure clock or later timed visit exists. Each visit is scored by its earliest scheduled regular drop-off at that exact stop after boarding, including when a trip visits it more than once. A rider choosing a trip needs the arrival associated with that trip. For this pinned service date the relevant regular drop-offs had recorded arrival times. A host preparing one handoff per tied slot can retain a smallest set of boarding visits that covers the earliest scheduled arrival at every reachable stop. Across the 412 slots on December 7, this took **533 of 871 visits**. One visit sufficed in 294 slots, two were necessary in 115, and three were necessary in three. Thus a fixed two-visit allowance would lose an earliest arrival or a destination in three slots. This preserves the destination and earliest-time answers. A request for *every trip* attaining those times still needs the other tied witnesses. The replay counts visit records; serialized packet size and worker usage were unmeasured.
+
+Continue the preceding replay with:
 
 ```python
+from itertools import combinations
 wanted = {trip for choices in options.values() for trip, _, _ in choices}
 calls = defaultdict(list)
 with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
@@ -7653,6 +7656,7 @@ with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
             h, m, s = map(int, r["arrival_time"].split(":"))
             calls[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], 3600*h + 60*m + s))
 summary = Counter()
+minimum_visits = Counter()
 largest = None
 for key, choices in sorted(options.items()):
     per_visit = []
@@ -7667,6 +7671,12 @@ for key, choices in sorted(options.items()):
         for stop, seconds in arrivals.items():
             by_stop[stop].append(seconds)
     fastest = {stop: min(values) for stop, values in by_stop.items()}
+    targets = set(fastest)
+    covers = [{stop for stop, seconds in a.items() if seconds == fastest[stop]} for a in per_visit]
+    for n in range(len(covers) + 1):
+        if any(set().union(*subset) == targets for subset in combinations(covers, n)):
+            minimum_visits[n] += 1
+            break
     summary["one visit preserves all earliest arrivals"] += any(a == fastest for a in per_visit)
     differs = False
     for stop, values in by_stop.items():
@@ -7681,6 +7691,8 @@ for key, choices in sorted(options.items()):
                 largest = (spread, key, stop, sorted(values))
     summary["slots with arrival differences"] += differs
 print(dict(summary), largest)
+print("boarding visits", sum(map(len, options.values())), "minimum counts", sorted(minimum_visits.items()))
+print("retained", sum(n * count for n, count in minimum_visits.items()))
 ```
 
 #### Can a missing arrival time still establish which trip arrives first?
