@@ -20274,7 +20274,7 @@ A map reviewer receiving a question about a particular event needs a key that re
 | 3 decimal places | 8 | 2 | 0 |
 | Original numeric coordinates | 2 | 0 | 0 |
 
-The counts include every row in a group of two or more. The original coordinates also coincide for two Texas events at 32.766, −100.659: `tx2024oizv` on July 23 and `tx2024ophu` on July 26. Carry the catalog event ID through the worker handoff. When reconstructing a citation from a map label, return all rows matching its displayed precision and time. A unique match establishes identity within this export only.
+Run `python bench/replay-usgs-extrema.py --catalog CATALOG.csv --map-label 17.06 147.24 --utc 2024-03-29` to return both rows with their CSV line numbers. Change the UTC filter to `2024-03-29T04:58` to select the second event. Keep the displayed trailing zeros on each coordinate because they set the lookup precision. The counts include every row in a group of two or more. The original coordinates also coincide for two Texas events at 32.766, −100.659: `tx2024oizv` on July 23 and `tx2024ophu` on July 26. Carry the catalog event ID through the worker handoff. When reconstructing a citation from a map label, return all rows matching its displayed precision and time. A unique match establishes identity within this export only.
 
 Replay with the pinned December 7 catalog CSV. Coordinates use decimal half-up rounding, and the UTC minute is truncated from the recorded timestamp.
 

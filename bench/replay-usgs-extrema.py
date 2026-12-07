@@ -3,6 +3,8 @@ import argparse
 import csv
 import io
 import json
+import re
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from itertools import groupby
@@ -42,6 +44,47 @@ def qualifying_events(text, minimum_magnitude=7):
             raise ValueError(f"Missing or duplicate qualifying event ID at line {line}: {event_id!r}")
         events[event_id] = magnitude, finite_decimal(row["depth"])
     return events
+
+
+def map_matches(stream, labels, utc_filter=None):
+    # Each axis keeps its own displayed precision, including trailing zeros.
+    cells = []
+    for label, limit in zip(labels, (90, 180)):
+        if not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", label):
+            raise ValueError(f"Expected a displayed coordinate, got {label!r}")
+        center = Decimal(label)
+        if abs(center) > limit:
+            raise ValueError(f"Coordinate {label!r} exceeds {limit} degrees")
+        half = Fraction(10) ** center.as_tuple().exponent / 2
+        cells.append((Fraction(center), half, limit))
+    if utc_filter is not None:
+        fmt = "%Y-%m-%d" if len(utc_filter) == 10 else "%Y-%m-%dT%H:%M"
+        if len(utc_filter) not in (10, 16) or datetime.strptime(utc_filter, fmt).isoformat()[:len(utc_filter)] != utc_filter:
+            raise ValueError("Expected UTC date YYYY-MM-DD or minute YYYY-MM-DDTHH:MM")
+    seen = set()
+    matches = []
+    for line, row in catalog_rows(stream, ("id", "time", "latitude", "longitude", "mag")):
+        key = row["id"]
+        if not key.strip() or key in seen:
+            raise ValueError(f"Missing or duplicate event ID at line {line}: {key!r}")
+        seen.add(key)
+        inside = True
+        for field, (center, half, limit) in zip(("latitude", "longitude"), cells):
+            value = Fraction(finite_decimal(row[field]))
+            if abs(value) > limit:
+                raise ValueError(f"Invalid {field} at line {line}")
+            delta = abs(value - center)
+            # Half-up sends an endpoint to the center only when moving away from zero.
+            if delta > half or (delta == half and abs(value) >= abs(center)):
+                inside = False
+        if inside and utc_filter is not None:
+            stamp = datetime.fromisoformat(row["time"].replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                raise ValueError(f"Missing UTC offset at line {line}")
+            inside = stamp.astimezone(timezone.utc).isoformat().startswith(utc_filter)
+        if inside:
+            matches.append([line, key, row["time"], row["latitude"], row["longitude"], row["mag"]])
+    return {"columns": ["endingCsvLine", "id", "time", "latitude", "longitude", "mag"], "rows": matches}
 
 
 def depth_review(stream, cutoff):
@@ -118,13 +161,21 @@ def main():
                       help="count and rank at every distinct depth in --catalog, deepest first")
     mode.add_argument("--depth-review", type=finite_decimal, metavar="KM",
                       help="export events whose depth plus or minus depthError crosses an inclusive cutoff")
+    mode.add_argument("--map-label", nargs=2, metavar=("LAT", "LON"),
+                      help="list all events matching the displayed coordinates at their written decimal precision (half-up)")
+    parser.add_argument("--utc", help="restrict --map-label matches to YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC")
     args = parser.parse_args()
-    if args.depth_review is not None:
+    if args.utc is not None and args.map_label is None:
+        parser.error("--utc requires --map-label")
+    if args.depth_review is not None or args.map_label is not None:
         if args.catalog is None:
-            parser.error("--depth-review requires --catalog")
+            parser.error(("--map-label" if args.map_label else "--depth-review") + " requires --catalog")
         try:
             with args.catalog.open(encoding="utf-8-sig", newline="") as stream:
-                packet = depth_review(stream, args.depth_review)
+                if args.map_label:
+                    packet = map_matches(stream, args.map_label, args.utc)
+                else:
+                    packet = depth_review(stream, args.depth_review)
         except (OSError, ValueError, csv.Error) as error:
             parser.exit(1, f"Cannot read event catalog: {error}\n")
         print(json.dumps(packet, separators=(",", ":")))

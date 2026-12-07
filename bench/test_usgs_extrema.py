@@ -9,6 +9,20 @@ depth_candidates = api["depth_candidates"]
 
 
 class DepthCandidateTest(unittest.TestCase):
+    def test_map_label_boundaries_and_civil_time(self):
+        text = ("id,time,latitude,longitude,mag\n"
+                "a,2024-03-30T00:10:12+02:00,-1.25,0.0049,5\n"
+                "b,2024-03-30T03:11:00Z,-1.349,0,4\n"
+                "c,2024-03-29T22:10:00Z,-1.35,0,4\n"
+                "d,2024-03-29T22:10:00Z,-1.26,-0.005,4\n")
+        lookup = api["map_matches"]
+        for stamp, ids in [(None, ["a", "b"]), ("2024-03-29", ["a"]), ("2024-03-29T22:10", ["a"]),
+                           ("2024-03-29T22:11", [])]:
+            packet = lookup(io.StringIO(text), ["-1.3", "0.00"], stamp)
+            self.assertEqual([r[1] for r in packet["rows"]], ids)
+        with self.assertRaises(ValueError):
+            lookup(io.StringIO(text), ["-1.3", "0.00"], "2024-03-29T22:0")
+
     def test_retains_all_ties_at_each_depth(self):
         events = {key: (Decimal(mag), Decimal(depth)) for key, mag, depth in [
             ("a", "7.1", "60"), ("b", "7.4", "50"), ("c", "7.4", "40"),
