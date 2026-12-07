@@ -4,7 +4,7 @@
 
 **Let Claude Code or Codex hand a long investigation to a free model.** A Minions worker reads the files or log you give it and returns a short answer with line citations. Your main agent can keep working, check the evidence, and make the change.
 
-In one build-log pilot, Claude Code used **48,091 host tokens with Minions versus 169,836 with a native subagent**. Both answers passed all three checks. A direct local search can be cheaper when you already know what to look for. The experiments measured tokens, and your plan determines how usage translates into credits. Run `node bin/free-sidekick.mjs demo --build-log-pilot` from the checkout to see both saved answers beside the log evidence. [Inspect the build-log pilot](build-log-pilot.json) or [compare other workloads](#what-the-benchmarks-show).
+In one Claude Code build-log pilot, Minions used **48,091 host tokens versus 169,836 with a native subagent**. Including 2,027 reported worker tokens across four attempts, Minions used 50,118 tokens in total (70.5% fewer). Both answers identified the missing file, the failed build stage and the packaging step that was skipped. Each approach ran once through a free gateway. Billing and plan credits were unmeasured. If you already know the error string, start with a direct local search. Run `node bin/free-sidekick.mjs demo --build-log-pilot` from the checkout to see both saved answers beside the log evidence. [Inspect the build-log pilot](build-log-pilot.json) or [compare other workloads](#what-the-benchmarks-show).
 
 [Set up Minions](#ask-your-coding-agent) · [Check a build-log answer offline](#try-the-saved-build-log-demo) · [Compare worker token usage offline](#compare-two-research-passages-offline)
 
