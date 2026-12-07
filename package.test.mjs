@@ -33,6 +33,28 @@ test('release link checks ignore examples inside matching Markdown fences',()=>{
   }
 });
 
+test('README demo citations quote the lines saved by the worker',async ()=>{
+  const read=relative=>readFile(new URL(relative,import.meta.url),'utf8');
+  const [readme,log,receipt]=await Promise.all([
+    read('./README.md'),read('./demo/asset-build.log'),read('./bench/receipts/bundled-demo-stdio.json')
+  ]);
+  const lines=log.split(/\r?\n/);
+  const trial=JSON.parse(receipt).runs.find(run=>run.status==='completed');
+  const expected=trial.sourceLines.map(row=>row.line).sort((a,b)=>a-b);
+  const cited=[];
+  const link=/\[Line (\d+)\]\(demo\/asset-build\.log#L(\d+)\)\s*·\s*`([^`\n]+)`/g;
+  for(const [,label,target,quote] of outsideCodeFences(readme).matchAll(link)) {
+    assert.equal(label,target,'Displayed line number differs from its link target');
+    const line=Number(target);
+    const saved=trial.sourceLines.find(row=>row.line===line && row.file==='<terminal>');
+    assert.ok(saved,`README cites line ${line} outside the saved worker evidence`);
+    assert.equal(lines[line-1],saved.text,`Saved quote differs at line ${line}`);
+    assert.equal(quote,saved.text.replace(/^\d{2}:\d{2}:\d{2} /,''),`README quote differs at line ${line}`);
+    cited.push(line);
+  }
+  assert.deepEqual(cited.sort((a,b)=>a-b),expected,'README demo must link each saved evidence line once');
+});
+
 test('a fresh install of the tarball can start MCP and open the README references',async t=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
   const nodeDir=path.dirname(process.execPath);
