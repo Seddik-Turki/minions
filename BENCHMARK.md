@@ -25031,6 +25031,47 @@ if shown(lo[j]) <= shown(value) <= shown(hi[j]):
     continue
 ```
 
+#### Does averaging one sensor summary per participant preserve the window average?
+
+In a wearable-sensor study, a worker for each participant can return a sum and a window count per feature. Divide the combined sums by the combined counts to give every recorded window equal weight. If the question gives every participant equal weight instead, average the individual participant means. The two questions can give opposite answers even about the sign of a feature mean.
+
+In the pinned UCI HAR test split, the nine participants contributed 288 to 381 windows each. Of 561 columns, only column 54 (`tGravityAcc-min()-Y`) changed sign. Its average across 2,947 recorded windows was **+0.000042**, while its average across nine participant means was **−0.003080** in the dataset's normalized units. Across the 7,352 training windows (21 participants, 281 to 409 windows each), zero columns changed sign. Both calculations use the same observations within each split. A sign change this close to zero is a difference in weighting and provides no physiological interpretation by itself.
+
+Run with Python 3.10 or later and the pinned outer UCI ZIP. The replay identifies columns by one-based position and rounds only the displayed means.
+
+```python
+import io, sys
+from collections import Counter
+from decimal import Decimal, Inexact, getcontext
+from fractions import Fraction
+from zipfile import ZipFile
+
+getcontext().traps[Inexact] = True
+with ZipFile(sys.argv[1]) as outer:
+    data = io.BytesIO(outer.read("UCI HAR Dataset.zip"))
+with ZipFile(data) as archive:
+    for split in ("train", "test"):
+        base = f"UCI HAR Dataset/{split}/"
+        sizes = Counter()
+        sums = {}
+        with archive.open(base + f"subject_{split}.txt") as people, archive.open(base + f"X_{split}.txt") as matrix:
+            for person, line in zip(people, matrix, strict=True):
+                key = int(person)
+                values = [Decimal(s.decode()) for s in line.split()]
+                if key not in sums:
+                    sums[key] = [Decimal(0)] * len(values)
+                sums[key] = [a+b for a, b in zip(sums[key], values, strict=True)]
+                sizes[key] += 1
+        n = sum(sizes.values())
+        flips = []
+        for j, column in enumerate(zip(*sums.values(), strict=True), 1):
+            window = Fraction(sum(column)) / n
+            person = sum(Fraction(row[j-1]) / sizes[k] for k, row in sums.items()) / len(sizes)
+            if window * person < 0:
+                flips.append((j, round(float(window), 6), round(float(person), 6)))
+        print(split, n, len(sizes), min(sizes.values()), max(sizes.values()), flips)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
