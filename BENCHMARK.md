@@ -21487,6 +21487,8 @@ Does the reversal survive removing one participant? The test split contains nine
 | X/Z | 5 of 9 | -0.06056 to +0.16546 | 4, 10, 13, 18 |
 | Y/Z | 8 of 9 | -0.40273 to +0.03985 | 9 |
 
+Can a worker infer how often the sign reversed from just the extrema? In a [single tool-backed Gemini Flash Lite trial](bench/receipts/sensor-correlation-extrema.json), the worker read the minimum and maximum pooled and within-activity correlations for each pair across nine exclusions. It answered that even tight bounds were unavailable for all three pairs. For X/Y, both ranges have fixed, opposite signs, so all nine reversed. For X/Z and Y/Z, the pooled sign stays fixed and the within-activity range includes an observed negative minimum and positive maximum. At least one exclusion reversed and at least one did not. Either endpoint count (one or eight) is compatible with the extrema because the other seven values could all lie on either side of zero. The recorded five and eight reversals require the individual results or an explicit count. The answer cited lines 1 through 4 collectively and was reviewed as incorrect. This run used two requests, 712 input tokens and 122 output tokens.
+
 To support this follow-up, retain the six totals for each participant and activity. The 54 summaries per axis pair support all nine exclusions without sending individual windows again. An activity-only summary loses the information needed to remove a specific participant. These ranges describe sensitivity within this recorded cohort. Append this block to the replay above to print the omitted ID and both correlations for every exclusion.
 
 ```python

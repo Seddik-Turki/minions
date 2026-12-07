@@ -1,0 +1,30 @@
+{
+  "task": "Read the table. For each pair, how many of the nine single-person exclusions must preserve the sign reversal relative to pooled, given only these extrema? State exact counts when identifiable and tight bounds otherwise. Cite terminal line numbers. Under 120 words.",
+  "terminalOutput": "pair pooled_min pooled_max within_min within_max across nine exclusions\nXY -0.80379 -0.67247 +0.05193 +0.17744\nXZ -0.73511 -0.59635 -0.06056 +0.16546\nYZ +0.42669 +0.57365 -0.40273 +0.03985",
+  "route": "gemini-lite",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "answer": "Based on the provided table, sign reversal relative to pooled requires the exclusion estimate to have the opposite sign of the pooled range. The pooled range for all three pairs is strictly negative (XY, XZ) or strictly positive (YZ). However, the table provides summary extrema (pooled and within/across) rather than the nine individual single-person exclusion values needed to count sign reversals. Therefore, the evidence is insufficient to identify the exact counts or tight bounds for any pair. \n\nLines: 1–4.",
+  "usage": {
+    "requests": 2,
+    "inputTokens": 712,
+    "outputTokens": 122
+  },
+  "expectedBounds": {
+    "XY": [
+      9,
+      9
+    ],
+    "XZ": [
+      1,
+      8
+    ],
+    "YZ": [
+      1,
+      8
+    ]
+  },
+  "review": "incorrect"
+}
