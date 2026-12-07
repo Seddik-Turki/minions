@@ -22834,6 +22834,69 @@ for before, after in pairwise(wheels):
 print(*totals)
 ```
 
+Will the 836 source-only packets still fit when the worker needs to identify both versions? Give each pair a compact JSON header containing the full member path, before and after releases, and both body lengths. Follow the header with LF and the two original byte strings. A reader can then recover both files even when the first ends without a newline.
+
+Across 3,109 edits, these headers added 194,789 bytes. Reusing the source-only assignments put **489 of 836 packets** above 65,536 bytes. The largest reached 67,314 bytes. For pip 21.0 to 21.1, the two bodies of `pip/_internal/req/req_install.py` totaled 65,477 bytes. Its 63-byte header took the pair four bytes over the cap even in its own packet.
+
+Assigning packets by the complete labeled size put the other 3,108 pairs into 838 packets. The one oversized pair still needs a separate handoff strategy. The following continuation checks each packet's size and decodes every admitted body against its wheel. The limit applies to this byte format before any model prompt or transport encoding.
+
+```python
+from zipfile import ZipFile
+from collections import Counter
+
+def packets(sizes):
+    groups, loads = [], []
+    for path in sorted(sizes, key=sizes.get, reverse=True):
+        target = next((i for i, used in enumerate(loads) if used + sizes[path] <= cap), len(loads))
+        if target == len(loads):
+            groups.append([])
+            loads.append(0)
+        groups[target].append(path)
+        loads[target] += sizes[path]
+    return groups
+
+stats = Counter()
+for before, after in pairwise(wheels):
+    versions = [p.name.split("-")[1] for p in (before, after)]
+    frames, raw = {}, {}
+    with ZipFile(before) as old, ZipFile(after) as new:
+        common = set(new.namelist())
+        for path in old.namelist():
+            if path not in common or not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            left, right = old.read(path), new.read(path)
+            if left == right or len(left) + len(right) > cap:
+                continue
+            header = json.dumps([path, *versions, len(left), len(right)], separators=(",", ":"))
+            frames[path] = header.encode("utf-8") + b"\n" + left + right
+            raw[path] = len(left) + len(right)
+            stats["headerBytes"] += len(frames[path]) - raw[path]
+        for group in packets(raw):
+            size = sum(len(frames[path]) for path in group)
+            stats["originalPackets"] += 1
+            stats["overCap"] += size > cap
+            stats["largest"] = max(stats["largest"], size)
+        sizes = {path: len(frame) for path, frame in frames.items() if len(frame) <= cap}
+        for path in raw.keys() - sizes.keys():
+            print(*versions, path, raw[path], len(frames[path]))
+        stats["nowOversize"] += len(raw) - len(sizes)
+        for group in packets(sizes):
+            packet = b"".join(frames[path] for path in group)
+            assert len(packet) <= cap
+            offset = 0
+            for expected in group:
+                end = packet.index(b"\n", offset)
+                path, v1, v2, a, b = json.loads(packet[offset:end])
+                start = end + 1
+                assert (path, v1, v2) == (expected, *versions)
+                assert packet[start:start+a] == old.read(path)
+                assert packet[start+a:start+a+b] == new.read(path)
+                offset = start+a+b
+            assert offset == len(packet)
+            stats["repacked"] += 1
+print(dict(stats))
+```
+
 Can a worker reuse a previous answer to “what changed in this file?” Run `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --member-digests` and use the ordered `beforeSha256` and `afterSha256` on each ticket. Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
 
 Indexing by the new file alone gives 3,356 distinct results. For 88 of those results, the prior file had more than one possible digest. For example, `pip/_vendor/__init__.py` had identical contents entering 20.1 and 20.3, but each transition started from different bytes. A review queue keyed only on the final digest would merge 89 distinct comparisons beyond the three reusable tickets.
