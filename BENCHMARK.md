@@ -22316,6 +22316,38 @@ for i,j,product in [(0,1,7), (0,2,8), (1,2,9)]:
           sorted(before ^ after))
 ```
 
+#### Which participants need review across multiple axis pairs?
+
+A sensor reviewer wants one ticket per participant whose correlation changed sign on at least two axis pairs. The test split has 12 pair-level changes across eight people. Four people qualify for a ticket (IDs 2, 13, 18 and 20). Adding the three pair counts would overstate the queue threefold.
+
+| Split | Participants | Pair-level changes | No change | One pair | Two pairs | Three pairs | Review tickets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Test | 9 | 12 | 1 | 4 | 4 | 0 | 4 |
+| Train | 21 | 21 | 9 | 4 | 7 | 1 | 8 |
+
+Divide work by participant and give each worker all activities and axes for its assigned people. For a queue size, each worker can send a single count of qualifying participants. To open tickets, request their IDs. If workers split by axis pair instead, the parent needs the IDs to count how often each person appears. All participants here had three eligible comparisons. In another dataset, track ineligible pairs separately so a missing comparison cannot be mistaken for an unchanged sign.
+
+Replay from the checkout with the pinned archive path as the first argument.
+
+```python
+from collections import Counter
+import json
+import subprocess
+import sys
+
+for split in ("test", "train"):
+    report = json.loads(subprocess.check_output([
+        sys.executable, "bench/survey-har-overlap.py", sys.argv[1],
+        "--gravity-sign-changes", split]))
+    pairs = report["pairs"].values()
+    assert all(p["eligible"] == report["participants"] for p in pairs)
+    per_person = Counter(person for p in pairs for person in p["changedParticipantIds"])
+    bins = Counter(per_person.values())
+    bins[0] = report["participants"] - len(per_person)
+    print(split, sum(per_person.values()), [bins[i] for i in range(4)],
+          sorted(person for person, count in per_person.items() if count >= 2))
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
