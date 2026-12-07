@@ -177,6 +177,21 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.equal(result.answer,pilotReceipt.arms[arm].answer);
       assert.equal(result.durationMs,pilotReceipt.arms[arm].durationMs);
     }
+    const pilotLogPath=path.join(installed,'demo/asset-build.log');
+    const originalLog=await readFile(pilotLogPath);
+    assert.equal(pilot.replayFixtureSha256,createHash('sha256').update(originalLog).digest('hex'));
+    try {
+      await writeFile(pilotLogPath,Buffer.concat([originalLog,Buffer.from('extra fixture line\n')]));
+      for(const flags of [[],['--json']]) {
+        const changed=spawnSync(process.execPath,[cli,'demo','--build-log-pilot',...flags],
+          {env:isolated,cwd:dir,encoding:'utf8'});
+        assert.equal(changed.status,1);
+        assert.equal(changed.stdout,'');
+        assert.match(changed.stderr,/bundled build log differs from the pinned replay fixture/);
+      }
+    } finally {
+      await writeFile(pilotLogPath,originalLog);
+    }
     const receiptName='worker receipt.json';
     const researchReceipt='bench/receipts/qasper-two-datasets.json';
     const researchTrial=JSON.parse(await readFile(path.join(installed,researchReceipt),'utf8'));
