@@ -424,6 +424,16 @@ Find which service dates can put an eligible trip inside the requested civil day
 
 On the pinned MBTA schedule, Friday service 24:05 and Saturday service 23:55 at the same stop both fell on Saturday. A Saturday-only lookup moved the first pickup almost a day. [Overnight pickup replay and cutoff counts](sidekick://benchmarks/topics/audit-overnight-departures-in-a-transit-schedule/do-four-scheduled-stop-visits-give-riders-four-different-departure-times)
 
+### Finding a backup for a cancelled trip
+
+To check a same-time backup, identify the boarding visit by service date, route, direction, stop ID and departure time. Supply the rider's destination with `--drop-off-stop` to keep trips with a later regular drop-off there. First check that the proposed cancelled trip is among those visits. Then repeat the lookup with its exact trip ID excluded.
+
+```sh
+python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 66 1 926 14:51:00 --drop-off-stop 1323 --exclude-trip 78180851
+```
+
+Read the remaining `visits` and their `firstRegularDropOff.arrivalTime`. On this pinned schedule, trip `78174961` is the only same-time backup and reaches stop `1323` at 15:30. Give the worker each candidate trip ID with its boarding sequence and arrival. Preserve ties if the rider asks for every earliest trip. A blank arrival leaves its exact time unknown. An empty visit list means this particular boarding slot offers no eligible alternative; later departures require a wider search. [Scheduled backup replay](sidekick://benchmarks/topics/audit-overnight-departures-in-a-transit-schedule/which-trip-reaches-my-destination-earlier-when-both-depart-at-the-same-time)
+
 ### Matching timetable clues to the same visit
 
 For a rider getting off, add `--arrivals` to match the arrival clock and regular drop-off permission. To check whether boarding and alighting share a visit, run `python bench/survey-gtfs-departures.py feed.zip --service-date 2026-12-11 --trip-matches Boat-F10 0 Boat-Lovejoy 11:00:00`, then repeat with `--arrivals`. Compare the returned `tripId` and `stopSequence` pairs. In the pinned feed, boarding is sequence 0 of the 11:00 ferry and alighting is sequence 4 of the returning 10:05 ferry. Each claim needs its own row. [Boarding and alighting replay](sidekick://benchmarks/topics/audit-overnight-departures-in-a-transit-schedule/can-the-last-overnight-pickup-also-answer-a-drop-off-question)
