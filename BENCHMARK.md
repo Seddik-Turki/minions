@@ -27748,3 +27748,7 @@ else:
                                     if line.split()[:1] in (["initial"], ["repeat"], ["fresh"]))
             print(version, json.dumps(outcomes), flush=True)
 ```
+
+Running the same replay on Windows with CPython 3.11.18 made 26 of the 27 releases comparable. All 15 pinned releases from 20.1 through 23.3 downloaded the added wheel in the original process. The eleven from 24.0 through 26.2 again returned status 1 on repeat and downloaded the correct bytes in a fresh process. All 14 releases comparable on both interpreters agreed. Switching interpreters supplied twelve additional observations for older releases. Pip 20.0 raised an import error for SourceDistribution on 3.11 before either download could run.
+
+For a worker checking an updated local wheel directory, record the interpreter and pip versions and run a fresh-process control against the same directory. A successful control after a failed repeat distinguishes a process-dependent result from an unavailable artifact. This replay exercises direct wheel imports and repeated calls to pip's internal entry point on Windows.
