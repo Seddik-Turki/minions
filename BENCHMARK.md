@@ -4628,6 +4628,41 @@ for renderer in (MarkdownIt("default"), MarkdownIt("commonmark").disable("refere
     print(len(cases), len(groups), mixed, false_pass, false_fail)
 ```
 
+#### Can a worker trace a renderer failure from its expected HTML?
+
+A triage worker receives a failed assertion and needs to retrieve the original CommonMark input. In the pinned 0.31.2 corpus, the expected HTML alone leaves 144 of 652 examples with multiple candidate inputs. The table counts examples affected by a collision, including every member of each group. Matching preserves whitespace and case.
+
+| Fields available in the failure report | Distinct keys | Examples with multiple candidates | Largest candidate set |
+| --- | ---: | ---: | ---: |
+| Expected HTML | 571 | 144 | 6 |
+| Expected HTML and spec section | 580 | 131 | 5 |
+| Expected HTML and first Markdown line | 639 | 26 | 2 |
+| All three fields | 642 | 20 | 2 |
+
+Examples 104 and 105 both start with `Foo` in the Setext headings section and have identical expected HTML. Their third input lines already differ: example 104 has a blank line and 105 has `* * *`. Include the corpus version and example ID when handing off a failure. If the ID was lost, use the fields available to narrow the candidates and request a distinguishing source line before assigning the failure to a fixture.
+
+Run with the pinned CommonMark JSON as the first argument.
+
+```python
+import hashlib,json,sys
+from collections import defaultdict
+from pathlib import Path
+data = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(data).hexdigest() == "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20"
+examples = json.loads(data)
+for fields in (("html",), ("html", "section"), ("html", "first"), ("html", "section", "first")):
+    groups = defaultdict(list)
+    for row in examples:
+        first = row["markdown"].partition("\n")[0]
+        key = tuple(first if f == "first" else row[f] for f in fields)
+        groups[key].append(row["example"])
+    collisions = [ids for ids in groups.values() if len(ids) > 1]
+    print(fields, len(groups), sum(map(len, collisions)), max(map(len, collisions)))
+    if len(fields) == 3:
+        print("first ambiguous group", collisions[0])
+print("example IDs", len({r["example"] for r in examples}))
+```
+
 #### Which Markdown fixtures distinguish six candidate renderer settings?
 
 Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
