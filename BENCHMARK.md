@@ -5949,6 +5949,59 @@ for key in sorted(patterns):
         print(start,end,min(witnesses))
 ```
 
+#### Does an inactive witness trip rule out the ride on another date?
+
+The seven witness trips cover 2,061 distinct route/direction/boarding/alighting combinations on December 7. Check those same combinations on all 19 service dates. Of 39,159 dated queries, 23,506 retained at least one active saved witness. Another 13,623 still had the ride, but required a different trip. Only 2,030 had no qualifying trip on that route and direction. A worker that checked just the saved trip IDs would therefore miss 13,623 available rides. Checking stop order and both permissions on the full dated trip inventory found no additional combinations beyond the December 7 set in this feed.
+
+For example, on December 6 trip `78182802` was inactive. Trip `79303596` on route 66 direction 0 still offered the same ride. Run `python bench/survey-gtfs-departures.py MBTA.zip --direct-ride 79303596 1111 2168 --service-date 2026-12-06` to verify boarding sequence 24 and alighting sequence 31. A failed lookup for one witness is a reason to search the day's other trips before telling a rider there is no direct service.
+
+Append to the minimum-witness replay. The denominator counts each distinct stop pair once per route, direction and date, regardless of trip frequency.
+
+```python
+from datetime import timedelta
+with ZipFile(path) as feed:
+    service = {r['trip_id']:(r['service_id'],r['route_id'],r['direction_id'])
+               for r in records('trips.txt') if r['route_id'] in candidates}
+    rows_by_trip = defaultdict(list)
+    for row in records('stop_times.txt'):
+        if row['trip_id'] in service:
+            rows_by_trip[row['trip_id']].append((int(row['stop_sequence']),row['stop_id'],
+                (row.get('pickup_type') or '0')=='0',(row.get('drop_off_type') or '0')=='0'))
+    by_pattern = {}
+    pools = defaultdict(set)
+    original = {}
+    for trip,rows in rows_by_trip.items():
+        pattern = tuple((s,p,d) for _,s,p,d in sorted(rows))
+        if pattern not in by_pattern:
+            by_pattern[pattern] = {(s,t) for i,(s,p,_) in enumerate(pattern) if p
+                                   for t,_,d in pattern[i+1:] if d and t!=s}
+        pools[service[trip]].add(pattern)
+        if trip in chosen:
+            original[trip] = pattern
+    assert original.keys() == set(chosen)
+    counts = Counter()
+    for offset in range(19):
+        target_day = date(2026,11,24) + timedelta(days=offset)
+        active = api['active_services'](feed,target_day)
+        for route,direction in sorted(patterns):
+            saved = [t for t in chosen if service[t][1:] == (route,direction)]
+            baseline = set.union(*(by_pattern[original[t]] for t in saved))
+            retained = set().union(*(by_pattern[original[t]] for t in saved if service[t][0] in active))
+            current = set().union(*(by_pattern[p] for (sid,r,d),ps in pools.items()
+                                   if sid in active and (r,d)==(route,direction) for p in ps))
+            assert retained <= baseline & current
+            counts['saved witness active'] += len(retained)
+            counts['replacement needed'] += len((baseline & current)-retained)
+            counts['no ride now'] += len(baseline-current)
+            counts['new ride'] += len(current-baseline)
+            if target_day == date(2026,12,6) and route=='66' and direction=='0':
+                replacement = min(t for t,(sid,r,d) in service.items() if sid in active and (r,d)==(route,direction)
+                                  and any(a<b for a,s,p,_ in rows_by_trip[t] if p and s=='1111'
+                                          for b,e,_,drop in rows_by_trip[t] if drop and e=='2168'))
+                print('December 6 replacement:', replacement)
+    print(dict(counts))
+```
+
 #### Can a worker cite visit positions as GTFS stop sequences?
 
 For the seven witness trips above, the first visit really had sequence 1, the second had sequence 2, and so on for all 208 visits. That shortcut fails elsewhere in the same feed on the same service date. Across all 17,922 active trips on December 7, a one-based position gave the wrong sequence for 42,048 of 438,074 visits on 3,656 trips. Trip `77871021` starts with sequences 50, 60, 70, 80, 90, 110. An answer citing its sixth visit as sequence 6 would direct a reviewer to a nonexistent row on that trip.
