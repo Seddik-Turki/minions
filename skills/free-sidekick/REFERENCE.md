@@ -201,6 +201,12 @@ For fixed-format logs, search the record heading with enough trailing context to
 
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 
+### Reusing explanations for repeated alert messages
+
+For a glossary or shift handoff, count exact message bodies locally. Ask a worker to explain one representative per body and keep the count and source location alongside the answer. Reuse a checked explanation when the question and the meaning of the message are the same. If a software version or component changes what the message means, review that wording in the new context. To identify the affected device or the recorded alert tag, read the original occurrence. In BGL, five tagged rows and 3,662 untagged rows all said `program interrupt`. [Grouped alert review and worker answer](sidekick://benchmarks/topics/do-fatal-log-records-identify-alerts/can-a-worker-review-each-repeated-alert-message-once) | [Device attribution replay](sidekick://benchmarks/topics/do-fatal-log-records-identify-alerts/can-a-representative-alert-identify-the-affected-device)
+
+To estimate the queue on your own BGL-format log, run `python bench/survey-loghub-levels.py LOG --wording-cache 64` from the Minions installation. The cache starts empty. Use `--after-row N` to start it after N source records. Read `reviews` for the total misses, `distinctBodies` for the first review of each wording, and `repeatReviews` for additional reviews after eviction. Use `hits` to count how often a retained explanation could be reused. This local command simulates the queue and sends no log contents to a worker. [Cache capacity replay](sidekick://benchmarks/topics/do-fatal-log-records-identify-alerts/how-many-recent-alert-explanations-should-a-worker-queue-retain)
+
 ### Selecting representative alert lines from log slices
 
 When a reviewer needs one example per alert tag across as many devices as possible, run `python bench/survey-loghub-levels.py LOG --distinct-node-examples` on the full BGL-format log if it is available locally. Use the original line numbers in the result to retrieve the evidence. A missing node ID can supply an example for its tag but contributes no device to the coverage count.
