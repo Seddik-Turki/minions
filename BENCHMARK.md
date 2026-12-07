@@ -27440,3 +27440,35 @@ for name, first, second in (("window-balanced", left, middle),
 a, b = correct_rows.values()
 print("first only", len(a-b), "second only", len(b-a), "both", len(a & b))
 ```
+
+### Did the plan with higher pooled accuracy do better for most participants?
+
+The window-balanced plan scored 17 more windows correctly overall, but it did better for only seven participants. Thirteen did better under the activity-balanced plan and one tied. Giving every participant equal weight still puts the window-balanced plan ahead by 0.234 percentage points on average (pooled difference 0.231 points). Counting people who improve answers a different question from averaging the sizes of their improvements.
+
+Participant 25 accounts for a net gain of 38 windows under the window-balanced plan: 40 correct only under that plan and two only under the activity-balanced plan. Omitting this participant from the score, with all predictions held fixed, changes the pooled difference from +17 to −21 windows. No other single omission erases the lead. This is a sensitivity check on the recorded predictions. Retraining with a participant excluded would require new predictions.
+
+For a participant-level review, join both out-of-fold predictions on the original window ID and verify that each expected ID occurs once in each plan. Then a worker can return four counts per participant: correct under both, first only, second only and neither. These counts preserve the three comparisons above and allow a reviewer to request source IDs for a particular participant. Append this to the preceding replay.
+
+```python
+cells = {person: Counter() for person in set(people)}
+for i, person in enumerate(people):
+    cells[person][i in a, i in b] += 1
+deltas = {}
+for person, c in cells.items():
+    n = c.total()
+    deltas[person] = Fraction(c[True, False] - c[False, True], n)
+    assert n == weights[person]
+print("first, tied, second", sum(d > 0 for d in deltas.values()),
+      sum(d == 0 for d in deltas.values()), sum(d < 0 for d in deltas.values()))
+print("pooled and equal-person differences (percentage points)",
+      float(100 * Fraction(len(a) - len(b), len(people))),
+      float(100 * sum(deltas.values()) / len(deltas)))
+for person in (min(deltas, key=deltas.get), max(deltas, key=deltas.get)):
+    print(person, cells[person], float(100 * deltas[person]))
+sensitive = []
+for person, c in sorted(cells.items()):
+    remaining = len(a) - len(b) - c[True, False] + c[False, True]
+    if remaining <= 0:
+        sensitive.append((person, remaining))
+print("nonpositive after omitting one scored participant", sensitive)
+```
