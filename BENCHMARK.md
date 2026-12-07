@@ -18722,10 +18722,13 @@ Suppose a reviewer wants the number of positions where the printed total-acceler
 
 On both published splits, merging only consecutive equal halves in archive order reproduces the global distinct-half totals. Partitioning the test split into consecutive batches of 100 windows and doing that merge independently leaves **615 excess hits** when the parent sums the batches. At 27 batch boundaries the last half of one batch equals the first half of the next for the same participant. Those boundaries also double-count 1,728 positions. Training has 68 matching boundaries and 1,659 excess hits. To reproduce the consecutive-merge result, return each batch’s first and last half identity with its threshold count, restore file order, and subtract one copy for each matching join. Equivalence to global deduplication is specific to these ordered splits.
 
-Run this Python 3.10+ replay with the pinned outer ZIP path. It prints raw, distinct-half and adjacent-merge denominators and hit counts, followed by the number of repeated boundary halves and their hit count. The threshold uses strict decimal comparison.
+Can workers instead divide this review by activity? Check whether any repeated half is assigned to two activities before adding the activity totals. Among 6,752 distinct repeated halves in training and 2,690 in testing, zero carried conflicting labels. In the test split, activity IDs 1 through 6 contributed 532, 526, 478, 527, 568 and 573 distinct halves, respectively. Their sum of 3,204 recovers the full split. For example, activity 6 contributed 36,672 sample positions and zero X values above 1. Keep the denominator when a worker reports zero hits so the parent can distinguish observed activity from missing input.
+
+Run this Python 3.10+ replay with the pinned outer ZIP path. It prints raw, distinct-half and adjacent-merge denominators and hit counts, followed by the number of repeated boundary halves and their hit count. The second output row gives the repeat and conflict counts and, for each activity ID, distinct halves and threshold hits. The threshold uses strict decimal comparison.
 
 ```python
 import hashlib, io, sys
+from collections import Counter, defaultdict
 from contextlib import ExitStack
 from decimal import Decimal
 from pathlib import Path
@@ -18736,16 +18739,20 @@ assert hashlib.sha256(source.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4
 with ZipFile(source) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
     for split in ("train", "test"):
         base = f"UCI HAR Dataset/{split}"
-        seen = set()
+        labels_by_half = defaultdict(set)
+        repeated = set()
+        activity_halves, activity_hits = Counter(), Counter()
         previous = None
         adjacent_samples = adjacent_hits = 0
         repeated_boundary_halves = repeated_boundary_hits = 0
         all_hits = distinct_hits = windows = 0
         with ExitStack() as stack:
             subjects = stack.enter_context(data.open(f"{base}/subject_{split}.txt"))
+            labels = stack.enter_context(data.open(f"{base}/y_{split}.txt"))
             axes = [stack.enter_context(data.open(f"{base}/Inertial Signals/total_acc_{a}_{split}.txt"))
                     for a in "xyz"]
-            for subject, *rows in zip(subjects, *axes, strict=True):
+            for subject, label_row, *rows in zip(subjects, labels, *axes, strict=True):
+                label = int(label_row)
                 windows += 1
                 xyz = [row.split() for row in rows]
                 assert all(len(axis) == 128 for axis in xyz)
@@ -18761,10 +18768,19 @@ with ZipFile(source) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zi
                         adjacent_samples += 64
                         adjacent_hits += hits
                     previous = key
-                    if key not in seen:
-                        seen.add(key)
+                    assigned = labels_by_half[key]
+                    if assigned:
+                        repeated.add(key)
+                    else:
                         distinct_hits += hits
-        print(split, windows*128, all_hits, len(seen)*64, distinct_hits, adjacent_samples, adjacent_hits, repeated_boundary_halves, repeated_boundary_hits)
+                    if label not in assigned:
+                        assigned.add(label)
+                        activity_halves[label] += 1
+                        activity_hits[label] += hits
+        print(split, windows*128, all_hits, len(labels_by_half)*64, distinct_hits, adjacent_samples, adjacent_hits, repeated_boundary_halves, repeated_boundary_hits)
+        conflicts = sum(len(assigned) > 1 for assigned in labels_by_half.values())
+        print(split, len(repeated), conflicts,
+              [(label, activity_halves[label], activity_hits[label]) for label in sorted(activity_halves)])
 ```
 
 #### Can two sensor columns verify that a scored export kept its window order?
