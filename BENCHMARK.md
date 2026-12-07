@@ -9892,6 +9892,74 @@ subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
                input=json.dumps([directory, direct, indexed]).encode())
 ```
 
+#### Does batching predecessor requests save tokens as well as messages?
+
+For the same 460 tickets, group all pending requests for one earlier month into a single exchange per round. All 460 answers matched a full search of earlier cells, including every empty answer and every predecessor ID. The deepest lookup required 11 rounds. Requests to different months within one round can run independently.
+
+| Direct search with no directory | Messages | UTF-8 bytes | Serialized tokens |
+| --- | ---: | ---: | ---: |
+| One flight lookup at a time | 1,140 | 10,530 | 5,925 |
+| Batched, echo aircraft ID in each reply row | 98 | 15,907 | 7,105 |
+| Batched, echo zero-based request slot | 98 | 12,255 | 5,725 |
+
+Batching removed 1,042 messages. Echoing aircraft IDs made the payload alone 1,180 tokens larger than individual lookups. A request-local slot retained explicit row identity and used 200 fewer tokens than individual lookups. Keep the ordered request with its reply and require every slot exactly once. An explicit empty ID list means the aircraft was absent that month and the search can continue. A missing slot means the reply is incomplete. The replay reverses reply order before joining and checks the final results against the source. Counts exclude common ticket input, message wrappers and retries. No worker latency or billing was measured.
+
+Append this block to the preceding directory replay.
+
+```python
+pending = []
+expected = {}
+for (month, tail), rows in sorted(cells.items()):
+    first = min(t for t, _, _ in rows)
+    for t, flight, delay in rows:
+        if t == first and delay >= 180:
+            candidates = [r for m in range(1, month) for r in cells.get((m, tail), [])]
+            latest = max((r[0] for r in candidates), default=None)
+            expected[flight] = sorted(i for stamp, i, _ in candidates if stamp == latest)
+            pending.append((month-1, tail, flight))
+
+def checked_reply(tails, pairs):
+    lookup = dict(pairs)
+    if len(pairs) != len(lookup) or set(lookup) != set(tails):
+        raise ValueError("incomplete or duplicate tail in reply")
+    return lookup
+
+answers, packets, slots, batches_per_round = {}, [], [], []
+while pending:
+    groups = defaultdict(lambda: defaultdict(list))
+    for m, tail, flight in pending:
+        if m:
+            groups[m][tail].append(flight)
+        else:
+            answers[flight] = []
+    pending = []
+    if groups:
+        batches_per_round.append(len(groups))
+    for m, tickets_by_tail in sorted(groups.items()):
+        tails = sorted(tickets_by_tail)
+        reply = []
+        for tail in tails:
+            rows = cells.get((m, tail), [])
+            latest = max((r[0] for r in rows), default=None)
+            reply.append([tail, sorted(i for t, i, _ in rows if t == latest)])
+        packets.extend(([m, tails], reply))
+        lookup = checked_reply(tails, list(reversed(reply)))
+        slot_reply = [[i, ids] for i, (_, ids) in enumerate(reply)]
+        slots.extend(([m, tails], slot_reply))
+        by_slot = checked_reply(range(len(tails)), list(reversed(slot_reply)))
+        assert all(by_slot[i] == lookup[tail] for i, tail in enumerate(tails))
+        for tail, flights in tickets_by_tail.items():
+            for flight in flights:
+                if lookup[tail]:
+                    answers[flight] = lookup[tail]
+                else:
+                    pending.append((m-1, tail, flight))
+assert answers == expected
+print(len(answers), batches_per_round)
+subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
+               input=json.dumps([packets, slots]).encode())
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
