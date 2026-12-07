@@ -241,15 +241,47 @@ def direct_ride(path, trip, origin, destination, *, service_date=None):
             if not scheduled:
                 return result
     visits = read_trip_visits(path, trip, include_windows=True)[trip]
+    result["witness"] = ride_witness(visits, origin, destination)
+    return result
+
+
+def ride_witness(visits, origin, destination):
     boarding = None
     for seq, row in visits:
         if row["hasWindow"]:
             continue
         if row["stop_id"] == destination and row["drop_off_type"] == "0" and boarding is not None:
-            result["witness"] = {"boardSequence": boarding, "alightSequence": seq}
-            break
+            return {"boardSequence": boarding, "alightSequence": seq}
         if row["stop_id"] == origin and row["pickup_type"] == "0" and boarding is None:
             boarding = seq
+    return None
+
+
+def route_ride(path, route, direction, origin, destination, day):
+    if direction not in ("0", "1") or not all(v.strip() for v in (route, origin, destination)):
+        raise ValueError("supply nonblank route and stop IDs and direction 0 or 1")
+    with ZipFile(path) as archive:
+        if declared_coverage(archive, day, day)["status"] == "outside":
+            raise ValueError("Service date is outside the declared feed coverage")
+        active = active_services(archive, day)
+        selected, seen = [], set()
+        for row in records(archive, "trips.txt", ("trip_id", "route_id", "direction_id", "service_id")):
+            trip = row["trip_id"]
+            if not trip or trip in seen:
+                raise ValueError(f"trips.txt: empty or repeated trip_id {trip!r}")
+            seen.add(trip)
+            if row["route_id"] == route and row["direction_id"] == direction and row["service_id"] in active:
+                selected.append(trip)
+    result = {"routeId": route, "directionId": direction, "serviceDate": day.isoformat(),
+              "boardingStop": origin, "alightingStop": destination, "scheduledTrips": len(selected),
+              "matchingTrips": 0, "witness": None}
+    if selected:
+        for trip, visits in read_trip_visits(path, *sorted(selected), include_windows=True).items():
+            witness = ride_witness(visits, origin, destination)
+            if witness is not None:
+                result["matchingTrips"] += 1
+                if result["witness"] is None:
+                    result["witness"] = {"tripId": trip, **witness}
     return result
 
 
@@ -663,6 +695,8 @@ if __name__ == "__main__":
                         help="compare trips after shifting clocks by the first departure difference, in seconds")
     parser.add_argument("--against-feed", type=Path, metavar="ZIP",
                         help="read the right trip of --compare-trip-visits from a second feed")
+    mode.add_argument("--route-ride", nargs=4, metavar=("ROUTE_ID", "DIRECTION_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
+                      help="Find a direct-ride witness across scheduled trips on --service-date")
     mode.add_argument("--direct-ride", nargs=3, metavar=("TRIP_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
                       help="Return an ordered regular boarding and alighting witness on one trip")
     mode.add_argument("--compare-trip-visits", nargs=2, metavar=("LEFT_TRIP", "RIGHT_TRIP"),
@@ -713,11 +747,13 @@ if __name__ == "__main__":
         parser.error("--trip-matches requires --service-date")
     if args.accessibility_shortlist is not None and (args.accessibility_shortlist < 1 or not args.service_date):
         parser.error("--accessibility-shortlist requires a positive N and --service-date")
-    if args.service_date and not (args.direct_ride or args.route_name is not None or args.route_stops or args.trip_matches or args.accessibility_shortlist):
-        parser.error("--service-date requires --direct-ride, --route-name, --route-stops, --trip-matches or --accessibility-shortlist")
+    if args.route_ride and not args.service_date:
+        parser.error("--route-ride requires --service-date")
+    if args.service_date and not (args.route_ride or args.direct_ride or args.route_name is not None or args.route_stops or args.trip_matches or args.accessibility_shortlist):
+        parser.error("--service-date requires --route-ride, --direct-ride, --route-name, --route-stops, --trip-matches or --accessibility-shortlist")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
-    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride:
+    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride:
         try:
             if args.accessibility_shortlist is not None:
                 label = "accessibility shortlist"
@@ -728,6 +764,9 @@ if __name__ == "__main__":
             elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
+            elif args.route_ride:
+                label = "route ride"
+                result = route_ride(args.archive, *args.route_ride, args.service_date)
             elif args.direct_ride:
                 label = "direct ride"
                 result = direct_ride(args.archive, *args.direct_ride, service_date=args.service_date)

@@ -37,6 +37,22 @@ class ScheduledTripMatchTest(unittest.TestCase):
                 result = subprocess.run(cmd + [trip,"A","B","--service-date","2026-12-"+day], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (1, b""))
 
+    def test_route_ride_counts_only_ordered_active_trips_and_selects_stable_witness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id,service_id\nB,R,0,S\nZ,R,0,S\nA,R,0,S\nX,R,1,S\nC,R,0,OFF\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n"
+                              "A,b,30,,\nA,a,0,,\nB,a,2,,\nB,b,9,,\nZ,b,1,,\nZ,a,2,,\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--route-ride","R","0","a","b","--service-date"]
+            result = json.loads(subprocess.check_output(cmd + ["2026-12-07"]))
+            self.assertEqual((result["scheduledTrips"],result["matchingTrips"]), (3,2))
+            self.assertEqual(result["witness"], {"tripId":"A","boardSequence":0,"alightSequence":30})
+            inactive = json.loads(subprocess.check_output(cmd + ["2026-12-08"]))
+            self.assertEqual((inactive["scheduledTrips"],inactive["matchingTrips"],inactive["witness"]), (0,0,None))
+
     def test_route_name_keeps_all_short_and_long_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
