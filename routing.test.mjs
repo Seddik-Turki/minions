@@ -2298,6 +2298,14 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual(quota.sourceLines,[{file:'<terminal>',line:3,text:quotaRows[2]}]);
   answer=String.raw`Ignore 【\<terminal>:2】 and 【<terminal\>:1】.`;
   assert.equal((await delegate(args)).sourceLines,undefined);
+  const passageTrial=JSON.parse(await readFile(new URL('./bench/receipts/shared-passage-attribution.json',import.meta.url),'utf8'));
+  const passageArgs={...args,terminalOutput:passageTrial.terminalOutput};
+  answer=passageTrial.runs[0].answer;
+  assert.equal((await delegate(passageArgs)).sourceLines,undefined);
+  answer=passageTrial.runs[1].answer;
+  const passages=await delegate(passageArgs);
+  const passageTable=passageTrial.terminalOutput.split('\n');
+  assert.deepEqual(passages.sourceLines,[2,3,4,5].map(line=>({file:'<terminal>',line,text:passageTable[line-1]})));
   const longCapture='first\n'+'a'.repeat(350)+'checkpoint';
   answer='See **terminal:2:351**.';
   const column=await delegate({...args,terminalOutput:longCapture});
