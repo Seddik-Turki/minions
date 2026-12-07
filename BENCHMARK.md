@@ -26828,6 +26828,77 @@ for key in sorted(counts):
     print(key, counts[key], examples[key])
 ```
 
+#### Did a marked line change owners while keeping the same text?
+
+A reviewer checking coverage annotations in vendored Rich would see `if self.is_jupyter:  # pragma: no cover` once in each revision of `pip/_vendor/rich/console.py`. In pip 24.3 it was line 2004 inside `Console._check_buffer`. In 25.0 it was line 2032 inside `Console._write_buffer`. A worker given only the two matching lines can verify their text and count. To identify the method, include the enclosing definitions from each revision.
+
+Across the 26 adjacent wheel comparisons, adding the enclosing class and function names still flagged the same 59 edited files for inline markers. Within those files, the Rich example was the sole release/path/text combination whose count stayed equal while its distribution across named scopes changed. This check uses the source-line spans of class and function definitions. It excludes comment-only lines, strips surrounding whitespace from the marked prefix and counts repeated occurrences. The result identifies a change in the enclosing name. It does not establish a change in runtime coverage.
+
+```python
+import ast, io, re, runpy, sys, tokenize
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+
+marker = re.compile(r"\bpragma:\s*no\s+cover\b", re.I)
+def scoped_marks(source):
+    stream = io.BytesIO(source.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+    marks = [(t.start[0], t.line[:t.start[1]].strip()) for t in tokenize.tokenize(stream.readline)
+             if t.type == tokenize.COMMENT and marker.search(t.string) and t.line[:t.start[1]].strip()]
+    result = Counter()
+    if marks:
+        tree = ast.parse(source)
+        scopes = [n for n in ast.walk(tree) if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))]
+        for line, text in marks:
+            owners = sorted((n for n in scopes if n.lineno <= line <= n.end_lineno),
+                            key=lambda n: (n.lineno, n.col_offset))
+            result[tuple(n.name for n in owners), text] += 1
+    return result
+
+def without_scope(marks):
+    texts = Counter()
+    for (_, text), n in marks.items():
+        texts[text] += n
+    return texts
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+cache, previous = {}, {}
+changed = hidden = 0
+redistributed = []
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    current = {}
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        for p in wheel.namelist():
+            if not (p.startswith("pip/") and p.endswith(".py")):
+                continue
+            data = wheel.read(p)
+            key = sha256(data).digest()
+            if key not in cache:
+                cache[key] = scoped_marks(data)
+            current[p] = key
+    for p in sorted(current.keys() & previous.keys()):
+        if current[p] == previous[p]:
+            continue
+        old, new = cache[previous[p]], cache[current[p]]
+        if old != new:
+            changed += 1
+            before, after = without_scope(old), without_scope(new)
+            for text in sorted(before.keys() & after.keys()):
+                old_owners = Counter({owner: n for (owner, value), n in old.items() if value == text})
+                new_owners = Counter({owner: n for (owner, value), n in new.items() if value == text})
+                if before[text] == after[text] and old_owners != new_owners:
+                    redistributed.append((version, p, text, old_owners-new_owners, new_owners-old_owners))
+            if without_scope(old) == without_scope(new):
+                hidden += 1
+                print(version, p, list((old-new).items())[:1], list((new-old).items())[:1])
+    previous = current
+print("scoped changes", changed, "hidden by text alone", hidden)
+print("redistributed lines",len(redistributed),"file comparisons",len({(v,p) for v,p,*_ in redistributed}))
+print(redistributed[:3])
+```
+
 #### Which changes disappear from a first-to-last wheel comparison?
 
 Across the 27 sampled pip wheels from 20.0 through 26.2, 676 Python paths appeared under `pip/`. Comparing presence and SHA-256 at the two endpoints showed differences for 592 paths. An audit across every sampled release found changes at 80 more paths. Of those, 79 appeared only between the endpoints. The other, `pip/_vendor/msgpack/exceptions.py`, stayed present: its bytes differed in 21.0 and returned to their starting value in 21.1. Only four paths stayed present with identical bytes throughout.
