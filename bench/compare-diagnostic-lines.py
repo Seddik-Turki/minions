@@ -9,7 +9,7 @@ from itertools import islice
 from pathlib import Path
 
 
-def line_counts(path, encoding="auto"):
+def read_lines(path, encoding="auto"):
     with path.open("rb") as stream:
         check_unmarked = False
         if encoding == "auto":
@@ -23,13 +23,43 @@ def line_counts(path, encoding="auto"):
             else:
                 encoding = "utf-8"
                 check_unmarked = True
-        counts = Counter()
         with TextIOWrapper(stream, encoding=encoding) as text:
             for line in text:
                 if check_unmarked and "\x00" in line:
                     raise UnicodeError(f"{path}: NUL in unmarked text; specify the encoding for this input")
-                counts[line.removesuffix("\n")] += 1
-        return counts
+                yield line.removesuffix("\n")
+
+
+def line_counts(path, encoding="auto"):
+    return Counter(read_lines(path, encoding))
+
+
+def windows(lines):
+    previous = None
+    current = next(lines, None)
+    for following in lines:
+        yield previous, current, following
+        previous, current = current, following
+    if current is not None:
+        yield previous, current, None
+
+
+def locate_line(args):
+    source = None
+    for number, window in enumerate(windows(read_lines(args.before, args.before_encoding)), 1):
+        if number == args.locate_line:
+            source = window
+    if source is None:
+        raise ValueError(f"Line {args.locate_line} is outside the before file")
+    previous, quote, following = source
+    hits = []
+    contextual = []
+    for number, (left, text, right) in enumerate(windows(read_lines(args.after, args.after_encoding)), 1):
+        if text == quote:
+            hits.append(number)
+            if (previous is None or left == previous) and (following is None or right == following):
+                contextual.append(number)
+    return {"beforeLine": args.locate_line, "exactLines": hits, "contextLines": contextual}
 
 
 def sample(text, count, max_chars):
@@ -43,6 +73,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument("--locate-line", type=int, metavar="N",
+                        help="list exact target lines for before line N and those matching its available neighbors")
     parser.add_argument("--limit", type=int, help="show up to this many distinct lines per side, in first-seen order")
     parser.add_argument("--max-chars", type=int, help="limit the displayed prefix of each changed line in Unicode code points")
     parser.add_argument("--fail-on-added", action="store_true",
@@ -57,6 +89,14 @@ if __name__ == "__main__":
         parser.error("--max-chars must be nonnegative")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
+    if args.locate_line is not None:
+        if args.locate_line < 1 or args.limit is not None or args.max_chars is not None or args.fail_on_added:
+            parser.error("--locate-line needs a positive line number and cannot be combined with difference options")
+        try:
+            print(json.dumps(locate_line(args)))
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"Cannot locate source line: {error}\n")
+        raise SystemExit(0)
     try:
         before = line_counts(args.before, args.before_encoding)
         after = line_counts(args.after, args.after_encoding)

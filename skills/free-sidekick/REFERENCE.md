@@ -304,7 +304,7 @@ In the pinned pip replay, the first existence check read three index candidates 
 
 ### Reviewing repeated diffs across releases
 
-When carrying a source citation to another release, search the target file for the full quoted line. If it repeats, compare the lines immediately before and after each hit. If the excerpt has changed or several candidates remain, check the enclosing statement and quote it at its target-release line. [Moved citation replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-an-exact-quote-locate-a-moved-python-statement-in-the-next-release)
+When carrying a source citation to another release, search the target file for the full quoted line. From the Minions package root, run `python bench/compare-diagnostic-lines.py BEFORE AFTER --locate-line N` with the original one-based line number. `exactLines` lists all identical lines in the target and `contextLines` lists the subset matching the available neighbors. If it repeats, compare the lines immediately before and after each hit. If the excerpt has changed or several candidates remain, check the enclosing statement and quote it at its target-release line. [Moved citation replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-an-exact-quote-locate-a-moved-python-statement-in-the-next-release)
 
 When several tickets ask what changed in the same file, group them by full path and the ordered before-and-after contents. Give each distinct comparison a job ID. For a source-only question, send the ID, path and diff, and keep the affected release tickets with the parent. Include the release and caller context when the question asks which versions exhibit a behavior.
 

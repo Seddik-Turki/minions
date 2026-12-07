@@ -53,3 +53,20 @@ class DiagnosticGateTest(unittest.TestCase):
             after.write_bytes(b"\xff")
             result = subprocess.run(command + ["--fail-on-added"], capture_output=True)
             self.assertEqual((result.returncode, result.stdout), (1, b""))
+
+
+class CitationLookupTest(unittest.TestCase):
+    def test_lookup_preserves_repeated_lines_and_file_edges(self):
+        with TemporaryDirectory() as directory:
+            before, after = (Path(directory) / name for name in ("before", "after"))
+            before.write_bytes(b"a\n\nb")
+            after.write_bytes("a\r\n\r\nb\ra\r\rwrong".encode("utf-16"))
+            command = [sys.executable, str(Path(__file__).with_name("compare-diagnostic-lines.py")),
+                       str(before), str(after), "--locate-line"]
+            for number, exact, contextual in [(1, [1, 4], [1, 4]), (2, [2, 5], [2]), (3, [3], [3])]:
+                report = json.loads(subprocess.check_output(command + [str(number)]))
+                self.assertEqual(report, {"beforeLine": number, "exactLines": exact, "contextLines": contextual})
+            invalid = subprocess.run(command + ["4"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
+            after.write_bytes(b"x\n")
+            self.assertEqual(json.loads(subprocess.check_output(command + ["2"]))["exactLines"], [])
