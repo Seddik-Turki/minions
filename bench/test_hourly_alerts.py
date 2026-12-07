@@ -30,6 +30,16 @@ class HourlyAlertTest(unittest.TestCase):
         for hours in ([], [0], [0, 3600]):
             self.assertEqual(find({h: (0, 1) for h in hours}, 1)["gapCount"], 0)
 
+    def test_gap_boundaries_use_observations_even_when_no_gap_is_returned(self):
+        find = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["missing_hour_gaps"]
+        for counts, bounds in [({}, (None, None)), ({0: (0, 0)}, (None, None)),
+                               ({0: (0, 1)}, (0, 0)),
+                               ({-3600: (0, 1), 0: (1, 1), 3600: (0, 0)}, (-3600, 0))]:
+            report = find(counts, 1, include_boundaries=True)
+            self.assertEqual(report["gaps"], [])
+            self.assertEqual((report.pop("firstObservedHour"), report.pop("lastObservedHour")), bounds)
+            self.assertEqual(report, find(counts, 1))
+
     def test_notification_policy_includes_gaps_outside_display_limit(self):
         find = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["missing_hour_gaps"]
         counts = {h * 3600: (0, 1) for h in (0, 4, 10, 12)}

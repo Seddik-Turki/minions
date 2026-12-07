@@ -81,7 +81,7 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
             "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
 
 
-def missing_hour_gaps(counts, limit, *, notify_after=None):
+def missing_hour_gaps(counts, limit, *, notify_after=None, include_boundaries=False):
     """Rank internal gaps between positive-record UTC hours, longest then earliest."""
     if type(limit) is not int or limit < 1:
         raise ValueError("gap limit must be a positive integer")
@@ -97,6 +97,9 @@ def missing_hour_gaps(counts, limit, *, notify_after=None):
     gaps.sort(key=lambda gap: (-gap["missingHours"], gap["firstMissing"]))
     report = {"observedHours": len(observed), "gapCount": len(gaps),
               "totalMissingHours": sum(gap["missingHours"] for gap in gaps), "gaps": gaps[:limit]}
+    if include_boundaries:
+        report["firstObservedHour"] = observed[0] if observed else None
+        report["lastObservedHour"] = observed[-1] if observed else None
     if notify_after is not None:
         durations = [gap["missingHours"] for gap in gaps if gap["missingHours"] >= notify_after]
         flagged_hours = sum(durations)
@@ -294,7 +297,11 @@ if __name__ == "__main__":
                       help="select the fewest independent UTC hours covering half the alerts and return their ranges")
     parser.add_argument("--notify-after", type=int, metavar="H",
                         help="with --missing-hour-gaps, evaluate one notification after H consecutive empty hours")
+    parser.add_argument("--include-boundaries", action="store_true",
+                        help="with --missing-hour-gaps, include the first and last positive-record UTC hours")
     args = parser.parse_args()
+    if args.include_boundaries and not args.missing_hour_gaps:
+        parser.error("--include-boundaries requires --missing-hour-gaps")
     if args.notify_after is not None and (not args.missing_hour_gaps or args.notify_after < 1):
         parser.error("--notify-after requires --missing-hour-gaps and a positive hour count")
     if args.require_certified and not args.verify_shortlists:
@@ -310,7 +317,7 @@ if __name__ == "__main__":
             if args.min_records != 1:
                 parser.error("--missing-hour-gaps uses every hour with records")
             result = missing_hour_gaps(read_hour_counts(args.inputs, args.unique_hours_per_file), args.top,
-                                       notify_after=args.notify_after)
+                                       notify_after=args.notify_after, include_boundaries=args.include_boundaries)
         elif args.min_separation_hours is not None:
             counts = read_hour_counts(args.inputs, args.unique_hours_per_file)
             result = spaced_review_hours(counts, args.min_records, args.top, args.min_separation_hours)

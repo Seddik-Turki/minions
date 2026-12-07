@@ -1286,7 +1286,7 @@ With one worker per observed UTC date, the two records bounding a missing-hour i
 | Between consecutive nonempty assignments | 70 | 257 | 28 | 120 |
 | Whole archive | 647 | 1,536 | 174 | 400 |
 
-Ask each daily worker for its first and last observed hour alongside its full local totals. After sorting the nonempty assignments by date, compare each last observation with the next assignment's first observation, even when a whole date is empty. Those 214 boundary checks recover exactly the 70 omitted intervals. This also catches gaps whose missing hours all fall on one date but whose bounding observations fall on different dates. Recovery assumes all dated assignments are accounted for: a missing worker response is distinct from a completed assignment with zero observations.
+Run `python bench/rank-hourly-alerts.py DAY.csv --missing-hour-gaps --include-boundaries --notify-after 3 --top 1` for each daily assignment. The report gives `firstObservedHour` and `lastObservedHour` alongside full local totals. A completed file with no positive-record hours has two null boundaries. After sorting the nonempty assignments by date, compare each last observation with the next assignment's first observation, even when a whole date is empty. Those 214 boundary checks recover exactly the 70 omitted intervals. This also catches gaps whose missing hours all fall on one date but whose bounding observations fall on different dates. Recovery assumes all dated assignments are accounted for: a missing worker response is distinct from a completed assignment with zero observations.
 
 ```python
 import csv
