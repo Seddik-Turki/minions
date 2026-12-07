@@ -22128,6 +22128,44 @@ Generate the review queue for one release pair with `python bench/compare-zip-bu
 
 For full path coverage, pass `--unpaired-members "pip/*.py"` alongside `--changed-members "pip/*.py"`. Across the same comparisons this adds 311 new paths and 278 removed paths to the 3,448 edits. Both additions and removals occurred in 21 of the 26 transitions. Three transitions kept the same file count despite replacing paths: 22.2 to 22.3 added and removed one each, 24.3 to 25.0 two each, and 25.0 to 25.1 sixteen each. Each unmatched occurrence is a review item on its own side. Use the separate move-candidate check if the question concerns identical payloads under different names.
 
+When a release adds a path, can a reviewer reuse a previous file inspection? Of the 311 Python path additions, 305 appeared for the first time in this 27-wheel sample. Six returned after an absence. Five files under `pip/_vendor/distlib/_backport/` returned in 22.1 with exactly their 21.3 bytes after disappearing in 22.0. The sixth, `pip/_vendor/packaging/__about__.py`, was last seen in 20.2 and returned in 21.0 with different bytes. For a returning path, give the worker the last release containing it and compare the payloads. A matching digest can support reuse of a file-content inspection; the effect of reintroducing the file still depends on the receiving release.
+
+Run from the checkout root with the pinned wheel directory as the argument. The first wheel establishes the starting inventory.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys, zipfile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = {}
+last_seen = {}
+adds = Counter()
+removals = 0
+for index, (name, digest) in enumerate(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    release = name.split("-")[1]
+    with zipfile.ZipFile(wheel) as archive:
+        paths = [p for p in archive.namelist() if p.startswith("pip/") and p.endswith(".py")]
+        assert len(paths) == len(set(paths))
+        current = {p: sha256(archive.read(p)).digest() for p in paths}
+    if index:
+        removals += len(previous.keys() - current.keys())
+        for path in sorted(current.keys() - previous.keys()):
+            if path in last_seen:
+                prior, old_digest = last_seen[path]
+                kind = "returned unchanged" if current[path] == old_digest else "returned changed"
+                print(prior, release, path, kind)
+            else:
+                kind = "first observed"
+            adds[kind] += 1
+    last_seen.update({p: (release, value) for p, value in current.items()})
+    previous = current
+print(dict(adds), removals)
+```
+
 Append this block to the preceding ordered-digest replay with the same pinned wheel directory.
 
 ```python
