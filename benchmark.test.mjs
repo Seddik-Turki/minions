@@ -7,6 +7,28 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
+test('direct worker guide evidence links resolve in the packaged catalog',async ()=>{
+  const {benchmarkSections,receiptFiles,replayFiles,sourceFiles}=await import('./benchmark-catalog.mjs');
+  const {readJsonPointer}=await import('./json-pointer.mjs');
+  const guide=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
+  const links=guide.matchAll(/\]\((sidekick:\/\/benchmarks\/(?:topics|receipts|replays|sources)\/[^)]+)\)/g);
+  const targets=new Set(Array.from(links,match=>match[1]));
+  const topics=new Set((await benchmarkSections()).map(section=>section.uri));
+  assert.ok(targets.size>0);
+  for(const uri of targets) {
+    if(topics.has(uri)) continue;
+    const pointerLink=/^(sidekick:\/\/benchmarks\/receipts\/[^/]+)\/value\/(.+)$/.exec(uri);
+    const target=pointerLink ? pointerLink[1] : uri;
+    const path=receiptFiles.get(target) ?? replayFiles.get(target) ?? sourceFiles.get(target);
+    assert.ok(path,uri);
+    const contents=await readFile(new URL('./'+path,import.meta.url));
+    if(pointerLink) {
+      const value=readJsonPointer(contents.toString('utf8'),decodeURIComponent(pointerLink[2]));
+      assert.notEqual(value,undefined,uri);
+    }
+  }
+});
+
 test('saved provider offer judgments replay against their cited notes and deadline states',()=>{
   const script=fileURLToPath(new URL('./bench/replay-provider-offer-cutoffs.mjs',import.meta.url));
   assert.match(execFileSync(process.execPath,[script],{encoding:'utf8'}),/Verified 4 worker judgments/);
