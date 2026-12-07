@@ -489,6 +489,21 @@ class RouteStopsTest(unittest.TestCase):
                         self.assertEqual(result.stdout, "")
                         self.assertIn(f"Invalid thursday flag {flag!r} for service 'W'", result.stderr)
 
+    def test_stop_code_matches_text_and_returns_all_scheduled_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name,stop_code\nA,Main,01\nB,Elm,01\n01,Park,1\nZ,End,\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id\nT,R,0\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id\nT,A\nT,B\nT,01\nT,Z\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--route-stop-code", "R", "0"]
+            for code, ids in [("01", ["A", "B"]), ("1", ["01"]), ("Z", [])]:
+                report = json.loads(subprocess.check_output(cmd + [code]))
+                self.assertEqual(report["stopCode"], code)
+                self.assertEqual([row["stopId"] for row in report["stops"]], ids)
+            self.assertNotEqual(subprocess.run(cmd + [""], capture_output=True).returncode, 0)
+
     def test_normalized_route_stop_lookup_preserves_every_original(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

@@ -545,19 +545,23 @@ def normalized_stop_name(name):
     return "".join(char for char in name.casefold() if char.isalnum())
 
 
-def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None, normalize_name=False):
+def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None, normalize_name=False, by_code=False):
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
     with ZipFile(path) as archive:
+        if by_code and (not name.strip() or normalize_name):
+            raise ValueError("Stop code lookup requires a nonblank exact code")
         key = normalized_stop_name(name) if normalize_name else name
         if normalize_name and not key:
             raise ValueError("Normalized stop name requires a letter or digit")
         candidates = {}
-        for row in records(archive, "stops.txt", ("stop_id", "stop_name")):
+        fields = ("stop_id", "stop_name", "stop_code") if by_code else ("stop_id", "stop_name")
+        for row in records(archive, "stops.txt", fields):
             if row.get("location_type", "") not in ("", "0"):
                 continue
             original = row["stop_name"]
-            if (normalized_stop_name(original) if normalize_name else original) == key:
+            value = row["stop_code"] if by_code else original
+            if (normalized_stop_name(value) if normalize_name else value) == key:
                 candidates[row["stop_id"]] = (row.get("parent_station") or None, original)
         trip_fields = ("trip_id", "route_id", "direction_id")
         active = None
@@ -592,12 +596,14 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
         entry = dict(stopId=stop, parentStation=candidates[stop][0], scheduledRows=sum(pickups[stop].values()),
                      pickupTypeCounts=dict(sorted(pickups[stop].items())),
                      dropOffTypeCounts=dict(sorted(drop_offs[stop].items())))
-        if normalize_name:
+        if normalize_name or by_code:
             entry["stopName"] = candidates[stop][1]
         if drop_off_examples:
             entry["dropOffExamples"] = dict(sorted(examples[stop].items()))
         stops.append(entry)
-    result = dict(routeId=route, directionId=direction, stopName=name, stops=stops)
+    result = dict(routeId=route, directionId=direction)
+    result["stopCode" if by_code else "stopName"] = name
+    result["stops"] = stops
     if service_date is not None:
         result.update(serviceDate=service_date.isoformat(), declaredCoverage=coverage)
     return result
@@ -731,6 +737,8 @@ if __name__ == "__main__":
     mode.add_argument("--route-name", metavar="NAME", help="List every route with this exact short or long name")
     parser.add_argument("--normalize-stop-name", action="store_true",
                         help="case-fold route-stop names and retain only letters and digits, returning each original spelling")
+    mode.add_argument("--route-stop-code", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_CODE"),
+                      help="look up scheduled stops by exact rider-facing stop_code")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
     parser.add_argument("--check-clock-shift", action="store_true",
@@ -802,13 +810,14 @@ if __name__ == "__main__":
         parser.error("--endpoint-counts requires --route-ride")
     if args.route_ride and not args.service_date:
         parser.error("--route-ride requires --service-date")
-    if args.service_date and not (args.route_ride or args.direct_ride or args.route_name is not None or args.route_stops or args.trip_matches or args.accessibility_shortlist):
-        parser.error("--service-date requires --route-ride, --direct-ride, --route-name, --route-stops, --trip-matches or --accessibility-shortlist")
+    route_stop_query = args.route_stops or args.route_stop_code
+    if args.service_date and not (args.route_ride or args.direct_ride or args.route_name is not None or route_stop_query or args.trip_matches or args.accessibility_shortlist):
+        parser.error("--service-date requires --route-ride, --direct-ride, --route-name, --route-stops, --route-stop-code, --trip-matches or --accessibility-shortlist")
     if args.normalize_stop_name and not args.route_stops:
         parser.error("--normalize-stop-name requires --route-stops")
-    if args.drop_off_examples and not args.route_stops:
-        parser.error("--drop-off-examples requires --route-stops")
-    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride:
+    if args.drop_off_examples and not route_stop_query:
+        parser.error("--drop-off-examples requires --route-stops or --route-stop-code")
+    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or route_stop_query or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride:
         try:
             if args.accessibility_shortlist is not None:
                 label = "accessibility shortlist"
@@ -838,9 +847,9 @@ if __name__ == "__main__":
                 result = trip_matches(args.archive, *args.trip_matches, args.service_date,
                                       arrivals=args.arrivals, previous_call=args.previous_call, next_call=args.next_call,
                                       drop_off_stop=args.drop_off_stop, exclude_trip=args.exclude_trip)
-            elif args.route_stops:
+            elif route_stop_query:
                 label = "route stops"
-                result = route_stops(args.archive, *args.route_stops, drop_off_examples=args.drop_off_examples,
+                result = route_stops(args.archive, *route_stop_query, by_code=bool(args.route_stop_code), drop_off_examples=args.drop_off_examples,
                                      service_date=args.service_date, normalize_name=args.normalize_stop_name)
             else:
                 label = "stop visits"
