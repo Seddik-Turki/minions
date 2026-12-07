@@ -15195,6 +15195,63 @@ print(dict(totals))
 print(example)
 ```
 
+#### How much surrounding text resolves an ambiguous eight-word citation?
+
+For each of the 1,374 ambiguous window starts in the preceding Qasper replay, expand the quote inside its original paragraph. Ask for up to the specified number of words on each requested side, stopping at paragraph boundaries. Keep the paper fixed and test whether the expanded contiguous quote occurs in exactly one paragraph. Repeated matches within that paragraph count as one location.
+
+| Words available per requested side | Resolved with preceding words | Resolved with following words | Resolved with both sides |
+| ---: | ---: | ---: | ---: |
+| 1 | 293 | 269 | 487 |
+| 2 | 505 | 460 | 748 |
+| 4 | 769 | 690 | 1,001 |
+| 8 | 1,018 | 878 | 1,209 |
+
+In paper `1909.02855`, "in which we independently control for four different" matches `S1P3`, `S10P1` and `S17P1`. The preceding word `paradigm` leaves two candidates, as does the following word `variables:`. Together they identify only `S1P3`. Run the packaged `--quote-locations` lookup with the ten-word quote to check it.
+
+Asking for up to four words on each side resolved 1,001 of the 1,374 initially ambiguous excerpts. Even with eight on each side, 165 remained ambiguous. For those, request the paper-local paragraph coordinate and check the finding against the passage. This replay counts possible excerpt positions with their true surrounding words. It measures neither the accuracy of worker follow-ups nor their token cost.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+
+def contains(paragraph, quote):
+    return " " + " ".join(quote) + " " in paragraph
+
+totals = Counter()
+for paper in papers.values():
+    rows = [tuple(p.split()) for s in paper["full_text"] for p in s["paragraphs"] if p.strip()]
+    cited = {tuple(e.split()) for q in paper["qas"] for a in q["answers"]
+             if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]} & set(rows)
+    padded = [" " + " ".join(row) + " " for row in rows]
+    for width in {min(8, len(row)) for row in cited}:
+        positions = defaultdict(set)
+        for i, row in enumerate(rows):
+            for j in range(len(row) - width + 1):
+                positions[row[j:j+width]].add(i)
+        for row in cited:
+            if min(8, len(row)) != width:
+                continue
+            for start in range(len(row) - width + 1):
+                stop = start + width
+                matches = positions[row[start:stop]]
+                if len(matches) < 2:
+                    continue
+                totals["ambiguous"] += 1
+                for extra in (1, 2, 4, 8):
+                    left = max(0, start - extra)
+                    right = min(len(row), stop + extra)
+                    for name, quote in (("before", row[left:stop]), ("after", row[start:right]),
+                                        ("both", row[left:right])):
+                        if sum(contains(padded[i], quote) for i in matches) == 1:
+                            totals[extra, name] += 1
+print(totals["ambiguous"])
+for extra in (1, 2, 4, 8):
+    print(extra, *(totals[extra, side] for side in ("before", "after", "both")))
+```
+
 #### Can a second excerpt resolve an ambiguous research citation?
 
 When a worker's opening quote matches several paragraphs in a paper, ask for a second excerpt from the same passage and intersect the two sets of matching positions. On the pinned Qasper split, the first eight words uniquely located 2,743 of 2,766 distinct cited body texts counted once per paper. For the 23 ambiguous openings, taking the last eight words resolved 15: the closing quote alone identified 14, and one more needed both excerpts together. Eight still needed a paragraph coordinate or other evidence. Using closing quotes alone across the whole corpus would also lose 38 locations that opening quotes uniquely identified. This measures position lookup. Reading the identified passage is still necessary to verify the answer.
