@@ -18716,6 +18716,57 @@ A second [sensor-window replay](bench/survey-har-overlap.py) compares all 64 con
 
 A free worker received five public summary lines, including an explicit statement that accuracy was unmeasured. Groq's `openai/gpt-oss-120b` cited the four count lines correctly and calculated 1,345 test windows matching on exactly one half, 2,600 on either and 347 on neither. Its answer went on to characterize overall performance without predictions or labels. The parent marked the answer incorrect for that inference. The worker used two requests, 785 input tokens and 1,014 output tokens. When reviewing a split, check numerical agreement and performance claims separately.
 
+#### Can workers add threshold counts from overlapping sensor windows?
+
+Suppose a reviewer wants the number of positions where the printed total-acceleration X value exceeds 1. Counting every published test window yields 153,852 hits in 377,216 positions. Counting each distinct participant and three-axis half-window once yields 83,455 hits in 205,056 positions. Training gives 352,069 in 941,056 and 190,467 in 508,928 respectively. The unit determines which answer to use. Distinct recorded halves establish repeated sequences of values at this alignment. The data used here cannot establish the timestamp of each physical sample.
+
+On both published splits, merging only consecutive equal halves in archive order reproduces the global distinct-half totals. Partitioning the test split into consecutive batches of 100 windows and doing that merge independently leaves **615 excess hits** when the parent sums the batches. At 27 batch boundaries the last half of one batch equals the first half of the next for the same participant. Those boundaries also double-count 1,728 positions. Training has 68 matching boundaries and 1,659 excess hits. To reproduce the consecutive-merge result, return each batch’s first and last half identity with its threshold count, restore file order, and subtract one copy for each matching join. Equivalence to global deduplication is specific to these ordered splits.
+
+Run this Python 3.10+ replay with the pinned outer ZIP path. It prints raw, distinct-half and adjacent-merge denominators and hit counts, followed by the number of repeated boundary halves and their hit count. The threshold uses strict decimal comparison.
+
+```python
+import hashlib, io, sys
+from contextlib import ExitStack
+from decimal import Decimal
+from pathlib import Path
+from zipfile import ZipFile
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with ZipFile(source) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train", "test"):
+        base = f"UCI HAR Dataset/{split}"
+        seen = set()
+        previous = None
+        adjacent_samples = adjacent_hits = 0
+        repeated_boundary_halves = repeated_boundary_hits = 0
+        all_hits = distinct_hits = windows = 0
+        with ExitStack() as stack:
+            subjects = stack.enter_context(data.open(f"{base}/subject_{split}.txt"))
+            axes = [stack.enter_context(data.open(f"{base}/Inertial Signals/total_acc_{a}_{split}.txt"))
+                    for a in "xyz"]
+            for subject, *rows in zip(subjects, *axes, strict=True):
+                windows += 1
+                xyz = [row.split() for row in rows]
+                assert all(len(axis) == 128 for axis in xyz)
+                for start in (0, 64):
+                    half = tuple(tuple(axis[start:start+64]) for axis in xyz)
+                    hits = sum(Decimal(x.decode()) > 1 for x in half[0])
+                    all_hits += hits
+                    key = (int(subject), half)
+                    if start == 0 and windows > 1 and (windows-1) % 100 == 0 and key == previous:
+                        repeated_boundary_halves += 1
+                        repeated_boundary_hits += hits
+                    if key != previous:
+                        adjacent_samples += 64
+                        adjacent_hits += hits
+                    previous = key
+                    if key not in seen:
+                        seen.add(key)
+                        distinct_hits += hits
+        print(split, windows*128, all_hits, len(seen)*64, distinct_hits, adjacent_samples, adjacent_hits, repeated_boundary_halves, repeated_boundary_hits)
+```
+
 #### Can two sensor columns verify that a scored export kept its window order?
 
 For a scored copy of the pinned HAR matrix that carries the original feature values alongside its predictions, compare ordered feature keys against the reference split. Across the 2,947 test rows the first printed feature alone is unique. In training it gives 7,347 distinct keys for 7,352 rows: ten rows belong to five colliding pairs. For example, one-based rows 228 and 6,492 both start with `2.6963511e-001`. Their second values differ. The first two printed features together identify every row within each published split.
