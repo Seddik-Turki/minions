@@ -16,6 +16,19 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_title_and_passage_openings_must_agree_at_one_location(self):
+        lookup = survey["locate_title_opening"]
+        papers = {"a": {"title": "Shared Title A", "full_text": [{"paragraphs": ["Other", "Target text"]}]},
+                  "b": {"title": "Shared Title B", "full_text": [{"paragraphs": ["Target  text"]}]}}
+        def ids(title, quote):
+            rows = lookup(papers, title, "S1P1", passage_opening=quote)["matches"]
+            return [row["passageId"] for row in rows]
+        self.assertEqual(ids("shared title", None), ["a/S1P1", "b/S1P1"])
+        self.assertEqual(ids("SHARED", "Target text"), ["b/S1P1"])
+        self.assertEqual(ids("shared title a", "Target"), [])
+        self.assertEqual(ids("shared title b", "target"), [])
+        self.assertEqual(ids("shared title b", "Tar"), [])
+
     def test_abbreviations_preserve_text_and_paper_coordinates(self):
         papers = {"a": {"full_text": [{"paragraphs": ["", "Alpha  Beta (AB); alpha beta (ab)."]}]},
                   "b": {"full_text": [{"paragraphs": ["pre-alpha beta (AB). Another basis (AB)."]}]}}

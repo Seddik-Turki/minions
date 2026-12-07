@@ -1323,13 +1323,17 @@ def body_passages(paper, coordinate=None):
                 yield position, text
 
 
-def locate_title_opening(papers, opening, coordinate):
+def locate_title_opening(papers, opening, coordinate, *, passage_opening=None):
     words = opening.casefold().split()
+    quoted = passage_opening.split() if passage_opening is not None else []
     matches = []
     for paper_id, paper in papers.items():
         title = paper["title"]
-        if title.casefold().split()[:len(words)] == words and any(body_passages(paper, coordinate)):
-            matches.append({"passageId": f"{paper_id}/{coordinate}", "title": title})
+        if title.casefold().split()[:len(words)] != words:
+            continue
+        for position, text in body_passages(paper, coordinate):
+            if not quoted or text.split()[:len(quoted)] == quoted:
+                matches.append({"passageId": f"{paper_id}/{position}", "title": title})
     return {"papersChecked": len(papers), "coordinate": coordinate, "matches": matches}
 
 
@@ -2139,6 +2143,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-label", nargs=3, metavar=("PAPER", "KIND", "NUMBER"),
                         help="Find a Table, Figure or Fig. caption by its printed decimal or uppercase Roman numeral")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
+    parser.add_argument("--with-passage-opening", metavar="WORDS", help="Require the cited paragraph to start with these case-sensitive words in title lookup")
     parser.add_argument("--locate-title-opening", metavar="WORDS", help="Find papers by opening title words and --at-coordinate")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
@@ -2264,6 +2269,8 @@ if __name__ == "__main__":
         parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
     if args.require_unique_paragraph and args.locate_quote is None:
         parser.error("--require-unique-paragraph requires --locate-quote or --locate-quote-file")
+    if args.with_passage_opening is not None and (args.locate_title_opening is None or not args.with_passage_opening.strip()):
+        parser.error("--with-passage-opening requires --locate-title-opening and nonblank paragraph words")
     if args.locate_title_opening is not None and (not args.locate_title_opening.strip() or args.at_coordinate is None):
         parser.error("--locate-title-opening requires nonblank title words and --at-coordinate")
     if args.at_coordinate is not None and ((args.locate_quote is None and args.locate_title_opening is None) or
@@ -2433,7 +2440,8 @@ if __name__ == "__main__":
     elif args.repeated_citations:
         result = repeated_citations(papers)
     elif args.locate_title_opening is not None:
-        result = locate_title_opening(papers, args.locate_title_opening, args.at_coordinate)
+        result = locate_title_opening(papers, args.locate_title_opening, args.at_coordinate,
+                                      passage_opening=args.with_passage_opening)
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
     elif args.caption_packet:
