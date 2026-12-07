@@ -17645,13 +17645,16 @@ with tarfile.open(archive) as tar:
 counts = Counter()
 example = None
 ranks = Counter()
+alternatives = []
 first = None
 for paper_id, paper in papers.items():
     body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
     order = {}
-    for section in paper["full_text"]:
-        for p in section["paragraphs"]:
+    coords = {}
+    for si, section in enumerate(paper["full_text"], 1):
+        for pi, p in enumerate(section["paragraphs"], 1):
             order.setdefault(p, len(order))
+            coords.setdefault(p, f"{paper_id}/S{si}P{pi}")
     for question in paper["qas"]:
         refs = []
         for item in question["answers"]:
@@ -17661,6 +17664,10 @@ for paper_id, paper in papers.items():
                 refs.append(cited)
         if len(refs) < 2:
             continue
+        choices = []
+        for group in dict.fromkeys(map(frozenset, refs)):
+            choices.append([[coords[p], p] for p in sorted(group, key=order.get)])
+        alternatives.append((paper_id, question["question_id"], choices))
         budget = min(map(len, refs))
         votes = Counter(p for group in refs for p in group)
         ranked = sorted(votes, key=lambda p: (-votes[p], order[p]))
@@ -17691,6 +17698,46 @@ for paper_id, paper in papers.items():
                  for p,text in enumerate(sec["paragraphs"],1) if text in group] for group in refs]
 print(dict(counts), example)
 print(dict(ranks), first)
+```
+
+### Does the shortest complete evidence set use the fewest tokens?
+
+In the same 921 questions, nine had a complete annotation whose packet used fewer tokens than every alternative with the minimum paragraph count. Even after choosing the cheapest among equal-length alternatives, restricting the choice to the fewest paragraphs took 152,687 tokens across questions. Tokenizing every complete alternative and selecting the cheapest took 152,132. The aggregate difference was 555 tokens. For a 256-token evidence allowance, this changed one admission: 799 questions fit by the fewest-paragraph rule, versus 800 by measured size.
+
+Question `f7662b11` in paper `1911.10742` illustrates the largest difference. The two-paragraph alternative cost 317 tokens. Three shorter paragraphs formed a complete alternative at 178 tokens. If annotations are available and the packet has a hard cap, measure the serialized alternatives before dropping the question.
+
+Append this block to the previous replay. Pass the installed `js-tiktoken` 1.0.21 module name or directory as the second argument after the archive. Each packet is a compact JSON array of paper-qualified paragraph IDs and exact texts in body order. The counts cover evidence only and exclude the question, task instructions and tool envelopes.
+
+```python
+module = sys.argv[2]
+import subprocess
+js = """
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const groups = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(groups.map(choices => choices.map(packet =>
+  enc.encode(JSON.stringify(packet)).length))));
+"""
+sizes = json.loads(subprocess.check_output(["node", "-e", js, module],
+                   input=json.dumps([options for _,_,options in alternatives]).encode()))
+extra = saved = cheapest_total = shortest_total = 0
+fits = Counter()
+example_loss = (0,)
+for (pid, qid, options), costs in zip(alternatives, sizes, strict=True):
+    fewest = min(map(len, options))
+    shortest = min(cost for rows,cost in zip(options,costs) if len(rows) == fewest)
+    cheapest = min(costs)
+    for cap in (128, 256, 512):
+        fits[cap, "any"] += cheapest <= cap
+        fits[cap, "shortest"] += shortest <= cap
+    cheapest_total += cheapest
+    shortest_total += shortest
+    if cheapest < shortest:
+        extra += 1
+        loss = shortest - cheapest
+        saved += loss
+        example_loss = max(example_loss, (loss, pid, qid, fewest,
+            min(len(rows) for rows,cost in zip(options,costs) if cost == cheapest), shortest, cheapest))
+print(len(alternatives), extra, shortest_total, cheapest_total, saved, example_loss, dict(fits))
 ```
 
 ### Does opening every cited section recover the annotation's other paragraphs?
