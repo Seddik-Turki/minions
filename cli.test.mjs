@@ -3282,6 +3282,13 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.match(text,/nvidia .*completed .*1,587 reported tokens/);
   assert.equal(report.hostTokensSaved,121745);
   assert.equal(report.hostPercentReduction,72);
+  assert.deepEqual(report.arms.map(row=>row.hostToolCalls),[
+    {parent:{Agent:1,SendMessage:3,Read:2},nativeChild:{Read:1}},
+    {parent:{'mcp__free-sidekick__delegate':1},nativeChild:{}}
+  ]);
+  assert.ok(text.includes('Native subagent (parent): 1 Agent, 3 SendMessage, 2 Read'));
+  assert.ok(text.includes('Native subagent (child): 1 Read'));
+  assert.ok(text.includes('Minions (parent): 1 mcp__free-sidekick__delegate'));
   assert.equal(report.combinedTokensSaved,119718);
   assert.equal(report.combinedPercentReduction,70.5);
   assert.ok(text.includes('50,118 tokens versus 169,836 for the native run (70.5% fewer)'));

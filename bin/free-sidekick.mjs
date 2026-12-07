@@ -1065,11 +1065,19 @@ else switch (command) {
       const pilot = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
       const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
       const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
+      function countToolCalls(calls) {
+        const counts = {parent: {}, nativeChild: {}};
+        for (const call of calls) {
+          const scope = call.insideNativeChild ? counts.nativeChild : counts.parent;
+          scope[call.tool] = (scope[call.tool] ?? 0) + 1;
+        }
+        return counts;
+      }
       const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
         arm, durationMs: run.durationMs, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
         hostTokens: run.hostInputTokens + run.hostOutputTokens,
         freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
-        workerAttempts: run.workerAttempts, answer: run.answer
+        hostToolCalls: countToolCalls(run.calls), workerAttempts: run.workerAttempts, answer: run.answer
       }));
       const native = arms.find(row => row.arm === 'native');
       const free = arms.find(row => row.arm === 'free');
@@ -1096,7 +1104,14 @@ else switch (command) {
         console.log(`Recorded elapsed time: ${(native.durationMs / 1000).toFixed(1)} s for the native run and ${(free.durationMs / 1000).toFixed(1)} s for Minions (one run each).`);
         console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
         console.log(`Including reported worker tokens, Minions used ${freeTotal.toLocaleString('en-US')} tokens versus ${nativeTotal.toLocaleString('en-US')} for the native run (${combinedPercentReduction}% fewer).`);
-        console.log('Both approaches used a free gateway. The native run included one child Read and two parent Reads.');
+        console.log('Both approaches used a free gateway. Recorded host tool calls:');
+        for (const row of arms) {
+          const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
+          for (const [scope, counts] of Object.entries(row.hostToolCalls)) {
+            const calls = Object.entries(counts).map(([tool, count]) => `${count} ${tool}`);
+            if (calls.length) console.log(`  ${name} (${scope === 'parent' ? 'parent' : 'child'}): ${calls.join(', ')}`);
+          }
+        }
         console.log('Host counts come from each Claude Code final result event. Billing and plan credits were unmeasured.');
         console.log('Check the failed stage, missing file and skipped stage against the saved answers:');
         for (const row of evidence) console.log(`${pilot.fixture}:${row.line}  ${row.text}`);

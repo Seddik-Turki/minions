@@ -327,7 +327,7 @@ The panel shows completed delegations, retry attempts, reported worker tokens, O
 
 ![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and the native child’s fix broke the helper.](assets/mission-results.svg)
 
-**The baseline matters.** In two Claude Code pilots through a free model gateway, replacing a native subagent with a free worker used 72% fewer host tokens on the build log (both scored 3/3) and 50% fewer on the timer bug (the Minions fix preserved the helper). Each arm ran once per task. The bars count host input and output tokens. The free workers used another 2,027 tokens on the log and 2,776 on the bug. [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
+**The baseline matters.** In two Claude Code pilots through a free model gateway, replacing a native subagent with a free worker used 72% fewer host tokens on the build log (both scored 3/3) and 50% fewer on the timer bug (the Minions fix preserved the helper). Each arm ran once per task. On the build log, the native child read the file once and the parent read it twice. With Minions, the parent made one delegation call. The offline replay shows the recorded calls for both runs. The bars count host input and output tokens. The free workers used another 2,027 tokens on the log and 2,776 on the bug. [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
 
 <details>
 <summary>Reproduce the build-log result offline</summary>
