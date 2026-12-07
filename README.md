@@ -6,13 +6,25 @@
 
 In one build-log pilot, Claude Code used **48,091 host tokens with Minions versus 169,836 with a native subagent**. Both answers passed all three checks. A direct local search can be cheaper when you already know what to look for. The experiments measured tokens, and your plan determines how usage translates into credits. [See the comparisons](#what-the-benchmarks-show)
 
-[Set up Minions](#quickstart) · [Try the build-log demo](#try-a-build-log-investigation) | [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) | [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
+[Set up Minions](#ask-your-coding-agent) · [Run the offline demo](#try-the-saved-build-log-demo) · [Try a live build-log investigation](#try-a-build-log-investigation) | [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) | [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
 
 [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
 ## Quickstart
 
-**Try a saved worker result offline.** With Node.js 22+, run this from the Minions checkout or the installed `node_modules/free-sidekick` directory. It checks a recorded NVIDIA worker answer against the original build log on your machine.
+### Ask your coding agent
+
+Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below.
+
+> Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
+
+To run a new delegation, you'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
+
+If you received a [tester tarball](#testing-from-an-npm-tarball) or a [Git bundle](#testing-from-a-git-bundle), use the setup prompt for that file.
+
+### Try the saved build-log demo
+
+With Node.js 22+, run this from the Minions checkout or the installed `node_modules/free-sidekick` directory. It checks a recorded NVIDIA worker answer against the original build log on your machine.
 
 ```sh
 node bin/free-sidekick.mjs demo
@@ -52,17 +64,13 @@ The demo totals the requests and tokens from the saved receipt. Grouping used tw
 
 </details>
 
-To run a new delegation, you'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
+### Repository access and installation
 
-### Ask your coding agent
-
-Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below.
-
-> Use Minions in this project from https://github.com/seddik-degla-ai/minions on branch `codex/batch-reply-validator`. Verify the checkout against the remote branch and tell me the commit you installed. Follow its README to set up FreeOnly for this host and show me one verified delegation. If GitHub returns 404, look for a nearby Minions checkout by `bin/free-sidekick.mjs` and its Git remote, or ask me for its path. If I need repository access or provider sign-in, guide me through the private step.
-
-For a tester invitation, share the [tester setup instructions](https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator#ask-your-coding-agent) and the setup prompt above. The repository homepage opens the default branch. The message gives the agent a checkout fallback if its web lookup returns 404. If Claude reports an invalid API key before it can run a tool, see the [host sign-in check](docs/MANUAL.md#claude-reports-an-invalid-api-key-before-calling-a-worker).
+For a tester invitation, share the [tester setup instructions](https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator#ask-your-coding-agent) and its setup prompt. The repository homepage opens the default branch. The message gives the agent a checkout fallback if its web lookup returns 404. If Claude reports an invalid API key before it can run a tool, see the [host sign-in check](docs/MANUAL.md#claude-reports-an-invalid-api-key-before-calling-a-worker).
 
 For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/seddik-degla-ai/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If the tester already has repository access, have them sign in privately through Git on that laptop and retry. For read-only testing of this private, personal-account repository, use the [Git bundle setup](#testing-from-a-git-bundle) below. Inviting a personal-repository collaborator grants write access. [GitHub repository permissions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository) An existing checkout can have its own credentials. Keep its remote URL private.
+
+### Testing from an npm tarball
 
 If you received a tester `.tgz` package, open your project in Codex or Claude Code and paste:
 
@@ -70,7 +78,7 @@ If you received a tester `.tgz` package, open your project in Codex or Claude Co
 
 For this package path, run `npm install --offline --ignore-scripts --no-audit --no-fund --prefix "<stable-install-folder>" "<absolute-path-to-tgz>"`. Use a fresh install folder outside the project. The Minions installation is now `<stable-install-folder>/node_modules/free-sidekick`. From your project, run `node "<stable-install-folder>/node_modules/free-sidekick/bin/free-sidekick.mjs" demo --json`. The saved result has `replay: true` and quotes lines 4, 7, 8 and 10. This step works before provider setup. For the live check, change to the Minions installation directory and run `node bin/free-sidekick.mjs connect --workspace "<absolute-project-path>" --host codex --fallback FreeOnly` (use `--host claude` for Claude Code). Follow the connection receipt and the [build-log demo](#try-a-build-log-investigation). The package installation works offline. A hosted demo requires provider access.
 
-**For the agent handling that request:**
+### Verify the installation in your host
 
 1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/seddik-degla-ai/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory.
    If the user named a branch, check `git branch --show-current` in a candidate checkout. For a different branch, clone separately with `git clone --branch "<branch>" --single-branch <repository-url> "<stable-directory>"` so any ongoing work in the existing checkout stays in place. For a trial of the latest branch, compare `git rev-parse HEAD` with the commit from `git ls-remote --exit-code origin "refs/heads/<branch>"`. A local branch can have the expected name and still point to an earlier commit. If the commits differ, use a fresh branch clone in a stable directory. For both latest-branch and pinned trials, check `git status --porcelain` before reusing a checkout. If local changes affect the launcher, skills or other installation files, use a separate stable clone. A modified launcher still reports the release commit. For a pinned trial in the separate clone, use `git checkout --detach <requested-commit>` and confirm `git rev-parse HEAD` before running setup. Include the selected commit in the installation report.
