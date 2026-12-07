@@ -7674,6 +7674,39 @@ SELECT rule, SUM(examples) AS examples, COUNT(*) AS covered_airport_days
 FROM coverage GROUP BY rule ORDER BY examples;
 ```
 
+### Does opening the first and last missing flight show every clock pattern?
+
+A reviewer is investigating the 9,430 flights with missing arrival delay in the [pinned flights CSV](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year). The question is whether the departure and arrival clocks were recorded at each origin on each service date. One example per airport-day returns 967 rows. In all 473 airport-days containing flights both with and without a departure clock, the first matching row has a departure clock. On February 8 at EWR, for example, only two flights have a departure clock. The first row is one of those two, and the other 177 flights have no departure clock.
+
+Opening the first and last matching rows by numeric CSV ID, counting a singleton once, gives 1,738 examples. This covers all 1,440 airport-day/departure-clock combinations in this export. Adding the arrival clock changes the result. The same rows cover 1,451 of 1,575 airport-day/clock combinations. They miss 71 combinations where only the departure clock is present and 53 where both clocks are present. Selecting one example per airport-day and pair of clock-presence flags covers all 1,575 combinations with 163 fewer examples. These comparisons measure coverage of recorded fields. They do not establish causes of missing delays.
+
+To build that queue, run the packaged locator:
+
+```sh
+python bench/locate-csv-records.py flights.csv --field arr_delay --equals= --group-by year --group-by month --group-by day --group-by origin --group-presence dep_time --group-presence arr_time --id-field rownames --all-groups
+```
+
+Replay the first-and-last comparison on the CSV imported as `flights`. Each output row counts airport-day combinations for one pair of flags.
+
+```sql
+WITH missing AS (
+  SELECT year, month, day, origin, CAST(rownames AS INTEGER) AS id,
+         NULLIF(dep_time, '') IS NOT NULL AS departed,
+         NULLIF(arr_time, '') IS NOT NULL AS arrived
+  FROM flights WHERE NULLIF(arr_delay, '') IS NULL
+), endpoints AS (
+  SELECT *, MIN(id) OVER w AS first_id, MAX(id) OVER w AS last_id
+  FROM missing WINDOW w AS (PARTITION BY year, month, day, origin)
+), patterns AS (
+  SELECT year, month, day, origin, departed, arrived,
+         SUM(CASE WHEN id IN (first_id, last_id) THEN 1 ELSE 0 END) AS selected
+  FROM endpoints GROUP BY year, month, day, origin, departed, arrived
+)
+SELECT departed, arrived, COUNT(*) AS observed_patterns,
+       SUM(selected) AS example_rows, SUM(CASE WHEN selected = 0 THEN 1 ELSE 0 END) AS missed_patterns
+FROM patterns GROUP BY departed, arrived ORDER BY departed, arrived;
+```
+
 ### Should a reviewer start at yesterday’s busiest airport?
 
 Suppose one reviewer can visit one of the three origins each day. Before seeing the new day's missing departure times, send the reviewer to the origin with the most missing times on the previous calendar day. Break prior-day ties alphabetically by origin code. This is a retrospective replay that assumes yesterday's counts were available at decision time. The CSV gives no publication timestamps to verify that assumption.
