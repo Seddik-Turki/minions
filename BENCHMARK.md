@@ -1032,13 +1032,27 @@ On five million-record slices of the pinned BGL log (the final slice is shorter)
 
 The index lets the parent choose by tag and node before reading the messages. Use it when the log stays available for a second read and those fields suffice for selection. Sending all candidates delivers the evidence in one round. These figures measure serialized payloads and exclude the initial task instructions, tool envelopes, model reasoning and provider billing.
 
-Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second.
+Slice size changed which handoff was cheaper. With two slices, indexing saved just 24 payload tokens and required a second round. With one slice, the parent needed every candidate and indexing cost 961 extra tokens. Within each row both methods selected identical source lines. Across rows, changing the slice boundaries also changed the candidate pool and the number of distinct devices represented.
+
+| Records per slice | Candidate lines | Known nodes in final 41 lines | All text (tokens) | Index, requests and selected text (tokens) |
+| ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 240 | 38 | 19,306 | 8,862 |
+| 1,000,000 | 96 | 38 | 7,832 | 5,608 |
+| 2,500,000 | 58 | 35 | 4,792 | 4,768 |
+| 5,000,000 | 41 | 33 | 3,434 | 4,395 |
+
+At 100,000 records per slice, 39 of 48 slices returned candidates and 22 supplied final text. The table counts only messages carrying data. A host that requires an acknowledgement from every empty slice should include those replies in its budget.
+
+Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second. The optional third argument sets records per slice. The four output rows give message count, bytes and tokens for all text, index, requests and replies, respectively.
 
 ```python
 import json, subprocess, sys, tempfile, zipfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
+width = int(sys.argv[3]) if len(sys.argv) > 3 else 1_000_000
+if width < 1:
+    raise SystemExit('records per slice must be positive')
 counts = Counter()
 samples = {}
 with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
@@ -1046,7 +1060,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
         tag, _, _, node, _ = raw.split(None, 4)
         if tag == b"-":
             continue
-        key = (line - 1) // 1_000_000, tag.decode()
+        key = (line - 1) // width, tag.decode()
         counts[key] += 1
         known = node.decode() if node not in (b"-", b"NULL") else None
         if key not in samples or (samples[key][1] is None and known is not None):
@@ -1072,9 +1086,11 @@ def select(lines):
 chosen = select([f"{tag} 0 0 {node or 'NULL'}" for _, _, tag, node in rows])
 assert chosen == select([texts[line] for line, *_ in rows])
 assert sum(counts.values()) == 348460 and len(chosen) == 41
+nodes = {texts[line].split()[3] for line in chosen} - {"-", "NULL"}
+print("candidate lines", len(rows), "selected known nodes", len(nodes), flush=True)
 requests = defaultdict(list)
 for line in chosen:
-    requests[(line - 1) // 1_000_000].append(line)
+    requests[(line - 1) // width].append(line)
 replies = [[[line, texts[line]] for line in lines] for lines in requests.values()]
 parts = [list(eager.values()), list(index.values()), list(requests.values()), replies]
 # Measure each compact JSON message independently, excluding a trailing newline.
