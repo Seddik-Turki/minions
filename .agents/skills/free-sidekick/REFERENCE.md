@@ -1007,6 +1007,14 @@ For duplicate Python methods, run `python bench/survey-python-identifiers.py --r
 
 For a Python runtime dependency review, include the enclosing guard and its binding with the import. Look for other imports of the same module before inferring runtime behavior. [Type-checking import survey](sidekick://benchmarks/topics/is-a-python-import-used-only-for-type-checking)
 
+## Combining correlations across worker batches
+
+For a Pearson correlation across observations held by several workers, specify the two columns, the observation unit and which rows have a usable pair. Have each worker return the paired count, both sums, both sums of squares and the sum of paired products, all from those same rows. Add the totals across disjoint batches before computing the pooled correlation. Check for zero variance before interpreting a sign. A weighted average of local correlations can give a different sign from the pooled result.
+
+If the question asks how the measurements move together *within* activities, combine totals for each activity before subtracting its means. Then add the centered sums of squares and products and compute one correlation. For a leave-one-participant-out check, keep the participant ID on each activity summary. Exclude that person's contributions before calculating activity means for the remaining cohort.
+
+When each participant's change of sign matters, keep before and after paired by participant. Return the compared IDs, the changed IDs, and any excluded zero or undefined signs. From the Minions package root, run `python bench/survey-har-overlap.py ARCHIVE --gravity-sign-changes test` to verify the recorded UCI HAR example. [Pooled and within-activity replay](sidekick://benchmarks/topics/can-a-held-out-activity-window-come-from-a-training-participant/does-averaging-activity-level-correlations-recover-the-fleet-correlation)
+
 ## Rounding sensor readings before delegation
 
 Write down what the worker must recover. For an activity classifier, compare the prediction for every window before and after rounding. For a threshold filter, specify the units and inclusive or exclusive endpoints, then compare the selected sensor IDs in each window. In the HAR replay, 21 windows kept the same count while selecting different sensors.
