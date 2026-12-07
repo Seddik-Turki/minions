@@ -1012,6 +1012,7 @@ Commands:
   providers research                           List bundled provider findings and dossier links offline
   providers announcements TYPE [--id ID]           Read recent saved directory announcements by type or exact event ID
   providers deadlines [--as-of YYYY-MM-DD]                                           List due and upcoming offer checks from local evidence
+  providers offer-conditions                                                         Read saved OmniRoute offer conditions grouped across models
   providers scout [--refresh | --due] [--models names] [--summary]                  Find unknown providers and prepare a dated web-search brief
   providers sources                            List public discovery sources and refresh commands
   providers sources refresh [--source ID]      Fetch a public community list and snapshot its leads
@@ -1507,6 +1508,12 @@ else switch (command) {
       const {providerDeadlines}=await import('../provider-sources.mjs');
       try { console.log(JSON.stringify(await providerDeadlines(options['as-of']),null,2)); }
       catch(error) { fail(error.message); }
+      break;
+    }
+    if(options._[0]==='offer-conditions') {
+      if(options._.length!==1 || Object.keys(options).some(k=>k!=='_')) fail('Usage: free-sidekick providers offer-conditions');
+      const {savedOfferConditions}=await import('../provider-sources.mjs');
+      console.log(JSON.stringify(await savedOfferConditions()));
       break;
     }
     if(options._[0]==='scout') {

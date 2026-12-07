@@ -695,6 +695,8 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(coldSummary.changelog.count,null);
   assert.deepEqual(coldSummary.catalogCoverage,{catalogs:4,withSnapshot:0,staleSnapshots:0,failedWithoutSnapshot:0,candidateCount:null});
   assert.deepEqual(cold.catalogCoverage,coldSummary.catalogCoverage);
+  const {savedOfferConditions}=await import('./provider-sources.mjs');
+  assert.equal((await savedOfferConditions()).groups,null);
   assert.equal(coldSummary.omniRouteEvidence.distinctSourceUrlCount,null);
   assert.equal(coldSummary.repositorySearch.count,null);
   assert.deepEqual(coldSummary.repositorySearch.coverage,{queries:4,withSnapshot:0,failedWithoutSnapshot:0,staleSnapshots:0});
@@ -955,6 +957,11 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(fresh.omniRouteEvidence.distinctSourceUrlCount,1);
   assert.equal(failed.omniRouteEvidence.distinctSourceUrlCount,1);
   assert.equal((await providerScout({summary:true})).omniRouteEvidence.distinctSourceUrlCount,1);
+  const conditions=await savedOfferConditions();
+  assert.equal(conditions.observedAt,mixed.omniRouteEvidence.observedAt);
+  assert.deepEqual(conditions.groups.flatMap(({provider,models,...terms})=>
+    models.map(model=>({provider,model,...terms}))),mixed.omniRouteEvidence.entries.flatMap(({id,claims})=>
+    claims.map(({model,claim,sourceUrl,checkedAt,limitations=null})=>({provider:id,model,claim,sourceUrl,checkedAt,limitations}))));
   assert.deepEqual(mixed.omniRouteEvidence.newIds,['fixture-new']);
   assert.equal(fresh.omniRouteEvidence.claimChanges,null);
   assert.equal(fresh.omniRouteEvidence.summaryChanges,null);

@@ -10,7 +10,7 @@ import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,ca
 import {countCaptureText,readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
-import {providerDeadlines,providerScout,savedAnnouncements,validAnnouncementId,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,quotaCutoffTime,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
+import {savedOfferConditions,providerDeadlines,providerScout,savedAnnouncements,validAnnouncementId,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,quotaCutoffTime,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
 import './bin/network-defaults.mjs';
 import {getDefaultAutoSelectFamily, getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
@@ -46,6 +46,7 @@ const resources=[
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/research',name:'Bundled public research on provider eligibility, with dates and dossier links',mimeType:'application/json'},
   {uri:'sidekick://providers/deadlines',name:'Due and upcoming provider offer checks',mimeType:'application/json'},
+  {uri:'sidekick://providers/offer-conditions',name:'Saved OmniRoute conditions grouped by exact terms',mimeType:'application/json'},
   {uri:'sidekick://providers/scout/summary',name:'Compact provider discovery report',mimeType:'application/json'},
   {uri:'sidekick://providers/scout',name:'New provider leads and host web-search brief',mimeType:'application/json'},
   {uri:'sidekick://providers/leads/uncatalogued',name:'Providers outside the Minions catalog found in saved community sources',mimeType:'application/json'},
@@ -590,6 +591,7 @@ async function respond(msg){
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/research' ? JSON.stringify(providerResearchIndex())
         : resource.uri==='sidekick://providers/deadlines' ? JSON.stringify(await providerDeadlines())
+        : resource.uri==='sidekick://providers/offer-conditions' ? JSON.stringify(await savedOfferConditions())
         : resource.uri==='sidekick://providers/scout/summary' ? JSON.stringify(await providerScout({summary:true}))
         : resource.uri==='sidekick://providers/scout' ? JSON.stringify(await providerScout())
         : resource.uri==='sidekick://providers/leads/uncatalogued' ? JSON.stringify(await uncataloguedProviderLeads())
