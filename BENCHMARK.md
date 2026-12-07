@@ -26825,3 +26825,40 @@ assert tuple(merged) == counts_at(expanded, candidate)
 print(len(pairs), dict(wins), sum(a for a,b in sizes), sum(b for a,b in sizes),
       sum(min(a,b) for a,b in sizes), merged)
 ```
+
+#### When does a missing service-group reply require a retry?
+
+Suppress each of the 1,104 active route and service replies in turn. Assume the parent has a complete schedule manifest with the missing group's number of scheduled trip occurrences. Keep the population rank fixed at 144,661. Even if every missing duration were below 30 minutes, the rank must still exceed that possible below count. Even if every missing duration were above 30 minutes, the observed at-or-below count must still reach the rank. When both tests pass, the worker can be skipped for this question.
+
+The 30-minute lower median remains certified in **1,102 of 1,104** single-group outages. The exceptions are the Red Line weekday group with 4,740 missing occurrences and the Orange Line weekday group with 4,086. Either outage leaves 141,626 observed below and 149,024 at or below. In each case a higher median is impossible, but 3,035 missing occurrences below 30 minutes would move the median lower. A targeted retry can ask whether that group's schedule-weighted below count reaches 3,035. The full data give zero for both. These conclusions assume no restrictions on missing durations beyond the known group size. The outage counts enumerate scenarios, without assigning failure probabilities.
+
+Append to the calendar and candidate-count replays. For each unresolved group the replay constructs two replacement distributions, putting every missing duration one second below or one second above the candidate, and checks their medians.
+
+```python
+candidate = 1800
+total, below, equal = counts_at(fleet, candidate)
+rank = (total + 1) // 2
+outcomes = Counter()
+unresolved = []
+for (route, service), hist in sorted(by_service.items()):
+    if not days[service]:
+        continue
+    missing, hidden_below, hidden_equal = (v * days[service] for v in counts_at(hist, candidate))
+    live_below = below - hidden_below
+    live_at_or_below = below + equal - hidden_below - hidden_equal
+    can_be_lower = live_below + missing >= rank
+    can_be_higher = live_at_or_below < rank
+    outcomes[can_be_lower, can_be_higher] += 1
+    if can_be_lower or can_be_higher:
+        unresolved.append((route, service, missing, live_below, live_at_or_below))
+print(sorted(outcomes.items()))
+print(sorted(unresolved, key=lambda r: -r[2])[:5])
+for route, service, missing, live_below, live_le in unresolved:
+    observed = fleet.copy()
+    observed.subtract({d: n * days[service] for d, n in by_service[route, service].items()})
+    assert observed.total() == total - missing
+    for duration in (candidate - 1, candidate + 1):
+        alternative = observed + Counter({duration: missing})
+        assert median(alternative) == (duration if duration < candidate else candidate)
+    print(route, "below needed for a lower median", rank - live_below)
+```
