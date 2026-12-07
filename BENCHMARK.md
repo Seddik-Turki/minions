@@ -17627,6 +17627,10 @@ In the pinned Qasper test archive, 921 questions had at least two answerable ann
 
 For “What ad-hoc approaches are explored?” in paper `1909.09070`, one eligible reference selected S8P6 alone and another selected S9P1 alone. A packet containing either paragraph reproduces one annotation's evidence choice. An overlap-only packet would be empty. When the task is to preserve one annotated explanation under a budget, keep the paragraph IDs grouped by annotation, then check that at least one entire group fits. Agreement on paragraph selection alone cannot establish answer correctness.
 
+How well does a vote-ranked shortlist preserve a whole annotation? Give each question exactly as many paragraph slots as its shortest eligible reference, and rank the candidate texts by the number of annotations citing them, breaking ties by first appearance in the paper. The shortlist retained a complete reference on 870 of 921 questions. Of the 51 misses, another tie order could repair 41. On ten, every tie order failed because higher-vote paragraphs occupied slots needed for a complete alternative. Extending each ranked list just far enough to finish one reference used 1,280 paragraph slots across the questions, versus 1,183 for choosing a shortest complete set directly.
+
+For question `f7662b11` in paper `1911.10742`, the shortest reference has two paragraphs with one and two votes. Three different paragraphs each have five votes. A two-slot ranking must take two of those three, which leaves every annotation incomplete. This replay uses the published annotations to define candidates, scores and budgets. It tests how to pack known evidence and does not estimate retrieval quality on unseen questions.
+
 Run with the pinned Qasper test archive as the first argument. This counts questions once and compares evidence by exact paragraph text. It excludes individual annotations whose evidence is empty or contains material outside the body, such as a figure caption.
 
 ```python
@@ -17640,8 +17644,14 @@ with tarfile.open(archive) as tar:
     papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
 counts = Counter()
 example = None
+ranks = Counter()
+first = None
 for paper_id, paper in papers.items():
     body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
+    order = {}
+    for section in paper["full_text"]:
+        for p in section["paragraphs"]:
+            order.setdefault(p, len(order))
     for question in paper["qas"]:
         refs = []
         for item in question["answers"]:
@@ -17651,6 +17661,24 @@ for paper_id, paper in papers.items():
                 refs.append(cited)
         if len(refs) < 2:
             continue
+        budget = min(map(len, refs))
+        votes = Counter(p for group in refs for p in group)
+        ranked = sorted(votes, key=lambda p: (-votes[p], order[p]))
+        positions = {p:i for i,p in enumerate(ranked, 1)}
+        needed = min(max(positions[p] for p in group) for group in refs)
+        ranks["questions"] += 1
+        ranks["fits"] += needed == budget
+        ranks["budgetRows"] += budget
+        ranks["rankedRows"] += needed
+        threshold = votes[ranked[budget-1]]
+        higher = {p for p in votes if votes[p] > threshold}
+        possible = any(len(higher | group) <= budget and min(votes[p] for p in group) >= threshold
+                       for group in refs)
+        ranks["tieCouldRepair"] += needed > budget and possible
+        ranks["anyTieOrderFails"] += not possible
+        if not possible and first is None:
+            first = paper_id, question["question_id"], budget, needed, [
+                sorted(votes[p] for p in group) for group in refs]
         common = set.intersection(*refs)
         counts["eligible"] += 1
         counts["empty"] += not common
@@ -17662,6 +17690,7 @@ for paper_id, paper in papers.items():
                 [f"S{s}P{p}" for s,sec in enumerate(paper["full_text"],1)
                  for p,text in enumerate(sec["paragraphs"],1) if text in group] for group in refs]
 print(dict(counts), example)
+print(dict(ranks), first)
 ```
 
 ### Does opening every cited section recover the annotation's other paragraphs?
