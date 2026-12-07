@@ -15238,6 +15238,16 @@ To audit a proposed five-fold evaluation within the pinned Qasper test archive, 
 
 Assigning whole papers by the same hash rule removed all same-paper overlap. The resulting fold sizes ranged from 224 to 335 questions. One normalized cited text still appeared in different papers across folds, affecting two questions. For an evaluation intended to generalize to new papers, split on paper ID and check repeated text separately. This is a proposed partition of one archive. The counts measure evidence overlap and do not estimate its effect on model scores.
 
+**How many held-out questions actually test a new paper?** Under the question-ID split, 367 of the 416 papers appear in multiple folds. For 1,381 of 1,451 held-out questions (95.2%), the other four folds contain another question from the same paper. Even after excluding all 451 questions with a shared same-paper citation, 930 of the remaining 1,000 still come from a paper in development. The 70 questions on unseen papers are distributed 14, 13, 15, 16 and 12 across the five folds. Under the paper-ID split, all 1,451 questions are on unseen papers.
+
+| Question-ID split, relative to the other four folds | Has a matched body citation | Has no matched body citation | All questions |
+| --- | ---: | ---: | ---: |
+| Seen paper, at least one shared same-paper citation | 451 | 0 | 451 |
+| Seen paper, zero shared same-paper citations | 804 | 126 | 930 |
+| Unseen paper | 54 | 16 | 70 |
+
+For an unseen-paper score on questions with matched body evidence, the question-ID split supplies only 54 eligible cases. Keep the 142 questions without matched body citations visible when reporting coverage. This classification uses paper IDs and normalized annotation text; it provides no evidence about a model's training corpus.
+
 ```python
 import hashlib, json, sys, tarfile
 from collections import defaultdict
@@ -15265,6 +15275,23 @@ def audit(key, include_paper):
                    for (pid, _, evidence), f in zip(rows, folds) if f == k) for k in range(5)]
     print(key, "paper-qualified" if include_paper else "text only", "fold sizes", [folds.count(k) for k in range(5)], "exposed questions", exposed,
           "shared passages", sum(len(v) > 1 for v in seen.values()))
+    if include_paper:
+        paper_folds = defaultdict(set)
+        for (pid, _, _), f in zip(rows, folds):
+            paper_folds[pid].add(f)
+        cells = defaultdict(int)
+        unseen = [0] * 5
+        for (pid, _, evidence), f in zip(rows, folds):
+            if len(paper_folds[pid]) == 1:
+                scope = "unseen paper"
+                unseen[f] += 1
+            elif any(seen[pid, text] - {f} for text in evidence):
+                scope = "seen paper, shared citation"
+            else:
+                scope = "seen paper, no shared citation"
+            cells[scope, bool(evidence)] += 1
+        print("papers spanning folds", sum(len(v) > 1 for v in paper_folds.values()),
+              "unseen by fold", unseen, "question counts", dict(sorted(cells.items())))
 for key in ("question", "paper"):
     for include_paper in (True, False):
         audit(key, include_paper)
