@@ -1276,6 +1276,40 @@ SELECT h, COUNT(duration) AS notifications, COALESCE(SUM(duration), 0) AS hoursI
 FROM thresholds LEFT JOIN gaps ON duration >= h GROUP BY h ORDER BY h;
 ```
 
+#### Can daily workers' missing-hour reports be added together?
+
+With one worker per observed UTC date, the two records bounding a missing-hour interval can belong to different assignments. On the bundled BGL export, summing 215 daily reports found 577 internal gaps and put the longest at 17 hours. The global maximum was 48 hours. For an alert after three consecutive empty hours, the daily sum missed 28 of 174 notifications and 120 of the 400 hours remaining after notification.
+
+| Source of intervals | Gaps | Missing hours | Three-hour notifications | Hours remaining after notification |
+| --- | ---: | ---: | ---: | ---: |
+| Inside a daily assignment | 577 | 1,279 | 146 | 280 |
+| Between consecutive nonempty assignments | 70 | 257 | 28 | 120 |
+| Whole archive | 647 | 1,536 | 174 | 400 |
+
+Ask each daily worker for its first and last observed hour alongside its full local totals. After sorting the nonempty assignments by date, compare each last observation with the next assignment's first observation, even when a whole date is empty. Those 214 boundary checks recover exactly the 70 omitted intervals. This also catches gaps whose missing hours all fall on one date but whose bounding observations fall on different dates. Recovery assumes all dated assignments are accounted for: a missing worker response is distinct from a completed assignment with zero observations.
+
+```python
+import csv
+from itertools import groupby
+
+with open("demo/bgl-hourly-counts.csv", newline="") as source:
+    hours = sorted({int(r["hourStart"]) for r in csv.DictReader(source) if int(r["records"]) > 0})
+days = [list(rows) for _, rows in groupby(hours, lambda h: h // 86400)]
+def gaps(pairs):
+    return {(a + 3600, b) for a, b in pairs if b - a > 3600}
+def metrics(intervals):
+    lengths = [(b-a)//3600 for a, b in intervals]
+    return len(lengths), sum(lengths), sum(n >= 3 for n in lengths), sum(max(0, n-3) for n in lengths)
+
+full = gaps(zip(hours, hours[1:]))
+local = set().union(*(gaps(zip(day, day[1:])) for day in days))
+bridges = gaps((left[-1], right[0]) for left, right in zip(days, days[1:]))
+assert local.isdisjoint(bridges) and local | bridges == full
+for intervals in (local, bridges, full):
+    print(metrics(intervals))
+print(len(days), len(days)-1, max((b-a)//3600 for a,b in local))
+```
+
 #### What does one review hour per observed month cost in alert coverage?
 
 A worker asked to inspect seven hours cannot cover every observed UTC month in the [BGL hourly export](demo/bgl-hourly-counts.csv). Its 3,619 hourly rows span eight months, June 2005 through January 2006, including the partial months at both ends. At eight slots, the choice of sampling rule changes what the worker sees:
