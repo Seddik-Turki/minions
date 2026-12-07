@@ -19398,6 +19398,36 @@ for name in survey["PUBLISHED"]:
 print(sum(counts.values()), sorted(counts.items()), len(states))
 ```
 
+#### How many files carry the same vendored notice?
+
+A worker inventorying notice wording can review one copy of the Colorama header. A worker answering *which shipped files carry it* also needs the release and path of each match. The exact same comment appeared in 137 Python file occurrences across the pinned wheels. Twelve wheels had six matching modules each, five had 13 each, and ten shipped no Python modules under `pip/_vendor/colorama/`.
+
+The five wheels with the comment-only test initializer were pip 23.0, 23.1, 23.2, 23.3 and 24.0. Each pinned Colorama 0.4.6 in `vendor.txt`. In each, the initializer and 12 other files named Jonathan Hartley and referred to a `LICENSE` file. The only archive member whose basename began with LICENSE, COPYING or NOTICE was pip's own `.dist-info/LICENSE.txt`, which mentioned neither Colorama nor Hartley. Keep the comment and the license-file search as separate evidence when handing off a notice inventory.
+
+Append this block to the statement inventory above. Each file contributes at most one match, even if a line repeats inside it.
+
+```python
+folder = "pip/_vendor/colorama/"
+comment = b"# Copyright Jonathan Hartley 2013. BSD 3-Clause license, see LICENSE file."
+groups = Counter()
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        members = archive.namelist()
+        modules = [p for p in members if p.startswith(folder) and p.endswith(".py")]
+        carriers = [p for p in modules if comment in archive.read(p).splitlines()]
+        groups[len(modules), len(carriers)] += 1
+        if folder + "tests/__init__.py" in carriers:
+            declarations = archive.read("pip/_vendor/vendor.txt").decode().splitlines()
+            assert "colorama==0.4.6" in declarations
+            files = [p for p in members if Path(p).name.upper().startswith(("LICENSE", "COPYING", "NOTICE"))]
+            assert files == [f"pip-{version}.dist-info/LICENSE.txt"]
+            text = archive.read(files[0]).lower()
+            assert b"colorama" not in text and b"hartley" not in text
+            print(version, len(carriers), files[0])
+print(sorted(groups.items()))
+```
+
 #### Can a worker reuse a line citation when the Python syntax tree stays the same?
 
 Across 26 adjacent pairs of pinned pip wheels, 568 same-path Python files changed bytes while retaining the same syntax tree under Python 3.12 with type comments enabled. In 105 of those file comparisons at least one statement moved to another line. Of 78,437 corresponding statement starts across the 568 pairs, 6,516 changed line number. Each adjacent comparison counts separately.
