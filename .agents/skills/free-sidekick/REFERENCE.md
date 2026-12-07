@@ -296,6 +296,12 @@ Identify the versions actually loaded and the command that fails. For an argumen
 
 When a dependency upgrade keeps the same argument count, pair each positional expression at the call site with the parameter it reaches in each release. Trace any changed expression back to where the caller gets the value. In pip 25.2, a three-argument call started passing a build environment installer where the old caller passed a package finder. An argument-count check accepts both. To check an external caller, use its own call expression and verify the operation with the proposed dependency version. [Same-arity caller migration](sidekick://benchmarks/topics/did-the-caller-change-when-the-method-kept-the-same-argument-count)
 
+### Reviewing console script aliases after a wheel upgrade
+
+Read both wheels' `.dist-info/entry_points.txt` and compare the names under `[console_scripts]`. For retained names, resolve the module and callable in each release. If several aliases share both targets, give the source reviewer one diff with the release pair and alias list. Track added and removed names separately. For an installation question, check the generated launcher in the target environment.
+
+If the manifests are short, compare them locally and delegate only the source investigation. When separate workers handle declarations and implementation, join their findings on the release pair and target module. Ask for a citation to each release's declaration and the changed source lines. Check the serialized packet against the worker's input limit and use the receipt to compare actual worker usage. In one pip upgrade review, the combined assignment took seven requests and the two focused assignments took four. [Worker prompts, source excerpts and usage](sidekick://benchmarks/receipts/pip-shared-launcher-review.json)
+
 ### Tracing changed parameter defaults
 
 Compare the old and new declarations side by side. Record each parameter's name, kind, position and default expression. Distinguish a required parameter from one whose explicit default is `None`. If a default names a constant, resolve it in each release and record the interpreter version when the value comes from the standard library. [Pinned Python declaration replay](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/can-unchanged-parameter-names-conceal-a-newly-required-argument)
