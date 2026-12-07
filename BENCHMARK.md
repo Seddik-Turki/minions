@@ -14491,6 +14491,37 @@ To budget the questions as well as the paper, run `python bench/survey-qasper.py
 
 The compressed Qasper test v0.3 archive used for this replay has SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`.
 
+### Can a passage digest identify the paragraph a worker cited?
+
+A research worker returns a quote and a digest. A reviewer needs its location in a paper. Across the 416 papers in the pinned Qasper v0.3 test archive, 19,817 nonblank body paragraphs had 19,645 distinct texts. Exact duplicates gave 259 paragraph locations sharing their text with at least one other location. Of those, 158 belonged to 49 texts that occurred in multiple papers. For example, “The main contributions of this paper are the following:” occurs at both `1909.09070/S1P3` and `1911.09753/S1P4`.
+
+Including the paper ID still left 164 locations in 57 repeated paper/text groups. Keep the paper, section and paragraph coordinates when deduplicating inputs for several workers. A parent can send shared text once, retain its list of locations, and check the worker's cited coordinate against the passages assigned to that question. A matching digest checks the supplied bytes. Identical bytes can have multiple valid locations.
+
+Run with the pinned `minions-qasper-test-v03.tgz` in the current directory. Section and paragraph indexes start at one. Whitespace-only entries are excluded and the original text of every retained paragraph is preserved.
+
+```python
+import hashlib, json, tarfile
+from collections import defaultdict
+
+with tarfile.open("minions-qasper-test-v03.tgz") as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+by_digest = defaultdict(list)
+within_paper = defaultdict(int)
+for paper, document in papers.items():
+    for section, block in enumerate(document["full_text"], 1):
+        for paragraph, text in enumerate(block["paragraphs"], 1):
+            if text.strip():
+                digest = hashlib.sha256(text.encode("utf-8")).digest()
+                by_digest[digest].append((paper, section, paragraph))
+                within_paper[paper, digest] += 1
+repeated = [rows for rows in by_digest.values() if len(rows) > 1]
+cross_paper = [rows for rows in repeated if len({row[0] for row in rows}) > 1]
+within = [n for n in within_paper.values() if n > 1]
+print(len(papers), sum(map(len, by_digest.values())), len(by_digest))
+print(len(repeated), sum(map(len, repeated)), len(cross_paper), sum(map(len, cross_paper)))
+print(len(within), sum(within))
+```
+
 ### When does sharing retrieved passages across questions save input?
 
 For the same 178 flagged questions, BM25 retrieved three body paragraphs per question. The replay builds one compact JSON packet per paper in each layout. One embeds the three cited paragraphs inside each question. The other stores paragraphs once at paper scope and lists their IDs in retrieval order under each question. The replay reconstructs every question’s ordered ID/text pairs and checks equality before counting tokens.
