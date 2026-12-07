@@ -26970,6 +26970,8 @@ For the ten upgrades whose target module changed, a separate unified diff for ea
 
 In one tool-backed review of pip 23.1 to 23.2, a Groq openai/gpt-oss-120b worker identified both retained aliases, the removed pip3.10 declaration, the added pip3.11 declaration and the new pkg_resources deprecation warning filter. It left runtime success open. Its phrase "no special handling" describes the displayed hunk only. All five excerpts in the receipt matched their supplied lines. The worker used seven requests, 6,336 input tokens and 1,190 output tokens, including one failed tool call. This single grouped trial records answer quality and worker usage. [Prompt, diff, answer and citations](bench/receipts/pip-shared-launcher-review.json)
 
+Two fresh workers on the same Groq model then divided the identical terminal input at the boundary between the six declarations and the diff. Together they identified the same command changes and warning filter and left runtime success open. The declaration review used 811 input and 559 output tokens. The diff review used 961 input and 497 output tokens. Their combined 2,828 worker tokens over four requests compare with 7,526 over seven for the grouped task. The grouped worker made one failed tool call. This was one trial of each assignment strategy with different prompts. The totals cover worker usage only and exclude any parent work to combine the answers. Both prompts and verbatim replies are in the same receipt.
+
 From the checkout root, save this replay as `entry_review.py` and run `python entry_review.py WHEEL_DIRECTORY` with the pinned wheels. It reads source from the archives and parses it without importing pip.
 
 ```python

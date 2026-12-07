@@ -70,5 +70,75 @@
       "failedToolCalls": 1
     }
   ],
-  "review": "Correct command sets and new filter. Runtime left open. The diff establishes this filter was added here. The broader prior warning policy is unverified."
+  "review": "Correct command sets and new filter. Runtime left open. The diff establishes this filter was added here. The broader prior warning policy is unverified.",
+  "split": {
+    "runs": [
+      {
+        "task": "Review these two pip wheel command listings. Which retained console commands share a target? Which declared commands were added and removed? Give the shared target and cite the terminal lines supporting each finding.",
+        "terminalOutput": "23.1 pip pip._internal.cli.main:main\n23.1 pip3 pip._internal.cli.main:main\n23.1 pip3.10 pip._internal.cli.main:main\n23.2 pip pip._internal.cli.main:main\n23.2 pip3 pip._internal.cli.main:main\n23.2 pip3.11 pip._internal.cli.main:main",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "answer": "**Shared target** – both the older (23.1) and newer (23.2) listings keep the console commands **`pip`** and **`pip3`**, and they both point to the same entry‑point:\n\n* `pip._internal.cli.main:main` (lines 1 & 2 for 23.1, lines 4 & 5 for 23.2)【1†L1-L5】  \n\n**Commands added** – the 23.2 listing introduces a new console command:\n\n* `pip3.11` → `pip._internal.cli.main:main` (line 6)【1†L6】\n\n**Commands removed** – the 23.1 listing had a console command that disappears in 23.2:\n\n* `pip3.10` → `pip._internal.cli.main:main` (line 3)【1†L3】\n\nThus, the retained commands (`pip`, `pip3`) share the target `pip._internal.cli.main:main`; `pip3.11` was added, and `pip3.10` was removed.",
+        "sourceLines": [
+          {
+            "file": "<terminal>",
+            "line": 6,
+            "text": "23.2 pip3.11 pip._internal.cli.main:main"
+          },
+          {
+            "file": "<terminal>",
+            "line": 3,
+            "text": "23.1 pip3.10 pip._internal.cli.main:main"
+          }
+        ],
+        "attempts": [
+          {
+            "route": "groq",
+            "model": "openai/gpt-oss-120b",
+            "requests": 2,
+            "httpAttempts": 2,
+            "inputTokens": 811,
+            "outputTokens": 559,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ]
+      },
+      {
+        "task": "Review this pip wheel source diff. What warning policy changed and does this evidence establish runtime success? Identify the edited module and cite the terminal lines supporting your findings.",
+        "terminalOutput": "--- 23.1/pip/_internal/cli/main.py\n+++ 23.2/pip/_internal/cli/main.py\n@@ -4,6 +4,7 @@\n import logging\n import os\n import sys\n+import warnings\n from typing import List, Optional\n \n from pip._internal.cli.autocompletion import autocomplete\n@@ -46,6 +47,14 @@\n     if args is None:\n         args = sys.argv[1:]\n \n+    # Suppress the pkg_resources deprecation warning\n+    # Note - we use a module of .*pkg_resources to cover\n+    # the normal case (pip._vendor.pkg_resources) and the\n+    # devendored case (a bare pkg_resources)\n+    warnings.filterwarnings(\n+        action=\"ignore\", category=DeprecationWarning, module=\".*pkg_resources\"\n+    )\n+\n     # Configure our deprecation warnings to be sent through loggers\n     deprecation.install_warning_logger()",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "answer": "**Changed warning policy**  \nThe diff adds a new `warnings.filterwarnings` call that tells Python to **ignore `DeprecationWarning`s coming from any `pkg_resources` module** (both the vendored and the dev‑endorsed versions). This is the new warning‑suppression policy.\n\n**Runtime‑success evidence**  \nThe diff only shows source‑code changes; it does not contain any test output, execution logs, or other proof that the program actually runs successfully after the change. Therefore the provided material does **not** establish that the change works at runtime.\n\n**Edited module**  \nThe modifications are made in **`pip/_internal/cli/main.py`** (the file shown in the terminal diff).\n\n**Supporting lines from the terminal output**  \n\n- Import of the `warnings` module: line 7 – `+import warnings`  \n- The warning‑filter code that implements the new policy: lines 15‑21 –  \n\n```\n+    # Suppress the pkg_resources deprecation warning\n+    # Note - we use a module of .*pkg_resources to cover\n+    # the normal case (pip._vendor.pkg_resources) and the\n+    # devendored case (a bare pkg_resources)\n+    warnings.filterwarnings(\n+        action=\"ignore\", category=DeprecationWarning, module=\".*pkg_resources\"\n+    )\n```  \n\nThese lines demonstrate the policy change and the file that was edited.",
+        "sourceLines": [
+          {
+            "file": "<terminal>",
+            "line": 7,
+            "text": "+import warnings"
+          }
+        ],
+        "attempts": [
+          {
+            "route": "groq",
+            "model": "openai/gpt-oss-120b",
+            "requests": 2,
+            "httpAttempts": 2,
+            "inputTokens": 961,
+            "outputTokens": 497,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ]
+      }
+    ],
+    "review": "Together the two answers identify the retained, added and removed declarations, shared target, new warning filter and limits of the runtime evidence. The diff answer mistranscribes 'devendored' as 'dev-endorsed' in prose; its quoted diff is accurate."
+  }
 }
