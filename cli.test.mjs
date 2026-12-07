@@ -3442,6 +3442,14 @@ test('review row byte cap measures the full UTF-8 JSONL before exporting',async 
   assert.equal(plain.stdout,expected);
   const id='sample "A" \u03b2';
   const tagged=[JSON.stringify([id,1,text]),JSON.stringify([id,2,'second']),''].join('\n');
+  const group=JSON.stringify([id,[[1,text],[2,'second']]])+'\n';
+  const grouped=(size)=>run('--review-rows','--source-id',id,'--group-by-source','--max-review-bytes',String(size));
+  const groupBytes=Buffer.byteLength(group);
+  assert.equal(grouped(groupBytes).stdout,group);
+  const tooLarge=grouped(groupBytes-1);
+  assert.equal(tooLarge.status,1);
+  assert.equal(tooLarge.stdout,'');
+  assert.equal(run('--review-rows','--group-by-source').status,1);
   const taggedSize=Buffer.byteLength(tagged);
   const withId=(n)=>run('--review-rows','--source-id',id,'--max-review-bytes',String(n));
   assert.equal(withId(taggedSize).stdout,tagged);
