@@ -14096,6 +14096,44 @@ for order in permutations(airports):
     print(order, slots, sum(slots), day_reports, sum(day_reports))
 ```
 
+### Does last month's best airport lookup order work next month?
+
+January supplied 738 hours for choosing a lookup order. February through December supplied 7,992 later hours for scoring it. For each target month, choose among the six orders using only the previous month's archive. Break cost ties by the alphabetic airport-code tuple. Count one lookup per requested airport-hour, including requests that find no wind reading.
+
+| Rule | Airport-hour lookups on the 11 later months |
+| --- | ---: |
+| Fixed alphabetical order (EWR, JFK, LGA) | 8,456 |
+| Choose again from the previous month | 8,430 |
+| Keep January's winning order (EWR, LGA, JFK) | 8,417 |
+| Best order for each target month, chosen in hindsight | 8,409 |
+
+Monthly reselection attained the minimum in six of eleven months. It made 13 more lookups than keeping January's order. A parent can therefore use a calibration period and check the choice on later data before spending effort on regular reselection. The counts cover execution on the later hours. Rescoring all six orders each month requires access to prior readings that a short-circuiting worker may never have requested.
+
+Continue the preceding replay. An hour needs one lookup unconditionally, a second if the first site fails to rule it out, and a third if neither of the first two sites rules it out.
+
+```python
+months = sorted({stamp[:7] for stamp in grid})
+orders = sorted(permutations(airports))
+costs = {}
+for month in months:
+    hours = [stamp for stamp in grid if stamp[:7] == month]
+    pending = {site: {s for s in hours if s not in values or
+                      site not in values[s] or values[s][site] >= 20} for site in airports}
+    costs[month] = {(a, b, c): len(hours) + len(pending[a]) + len(pending[a] & pending[b])
+                    for a, b, c in orders}
+
+winner = {m: min(orders, key=costs[m].get) for m in months}
+scores = Counter()
+for previous, current in zip(months, months[1:]):
+    price = costs[current]
+    scores["alphabetical"] += price[orders[0]]
+    scores["prior month"] += price[winner[previous]]
+    scores["January"] += price[winner[months[0]]]
+    scores["hindsight"] += price[winner[current]]
+    scores["prior month optimal"] += price[winner[previous]] == price[winner[current]]
+print(winner[months[0]], dict(scores))
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
