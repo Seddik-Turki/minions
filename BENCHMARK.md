@@ -1019,6 +1019,64 @@ for width, local in shards.items():
         print(width, limit, sent, len(edges), max_nodes(edges))
 ```
 
+#### Can a worker review each repeated alert message once?
+
+For an explanation of the wording in alerts already identified by the source, group rows locally by the exact message body after the severity field. Keep the recorded tag, occurrence count and source line for each group. In the pinned BGL archive, 348,460 tagged records yielded 49,001 distinct bodies. Every body occurred under just one alert tag among those records. One wording review per body would reduce the queue by 299,459 items (85.9%). This measures review items. Worker accuracy, tokens and billing were unmeasured.
+
+Using the same grouping to classify incoming records answers a different question. Across the full 4,747,963 records, three bodies appeared on both tagged and untagged rows:
+
+| Exact body | Recorded alert tag | Tagged rows | Untagged rows |
+| --- | --- | ---: | ---: |
+| Microloader Assertion | KERNMICRO | 1,503 | 1 |
+| data storage interrupt | KERNSTOR | 63,491 | 2 |
+| program interrupt | KERNPROG | 5 | 3,662 |
+
+For example, archive line 382,963 carries KERNSTOR and line 886,370 has a dash in the tag field. Both say `data storage interrupt`. Copying an alert label to every matching message would assign labels to 3,665 untagged records. When the task concerns a particular event or device, retrieve that occurrence with its original header. For a review of message wording, a representative row and its frequency can suffice.
+
+Replay with Python 3.10+ and the pinned BGL ZIP as the first argument. The split removes header separators and preserves spacing inside the remaining body.
+
+```python
+import sys, zipfile
+from collections import Counter, defaultdict
+
+def records(archive):
+    with archive.open("BGL.log") as stream:
+        for line, raw in enumerate(stream, 1):
+            raw = raw.removesuffix(b"\n").removesuffix(b"\r")
+            fields = raw.split(None, 9)
+            if fields[5:7] == [b"RAS", b"KERNEL"]:
+                fields = raw.split(None, 8)
+                level = 7
+            else:
+                level = 8
+            yield line, fields[0], fields[level], fields[level + 1] if len(fields) > level + 1 else b""
+
+tags = defaultdict(Counter)
+first = {}
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    for line, tag, level, body in records(archive):
+        if tag != b"-":
+            tags[body][tag] += 1
+            first.setdefault((body, tag), line)
+    untagged = Counter()
+    witness = None
+    for line, tag, level, body in records(archive):
+        if tag == b"-" and body in tags:
+            untagged[body] += 1
+            if witness is None:
+                other = next(iter(tags[body]))
+                witness = (line, first[body, other], other, body)
+mixed = [counts for counts in tags.values() if len(counts) > 1]
+print("tagged rows, bodies, (body,tag) groups:", sum(c.total() for c in tags.values()),
+      len(tags), sum(map(len, tags.values())))
+print("multi-tag bodies and tagged rows:", len(mixed), sum(c.total() for c in mixed))
+print("shared bodies, tagged rows, untagged rows:", len(untagged),
+      sum(tags[b].total() for b in untagged), untagged.total())
+for body in sorted(untagged):
+    print(body, tags[body], untagged[body])
+print("first cross-label example:", witness)
+```
+
 #### Should workers send the log text now or wait for the parent to choose?
 
 On five million-record slices of the pinned BGL log (the final slice is shorter), each worker returned one candidate per alert tag using the rule above. The parent needed the original text of just 41 of the 96 candidates. Sending every candidate with its line number, local tag count and full text took **7,832 tokens**. Sending an index first, then requesting and returning the selected lines, took **5,608 tokens across both rounds**, 28.4% fewer. Both paths selected the same 41 archive lines in the same order. Each path also carried the local counts needed to account for all 348,460 tagged records.
