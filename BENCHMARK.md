@@ -17621,6 +17621,49 @@ When preparing a figure for a worker, check what else the same annotator cited. 
 
 For those eight unresolved annotations, collapsing whitespace gives a unique paragraph in the same paper for three. The other five contain seven companion excerpts that match section headings verbatim in their own papers. The lookup reports these under `exactSectionHeadings`. For example, two selections in paper `1911.10742` name the sections on automatic and human evaluation metrics. Run `python bench/survey-qasper.py ARCHIVE --section-passages 1911.10742 S13` to read the three automatic-evaluation paragraphs. Use `S14` for the six human-evaluation paragraphs. Each returned paragraph has a paper-qualified ID for the worker to cite. To inspect one annotation, run `--annotation-evidence PAPER QUESTION ANNOTATION`. The lookup preserves the original excerpt and its exact matches. For unmatched body text it also lists any `whitespaceEquivalentBodyLocations` in source order. Several locations mean the excerpt alone cannot identify the paragraph.
 
+### Can a review packet keep only paragraphs shared by all reference annotations?
+
+In the pinned Qasper test archive, 921 questions had at least two answerable annotations whose complete, nonempty evidence sets matched body paragraphs exactly. Intersecting those sets left no paragraph for 280 questions. For another 23 the intersection contained text but fell short of every complete reference set. Keeping only unanimous paragraphs would therefore lose every complete alternative for 303 of the 921 questions (32.9%). For the remaining 618, the intersection retained at least one complete set. Only 418 had identical evidence sets across all eligible annotations.
+
+For “What ad-hoc approaches are explored?” in paper `1909.09070`, one eligible reference selected S8P6 alone and another selected S9P1 alone. A packet containing either paragraph reproduces one annotation's evidence choice. An overlap-only packet would be empty. When the task is to preserve one annotated explanation under a budget, keep the paragraph IDs grouped by annotation, then check that at least one entire group fits. Agreement on paragraph selection alone cannot establish answer correctness.
+
+Run with the pinned Qasper test archive as the first argument. This counts questions once and compares evidence by exact paragraph text. It excludes individual annotations whose evidence is empty or contains material outside the body, such as a figure caption.
+
+```python
+import hashlib, json, sys, tarfile
+from collections import Counter
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as tar:
+    papers = json.load(tar.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+example = None
+for paper_id, paper in papers.items():
+    body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
+    for question in paper["qas"]:
+        refs = []
+        for item in question["answers"]:
+            answer = item["answer"]
+            cited = {p for p in answer["evidence"] if p.strip()}
+            if not answer["unanswerable"] and cited and cited <= body:
+                refs.append(cited)
+        if len(refs) < 2:
+            continue
+        common = set.intersection(*refs)
+        counts["eligible"] += 1
+        counts["empty"] += not common
+        counts["partialOnly"] += bool(common) and common not in refs
+        counts["completeAlternative"] += common in refs
+        counts["allIdentical"] += all(group == refs[0] for group in refs)
+        if example is None and len(refs) == 2 and not common and all(len(g)==1 for g in refs):
+            example = paper_id, question["question_id"], question["question"], [
+                [f"S{s}P{p}" for s,sec in enumerate(paper["full_text"],1)
+                 for p,text in enumerate(sec["paragraphs"],1) if text in group] for group in refs]
+print(dict(counts), example)
+```
+
 ### Does opening every cited section recover the annotation's other paragraphs?
 
 Across 416 Qasper papers, 108 answerable annotations selected text matching a section heading verbatim. Of these, 103 also cited at least one other distinct excerpt matching a body paragraph. Reading every section with a cited heading recovered all those companion paragraphs for 56 annotations, some for 43 and none for four. A section-only handoff would therefore omit cited body text for **47 of the 103**. Five further annotations had no exact body companion to score. Match within the same paper, include every occurrence of a repeated heading, and count a companion text as recovered if any copy occurs in the selected sections. The check excludes marked visual evidence and unmatched text.
