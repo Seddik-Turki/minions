@@ -450,6 +450,7 @@
     "bench/receipts/flint-terminal-probe.json",
     "bench/receipts/repeated-local-timestamps.json",
     "bench/receipts/usgs-event-extrema.json",
+    "bench/receipts/usgs-depth-cutoffs.json",
     "bench/receipts/catalog-miss-recognition.json",
     "bench/receipts/heldout-title-selection.json",
     "bench/receipts/ci-job-triage.json",

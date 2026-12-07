@@ -19962,6 +19962,8 @@ A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.us
 
 The two extra rows beyond the magnitude-7 shortlist matter at deep cutoffs. At a minimum depth of 640 km the strongest qualifying event was us6000phnc (magnitude 4.6, depth 642.98 km). At 643 km it was us6000ngkc (4.5, 653.779 km). At 654 km no event qualified. A separate exhaustive comparison of the six rows against the full export returned identical winning ID sets at all 3,294 distinct recorded depths. The result supports ranking questions across this supplied catalog; it gives no estimate of worker tokens or billing.
 
+A [single worker trial](bench/receipts/usgs-depth-cutoffs.json) tested a question the six rows can answer alongside one they cannot. Groq's `openai/gpt-oss-120b` correctly named both magnitude-7.4 winners at 40 km and the sole winner at 41 km. It also explained that the one disappearing candidate establishes a lower bound of one event in [40, 41) km. Other events in that interval could have been omitted. The full export contained 31 there (2,294 at or deeper than 40 km and 2,263 at or deeper than 41 km). The answer cited the selection rule and the disappearing event, but omitted the requested row citation for the remaining winner. The parent marked the citation requirement incomplete. The worker used three requests, 1,730 input tokens and 1,306 output tokens. These counts cover only the worker run.
+
 Run the following from the checkout with the broader CSV as the first argument. The original file SHA-256 was `88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b`. The replay verifies a separate digest over the four fields used in the analysis so an update confined to unrelated metadata can still reproduce the result.
 
 ```python
@@ -19987,6 +19989,7 @@ direct = list(select(events))
 forwarded = {r["id"]: events[r["id"]] for month in months.values() for r in select(month)}
 assert list(select(forwarded)) == direct
 print(len(events), len(months), len(forwarded), len(direct))
+print("eligible at 40 and 41 km", [sum(depth >= cutoff for _, depth in events.values()) for cutoff in (40, 41)])
 print([(r["id"], r["mag"], r["depthKm"]) for r in direct])
 ```
 
