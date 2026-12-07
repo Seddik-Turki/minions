@@ -7175,6 +7175,34 @@ with ZipFile(feed) as archive:
            if r["trip_id"] == trip and r["stop_id"] == key[2] and r.get("pickup_type", "") in ("", "0")])
 ```
 
+Does summing the per-stop trip counts answer how many trips serve a named location? Across the feed, 84 exact stop names within a route and direction had regular pickups at multiple stop IDs. In 41 of those groups the same trip served more than one matching ID. Summing the per-ID distinct counts introduced 5,007 excess trip/group assignments. On route 1 direction 0 at `Massachusetts Ave @ Albany St`, the sum was 1,944 and the union contained 972 trip IDs. Even after a worker deduplicates repeated visits at each stop, the parent needs a union across candidate stops to answer a trip-count question. The counts cover all scheduled trips in the feed.
+
+Append this block to the preceding replay. Reopen the archive for the second stop-time scan.
+
+```python
+with ZipFile(feed) as archive:
+    candidates = defaultdict(set)
+    for route, direction, stop in visits:
+        candidates[route, direction, stops[stop]].add(stop)
+    group_for = { (route, direction, stop): (route, direction, name)
+                  for (route, direction, name), ids in candidates.items() if len(ids) > 1
+                  for stop in ids }
+    by_group = defaultdict(lambda: defaultdict(set))
+    for r in rows("stop_times.txt"):
+        trip, stop = r["trip_id"], r["stop_id"]
+        group = group_for.get((*trips[trip], stop))
+        if group and r.get("pickup_type", "") in ("", "0"):
+            by_group[group][stop].add(trip)
+    overlaps = []
+    for group, members in sorted(by_group.items()):
+        summed = sum(map(len, members.values()))
+        unique = len(set.union(*members.values()))
+        if summed > unique:
+            overlaps.append((summed - unique, group, summed, unique))
+    print("groups, overcounts, excess", len(by_group), len(overlaps), sum(r[0] for r in overlaps))
+    print(sorted(overlaps, reverse=True)[:4])
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
