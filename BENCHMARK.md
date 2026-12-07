@@ -1276,6 +1276,17 @@ What if a worker sends full text immediately whenever its packet fits? In the sa
 
 At one million records per slice, this rule saved 88 payload tokens and two messages over indexing every slice. At 100,000 it saved 34 messages but added 6,800 payload tokens. Under the fixed-overhead assumption above, the approaches tie at 200 overhead tokens per message. For the two coarsest partitions every index fit, but the requested text exceeded the allowance in every reply. A hard limit also requires measuring the reply and splitting it at line boundaries when necessary. The table counts the original unsplit messages.
 
+How much does it cost to send the same evidence under a hard payload limit? The replay grows each compact JSON array one whole row at a time, measures the serialized candidate array, and starts a new message when adding the row would exceed 1,024 tokens. It rejects a single row that cannot fit alone. Reassembling the messages in order reproduced every original array for both approaches at all four widths.
+
+| Records per slice | Full-text messages | Full-text tokens | Mixed messages | Mixed tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 44 | 19,306 | 49 | 15,662 |
+| 1,000,000 | 11 | 7,833 | 13 | 5,520 |
+| 2,500,000 | 6 | 4,792 | 8 | 4,768 |
+| 5,000,000 | 4 | 3,434 | 6 | 4,396 |
+
+With one slice, the parent selected all 41 candidates. Four full-text messages delivered them in one round, using 962 fewer payload tokens than the mixed handoff. With two slices, the mixed handoff saved just 24 tokens across two extra messages. A per-message cap alone gives little reason to request an index when the reviewer needs nearly every row. These figures assume the transport preserves message order and slice identity. A host that embeds part numbers or routing metadata in the payload must include them when measuring each packet.
+
 Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second. The optional third argument sets records per slice. The four output rows correspond to all text, index, requests and replies. Each row gives message count, total bytes, total tokens, largest message in tokens and number of messages exceeding 1,024 tokens.
 
 ```python
@@ -1364,7 +1375,39 @@ for (const [line, text] of replies.flat()) {
 const sizes = sent.map(size);
 console.log('mixed: messages, fetched slices, tokens, maximum, over limit',
             sizes.length, fetchedSlices, sizes.reduce((a,b)=>a+b,0),
-            Math.max(...sizes), sizes.filter(n=>n>1024).length);"""
+            Math.max(...sizes), sizes.filter(n=>n>1024).length);
+function splitPacket(rows, limit) {
+  if (size(rows) <= limit) return [rows];
+  const packets = [];
+  let current = [];
+  for (const row of rows) {
+    const next = [...current, row];
+    if (size(next) <= limit) {
+      current = next;
+      continue;
+    }
+    if (size([row]) > limit) throw Error('single row exceeds payload allowance');
+    packets.push(current);
+    current = [row];
+  }
+  packets.push(current);
+  return packets;
+}
+const assert = require('node:assert/strict');
+const single = [[1, 'example log line']];
+assert.deepEqual(splitPacket(single, size(single)), [single]);
+assert.throws(() => splitPacket(single, size(single)-1), /single row exceeds/);
+for (const [name, original] of [['full text', full], ['mixed', sent]]) {
+  const bounded = original.flatMap(packet => {
+    const pieces = splitPacket(packet, 1024);
+    assert.deepEqual(pieces.flat(), packet);
+    return pieces;
+  });
+  const measured = bounded.map(size);
+  assert.ok(measured.every(n => n <= 1024));
+  console.log(name, 'bounded: messages, payload tokens, largest message',
+              measured.length, measured.reduce((a,b)=>a+b,0), Math.max(...measured));
+}"""
 subprocess.run(["node", "-e", counter], cwd=sys.argv[2],
                input=json.dumps(parts).encode(), check=True)
 ```
