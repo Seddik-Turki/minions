@@ -19349,6 +19349,55 @@ One more content match had three possible destinations. The empty `distributions
 
 Run `python bench/survey-pip-vendoring.py DIRECTORY --move-candidates python` from the Minions installation. For every file under `pip/`, including type markers, use `--move-candidates all`. The [packaged replay](bench/survey-pip-vendoring.py) checks the wheel pins and reports each transition's removed and added counts. Each matching group gives its payload length and every removed and added path with those bytes.
 
+#### Which Python modules can a release reviewer classify without reading them into context?
+
+For a source audit asking which modules contain statements beyond a module docstring, parse the shipped Python files locally and keep the release and full path for each result. Across 27 pinned pip wheels there were 11,548 Python file occurrences under `pip/` and 3,911 distinct byte payloads. Of the occurrences, 303 were empty, 15 contained bytes but parsed to zero statements, and 144 contained only a module docstring. The other 11,086 contained further statements or a statement other than a docstring. All parsed in this replay.
+
+A zero-byte filter would find only 303 of the 462 occurrences that need no statement-level review for this question. Ten of the 15 nonempty files without statements consisted of a line ending. The other five were copies of `pip/_vendor/colorama/tests/__init__.py` containing a copyright and license comment. Retain those files for a notice audit, and retain docstrings when reviewing documentation or `__doc__`. File presence itself also matters for a package inventory.
+
+Run this from the checkout with the pinned wheel directory. The parser reads source bytes without importing the archived modules. Identical payloads share one parse and each shipped path contributes to its release count.
+
+```python
+import ast
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+states = {}
+counts = Counter()
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        for member in wheel.namelist():
+            if not (member.startswith("pip/") and member.endswith(".py")):
+                continue
+            data = wheel.read(member)
+            digest = hashlib.sha256(data).digest()
+            if digest not in states:
+                try:
+                    module = ast.parse(data)
+                    body = module.body
+                except SyntaxError:
+                    state = "unparsed"
+                else:
+                    if not body:
+                        state = "nonempty without statements" if data else "zero bytes"
+                    elif len(body) == 1 and ast.get_docstring(module) is not None:
+                        state = "docstring only"
+                    else:
+                        state = "other statements"
+                states[digest] = state
+            state = states[digest]
+            if state == "nonempty without statements" and not counts[state]:
+                print(version, member, len(data), repr(data[:120]))
+            counts[state] += 1
+print(sum(counts.values()), sorted(counts.items()), len(states))
+```
+
 #### Do first and last appearances prove a file was shipped in every release between them?
 
 A release reviewer wants to know which pinned pip wheels contain a particular Python path, or the exact bytes previously reviewed at that path. Sending one first-to-last range per key introduces false matches in both cases.
