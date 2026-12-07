@@ -19343,16 +19343,16 @@ To check a quote against a reported coordinate, run `python bench/survey-qasper.
 
 Across all 19,817 nonblank body paragraph locations, the archive contained 959 distinct coordinates. A bare coordinate identified exactly one location for 442 paragraphs. The table counts paragraph locations, so each member of an ambiguous group counts once. Matching starts at the first word and preserves case and punctuation. Whitespace is collapsed and short paragraphs use their entire available opening.
 
-| Opening supplied alongside coordinate | Unique location | Ambiguous location |
+| Opening supplied alongside coordinate | Unique when both candidates are clipped to the stated width | Unique when the supplied words are a prefix |
 |---|---:|---:|
-| None | 442 | 19,375 |
-| 1 word | 8,984 | 10,833 |
-| 2 words | 16,331 | 3,486 |
-| 4 words | 19,002 | 815 |
-| 8 words | 19,765 | 52 |
-| Full paragraph | 19,793 | 24 |
+| None | 442 | 442 |
+| 1 word | 8,984 | 8,984 |
+| 2 words | 16,331 | 16,320 |
+| 4 words | 19,002 | 18,989 |
+| 8 words | 19,765 | 19,750 |
+| Full paragraph | 19,793 | 19,777 |
 
-Even the full normalized paragraph and coordinate leave 24 locations ambiguous across papers. Keep the paper-qualified ID on each returned finding. If recovering a citation from an opening, record the searched collection and report how many locations matched.
+For example, the entire paragraph at `2004.04060/S1P3` reads “Our contributions are the following:”. A longer paragraph at `1910.02677/S1P3` begins with the same words. If the worker supplies only that opening, either paper fits. Across the archive, 24 locations remain ambiguous with full-paragraph equality and 40 remain ambiguous when the full text is supplied as an opening. Keep the paper-qualified ID on each returned finding. If recovering a citation from an opening, record the searched collection and report how many locations matched.
 
 Run the following with the pinned test archive as its argument.
 
@@ -19372,12 +19372,18 @@ for pid,paper in papers.items():
             if text.strip():
                 slots[f'S{s}P{p}'][pid] = tuple(text.split())
 for width in (0,1,2,4,8,None):
-    unique = ambiguous = 0
+    clipped_unique = prefix_unique = 0
     for rows in slots.values():
         counts = Counter(words[:width] for words in rows.values())
-        unique += sum(n == 1 for n in counts.values())
-        ambiguous += sum(n for n in counts.values() if n > 1)
-    print(width,unique,ambiguous)
+        for quote, count in counts.items():
+            if count != 1:
+                continue
+            clipped_unique += 1
+            if len(quote) == width:
+                prefix_unique += 1
+            else:
+                prefix_unique += sum(words[:len(quote)] == quote for words in rows.values()) == 1
+    print(width, clipped_unique, prefix_unique)
 rows = slots['S8P1']
 words = rows['1603.03876']
 print('S8P1',len(rows),[(n,sum(w[:n]==words[:n] for w in rows.values())) for n in (1,2,4,8)])
