@@ -3367,7 +3367,8 @@ test('demo verifies structured finding values and citation assignment',async t=>
     assert.equal(result.stdout,'');
     assert.match(result.stderr,message);
   }
-  for(const [key,value,message] of [['citation','terminal:7',/failedStage to cite terminal:8/],
+  for(const [key,value,message] of [['citation','terminal:7',/failedStage to cite terminal:8.*Cited line 7 reads: .*manifest input missing/],
+    ['citation','<terminal>:12',/failedStage to cite terminal:8.*line 12 is outside the demo log \(1-11\)/],
     ['value','package-web',/value for failedStage/]]) {
     const answer=JSON.parse(trial.answer);
     answer.failedStage[key]=value;

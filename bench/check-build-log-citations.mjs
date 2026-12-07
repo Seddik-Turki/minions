@@ -52,8 +52,16 @@ async function checkReceipt(path, verifyFindings) {
       if(finding===null || typeof finding!=='object' || !Object.hasOwn(finding,'value'))
         throw Error('Expected '+field+' to be an object with value and citation fields.');
       if(finding.value!==value) throw Error('Incorrect value for '+field+'.');
-      if(!['terminal:'+line,'<terminal>:'+line].includes(finding.citation))
-        throw Error('Expected '+field+' to cite terminal:'+line+'.');
+      if(!['terminal:'+line,'<terminal>:'+line].includes(finding.citation)) {
+        const expected='Expected '+field+' to cite terminal:'+line+'.';
+        const match=typeof finding.citation==='string' && /^(?:terminal|<terminal>):([0-9]{1,15})$/.exec(finding.citation);
+        if(!match) throw Error(expected);
+        const citedLine=Number(match[1]);
+        if(citedLine<1 || citedLine>lines.length)
+          throw Error(expected+' Cited line '+citedLine+' is outside the demo log (1-'+lines.length+').');
+        if(citedLine!==line) throw Error(expected+' Cited line '+citedLine+' reads: '+lines[citedLine-1]);
+        throw Error(expected);
+      }
     }
   }
 }
