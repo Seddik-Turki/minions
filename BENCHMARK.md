@@ -27550,3 +27550,44 @@ print(comparisons, len(hits), sum(len(hit[-1]) for hit in hits))
 for hit in hits:
     print(*hit)
 ```
+
+### Can the old and new collector calls use each other's source builder?
+
+On CPython 3.12, each release's two collector call shapes worked with its own `build_source` on an empty local directory. Each returned an index-directory source when `expand_dir=False` and a flat-directory source when it was true. Crossing the releases failed in both directions: both 23.3 calls on 24.0 lacked `project_name`, and both 24.0 calls on 23.3 supplied an unexpected `project_name`. A review packet needs to name both the caller release and the implementation release to explain the failure.
+
+Save this block as `collector_binding.py`. From the checkout root, run `python -I collector_binding.py WHEEL_DIRECTORY 23.3` and repeat in a fresh process with `24.0`. The replay verifies the wheel digests, loads the implementation from the selected wheel, and reconstructs the two calls using the collector's keyword names and boolean values. It substitutes a temporary directory and local callbacks. The result covers source construction for these call shapes. Package resolution and installation would need their own replay.
+
+```python
+import ast, runpy, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+pinned = runpy.run_path("bench/survey-pip-vendoring.py")["pinned_wheel"]
+directory = Path(sys.argv[1])
+library = pinned(directory, sys.argv[2]).resolve()
+sys.path.insert(0, str(library))
+from pip._internal.index import sources
+assert Path(sources.__file__).is_relative_to(library)
+with tempfile.TemporaryDirectory() as local:
+    for version in ("23.3", "24.0"):
+        with ZipFile(pinned(directory, version)) as archive:
+            tree = ast.parse(archive.read("pip/_internal/index/collector.py"))
+        calls = sorted((n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                        and isinstance(n.func, ast.Name) and n.func.id == "build_source"),
+                       key=lambda n: n.lineno)
+        assert len(calls) == 2
+        for call in calls:
+            values = {"project_name": "example", "candidates_from_page": lambda link: (),
+                      "page_validator": lambda link: True}
+            assert len(call.args) == 1
+            kwargs = {kw.arg: kw.value.value if isinstance(kw.value, ast.Constant) else values[kw.arg]
+                      for kw in call.keywords}
+            try:
+                url, source = sources.build_source(local, **kwargs)
+            except TypeError as error:
+                print(version, call.lineno, "on", sys.argv[2], str(error))
+                assert version != sys.argv[2] and "project_name" in str(error)
+            else:
+                assert version == sys.argv[2] and url.startswith("file:")
+                print(version, call.lineno, "on", sys.argv[2], type(source).__name__)
+```
