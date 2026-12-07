@@ -16344,7 +16344,7 @@ print(dict(counts))
 
 Of the 155 distinct question-and-answer combinations lacking a complete body reference above, **25 have a complete recorded reference when the paper’s own figure and table captions are included**. For 24 of them a reviewer needs both body text and a caption. One has a complete caption-only reference. The remaining 130 still need other investigation under exact text matching. These are counts of answer combinations, so another wording for the same question may have different evidence.
 
-For example, in paper 1911.04474 the six-dataset answer in annotation `aaf8c29a25b98d373ece9884dbe3e60dc118dd23` cites S1P10, S12P1 through S12P7, and the caption for `6-Table1-1.png`. Run `python bench/survey-qasper.py ARCHIVE --annotation-evidence 1911.04474 6e040e80f2da69d50386a90a38ed6d2fa4f77bbd aaf8c29a25b98d373ece9884dbe3e60dc118dd23` to locate them. A matching caption identifies the annotated source. A question about values inside the table can still require inspecting its cells.
+For example, in paper 1911.04474 the six-dataset answer in annotation `aaf8c29a25b98d373ece9884dbe3e60dc118dd23` cites S1P10, S12P1 through S12P7, and the caption for `6-Table1-1.png`. Run `python bench/survey-qasper.py ARCHIVE --annotation-evidence 1911.04474 6e040e80f2da69d50386a90a38ed6d2fa4f77bbd aaf8c29a25b98d373ece9884dbe3e60dc118dd23` to locate them. Pass each reported one-based caption index as `--check-answer-caption PAPER/INDEX` alongside the answer spans and body passage IDs. Caption-only references can omit the passage flag. A matching caption identifies the annotated source. A question about values inside the table can still require inspecting its cells.
 
 ```python
 import json, sys, tarfile

@@ -2058,6 +2058,8 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-locations", action="store_true", help="Measure ambiguous paragraph locations for exact evidence prefixes")
     parser.add_argument("--capture-windows", action="store_true", help="Compare bounded BM25 capture windows with complete body evidence sets")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--check-answer-caption", action="append", metavar="PAPER/INDEX",
+                        help="Cite a one-based figure/table caption in a paired answer check; repeat per caption")
     parser.add_argument("--check-answer-passage", action="append", metavar="PAPER/SnPm",
                         help="Require the cited body texts and answer spans to match the same annotation; repeat per passage")
     parser.add_argument("--check-answer-span", action="append", metavar="SPAN",
@@ -2247,6 +2249,8 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
+    if args.check_answer_caption and not args.check_answer_span:
+        parser.error("--check-answer-caption requires --check-answer-span")
     if args.check_answer_passage and not args.check_answer_span:
         parser.error("--check-answer-passage requires --check-answer-span")
     if args.check_answer_span is not None:
@@ -2348,22 +2352,33 @@ if __name__ == "__main__":
                        if candidate == {s.strip().casefold() for s in a["spans"]}]
             status = "match" if matches else "mismatch" if alternatives else "no_extractive_reference"
             result["answerCheck"] = {"status": status, "matchingAnnotationIds": matches}
-            if args.check_answer_passage:
+            if args.check_answer_passage or args.check_answer_caption:
                 body = {f"{paper_id}/{location}": text for location, text in body_passages(papers[paper_id])}
                 cited = set()
-                for location in args.check_answer_passage:
+                for location in args.check_answer_passage or []:
                     if location not in body:
                         parser.error(f"unknown body passage for {paper_id}: {location}")
                     cited.add(body[location])
                 paired = []
-                body_texts = set(body.values())
-                pair_status = "no_complete_body_reference" if matches else status
+                available_texts = set(body.values())
+                unavailable = "no_complete_body_reference"
+                if args.check_answer_caption:
+                    captions = {f"{paper_id}/{i}": "FLOAT SELECTED: " + item["caption"]
+                                for i, item in enumerate(papers[paper_id]["figures_and_tables"], 1)
+                                if item["caption"].strip()}
+                    for location in args.check_answer_caption:
+                        if location not in captions:
+                            parser.error(f"unknown caption for {paper_id}: {location}")
+                        cited.add(captions[location])
+                    available_texts.update(captions.values())
+                    unavailable = "no_complete_body_or_caption_reference"
+                pair_status = unavailable if matches else status
                 for annotation in question["answers"]:
                     answer = annotation["answer"]
                     if answer["unanswerable"] or candidate != {s.strip().casefold() for s in answer["extractive_spans"]}:
                         continue
                     evidence = {p for p in answer["evidence"] if p.strip()}
-                    if evidence and evidence <= body_texts:
+                    if evidence and evidence <= available_texts:
                         pair_status = "mismatch"
                     if evidence == cited:
                         paired.append(annotation["annotation_id"])
@@ -2558,7 +2573,7 @@ if __name__ == "__main__":
     print(json.dumps(result, indent=2))
     if args.check_answer_span is not None and result["answerCheck"]["status"] != "match":
         sys.exit(3)
-    if args.check_answer_passage and not result["pairedCheck"]["matchingAnnotationIds"]:
+    if "pairedCheck" in result and not result["pairedCheck"]["matchingAnnotationIds"]:
         sys.exit(3)
     if args.require_unique_paragraph:
         count = result["matchingParagraphCount"] if args.quote_summary else len(result["matchingParagraphs"])
