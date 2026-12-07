@@ -235,7 +235,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
       [4,7,8,10].map(line=>`${line}: ${demoLogLines[line-1]}`));
     const doctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],{env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.match(doctor,/node node_modules\/free-sidekick\/bin\/free-sidekick\.mjs keys set groq/);
-    assert.doesNotMatch(doctor,/from the Minions checkout root/i);
+    assert.doesNotMatch(doctor,/Run the provider setup commands below from this directory/i);
+    const packageDoctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],
+      {env:isolated,cwd:path.dirname(path.dirname(cli)),encoding:'utf8',timeout:20000});
+    assert.match(packageDoctor,/Run the provider setup commands below from this directory/);
+    assert.match(packageDoctor,/node bin\/free-sidekick\.mjs keys set groq/);
+    assert.doesNotMatch(packageDoctor,/from the Minions checkout root/i);
     const nestedProjectDir=path.join(dir,'source files','feature');
     await mkdir(nestedProjectDir,{recursive:true});
     const nestedDoctor=execFileSync(process.execPath,[cli,'doctor','--workspace',dir],

@@ -2502,7 +2502,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
       await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
     const doctorMissing=cli(base,'doctor');
-    assert.ok(doctorMissing.stdout.includes('Run the provider setup commands below from the Minions checkout root.'));
+    assert.ok(doctorMissing.stdout.includes('Run the provider setup commands below from this directory.'));
     assert.ok(doctorMissing.stdout.includes('node bin/free-sidekick.mjs keys set groq'));
     assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
@@ -2518,7 +2518,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.equal(outsideDoctor.status,0,outsideDoctor.stderr);
     const outsideLauncher=outsideDoctor.stdout.match(/(node .+?) keys set groq/)?.[1];
     assert.ok(outsideLauncher,outsideDoctor.stdout);
-    assert.doesNotMatch(outsideDoctor.stdout,/from the Minions checkout root/i);
+    assert.doesNotMatch(outsideDoctor.stdout,/Run the provider setup commands below from this directory/i);
     const shell=process.platform==='win32'
       ? path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe') : '/bin/sh';
     const args=process.platform==='win32' ? ['-NoProfile','-NonInteractive','-Command'] : ['-c'];

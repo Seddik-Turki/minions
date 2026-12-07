@@ -821,7 +821,7 @@ async function doctor(options) {
   const keyLauncher = setupLauncher();
   if (keyLauncher === 'node bin/free-sidekick.mjs' &&
       keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
-    line(null, 'Run the provider setup commands below from the Minions checkout root.');
+    line(null, 'Run the provider setup commands below from this directory.');
   }
   for (const p of keyed) {
     const hasKey = Boolean(process.env[p.keyEnv]);
@@ -1773,7 +1773,7 @@ else switch (command) {
         const recovery=openRouterKeyFromConfig
           ? 'Update the OpenRouter key in the launching environment or Minions key file, or remove that override to use browser authorization.'
           : 'Renew browser authorization with '+setupLauncher()+' keys login openrouter'+
-            (setupLauncher()==='node bin/free-sidekick.mjs' ? ' from the Minions checkout root.' : '.');
+            (setupLauncher()==='node bin/free-sidekick.mjs' ? ' from this directory.' : '.');
         fail('OpenRouter rejected the configured key. '+recovery+' Then repeat the original connect openrouter command.');
       }
       if(quota.utcDayRequests) cap=Math.min(cap,Math.floor(quota.utcDayRequests.remaining/2));
@@ -1817,7 +1817,7 @@ else switch (command) {
         : compatibility && !compatibility.ok ? compatibility.reason+' '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
       const launcherCommand = setupLauncher();
-      const commandScope = launcherCommand === 'node bin/free-sidekick.mjs' ? ' from the Minions checkout root' : '';
+      const commandScope = launcherCommand === 'node bin/free-sidekick.mjs' ? ' from this directory' : '';
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with '+launcherCommand+' keys set groq'+commandScope+'.'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.'+
