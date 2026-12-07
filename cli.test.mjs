@@ -3276,6 +3276,8 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.equal(report.billingMeasured,false);
   assert.match(text,/47,718 input \+ 373 output/);
   assert.match(text,/Billing and plan credits were unmeasured/);
+  assert.deepEqual(report.arms.map(row=>row.durationMs),[pilot.arms.native.durationMs,pilot.arms.free.durationMs]);
+  assert.ok(text.includes('29.9 s for the native run and 17.0 s for Minions (one run each)'));
   assert.equal(report.hostTokensSaved,121745);
   assert.equal(report.hostPercentReduction,72);
   assert.equal(report.combinedTokensSaved,119718);

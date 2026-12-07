@@ -1066,7 +1066,7 @@ else switch (command) {
       const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
       const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
       const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
-        arm, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
+        arm, durationMs: run.durationMs, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
         hostTokens: run.hostInputTokens + run.hostOutputTokens,
         freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
         answer: run.answer
@@ -1088,6 +1088,7 @@ else switch (command) {
           const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
           console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
         }
+        console.log(`Recorded elapsed time: ${(native.durationMs / 1000).toFixed(1)} s for the native run and ${(free.durationMs / 1000).toFixed(1)} s for Minions (one run each).`);
         console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
         console.log(`Including reported worker tokens, Minions used ${freeTotal.toLocaleString('en-US')} tokens versus ${nativeTotal.toLocaleString('en-US')} for the native run (${combinedPercentReduction}% fewer).`);
         console.log('Both approaches used a free gateway. The native run included one child Read and two parent Reads.');
