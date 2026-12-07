@@ -5950,6 +5950,56 @@ console.log(trips.length,size(trips),size(patterns),size(p));
 subprocess.run(['node','-e',counter],input=json.dumps(packet).encode(),check=True)
 ```
 
+#### Can a worker cite a real trip from the weighted packet?
+
+Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
+
+Choose the smallest trip ID within each pattern. All trips in that pattern offer the same ordered stop pairs. For a pair offered by multiple patterns, take the smallest of their representative IDs and resolve repeated visits on that trip in sequence order. The replay below extends the weighted packet above and checks each resulting tuple against the full trip inventory.
+
+```python
+from collections import defaultdict
+by_pattern = defaultdict(list)
+truth = defaultdict(list)
+for trip, group in keys.items():
+    rows = sorted(visits[trip])
+    signature = tuple((s, bool(p), bool(d)) for _, s, p, d in rows)
+    by_pattern[group, signature].append(trip)
+    for i, origin, pickup, _ in rows:
+        if pickup:
+            for j, dest, _, dropoff in rows:
+                if j > i and dropoff and origin != dest:
+                    truth[(*group, origin, dest)].append((trip, i, j))
+
+with_witness = []
+answers = {}
+for route, direction, stops, n in packet:
+    ids = by_pattern[(route, direction), tuple(map(tuple, stops))]
+    trip = min(ids)
+    seq = [v[0] for v in sorted(visits[trip])]
+    assert len(ids) == n
+    stored = None if seq == list(range(1, len(stops)+1)) else seq
+    with_witness.append([route, direction, stops, n, trip, stored])
+
+for route, direction, stops, n, trip, stored in with_witness:
+    seq = range(1, len(stops)+1) if stored is None else stored
+    for i, (origin, pickup, _) in enumerate(stops):
+        if pickup:
+            for j, (dest, _, dropoff) in enumerate(stops[i+1:], i+1):
+                if dropoff and origin != dest:
+                    key = (route, direction, origin, dest)
+                    witness = (trip, seq[i], seq[j])
+                    answers[key] = min(answers.get(key, witness), witness)
+assert answers == {key: min(options) for key, options in truth.items()}
+print(len(answers), sum(row[-1] is None for row in with_witness))
+size_js = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+console.log(enc.encode(fs.readFileSync(0, 'utf8')).length);
+"""
+wire = json.dumps(with_witness, separators=(',', ':')) + '\n'
+subprocess.run(['node', '-e', size_js], input=wire.encode(), check=True)
+```
+
 #### How many witness trips does a reviewer need for the direct-ride lookup?
 
 Seven scheduled trips suffice to demonstrate all 2,061 valid route/direction/stop-pair combinations in the preceding 462-trip study. The parent enumerated every subset of the distinct visit patterns within each route and direction, smallest subsets first. Each valid pair was then checked against actual stop sequences on at least one retained trip. Seven is the minimum across the four groups because each trip belongs to just one group.
