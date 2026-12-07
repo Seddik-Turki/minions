@@ -21709,6 +21709,33 @@ with ExitStack() as stack:
 print(newline_only,[(w,misses[w],same_count[w]) for w in widths],example)
 ```
 
+#### Can a worker compare source files as unordered lines?
+
+Among the 3,015 same-path comparisons that differed after CRLF normalization, 63 had exactly the same set of distinct lines. Retaining the number of occurrences of each line exposed 57 of those edits. Six comparisons still had identical line counts for every distinct line. In four of the six, even the nonblank lines changed order. In the other two, removing blank lines restored the same sequence.
+
+For example, line 12 of `pip/_internal/commands/completion.py` changed from `from typing import List` in pip 20.2 to `from optparse import Values` in 20.3. Both versions contained the same lines with the same multiplicities. A worker's unordered comparison would miss the change and could carry an incorrect line citation into the next release. When the task concerns source order or citation repair, retain the ordered lines and check the target location directly.
+
+Append to the line-preview replay above. This comparison measures textual changes and does not assess their effect on runtime behavior.
+
+```python
+same_set = same_counts = moved_nonblank = 0
+with ExitStack() as stack:
+    books = {v:stack.enter_context(ZipFile(directory/name)) for v,name in by_release.items()}
+    for tickets in changes.values():
+        for old,new,member in tickets:
+            a,b = [lines(books[v].read(member)) for v in (old,new)]
+            if a == b or set(a) != set(b):
+                continue
+            same_set += 1
+            if Counter(a) == Counter(b):
+                same_counts += 1
+                moved_nonblank += [x for x in a if x.strip()] != [y for y in b if y.strip()]
+    p = 'pip/_internal/commands/completion.py'
+    for v in ('20.2','20.3'):
+        print(v,lines(books[v].read(p))[11].strip())
+print(same_set,same_counts,moved_nonblank)
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
