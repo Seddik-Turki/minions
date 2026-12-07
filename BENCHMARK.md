@@ -22116,6 +22116,10 @@ For a triage budget, ask how many case occurrences account for at least half of 
 
 Sum case durations within each report before choosing the review set. Where the cutoff splits a tie, either retain all tied occurrences or specify a stable tie-break and record how many peers were omitted. These are counts of XML testcase occurrences in fixtures, including input and expected-output reports. Elapsed build time and worker token use were unmeasured.
 
+Can each suite select its review cases independently? Among the 99 fully timed reports with positive case time, 26 contained direct cases in multiple suite elements. With cutoff ties included, suite-local selections agreed with the report-wide list in only seven of those 26. Across all 99 reports, the local lists returned 365 occurrences versus 184 globally. They added 187 occurrences and missed six. The six omissions came from the input and expected output of the same browser fixture. Each version returned 17 local selections, missing three of the 13 report-wide selections.
+
+Local selection still covers at least half of the summed case time because the direct-case partitions are disjoint and each covers half of its own total. If the reviewer wants the globally longest cases up to half, ask each suite for counts by exact duration, merge those counts to find the global cutoff, then request case indexes at or above that cutoff. This preserves ties across suite boundaries.
+
 Run with the pinned junitparser and Jenkins ZIPs, in that order.
 
 ```python
@@ -22130,6 +22134,19 @@ api = runpy.run_path("bench/survey-junit-timings.py")
 counts = Counter()
 half = Counter()
 identity = Counter()
+tally = Counter()
+
+def choose(rows):
+    total = sum(rows.values())
+    if not total:
+        return set()
+    covered = 0
+    for limit in sorted(rows.values(), reverse=True):
+        covered += limit
+        if covered * 2 >= total:
+            return {k for k,v in rows.items() if v >= limit}
+
+
 largest = (0,)
 for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/resources/"),
         ("c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205",
@@ -22148,6 +22165,19 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
             if api["slowest"](root, summary=True)["overallRanking"] not in {"unique", "tied"}:
                 continue
             cases = [(suite, case) for suite in root.iter("testsuite") for case in suite.findall("testcase")]
+            parts = defaultdict(dict)
+            for i, suite in enumerate(api["suites_in_order"](root), 1):
+                for j, case in enumerate(suite.findall("testcase"), 1):
+                    parts[i][i,j] = Fraction(case.get("time"))
+            whole = {k:v for part in parts.values() for k,v in part.items()}
+            if sum(whole.values()) > 0:
+                wanted = choose(whole)
+                local = set().union(*(choose(part) for part in parts.values()))
+                assert 2 * sum(whole[k] for k in local) >= sum(whole.values())
+                tally.update(reports=1, multi=int(len(parts)>1), identical=int(local==wanted),
+                             missed=len(wanted-local), extra=len(local-wanted),
+                             missingReports=int(bool(wanted-local)), extraReports=int(bool(local-wanted)),
+                             localCases=len(local), globalCases=len(wanted))
             times = sorted((Fraction(api["seconds"](case.get("time"))) for _, case in cases), reverse=True)
             total = sum(times)
             if total:
@@ -22194,6 +22224,7 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
 print(dict(counts))
 print(dict(half), largest)
 print(dict(identity))
+print(dict(tally))
 ```
 
 In a synthetic four-case report with durations of 4, 3, 3 and 3 seconds, a Groq GPT-OSS 120B worker correctly returned two cases for a minimum set and all four for a tie-preserving handoff. It cited lines 2 through 5 for the times and line 6 for the missing wall-clock measurement. The receipt extracted lines 2 and 6, so the parent also checked lines 3 through 5 against the input. This single accepted answer used two requests, 830 input tokens and 841 output tokens. [Prompt, answer and evidence](bench/receipts/junit-half-time-ties.json)
