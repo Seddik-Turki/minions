@@ -829,3 +829,37 @@ test('quota-history audit keeps the last verified listing when a refresh fails l
   assert.equal(failedOnly.latestTransition.status,'refresh_failed');
   assert.equal('lastVerifiedTransition' in failedOnly,false);
 });
+
+test('overnight pickup receipt preserves civil times, tied trips and source lines', async () => {
+  const receipt = JSON.parse(await readFile(new URL('./bench/receipts/gtfs-overlapping-service-dates.json', import.meta.url), 'utf8'));
+  const original = receipt.terminalOutput.split('\n');
+  const normalized = receipt.normalizedClockTrials.terminalOutput.split('\n');
+  assert.equal(normalized.length, original.length);
+  const candidates = [];
+  for (let i = 1; i < original.length; i++) {
+    const [day, trip, route, direction, stop, clock, pickup] = original[i].split(' ');
+    assert.ok(['Friday', 'Saturday'].includes(day));
+    const [hour, minute] = clock.split(':').map(Number);
+    const civilMinute = (day === 'Friday' ? -1440 : 0) + hour * 60 + minute;
+    assert.ok(civilMinute >= 0 && civilMinute < 1440);
+    const civilClock = [Math.floor(civilMinute / 60), civilMinute % 60]
+      .map(n => String(n).padStart(2, '0')).join(':');
+    assert.equal(normalized[i], original[i] + ' ' + civilClock);
+    if (route === 'R' && direction === '0' && stop === 'P' && pickup === '0')
+      candidates.push({trip, minute: civilMinute, line: i + 1});
+  }
+  const lookups = [[12, true], [12, false], [16, false]];
+  const expected = lookups.map(([cutoffMinute, inclusive]) => {
+    const eligible = candidates.filter(row => inclusive ? row.minute >= cutoffMinute : row.minute > cutoffMinute);
+    const minute = Math.min(...eligible.map(row => row.minute));
+    const trips = eligible.filter(row => row.minute === minute).map(row => [row.trip, row.line]);
+    return {cutoffMinute, inclusive, minute, trips};
+  });
+  assert.deepEqual(receipt.expected, expected);
+  for (const run of receipt.normalizedClockTrials.runs) {
+    for (const excerpt of run.sourceLines) {
+      assert.equal(excerpt.file, '<terminal>');
+      assert.equal(excerpt.text, normalized[excerpt.line - 1]);
+    }
+  }
+});
