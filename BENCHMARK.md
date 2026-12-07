@@ -3448,6 +3448,8 @@ A reviewer comparing two pip releases can pair metadata files by the path below 
 
 Of the 146 unchanged counterparts, 27 also matched another added path by content. Relative paths give the worker a specific counterpart to inspect even when several files have identical bytes. Both `METADATA` and `RECORD` changed in all 26 transitions. Of the five missing relative paths, one had an exact byte match elsewhere among the added members. A rule that discards all version-directory changes would therefore skip 99 content changes and five paths needing follow-up.
 
+A license reviewer can check for newline conversion before delegating a wording comparison. Of the 99 changed metadata counterparts, exactly one became byte-identical after replacing CRLF with LF on both sides. From pip 20.3 to 21.0, `LICENSE.txt` grew from 1,090 to 1,110 bytes as all 20 LF endings became CRLF. The other 98 pairs still differed after this check. Keep the original bytes for archive integrity checks.
+
 Replay with the pinned wheel directory as the first argument. This comparison uses the exact metadata root for each filename and preserves all nested directories and case.
 
 ```python
@@ -3486,6 +3488,9 @@ for old, new in zip(names, names[1:]):
                 counts["suffixPlusOther"] += 1
         else:
             counts["suffixChanged"] += 1
+            if before[path].replace(b"\r\n", b"\n") == after[counterpart].replace(b"\r\n", b"\n"):
+                counts["crlfOnly"] += 1
+                print(old, new, path, len(before[path]), len(after[counterpart]))
             if matches:
                 counts["changedButMatchesElsewhere"] += 1
     before = after
