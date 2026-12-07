@@ -3,7 +3,8 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-depth_candidates = runpy.run_path(str(Path(__file__).with_name("replay-usgs-extrema.py")))["depth_candidates"]
+api = runpy.run_path(str(Path(__file__).with_name("replay-usgs-extrema.py")))
+depth_candidates = api["depth_candidates"]
 
 
 class DepthCandidateTest(unittest.TestCase):
@@ -19,3 +20,14 @@ class DepthCandidateTest(unittest.TestCase):
             expected = {k for k in eligible if events[k][0] == peak}
             self.assertEqual(expected, {k for k in kept if events[k][1] >= cutoff and events[k][0] == peak})
         self.assertEqual(list(depth_candidates({})), [])
+
+    def test_depth_counts_include_nonwinning_events(self):
+        text = "id,mag,depth\na,5,40\nb,5,41\nc,4,40.5\n"
+        events = api["qualifying_events"](text, minimum_magnitude=None)
+        rows = api["depth_summaries"](events, [40, 42, 41, 40])
+        self.assertEqual([r["eligible"] for r in rows], [3, 0, 1, 3])
+        self.assertEqual([r["eventIds"] for r in rows], [["a", "b"], [], ["b"], ["a", "b"]])
+        self.assertIsNone(rows[1]["maxMagnitude"])
+        for extra in ("a,3,99", "d,NaN,5", "d,5,Infinity", "d,5,", "d,4,40,extra", "d,4"):
+            with self.assertRaises(ValueError):
+                api["qualifying_events"](text + extra, minimum_magnitude=None)
