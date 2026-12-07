@@ -29,6 +29,20 @@ test('direct worker guide evidence links resolve in the packaged catalog',async 
   }
 });
 
+test('worker guide benchmark search links return at least one topic',async ()=>{
+  const {benchmarkSections,matchingBenchmarks}=await import('./benchmark-catalog.mjs');
+  const guide=await readFile(new URL('./skills/free-sidekick/REFERENCE.md',import.meta.url),'utf8');
+  const sections=await benchmarkSections();
+  const links=guide.matchAll(/\]\(sidekick:\/\/benchmarks\/search\/([^)]*)\)/g);
+  const queries=new Set(Array.from(links,match=>match[1]));
+  assert.ok(queries.size>0);
+  for(const encoded of queries) {
+    assert.ok(!encoded.includes('/'),encoded);
+    const query=decodeURIComponent(encoded);
+    assert.ok(matchingBenchmarks(sections,query,false).length>0,`No benchmark titles match: ${query}`);
+  }
+});
+
 test('saved provider offer judgments replay against their cited notes and deadline states',()=>{
   const script=fileURLToPath(new URL('./bench/replay-provider-offer-cutoffs.mjs',import.meta.url));
   assert.match(execFileSync(process.execPath,[script],{encoding:'utf8'}),/Verified 4 worker judgments/);
