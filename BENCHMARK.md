@@ -6012,6 +6012,29 @@ conflicting = {n:rows for n,rows in by_line.items() if len({t for _,t in rows}) 
 print(len(exports), scoped, len(by_line), len(distinct_pairs), len(conflicting), sum(map(len,conflicting.values())))
 ```
 
+#### What does it cost to keep the source ID on every review row?
+
+For the 38 complete receipt exports above, a flat JSONL packet repeated the full receipt path on each of 118 rows. It used 14,539 UTF-8 bytes and 4,634 tokens. Sending one JSONL record per receipt, containing its path and ordered list of rows, used 11,054 bytes and 3,773 tokens. Expanding the grouped packet recovered all 118 original source, line and text triples in order. Grouping saved 861 tokens (18.6%) for this pooled handoff. Flat rows can travel independently; a row split from a group needs its enclosing source ID.
+
+Append this block to the strict-budget replay with `js-tiktoken` 1.0.21 available to Node. Each layout is counted as one packet with one LF per record. The input measure excludes task instructions, tool framing and worker replies.
+
+```python
+def jsonl(rows):
+    return ''.join(json.dumps(r,ensure_ascii=False,separators=(',',':'))+'\n' for r in rows)
+flat = [[path,n,text] for path,rows in exports.items() for n,text in rows]
+grouped = list(exports.items())
+assert [[p,n,t] for p,rows in map(json.loads,jsonl(grouped).split('\n')[:-1]) for n,t in rows] == flat
+encode = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const wire = fs.readFileSync(0,'utf8');
+console.log(Buffer.byteLength(wire), enc.encode(wire).length);
+"""
+for layout in (flat,grouped):
+    subprocess.run(['node','-e',encode],input=jsonl(layout).encode(),check=True)
+print('groups,rows',len(grouped),len(flat))
+```
+
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
 
 On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results. Sending the same route, direction, stops and eligibility flags once per scheduled trip took 106,416 tokens. The weighted packet saved 104,353 serialized input tokens (98.1%) for these count queries. Both packets omit clocks and trip IDs.
