@@ -5954,6 +5954,8 @@ subprocess.run(['node','-e',counter],input=json.dumps(packet).encode(),check=Tru
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
 
+In a separate [four-pattern synthetic trial](bench/receipts/weighted-trip-witness.json), Groq served `openai/gpt-oss-120b`. It counted seven trips from a looping pattern once each, rejected a reversed ride and a prohibited drop-off, and added three trips from the remaining pattern. Its total of ten and witness T11 (sequences 70 and 95) matched the input. All four receipt excerpts matched the supplied rows. The answer used readable line references in place of the requested literal `terminal:N` syntax. This single run used two requests, 924 input tokens and 1,520 output tokens.
+
 Choose the smallest trip ID within each pattern. All trips in that pattern offer the same ordered stop pairs. For a pair offered by multiple patterns, take the smallest of their representative IDs and resolve repeated visits on that trip in sequence order. The replay below extends the weighted packet above and checks each resulting tuple against the full trip inventory.
 
 ```python
