@@ -22752,6 +22752,53 @@ for split in ("test", "train"):
           sorted(person for person, count in per_person.items() if count >= 2))
 ```
 
+#### Can rounded sensor values identify the maximum-magnitude feature?
+
+A data-quality reviewer wants one reproducible source coordinate for the largest absolute normalized feature in each held-out UCI HAR window. The rule selects the lowest numbered column on an exact tie. The 2,947 windows contain 561 numbered columns each, and 2,607 windows already have ties at their recorded precision. Rounding the values before choosing a column introduces additional ties.
+
+| Decimal places sent | Windows with extra tied columns | Windows where the selected column changes |
+| ---: | ---: | ---: |
+| 2 | 2,877 | 2,047 |
+| 3 | 2,226 | 1,447 |
+| 4 | 1,602 | 735 |
+
+At four decimal places, test window 3 has a rounded maximum of 1.0000 at column 17, whose original magnitude is 0.99995394. The first column actually attaining the maximum is 64, with magnitude 1.0000000. Have the worker select from the recorded decimals and return the window ID, numbered column and original reading. Round display values after the selection. If only rounded readings survive, report the tied candidates and request original readings for those columns before applying the tie rule. Magnitude here is a property of the normalized data; the replay makes no claim about feature importance for activity recognition.
+
+Replay with the pinned UCI HAR download as the first argument. Decimal half-even rounding is applied to the absolute magnitude. The table counts windows, so multiple new ties in one window count once.
+
+```python
+import io, sys, zipfile
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_EVEN
+
+places = (2, 3, 4)
+counts = Counter()
+first = {}
+with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(
+        outer.read("UCI HAR Dataset.zip"))) as archive:
+    with archive.open("UCI HAR Dataset/test/X_test.txt") as rows:
+        for number, line in enumerate(rows, 1):
+            values = [abs(Decimal(token.decode("ascii"))) for token in line.split()]
+            largest = max(values)
+            winners = {i for i,v in enumerate(values, 1) if v == largest}
+            counts["windows"] += 1
+            counts["exact_ties"] += len(winners) > 1
+            for p in places:
+                unit = Decimal(1).scaleb(-p)
+                reduced = [v.quantize(unit, rounding=ROUND_HALF_EVEN) for v in values]
+                peak = max(reduced)
+                candidates = {i for i,v in enumerate(reduced, 1) if v == peak}
+                assert winners <= candidates
+                counts[p, "extra"] += winners != candidates
+                counts[p, "changed"] += min(winners) != min(candidates)
+                if min(winners) != min(candidates) and p not in first:
+                    c, w = min(candidates), min(winners)
+                    first[p] = (number, c, str(values[c-1]), w, str(largest))
+print(counts["windows"], counts["exact_ties"])
+for p in places:
+    print(p, counts[p,"extra"], counts[p,"changed"], first.get(p))
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
