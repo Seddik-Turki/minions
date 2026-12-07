@@ -193,6 +193,10 @@ def emit_rows(rows, args):
         rows = [row for row in rows if [row["suiteIndex"], row["caseIndex"]] == args.case]
         if not rows:
             raise ValueError("no matching diagnostic at the requested suite and case indexes")
+        if args.diagnostic is not None:
+            if args.diagnostic > len(rows):
+                raise ValueError(f"diagnostic {args.diagnostic} outside case with {len(rows)} selected diagnostics")
+            rows = [rows[args.diagnostic - 1]]
     for row in rows:
         sys.stdout.buffer.write(json_line(row))
 
@@ -358,7 +362,11 @@ if __name__ == "__main__":
     view.add_argument("--case", type=int, nargs=2, metavar=("SUITE", "CASE"), help="emit only this indexed case's diagnostics")
     parser.add_argument("--by-case", action="store_true",
                         help="with --compare-bodies, also compare body counts per suite, classname and testcase name")
+    parser.add_argument("--diagnostic", type=int, metavar="N",
+                        help="with --case, emit its Nth selected diagnostic in XML order (one-based)")
     args = parser.parse_args()
+    if args.diagnostic is not None and (args.case is None or args.diagnostic < 1):
+        parser.error("--diagnostic needs --case SUITE CASE and a positive one-based index")
     if args.by_case and args.compare_bodies is None:
         parser.error("--by-case requires --compare-bodies")
     if (args.index or args.case or args.shared_bodies or args.smallest_bytes or args.ambiguous_messages or args.body_digests or args.body is not None) and args.report is None and args.failure_rows is None:

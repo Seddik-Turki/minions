@@ -294,6 +294,23 @@ class FailureRowsTest(unittest.TestCase):
         self.assertEqual(rows[1]["text"], "plain & escaped")
         self.assertTrue(all("parts" not in row for row in rows))
 
+    def test_diagnostic_ordinal_uses_selected_case_and_retry_policy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "case.xml"
+            report.write_text('<testsuite><testcase><failure>other</failure></testcase>'
+                              '<testcase><flakyFailure>retry</flakyFailure><failure>first</failure>'
+                              '<error>second</error></testcase></testsuite>')
+            case = ("--case", "1", "2")
+            for selection, expected in [((), "second"), (("--include-retries",), "first")]:
+                result = run(*selection, *case, "--diagnostic", "2", report=report)
+                self.assertEqual(json.loads(result)["text"], expected)
+                self.assertEqual(result, run(*selection, *case, report=report).splitlines(keepends=True)[1])
+            for args in [("--diagnostic", "1"), (*case, "--diagnostic", "0"), (*case, "--diagnostic", "3")]:
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    run(*args, report=report)
+                self.assertEqual(error.exception.stdout, b"")
+                self.assertEqual(error.exception.returncode, 2)
+
     def test_index_omits_bodies_and_case_matches_full_output(self):
         full = [json.loads(line) for line in run("--include-retries", report=self.report).splitlines()]
         index = run("--include-retries", "--index", report=self.report).decode("utf8")
