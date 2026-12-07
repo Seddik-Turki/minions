@@ -22710,10 +22710,14 @@ A documentation reviewer can ask a worker to check example commands and the outp
 
 The other four marked docstrings raised a parser error. All four belonged to `dumps` in `pip/_vendor/toml/encoder.py`, lines 35–55 in pip 20.2, 20.3, 21.0 and 21.1. Python reported inconsistent leading whitespace in the decoded example. Send those occurrences for source inspection. To see one, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --docstring-lines 20.2 pip/_vendor/toml/encoder.py dumps`. The counts include repeated releases. Parsing establishes example boundaries and recorded output; this replay executes no example and measures no pass rate.
 
+Can two identical prompts share an expected-output review? Across the 5,462 parsed examples, there were 409 distinct prompt strings and 425 distinct prompt/output pairs. **Fifteen prompts had multiple recorded outputs.** In pip 20.0's `pip/_vendor/pkg_resources/__init__.py`, the fifth example asks `bool(warned)` after validating `foo/bar.txt` and expects `False`. The seventh asks the same question after validating `../foo/bar.txt` and expects `True`. A prompt-only review key would merge two different checks within the same docstring.
+
+Including all preceding parsed prompts and expected outputs in the docstring produced 463 distinct keys. Nine of those keys still had multiple expected outputs. For a review of what the documentation promises, carry the current expected output and source location along with any setup the worker needs. The counts compare parser-returned strings exactly, including whitespace. They describe written expectations and make no claim about runtime behavior.
+
 Run from the checkout with the wheel directory as the argument.
 
 ```python
-from collections import Counter
+from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 from zipfile import ZipFile
@@ -22725,6 +22729,7 @@ parser = doctest.DocTestParser()
 def inspect_examples(source):
     counts = Counter()
     first = {}
+    sessions = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
         tree = ast.parse(source)
@@ -22749,27 +22754,38 @@ def inspect_examples(source):
             first.setdefault("marker only", (node.body[0].lineno,
                              next(line.strip() for line in text.splitlines() if ">>>" in line)))
             continue
+        sessions.append(tuple((ex.source, ex.want) for ex in examples))
         counts["with examples"] += 1
         counts["examples"] += len(examples)
         counts["with expected output"] += sum(bool(ex.want) for ex in examples)
         counts["explicit skip"] += sum(ex.options.get(doctest.SKIP, False) for ex in examples)
-    return counts, first
+    return counts, first, sessions
 
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 total = Counter()
 witness = {}
+by_prompt = defaultdict(set)
+by_prefix = defaultdict(set)
+
 for name, digest in pins.items():
     path = Path(sys.argv[1]) / name
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
     with ZipFile(path) as wheel:
         for p in wheel.namelist():
             if p.startswith("pip/") and p.endswith(".py"):
-                counts, first = inspect_examples(wheel.read(p))
+                counts, first, sessions = inspect_examples(wheel.read(p))
                 total.update(counts)
+                for session in sessions:
+                    for index, (prompt, want) in enumerate(session):
+                        by_prompt[prompt].add(want)
+                        by_prefix[session[:index] + ((prompt, ""),)].add(want)
                 for kind, row in first.items():
                     witness.setdefault(kind, (name, p, row))
 print(dict(total))
 print(witness)
+conflicts = {p: outputs for p, outputs in by_prompt.items() if len(outputs) > 1}
+print(len(by_prompt), sum(map(len, by_prompt.values())), len(conflicts), len(by_prefix),
+      sum(len(outputs) > 1 for outputs in by_prefix.values()))
 ```
 
 #### Does a docstring citation include anything outside the expression?
