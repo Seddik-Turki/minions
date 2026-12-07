@@ -4663,6 +4663,38 @@ for fields in (("html",), ("html", "section"), ("html", "first"), ("html", "sect
 print("example IDs", len({r["example"] for r in examples}))
 ```
 
+With the expected HTML, section and first input line in hand, each of the ten unresolved groups has exactly two candidates. If the failure report already carries the original Markdown's UTF-8 byte length (including its line endings), eight pairs resolve from that metadata. The two equal-length pairs both differ on line 3. Examples 104 and 105 are 18 bytes each. Examples 582 and 583 are 25 bytes each and differ there only in the case of a reference label.
+
+Without byte lengths, ask for the earliest line that differs between the two known candidates. Line 2 suffices for six pairs and line 3 for the other four. Preserve trailing spaces and case in the reply. For pairs 126/130 and 239/240 the shorter input ends after line 1, so a worker must be able to report that line 2 is beyond the end of the supplied input. An empty line is a valid, different answer for pair 248/249.
+
+Continue the preceding replay with its final grouping (HTML, section and first line).
+
+```python
+from collections import Counter
+from itertools import zip_longest
+
+def source_lines(text):
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+by_id = {r["example"]: source_lines(r["markdown"]) for r in examples}
+depths = Counter()
+for ids in collisions:
+    a, b = ids
+    for line, (left, right) in enumerate(zip_longest(by_id[a], by_id[b]), 1):
+        if left != right:
+            depths[line] += 1
+            print(a, b, line, repr(left), repr(right))
+            break
+    else:
+        raise AssertionError(ids)
+print("first distinguishing lines", sorted(depths.items()))
+sizes = {r["example"]: len(r["markdown"].encode("utf-8")) for r in examples}
+print("equal byte lengths", [(a, b) for a, b in collisions if sizes[a] == sizes[b]])
+```
+
 #### Which Markdown fixtures distinguish six candidate renderer settings?
 
 Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
