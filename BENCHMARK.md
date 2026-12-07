@@ -23481,6 +23481,38 @@ for rule in ('multiple rows', 'smaller byte bound', 'smaller token bound'):
     print(rule, indexed, total, worse, missed)
 ```
 
+#### Can a worker inspect any one diagnostic within a fixed input allowance?
+
+A CI host can reserve a cumulative input allowance for one report. Send the full report when it fits. Otherwise, charge the occurrence index and one requested row against the same allowance. The worker can choose freely only if every row fits after the index. A row that fits by itself may exceed the remaining allowance.
+
+| Data-token allowance per report | Full report fits | Only staged, any row fits | Only staged, some rows fit | Neither route fits a row |
+| ---: | ---: | ---: | ---: | ---: |
+| 256 | 50 | 0 | 1 | 33 |
+| 512 | 61 | 2 | 0 | 21 |
+| 1,024 | 74 | 3 | 1 | 6 |
+| 2,048 | 77 | 5 | 1 | 1 |
+| 4,096 | 80 | 3 | 0 | 1 |
+
+At 2,048 tokens the host can promise access to any one diagnostic in 82 of 84 reports. Counting the report where only some rows fit would overstate coverage by one. Doubling the allowance to 4,096 raises guaranteed coverage by one report, to 83.
+
+Continue the tokenized JUnit replay above. Each row counts reports once. Equality fits, and the allowance covers serialized diagnostic inputs only.
+
+```python
+for cap in (256, 512, 1024, 2048, 4096):
+    counts = Counter()
+    for full, index, *rows in sizes:
+        if full <= cap:
+            counts['direct'] += 1
+        elif index + max(rows) <= cap:
+            counts['any row'] += 1
+        elif index + min(rows) <= cap:
+            counts['some rows'] += 1
+        else:
+            counts['no row'] += 1
+    assert sum(counts.values()) == len(sizes)
+    print(cap, *(counts[key] for key in ('direct', 'any row', 'some rows', 'no row')))
+```
+
 ### Can whole JUnit reports fit into bounded worker packets?
 
 With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.
