@@ -26862,3 +26862,37 @@ for route, service, missing, live_below, live_le in unresolved:
         assert median(alternative) == (duration if duration < candidate else candidate)
     print(route, "below needed for a lower median", rank - live_below)
 ```
+
+## When does opening a benchmark overview save worker context?
+
+At repository revision `9c3febf3677ca04163099fee623a5cf6f39892bd`, the MCP catalog had 981 topics, including 83 parents with child studies. Reading each of those 83 parents in full once took 432,603 serialized Markdown tokens. Reading just their opening sections and child links took 80,473. These totals describe a catalog scan, not a typical session.
+
+For a question needing one child study, compare two reads (parent overview, then child) with one full parent read. Across all 511 parent-child pairs, two reads used fewer content tokens in 492 cases, the same in 17 and more in two. For example, the JSON Schema format-checker parent cost 825 tokens in full, while its overview followed by the child on explicitly supplying a format checker cost 849. If a search already returned the desired child URI, read that child directly. Use the overview when the choice of child is still open. The comparison counts each MCP Markdown body separately with `o200k_base`. It excludes tool requests, response envelopes and model reasoning.
+
+Replay from a checkout of the stated revision with Node and `js-tiktoken` 1.0.21. Save the block as `overview-cost.mjs` in the checkout root and run `node overview-cost.mjs PATH_TO_JS_TIKTOKEN`. The catalog and the measured content can change between revisions.
+
+```js
+import {benchmarkSections, benchmarkOverview} from './benchmark-catalog.mjs';
+import {createRequire} from 'node:module';
+const enc = createRequire(import.meta.url)(process.argv[2]).getEncoding('o200k_base');
+const topics = await benchmarkSections();
+const parents = topics.filter(t => t.navigation);
+let fullTotal = 0, overviewTotal = 0, cheaper = 0, equal = 0, dearer = 0;
+let expensiveExample;
+for (const parent of parents) {
+  const full = enc.encode(parent.text).length;
+  const overview = enc.encode(benchmarkOverview(parent, parent.text)).length;
+  fullTotal += full;
+  overviewTotal += overview;
+  for (const child of topics.filter(t => t.uri.startsWith(parent.uri + '/'))) {
+    const combined = overview + enc.encode(child.text).length;
+    if (combined < full) cheaper++;
+    else if (combined === full) equal++;
+    else {
+      dearer++;
+      expensiveExample ??= [parent.title, child.title, full, combined];
+    }
+  }
+}
+console.log({topics:topics.length, parents:parents.length, fullTotal, overviewTotal, cheaper, equal, dearer, expensiveExample});
+```
