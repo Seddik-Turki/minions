@@ -3317,6 +3317,12 @@ test('demo verifies structured finding values and citation assignment',async t=>
   const verify=()=>spawnSync(process.execPath,[bin,'demo','--verify-findings',saved],{encoding:'utf8'});
   await writeFile(saved,JSON.stringify(trial));
   assert.equal(verify().status,0);
+  const fileQuotes=trial.sourceLines.map(row=>({...row,file:'demo/asset-build.log'}));
+  await writeFile(saved,JSON.stringify({...trial,sourceLines:fileQuotes}));
+  const fileResult=verify();
+  assert.equal(fileResult.status,1);
+  assert.equal(fileResult.stdout,'');
+  assert.match(fileResult.stderr,/contents of demo\/asset-build\.log as terminalOutput/);
   for(const sourceLines of [undefined, []]) {
     await writeFile(saved,JSON.stringify({...trial,sourceLines}));
     const result=verify();

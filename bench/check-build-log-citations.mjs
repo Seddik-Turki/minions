@@ -15,7 +15,9 @@ async function checkReceipt(path, verifyFindings) {
   if(lines.at(-1)==='') lines.pop();
   const cited=new Set();
   for(const row of receipt.sourceLines) {
-    if(row?.file!=='<terminal>' || !Number.isSafeInteger(row.line) || row.line<1 || row.line>lines.length)
+    if(row?.file!=='<terminal>')
+      throw Error('The demo requires terminal citations. Pass the contents of demo/asset-build.log as terminalOutput and ask the worker to cite each finding as <terminal>:N.');
+    if(!Number.isSafeInteger(row.line) || row.line<1 || row.line>lines.length)
       throw Error('Expected an in-range terminal citation from the bundled demo.');
     if(row.text!==lines[row.line-1]) throw Error('Quoted text differs from demo log line '+row.line+'.');
     cited.add(row.line);
