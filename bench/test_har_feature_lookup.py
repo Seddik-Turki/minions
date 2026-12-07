@@ -135,6 +135,25 @@ class FeatureLookupTest(unittest.TestCase):
             capture_output=True, text=True,
         )
 
+    def test_exact_magnitude_preserves_source_values_and_ties(self):
+        inner = io.BytesIO()
+        with ZipFile(inner, "w") as data:
+            data.writestr("UCI HAR Dataset/features.txt", "1 band\n2 band\n3 other\n")
+            data.writestr("UCI HAR Dataset/test/X_test.txt",
+                          "0.99999999999999999999999999999 -1.00 1e0\n-0 0.0 +0\n0 NaN 1\n")
+        with ZipFile(self.archive, "w") as outer:
+            outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+        cmd = [sys.executable, SCRIPT, self.archive, "--feature-maximum", "test"]
+        first = json.loads(subprocess.check_output([*cmd, "1"]))
+        self.assertEqual(first, dict(split="test", row=1, selectedColumn=2, ties=[
+            dict(column=2, feature="band", value="-1.00"), dict(column=3, feature="other", value="1e0")]))
+        zero = json.loads(subprocess.check_output([*cmd, "2"]))
+        self.assertEqual(zero["selectedColumn"], 1)
+        self.assertEqual([r["value"] for r in zero["ties"]], ["-0", "0.0", "+0"])
+        invalid = subprocess.run([*cmd, "3"], capture_output=True, text=True)
+        self.assertEqual((invalid.returncode, invalid.stdout), (2, ""))
+        self.assertIn("Expected a finite decimal", invalid.stderr)
+
     def test_training_range_witness(self):
         cmd = [sys.executable, SCRIPT, self.archive, "--training-range-exceptions"]
         row = json.loads(subprocess.check_output([*cmd, "1"]))["exceptions"]

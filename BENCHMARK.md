@@ -22754,6 +22754,8 @@ for split in ("test", "train"):
 
 #### Can rounded sensor values identify the maximum-magnitude feature?
 
+Check a single window with `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --feature-maximum test 3`. The JSON gives the selected column and every exact tie in column order, with the feature name and original signed value.
+
 A data-quality reviewer wants one reproducible source coordinate for the largest absolute normalized feature in each held-out UCI HAR window. The rule selects the lowest numbered column on an exact tie. The 2,947 windows contain 561 numbered columns each, and 2,607 windows already have ties at their recorded precision. Rounding the values before choosing a column introduces additional ties.
 
 | Decimal places sent | Windows with extra tied columns | Windows where the selected column changes |
