@@ -22223,6 +22223,8 @@ For four workers, the busiest worker must receive at least the larger of the lar
 
 The busiest transition, 21.0 to 21.1, had 382 tickets. The largest directory contained 39, and the four-worker assignment peaked at 96. Three other transitions required exceeding the evenly divided target to preserve directories: 21.3 to 22.0 (74 versus 64), 22.0 to 22.1 (38 versus 37), and 24.3 to 25.0 (28 versus 26). For the first of these, `pip/_vendor/rich` alone supplied 74 tickets. If 64 is a hard cap there, split that directory or change the assignment constraint.
 
+If each ticket sends the full source for every available side, the 4,037 tickets carry 102,382,585 uncompressed bytes. This counts both revisions of an edit, the new file for an addition, and the old file for a removal. Assigning directories by byte size reduced the busiest worker's byte load in 24 of 26 transitions and tied in two. The largest reduction was pip 20.3 to 21.0: the same 8,883,638 bytes were distributed with a peak of 3,146,929 bytes under file-count balancing and 2,221,385 under byte balancing. For a worker with a byte limit, check its assigned byte total before sending. These totals exclude prompts and serialization.
+
 Run from the checkout root with the pinned wheel directory as the argument.
 
 ```python
@@ -22234,12 +22236,14 @@ import runpy, sys, zipfile
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 previous = None
 results = []
+byte_results = []
 for name, checksum in pins.items():
     wheel = Path(sys.argv[1]) / name
     assert sha256(wheel.read_bytes()).hexdigest() == checksum
     release = name.split("-")[1]
     with zipfile.ZipFile(wheel) as archive:
         paths = [p for p in archive.namelist() if p.startswith("pip/") and p.endswith(".py")]
+        lengths = {p: archive.getinfo(p).file_size for p in paths}
         assert len(paths) == len(set(paths))
         current = {p: sha256(archive.read(p)).digest() for p in paths}
     if previous is not None:
@@ -22247,19 +22251,35 @@ for name, checksum in pins.items():
         loads = Counter(p.rsplit("/", 1)[0] for p in tickets)
         directory, largest = min(loads.items(), key=lambda item: (-item[1], item[0]))
         ideal = (len(tickets) + 3) // 4
-        workers = [0] * 4
-        for folder in sorted(loads, key=lambda p: (-loads[p], p)):
-            worker = min(range(4), key=workers.__getitem__)
-            workers[worker] += loads[folder]
-        assert sum(workers) == len(tickets)
-        results.append((len(tickets), prior_release, release, directory, largest, ideal, max(workers)))
-    prior_release, previous = release, current
+        volumes = Counter()
+        for path in tickets:
+            folder = path.rsplit("/", 1)[0]
+            volumes[folder] += lengths.get(path, 0) + prior_lengths.get(path, 0)
+        peaks = []
+        for weights in (loads, volumes):
+            assigned = [0] * 4
+            byte_loads = [0] * 4
+            for folder in sorted(weights, key=lambda p: (-weights[p], p)):
+                worker = min(range(4), key=assigned.__getitem__)
+                assigned[worker] += weights[folder]
+                byte_loads[worker] += volumes[folder]
+            assert sum(byte_loads) == sum(volumes.values())
+            if weights is loads:
+                ticket_peak = max(assigned)
+                assert sum(assigned) == len(tickets)
+            peaks.append(max(byte_loads))
+        byte_results.append((prior_release, release, sum(volumes.values()), *peaks))
+        results.append((len(tickets), prior_release, release, directory, largest, ideal, ticket_peak))
+    prior_release, previous, prior_lengths = release, current, lengths
 print("tickets, transitions over four-worker target:", sum(r[0] for r in results),
       sum(r[4] > r[5] for r in results))
 print("busiest transition:", max(results))
 print("largest directory assignment:", max(results, key=lambda r: r[4]))
 print("assignments meeting lower bound:", sum(r[6] == max(r[4], r[5]) for r in results))
 print("forced overloads:", [(r[1:3], r[4:]) for r in results if r[4] > r[5]])
+print('byte peaks lower/equal/higher:', [sum((b > a) - (b < a) == sign for _, _, _, a, b in byte_results) for sign in (-1, 0, 1)])
+print('largest peak reduction:', max(byte_results, key=lambda row: row[3] - row[4]))
+print('total source bytes:', sum(row[2] for row in byte_results))
 ```
 
 #### How many edits survive a preview of the first and last source lines?
