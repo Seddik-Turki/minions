@@ -16447,6 +16447,8 @@ Only 366 of 1,382 caption rows beginning with a literal `Table N:` had the same 
 
 The CLI also recognizes case variants, Fig. and Fig, and a period followed by whitespace or the end of the caption. These forms locate 163 additional table rows and 272 additional figure rows in the pinned archive, bringing coverage to 2,742 of 2,878 nonblank captions. A period followed by a digit is excluded so a request for Table 1 cannot select Table 1.2.
 
+Uppercase Roman numerals are also accepted as the printed label. They cover 84 additional caption rows, ranging from I through VIII on this archive. For example, `--caption-label 1906.08871 Table IV` returns archive index 9. Use the numeral printed on the paper when issuing the lookup. Decimal and Roman labels are queried separately.
+
 For paper 1911.04474, Table 1 is archive index 5. Run `python bench/survey-qasper.py ARCHIVE --caption-label 1911.04474 Table 1` to list every matching caption, filename and paper-qualified index. Supply the selected index to `--check-answer-caption`. For a repeated label, inspect the captions and surrounding text before choosing.
 
 ```python

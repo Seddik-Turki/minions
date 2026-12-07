@@ -2106,7 +2106,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-packet-tokens", action="store_true", help="Compare inline and shared expanded caption rows per paper (requires js-tiktoken)")
     parser.add_argument("--include-caption-ties", action="store_true", help="Include every caption tied with the third candidate in a caption search")
     parser.add_argument("--caption-label", nargs=3, metavar=("PAPER", "KIND", "NUMBER"),
-                        help="Find a numbered Table, Figure or Fig. caption with a colon or sentence-ending period")
+                        help="Find a Table, Figure or Fig. caption by its printed decimal or uppercase Roman numeral")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
@@ -2401,10 +2401,12 @@ if __name__ == "__main__":
         pid, kind, number = args.caption_label
         if pid not in papers:
             parser.error(f"unknown paper ID: {pid}")
-        if kind not in ("Table", "Figure") or not re.fullmatch(r"[1-9][0-9]*", number):
-            parser.error("--caption-label expects Table or Figure and a positive decimal number")
+        roman = number and re.fullmatch(r"M{0,3}(CM|CD|D?C{0,3})(XC|XL|L?X{0,3})(IX|IV|V?I{0,3})", number)
+        if kind not in ("Table", "Figure") or not (roman or re.fullmatch(r"[1-9][0-9]*", number)):
+            parser.error("--caption-label expects Table or Figure and a positive decimal or uppercase Roman numeral")
         prefix = r"(?:Figure|Fig\.?)" if kind == "Figure" else "Table"
-        label = re.compile(rf"^{prefix}\s+{number}\s*(?::|\.(?=\s|$))", re.IGNORECASE)
+        ending = r"(?=\s|:|\.(?:\s|$)|$)" if roman else r"\s*(?::|\.(?=\s|$))"
+        label = re.compile(rf"^{prefix}\s+{number}{ending}", re.IGNORECASE)
         result = {"paper": pid, "label": f"{kind} {number}", "matches": [
             {"captionId": f"{pid}/{index}", "file": item["file"], "caption": item["caption"]}
             for index, item in enumerate(papers[pid]["figures_and_tables"], 1) if label.match(item["caption"])
