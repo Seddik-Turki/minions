@@ -4777,6 +4777,8 @@ Starting from the byte assignment, exchange *Code spans* with *Indented code blo
 
 A format change also made the original byte-balanced assignment fit both limits without moving a section. Write a two-field section header once, followed by one JSON line per fixture containing only the numeric ID, Markdown and expected HTML. Across the same four packets, payload size fell from 66,266 to 55,109 bytes and from 26,691 to 24,403 tokens. The largest grouped packet used 14,546 bytes and 6,501 tokens. A round-trip check restores every original row in packet order, including whitespace in both text fields. This encoding assumes workers receive the section header with its rows.
 
+A retry that receives only a page of fixtures also needs its opening section. Dividing each worker's packet into pages of up to 32 fixtures produced 22 pages. Eighteen started inside an existing section. Across those pages, 255 fixture rows would lack a section label if read independently up to the next header. Repeating the opening header on those 18 pages let a fresh decoder reconstruct every row on every page. The 22 payloads totaled 24,526 tokens, just 123 more than the four whole packets. This counts each page once and excludes request envelopes and retry traffic.
+
 Save the following as a CommonJS script beside `js-tiktoken@1.0.21` and pass the pinned CommonMark JSON path as its argument. Token counts use `o200k_base`.
 
 ```javascript
@@ -4813,22 +4815,37 @@ for (const unit of ['bytes','tokens']) {
   if (unit === 'bytes') {
     for (const packet of packets) {
       const flat = packet.items.flatMap(s => s.text.trimEnd().split('\n').map(line => JSON.parse(line)));
-      const grouped = packet.items.flatMap(s => [
-        ['section', s.name],
-        ...s.text.trimEnd().split('\n').map(line => {
-          const [id, , markdown, html] = JSON.parse(line);
-          return [id, markdown, html];
-        })
-      ]).map(row => JSON.stringify(row) + '\n').join('');
-      let section;
-      const restored = [];
-      for (const line of grouped.trimEnd().split('\n')) {
-        const [id, markdown, html] = JSON.parse(line);
-        if (id === 'section') section = markdown;
-        else restored.push([id, section, markdown, html]);
+      for (const pageSize of [flat.length, 32]) {
+        let pages = 0, repeated = 0, affected = 0, bytes = 0, tokens = 0;
+        for (let start = 0; start < flat.length; start += pageSize) {
+          const slice = flat.slice(start, start + pageSize);
+          if (start && flat[start-1][1] === slice[0][1]) {
+            repeated++;
+            const next = slice.findIndex(row => row[1] !== slice[0][1]);
+            affected += next < 0 ? slice.length : next;
+          }
+          const lines = [];
+          let active;
+          for (const [id, name, markdown, html] of slice) {
+            if (name !== active) lines.push(['section', name]);
+            lines.push([id, markdown, html]);
+            active = name;
+          }
+          const text = lines.map(row => JSON.stringify(row) + '\n').join('');
+          let header;
+          const restored = [];
+          for (const line of text.trimEnd().split('\n')) {
+            const [id, a, b] = JSON.parse(line);
+            if (id === 'section') header = a;
+            else restored.push([id, header, a, b]);
+          }
+          assert.deepEqual(restored, slice);
+          pages++;
+          bytes += Buffer.byteLength(text);
+          tokens += enc.encode(text).length;
+        }
+        console.log({pageSize, pages, repeated, affected, bytes, tokens});
       }
-      assert.deepEqual(restored, flat);
-      console.log('grouped', Buffer.byteLength(grouped), enc.encode(grouped).length);
     }
     for (const [left,right] of [['Code spans','Indented code blocks'],['Images','Fenced code blocks']]) {
       const a = packets.find(p => p.items.some(s => s.name === left)).items;
