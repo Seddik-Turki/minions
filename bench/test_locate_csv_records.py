@@ -36,6 +36,22 @@ class RecordSpanTest(unittest.TestCase):
                                       capture_output=True)
             self.assertEqual(rejected.returncode, 2)
 
+    def test_all_groups_returns_each_first_span_and_count(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rows.csv"
+            path.write_text("id,g,x\n" + "".join(f"{i},{i},v\n" for i in range(25)) +
+                            "25,0,v\n", encoding="utf8")
+            cli = [sys.executable, Path(__file__).with_name("locate-csv-records.py"), path]
+            match = cli + ["--field", "x", "--equals", "v"]
+            grouped = match + ["--id-field", "id", "--group-by", "g"]
+            result = json.loads(subprocess.check_output(grouped + ["--all-groups"]))
+            self.assertEqual(result, json.loads(subprocess.check_output(grouped + ["--limit", "25"])))
+            self.assertEqual((result["groups"], result["omittedGroups"]), (25, 0))
+            self.assertEqual((result["items"][0]["id"], result["items"][0]["count"]), ("0", 2))
+            for args in (match + ["--all-groups"], grouped + ["--limit", "1", "--all-groups"],
+                         cli + ["--chunk-records", "1", "--all-groups"]):
+                self.assertEqual(subprocess.run(args, capture_output=True).returncode, 2)
+
     def test_budget_after_physical_newline_conversion(self):
         raw = b'\xef\xbb\xbfid,v\r1,"a\nb"\r\n\r2,c'
         with tempfile.TemporaryDirectory() as directory:

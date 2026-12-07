@@ -7643,6 +7643,14 @@ On the [pinned 2013 flights table](#how-many-flight-records-have-a-reported-airc
 
 On January 2 the first three IDs were 1778, 1779 and 1780, all at EWR. IDs 1778 (EWR), 1783 (JFK) and 1784 (LGA) represent all three origins with the same review budget. If workers scan disjoint row ranges, each can return its minimum ID for every date-origin pair with a missing departure time. The parent then takes the minimum per pair across all completed ranges. Row IDs locate examples; the missing time alone gives no reason for the omission.
 
+Build the review queue directly with the packaged locator:
+
+```sh
+python bench/locate-csv-records.py flights.csv --field dep_time --equals="" --group-by year --group-by month --group-by day --group-by origin --id-field rownames --all-groups --json-lines
+```
+
+The first output line reports 872 groups and zero omitted groups. Each following line gives the first matching record in file order, its physical line span and the full group count. On this CSV the numeric IDs increase in file order. On a reordered export the locator still picks the first physical match, while the SQL selects the smallest numeric ID.
+
 Run this on the flights CSV imported as `flights`. It returns the example count and distinct airport-day count for each selection rule.
 
 ```sql

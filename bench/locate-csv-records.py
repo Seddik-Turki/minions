@@ -105,7 +105,7 @@ def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(),
            where_equals=()):
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
-    if limit and id_field is None:
+    if limit != 0 and id_field is None:
         raise ValueError("--id-field is required when returning record spans")
     filters = [(field, value), *where_equals]
     for name in (id_field, *group_by, *group_presence, *(name for name, _ in filters)):
@@ -126,7 +126,7 @@ def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(),
                 values = tuple(row[i] for i in group_columns)
                 present = tuple(bool(row[i]) for i in presence_columns)
                 key = values, present
-                if key not in counts and len(hits) < limit:
+                if key not in counts and (limit is None or len(hits) < limit):
                     hits.append({"values": dict(zip(group_by, values)),
                                  "present": dict(zip(group_presence, present)),
                                  "id": row[id_col], "firstLine": start, "lastLine": end})
@@ -238,7 +238,10 @@ if __name__ == "__main__":
     parser.add_argument("--group-presence", action="append", default=[], metavar="FIELD",
                         help="group matching spans by whether the field is nonempty (repeatable)")
     parser.add_argument("--id-field", help="identifier column (optional with --limit 0)")
-    parser.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
+    sample_size = parser.add_mutually_exclusive_group()
+    sample_size.add_argument("--limit", type=int, help="maximum matching spans (default: 20)")
+    sample_size.add_argument("--all-groups", action="store_true",
+                             help="return one example and the match count for every observed group")
     parser.add_argument("--require-no-omissions", action="store_true",
                         help="exit 3 after printing a match report if the limit omitted spans or groups")
     parser.add_argument("--json-lines", action="store_true", help="write the summary first, then one match, group or chunk per line")
@@ -254,6 +257,8 @@ if __name__ == "__main__":
         parser.error("--field requires --equals")
     if args.field is None and any(v is not None for v in (args.equals, args.id_field, args.limit)):
         parser.error("Chunk planning cannot be combined with match options")
+    if args.all_groups and (args.field is None or not (args.group_by or args.group_presence)):
+        parser.error("--all-groups requires a match grouped by --group-by or --group-presence")
     if args.require_no_omissions and args.field is None:
         parser.error("--require-no-omissions requires --field")
     if args.field is None and args.where_equals:
@@ -273,7 +278,9 @@ if __name__ == "__main__":
                 if args.measure_bytes:
                     measure_packet_bytes(stream, result, args.packet_newlines)
             else:
-                limit = 20 if args.limit is None else args.limit
+                limit = args.limit
+                if limit is None and not args.all_groups:
+                    limit = 20
                 result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter,
                                 group_by=args.group_by, group_presence=args.group_presence, where_equals=args.where_equals)
     except (OSError, ValueError, csv.Error) as error:
