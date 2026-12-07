@@ -16735,6 +16735,60 @@ print("best single expansion mismatches:", sum(len(rows) - max(collections.Count
 print("ADR:", by_short["ADR"])
 ```
 
+#### How much worker context does a cited glossary entry use?
+
+Across the 416-paper Qasper archive, 1,078 paper–abbreviation lookups produced at least one literal definition. For each lookup we compared a packet containing every matching paragraph with one containing just the original expansion at each occurrence. Both packets carried the abbreviation and the same paper-qualified paragraph IDs. Re-extracting the definitions from the full packets recovered all 1,196 cited strings in order, including repeated occurrences.
+
+| Packet contents | Tokens summed across 1,078 lookups | Lookups fitting 512 tokens |
+| --- | ---: | ---: |
+| Full text of each defining paragraph, sent once per lookup | 207,536 | 1,052 |
+| Exact expansion and paragraph ID at each occurrence | 23,662 | 1,078 |
+
+All 1,078 extracted packets were smaller, using 88.6% fewer serialized tokens overall. For a worker asked to reproduce the wording, send the extracted entries first. For a question about how the authors use the term, the parent can retrieve the cited paragraph. This replay covers the glossary portion of the handoff. It measures neither billed usage nor answer quality.
+
+Save the two blocks as `pack-glossary.py` and `count-glossary.cjs`. From the repository root, run `python pack-glossary.py ARCHIVE | node count-glossary.cjs js-tiktoken` with js-tiktoken 1.0.21 available to the counter. Each lookup is tokenized separately as compact JSON using o200k_base.
+
+```python
+import json, re, runpy, sys, tarfile
+api = runpy.run_path("bench/survey-qasper.py")
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+for pid, paper in papers.items():
+    body = {pid + "/" + pos: text for pos, text in api["body_passages"](paper)}
+    candidates = {m for text in body.values() for m in re.findall(r"\(([A-Z]{2,6})\)", text)}
+    for short in sorted(candidates):
+        matches = api["abbreviation_definitions"]({pid: paper}, short)["matches"]
+        if not matches:
+            continue
+        compact = [[m["passageId"], m["expansion"]] for m in matches]
+        full = [[key, body[key]] for key in dict.fromkeys(key for key, _ in compact)]
+        recovered = []
+        pattern = r"(?<![\w-])(" + r"\s+".join(c + "[a-z]*" for c in short) + r")\s*$"
+        for key, text in full:
+            for marker in re.finditer(r"\(" + short + r"\)", text):
+                found = re.search(pattern, text[:marker.start()], re.I | re.ASCII)
+                if found:
+                    recovered.append([key, found[1]])
+        assert recovered == compact
+        print(json.dumps([[short, full], [short, compact]]))
+```
+
+```js
+const fs = require("node:fs");
+const encoder = require(process.argv[2]).getEncoding("o200k_base");
+const totals = [0, 0], fit512 = [0, 0];
+let queries = 0, shorter = 0, occurrences = 0;
+for (const line of fs.readFileSync(0, "utf8").trimEnd().split(/\r?\n/)) {
+  const packets = JSON.parse(line);
+  const sizes = packets.map(packet => encoder.encode(JSON.stringify(packet)).length);
+  queries++;
+  occurrences += packets[1][1].length;
+  shorter += sizes[1] < sizes[0];
+  sizes.forEach((size, i) => { totals[i] += size; fit512[i] += size <= 512; });
+}
+console.log({queries, occurrences, shorter, totals, fit512});
+```
+
 #### Will the paragraphs around an abbreviation explain it?
 
 For a worker reading one research passage, adding its two neighbors recovered 287 additional use combinations with a definition in the Qasper test archive. There were 4,417 distinct (paper, abbreviation, use paragraph) combinations for abbreviations with at least one literal definition somewhere in that paper. Of those, 1,192 had a definition in the same paragraph. Including one paragraph on each side raised coverage to 1,479, leaving 2,938 without a definition in the window. Even a ten-paragraph radius reached only 2,578.
