@@ -547,7 +547,7 @@ class QuoteScopeTest(unittest.TestCase):
 
     def test_exact_paragraph_cli_preserves_whitespace_and_scope(self):
         def paper(rows):
-            return {"full_text": [{"paragraphs": rows}], "qas": []}
+            return {"title": "Shared title", "full_text": [{"paragraphs": rows}], "qas": []}
         multiline = 'quote "one"\r\n雪'
         papers = {"a": paper(["", "a b", "a  b", "a b c"]), "b": paper(["a b", multiline])}
         with tempfile.TemporaryDirectory() as folder:
@@ -558,6 +558,14 @@ class QuoteScopeTest(unittest.TestCase):
                 member.size = len(data)
                 archive.addfile(member, io.BytesIO(data))
             cmd = [sys.executable, Path(__file__).with_name("survey-qasper.py"), path, "--locate-quote", "a b"]
+            title_cmd = cmd[:-2] + ["--locate-title-opening", "shared", "--at-coordinate", "S1P2"]
+            for extra, expected_count in [([], 2), (["--with-passage-opening", "a"], 1),
+                                          (["--with-passage-opening", "absent"], 0)]:
+                plain = subprocess.check_output(title_cmd + extra)
+                gated = subprocess.run(title_cmd + extra + ["--require-unique-paragraph"], capture_output=True)
+                self.assertEqual(len(json.loads(plain)["matches"]), expected_count)
+                self.assertEqual((gated.returncode, gated.stdout, gated.stderr),
+                                 (0 if expected_count == 1 else 3, plain, b""))
             def lookup(*args):
                 return json.loads(subprocess.check_output(cmd + list(args)))
             self.assertEqual(lookup()["matchingParagraphs"], ["a/S1P2", "a/S1P3", "a/S1P4", "b/S1P1"])

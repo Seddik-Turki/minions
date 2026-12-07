@@ -2192,7 +2192,7 @@ if __name__ == "__main__":
     parser.add_argument("--exact-paragraph", action="store_true",
                         help="with --locate-quote, match the complete body paragraph including whitespace")
     parser.add_argument("--require-unique-paragraph", action="store_true",
-                        help="with a quote lookup, print its usual result and exit 3 unless exactly one paragraph matches in scope")
+                        help="with a quote or title lookup, print its usual result and exit 3 unless exactly one paragraph matches in scope")
     parser.add_argument("--paragraph-opening", action="store_true",
                         help="with quote lookup, match the first excerpt at the start of the paragraph after whitespace normalization")
     parser.add_argument("--at-coordinate", metavar="SnPm",
@@ -2267,8 +2267,8 @@ if __name__ == "__main__":
         parser.error("--paragraph-opening requires quote lookup and cannot be combined with --exact-paragraph")
     if args.exact_paragraph and (args.locate_quote is None or args.also_contains is not None or args.followed_by is not None):
         parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
-    if args.require_unique_paragraph and args.locate_quote is None:
-        parser.error("--require-unique-paragraph requires --locate-quote or --locate-quote-file")
+    if args.require_unique_paragraph and args.locate_quote is None and args.locate_title_opening is None:
+        parser.error("--require-unique-paragraph requires --locate-quote, --locate-quote-file or --locate-title-opening")
     if args.with_passage_opening is not None and (args.locate_title_opening is None or not args.with_passage_opening.strip()):
         parser.error("--with-passage-opening requires --locate-title-opening and nonblank paragraph words")
     if args.locate_title_opening is not None and (not args.locate_title_opening[0].strip() or args.at_coordinate is None):
@@ -2661,6 +2661,11 @@ if __name__ == "__main__":
     if "pairedCheck" in result and not result["pairedCheck"]["matchingAnnotationIds"]:
         sys.exit(3)
     if args.require_unique_paragraph:
-        count = result["matchingParagraphCount"] if args.quote_summary else len(result["matchingParagraphs"])
+        if args.locate_title_opening is not None:
+            count = len(result["matches"])
+        elif args.quote_summary:
+            count = result["matchingParagraphCount"]
+        else:
+            count = len(result["matchingParagraphs"])
         if count != 1:
             sys.exit(3)
