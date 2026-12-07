@@ -19431,6 +19431,47 @@ for pid,coordinate,phrase in sorted(tickets):
 print(len(tickets),dict(sorted(results.items())))
 ```
 
+#### How much source text resolves the incorrect unique paper matches?
+
+For the 128 lookups where the answer phrase and coordinate identified a single wrong paper, we replaced the answer phrase with the actual opening words of the originating evidence paragraph. The 128 lookups covered 101 distinct paper/coordinate locations. Searching each coordinate across all 416 papers produced these counts of unique correct locations:
+
+| Words taken from the opening | Match only at the start | Match anywhere in the paragraph |
+|---:|---:|---:|
+| 1 | 65 | 58 |
+| 2 | 109 | 103 |
+| 4 | 127 | 126 |
+| 8 | 128 | 128 |
+
+For example, `Attentive Reader` at `S9P1` identified paper `1603.01547`. The annotation came from `1602.04341`. The actual opening, “This work focuses on the comparison with systems”, identified `1602.04341/S9P1` uniquely under both search rules. The packaged lookup reproduces the anywhere-in-paragraph match using `--locate-quote "This work focuses on the comparison with systems" --at-coordinate S9P1 --quote-summary`.
+
+This replay takes excerpts from the known source. It measures how well a correctly copied excerpt distinguishes the paper within this specific failure set. A live worker would still have to read the assigned passage and return its wording accurately.
+
+Append to the preceding answer-word replay.
+
+```python
+widths = (1,2,4,8)
+resolved = Counter()
+anywhere = Counter()
+origins = set()
+example = None
+for pid,coord,phrase in sorted(tickets):
+    rows = positions[coord]
+    guess = [p for p,text in rows.items() if ' '+phrase+' ' in text]
+    if len(guess)!=1 or guess[0]==pid:
+        continue
+    origins.add((pid,coord))
+    words = rows[pid].split()
+    for width in widths:
+        prefix = ' '+' '.join(words[:width])+' '
+        hits = [p for p,text in rows.items() if text.startswith(prefix)]
+        assert pid in hits
+        resolved[width] += hits == [pid]
+        anywhere[width] += sum(prefix in text for text in rows.values()) == 1
+    if example is None and len(hits)==1:
+        example = (pid,coord,phrase,guess[0],prefix.strip())
+print(len(origins),[(w,resolved[w],anywhere[w]) for w in widths],example)
+```
+
 #### Does a literal match establish the spelling of a quoted identifier?
 
 In Qasper paper `2003.07568`, an extractive answer gives `ACUTE-EVA`. Its cited body paragraph contains `ACUTE-EVAL`. A literal substring check passes. A reviewer reproducing the identifier would still omit the final letter.
