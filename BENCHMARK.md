@@ -614,6 +614,42 @@ for term, groups in hits.items():
           sum(map(len,repeated)), len(most), most[:2])
 ```
 
+#### How many handoff tokens does grouping identical BGL excerpts save?
+
+A parent can send one archive's late literal hits as rows of `[line,column,text]`, or send each distinct excerpt once with its list of `[line,column]` locations. For each literal below, expanding the grouped JSON and sorting by archive line reproduced the flat JSON's entire ordered list. Each packet assumes the receiving worker already knows the source archive and the requested literal.
+
+| Literal | Matches | Flat bytes | Grouped bytes | Flat tokens | Grouped tokens | Fewer tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `error` | 920 | 272,005 | 212,289 | 94,270 | 75,646 | 19.8% |
+| `timeout` | 752 | 98,460 | 11,102 | 31,556 | 4,670 | 85.2% |
+
+A parent with an 8,192-token allowance for these data can fit every grouped timeout occurrence in one packet. Even grouped, the error occurrences exceed that allowance. The counts cover compact UTF-8 JSON encoded with `o200k_base`. Prompts, tool envelopes, replies and billing are outside the measurement.
+
+Append this block to the preceding archive replay. It requires Node with `js-tiktoken` 1.0.21 available to the child process.
+
+```python
+import json, subprocess
+
+counter = """
+const fs = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const encoding = getEncoding('o200k_base');
+const packets = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(packets.map(packet => encoding.encode(packet).length)));
+"""
+for term, groups in hits.items():
+    flat = sorted([line, column, text.decode('ascii')]
+                  for text, locations in groups.items() for line, column in locations)
+    grouped = [[text.decode('ascii'), locations] for text, locations in groups.items()]
+    packets = [json.dumps(rows, separators=(',', ':')) for rows in (flat, grouped)]
+    restored = sorted([line, column, text] for text, locations in json.loads(packets[1])
+                      for line, column in locations)
+    assert restored == json.loads(packets[0])
+    tokens = subprocess.check_output(['node', '-e', counter],
+                                     input=json.dumps(packets), text=True)
+    print(term.decode(), [len(p.encode('utf-8')) for p in packets], tokens.strip())
+```
+
 ### Retrieving a known alert line from a retained capture
 
 The pinned BGL.log (archive MD5 `4452953c470f2d95fcb32d5f6e733f7a`) was split in file order into 45 captures of at most 16 MiB, ending each capture on a whole record. For each of the 37 captures containing a labeled alert (first field other than `-`), the parent requested its first alert by the already-known line number. Across these lookups, reading the whole capture would consume 608,967,964 bytes. Trying a 64 KiB prefix then reading the remainder on a miss would consume 508,698,253 bytes. Only six requested lines ended within that prefix.
