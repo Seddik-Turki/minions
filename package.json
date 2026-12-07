@@ -167,6 +167,7 @@
     "bench/receipts/gtfs-three-arrival-orders.json",
     "bench/receipts/gtfs-missing-arrival-bound.json",
     "bench/receipts/gtfs-adjacent-calls.json",
+    "bench/receipts/gtfs-overlapping-service-dates.json",
     "bench/receipts/flight-clock-examples.json",
     "bench/receipts/batch-overlap-feasibility.json",
     "bench/receipts/adjacent-node-attribution.json",

@@ -5738,6 +5738,8 @@ for elapsed in (0, 1800, 3600, 5400, 7200, 9000, 10500, 10501, 10800):
 print("last Friday-service pickup", sorted(k for k,t in last_spill.items() if t==max(last_spill.values())))
 ```
 
+A [synthetic overlapping-service trial](bench/receipts/gtfs-overlapping-service-dates.json) tested a case the pinned Friday/Saturday groups did not exhibit. Two trips tied at Saturday civil time 00:12, one on Friday service at 24:12 and one on Saturday service at 00:12. For an inclusive 00:12 lookup both qualify. The first regular pickup strictly after 00:12 was Saturday trip S16 at 00:16. Strictly after 00:16 it was Friday trip F18 at 24:18 (Saturday 00:18). The Gemini Flash Lite worker returned only S20 at 00:20. Its cited row exists, but an earlier eligible pickup exists for all three questions. Review each cutoff separately and retain every trip tied at the minimum. This one tool-backed run used two requests, 802 input tokens and 93 output tokens.
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.

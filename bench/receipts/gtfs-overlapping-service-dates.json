@@ -1,0 +1,62 @@
+{
+  "task": "Use the complete schedule in the capture. A rider wants regular pickup at stop P, route R direction 0. For Saturday at or after 00:12, strictly after 00:12, and strictly after 00:16, give all trip IDs tied for the earliest eligible departure and its Saturday civil time. Cite terminal lines for the returned trips. Under 100 words.",
+  "terminalOutput": "service_day trip route dir stop departure pickup_type (0 regular, 1 unavailable)\nFriday F12 R 0 P 24:12 0\nSaturday S12 R 0 P 00:12 0\nFriday F14 R 0 P 24:14 1\nSaturday S15 R 1 P 00:15 0\nSaturday S16 R 0 P 00:16 0\nFriday F18 R 0 P 24:18 0\nSaturday S20 R 0 P 00:20 0",
+  "route": "gemini-lite",
+  "expected": [
+    {
+      "cutoffMinute": 12,
+      "inclusive": true,
+      "minute": 12,
+      "trips": [
+        [
+          "F12",
+          2
+        ],
+        [
+          "S12",
+          3
+        ]
+      ]
+    },
+    {
+      "cutoffMinute": 12,
+      "inclusive": false,
+      "minute": 16,
+      "trips": [
+        [
+          "S16",
+          6
+        ]
+      ]
+    },
+    {
+      "cutoffMinute": 16,
+      "inclusive": false,
+      "minute": 18,
+      "trips": [
+        [
+          "F18",
+          7
+        ]
+      ]
+    }
+  ],
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "answer": "Based on the schedule, for Saturday route R, direction 0, stop P with regular pickup (pickup_type 0):\n\n* **Eligible Saturday civil time:** 00:20\n* **Trip ID:** S20\n* **Terminal line:** 8: Saturday S20 R 0 P 00:20 0",
+  "attempts": [
+    {
+      "model": "gemini-3.5-flash-lite",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 802,
+      "outputTokens": 93,
+      "usageComplete": true
+    }
+  ],
+  "review": "incorrect"
+}
