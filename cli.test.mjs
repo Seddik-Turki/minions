@@ -2271,6 +2271,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://benchmarks/topics/{id}','text/markdown'],
     ['sidekick://benchmarks/manual/{id}','text/markdown'],
     ['sidekick://benchmarks/readme/{id}','text/markdown'],
+    ['sidekick://benchmarks/sources/{path}/line/{line}','text/plain'],
     ['sidekick://benchmarks/sources/{path}','text/plain'],
     ['sidekick://benchmarks/replays/{file}','text/plain'],
     ['sidekick://benchmarks/receipts/{file}/records-by-path/{start}/{pointer}/{fieldPointer}/{literal}','application/json'],
@@ -3378,6 +3379,10 @@ test('first-worker demo quotes all four cited build records through the MCP serv
   const resource=await rpc(child,{jsonrpc:'2.0',id:1,method:'resources/read',params:{
     uri:'sidekick://benchmarks/sources/demo%2Fasset-build.log'}});
   const terminalOutput=resource.result.contents[0].text;
+  const citedLine=await rpc(child,{jsonrpc:'2.0',id:70,method:'resources/read',params:{
+    uri:'sidekick://benchmarks/sources/demo%2Fasset-build.log/line/7'}});
+  assert.equal(citedLine.result.contents[0].text,terminalOutput.split(/\r?\n/)[6]);
+  assert.match(citedLine.result.contents[0].text,/assets\/icons\/pause\.svg/);
   const reply=await rpc(child,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'delegate',arguments:{
     task:'Read the build log and cite each finding.',terminalOutput,onlyRoute:'groq',nativeFallback:false,compact:false}}});
   const receipt=JSON.parse(reply.result.content[0].text);
