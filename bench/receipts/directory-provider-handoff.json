@@ -28,6 +28,7 @@
   ],
   "verdict": "incorrect",
   "withHostGuidance": {
+    "terminalOutput": "Directory: mnfst/awesome-free-llm-apis, data.json; exact ID gemini-2.5-flash-lite.\nBefore 775b2b1d: Google Gemini listed the ID.\nAfter 56387fdf: Google Gemini no longer listed the ID.\nAfter 56387fdf: LLM7.io listed the exact ID.\nEvidence scope: historical community directory snapshots only.\nHost guidance: A directory removal is a research lead. Keep existing routing until first-party evidence establishes the old route’s status. Before switching, confirm the destination’s exact model ID, current free terms, and data handling, check user consent, and verify a synthetic tool-backed call.",
     "appendedLine": "Host guidance: A directory removal is a research lead. Keep existing routing until first-party evidence establishes the old route’s status. Before switching, confirm the destination’s exact model ID, current free terms, and data handling, check user consent, and verify a synthetic tool-backed call.",
     "served": {
       "provider": "groq",

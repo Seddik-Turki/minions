@@ -13551,7 +13551,7 @@ The 261 JSON files directly under `bench/receipts` at `44c60709` contain 358 ans
 
 Across the 130 answer locations with a candidate capture, 41 had saved terminal quotes that matched it. Replay recovered terminal lines for 50 more answers. Keep those two outcomes distinct when reporting what the live worker returned. A matching excerpt establishes its text and location. Whether that text supports the worker's conclusion requires review.
 
-The mismatch shows why a parent should save the exact input for each run. In `directory-provider-handoff.json`, the root capture has five lines. The named run `withHostGuidance` records a separate `appendedLine` and quotes line 6. Replaying against the root alone rejects that quote. Joining the root and appended line with one LF reproduces a six-line capture and the replay returns lines 2 through 6. The counts above use only the normal run-local or inherited terminalOutput selection.
+The mismatch shows why a parent should save the exact input for each run. In `directory-provider-handoff.json`, the root capture has five lines. The named run `withHostGuidance` records a separate `appendedLine` and quotes line 6. Replaying against the root alone rejects that quote. Joining the root and appended line with one LF reproduces a six-line capture and the replay returns lines 2 through 6. The table records the original receipt at the pinned revision. The current receipt also stores the six-line reconstruction as the named run's terminalOutput. Replay it directly with `node bench/replay-terminal-citations.mjs --run-key withHostGuidance bench/receipts/directory-provider-handoff.json`.
 
 Run from the pinned checkout with Node in ES module mode:
 
