@@ -6315,6 +6315,53 @@ for group,weights in sorted(patterns.items()):
 print(sorted(buckets.items()),examples)
 ```
 
+#### Which stop pairs need an ordered-pattern lookup?
+
+A worker with a shared-trip count can sometimes verify the order using just two position ranges. For each stop and route/direction group, record the range of first eligible boarding positions and the range of last eligible alighting positions across patterns containing those visits. Positions are one-based visit ordinals within a trip. If the latest of the first boardings precedes the earliest of the last alightings, every shared trip qualifies. If the earliest first boarding is at or after the latest last alighting, zero trips qualify. Overlapping ranges leave the result open.
+
+On the pinned December 7 service day, **392,725 of 447,737 directed pairs with at least one shared trip (87.7%)** could be settled this way, including 207,080 had the full shared count and 185,645 had zero. Exact ordered-pattern lookups on the remaining 55,012 found 29,479 full counts, 25 partial counts and 25,508 zeros. All 25 partial counts needed follow-up. The denominator includes wrong-order pairs that were excluded from the earlier reachable-only comparison. This measures how many per-pair follow-ups can be skipped once the summaries and shared-trip counts are available. Building those summaries also has a cost.
+
+Append to the systemwide replay. Both deductions are checked against the exact weighted pattern counts.
+
+```python
+from collections import Counter, defaultdict
+from itertools import product
+counts = Counter()
+for group,weights in sorted(patterns.items()):
+    starts,ends = defaultdict(list),defaultdict(list)
+    overlap,rides = Counter(),Counter()
+    for stops,weight in weights.items():
+        first,last = {},{}
+        for i,(s,p,d) in enumerate(stops,1):
+            if p:
+                first.setdefault(s,i)
+            if d:
+                last[s] = i
+        for s,i in first.items():
+            starts[s].append(i)
+        for t,j in last.items():
+            ends[t].append(j)
+        for s,t in product(first,last):
+            if s != t:
+                overlap[s,t] += weight
+                if first[s] < last[t]:
+                    rides[s,t] += weight
+    start = {s:(min(v),max(v)) for s,v in starts.items()}
+    end = {t:(min(v),max(v)) for t,v in ends.items()}
+    for (s,t),shared in overlap.items():
+        truth = rides[s,t]
+        if start[s][1] < end[t][0]:
+            assert truth == shared
+            counts['full certified'] += 1
+        elif start[s][0] >= end[t][1]:
+            assert truth == 0
+            counts['zero certified'] += 1
+        else:
+            kind = 'zero' if truth == 0 else 'full' if truth == shared else 'partial'
+            counts['inspect '+kind] += 1
+print(dict(sorted(counts.items())),sum(counts.values()))
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
