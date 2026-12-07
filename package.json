@@ -507,6 +507,7 @@
     "bench/receipts/sqlite-foreign-key-violations.json",
     "bench/replay-qasper-table.py",
     "bench/receipts/bgl-tag-coincidence.json",
+    "bench/receipts/bgl-grouped-alert-wording.json",
     "bench/receipts/caption-rank-attribution.json",
     "bench/receipts/qasper-caption-paired-counts.json",
     "bench/receipts/aircraft-manufacturer-rankings.json",

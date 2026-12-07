@@ -1033,6 +1033,8 @@ Using the same grouping to classify incoming records answers a different questio
 
 For example, archive line 382,963 carries KERNSTOR and line 886,370 has a dash in the tag field. Both say `data storage interrupt`. Copying an alert label to every matching message would assign labels to 3,665 untagged records. When the task concerns a particular event or device, retrieve that occurrence with its original header. For a review of message wording, a representative row and its frequency can suffice.
 
+A [Groq GPT-OSS-120B worker](bench/receipts/bgl-grouped-alert-wording.json) read the three-row table in two requests (842 input and 536 output tokens). It added 1 + 2 + 3,662 correctly, identified program interrupt as the largest contributor and said the wording alone cannot determine an individual record's tag. Its answer cited rows 2 through 4. The live receipt quoted rows 2 and 4; replaying the answer against the supplied table with the checkout's citation parser recovered all three. The parent checked the middle addend against row 3 before accepting the answer. This single trial tested interpretation of the summary.
+
 Replay with Python 3.10+ and the pinned BGL ZIP as the first argument. The split removes header separators and preserves spacing inside the remaining body.
 
 ```python
