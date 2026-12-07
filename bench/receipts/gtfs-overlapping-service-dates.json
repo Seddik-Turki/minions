@@ -82,7 +82,16 @@
         "tools": [
           "read_file"
         ],
-        "review": "incorrect"
+        "review": "incorrect",
+        "scores": {
+          "coveredQueries": [
+            "Q2",
+            "Q3"
+          ],
+          "correctTimeQueries": [],
+          "completeTripSetQueries": [],
+          "correctCitationSetQueries": []
+        }
       },
       {
         "task": "Read the complete timetable. Select regular pickup at stop P, route R direction 0. Use saturday_civil_time. Answer each independent lookup with one row containing its query ID, earliest eligible time, all tied trip IDs and their terminal line numbers. Q1: time >= 00:12. Q2: time > 00:12. Q3: time > 00:16. Under 100 words.",
@@ -98,8 +107,29 @@
         "tools": [
           "read_file"
         ],
-        "review": "incorrect"
+        "review": "incorrect",
+        "scores": {
+          "coveredQueries": [
+            "Q1",
+            "Q2",
+            "Q3"
+          ],
+          "correctTimeQueries": [
+            "Q1",
+            "Q2"
+          ],
+          "completeTripSetQueries": [
+            "Q2"
+          ],
+          "correctCitationSetQueries": []
+        }
       }
     ]
+  },
+  "scores": {
+    "coveredQueries": [],
+    "correctTimeQueries": [],
+    "completeTripSetQueries": [],
+    "correctCitationSetQueries": []
   }
 }

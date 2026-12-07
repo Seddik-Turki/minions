@@ -856,6 +856,33 @@ test('overnight pickup receipt preserves civil times, tied trips and source line
     return {cutoffMinute, inclusive, minute, trips};
   });
   assert.deepEqual(receipt.expected, expected);
+  // Score the saved responses against the independently reconstructed timetable above.
+  const [strictOnly, labelled] = receipt.normalizedClockTrials.runs;
+  const unmatched = {coveredQueries: [], correctTimeQueries: [], completeTripSetQueries: [], correctCitationSetQueries: []};
+  assert.deepEqual(receipt.scores, unmatched);
+  assert.doesNotMatch(receipt.answer, /at or after|strictly after|Q[123]/i);
+  assert.ok(receipt.answer.includes('**Terminal line:** 8: ' + original[7]));
+  assert.deepEqual(strictOnly.scores, {...unmatched, coveredQueries: ['Q2', 'Q3']});
+  assert.match(strictOnly.answer, /strictly after 00:12 and strictly after 00:16.*\*\*00:20\*\*/);
+  assert.ok(strictOnly.answer.includes('Line 8: `' + normalized[7] + '`'));
+  const scored = {coveredQueries: [], correctTimeQueries: [], completeTripSetQueries: [], correctCitationSetQueries: []};
+  const rows = labelled.answer.split('\n').filter(line => /^Q[123]:/.test(line));
+  assert.equal(rows.length, expected.length);
+  for (const [i, row] of rows.entries()) {
+    const match = /^Q([123]): Q\1, 00:(\d+), (\w+), (?:terminal )?(\d+)\b/.exec(row);
+    assert.ok(match, row);
+    const [, number, minute, trip, cited] = match;
+    const id = 'Q' + number;
+    assert.equal(Number(number), i + 1);
+    scored.coveredQueries.push(id);
+    if (Number(minute) === expected[i].minute) scored.correctTimeQueries.push(id);
+    if (expected[i].trips.length === 1 && expected[i].trips[0][0] === trip)
+      scored.completeTripSetQueries.push(id);
+    if (expected[i].trips.length === 1 && expected[i].trips[0][1] === Number(cited))
+      scored.correctCitationSetQueries.push(id);
+    assert.ok(Number(cited) > normalized.length);
+  }
+  assert.deepEqual(labelled.scores, scored);
   for (const run of receipt.normalizedClockTrials.runs) {
     for (const excerpt of run.sourceLines) {
       assert.equal(excerpt.file, '<terminal>');
