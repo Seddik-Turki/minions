@@ -20267,6 +20267,68 @@ for field, step, limits in [("depth", "1", "10 40 70 300 500"), ("mag", "0.1", "
         print(field, limit, len(original), len(displayed), len(boundary), len(displayed - original))
 ```
 
+#### When does rounding cost more than sending the original catalog depths?
+
+In the 6,397-event replay, a packet of event IDs and original depth strings took 68,267 tokens. Removing insignificant trailing zeros preserved every numeric value and gave the same token count. Using whole-kilometre strings took 61,812 tokens. Whether those 6,455 tokens saved survived a follow-up depended on the cutoff and on who retained the original data.
+
+For each cutoff, the parent needs the IDs of qualifying events. In the first strategy it sends the IDs of every row displayed exactly at the cutoff and receives their IDs and original depths. In the second, a worker with continued access to the original catalog receives the cutoff and returns only IDs rounded up from below it. The parent removes those IDs from its initial shortlist. Both reconstructions matched the exact qualifying ID set at all five cutoffs.
+
+| Minimum depth (km) | ID request + original values | Total with rounded packet | Predicate request + excluded IDs | Total with rounded packet |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 46,603 | 108,415 | 269 | 62,081 |
+| 40 | 565 | 62,377 | 99 | 61,911 |
+| 70 | 362 | 62,174 | 88 | 61,900 |
+| 300 | 19 | 61,831 | 18 | 61,830 |
+| 500 | 21 | 61,833 | 25 | 61,837 |
+
+At 10 km the parent would send back 2,839 IDs to recover 37 exclusions. Giving the worker the predicate avoids that repeated list. The shorter reply answers this threshold only; the original depths support future thresholds without another lookup. If the cutoff is already known before the first handoff, a local filter can return qualifying IDs directly. These counts cover serialized message contents in both directions. They exclude prompts, tool envelopes, model reasoning and billing.
+
+Replay using the pinned CSV above and js-tiktoken 1.0.21. Save the two blocks as `depth-packets.py` and `count.cjs`, then run `python depth-packets.py CATALOG.csv | node count.cjs js-tiktoken` with the tokenizer installed beside the counter. Each initial packet, request and reply is encoded separately as compact JSON, in catalog order, without a trailing newline.
+
+```python
+import csv, json, sys
+from decimal import Decimal, ROUND_HALF_UP
+
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as file:
+    rows = []
+    for row in csv.DictReader(file):
+        value = Decimal(row["depth"])
+        shown = int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        rows.append((row["id"], row["depth"], value, shown))
+assert len(set(r[0] for r in rows)) == len(rows)
+packets = {"original": [[i, raw] for i, raw, _, _ in rows],
+           "display": [[i, str(d)] for i, _, _, d in rows]}
+packets["exactCompact"] = [[i, format(v.normalize(), "f")]
+                           for i, _, v, _ in rows]
+assert all(Decimal(text) == row[2] for (_, text), row in zip(packets["exactCompact"], rows))
+for k in (10, 40, 70, 300, 500):
+    boundary = [(i, raw) for i, raw, _, d in rows if d == k]
+    requests = [i for i, _ in boundary]
+    exceptions = [i for i, raw in boundary if Decimal(raw) < k]
+    packets[f"ids{k}"] = requests
+    packets[f"values{k}"] = boundary
+    packets[f"query{k}"] = {"roundedDepthKm": k, "returnIdsWithOriginalDepthBelowKm": k}
+    packets[f"excluded{k}"] = exceptions
+    truth = {i for i, _, v, _ in rows if v >= k}
+    assert ({i for i, _, _, d in rows if d > k} |
+            {i for i, raw in boundary if Decimal(raw) >= k}) == truth
+    assert {i for i, _, _, d in rows if d >= k} - set(exceptions) == truth
+print(json.dumps(packets, separators=(",", ":")))
+```
+
+```js
+const fs = require("node:fs");
+const enc = require(process.argv[2]).getEncoding("o200k_base");
+const packets = JSON.parse(fs.readFileSync(0, "utf8"));
+const cost = name => enc.encode(JSON.stringify(packets[name])).length;
+console.log("original/compact exact/display", cost("original"), cost("exactCompact"), cost("display"));
+for (const k of [10, 40, 70, 300, 500]) {
+  const lookup = cost("ids" + k) + cost("values" + k);
+  const sparse = cost("query" + k) + cost("excluded" + k);
+  console.log(k, lookup, sparse, cost("display") + lookup, cost("display") + sparse);
+}
+```
+
 #### Can monthly workers preserve depth-cutoff rankings for a whole earthquake catalog?
 
 A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc) contained 6,397 events. Applying the preceding tie-preserving rule independently to 12 UTC calendar months produced 83 candidate rows. Applying it again to those rows yielded the same six IDs, magnitudes and depths as scanning the whole export. Each event discarded in a month already had a strictly stronger eligible witness in that month. Pooling other months cannot make the discarded event a winner.
