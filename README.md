@@ -192,11 +192,15 @@ The `served` field identifies the provider and model that answered. An absent or
 
 > The cache retry succeeded (line 4). The missing input was `assets/icons/pause.svg` (line 7). The `asset-manifest` stage exited with code 2 (line 8), so the build skipped `package-web` (line 10).
 
-For a `terminalOutput` demo, save the receipt, MCP tool result, or full JSON-RPC response as JSON. From the folder containing that file, run `free-sidekick demo --verify receipt.json` to check the quotes and line numbers against the bundled log. If you launch Minions with Node, use the same CLI path you used for setup and append `demo --verify receipt.json`. A successful check prints the four verified line numbers. Compare the four findings in the answer with the worked answer above. To see which quotes the installed citation parser can recover from a saved answer, run `node bench/replay-terminal-citations.mjs receipt.json demo/asset-build.log` with the exact log supplied to the worker. The replay checks any saved terminal quotes against that log. Edits outside the quoted text can go undetected when the receipt omits the original input.
+Save the full receipt, MCP tool result, or JSON-RPC response as `receipt.json`. From that folder, run:
 
-For an automated check of the findings themselves, ask the worker to return a raw JSON object with four fields: `cacheRetryOutcome`, `missingInputPath`, `failedStage` and `skippedDownstreamStage`. Give each field a `value` (the retry message without its timestamp, otherwise the path or stage name) and a `citation` such as `<terminal>:7`. Keep the literal angle brackets for compatibility with older hosts. Show the worker the field shape `{"value":"...","citation":"<terminal>:N"}` and ask it to omit comments and Markdown. Save the full receipt with `compact: false`. Its `sourceLines` must quote the original log records at lines 4, 7, 8 and 10, including their timestamps. Run `free-sidekick demo --verify-findings receipt.json`. Swapping two citations fails this check even when both quoted lines are genuine.
+```sh
+free-sidekick demo --verify-findings receipt.json
+```
 
-If the worker returns only line references, ask it to name the values those lines establish. This short demo checks tool use and evidence. See the benchmarks below for measured savings.
+If you launched Minions with Node, append `demo --verify-findings receipt.json` to the same CLI path you used for setup. The checker verifies the four values, the line assigned to each finding, and the original timestamped quotes in `sourceLines`. If the worker returned prose or a Markdown fence, repeat the structured prompt above. For a quote-only check on a prose answer, use `demo --verify receipt.json`.
+
+To inspect what the installed citation parser recovers from a saved answer, run `node bench/replay-terminal-citations.mjs receipt.json demo/asset-build.log` from the checkout with the exact log supplied to the worker. Edits outside the quoted text can go undetected when the receipt omits the original input. See the benchmarks below for measured savings.
 
 **Try a count you can verify.** Paste this into Codex or Claude Code after setup:
 
