@@ -5943,6 +5943,60 @@ console.log({files:files.length,eligible,resolvedOnly,both,onlyUnknown,neither,m
 console.log(affected);
 ```
 
+#### How many saved terminal reviews fit a strict evidence budget?
+
+Of 61 eligible top-level terminal receipts at `b6e2ea28`, 38 exported rows with complete coverage of the recognized references. Another 17 had no resolved row and six had partial coverage. Increasing the byte allowance cannot recover those 23 exports.
+
+| UTF-8 JSONL allowance | Exports admitted out of 61 | Complete exports too large |
+| ---: | ---: | ---: |
+| 128 bytes | 13 | 25 |
+| 512 bytes | 34 | 4 |
+| 2,048 bytes | 38 | 0 |
+| 8,192 bytes | 38 | 0 |
+
+The largest complete export was 935 bytes, from `aircraft-manufacturer-rankings.json`. Each admitted export was byte-identical to its uncapped counterpart. These sizes cover the cited rows alone. A worker prompt and transport framing consume additional space.
+
+Run from the checkout root with Python and Node. The replay reads each saved receipt from the pinned Git revision and measures the CLI's raw stdout before applying each cap.
+
+```python
+import json, subprocess, tempfile
+from collections import Counter
+from pathlib import Path
+
+rev = 'b6e2ea28'
+root = 'bench/receipts'
+paths = subprocess.check_output(['git','ls-tree','-r','--name-only',rev,root],text=True).splitlines()
+script = 'bench/replay-terminal-citations.mjs'
+limits = (128, 512, 2048, 8192)
+accepted = Counter()
+reasons = Counter()
+sizes = []
+with tempfile.TemporaryDirectory() as tmp:
+    receipt = Path(tmp) / 'saved.json'
+    for path in sorted(p for p in paths if p.endswith('.json')):
+        raw = subprocess.check_output(['git','show',rev+':'+path])
+        r = json.loads(raw)
+        if not isinstance(r,dict) or not isinstance(r.get('answer'),str) or not isinstance(r.get('terminalOutput'),str) or r.get('status','completed') != 'completed':
+            continue
+        receipt.write_bytes(raw)
+        cmd = ['node',script,'--review-rows','--require-complete-rows',str(receipt)]
+        out = subprocess.run(cmd,capture_output=True)
+        if out.returncode:
+            assert not out.stdout
+            reasons[out.stderr.decode().strip()] += 1
+            continue
+        size = len(out.stdout)
+        sizes.append((size,path))
+        for limit in limits:
+            result = subprocess.run(cmd+['--max-review-bytes',str(limit)],capture_output=True)
+            if size <= limit:
+                assert result.returncode == 0 and result.stdout == out.stdout
+                accepted[limit] += 1
+            else:
+                assert result.returncode == 1 and not result.stdout and f'require {size} UTF-8 bytes'.encode() in result.stderr
+print(len(sizes),reasons,sorted(accepted.items()),max(sizes))
+```
+
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
 
 On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results. Sending the same route, direction, stops and eligibility flags once per scheduled trip took 106,416 tokens. The weighted packet saved 104,353 serialized input tokens (98.1%) for these count queries. Both packets omit clocks and trip IDs.
