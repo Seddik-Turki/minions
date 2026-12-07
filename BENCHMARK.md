@@ -9610,6 +9610,8 @@ If one worker can read all three airport lists for a month and the parent needs 
 
 Grouping used 92,590 fewer payload tokens (36.7%) and reduced the token count in every month. Decoding the serialized packets reproduced all 36 airport-month sets from the 336,776-row export. This preserves distinct identifiers and membership. Flight multiplicity, flight order and blank tail numbers are outside both representations. The calculation assumes the sender can determine cross-airport membership. It measures input text with a shared schema and excludes model instructions and host usage.
 
+In a nine-ID synthetic comprehension check, two fresh Groq delegations received the same three questions. One received three airport lists and the other seven membership lists, each with its layout explained on line 1. Both returned the exact six sorted JFK IDs, nine distinct fleet IDs, and the two IDs at JFK and LGA only. At this small size the grouped run used more reported tokens: 850 input and 815 output versus 802 and 619 for the airport lists, with two requests each. The airport answer linked the data line and the receipt reproduced it. The grouped answer used numeric citation markers and its receipt supplied no line excerpts. Both answers were checked against the inputs. This pair measures one response per layout on a small fixture. [Inputs, answer key, worker answers and usage](bench/receipts/aircraft-membership-layouts.json)
+
 Replay from the checkout root with the pinned flights CSV and a directory containing js-tiktoken 1.0.21 under node_modules as the two arguments.
 
 ```python

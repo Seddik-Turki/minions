@@ -1,0 +1,76 @@
+{
+  "task": "Read the supplied report. List every JFK ID in sorted order, count distinct IDs in the fleet, and list the IDs present at JFK and LGA but absent from EWR in sorted order. Cite the lines used.",
+  "expected": {
+    "jfk": [
+      "T05",
+      "T19",
+      "T21",
+      "T33",
+      "T76",
+      "T87"
+    ],
+    "fleet": 9,
+    "jfkLgaOnly": [
+      "T21",
+      "T87"
+    ]
+  },
+  "runs": [
+    {
+      "layout": "airport",
+      "terminalOutput": "Airport order: EWR, JFK, LGA. Each list contains all IDs at that airport.\n[[\"T14\",\"T19\",\"T33\",\"T42\",\"T76\",\"T92\"],[\"T05\",\"T19\",\"T21\",\"T33\",\"T76\",\"T87\"],[\"T21\",\"T33\",\"T42\",\"T87\"]]",
+      "delegationId": "e1032d04-27f6-470b-9af1-a3b7ee71e3ce",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**JFK IDs (sorted)**  \nT05, T19, T21, T33, T76, T87\u3010<terminal>:2\u3011\n\n**Total distinct fleet IDs** \u2013 9  \n\n(Union of all three airports: T05, T14, T19, T21, T33, T42, T76, T87, T92)\n\n**IDs that appear at both JFK and LGA but **not** at EWR (sorted)**  \nT21, T87\u3010<terminal>:2\u3011",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "[[\"T14\",\"T19\",\"T33\",\"T42\",\"T76\",\"T92\"],[\"T05\",\"T19\",\"T21\",\"T33\",\"T76\",\"T87\"],[\"T21\",\"T33\",\"T42\",\"T87\"]]"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 802,
+          "outputTokens": 619,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ],
+      "correctFindings": 3
+    },
+    {
+      "layout": "membership",
+      "terminalOutput": "Membership group order: EWR only, JFK only, EWR+JFK only, LGA only, EWR+LGA only, JFK+LGA only, all three. Each ID appears once.\n[[\"T14\",\"T92\"],[\"T05\"],[\"T76\",\"T19\"],[],[\"T42\"],[\"T87\",\"T21\"],[\"T33\"]]",
+      "delegationId": "c4453ab2-ddba-4713-bf2c-36f93f0d6c78",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "**All JFK IDs (sorted)** \u2013 T05, T19, T21, T33, T76, T87\u30101:1\u3011\u30101:2\u3011\n\n**Number of distinct IDs in the fleet** \u2013 9 distinct IDs (T14, T92, T05, T76, T19, T42, T87, T21, T33)\u30101:1\u3011\u30101:2\u3011\n\n**IDs that appear at both JFK and LGA but NOT at EWR (sorted)** \u2013 T21, T87\u30101:1\u3011\u30101:2\u3011",
+      "sourceLines": [],
+      "attempts": [
+        {
+          "route": "groq",
+          "requests": 2,
+          "inputTokens": 850,
+          "outputTokens": 815,
+          "tools": [
+            "read_file"
+          ],
+          "usageComplete": true
+        }
+      ],
+      "correctFindings": 3
+    }
+  ]
+}

@@ -176,6 +176,7 @@
     "bench/receipts/flight-carrier-review.json",
     "bench/receipts/replacement-line-review.json",
     "bench/receipts/flight-weather-join.json",
+    "bench/receipts/aircraft-membership-layouts.json",
     "bench/receipts/aircraft-month-union.json",
     "bench/receipts/weather-station-overlaps.json",
     "bench/receipts/flight-weather-sql.json",
