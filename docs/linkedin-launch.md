@@ -2,6 +2,12 @@
 
 Before posting, replace the bracketed link with the public checkout that contains the demo. On December 7, the repository API and launch branch URL both returned 404 when requested without credentials. Check the link while signed out and run the command from that exact checkout.
 
+## Three-day launch plan for the maintainer
+
+1. **Before the post**, open the intended checkout signed out and run its build-log replay. Use the repository About description to tell a coding-agent user what they get. "Free subagents for Claude Code and Codex that investigate files and return cited findings." Suggested topics include `claude-code`, `codex`, `mcp` and `ai-agents`. Record the starting star count and date. [GitHub repository topics](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/classifying-your-repository-with-topics)
+2. **On launch day**, show the missing icon and its source line, then the token comparison. Link directly to the checkout containing the replay. Ask people who try it which task they would delegate and where setup first stopped.
+3. **After launch**, compare the star count at 24 hours and seven days with the baseline. In Insights > Traffic, check unique visitors, clones and referring sites. Treat these as separate signals. A clone does not establish a successful delegation. Check the Today and This week views before claiming a Trending appearance. If listed, record the date, time window and any language filter. [Repository traffic](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-traffic-to-a-repository) | [GitHub Trending](https://github.com/trending)
+
 ## Post
 
 I built Minions so Claude Code and Codex can hand a focused task to a free worker. One job I wanted to delegate was reading a build log. The main agent needs the failed stage, the missing file and the lines that prove it. The worker can read the log and bring those back while the main agent keeps working.
