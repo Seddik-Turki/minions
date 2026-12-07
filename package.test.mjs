@@ -738,6 +738,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(benchmarkCli('read',promptUri),firstTask.text);
     const demoSource='sidekick://benchmarks/sources/demo%2Fasset-build.log';
     assert.equal(benchmarkCli('read',demoSource),readBenchmark(demoSource).result.contents[0].text);
+    const missingInputLine=demoSource+'/line/7';
+    assert.equal(benchmarkCli('read',missingInputLine),readBenchmark(missingInputLine).result.contents[0].text);
+    assert.equal(benchmarkCli('read',missingInputLine),demoLog.split(/\r\n|\r|\n/)[6]);
+    assert.equal(readBenchmark(demoSource+'/line/999').error.code,-32002);
 
     assert.match(firstTask.text,/Investigate the failed job/);
     assert.equal(firstTask.mimeType,'text/markdown');

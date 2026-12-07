@@ -14,6 +14,18 @@ const sourcePrefix=benchmarkUri+'/sources/';
 const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs|xml)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
+export async function benchmarkSourceLine(uri) {
+  const match = /^(.*)\/line\/([1-9]\d*)$/.exec(uri);
+  const file = match && sourceFiles.get(match[1]);
+  if (!file) return null;
+  const line = Number(match[2]);
+  if (!Number.isSafeInteger(line)) return null;
+  const text = await readFile(new URL('./'+file,import.meta.url),'utf8');
+  const rows = text.split(/\r\n|\r|\n/);
+  if (rows.at(-1) === '') rows.pop();
+  return rows[line-1] ?? null;
+}
+
 export function linkedUris(text, files) {
   const uris = new Set();
   for (const [,uri] of text.matchAll(/\]\(([^)]+)\)/g)) {
@@ -162,7 +174,7 @@ export async function readmeSectionText(id) {
   return text
     .replace(/\[Line (\d+)\]\(([\w./-]+)#L\1\)/g,(link,line,file)=>{
       const uri=artifactUris.get(file);
-      return sourceFiles.has(uri) ? '[Line '+line+']('+uri+')' : link;
+      return sourceFiles.has(uri) ? '[Line '+line+']('+uri+'/line/'+line+')' : link;
     })
     .replace(/\]\(docs\/MANUAL\.md#([a-z0-9-]+)\)/g,(_,target)=>']('+manualPrefix+target+')')
     .replace(/\]\(skills\/free-sidekick\/(SKILL|MODELS|REFERENCE)\.md\)/g,'](skill://free-sidekick/$1.md)')

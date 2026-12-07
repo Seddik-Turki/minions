@@ -1,4 +1,4 @@
-import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,referenceSections,searchReference,benchmarkSections,nestedTopicUri,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,benchmarkSourceLine,referenceSections,searchReference,benchmarkSections,nestedTopicUri,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readAnswerReviews,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
@@ -127,6 +127,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/topics/{id}',name:'benchmark-topic',description:'Read one indexed benchmark section.',mimeType:'text/markdown'},
   {uriTemplate:manualPrefix+'{id}',name:'manual-section',description:'Read one section of the packaged Minions manual offline.',mimeType:'text/markdown'},
   {uriTemplate:readmePrefix+'{id}',name:'benchmark-readme-section',description:'Read a linked section of the packaged README offline.',mimeType:'text/markdown'},
+  {uriTemplate:sourcePrefix+'{path}/line/{line}',name:'benchmark-source-line',description:'Read one numbered line of a packaged source.',mimeType:'text/plain'},
   {uriTemplate:sourcePrefix+'{path}',name:'benchmark-source',description:'Read a packaged benchmark fixture or accounting helper using its percent-encoded package path.',mimeType:'text/plain'},
   {uriTemplate:replayPrefix+'{file}',name:'benchmark-replay',description:'Read the source of a packaged benchmark replay.',mimeType:'text/plain'},
   {uriTemplate:receiptPrefix+'{file}/records-by-path/{start}/{pointer}/{fieldPointer}/{literal}',name:'benchmark-receipt-nested-record-search',description:'Find row indices by a nested scalar. Percent-encode the array pointer, row-relative JSON Pointer and JSON scalar separately. Start at zero.',mimeType:'application/json'},
@@ -293,9 +294,9 @@ async function respond(msg){
           mimeType='text/markdown';
         } else if(uri.startsWith(replayPrefix) || uri.startsWith(sourcePrefix)) {
           const file=replayFiles.get(uri) ?? sourceFiles.get(uri);
-          if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
+          text=file ? await readFile(new URL('./'+file,import.meta.url),'utf8') : await benchmarkSourceLine(uri);
+          if(text===null) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource or line'}};
           mimeType='text/plain';
-          text=await readFile(new URL('./'+file,import.meta.url),'utf8');
         } else if(uri.startsWith(receiptPrefix)) {
           const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|key-counts|(?:outline|key-counts|value)\/([^/]+))$/);
           const search=uri.slice(receiptPrefix.length).match(/^([\w.-]+\.json)\/(records|records-by-path)\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*)$/);

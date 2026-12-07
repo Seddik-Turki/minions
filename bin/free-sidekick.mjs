@@ -1196,7 +1196,7 @@ else switch (command) {
   case 'benchmarks': {
     const [action, ...words] = options._;
     const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
-      readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles} = await import('../benchmark-catalog.mjs');
+      readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles, benchmarkSourceLine} = await import('../benchmark-catalog.mjs');
     function reportCatalogError(error) {
       if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
       throw error;
@@ -1234,8 +1234,12 @@ else switch (command) {
         if (options.receipts || options.replays) fail('--receipts and --replays apply to benchmark studies.');
         if (uri.startsWith(sourcePrefix)) {
           const file = sourceFiles.get(uri);
-          if (!file) fail('Unknown benchmark source URI');
-          process.stdout.write(readFileSync(path.join(packageRoot,file)));
+          if (file) process.stdout.write(readFileSync(path.join(packageRoot,file)));
+          else {
+            const line = await benchmarkSourceLine(uri);
+            if (line === null) fail('Unknown benchmark source or line');
+            process.stdout.write(line);
+          }
         } else {
           const isReadme = uri.startsWith(readmePrefix);
           const section = isReadme ? await readmeSectionText(uri.slice(readmePrefix.length)).catch(reportCatalogError)
