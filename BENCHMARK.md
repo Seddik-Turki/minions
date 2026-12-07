@@ -13589,6 +13589,42 @@ for a, b in combinations(sorted(counts), 2):
           [r for r, d in outcomes.items() if d != original], dict(Counter(outcomes.values())))
 ```
 
+#### Which ranking reversals does a four-threshold handoff miss?
+
+Testing minima of 1, 10, 30 and 100 scheduled flights per carrier detects seven of the nine carrier pairs that reverse anywhere over positive integer minima. One missed reversal falls **inside** the tested range: 9E and UA reverse only at a minimum of two flights. At two, their own-mix blank-departure rates are 2.646% and 1.220%, respectively. Common weights put them at 0.844% and 0.854%. The other missed pair, AA and UA, reverses at every minimum from 366 through 1,094 inclusive, beyond the largest sampled minimum.
+
+For an exhaustive worker assignment, give each carrier pair the smaller of its two scheduled counts on every shared route, along with both carriers' missing and scheduled counts. A route with smaller count `m` still qualifies at `m` and drops out at `m + 1`. The eligible set is constant between successive dropouts. Across the pinned flights this requires 283 pair-specific route sets to cover every positive integer minimum with shared service. Each of the nine reversing pairs has one contiguous reversal interval here.
+
+Append this block to the preceding single-route omission replay. It compares signed rates using the same exact fractions and prints the inclusive intervals.
+
+```python
+grid = (1, 10, 30, 100)
+bands = {}
+states = 0
+for a, b in combinations(sorted(counts), 2):
+    caps = {r: min(counts[a][r], counts[b][r]) for r in counts[a].keys() & counts[b].keys()}
+    first = 1
+    intervals = []
+    for last in sorted(set(caps.values())):
+        routes = [r for r, cap in caps.items() if cap >= last]
+        signs = directions(a, b, routes)
+        states += 1
+        if signs[0] * signs[1] < 0:
+            if intervals and intervals[-1][1] == first - 1:
+                intervals[-1] = (intervals[-1][0], last)
+            else:
+                intervals.append((first, last))
+        first = last + 1
+    if intervals:
+        bands[a, b] = intervals
+unseen = {pair: intervals for pair, intervals in bands.items()
+          if not any(lo <= k <= hi for lo, hi in intervals for k in grid)}
+print('pair-specific route sets', states, 'pairs ever reversed', len(bands), 'missed pairs', unseen)
+print('separate reversal bands', sum(map(len, bands.values())))
+for pair, intervals in sorted(bands.items()):
+    print(pair, intervals)
+```
+
 #### Can pairwise route comparisons form a leaderboard?
 
 Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
