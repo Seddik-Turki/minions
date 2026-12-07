@@ -58,5 +58,48 @@
       "usageComplete": true
     }
   ],
-  "review": "incorrect"
+  "review": "incorrect",
+  "normalizedClockTrials": {
+    "terminalOutput": "service_day trip route dir stop departure pickup_type saturday_civil_time (0 regular, 1 unavailable)\nFriday F12 R 0 P 24:12 0 00:12\nSaturday S12 R 0 P 00:12 0 00:12\nFriday F14 R 0 P 24:14 1 00:14\nSaturday S15 R 1 P 00:15 0 00:15\nSaturday S16 R 0 P 00:16 0 00:16\nFriday F18 R 0 P 24:18 0 00:18\nSaturday S20 R 0 P 00:20 0 00:20",
+    "runs": [
+      {
+        "task": "Use the complete schedule in the capture. A rider wants regular pickup at stop P, route R direction 0. For Saturday at or after 00:12, strictly after 00:12, and strictly after 00:16, give all trip IDs tied for the earliest eligible departure and its Saturday civil time. Cite terminal lines for the returned trips. Under 100 words.",
+        "answer": "Based on the schedule, for Saturday, route R, direction 0, at stop P with regular pickup (pickup_type 0):\n- Times strictly after 00:12 and strictly after 00:16 yield the earliest eligible Saturday civil time of **00:20**.\n- The trip ID is **S20**.\n\n**Terminal Lines:**\n- Line 8: `Saturday S20 R 0 P 00:20 0 00:20`",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "sourceLines": [
+          {
+            "file": "<terminal>",
+            "line": 8,
+            "text": "Saturday S20 R 0 P 00:20 0 00:20"
+          }
+        ],
+        "requests": 2,
+        "inputTokens": 849,
+        "outputTokens": 127,
+        "tools": [
+          "read_file"
+        ],
+        "review": "incorrect"
+      },
+      {
+        "task": "Read the complete timetable. Select regular pickup at stop P, route R direction 0. Use saturday_civil_time. Answer each independent lookup with one row containing its query ID, earliest eligible time, all tied trip IDs and their terminal line numbers. Q1: time >= 00:12. Q2: time > 00:12. Q3: time > 00:16. Under 100 words.",
+        "answer": "Q1: Q1, 00:12, S12, terminal 12 (or line number 12, S12/12)\nQ2: Q2, 00:16, S16, 16\nQ3: Q3, 00:20, S20, 20\n\n*(Note: Terminal line numbers correspond to the numeric suffix of the Saturday trip IDs or civil times).*",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "sourceLines": [],
+        "requests": 2,
+        "inputTokens": 867,
+        "outputTokens": 117,
+        "tools": [
+          "read_file"
+        ],
+        "review": "incorrect"
+      }
+    ]
+  }
 }
