@@ -3742,7 +3742,7 @@ test('line tools and citations distinguish empty files, line terminators and bla
   const {delegate}=await import('./worker.mjs?fixture=physical-lines');
   const file='physical-lines.txt';
   const url='https://github.com/example/docs/blob/main/guide.md#L2-L2';
-  let target=file, pastEnd;
+  let target=file, pastEnd, exactLine;
   t.mock.method(globalThis,'fetch',async(input,opts)=>{
     if(String(input).startsWith('https://raw.githubusercontent.com/')) return new Response('first\n\nlast\n');
     const {messages,model}=JSON.parse(opts.body);
@@ -3751,20 +3751,23 @@ test('line tools and citations distinguish empty files, line terminators and bla
       ['search_text',{file:target,text:'missing',line:pastEnd}],
       ['search_text',{file:target,text:'missing',line:pastEnd,reverse:true}],
       ['search_text',{file:target,text:'missing'}]];
+    if(exactLine!==undefined) calls.push(['read_file',{file:target,line:exactLine,column:1}]);
     const message=toolResults.length
       ? {role:'assistant',content:JSON.stringify({toolResults,citations:[target+':1',target+':2',target+':3']})}
       : {role:'assistant',tool_calls:calls.map(([name,args],i)=>({id:String(i),type:'function',function:{name,arguments:JSON.stringify(args)}}))};
     return Response.json({model,choices:[{message}]});
   });
-  for(const [source,count,read] of [['',0,'Empty file (0 lines)'],['last\r\n',1,'1: last'],['last\n\n',2,'1: last\n2: '],[null,1,'2: ']]) {
+  for(const [source,count,read] of [['',0,'Empty file (0 lines)'],['last\r\n',1,'1: last'],['last\n\n',2,'1: last\n2: '],['item\n-   \n',2,'1: item\n2: -   '],[null,1,'2: ']]) {
     target=source===null?url:file;
     if(source!==null) await writeFile(path.join(root,file),source);
     const first=source===null?2:1;
     pastEnd=first+count;
+    exactLine=count ? pastEnd-1 : undefined;
     const inputs=source===null?{publicDocs:[url]}:{files:[file]};
     const result=await delegate({task:'Read the passage',onlyRoute:'groq',...inputs});
     assert.equal(result.status,'completed');
-    const [overview,page,error,forward,reverse,whole]=JSON.parse(result.answer).toolResults;
+    const [overview,page,error,forward,reverse,whole,exact]=JSON.parse(result.answer).toolResults;
+    if(count) assert.deepEqual(JSON.parse(exact),{line:exactLine,column:1,text:read.split('\n').at(-1).slice(3),nextColumn:null});
     assert.equal(JSON.parse(overview).lines,count);
     assert.equal(page,read);
     assert.equal(forward,error);
