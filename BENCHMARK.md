@@ -23193,6 +23193,45 @@ for rows in case_reports:
 print(dict(outcomes))
 ```
 
+#### Can a worker request one diagnostic by test name within a report?
+
+A host has the current report and a worker asks for a particular failure or retry. Across the 227 projected diagnostic rows, a test name identified a single row in 150 cases. The other 77 rows shared their test name with another diagnostic in the same report. Even with the suite, class, test name and diagnostic kind, 39 occurrences still had several possible matches.
+
+| Selector within one report | Rows identified uniquely | Rows with multiple matches | Rows missing a selector field |
+| --- | ---: | ---: | ---: |
+| Test name | 150 | 77 | 0 |
+| Suite, class and test name | 176 | 43 | 8 |
+| Suite, class, test name and diagnostic kind | 180 | 39 | 8 |
+| Suite and testcase indexes | 184 | 43 | 0 |
+| Suite and testcase indexes plus diagnostic ordinal | 227 | 0 | 0 |
+
+In the Jenkins fixture `cpptest/testcase6/result.xml`, suite 1, case 3 has four failure rows for `test_addAccount_1`. With `--include-retries --case 1 3`, selecting `--diagnostic 1` through `--diagnostic 4` returned each corresponding full row. Keep the report revision and projection options fixed when following an occurrence index. Use the name for display and the indexed coordinates for retrieval.
+
+Append this block to the two-archive diagnostic replay. Counts refer to occurrences among projected diagnostics, including retries. Each report has its own lookup.
+
+```python
+def selectors(rows):
+    ordinals = Counter()
+    for row in rows:
+        pos = (row['suiteIndex'], row['caseIndex'])
+        ordinals[pos] += 1
+        label = (row['suite'], row['case'].get('classname'), row['case'].get('name'))
+        yield (label[-1:], label, (*label, row['kind']), pos, (*pos, ordinals[pos]))
+
+for column in range(5):
+    unique = ambiguous = incomplete = affected = 0
+    for rows in case_reports:
+        keys = [choices[column] for choices in selectors(rows)]
+        present = [k for k in keys if all(v is not None and str(v).strip() for v in k)]
+        counts = Counter(present)
+        unique += sum(n == 1 for n in counts.values())
+        repeated = sum(n for n in counts.values() if n > 1)
+        ambiguous += repeated
+        incomplete += len(keys) - len(present)
+        affected += repeated > 0
+    print(column, unique, ambiguous, incomplete, affected)
+```
+
 ### How much does sharing JUnit bodies across reports save in a batch review?
 
 For a reviewer who needs the diagnostic bodies and their frequencies by report, one corpus-wide table used **43,495 tokens**, compared with **48,315** when each report carried its own distinct bodies. Both single-packet layouts cover all 169 report paths, including reports with zero diagnostics. Sharing bodies across files saved 4,820 o200k_base tokens (10.0%) and reduced UTF-8 size from 172,564 to 153,587 bytes. The report-local layout already deduplicates within each report.
