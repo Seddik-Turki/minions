@@ -22183,6 +22183,63 @@ print(dict(counts))
 print(dict(half), largest)
 ```
 
+#### How much context does a CI timing review packet save?
+
+Across the 99 fully timed fixtures with positive total case time, sending each original XML report used 297,978 tokens in total. Sending only each case's suite index, case index, name and recorded time reduced that to 68,452. The half-time selector, including cutoff ties and coverage metadata, used 7,859 tokens, 88.5% below the all-case list. The selected packet was smaller than XML in every report.
+
+For small reports the metadata matters. Compared with the all-case list, the selector was smaller on 63 reports, larger on 35 and equal on one. In `pytest_error.xml`, the original XML took 126 tokens, the list took 24 and the selector took 54. Choosing the shorter timing representation per report would use 7,176 tokens. For that comparison the receiver must know the task, the scope of the complete list and its field definitions. The list requires the receiver to select the cases. Neither timing representation carries the XML diagnostic bodies. These figures count serialized inputs, excluding instructions, tool calls and worker answers.
+
+Run with the two pinned ZIPs in the order above and an installed `js-tiktoken` 1.0.21 module name or directory as the third argument. Each report is tokenized separately with `o200k_base`.
+
+```python
+import json, subprocess
+from collections import Counter
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+import hashlib, runpy, sys
+from pathlib import Path
+
+api = runpy.run_path("bench/survey-junit-timings.py")
+pairs = []
+for filename, prefix, digest in zip(sys.argv[1:3], ("/tests/data/", "/src/test/resources/"),
+        ("c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205",
+         "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"), strict=True):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == digest
+    with ZipFile(filename) as archive:
+        for name in sorted(archive.namelist()):
+            if prefix not in name or not name.endswith(".xml"):
+                continue
+            raw = archive.read(name)
+            try:
+                root = ET.fromstring(raw)
+            except ET.ParseError:
+                continue
+            if root.tag not in {"testsuite", "testsuites"}:
+                continue
+            packet = api["half_time_cases"](root)
+            if packet["status"] == "complete":
+                all_cases = [{"suiteIndex": i, "caseIndex": j, "name": case.get("name"), "time": case.get("time")}
+                             for i,suite in enumerate(api["suites_in_order"](root), 1)
+                             for j,case in enumerate(suite.findall("testcase"), 1)]
+                pairs.append([name, raw.decode("utf-8-sig"), api["encoded"](all_cases).decode(),
+                              api["encoded"](packet).decode()])
+js = """
+const fs = require('node:fs');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0,'utf8'));
+console.log(JSON.stringify(rows.map(([name,xml,cases,packet]) =>
+  [name, enc.encode(xml).length, enc.encode(cases).length, enc.encode(packet).length])));
+"""
+sizes = json.loads(subprocess.check_output(["node","-e",js,sys.argv[3]],
+                   input=json.dumps(pairs).encode()))
+print(len(sizes), [sum(row[i] for row in sizes) for i in (1,2,3)])
+print("packet vs case list", Counter("smaller" if p<a else "equal" if p==a else "larger"
+                                     for _,x,a,p in sizes))
+print("packet smaller than XML", sum(p<x for _,x,a,p in sizes))
+print("shorter of list or packet", sum(min(a,p) for _,x,a,p in sizes))
+print("largest packet overhead", max(sizes, key=lambda row: row[3]-row[2]))
+```
+
 #### Can testcase durations reconstruct the suite total?
 
 To check a local report, run `python bench/survey-junit-timings.py --report FILE --suite-totals`. A single recorded case longer than its enclosing suite is a stronger discrepancy than the sum alone. Across the pinned archives, 19 fully timed leaf suites reported less than their direct case sum. In nine, an individual case already exceeded the suite time. In the other ten, every individual duration fit within the reported total. For example, the customTool/testcase2 result reports 0.000 seconds for a suite containing a 0.028-second case. Even concurrent cases inside one elapsed interval cannot individually last longer than that interval if their timing scopes and units agree. Check those assumptions before inferring a reporting error. The individual-case count overlaps the existing suite categories and can also detect a discrepancy when another case is untimed.
