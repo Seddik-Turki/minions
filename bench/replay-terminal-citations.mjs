@@ -5,11 +5,14 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 import {replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}, 'max-review-bytes':{type:'string'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}, 'max-review-bytes':{type:'string'}, 'source-id':{type:'string'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows] [--max-review-bytes N]] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows] [--max-review-bytes N] [--source-id ID]] RECEIPT.json [original-log.txt]');
   const reviewRows = values['review-rows'];
+  const sourceId = values['source-id'];
+  if (sourceId !== undefined && (!reviewRows || !sourceId.trim()))
+    throw Error('--source-id requires --review-rows and a nonblank identifier.');
   const byteLimit = values['max-review-bytes'];
   if (byteLimit !== undefined && (!reviewRows || !/^(0|[1-9][0-9]*)$/.test(byteLimit) || !Number.isSafeInteger(Number(byteLimit))))
     throw Error('--max-review-bytes requires --review-rows and a nonnegative safe integer.');
@@ -62,12 +65,13 @@ try {
       if (values['require-complete-rows']) throw Error(message);
       console.error(message);
     }
+    const serialize = pair => JSON.stringify(sourceId === undefined ? pair : [sourceId, ...pair]);
     if (byteLimit !== undefined) {
       let bytes = 0;
-      for (const pair of rowsByLine) bytes += Buffer.byteLength(JSON.stringify(pair)) + 1;
+      for (const pair of rowsByLine) bytes += Buffer.byteLength(serialize(pair)) + 1;
       if (bytes > Number(byteLimit)) throw Error(`Review rows require ${bytes} UTF-8 bytes (limit ${byteLimit}).`);
     }
-    for (const pair of rowsByLine) console.log(JSON.stringify(pair));
+    for (const pair of rowsByLine) console.log(serialize(pair));
   } else {
     console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
   }
