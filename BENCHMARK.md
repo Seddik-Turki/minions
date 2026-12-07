@@ -11915,6 +11915,35 @@ If workers kept only separate counts, a threshold question can sometimes be answ
 
 Download the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv). From a checkout, run `python bench/survey-flight-delay-rates.py flights.csv --transitions`. From the project root after a local npm install, run `python node_modules/free-sidekick/bench/survey-flight-delay-rates.py flights.csv --transitions`. Both commands require Python 3.11 or later and verify the file digest before counting.
 
+#### Can deduplicating an outcome export hide missing departures?
+
+A reviewer measuring data completeness receives one row per flight with its date, carrier, origin, destination, actual departure and arrival times, air time and both delays. In the pinned flights export, selecting distinct tuples of these fields collapsed 336,776 rows to 334,788. All 1,988 discarded rows came from flights with a blank departure time. The apparent missing-departure rate fell from **8,255/336,776 (2.45%)** to **6,267/334,788 (1.87%)**. A deduplicated packet would hide 24.1% of the rows the reviewer was asked to count.
+
+For example, 13 US flights from LGA to DCA on March 6 had identical values in this projection. The original records carried 13 distinct scheduled departure times. Adding either the flight number or the scheduled departure time to the projection eliminated all 1,276 collision groups in this export. For a completeness audit, preserve each source row ID or pass each projected tuple with its occurrence count. The missing clock alone leaves the reason for its absence unknown.
+
+Run this Python 3 replay with the pinned flights CSV as its first argument. Each tuple reports distinct groups, repeated groups, excess occurrences, original missing departures, and missing departures after deduplication.
+
+```python
+import csv, hashlib, sqlite3, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+db = sqlite3.connect(":memory:")
+with path.open(encoding="utf-8", newline="") as f:
+    reader = csv.reader(f)
+    header = next(reader)
+    db.execute("CREATE TABLE flights (" + ", ".join(header) + ")")
+    db.executemany("INSERT INTO flights VALUES (" + ",".join("?" for _ in header) + ")", reader)
+key = "year,month,day,carrier,origin,dest,dep_time,arr_time,air_time,arr_delay,dep_delay"
+for extra in ("", ",flight", ",sched_dep_time"):
+    groups = f"SELECT dep_time, count(*) AS n FROM flights GROUP BY {key}{extra}"
+    print(db.execute(f"""SELECT count(*), sum(n>1), sum(n-1),
+        sum((dep_time='')*n), sum(dep_time='') FROM ({groups})""").fetchone())
+print(db.execute(f"""SELECT carrier, origin, dest, month, day, count(*) AS n
+    FROM flights GROUP BY {key} ORDER BY n DESC, min(CAST(rownames AS INTEGER)) LIMIT 1""").fetchone())
+```
+
 ### Can a retry be removed by flight number and date?
 
 Two simulated worker batches read rows 1–101,000 and 100,001–336,776 of the pinned flights CSV. The parent received 337,776 row occurrences, including 1,000 redeliveries. Deduplicating on date, carrier and flight number returned 336,752 distinct keys. It merged 24 additional pairs of original records. For example, on June 8, WN 2269 appears at source row ID 228756 (LGA to STL, scheduled 06:00) and 229231 (EWR to DEN, scheduled 15:40).
