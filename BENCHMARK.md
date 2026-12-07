@@ -6416,6 +6416,76 @@ for group,weights in sorted(patterns.items()):
 print([(k,results[k]) for k in ((True,True),(True,False),(False,True),(False,False),'full','zero')],example)
 ```
 
+#### Do the stop-position summaries cost fewer input tokens than the full patterns?
+
+For the 362 route/direction groups on this service day, sending one compact JSON packet per group with its ordered stop patterns and trip multiplicities took **174,432 o200k_base tokens**. A packet with both position ranges, pattern membership for each eligible stop role, and pattern multiplicities took **300,814 tokens**. That second layout resolved 438,057 shared-trip queries, but its initial input alone was 72.5% larger in aggregate. A high fraction of queries resolved does not by itself establish a smaller handoff.
+
+The position summary was shorter for 31 groups. The ordered packet was shorter for the other 331 and supported every pair query directly. Choosing the shorter representation separately for each group took 159,496 tokens before any follow-up. This last total is an initial dispatch budget: a worker receiving a summary may still need the ordered source for an unresolved pair. The replay verifies every claimed decision from the serialized fields. It measures these two layouts and excludes prompts, tool envelopes and follow-up costs.
+
+Append to the systemwide replay, with Node able to resolve js-tiktoken 1.0.21. The hexadecimal mask for each stop role identifies which entries in that route's weight array contain an eligible visit. Intersect the boarding and alighting masks to count trips common to both stops.
+
+```python
+import json, subprocess
+packets = []
+for group,weights in sorted(patterns.items()):
+    base,starts,ends = [],defaultdict(list),defaultdict(list)
+    for bit,(stops,n) in enumerate(sorted(weights.items())):
+        base.append([n,[[s,int(p),int(d)] for s,p,d in stops]])
+        first,last = {},{}
+        for i,(s,p,d) in enumerate(stops,1):
+            if p:
+                first.setdefault(s,i)
+            if d:
+                last[s] = i
+        for roles,output in ((first,starts),(last,ends)):
+            for s,i in roles.items():
+                output[s].append((bit,i,i-len(stops)))
+    def role(rows):
+        if not rows:
+            return None
+        bits,front,back = zip(*rows)
+        return [format(sum(1<<k for k in bits),'x'), min(front),max(front),min(back),max(back)]
+    summary = [[s,role(starts[s]),role(ends[s])] for s in sorted(starts.keys() | ends.keys())]
+    packets.append([[*group,base],[*group,[row[0] for row in base],summary]])
+verified = 0
+for ordered,compact in json.loads(json.dumps(packets)):
+    check = Counter()
+    for n,stops in ordered[2]:
+        earlier,pairs = set(),set()
+        for s,p,d in stops:
+            if d:
+                pairs.update((a,s) for a in earlier if a!=s)
+            if p:
+                earlier.add(s)
+        check.update({pair:n for pair in pairs})
+    weights,rows = compact[2:]
+    for s,boarding,_ in rows:
+        if boarding is None:
+            continue
+        for t,_,alighting in rows:
+            if s==t or alighting is None:
+                continue
+            shared = int(boarding[0],16) & int(alighting[0],16)
+            if not shared:
+                assert check[s,t]==0
+                continue
+            if boarding[2]<alighting[1] or boarding[4]<alighting[3]:
+                assert check[s,t]==sum(n for bit,n in enumerate(weights) if shared & (1<<bit))
+            elif boarding[1]>=alighting[2] or boarding[3]>=alighting[4]:
+                assert check[s,t]==0
+            else:
+                continue
+            verified += 1
+print(verified)
+counter = """const fs=require('node:fs'), enc=require('js-tiktoken').getEncoding('o200k_base');
+const packets=JSON.parse(fs.readFileSync(0,'utf8'));
+const size=p=>enc.encode(JSON.stringify(p)+'\\n').length;
+const counts=packets.map(pair=>pair.map(size));
+console.log(JSON.stringify([counts.length,...[0,1].map(i=>counts.reduce((a,p)=>a+p[i],0)),
+                            counts.filter(([p,s])=>s<p).length,counts.filter(([p,s])=>s===p).length,counts.reduce((a,p)=>a+Math.min(...p),0)]));"""
+print(subprocess.check_output(['node','-e',counter],input=json.dumps(packets).encode()).decode().strip())
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
