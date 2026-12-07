@@ -26785,3 +26785,43 @@ for route, hist in runs.items():
     verdicts[result] += 1
 print(sorted(verdicts.items()))
 ```
+
+#### What does a one-candidate median check cost per service group?
+
+At the 30-minute candidate, the 1,104 active route and service groups produce **86,198 serialized tokens** when each returns its complete duration histogram. Returning the total, strictly-below and equal counts uses **22,345 tokens**, a 74.1% reduction. Both formats include the route and service IDs. The parent holds the active-date counts and the common candidate. Each row is compact JSON with a trailing LF, tokenized separately using `o200k_base`.
+
+The three counts were smaller for 1,090 groups. In the other 14 groups a full histogram cost exactly the same. Keeping the histogram in those ties preserved the option to check any later candidate locally for those groups. Both choices recovered the same fleet totals of 289,322 scheduled trips, 141,626 below 30 minutes and 7,398 equal. These are reply payload sizes in an offline replay. Instructions, candidate requests, transport framing and any follow-up are outside the measurement.
+
+Append to the preceding calendar and candidate-count blocks and supply the path to `js-tiktoken` 1.0.21 as the second argument after the script name, following the ZIP path.
+
+```python
+import json, subprocess
+candidate = 1800
+pairs = []
+for (route, service), hist in sorted(by_service.items()):
+    if not days[service]:
+        continue
+    full = [route, service, sorted(hist.items())]
+    check = [route, service, list(counts_at(hist, candidate))]
+    pairs.append((full, check))
+
+counter = """const fs = require('node:fs');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(pair => pair.map(row =>
+  enc.encode(JSON.stringify(row) + '\\n').length))));"""
+sizes = json.loads(subprocess.check_output(["node", "-e", counter, sys.argv[2]],
+                   input=json.dumps(pairs).encode()))
+wins = Counter()
+merged = [0, 0, 0]
+for (full, check), (a, b) in zip(pairs, sizes, strict=True):
+    wins["histogram" if a < b else "tie" if a == b else "counts"] += 1
+    # Keep the full distribution when it fits in the same number of tokens.
+    route, service, body = json.loads(json.dumps(full if a <= b else check))
+    values = counts_at(Counter(dict(body)), candidate) if isinstance(body[0], list) else body
+    for i, n in enumerate(values):
+        merged[i] += n * days[service]
+assert tuple(merged) == counts_at(expanded, candidate)
+print(len(pairs), dict(wins), sum(a for a,b in sizes), sum(b for a,b in sizes),
+      sum(min(a,b) for a,b in sizes), merged)
+```
