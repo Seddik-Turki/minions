@@ -81,6 +81,23 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
             "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
 
 
+def missing_hour_gaps(counts, limit):
+    """Rank internal gaps between positive-record UTC hours, longest then earliest."""
+    if type(limit) is not int or limit < 1:
+        raise ValueError("gap limit must be a positive integer")
+    observed = sorted(hour for hour, (_, records) in counts.items() if records > 0)
+    gaps = []
+    for earlier, later in zip(observed, observed[1:]):
+        start = earlier + 3600
+        if start < later:
+            gaps.append({"firstMissing": start, "endExclusive": later,
+                         "missingHours": (later - start) // 3600})
+    gaps.sort(key=lambda gap: (-gap["missingHours"], gap["firstMissing"]))
+    return {"observedHours": len(observed), "gapCount": len(gaps),
+            "totalMissingHours": sum(gap["missingHours"] for gap in gaps),
+            "gaps": gaps[:limit]}
+
+
 def spaced_review_hours(counts, minimum, limit, separation):
     """Maximize alerts in at most limit hours separated by the given number of hours."""
     if any(type(value) is not int or value < 1 for value in (minimum, limit, separation)):
@@ -258,6 +275,8 @@ if __name__ == "__main__":
                         help="with --verify-shortlists, exit 3 if membership is uncertified")
     mode.add_argument("--half-alert-window", action="store_true",
                       help="find the earliest shortest continuous UTC interval containing at least half the recorded alerts")
+    mode.add_argument("--missing-hour-gaps", action="store_true",
+                      help="show the longest internal intervals without records, using --top as the display limit")
     mode.add_argument("--min-separation-hours", metavar="H", type=int,
                       help="maximize covered alerts in up to --top hours whose UTC starts are at least H hours apart")
     mode.add_argument("--half-alert-hours", action="store_true",
@@ -272,6 +291,10 @@ if __name__ == "__main__":
             if len(args.inputs) != 1 or args.min_records != 1 or args.unique_hours_per_file:
                 parser.error("--verify-shortlists requires one JSONL file and no CSV filters")
             result = verify_shortlists(args.inputs[0], args.top)
+        elif args.missing_hour_gaps:
+            if args.min_records != 1:
+                parser.error("--missing-hour-gaps uses every hour with records")
+            result = missing_hour_gaps(read_hour_counts(args.inputs, args.unique_hours_per_file), args.top)
         elif args.min_separation_hours is not None:
             counts = read_hour_counts(args.inputs, args.unique_hours_per_file)
             result = spaced_review_hours(counts, args.min_records, args.top, args.min_separation_hours)

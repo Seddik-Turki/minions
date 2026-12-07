@@ -1227,7 +1227,7 @@ For a monitoring handoff, report the first missing UTC hour and the first observ
 
 Counting wholly missing calendar dates would flag only August 1 and understate the longest gap by half. The hour immediately before the gap starts at July 31 19:00 UTC. August 2 20:00 UTC has records. This identifies where evidence is missing from the archive. Establishing a service outage or a logging failure would require another source. The measurement excludes time before the first observed hour and after the last.
 
-Replay on the same SQLite `hours` table. The window totals cover every gap before the final two-row output limit.
+Run `python bench/rank-hourly-alerts.py demo/bgl-hourly-counts.csv --missing-hour-gaps --top 2` for the two longest gaps and the full counts. Equal-length gaps are ordered by earliest start. Replay on the same SQLite `hours` table. The window totals cover every gap before the final two-row output limit.
 
 ```sql
 WITH observed AS (

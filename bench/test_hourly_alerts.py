@@ -20,6 +20,16 @@ class HourlyAlertTest(unittest.TestCase):
                          "selectedRecords": 12, "hourStarts": [0, 3600, 14400],
                          "ranges": [{"start": 0, "endExclusive": 7200}, {"start": 14400, "endExclusive": 18000}]})
 
+    def test_internal_missing_hours_ignore_empty_buckets_and_rank_before_limiting(self):
+        find = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["missing_hour_gaps"]
+        counts = {h * 3600: (0, int(h in {-3, 0, 3, 7})) for h in range(-5, 10)}
+        self.assertEqual(find(counts, 2), {
+            "observedHours": 4, "gapCount": 3, "totalMissingHours": 7,
+            "gaps": [{"firstMissing": 4 * 3600, "endExclusive": 7 * 3600, "missingHours": 3},
+                     {"firstMissing": -2 * 3600, "endExclusive": 0, "missingHours": 2}]})
+        for hours in ([], [0], [0, 3600]):
+            self.assertEqual(find({h: (0, 1) for h in hours}, 1)["gapCount"], 0)
+
     def test_spaced_hours_against_all_subsets(self):
         from itertools import combinations
 
