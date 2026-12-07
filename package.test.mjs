@@ -735,6 +735,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const promptUri='sidekick://benchmarks/readme/pick-a-first-task-in-your-project';
     assert.ok(onboardingTopic.result.contents[0].text.includes(']('+promptUri+')'));
     const firstTask=readBenchmark(promptUri).result.contents[0];
+    assert.equal(benchmarkCli('read',promptUri),firstTask.text);
+    const demoSource='sidekick://benchmarks/sources/demo%2Fasset-build.log';
+    assert.equal(benchmarkCli('read',demoSource),readBenchmark(demoSource).result.contents[0].text);
+
     assert.match(firstTask.text,/Investigate the failed job/);
     assert.equal(firstTask.mimeType,'text/markdown');
     const workflowUri='sidekick://benchmarks/readme/choosing-a-workflow-by-task';

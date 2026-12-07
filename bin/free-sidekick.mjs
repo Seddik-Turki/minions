@@ -994,6 +994,7 @@ Commands:
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
   benchmarks read <topic-uri> [--receipts | --replays]  Read a study by URI or BENCHMARK.md#anchor
+  benchmarks read <readme-uri|manual-uri|source-uri>  Read packaged guidance or source evidence
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
@@ -1194,7 +1195,8 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris} = await import('../benchmark-catalog.mjs');
+    const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
+      readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles} = await import('../benchmark-catalog.mjs');
     function reportCatalogError(error) {
       if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
       throw error;
@@ -1227,6 +1229,22 @@ else switch (command) {
           (options.receipts && options.replays) ||
           [options.receipts,options.replays].some(flag => flag !== undefined && flag !== true))
         fail('Use benchmarks read <topic-uri> [--receipts | --replays]');
+      const uri = words[0];
+      if (uri.startsWith(readmePrefix) || uri.startsWith(manualPrefix) || uri.startsWith(sourcePrefix)) {
+        if (options.receipts || options.replays) fail('--receipts and --replays apply to benchmark studies.');
+        if (uri.startsWith(sourcePrefix)) {
+          const file = sourceFiles.get(uri);
+          if (!file) fail('Unknown benchmark source URI');
+          process.stdout.write(readFileSync(path.join(packageRoot,file)));
+        } else {
+          const isReadme = uri.startsWith(readmePrefix);
+          const section = isReadme ? await readmeSectionText(uri.slice(readmePrefix.length)).catch(reportCatalogError)
+            : await manualSectionText(uri.slice(manualPrefix.length));
+          if (section === null) fail(isReadme ? 'Unknown README section' : 'Unknown manual section');
+          process.stdout.write(section);
+        }
+        break;
+      }
       const topic = await readBenchmarkTopic(words[0]).catch(reportCatalogError);
       if (!topic) {
         const suggestion = nestedTopicUri(await benchmarkSections().catch(reportCatalogError),words[0]);
