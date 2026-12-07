@@ -9502,6 +9502,8 @@ Split the same reports by a shared prefix of the SHA-256 digest of the exact tai
 
 At 12 bits the reports established August as the peak even though its count still ranged from 3,219 to 3,221. Only June versus October remained unresolved. The source identifiers give June 3,164 and October 3,163. A reviewer who needs just that comparison can request the missing three-way counts for those months. Increasing the partition depth everywhere raises the number of count rows substantially. This replay measures certainty and row counts. Transport bytes and worker usage were unmeasured.
 
+For a strict June-versus-October ranking, the parent can stop without requesting June's exact count. June's interval is 3,164–3,165. October's is 3,163–3,165. Only two October buckets, hexadecimal prefixes `2af` and `4ea`, have uncertain three-way overlaps. Each admits zero or one tail shared by all three airports. Ask for those two counts. Both return zero, so October's upper bound falls to 3,163, below June's lower bound of 3,164. June's remaining bucket (`991`) needs no query. With either October reply alone, a tie at 3,164 is still feasible. These are two bucket-level counts. A worker holding the entire month could return one aggregate instead.
+
 Run from the checkout root with the pinned flights CSV as the first argument.
 
 ```python
@@ -9529,16 +9531,21 @@ for bits in (0, 4, 8, 12, 16):
             for tail in airports[airport]:
                 buckets[digest[tail] >> (16-bits)][i].add(tail)
         low = high = 0
-        for sets in buckets.values():
+        for prefix, sets in buckets.items():
             sizes = [len(s) for s in sets]
             pairs = [len(a & b) for a,b in combinations(sets,2)]
             r = bounds(sizes, pairs)
             low += r["minimum"]["union"]
             high += r["maximum"]["union"]
+            if bits == 12 and month in (6, 10) and r["minimum"]["allThree"] < r["maximum"]["allThree"]:
+                print("uncertain triple", month, format(prefix, "03x"), r["minimum"]["allThree"],
+                      r["maximum"]["allThree"], "observed", len(set.intersection(*sets)))
         exact = len(set.union(*airports.values()))
         assert low <= exact <= high
         sent += len(buckets)
         intervals.append((low, high))
+    if bits == 12:
+        print("June and October intervals", intervals[5], intervals[9])
     widths = [hi-lo for lo,hi in intervals]
     ordered = sum(hi < lo2 or hi2 < lo for (lo,hi),(lo2,hi2) in combinations(intervals,2))
     print(bits, sent, sum(widths), max(widths), widths.count(0), ordered, intervals[7])
