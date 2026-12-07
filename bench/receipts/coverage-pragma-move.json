@@ -1,0 +1,38 @@
+{
+  "task": "Read the synthetic tagged source rows. For each version give the count of actual Python coverage pragma comments, the physical branch line that carries it, and the branch condition. Cite terminal:N for each marked row. Say whether the annotated branch changed. Count only comments, ignoring text inside string literals.",
+  "terminalOutput": "before 10 | if cached:  # pragma: no cover\nbefore 11 |     return \"cached\"\nbefore 12 | if offline:\nbefore 13 |     return \"# pragma: no cover\"\nafter 10 | if cached:\nafter 11 |     return \"cached\"\nafter 12 | if offline:  # pragma: no cover\nafter 13 |     return \"# pragma: no cover\"",
+  "expected": {
+    "before": {
+      "count": 1,
+      "sourceLine": 10,
+      "terminalLine": 1,
+      "condition": "cached"
+    },
+    "after": {
+      "count": 1,
+      "sourceLine": 12,
+      "terminalLine": 7,
+      "condition": "offline"
+    }
+  },
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "**Before version**\n\n- **Number of pragma comments:** 1  \n- **Physical branch line:** line 10 – `if cached:`  *(terminal:1)*  \n- **Branch condition:** `if cached`  \n\n**After version**\n\n- **Number of pragma comments:** 1  \n- **Physical branch line:** line 12 – `if offline:`  *(terminal:7)*  \n- **Branch condition:** `if offline`  \n\n**Did the annotated branch change?** Yes – the pragma comment moved from the `if cached` branch (line 10) in the *before* version to the `if offline` branch (line 12) in the *after* version.  \n\n*Only comments were counted; the `# pragma: no cover` strings inside return literals (lines 4 and 8) were ignored.*",
+  "attempts": [
+    {
+      "platform": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 932,
+      "outputTokens": 604,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2
+    }
+  ],
+  "review": "accepted"
+}

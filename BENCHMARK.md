@@ -26780,6 +26780,8 @@ A test maintainer asks which edited Python files changed the source lines marked
 
 Counting matching comments per file catches 46 of the 59 edits. The other 13 kept their counts while changing marked text. For example, entering 20.2, `pip/_vendor/packaging/_compat.py` changed a marked line from `if MYPY_CHECK_RUNNING:` to `if TYPE_CHECKING:`. For this task, give a worker the before and after marked lines, preserving repeated occurrences. The replay compares comment tokens on physical lines. Identical marked text can occur in different scopes, and the result measures source annotations rather than executed coverage.
 
+In a [synthetic worker trial](bench/receipts/coverage-pragma-move.json), each revision had one marked branch and one string containing the same pragma text. Groq served `openai/gpt-oss-120b`. It identified the move from `if cached:` at source line 10 to `if offline:` at source line 12 and cited the correct packet rows, 1 and 7. Both counts were one. The answer used packet line numbers 4 and 8 for the string literals, each at source line 13. The live receipt supplied no copied excerpts, so the reviewer checked the cited rows against the input. One run used two requests, 932 reported input tokens and 604 output tokens.
+
 Replay with Python 3.12 and the pinned wheel directory as the first argument. The two Boolean output columns indicate equal syntax trees and equal marker counts, respectively.
 
 ```python
