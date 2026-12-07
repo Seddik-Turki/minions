@@ -5616,6 +5616,35 @@ if flips:
     print(flips[0], sorted(times[flips[0]].items()))
 ```
 
+If a rider arrives just after a departure shared by several trips, when is the next opportunity on that route and direction at that exact stop? Of the 412 tied departure times, 402 had a strictly later regular-pickup time on the same service date. At 62 of those the next departure was over 15 minutes later; another 26 were exactly 15 minutes apart. The other ten tied times were the last eligible departures in their groups that service day. The longest interval was 80 minutes on route 19, direction 0, stop 8686: two visits at 14:16, followed by the next at 15:36. This measures the scheduled interval between clocks. Actual departures and service on the following date are outside the calculation.
+
+For a missed-departure lookup, ask the worker for the first **strictly later** clock and check the route, direction and stop ID. An hourly slice can end before the next departure, as it does in the 80-minute example. Merge adjacent slice results before reporting the last service of the day. Append this block to the replay above; the example prints times as seconds since service-day midnight.
+
+```python
+daily = defaultdict(Counter)
+for (route, direction, stop, hour), offsets in times.items():
+    for offset, multiplicity in offsets.items():
+        daily[route, direction, stop][3600*hour + offset] += multiplicity
+
+waits = Counter()
+last_ties = 0
+for key, clock_counts in sorted(daily.items()):
+    clocks = sorted(clock_counts)
+    for pos, clock in enumerate(clocks):
+        if clock_counts[clock] < 2:
+            continue
+        if pos + 1 == len(clocks):
+            last_ties += 1
+        else:
+            wait = clocks[pos+1] - clock
+            waits[wait] += 1
+            if wait == max(waits):
+                witness = (key, clock, clock_counts[clock], clocks[pos+1])
+print("tied slots with later time, last ties, over 15 min, max seconds",
+      waits.total(), last_ties, sum(n for w,n in waits.items() if w > 900), max(waits))
+print("maximum example", witness)
+```
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
