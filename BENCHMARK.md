@@ -12814,6 +12814,27 @@ for k in (5, 10, 25):
     print(k, len(gaps), sum(g[2] for g in gaps), gaps[:1])
 ```
 
+Two ties affect the five-route handoff in different ways. At Newark in August, flights 287308 and 301516 to Atlanta both arrived 360 minutes late. Choosing the smaller source ID fixes which flight the parent can inspect. At JFK in July, San Diego (flight 255725) and Dallas/Fort Worth (259424) tied at 421 minutes for the fifth route. The smaller source ID selects San Diego, while alphabetical destination order selects Dallas/Fort Worth. Across the 180 selected route witnesses, just one had multiple flights tied for its maximum. Across the 36 queues, just one had a tie spanning the cutoff.
+
+To replay the two checks, append this block to the preceding script. A within-route tie counts once per selected route. A cutoff tie counts once per airport-month.
+
+```python
+witness_ties, cutoff_ties = [], []
+for month, rows in sorted(months.items()):
+    airports = defaultdict(list)
+    for row in rows:
+        airports[row[2]].append(row)
+    for origin, group in sorted(airports.items()):
+        ranked = top_routes(group, 6)
+        for delay, flight, _, dest in ranked[:5]:
+            ids = sorted(r[1] for r in group if r[0] == delay and r[3] == dest)
+            if len(ids) > 1:
+                witness_ties.append((month, origin, dest, -delay, ids))
+        if len(ranked) == 6 and ranked[4][0] == ranked[5][0]:
+            cutoff_ties.append((month, origin, ranked[4:6]))
+print(witness_ties, cutoff_ties)
+```
+
 #### Does Delta still lead American when both get the same route weights?
 
 A reviewer comparing carrier rates can ask two separate questions. First, restrict the comparison to origin–destination pairs flown by both carriers with recorded airborne minutes. Then give each shared route the same weight for both carriers. On the pinned 2013 NYC flights, 15 shared routes account for 16,482 eligible AA flights and 17,960 eligible DL flights.
