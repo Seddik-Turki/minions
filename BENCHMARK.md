@@ -10887,6 +10887,29 @@ An analyst can also ask how sensitive a ranking is to the 9,430 flight records w
 
 The choice of denominator starts with the field used to identify an observed outcome. Among the 9,430 rows missing arrival delay, 717 retained both departure and arrival clock times, 458 retained only departure time, and 8,255 had neither. For example, row ID 472 records departure 1525 and arrival 1934 with a blank arrival delay. Filtering on arrival time therefore admits 328,063 records for a metric observed on only 327,346. A worker auditing the 15-minute late rate should return the late count (80,100), the count with a recorded delay, and the count missing it. The clock fields alone cannot establish why a delay is missing.
 
+### Do the miles and airborne minutes cover the same flights?
+
+A carrier dashboard divides total route miles by total airborne hours. In the pinned NYC export all 336,776 rows have a distance, but only 327,346 have airborne minutes. The other 9,430 rows contribute 7,037,451 route miles. Summing distance over the whole schedule and letting SQL skip missing durations puts those miles in the numerator with no corresponding minutes. Fifteen of 16 carrier rates rise. HA has a duration on every row.
+
+This changes a comparison a worker might report. On flights with recorded durations, DL averages 427.65 route miles per airborne hour and AA averages 426.84. Including the unmatched miles puts AA ahead at 436.30 versus 431.33. At a 400 mph cutoff, FL switches from below (394.36) to above (404.94). For this metric, return eligible flight count, route miles and airborne minutes from the same rows. To combine shards, sum their eligible miles and minutes before dividing. If the question asks for the average *per flight*, average the individual ratios instead. For B6 the two answers are 424.54 mph pooled and 399.97 mph per flight. These are distance-based estimates over recorded durations. The missing durations give no reason for the missingness.
+
+Run against the pinned `flights` table. The replay rounds only the displayed rates.
+
+```sql
+WITH carrier_totals AS (
+  SELECT carrier, count(*) AS scheduled, count(nullif(air_time,'')) AS timed,
+         sum(CASE WHEN air_time <> '' THEN CAST(distance AS INTEGER) END) AS timed_miles,
+         sum(CAST(distance AS INTEGER)) AS scheduled_miles,
+         sum(CAST(nullif(air_time,'') AS INTEGER)) AS timed_minutes,
+         avg(60.0 * distance / nullif(air_time,'')) AS flight_mean_mph
+  FROM flights GROUP BY carrier
+)
+SELECT carrier, scheduled, timed, round(60.0 * timed_miles / timed_minutes,2) AS pooled_mph,
+       round(60.0 * scheduled_miles / timed_minutes,2) AS mixed_cohort_mph,
+       round(flight_mean_mph,2) AS flight_mean_mph
+FROM carrier_totals ORDER BY carrier;
+```
+
 ### Does arrival-delay coverage change with departure delay?
 
 Among the 328,521 flights with a recorded departure delay in the pinned nycflights13 data, arrival delay was missing for 257 of 27,059 departures delayed at least an hour (0.95%) and 918 of 301,462 departures below that threshold (0.30%). The missing rate was higher for the hour-late group in 31 of 36 origin-airport/month pairs and lower in five. A complete-case arrival metric therefore loses a larger fraction of hour-late departures overall. The unobserved arrival delays could fall on either side of an arrival target.
