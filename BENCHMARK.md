@@ -19434,6 +19434,30 @@ for width in (1, 2, 3, 4, None):
     print(width, paper_hits, location_hits)
 ```
 
+If a worker remembers the first title word and the coordinate, which word should the host request next? Across these 19,817 locations, requesting the second word identified 19,272 uniquely. Requesting the final word instead identified 19,721: it resolved 528 cases the second word left ambiguous, but lost 79 that the second word resolved.
+
+The host can choose the follow-up *before* seeing the answer. Group candidates by coordinate and first title word. Within each group, count how many papers would give a unique second word and how many would give a unique final word. Ask for the word position with more unique answers; either position works in a tie. This resolves **19,783 of 19,817** locations with at most one additional title word, leaving 34 ambiguous. Seventeen of those could be resolved by neither word position. These counts assume accurately copied clues and give each source location equal weight.
+
+Continue the title replay above:
+
+```python
+assert all(len(words) >= 2 for words in titles.values())
+from collections import Counter
+fixed = Counter()
+adaptive_unique = 0
+for group in owners.values():
+    buckets = defaultdict(list)
+    for pid in group:
+        buckets[titles[pid][0]].append(pid)
+    for candidates in buckets.values():
+        second = Counter(tuple(titles[p][:2]) for p in candidates)
+        last = Counter(titles[p][-1] for p in candidates)
+        for p in candidates:
+            fixed[second[tuple(titles[p][:2])] == 1, last[titles[p][-1]] == 1] += 1
+        adaptive_unique += max(sum(n == 1 for n in second.values()), sum(n == 1 for n in last.values()))
+print(sorted(fixed.items()), adaptive_unique)
+```
+
 What if the worker copies the first two title words correctly but increments the paragraph number by one? In a controlled check, we applied that change to each of the 19,817 nonblank locations, keeping its section fixed. The lookup returned no candidate for 5,787, several for 305, and exactly one for **13,725**. Of those unique results, 13,616 pointed to another paragraph in the intended paper and 109 pointed to another paper altogether. These counts measure the injected error across all locations; its frequency in worker output is unknown.
 
 For example, “Towards better” at `1612.02695/S2P1` accompanies the opening “Our speech recognition system,”. Change the coordinate to `S2P2` and the sole candidate becomes `1908.07888/S2P2`, beginning “Firstly, each ASR engine”. Run `python bench/survey-qasper.py ARCHIVE --locate-title-opening "Towards better" --at-coordinate S2P2 --with-passage-opening "Our speech recognition system,"` to check both clues at the cited location. It returns no matches. With the original coordinate `S2P1`, it returns only `1612.02695/S2P1`. An independent check of the original paragraph's first four words (or all available words for shorter paragraphs) rejected all 109 wrong-paper results. It still accepted 90 of the 13,616 wrong locations within the intended paper. A useful follow-up asks the worker to read back the supporting passage and check it against the claim.
