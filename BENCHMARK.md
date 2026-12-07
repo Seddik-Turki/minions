@@ -26959,3 +26959,44 @@ for _, _, _, allowed, _ in jobs:
 print(sum(p > 0 for p in penalties), sum(penalties))
 print(sum(len(allowed)>1 for _,_,_,allowed,_ in jobs))
 ```
+
+## Which pip command aliases need the same source review after an upgrade?
+
+Across 27 digest-pinned pip wheels, all 60 retained command-name comparisons still point to `pip._internal.cli.main:main`. Comparing the target adds a way to assign the review once per release pair. In six of 26 upgrades the parsed `main` function changed, covering 15 retained alias comparisons. In four upgrades the module bytes changed while the function syntax tree stayed equal (nine comparisons). The other 16 upgrades had identical module bytes (36 comparisons).
+
+For example, pip 23.2 added a `warnings.filterwarnings` call for `pkg_resources` inside `main`. One worker can inspect that hunk for both `pip` and `pip3`. In 25.2 the changed function tree reflects a type annotation rewrite. In 26.2 only comments in the module changed. Use the result to locate source edits. Runtime behavior also depends on imports, installer-generated launchers and the environment.
+
+From the checkout root, save this replay as `entry_review.py` and run `python entry_review.py WHEEL_DIRECTORY` with the pinned wheels. It reads source from the archives and parses it without importing pip.
+
+```python
+import ast, configparser, runpy, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+counts = Counter()
+previous = None
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with zipfile.ZipFile(wheel) as archive:
+        entry, = [n for n in archive.namelist() if n.endswith(".dist-info/entry_points.txt")]
+        config = configparser.ConfigParser(interpolation=None)
+        config.optionxform = str
+        config.read_string(archive.read(entry).decode("utf-8"))
+        commands = dict(config["console_scripts"])
+        assert set(commands.values()) == {"pip._internal.cli.main:main"}
+        source = archive.read("pip/_internal/cli/main.py")
+        function, = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "main"]
+        tree = ast.dump(function, include_attributes=False)
+    if previous:
+        old, names, payload, old_tree = previous
+        shared = sorted(names.keys() & commands.keys())
+        state = "function_changed" if tree != old_tree else "same_function_tree" if payload != source else "identical"
+        counts[state, "transitions"] += 1
+        counts[state, "commands"] += len(shared)
+        if state != "identical":
+            print(old, version, state, ",".join(shared))
+    previous = version, commands, source, tree
+print(dict(sorted(counts.items())))
+```
