@@ -26434,6 +26434,8 @@ In the pinned MBTA feed, route 77 has 1,043 trip definitions. Group them by serv
 
 The shift reconstructs all clocks for **752 of 1,029 pairs**. The other **277** need at least one correction. For trips `78477836` and `78477844`, the initial shift is 13 minutes. It works through the first 30 visits, then predicts arrival at visit 31 at 06:31. The scheduled arrival is 06:32. For a timetable comparison handoff, compute the shift locally and compare every clock before sending a representative trip and an offset. For the remaining pairs, retain the differing visit positions and clocks. This checks scheduled values across trip definitions within one static feed. The study counts pairs, and measures neither worker accuracy nor service reliability.
 
+Run `python bench/survey-gtfs-departures.py ARCHIVE --compare-trip-visits 78477836 78477844 --check-clock-shift` for the worked pair. The output reports the signed shift in seconds and the first visit whose stop, permissions or shifted clock differs. A null firstException means every visit matched.
+
 Replay with Python 3.11 or later and the pinned MBTA ZIP path. Clocks use service-day seconds so a trip can run past midnight.
 
 ```python

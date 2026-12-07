@@ -115,6 +115,29 @@ class ScheduledTripMatchTest(unittest.TestCase):
             self.assertEqual(visit["previousCall"]["arrivalTime"], "08:00:00")
             self.assertEqual(arrivals("08:02:00")["visits"], [])
 
+    def test_check_clock_shift_handles_service_day_boundaries_and_exceptions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", "trip_id,stop_sequence,stop_id,arrival_time,departure_time,pickup_type\n"
+                              "A,1,X,23:58:00,23:59:00,0\nA,2,Y,24:02:00,24:03:00,0\n"
+                              "B,5,X,24:00:00,24:01:00,0\nB,9,Y,24:04:00,24:05:00,0\n"
+                              "C,1,X,23:58:00,23:59:00,1\nD,1,X,23:58:00,23:59:00,0\n"
+                              "E,1,X,,23:59:00,0\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path]
+            def shift(left, right):
+                return json.loads(subprocess.check_output(cmd + ["--compare-trip-visits", left, right,
+                                                                 "--check-clock-shift"]))["clockShift"]
+            self.assertEqual(shift("A", "B"), {"seconds": 120, "firstException": None})
+            self.assertEqual(shift("B", "A"), {"seconds": -120, "firstException": None})
+            self.assertEqual(shift("A", "C")["firstException"]["field"], "pickup_type")
+            self.assertEqual(shift("A", "D")["firstException"], {"position": 2, "field": "visit", "missingSide": "right"})
+            missing = subprocess.run(cmd + ["--compare-trip-visits", "A", "E", "--check-clock-shift"],
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertEqual(missing.stdout, "")
+            self.assertIn("right stop_sequence 1 needs a service-day arrival_time", missing.stderr)
+
     def test_compare_same_trip_id_in_separate_feeds(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = (Path(tmp) / name for name in ("old.zip", "new.zip"))

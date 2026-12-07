@@ -8,6 +8,7 @@ from hashlib import file_digest
 from io import TextIOWrapper
 from itertools import zip_longest
 import json
+import re
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -230,7 +231,37 @@ def read_comparison_trip(path, trip, side):
         raise ValueError(f"{side} feed: {error}") from error
 
 
-def compare_trip_visits(path, left, right, against_feed=None):
+def service_seconds(visit, field, side):
+    sequence, row = visit
+    clock = row[field]
+    if not re.fullmatch(r"[0-9]+:[0-5][0-9]:[0-5][0-9]", clock):
+        raise ValueError(f"{side} stop_sequence {sequence} needs a service-day {field}, got {clock!r}")
+    hour, minute, second = map(int, clock.split(":"))
+    return hour * 3600 + minute * 60 + second
+
+
+def clock_shift(before, after):
+    shift = (service_seconds(after[0], "departure_time", "right")
+             - service_seconds(before[0], "departure_time", "left"))
+    result = dict(seconds=shift, firstException=None)
+    for position, (left, right) in enumerate(zip_longest(before, after), 1):
+        if left is None or right is None:
+            result["firstException"] = dict(position=position, field="visit", missingSide="left" if left is None else "right")
+            break
+        for field in ("stop_id", "pickup_type", "drop_off_type", "arrival_time", "departure_time"):
+            if field in ("arrival_time", "departure_time"):
+                delta = service_seconds(right, field, "right") - service_seconds(left, field, "left")
+                matches = delta == shift
+            else:
+                matches = left[1][field] == right[1][field]
+            if not matches:
+                result["firstException"] = dict(position=position, field=field,
+                                                left=left[1][field], right=right[1][field])
+                return result
+    return result
+
+
+def compare_trip_visits(path, left, right, against_feed=None, *, check_shift=False):
     if against_feed is None:
         visits = read_trip_visits(path, left, right)
         before, after = visits[left], visits[right]
@@ -245,6 +276,8 @@ def compare_trip_visits(path, left, right, against_feed=None):
                 left=None if a is None else dict(stop_sequence=a[0], **a[1]),
                 right=None if b is None else dict(stop_sequence=b[0], **b[1]))
             break
+    if check_shift:
+        result["clockShift"] = clock_shift(before, after)
     return result
 
 
@@ -528,6 +561,8 @@ if __name__ == "__main__":
                       help="Find regular-pickup calls at the exact recorded time and show the preceding and following calls")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
+    parser.add_argument("--check-clock-shift", action="store_true",
+                        help="compare trips after shifting clocks by the first departure difference, in seconds")
     parser.add_argument("--against-feed", type=Path, metavar="ZIP",
                         help="read the right trip of --compare-trip-visits from a second feed")
     mode.add_argument("--compare-trip-visits", nargs=2, metavar=("LEFT_TRIP", "RIGHT_TRIP"),
@@ -558,6 +593,8 @@ if __name__ == "__main__":
         parser.error("--boarding-places requires --date")
     if args.boarding_stops and not args.date:
         parser.error("--boarding-stops requires --date")
+    if args.check_clock_shift and not args.compare_trip_visits:
+        parser.error("--check-clock-shift requires --compare-trip-visits")
     if args.against_feed is not None and not args.compare_trip_visits:
         parser.error("--against-feed requires --compare-trip-visits")
     if args.headsigns and not args.stop_visits:
@@ -586,7 +623,8 @@ if __name__ == "__main__":
                 result = station_visits(args.archive, args.station_visits)
             elif args.compare_trip_visits:
                 label = "trip visit comparison"
-                result = compare_trip_visits(args.archive, *args.compare_trip_visits, against_feed=args.against_feed)
+                result = compare_trip_visits(args.archive, *args.compare_trip_visits, against_feed=args.against_feed,
+                                             check_shift=args.check_clock_shift)
             elif args.trip_transfers:
                 label = "trip transfers"
                 result = trip_transfers(args.archive, *args.trip_transfers)
