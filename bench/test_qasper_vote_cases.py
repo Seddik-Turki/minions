@@ -133,6 +133,42 @@ class AnnotationEvidenceTest(unittest.TestCase):
             with self.subTest(pid=pid, sid=sid), self.assertRaises(ValueError):
                 read(paper, pid, sid)
 
+    def test_extractive_check_preserves_all_matching_annotations_in_one_paper(self):
+        def annotation(identifier, spans, evidence):
+            return {"annotation_id": identifier, "answer": {"extractive_spans": spans,
+                    "unanswerable": False, "evidence": [evidence]}}
+
+        answers = [annotation("first", ["North", "WEST"], "methods paragraph"),
+                   annotation("second", [" west ", "north"], "results paragraph"),
+                   annotation("third", ["west", "south"], "appendix paragraph")]
+        def paper(rows):
+            return {"qas": [{"question_id": "q", "question": "Which regions?", "answers": rows}]}
+
+        papers = {"A": paper(answers), "B": paper([annotation("other", ["north", "west"], "other paper")]),
+                  "C": paper([annotation("prose", [], "abstract")])}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.tgz"
+            data = json.dumps(papers).encode()
+            with tarfile.open(path, "w:gz") as archive:
+                member = tarfile.TarInfo("qasper-test-v0.3.json")
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+            for pid, spans, status, matched in [
+                ("A", ["WEST", "north", "North"], "match", ["first", "second"]),
+                ("A", ["north", "south"], "mismatch", []),
+                ("A", ["west"], "mismatch", []),
+                ("B", ["north", "west"], "match", ["other"]),
+                ("C", ["north"], "no_extractive_reference", []),
+            ]:
+                with self.subTest(paper=pid, spans=spans):
+                    args = [sys.executable, survey["__file__"], str(path), "--extractive-answers", pid, "q"]
+                    for span in spans:
+                        args.extend(["--check-answer-span", span])
+                    run = subprocess.run(args, capture_output=True)
+                    self.assertEqual(run.returncode, 0 if matched else 3, run.stderr)
+                    self.assertEqual(json.loads(run.stdout)["answerCheck"],
+                                     {"status": status, "matchingAnnotationIds": matched})
+
     def test_reference_packet_requires_one_question(self):
         first, second = ({"question_id": "q", "answers": [{"answer": {"evidence": [text]}}]}
                          for text in ("first", "second"))
