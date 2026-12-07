@@ -27420,9 +27420,11 @@ with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Datas
         features = [array("d", map(float, line.split())) for line in stream]
 assert len(features) == len(people) == len(labels)
 correct_rows = {}
+predicted_labels = {}
 for name, first, second in (("window-balanced", left, middle),
                             ("activity-balanced", candidates[best[1]], candidates[best[2]])):
     correct_rows[name] = set()
+    predicted_labels[name] = {}
     scores_by_fold = []
     seen = set()
     for group in (first, second, set(weights) - first - second):
@@ -27430,6 +27432,7 @@ for name, first, second in (("window-balanced", left, middle),
         predictions = predict(features, labels, held)
         assert set(predictions) == held and seen.isdisjoint(held)
         seen.update(held)
+        predicted_labels[name].update(predictions)
         correct = sum(value == labels[idx] for idx, value in predictions.items())
         correct_rows[name].update(idx for idx, value in predictions.items() if value == labels[idx])
         scores_by_fold.append((correct, len(held)))
@@ -27473,4 +27476,21 @@ for person, c in sorted(cells.items()):
     if remaining <= 0:
         sensitive.append((person, remaining))
 print("nonpositive after omitting one scored participant", sensitive)
+```
+
+### How many changed activity predictions stay wrong under both plans?
+
+A review of changed correctness finds 277 windows. A review of changed predicted labels finds **299**. On the extra 22 windows, spanning ten participants, both plans missed the reference activity and disagreed on the replacement label. The largest such group contains eleven upstairs-walking windows predicted as downstairs walking by the window-balanced plan and as level walking by the activity-balanced plan.
+
+For a concrete lookup, training window 297 (one-based) belongs to participant 1. Its reference is downstairs walking. The first plan predicted level walking and the second predicted upstairs walking. Both outcomes contribute to the same `neither` count. For a label migration audit, join the two predictions on the window ID and retain the ordered triple of reference, first prediction and second prediction. Append this block to the preceding replays.
+
+```python
+first_labels, second_labels = predicted_labels.values()
+changed = [i for i in range(len(labels)) if first_labels[i] != second_labels[i]]
+both_wrong = [i for i in changed if labels[i] not in (first_labels[i], second_labels[i])]
+assert set(changed) == (a ^ b) | set(both_wrong)
+transitions = Counter((labels[i], first_labels[i], second_labels[i]) for i in both_wrong)
+print(len(changed), len(both_wrong), len({people[i] for i in both_wrong}), transitions.most_common(4))
+for i in both_wrong[:1]:
+    print(i + 1, people[i], labels[i], first_labels[i], second_labels[i])
 ```
