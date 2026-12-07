@@ -6,7 +6,7 @@
 
 In one build-log pilot, Claude Code used **48,091 host tokens with Minions versus 169,836 with a native subagent**. Both answers passed all three checks. A direct local search can be cheaper when you already know what to look for. The experiments measured tokens, and your plan determines how usage translates into credits. [Inspect the build-log pilot](build-log-pilot.json) or [compare other workloads](#what-the-benchmarks-show).
 
-[See a worker answer and check its four citations](#try-the-saved-build-log-demo) · [Set up Minions](#ask-your-coding-agent) · [Try a live build-log investigation](#try-a-build-log-investigation) | [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) | [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
+[Set up Minions](#ask-your-coding-agent) · [Check a build-log answer offline](#try-the-saved-build-log-demo) · [Compare worker token usage offline](#compare-two-research-passages-offline)
 
 [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 
@@ -43,26 +43,26 @@ With the CLI on your PATH, run `free-sidekick demo` from any directory. The demo
 
 If you’d use this on your own build logs, [star Minions on GitHub](https://github.com/seddik-degla-ai/minions).
 
-<details>
-<summary>Try a research example offline: compare one worker reading two papers with two separate workers</summary>
+### Compare two research passages offline
 
-From the same installation directory, compare both answers with the cited passages:
+Would you send two short passages to one worker or start a worker for each? Replay both approaches from the Minions installation directory with Node.js 22+. The replay uses saved Gemini responses and needs no account or network connection.
 
 ```sh
 node bin/free-sidekick.mjs demo --research
 ```
 
-For a machine-readable comparison, run `node bin/free-sidekick.mjs demo --research --json`. It returns the full cited passages, both sets of saved answers, recorded usage, and the difference in worker tokens. To inspect the original trial:
+The question was "What datasets are used?" Both approaches found Craigslist Bargaining and PDTB 2.0. Check the passage IDs against the excerpts printed above the answers. The grouped answer identifies the second source as `1603.03876/S8P1`. The separate answer gives only `S8P1`, leaving the paper unspecified.
 
-```sh
-node bin/free-sidekick.mjs benchmarks receipt bench/receipts/qasper-two-datasets.json
-```
+| Recorded worker usage | One grouped delegation | Two separate delegations |
+| --- | ---: | ---: |
+| Provider requests | 2 | 4 |
+| Input tokens | 863 | 1,384 |
+| Output tokens | 102 | 75 |
+| Total tokens | 965 | 1,459 |
 
-Read the two short passages in `rows[].inputLine`, then check the dataset names and passage IDs in `answer` and `separate.runs[].answer`. Both approaches found both datasets. The grouped answer gave both paper-qualified IDs. The separate PDTB answer gave only `S8P1`, which identifies a passage within a paper but leaves the paper unspecified.
+Grouping used 494 fewer worker tokens on this pair of preselected passages. Host usage was unmeasured. Add `--json` for the machine-readable comparison. [Inspect the passages, answers and original usage receipt](bench/receipts/qasper-two-datasets.json).
 
-The demo totals the requests and tokens from the saved receipt. Grouping used two provider requests across the two passages. Running them separately used four. The grouped Gemini worker used **965 tokens** (863 + 102). The separate calls used **1,459 tokens** (725 + 42 and 659 + 33). That is 494 fewer worker tokens for this pair of preselected passages. Host usage was unmeasured.
-
-</details>
+[Try a live build-log investigation](#try-a-build-log-investigation) · [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) · [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
 
 ### Repository access and installation
 
