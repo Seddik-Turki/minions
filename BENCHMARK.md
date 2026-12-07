@@ -19398,6 +19398,60 @@ for name in survey["PUBLISHED"]:
 print(sum(counts.values()), sorted(counts.items()), len(states))
 ```
 
+#### Can a worker reuse a line citation when the Python syntax tree stays the same?
+
+Across 26 adjacent pairs of pinned pip wheels, 568 same-path Python files changed bytes while retaining the same syntax tree under Python 3.12 with type comments enabled. In 105 of those file comparisons at least one statement moved to another line. Of 78,437 corresponding statement starts across the 568 pairs, 6,516 changed line number. Each adjacent comparison counts separately.
+
+In pip 20.0, line 2 of `pip/_internal/__init__.py` imported `pip._internal.utils.inject_securetransport`. Version 20.1 dropped the shebang, moving the import to line 1. Reusing the old citation would point the reader to a different import on line 2. For a syntax finding carried between releases, locate the corresponding statement in the target file and verify its quoted text there. Even a statement whose start line stays fixed can have a changed source excerpt.
+
+Run this replay from the checkout with the pinned wheel directory. It pairs statements in the same tree traversal order only after the position-free AST dumps match. This checks statement start lines, including nested statements. Comments, formatting and runtime behavior need their own evidence.
+
+```python
+import ast
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+previous = {}
+seen = {}
+counts = Counter()
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    current = {}
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            raw = archive.read(path)
+            digest = hashlib.sha256(raw).digest()
+            if digest not in seen:
+                tree = ast.parse(raw, type_comments=True)
+                shape = hashlib.sha256(ast.dump(tree).encode()).digest()
+                starts = tuple(n.lineno for n in ast.walk(tree) if isinstance(n, ast.stmt))
+                seen[digest] = shape, starts
+            current[path] = digest
+            old = previous.get(path)
+            if old is None or old == digest:
+                continue
+            if seen[old][0] != seen[digest][0]:
+                continue
+            before, after = seen[old][1], seen[digest][1]
+            moved = sum(a != b for a, b in zip(before, after, strict=True))
+            counts["pairs"] += 1
+            counts["statements"] += len(before)
+            counts["moved statements"] += moved
+            if moved:
+                if not counts["pairs with moves"]:
+                    print(last_version, version, path, next((a,b) for a,b in zip(before,after) if a!=b))
+                counts["pairs with moves"] += 1
+    previous, last_version = current, version
+print(dict(counts))
+```
+
 #### Do first and last appearances prove a file was shipped in every release between them?
 
 A release reviewer wants to know which pinned pip wheels contain a particular Python path, or the exact bytes previously reviewed at that path. Sending one first-to-last range per key introduces false matches in both cases.
