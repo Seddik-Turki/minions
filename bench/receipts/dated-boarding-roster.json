@@ -43,5 +43,29 @@
     "dateAndRosterLineNumbersCorrect": 4,
     "requestedCitationFormatCorrect": 0,
     "recordedTerminalExcerpts": 0
+  },
+  "withCitationExample": {
+    "task": "Read the supplied synthetic timetable. Stop IDs are exact strings. Which routes offer pickup for Q1 Dec 7 stop \"01\", Q2 Dec 8 stop \"01\", Q3 Dec 8 stop \"19\", and Q4 Dec 9 stop \"1\"? Answer each with all matching routes or none, citing both the date row and the roster row as terminal:N. Use this plain-text citation format on each answer, replacing the example line numbers with the actual ones: (terminal:12, terminal:11).",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "answer": "- Q1 Dec 7 stop “01”: **Amber** (terminal:3, terminal:1)  \n- Q2 Dec 8 stop “01”: **none** (terminal:4, terminal:2)  \n- Q3 Dec 8 stop “19”: **Amber, Blue** (terminal:4, terminal:2)  \n- Q4 Dec 9 stop “1”: **Blue** (terminal:5, terminal:1)",
+    "usage": {
+      "requests": 2,
+      "inputTokens": 929,
+      "outputTokens": 645,
+      "usageComplete": true
+    },
+    "tools": [
+      "read_file"
+    ],
+    "review": {
+      "routeSetsCorrect": 4,
+      "dateAndRosterLineNumbersCorrect": 4,
+      "requestedCitationFormatCorrect": 4,
+      "recordedTerminalExcerpts": 0
+    }
   }
 }
