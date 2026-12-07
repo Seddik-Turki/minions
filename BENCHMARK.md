@@ -13539,6 +13539,53 @@ for (const run of [receipt, receipt.allEligiblePairsRun]) {
 }
 ```
 
+#### How often can the parent check a worker's terminal citation from a saved receipt?
+
+The 261 JSON files directly under `bench/receipts` at `44c60709` contain 358 answer strings accessible as a root answer, a `runs` array entry, or a named top-level run. This count accepts completed runs and runs with no status field. It counts stored answer locations, including tasks that never needed terminal evidence.
+
+| Answer location | Answers | No terminalOutput string | Saved terminal quotes verified | Terminal lines recovered only on replay | No terminal excerpt | Quote mismatch |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Root | 122 | 63 | 22 | 20 | 17 | 0 |
+| Runs array | 196 | 140 | 14 | 24 | 18 | 0 |
+| Named run | 40 | 25 | 5 | 6 | 3 | 1 |
+
+Across the 130 answer locations with a candidate capture, 41 had saved terminal quotes that matched it. Replay recovered terminal lines for 50 more answers. Keep those two outcomes distinct when reporting what the live worker returned. A matching excerpt establishes its text and location. Whether that text supports the worker's conclusion requires review.
+
+The mismatch shows why a parent should save the exact input for each run. In `directory-provider-handoff.json`, the root capture has five lines. The named run `withHostGuidance` records a separate `appendedLine` and quotes line 6. Replaying against the root alone rejects that quote. Joining the root and appended line with one LF reproduces a six-line capture and the replay returns lines 2 through 6. The counts above use only the normal run-local or inherited terminalOutput selection.
+
+Run from the pinned checkout with Node in ES module mode:
+
+```javascript
+import {readFile, readdir} from 'node:fs/promises';
+import {replayTerminalCitations} from './worker.mjs';
+const totals = {};
+const files = (await readdir('bench/receipts')).filter(name => name.endsWith('.json'));
+for (const file of files) {
+  const receipt = JSON.parse(await readFile('bench/receipts/' + file, 'utf8'));
+  const inspect = (run, selector) => {
+    if (typeof run?.answer !== 'string' || (run.status !== undefined && run.status !== 'completed')) return;
+    const counts = totals[selector] ??= {answers:0, missingLog:0, saved:0, recovered:0, empty:0, mismatch:0};
+    counts.answers++;
+    const log = Object.hasOwn(run, 'terminalOutput') ? run.terminalOutput : receipt.terminalOutput;
+    if (typeof log !== 'string') { counts.missingLog++; return; }
+    try {
+      const evidence = replayTerminalCitations(run.answer, log, run.sourceLines);
+      const hasSaved = run.sourceLines?.some(row => row.file === '<terminal>');
+      if (hasSaved) counts.saved++;
+      else if (evidence.sourceLines?.length) counts.recovered++;
+      else counts.empty++;
+    } catch (error) {
+      counts.mismatch++;
+      console.error(file, selector, error.message);
+    }
+  };
+  inspect(receipt, 'root');
+  for (const run of Array.isArray(receipt.runs) ? receipt.runs : []) inspect(run, 'array');
+  for (const run of Object.values(receipt)) inspect(run, 'named');
+}
+console.log(files.length, totals);
+```
+
 #### Which single-route omissions remove an airline ranking reversal?
 
 At the 30-flight minimum, three carrier pairs reverse order when the reviewer switches from each carrier's own traffic mix to common route weights. A worker can reuse the same scheduled and missing-departure counts per route to check how much each finding depends on a single route. Remove the same route for both carriers, recompute both comparisons over the retained routes, and keep the minimum fixed.
