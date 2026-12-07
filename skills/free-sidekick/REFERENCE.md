@@ -1009,7 +1009,7 @@ For a Python runtime dependency review, include the enclosing guard and its bind
 
 ## Combining correlations across worker batches
 
-For a Pearson correlation across observations held by several workers, specify the two columns, the observation unit and which rows have a usable pair. Have each worker return the paired count, both sums, both sums of squares and the sum of paired products, all from those same rows. Add the totals across disjoint batches before computing the pooled correlation. Check for zero variance before interpreting a sign. A weighted average of local correlations can give a different sign from the pooled result.
+For a Pearson correlation across observations held by several workers, specify the two columns, the observation unit and which rows have a usable pair. Have each worker return the paired count, both sums, both sums of squares and the sum of paired products, all from those same rows. Add the totals across disjoint batches before computing the pooled correlation. Include the totals from a batch with a single usable pair or a constant field, even though its own correlation is undefined. Check for at least two pairs and nonzero variance in both fields after merging. A weighted average of local correlations can give a different sign from the pooled result.
 
 If the question asks how the measurements move together *within* activities, combine totals for each activity before subtracting its means. Then add the centered sums of squares and products and compute one correlation. For a leave-one-participant-out check, keep the participant ID on each activity summary. Exclude that person's contributions before calculating activity means for the remaining cohort.
 

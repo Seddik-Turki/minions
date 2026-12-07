@@ -13940,6 +13940,36 @@ for airport, rows in sorted(airports.items()):
     print(airport, report[0], round(correlation(report), 5))
 ```
 
+### Should a worker skip an airport-day if its correlation is undefined?
+
+For precipitation and visibility, 768 of 1,092 airport-days in the pinned weather export had a constant reading in at least one field. All 26,115 observations had both measurements. Dropping days with an undefined local Pearson correlation discarded 18,355 usable pairs and changed the pooled coefficient from -0.31991 to -0.30937. A worker can still compute all six paired totals on a constant day. Combining the reports from every day reproduced the direct calculation over the full dataset.
+
+Continue the airport-worker replay above. Days use the recorded year, month and day at each airport.
+
+```python
+days = defaultdict(list)
+for row in records:
+    days[row["origin"], row["year"], row["month"], row["day"]].append(row)
+
+reports = []
+retained = []
+constant = 0
+for rows in days.values():
+    reports.append(totals(rows, "precip", "visib"))
+    if any(len({float(r[field]) for r in rows}) == 1 for field in ("precip", "visib")):
+        constant += 1
+    else:
+        retained.extend(rows)
+
+merged = correlation(tuple(map(math.fsum, zip(*reports))))
+direct = statistics.correlation([float(r["precip"]) for r in records],
+                                [float(r["visib"]) for r in records])
+assert math.isclose(merged, direct, abs_tol=1e-10)
+print("airport-days", len(days), "with a constant field", constant)
+print("all rows", len(records), round(merged, 5))
+print("retained rows", len(retained), round(correlation(totals(retained, "precip", "visib")), 5))
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
