@@ -63,7 +63,9 @@ def unpaired_payloads(entries, shared):
     return groups
 
 
-def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False, member_sizes=False, member_digests=False):
+def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False, member_sizes=False, member_digests=False, pair_byte_limit=None):
+    if pair_byte_limit is not None and (pair_byte_limit < 0 or changed_members is None):
+        raise ValueError("pair byte limit requires a nonnegative limit and a changed-member glob")
     old_sha, old, old_comment = archive_evidence(before, unique_for="before" if require_unique_names else None)
     new_sha, new, new_comment = archive_evidence(after, unique_for="after" if require_unique_names else None)
     shared = old.keys() & new.keys()
@@ -93,6 +95,14 @@ def compare(before, after, same_size_examples=None, *, order_example=False, move
                     row[side + "Bytes"] = entries[key][7]
                 if member_digests:
                     row[side + "Sha256"] = entries[key][0].hex()
+        if pair_byte_limit is not None and key in shared:
+            before_bytes, after_bytes = old[key][7], new[key][7]
+            if before_bytes + after_bytes <= pair_byte_limit:
+                row["sourceFit"] = "together"
+            elif max(before_bytes, after_bytes) <= pair_byte_limit:
+                row["sourceFit"] = "separate"
+            else:
+                row["sourceFit"] = "oversize"
         return row
 
     if unpaired_members is not None:
@@ -103,6 +113,8 @@ def compare(before, after, same_size_examples=None, *, order_example=False, move
                 if (name, occurrence) not in shared and not name.endswith("/")
                 and fnmatchcase(name, unpaired_members)
             ]
+    if pair_byte_limit is not None:
+        report["pairByteLimit"] = pair_byte_limit
     if changed_members is not None:
         report["changedMembers"] = [
             ticket(name, occurrence)
@@ -161,7 +173,11 @@ if __name__ == "__main__":
                         help="include uncompressed byte sizes for each available side of a listed member")
     parser.add_argument("--member-digests", action="store_true",
                         help="include SHA-256 of the uncompressed bytes for each available side of a listed member")
+    parser.add_argument("--pair-byte-limit", type=int, metavar="BYTES",
+                        help="classify changed pairs by uncompressed source bytes: together, separate, or oversize")
     args = parser.parse_args()
+    if args.pair_byte_limit is not None and (args.pair_byte_limit < 0 or args.changed_members is None):
+        parser.error("--pair-byte-limit requires --changed-members and a nonnegative byte limit")
     if args.member_digests and args.changed_members is None and args.unpaired_members is None:
         parser.error("--member-digests requires --changed-members or --unpaired-members")
     if args.member_sizes and args.changed_members is None and args.unpaired_members is None:
@@ -185,7 +201,8 @@ if __name__ == "__main__":
             print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example,
                                      move_candidates=args.move_candidates, changed_members=args.changed_members,
                                      unpaired_members=args.unpaired_members, require_unique_names=args.require_unique_names,
-                                     member_sizes=args.member_sizes, member_digests=args.member_digests), indent=2))
+                                     member_sizes=args.member_sizes, member_digests=args.member_digests,
+                                     pair_byte_limit=args.pair_byte_limit), indent=2))
         except (OSError, BadZipFile, RuntimeError, ValueError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit

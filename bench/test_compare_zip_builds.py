@@ -39,6 +39,15 @@ class ZipComparisonTest(unittest.TestCase):
         self.assertEqual(report["removedMembers"], [{"member": "gone", "occurrence": 1, "beforeBytes": 0}])
         self.assertEqual(report["addedMembers"], [{"member": "new", "occurrence": 1, "afterBytes": 0}])
 
+    def test_pair_byte_limit_uses_uncompressed_payloads(self):
+        old = archive([("exact", "a"*60), ("split", "a"*61), ("large", ""), ("gone", "x")], ZIP_DEFLATED)
+        new = archive([("exact", "b"*40), ("split", "b"*40), ("large", "b"*101)], ZIP_DEFLATED)
+        report = compare(old, new, changed_members="*", unpaired_members="*", pair_byte_limit=100)
+        self.assertEqual(report["pairByteLimit"], 100)
+        self.assertEqual([row["sourceFit"] for row in report["changedMembers"]],
+                         ["together", "separate", "oversize"])
+        self.assertNotIn("sourceFit", report["removedMembers"][0])
+
     def test_member_digests_identify_payload_and_archive_side(self):
         old = archive([("x", "keep"), ("x", "old"), ("gone", "")], ZIP_DEFLATED)
         new = archive([("x", "keep"), ("x", "new"), ("added", "")], ZIP_STORED)

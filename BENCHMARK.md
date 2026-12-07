@@ -22737,6 +22737,8 @@ How often can a release reviewer give a worker both versions of an edited file? 
 | 65,536 | 3,109 | 245 | 94 |
 | 262,144 | 3,429 | 16 | 3 |
 
+To classify each edit directly, run `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --pair-byte-limit 65536`. Read `sourceFit` on each changed ticket. The values `together`, `separate` and `oversize` correspond to the three columns above. The allowance covers uncompressed member bodies. Add `--member-sizes` to see both operands.
+
 Can a parent plan the same source-review handoffs from the compressed sizes in the ZIP directory? At 64 KiB, that rule admitted 3,429 edits. Of these, 320 exceeded the source allowance after decompression. The largest such pair contained 268,078 source bytes, over four times the 65,536-byte cap. A parent can check this before reading the bodies by summing the two uncompressed member sizes. The replay checks those sizes against extracted payload lengths on the pinned wheels.
 
 | Allowance | Pairs fitting as source | Pairs admitted by compressed size | Admitted over budget | Fitting pairs rejected |
