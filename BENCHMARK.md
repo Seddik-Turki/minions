@@ -19361,6 +19361,18 @@ For the 32 content-difference tickets above, the flat handoff sends one JSON pac
 
 Grouping saved 2,473 serialized input tokens (21.5%). It reduced total traffic while leaving the largest individual assignment unchanged. The replay counts the unwrapped packet bodies with three context lines per hunk. It does not measure model answers, provider usage or billing.
 
+A per-worker cap changes which release tickets can be covered. At 256 tokens, individual packets cover 18 of 32 tickets, while packets listing every affected release cover only nine. All nine lost tickets refer to `requests/certs.py`: its first individual packet costs 175 tokens, but the grouped packet with all nine release triples costs 279.
+
+| Input tokens available per packet | Individual tickets covered | Grouped with release triples | Grouped with parent-held release mapping |
+| ---: | ---: | ---: | ---: |
+| 128 | 5 | 3 | 5 |
+| 256 | 18 | 9 | 18 |
+| 512 | 24 | 24 | 24 |
+| 1,024 | 30 | 30 | 30 |
+| 2,048 | 32 | 32 | 32 |
+
+If the worker's task is to explain the source difference, send a job ID, full path and diff. Keep the release triples with the parent, which can attach a verified finding to every ticket for that job. The last column counts tickets mapped to whole packets at or below the cap. A task that asks the worker to judge version-specific behavior needs the relevant release context in its input.
+
 Append this block to the previous replay and pass a directory containing `js-tiktoken` 1.0.21 as the second argument. Release triples are ordered as the earlier reference, the intervening release under review and the return of the reference contents.
 
 ```python
@@ -19392,12 +19404,22 @@ def expand(packets):
 
 assert expand(flat) == expand(grouped)
 counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
-for (const arm of JSON.parse(require('node:fs').readFileSync(0,'utf8'))) {
+const [flat, grouped] = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+for (const arm of [flat, grouped]) {
   const packets = arm.map(p => JSON.stringify(p));
   const tokens = packets.map(p => enc.encode(p).length);
   console.log(packets.length, packets.reduce((s,p)=>s+Buffer.byteLength(p),0),
               tokens.reduce((a,b)=>a+b,0), Math.max(...tokens));
-}"""
+}
+const size = p => enc.encode(JSON.stringify(p)).length;
+const costs = arm => arm.map(p => [size(p),p[1].length]);
+const named = costs(flat), together = costs(grouped);
+const local = grouped.map(([path,tickets,diff],i) => [size([i+1,path,diff]),tickets.length]);
+for (const cap of [128,256,512,1024,2048]) {
+  console.log(cap,...[named,together,local].map(rows =>
+    rows.reduce((sum,[n,t])=>sum+(n<=cap?t:0),0)));
+}
+"""
 subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
                input=json.dumps([flat,grouped]).encode())
 ```
