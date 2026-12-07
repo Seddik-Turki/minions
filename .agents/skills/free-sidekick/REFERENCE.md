@@ -344,6 +344,12 @@ Check the returned record IDs locally. If a worker resolves duplicate keys by ta
 
 When a join reuses one measurement across several events, keep the measurement ID and its assignment count in each group. Compute the mean locally using the denominator the question asks for. For an average per event, weight each measurement by its assignment count. For an average per assigned measurement, count each distinct ID once, even when two IDs have the same numeric value. Report unmatched events separately. With no eligible rows the mean is undefined. Give the worker both denominators when asking it to explain a difference.
 
+### Finding the first event across files and dates
+
+Specify the entity, the clock that orders events, the day that owns each event, and how to handle missing times. For the first recorded departure at an airport on a local calendar date, order by actual instant and group by the date in the airport's time zone. A file labeled with a service date can contain departures after midnight. Have the worker report under the actual date, including dates outside its file label. At an export boundary, record which neighboring files were available.
+
+For each entity and day, ask each worker for its earliest eligible instant and every event ID tied there. Merge only the replies at the global minimum. If the question asks solely for a count and whether any tied event met a threshold, each worker can send its tied count and flags for above or below the threshold and missing values. Specify where equality belongs. Sum the winning counts and combine their flags. Fetch a source ID for each category that needs explaining. [Local-date departure replay](sidekick://benchmarks/topics/which-flight-left-first-on-the-local-calendar-date)
+
 ### Checking simultaneous alerts across sensor feeds
 
 Give each worker a site, a threshold and comparison operator, and the same UTC time grid. For hourly readings, ask for the UTC date and two 24-bit integers per day. Bit 0 represents 00:00 UTC. Set the first mask's bit for each hour with a usable reading and the second mask's bit for each hour meeting the threshold. If the feed can have several readings per site-hour, agree on the aggregation rule before building the masks.
