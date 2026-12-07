@@ -445,7 +445,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const referenceIndex=JSON.parse(readBenchmark('sidekick://reference').result.contents[0].text);
     const reference=title=>readBenchmark(referenceIndex.find(entry=>entry.title===title).uri).result.contents[0].text;
     const findWorkflow=phrase=>JSON.parse(readBenchmark('sidekick://reference/find/'+encodeURIComponent(phrase)).result.contents[0].text);
-    assert.deepEqual(findWorkflow('eQuAl measure values'),[{title:'Reviewing a data join',uri:'sidekick://reference/reviewing-a-data-join'}]);
+    assert.deepEqual(findWorkflow('eQuAl measure values'),[{title:'Reviewing a data join',uri:'sidekick://reference/reviewing-a-data-join',
+      resourceBytes:Buffer.byteLength(reference('Reviewing a data join'))}]);
     const coverageHits=findWorkflow('Can we combine these coverage reports?');
     assert.equal(coverageHits.length,1);
     const relatedWorkflow=query=>readBenchmark('sidekick://reference/related/'+encodeURIComponent(query));
@@ -458,6 +459,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(JSON.parse(relatedWorkflow('branch/digest coverage').result.contents[0].text),coverageHits);
     assert.equal(readBenchmark('sidekick://reference/related/branch/digest').error.code,-32602);
     const coverageGuide=readBenchmark(coverageHits[0].uri).result.contents[0].text;
+    assert.equal(coverageHits[0].resourceBytes,Buffer.byteLength(coverageGuide));
     const referenceCli=(...args)=>execFileSync(process.execPath,[cli,'reference',...args],{cwd:dir,env,encoding:'utf8'});
     assert.deepEqual(JSON.parse(referenceCli('search','digest','BRANCH','coverage')),coverageHits);
     assert.deepEqual(JSON.parse(referenceCli('find','Can we combine these coverage reports?')),coverageHits);
@@ -843,7 +845,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const relatedPage='sidekick://benchmarks/related-page/';
     const wholePage='sidekick://benchmarks/whole-words-page/';
     const ciWhole=page(wholePage+'1/CI%20coverage');
-    assert.deepEqual(ciWhole,{total:ciCoverage.total,items:ciCoverage.items,next:null});
+    assert.deepEqual(ciWhole,{total:ciCoverage.total,items:ciCoverage.items,
+      next:ciCoverage.total>ciCoverage.items.length ? wholePage+'2/CI%20coverage' : null});
     const wholeFirst=page(wholePage+'1/worker%2Fcache');
     assert.equal(wholeFirst.next,wholePage+'2/worker%2Fcache');
     assert.deepEqual(page(wholeFirst.next).items,JSON.parse(benchmarkCli('search','worker/cache','--page','2','--whole-words')).items);

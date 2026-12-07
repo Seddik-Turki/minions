@@ -89,11 +89,13 @@ test('workflow searches reflect edits to a nested guide without restarting',asyn
   await writeFile(join(dir,'package.json'),'{"files":[]}');
   const {referenceSections,searchReference}=await import(pathToFileURL(modulePath));
   for(const [current,absent] of [['alpha','bravo'],['bravo','alpha']]) {
-    await writeFile(join(guideDir,'REFERENCE.md'),'## Parent\n\n### Child\n\n'+current+'\n');
+    await writeFile(join(guideDir,'REFERENCE.md'),'## Parent\n\n### Child\n\n\u03bb '+current+'\n');
     const sections=await referenceSections();
     for(const related of [true,false]) {
-      assert.deepEqual(searchReference(sections,current,related),[{title:'Child',uri:'sidekick://reference/parent/child'}]);
+      assert.deepEqual(searchReference(sections,current,related),[{title:'Child',uri:'sidekick://reference/parent/child',
+        resourceBytes:Buffer.byteLength(sections[0].subsections[0].markdown)}]);
       assert.deepEqual(searchReference(sections,absent,related),[]);
+      assert.equal(searchReference(sections,'Parent',related)[0].resourceBytes,Buffer.byteLength(sections[0].markdown));
     }
   }
 });

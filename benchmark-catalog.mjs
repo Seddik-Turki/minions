@@ -250,15 +250,20 @@ export function searchReference(sections,query,related) {
   const phrase=query.trim().normalize('NFC').toLowerCase();
   if(!phrase || phrase.length>512) throw Error('Expected a search phrase of 1 to 512 characters');
   // Match each nested workflow independently of its parent and siblings.
-  let indexed=referenceCache?.sections===sections && referenceCache.indexed;
-  if(!indexed) {
-    const parts=sections.flatMap(section=>[
-      {...markdownSections(section.markdown)[0],uri:section.uri},...section.subsections
-    ]);
-    indexed=parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown),
+  let index=referenceCache?.sections===sections && referenceCache.searchIndex;
+  if(!index) {
+    const sizes=new Map();
+    const parts=sections.flatMap(section=>{
+      sizes.set(section.uri,Buffer.byteLength(section.markdown));
+      for(const child of section.subsections) sizes.set(child.uri,Buffer.byteLength(child.markdown));
+      return [{...markdownSections(section.markdown)[0],uri:section.uri},...section.subsections];
+    });
+    const indexed=parts.map(part=>({...part,...sectionSearchFields(part.title,part.markdown),
       literalMarkdown:part.markdown.normalize('NFC').toLowerCase()}));
-    if(referenceCache?.sections===sections) referenceCache.indexed=indexed;
+    index={indexed,sizes};
+    if(referenceCache?.sections===sections) referenceCache.searchIndex=index;
   }
+  const {indexed,sizes}=index;
   let matches;
   if(related) {
     const ranked=matchingBenchmarks(indexed,phrase,true);
@@ -267,5 +272,5 @@ export function searchReference(sections,query,related) {
   } else {
     matches=indexed.filter(part=>part.literalMarkdown.includes(phrase));
   }
-  return matches.map(({title,uri})=>({title,uri}));
+  return matches.map(({title,uri})=>({title,uri,resourceBytes:sizes.get(uri)}));
 }
