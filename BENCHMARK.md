@@ -5850,6 +5850,58 @@ A fresh run on the same Groq route received the identical timetable and task wit
 
 The connected host returned neither a runtime fingerprint nor excerpts in its two full receipts. Both runtime resource lookups returned `Unknown resource`, so the serving revision could not be identified. To isolate receipt construction, the checkout's routing test feeds each saved answer through a mocked provider tool call and the normal delegation path. It emits line 1 and six unknown numbered-source markers for the original answer, and lines 3, 1, 4, 2 and 5 for the example-guided answer. These are newly generated test receipts. Run `node --test --test-name-pattern "recorded terminal answers resolve" routing.test.mjs` to repeat the check offline.
 
+#### Do two stops on a route establish a direct ride on one scheduled trip?
+
+For the two routes named “Harvard Square - Nubian Station” on December 7, 2026, a worker could pair every regular boarding stop with every distinct regular alighting stop on the same route and direction. Across 462 scheduled trips that produced 4,025 candidate pairs, counted separately per route and direction. Only 2,061 had a trip where the boarding visit preceded the alighting visit.
+
+| Route | Direction ID | Candidate pairs | Valid in order | Same trip, wrong order only | No trip with both eligible visits |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | 0 | 507 | 276 | 231 | 0 |
+| 1 | 1 | 507 | 276 | 231 | 0 |
+| 66 | 0 | 1,641 | 801 | 669 | 171 |
+| 66 | 1 | 1,370 | 708 | 610 | 52 |
+
+For example, route 66 direction 0 had regular boarding at stop `1111` and regular alighting at `1301`. The visits occurred on different trips. Even a worker given separate stop lists for each direction could offer an impossible direct ride. Request a witness trip ID with two stop sequences in ascending order. This check covers a single scheduled trip, boarding and alighting permissions and visit order. Through-services spanning trip IDs and transfer itineraries require additional evidence.
+
+Append the following to the pinned route-name replay. Trips with identical ordered stop IDs and pickup/drop-off permissions share a pattern. The computation keeps repeated visits at distinct sequence positions.
+
+```python
+from collections import defaultdict
+from datetime import date
+import runpy
+api = runpy.run_path('bench/survey-gtfs-departures.py')
+day = date(2026,12,7)
+with ZipFile(path) as feed:
+    active = api['active_services'](feed,day)
+    candidates = {r['route_id'] for r in routes if r['route_long_name']=='Harvard Square - Nubian Station'}
+    keys = {r['trip_id']:(r['route_id'],r['direction_id']) for r in records('trips.txt')
+            if r['route_id'] in candidates and r['service_id'] in active}
+    visits = defaultdict(list)
+    for r in records('stop_times.txt'):
+        if r['trip_id'] in keys:
+            visits[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],
+                (r.get('pickup_type') or '0')=='0',(r.get('drop_off_type') or '0')=='0'))
+patterns = defaultdict(set)
+for trip, rows in visits.items():
+    patterns[keys[trip]].add(tuple((stop,pick,drop) for _,stop,pick,drop in sorted(rows)))
+assert set(keys)==set(visits)
+for key, runs in sorted(patterns.items()):
+    board, alight, valid, same_trip = set(), set(), set(), set()
+    for run in runs:
+        same_trip.update((a,b) for a,pick,_ in run if pick for b,_,drop in run if drop and a!=b)
+        earlier = set()
+        for stop,pick,drop in run:
+            if drop:
+                alight.add(stop)
+                valid.update((start,stop) for start in earlier if start!=stop)
+            if pick:
+                board.add(stop)
+                earlier.add(stop)
+    naive = {(a,b) for a in board for b in alight if a!=b}
+    assert valid <= same_trip <= naive
+    print(key,sum(k==key for k in keys.values()),len(runs),len(naive),len(valid),len(same_trip-valid),len(naive-same_trip),min(naive-same_trip,default=None))
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
