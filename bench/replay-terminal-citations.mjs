@@ -5,11 +5,13 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 import {replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows]] RECEIPT.json [original-log.txt]');
   const reviewRows = values['review-rows'];
+  if (values['require-complete-rows'] && !reviewRows)
+    throw Error('--require-complete-rows requires --review-rows.');
   if (reviewRows && (values['show-origin'] || values['show-answer']))
     throw Error('--review-rows emits only numbered rows. Use the JSON report for --show-origin or --show-answer.');
   const saved = await readSavedDelegation(receiptPath);
@@ -52,8 +54,11 @@ try {
     const incompleteRange = evidence.sourceLines.some(({line, citedEndLine, partialRange}) =>
       partialRange || (citedEndLine && [...exported].filter(n => n >= line && n <= citedEndLine).length < citedEndLine - line + 1));
     if (incompleteRange || evidence.sourceLinesTruncated || evidence.outOfRangeCitations?.length ||
-        evidence.outOfRangeColumnCitations || evidence.unknownNumberedSourceCitations)
-      console.error('Partial citation coverage. Run without --review-rows for citation details.');
+        evidence.outOfRangeColumnCitations || evidence.unknownNumberedSourceCitations) {
+      const message = 'Partial citation coverage. Run the JSON report for citation details.';
+      if (values['require-complete-rows']) throw Error(message);
+      console.error(message);
+    }
     for (const row of evidence.sourceLines) console.log(JSON.stringify([row.line, row.fullText ?? row.text]));
   } else {
     console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
