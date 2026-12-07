@@ -141,14 +141,22 @@ def locate(stream, field, value, id_field, limit, *, delimiter=",", group_by=(),
     return {"records": total, "matches": matched, "omitted": matched - len(hits), "items": hits}
 
 
-def rewind_for_bytes(stream, header_end):
+def packet_line_bytes(line, newlines):
+    size = len(line.encode("utf-8"))
+    if newlines is None or not line.endswith(("\r", "\n")):
+        return size
+    original = 2 if line.endswith("\r\n") else 1
+    return size - original + (2 if newlines == "crlf" else 1)
+
+
+def rewind_for_bytes(stream, header_end, newlines):
     # Retain the UTF-8 BOM when counting the repeated header.
     stream.seek(0)
     stream.reconfigure(encoding="utf-8", newline="")
-    return sum(len(next(stream).encode("utf-8")) for _ in range(header_end))
+    return sum(packet_line_bytes(next(stream), newlines) for _ in range(header_end))
 
 
-def measured_ranges(stream, header_end, ranges):
+def measured_ranges(stream, header_end, ranges, newlines):
     line_number = header_end
     for start, end, item in ranges:
         gap = body = 0
@@ -158,22 +166,22 @@ def measured_ranges(stream, header_end, ranges):
                 raise ValueError("CSV ended before the planned line range")
             line_number += 1
             if line_number < start:
-                gap += len(line.encode("utf-8"))
+                gap += packet_line_bytes(line, newlines)
             else:
-                body += len(line.encode("utf-8"))
+                body += packet_line_bytes(line, newlines)
         yield start, end, item, gap, body
 
 
-def measure_packet_bytes(stream, plan):
+def measure_packet_bytes(stream, plan, newlines=None):
     end = plan["headerLastLine"]
-    plan["headerBytes"] = rewind_for_bytes(stream, end)
+    plan["headerBytes"] = rewind_for_bytes(stream, end, newlines)
     chunks = plan["chunks"]
     ranges = ((chunk["firstLine"], chunk["lastLine"], chunk) for chunk in chunks)
-    for _, _, chunk, _, body in measured_ranges(stream, end, ranges):
+    for _, _, chunk, _, body in measured_ranges(stream, end, ranges, newlines):
         chunk["packetBytes"] = plan["headerBytes"] + body
 
 
-def plan_byte_chunks(stream, cap, delimiter, group_field):
+def plan_byte_chunks(stream, cap, delimiter, group_field, newlines=None):
     reader = csv.reader(stream, delimiter=delimiter, strict=True)
     header = next(reader, [])
     if not header:
@@ -186,8 +194,8 @@ def plan_byte_chunks(stream, cap, delimiter, group_field):
     with open(stream.name, encoding="utf-8", newline="") as raw_text:
         if not sameopenfile(stream.fileno(), raw_text.fileno()):
             raise ValueError("CSV was replaced while opening it for byte measurement")
-        header_bytes = sum(len(next(raw_text).encode("utf-8")) for _ in range(end))
-        for first, last, count, gap, body in measured_ranges(raw_text, end, groups):
+        header_bytes = sum(packet_line_bytes(next(raw_text), newlines) for _ in range(end))
+        for first, last, count, gap, body in measured_ranges(raw_text, end, groups, newlines):
             size = header_bytes + body
             if size > cap:
                 raise ValueError(f"Lines {first}-{last} with header require {size} bytes (cap {cap})")
@@ -220,6 +228,8 @@ if __name__ == "__main__":
     parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each contiguous group in one chunk (repeat for composite keys)")
     parser.add_argument("--measure-bytes", action="store_true",
                         help="count original UTF-8 bytes in each chunk plus the repeated header")
+    parser.add_argument("--packet-newlines", choices=("lf", "crlf"),
+                        help="budget for conversion of every physical line ending, including inside quoted fields")
     parser.add_argument("--equals")
     parser.add_argument("--where-equals", nargs=2, action="append", default=[], metavar=("FIELD", "VALUE"),
                         help="also require this exact field value in each match (repeatable)")
@@ -234,6 +244,8 @@ if __name__ == "__main__":
     parser.add_argument("--json-lines", action="store_true", help="write the summary first, then one match, group or chunk per line")
     parser.add_argument("--tsv", action="store_true", help="use tabs between fields (default: comma)")
     args = parser.parse_args()
+    if args.packet_newlines and args.chunk_bytes is None and not args.measure_bytes:
+        parser.error("--packet-newlines requires --chunk-bytes or --measure-bytes")
     if args.keep_group is not None and args.field is not None:
         parser.error("--keep-group requires a chunk planning mode")
     if args.measure_bytes and args.field is not None:
@@ -254,18 +266,20 @@ if __name__ == "__main__":
         with args.file.open(encoding="utf-8-sig", newline="") as stream:
             delimiter = "\t" if args.tsv else ","
             if args.chunk_bytes is not None:
-                result = plan_byte_chunks(stream, args.chunk_bytes, delimiter, args.keep_group)
+                result = plan_byte_chunks(stream, args.chunk_bytes, delimiter, args.keep_group, args.packet_newlines)
             elif args.field is None:
                 result = plan_chunks(stream, args.chunk_records, delimiter=delimiter, group_field=args.keep_group,
                                      max_chunks=args.max_chunks)
                 if args.measure_bytes:
-                    measure_packet_bytes(stream, result)
+                    measure_packet_bytes(stream, result, args.packet_newlines)
             else:
                 limit = 20 if args.limit is None else args.limit
                 result = locate(stream, args.field, args.equals, args.id_field, limit, delimiter=delimiter,
                                 group_by=args.group_by, group_presence=args.group_presence, where_equals=args.where_equals)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
+    if args.packet_newlines:
+        result["packetNewlines"] = args.packet_newlines
     if args.json_lines:
         rows = result.pop("items" if args.field is not None else "chunks")
         print(json.dumps(result, separators=(",", ":")))

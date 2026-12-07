@@ -36,6 +36,21 @@ class RecordSpanTest(unittest.TestCase):
                                       capture_output=True)
             self.assertEqual(rejected.returncode, 2)
 
+    def test_budget_after_physical_newline_conversion(self):
+        raw = b'\xef\xbb\xbfid,v\r1,"a\nb"\r\n\r2,c'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rows.csv"
+            cli = [sys.executable, Path(__file__).with_name("locate-csv-records.py"), path]
+            for style, ending in (("lf", b"\n"), ("crlf", b"\r\n")):
+                converted = ending.join(raw.splitlines())
+                for mode in (["--chunk-records", "2", "--measure-bytes"], ["--chunk-bytes", "24"]):
+                    path.write_bytes(converted)
+                    expected = json.loads(subprocess.check_output(cli + mode))
+                    path.write_bytes(raw)
+                    result = json.loads(subprocess.check_output(cli + mode + ["--packet-newlines", style]))
+                    self.assertEqual(result.pop("packetNewlines"), style)
+                    self.assertEqual(result, expected)
+
     def test_group_examples_count_later_matches_and_keep_first_span(self):
         text = 'id,f,g,p\n1,x,A,"a\nb"\n2,x,A,\n3,x,A, \n4,y,A,\n'
         def sample(limit):
