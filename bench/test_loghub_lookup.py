@@ -9,6 +9,23 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_distinct_node_examples_reassign_and_keep_unavoidable_repeats(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "alerts"
+            path.write_bytes(b"A 0 date X first\r\nA 1 date Y alternate\nB 2 date X only\n"
+                             b"C 3 date X shared\nD 4 date NULL missing\n- 5 date Z ignored")
+            cmd = [sys.executable, script, path, "--distinct-node-examples"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result["distinctNodes"], 2)
+            self.assertEqual([(r["tag"], r["count"], r["line"], r["node"]) for r in result["examples"]],
+                             [("A", 2, 2, "Y"), ("B", 1, 3, "X"), ("C", 1, 4, "X"), ("D", 1, 5, None)])
+            for r in result["examples"]:
+                self.assertEqual(r["text"], path.read_text().splitlines()[r["line"]-1])
+            path.write_bytes(b"malformed")
+            run = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((run.returncode, run.stdout), (2, b""))
+
     def test_repeat_lookup_distinguishes_witness_from_missing_coverage(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

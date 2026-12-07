@@ -931,7 +931,7 @@ A reviewer wants one source line for each alert tag and as many different record
 
 The first identifiable KERNCON, KERNMNT and KERNMNTF rows all name `R00-M0-NC-I:J18-U11`. The selection keeps KERNCON at archive line 2,418,346, moves KERNMNT one row later to 2,935,880, and moves KERNMNTF two rows later to 2,935,897. Those three lines show three different node IDs. This is a sample for inspecting varied examples. Estimating how common an ID is requires the original counts.
 
-On another export, accepting the first unused node can strand a later tag. For example, with records A/X, A/Y, B/X in order, choosing A/X leaves B without an unused ID; A/Y and B/X would cover both. Check that every tag with a known ID received a distinct assignment before claiming maximum coverage. The replay below performs that check against the complete scan.
+On another export, accepting the first unused node can strand a later tag. For example, with records A/X, A/Y, B/X in order, choosing A/X leaves B without an unused ID; A/Y and B/X would cover both. Check that every tag with a known ID received a distinct assignment before claiming maximum coverage. The replay below performs that check against the complete scan. Use `python bench/survey-loghub-levels.py BGL.zip --bgl-full --distinct-node-examples` for the full text, line number and tag count of each selected row. On a local raw export, omit `--bgl-full`. The packaged selector can reassign earlier choices to maximize distinct IDs. If tags must share an ID, each still receives a row; a tag with no recorded ID returns a null node.
 
 ```python
 import sys, zipfile

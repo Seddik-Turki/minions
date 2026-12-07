@@ -14,6 +14,66 @@ import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
+def distinct_node_examples(stream):
+    first = {}
+    candidates = {}
+    counts = Counter()
+    owner = {}
+    selected = {}
+    for line, raw in enumerate(stream, 1):
+        fields = raw.split(None, 4)
+        if len(fields) < 4:
+            raise ValueError(f"line {line}: expected tag, timestamp, date and node")
+        tag, node = fields[0], fields[3]
+        if tag == b"-":
+            continue
+        counts[tag] += 1
+        if tag not in first:
+            first[tag] = line, raw
+            candidates[tag] = {}
+        if node not in (b"-", b"NULL"):
+            candidates[tag].setdefault(node, (line, raw))
+            if tag not in selected and node not in owner:
+                owner[node] = tag
+                selected[tag] = node
+
+    # Reassign earlier examples along an alternating path to a free node.
+    for start in candidates:
+        if start in selected:
+            continue
+        queue = deque([start])
+        via = {}
+        seen = {start}
+        while queue:
+            tag = queue.popleft()
+            for node in candidates[tag]:
+                previous = owner.get(node)
+                if previous is None:
+                    while True:
+                        owner[node] = tag
+                        selected[tag] = node
+                        if tag == start:
+                            break
+                        tag, node = via[tag]
+                    queue.clear()
+                    break
+                if previous not in seen:
+                    seen.add(previous)
+                    via[previous] = tag, node
+                    queue.append(previous)
+
+    items = []
+    for tag, fallback in first.items():
+        node = selected.get(tag)
+        if node is None:
+            node = next(iter(candidates[tag]), None)
+        line, raw = candidates[tag][node] if node is not None else fallback
+        items.append({"tag": tag.decode(), "count": counts[tag], "line": line,
+                      "node": node.decode() if node is not None else None,
+                      "text": raw.rstrip(b"\r\n").decode()})
+    return {"distinctNodes": len(owner), "examples": items}
+
+
 def capture_alert_positions(records, capacity):
     size = 0
     before = alert = after = None
@@ -568,6 +628,8 @@ parser.add_argument("--by-level", action="store_true", help="with --event-id, re
 full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
                        help="count BGL rows containing either or both case-sensitive literal markers")
+full_mode.add_argument("--distinct-node-examples", action="store_true",
+                       help="select one alert row per tag maximizing distinct recorded nodes (raw BGL text or --bgl-full)")
 full_mode.add_argument("--alert-tag-index", action="store_true",
                        help="emit tag, count and first archive line as a text table without message bodies")
 full_mode.add_argument("--alert-tag-examples", action="store_true",
@@ -689,6 +751,15 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
     parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
+if args.distinct_node_examples and not args.bgl_full:
+    if local_lookup or args.event_recurrence or args.event_severity or args.bgl_alerts or args.batches:
+        parser.error("--distinct-node-examples requires raw BGL text or --bgl-full")
+    try:
+        with root.open("rb") as stream:
+            print(json.dumps(distinct_node_examples(stream)))
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
+    raise SystemExit(0)
 if args.repeat_for_row is not None or (args.capture_context_coverage and not args.bgl_full):
     try:
         with root.open("rb") as stream:
@@ -824,6 +895,10 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.distinct_node_examples:
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            print(json.dumps(distinct_node_examples(stream)))
+        raise SystemExit(0)
     if args.alert_tag_examples or args.alert_tag_index:
         examples = {}
         counts = Counter()
