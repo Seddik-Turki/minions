@@ -7062,6 +7062,53 @@ for name in ("Washington St @ School St", "Park Street"):
 
 ```
 
+#### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
+
+Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
+
+Both collisions matter for a boarding lookup. On route 211, direction 0 has regular pickup at 3175 and direction 1 at 3117. On route 217 the assignments reverse. At the Expo Center, route 16 direction 0 uses 51111 and direction 1 uses 138, while route 8 reverses them. A worker can normalize spelling to *find candidates*, then keep each original name and ID and ask for the route and direction before choosing one. The lookup counts scheduled regular pickups anywhere in the feed. A date-specific answer also needs the service calendar.
+
+Run with the pinned MBTA ZIP as the first argument. The merged-group count below measures collisions between different spellings. Several IDs can already share one exact name, as shown above.
+
+```python
+from collections import defaultdict
+import csv, hashlib, io, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+by_name = defaultdict(set)
+with ZipFile(feed) as archive, archive.open("stops.txt") as raw:
+    for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
+        if row["location_type"] in ("", "0"):
+            by_name[row["stop_name"]].add(row["stop_id"])
+
+def key(name):
+    return "".join(c for c in name.casefold() if c.isalnum())
+
+groups = defaultdict(list)
+for name in sorted(by_name):
+    groups[key(name)].append(name)
+merged = [names for names in groups.values() if len(names) > 1]
+print("IDs, names, keys", sum(map(len, by_name.values())), len(by_name), len(groups))
+print("merged groups, names, IDs", len(merged), sum(map(len, merged)),
+      sum(len(by_name[n]) for names in merged for n in names))
+for names in merged[:6]:
+    print([(n, sorted(by_name[n])) for n in names])
+with ZipFile(feed) as archive:
+    def table(member):
+        with archive.open(member) as raw:
+            yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+    trips = {r["trip_id"]: (r["route_id"], r["direction_id"]) for r in table("trips.txt")}
+    routes = {stop: set() for names in merged for n in names for stop in by_name[n]}
+    for r in table("stop_times.txt"):
+        if r["stop_id"] in routes and r.get("pickup_type", "") in ("", "0"):
+            routes[r["stop_id"]].add(trips[r["trip_id"]])
+for stop, pairs in sorted(routes.items()):
+    print(stop, sorted(pairs))
+```
+
 #### Does route and direction resolve a shared stop name?
 
 Of the exact stop names used at multiple scheduled stop/platform IDs, the pinned MBTA feed had 930. Restricting to those names, 860 of 2,304 observed (name, route) combinations identified one stop ID. Adding the trip's direction ID identified one stop for **4,049 of 4,150 observed (name, route, direction) combinations**. The remaining 101 still had multiple stop IDs. Each combination counts once regardless of how many trips served it. This lookup includes all feed templates and precedes any date or pickup filter.
