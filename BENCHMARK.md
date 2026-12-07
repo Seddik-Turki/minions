@@ -22842,6 +22842,61 @@ print(len(by_prompt), sum(map(len, by_prompt.values())), len(conflicts), len(by_
       sum(len(outputs) > 1 for outputs in by_prefix.values()))
 ```
 
+#### What should a worker receive to review one documented method?
+
+For `NullProvider._validate_resource_path` in pip 20.0, the 51 source lines of its docstring contain all 20 examples. The replay below reconstructs the parsed prompts, expected outputs and expected exceptions from just those lines and verifies their order. None of these examples has an inline option. The source also preserves the surrounding explanation and physical lines for citation.
+
+| Compact JSON handoff | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Entire module with release and path | 112,799 | 27,402 |
+| Original docstring with release, path, owner and lines 1494–1544 | 1,542 | 408 |
+| Parsed example report with release, path, owner and enclosing range | 2,634 | 662 |
+
+For a prose-and-example review, the cited excerpt was the smallest of these three packets. The structured report used 254 additional tokens and exposed each expected exception as a separate field, which helps a host filter examples locally. Neither scoped packet establishes runtime behavior. Use the module or the relevant definition body when the question also asks whether the implementation agrees with the manual.
+
+Run with the pinned wheel directory as the argument and Node able to resolve `js-tiktoken` 1.0.21. Each representation is one compact JSON message with a final LF. Counts exclude task instructions and transport framing.
+
+```python
+import ast, doctest, json, runpy, subprocess, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+directory = Path(sys.argv[1])
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+version = "20.0"
+member = "pip/_vendor/pkg_resources/__init__.py"
+owner = "NullProvider._validate_resource_path"
+with ZipFile(survey["pinned_wheel"](directory, version)) as archive:
+    module = archive.read(member).decode("utf-8")
+args = [sys.executable, "bench/survey-pip-vendoring.py", str(directory)]
+def lookup(flag):
+    return json.loads(subprocess.check_output([*args, flag, version, member, owner]))
+
+source, = lookup("--docstring-lines")["matches"]
+report = lookup("--doctest-examples")
+parsed, = report["matches"]
+assert (source["line"], source["endLine"]) == (parsed["line"], parsed["endLine"])
+literal = "\n".join(source["sourceLines"])
+assert literal.split("\n") == module.splitlines()[source["line"]-1:source["endLine"]]
+examples = doctest.DocTestParser().get_examples(ast.literal_eval(literal.lstrip()))
+assert [(e.source, e.want, e.exc_msg) for e in examples] == [
+    (e["source"], e["expectedOutput"], e["expectedException"]) for e in parsed["examples"]]
+assert all(not e.options for e in examples) and all(not e["inlineOptions"] for e in parsed["examples"])
+
+def packet(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+packets = [packet([version, member, module]),
+           packet([version, member, owner, source["line"], source["endLine"], literal]),
+           packet(report)]
+count = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(s => enc.encode(s).length)));"""
+tokens = json.loads(subprocess.check_output(["node", "-e", count], input=json.dumps(packets).encode()))
+print(source["line"], source["endLine"], len(examples))
+print(list(zip([len(p.encode("utf-8")) for p in packets], tokens)))
+```
+
 #### Does a docstring citation include anything outside the expression?
 
 Across 79,050 docstring occurrences in the Python members of the 27 pinned wheels, 79,049 occupied physical lines with only whitespace outside the expression. One citation also included a lint directive. In pip 21.1, `pip/_vendor/tenacity/_utils.py` lines 143–149 end with `# noqa: E501` after the closing quotes. A reviewer quoting those physical lines should keep the directive separate from the documentation. No occurrence in this corpus shared its boundary lines with a definition header or a following executable statement. A one-line definition such as `def f(): "example"` still needs that distinction when reviewing other inputs.
