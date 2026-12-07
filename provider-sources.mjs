@@ -491,7 +491,7 @@ async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
           if(!pageResponse.ok) throw Error('HTTP '+pageResponse.status);
         }
       }
-      await recordObservation(id,{entries,...(ledgerDigest && {ledgerDigest}),...(sourceUrls && {sourceUrls}),...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
+      await recordObservation(id,{entries,...(ledgerDigest && {ledgerDigest,recordsLimitations:true}),...(sourceUrls && {sourceUrls}),...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
   let history;
@@ -550,6 +550,9 @@ async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
   }
   if(id==='omniroute-evidence') {
     const changes=[];
+    const recordsLimitations=snapshot=>snapshot?.recordsLimitations===true ||
+      snapshot?.entries.some(row=>row.claims.some(claim=>Object.hasOwn(claim,'limitations')));
+    const limitationChanges=recordsLimitations(previous) && recordsLimitations(latest) ? [] : null;
     const summaryChanges=previous?.entries.every(row=>row.claims.every(c=>Object.hasOwn(c,'summary'))) &&
       entries.every(row=>row.claims.every(c=>Object.hasOwn(c,'summary'))) ? [] : null;
     const prior=new Map(previous?.entries.map(row=>[row.id,row.claims]));
@@ -558,6 +561,9 @@ async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
       const priorClaims=new Map(prior.get(id).map(claim=>[claim.model,claim]));
       for(const claim of claims) {
         const before=priorClaims.get(claim.model);
+        if(before && limitationChanges && (before.limitations ?? null)!==(claim.limitations ?? null))
+          limitationChanges.push({provider:id,model:claim.model,before:before.limitations ?? null,after:claim.limitations ?? null,
+            beforeSourceUrl:before.sourceUrl,sourceUrl:claim.sourceUrl,beforeCheckedAt:before.checkedAt,checkedAt:claim.checkedAt});
         if(before && summaryChanges && before.summary!==claim.summary)
           summaryChanges.push({provider:id,model:claim.model,before:before.summary,after:claim.summary,
             beforeSourceUrl:before.sourceUrl,sourceUrl:claim.sourceUrl,beforeCheckedAt:before.checkedAt,checkedAt:claim.checkedAt});
@@ -567,7 +573,7 @@ async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
             beforeCheckedAt:before.checkedAt,checkedAt:claim.checkedAt});
       }
     }
-    promotionComparison={claimChanges:previous ? changes : null,summaryChanges,
+    promotionComparison={claimChanges:previous ? changes : null,summaryChanges,limitationChanges,
       ledgerFile:omniLedgerFile(latest?.ledgerDigest),previousLedgerFile:omniLedgerFile(previous?.ledgerDigest)};
     if(model!==undefined) {
       const listed=rows=>new Set(rows.filter(row=>row.claims.some(claim=>claim.model===model)).map(row=>row.id));
@@ -936,6 +942,7 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
   const omniRouteEvidence={source:omniEvidenceUrl,ledgerFile:omni.ledgerFile,previousLedgerFile:omni.previousLedgerFile,observedAt:omni.observedAt,stale:omni.stale,
     previousObservedAt:omni.previousObservedAt,listingChanges:omni.listingChanges,
     claimChanges:omni.claimChanges?.filter(change=>change.model===model) ?? null,
+    limitationChanges:omni.limitationChanges?.filter(change=>change.model===model) ?? null,
     summaryChanges:omni.summaryChanges?.filter(change=>change.model===model) ?? null,
     lastFailure:omni.lastFailure,...(omni.readError && {readError:omni.readError}),
     listing:omni.readError ? 'unreadable_snapshot' : claims===null ? 'no_snapshot' :
@@ -1256,7 +1263,7 @@ async function readObservation(id,name,cutoff) {
     const entries=observation.entries;
     if(!Array.isArray(entries) || !entries.length || !entries.every(entry=>validProviderId(entry?.id) &&
         Array.isArray(entry.claims) && entry.claims.length && entry.claims.every(claim=>
-          validListedModel(claim?.model) && realDate(claim.checkedAt) && typeof claim.claim==='string' &&
+          validListedModel(claim?.model) && (claim.limitations==null || typeof claim.limitations==='string') && realDate(claim.checkedAt) && typeof claim.claim==='string' &&
           claim.claim.trim() && typeof claim.sourceUrl==='string' && URL.canParse(claim.sourceUrl) &&
           new URL(claim.sourceUrl).protocol==='https:')))
       throw new InvalidSnapshotError('Invalid OmniRoute claims in saved provider snapshot '+id+'/'+name);

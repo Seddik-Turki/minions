@@ -565,7 +565,7 @@ test('scouting reuses recent observations and retains independent search evidenc
       evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
         ...(routerOnly && {summary:'The directory describes a daily pool.'}),
         checkedAt:'2026-12-01',claim:routerOnly?'recurring-quota':'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
-        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer',limitations:'Credits expire after the trial.'})}))})+'\r\n');
+        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer',limitations:routerOnly?'Shared per account.':'Credits expire after the trial.'})}))})+'\r\n');
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
@@ -965,6 +965,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(mixed.omniRouteEvidence.newIds,['fixture-new']);
   assert.equal(fresh.omniRouteEvidence.claimChanges,null);
   assert.equal(fresh.omniRouteEvidence.summaryChanges,null);
+  assert.deepEqual(mixed.omniRouteEvidence.limitationChanges,[{provider:'sambanova',model:'exact/id',
+    before:'Credits expire after the trial.',after:'Shared per account.',beforeSourceUrl:'https://example.test/plans?tab=free',
+    sourceUrl:'https://example.test/plans?tab=free',beforeCheckedAt:'2026-12-01',checkedAt:'2026-12-01'}]);
   assert.deepEqual(mixed.omniRouteEvidence.summaryChanges,[{provider:'sambanova',model:'exact/id',
     before:null,after:'The directory describes a daily pool.',beforeSourceUrl:'https://example.test/plans?tab=free',
     sourceUrl:'https://example.test/plans?tab=free',beforeCheckedAt:'2026-12-01',checkedAt:'2026-12-01'}]);
@@ -981,7 +984,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(modelUpdate.previousLedgerFile,fresh.omniRouteEvidence.ledgerFile);
   assert.deepEqual(modelUpdate.ledgerFile,mixed.omniRouteEvidence.ledgerFile);
   assert.notEqual(modelUpdate.ledgerFile.sha256,modelUpdate.previousLedgerFile.sha256);
-  for(const field of ['claimChanges','summaryChanges']) {
+  for(const field of ['claimChanges','summaryChanges','limitationChanges']) {
     assert.equal(ledger[field],null);
     assert.deepEqual(modelUpdate[field],mixed.omniRouteEvidence[field]);
     assert.deepEqual(otherModel[field],[]);
@@ -1171,6 +1174,21 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.deepEqual(staleNotice.noticeChanges,editedNotice.noticeChanges);
   const ledgerDir=join(home,'.free-sidekick','provider-sources','omniroute-evidence');
   const latestLedger=readdirSync(ledgerDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+  const previousLedger=readdirSync(ledgerDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-2);
+  const priorPath=join(ledgerDir,previousLedger);
+  const priorBytes=readFileSync(priorPath);
+  const prior=JSON.parse(priorBytes);
+  for(const entry of prior.entries) for(const claim of entry.claims) delete claim.limitations;
+  await writeFile(priorPath,JSON.stringify(prior));
+  const limitOnly=(await findModelLeads('exact/id')).omniRouteEvidence;
+  assert.deepEqual(limitOnly.claimChanges,[]);
+  assert.deepEqual(limitOnly.summaryChanges,[]);
+  assert.deepEqual(limitOnly.limitationChanges.map(({before,after})=>[before,after]),[[null,'Credits expire after the trial.']]);
+  assert.equal(limitOnly.stale,true);
+  delete prior.recordsLimitations;
+  await writeFile(priorPath,JSON.stringify(prior));
+  assert.equal((await findModelLeads('exact/id')).omniRouteEvidence.limitationChanges,null);
+  await writeFile(priorPath,priorBytes);
   await writeFile(join(ledgerDir,latestLedger),'{');
   const damagedLedger=(await findModelLeads('exact/id')).omniRouteEvidence;
   assert.equal(damagedLedger.listing,'unreadable_snapshot');
