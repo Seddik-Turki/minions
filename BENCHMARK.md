@@ -22782,6 +22782,58 @@ for kib in (16, 64, 256):
     print(kib, fits, admits, len(over), misses, max(over))
 ```
 
+How many 64 KiB messages does the reviewer need if each message can carry several complete edits from one release transition? Of the 3,448 edits, 3,109 pairs fit individually. Reserve the other 339 for separate bodies or excerpts. The packet planner below checks that each eligible path appears exactly once per transition and that every packet respects the source-byte cap.
+
+| Pair processing order | Append only to current packet | Use first packet with room |
+| --- | ---: | ---: |
+| Before-archive order | 1,061 | 866 |
+| Largest pair first | 1,044 | 836 |
+
+In archive order, allowing the planner to fill earlier packets before dispatch saved 195 messages. Sorting the pairs by size saved another 30 with that policy. Across the 26 transitions, rounding each transition's eligible source bytes up to whole packets gives a lower bound of 832. The best layout tested used 836 packets, within four of the minimum. All four layouts carry the same source bytes. These counts exclude paths, instructions and message framing and assume the planner can dispatch the resulting groups independently. Run from the checkout with the pinned wheel directory as the argument.
+
+```python
+from pathlib import Path
+from itertools import pairwise
+import hashlib, json, runpy, subprocess, sys
+
+cap = 65536
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = [Path(sys.argv[1]) / name for name in pins]
+wheels.sort(key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+for path in wheels:
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[path.name]
+
+def pack(items, *, reorder, revisit):
+    bins = []
+    loads = []
+    order = sorted(items, key=lambda key: -items[key]) if reorder else items
+    for key in order:
+        size = items[key]
+        candidates = range(len(bins)) if revisit else range(max(0, len(bins)-1), len(bins))
+        pos = next((i for i in candidates if loads[i] + size <= cap), len(bins))
+        if pos == len(bins):
+            bins.append([])
+            loads.append(0)
+        bins[pos].append(key)
+        loads[pos] += size
+    assert sorted(key for packet in bins for key in packet) == sorted(items)
+    assert all(sum(items[key] for key in packet) <= cap for packet in bins)
+    return len(bins)
+
+totals = [0] * 7
+for before, after in pairwise(wheels):
+    cmd = [sys.executable, "bench/compare-zip-builds.py", before, after, "--changed-members",
+           "pip/*.py", "--require-unique-names", "--member-sizes", "--pair-byte-limit", str(cap)]
+    rows = json.loads(subprocess.check_output(cmd))["changedMembers"]
+    items = {r["member"]: r["beforeBytes"] + r["afterBytes"] for r in rows if r["sourceFit"] == "together"}
+    lower = (sum(items.values()) + cap - 1) // cap
+    counts = [pack(items, reorder=sort, revisit=revisit)
+              for sort, revisit in [(False, False), (False, True), (True, False), (True, True)]]
+    for i, value in enumerate([len(items), len(rows)-len(items), lower, *counts]):
+        totals[i] += value
+print(*totals)
+```
+
 Can a worker reuse a previous answer to “what changed in this file?” Run `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --member-digests` and use the ordered `beforeSha256` and `afterSha256` on each ticket. Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
 
 Indexing by the new file alone gives 3,356 distinct results. For 88 of those results, the prior file had more than one possible digest. For example, `pip/_vendor/__init__.py` had identical contents entering 20.1 and 20.3, but each transition started from different bytes. A review queue keyed only on the final digest would merge 89 distinct comparisons beyond the three reusable tickets.
