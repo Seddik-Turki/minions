@@ -1,0 +1,60 @@
+{
+  "task": "A reviewer requests Table 1's adversarial test accuracy. From the supplied caption index, give the paper-qualified caption ID and exact image filename to retrieve, say whether the numeric accuracy is available in this packet, and cite the terminal line supporting your selection. Answer in at most 50 words.",
+  "expected": {
+    "captionId": "2004.01970/8",
+    "filename": "7-Table1-1.png",
+    "numericAccuracyAvailable": false
+  },
+  "runs": [
+    {
+      "delegationId": "f814b42a-5276-439d-aceb-74f3a4bf19fa",
+      "terminalOutput": "2004.01970/3 3-Table1-1.png Table 1: Summary statistics for the datasets\n2004.01970/8 7-Table1-1.png Table 1: Test accuracies on adversarial attack across models and datasets. The average semantic similarity between the original and adversarial examples are mentioned in parentheses.",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "Paper‑qualified caption ID: 2004.01970/8; image file: 7-Table1-1.png. The numeric adversarial test accuracy is not present in this packet (only the caption is given). Source: line 2 of the terminal output.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "2004.01970/8 7-Table1-1.png Table 1: Test accuracies on adversarial attack across models and datasets. The average semantic similarity between the original and adversarial examples are mentioned in parentheses."
+        }
+      ],
+      "usage": {
+        "requests": 2,
+        "inputTokens": 845,
+        "outputTokens": 322,
+        "tools": [
+          "read_file"
+        ]
+      },
+      "review": "accepted"
+    },
+    {
+      "delegationId": "4572e5f8-a736-4b9f-b78c-835a417b71f2",
+      "terminalOutput": "2004.01970/8 7-Table1-1.png Table 1: Test accuracies on adversarial attack across models and datasets. The average semantic similarity between the original and adversarial examples are mentioned in parentheses.\n2004.01970/3 3-Table1-1.png Table 1: Summary statistics for the datasets",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "Caption ID: 7-Table1-1 Filename: 7-Table1-1.png. The packet only contains the caption text; no numeric adversarial accuracies are present. (See line 1 of the terminal output).",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "2004.01970/8 7-Table1-1.png Table 1: Test accuracies on adversarial attack across models and datasets. The average semantic similarity between the original and adversarial examples are mentioned in parentheses."
+        }
+      ],
+      "usage": {
+        "requests": 2,
+        "inputTokens": 840,
+        "outputTokens": 406,
+        "tools": [
+          "read_file"
+        ]
+      },
+      "review": "incorrect"
+    }
+  ]
+}

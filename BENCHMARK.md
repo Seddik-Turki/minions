@@ -16493,6 +16493,8 @@ print("Table IV in 1906.08871", labels["1906.08871", "Table", "IV"])
 
 The marked citations do not exercise the ambiguous lookup case. All 459 recorded caption evidence occurrences refer to labels with just one matching row in their paper. Taking the first result would therefore score 459/459 on that subset while hiding the second candidate for each of the 12 repeated labels. In paper 2004.01970, Table 1 at index 3 summarizes dataset statistics, while Table 1 at index 8 reports test accuracy. A request for the accuracy table needs index 8. This example checks candidate selection separately from recorded annotation accuracy.
 
+Two fresh Groq `openai/gpt-oss-120b` workers received just these two caption rows and the same request, once in archive order and once reversed. Both named the correct image file, cited its actual row and said the numeric accuracy was unavailable. Only the archive-order reply returned the requested paper-qualified caption ID. The reversed reply supplied the filename stem instead. Each run used two requests, with 845 input and 322 output tokens in archive order and 840 input and 406 output tokens in reverse. One run per order cannot establish an order effect. [Worker answers and verified excerpts](bench/receipts/qasper-repeated-table-label.json)
+
 Append this check to the replay above.
 
 ```python
