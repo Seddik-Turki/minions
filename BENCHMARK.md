@@ -16114,6 +16114,54 @@ We also tested a pair where both papers had a named dataset. We supplied one ann
 
 Two fresh single-paper delegations on the same route received the same paragraphs separately. Both named the correct dataset. Only the Craigslist answer included its full passage ID. The PDTB answer gave S8P1 without the paper ID. Grouping used 863 worker input tokens versus 1,384 separately (38% fewer), and 102 output tokens versus 75. Across input and output the totals were 965 versus 1,459 (34% fewer). The grouped answer supplied both exact citations. These figures cover one pair of short passages and exclude parent tokens. The separate inputs were 866 and 447 UTF-8 bytes, each including its full passage ID. The grouped input joined them with one newline (1,314 bytes). The receipt includes the input lines, task text for each arm, answers, usage and SHA-256 hashes for all three worker inputs.
 
+#### How often can workers reuse a recorded extractive answer across papers?
+
+Across the Qasper test split, 41 exact question strings had extractive reference answers in at least two papers, covering 110 question instances. Compare complete lists of answer spans, ignoring span order, case and surrounding whitespace. **Zero of 120 cross-paper pairs** shared even one such reference answer. Even a cache that chose its answer after seeing every annotation could match only 41 of the 110 instances if it stored one extractive answer per question string.
+
+For “What datasets are used?”, four papers had eligible references. Paper 2004.02363 names the Craigslist Bargaining dataset and 1603.03876 names PDTB 2.0. All four papers had disjoint reference lists. A parent can reuse the question as a task template and keep each answer attached to its paper and question ID. This measures exact reference agreement for extractive annotations. Synonyms, free-form answers and semantic equivalence require a different scoring rule.
+
+Run with the pinned Qasper test archive.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+groups = defaultdict(list)
+for paper, record in papers.items():
+    for qa in record["qas"]:
+        answers = set()
+        for annotation in qa["answers"]:
+            a = annotation["answer"]
+            spans = a["extractive_spans"]
+            if spans and all(s.strip() for s in spans) and not a["unanswerable"]:
+                answers.add(tuple(sorted(s.strip().casefold() for s in spans)))
+        if answers:
+            groups[qa["question"]].append((paper, qa["question_id"], answers))
+keys = assignments = missed = incompatible = 0
+for question, rows in groups.items():
+    if len({paper for paper, _, _ in rows}) < 2:
+        continue
+    counts = Counter(candidate for _, _, answers in rows for candidate in answers)
+    loss = len(rows) - max(counts.values())
+    keys += 1
+    assignments += len(rows)
+    missed += loss
+    incompatible += int(loss > 0)
+    if question == "What datasets are used?":
+        print(question, len(rows), max(counts.values()), loss)
+print("questions, assignments, incompatible groups, minimum misses", keys, assignments, incompatible, missed)
+from itertools import combinations
+pairs = shared = 0
+for rows in groups.values():
+    for (p, _, left), (q, _, right) in combinations(rows, 2):
+        if p != q:
+            pairs += 1
+            shared += bool(left & right)
+print("cross-paper pairs, shared reference", pairs, shared)
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
