@@ -9599,6 +9599,62 @@ for bits in (0, 4, 8, 12, 16):
     print(bits, sent, sum(widths), max(widths), widths.count(0), ordered, intervals[7])
 ```
 
+#### How cheaply can the parent recover every airport's exact aircraft list?
+
+If one worker can read all three airport lists for a month and the parent needs the identifiers, send each distinct tail once. Place it into one of seven ordered lists according to its airports. In list order the memberships are EWR, JFK, EWR+JFK, LGA, EWR+LGA, JFK+LGA, and all three. For example, a tail in the third list belongs to both EWR and JFK. The parent reconstructs EWR by combining lists 1, 3, 5 and 7. The same fixed ordering applies to every month.
+
+| Exact representation, twelve monthly messages | UTF-8 JSON bytes | Gzip bytes | Input tokens (o200k_base) |
+| --- | ---: | ---: | ---: |
+| Three sorted airport lists | 538,800 | 123,948 | 252,177 |
+| Seven sorted membership lists | 341,828 | 96,400 | 159,587 |
+
+Grouping used 92,590 fewer payload tokens (36.7%) and reduced the token count in every month. Decoding the serialized packets reproduced all 36 airport-month sets from the 336,776-row export. This preserves distinct identifiers and membership. Flight multiplicity, flight order and blank tail numbers are outside both representations. The calculation assumes the sender can determine cross-airport membership. It measures input text with a shared schema and excludes model instructions and host usage.
+
+Replay from the checkout root with the pinned flights CSV and a directory containing js-tiktoken 1.0.21 under node_modules as the two arguments.
+
+```python
+import csv, gzip, hashlib, json, subprocess, sys
+from collections import defaultdict
+from pathlib import Path
+
+data = Path(sys.argv[1])
+assert hashlib.sha256(data.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+origins = ("EWR", "JFK", "LGA")
+months = defaultdict(lambda: [set(), set(), set()])
+with data.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["tailnum"]:
+            months[int(row["month"])][origins.index(row["origin"])].add(row["tailnum"])
+
+packets = []
+for month, sets in sorted(months.items()):
+    by_mask = [[] for _ in range(7)]
+    for tail in sorted(set.union(*sets)):
+        mask = sum(1 << i for i, tails in enumerate(sets) if tail in tails)
+        by_mask[mask - 1].append(tail)
+    for body in ([sorted(tails) for tails in sets], by_mask):
+        packets.append(json.dumps([month, body], separators=(",", ":"), ensure_ascii=False))
+    saved_month, groups = json.loads(packets[-1])
+    rebuilt = [set() for _ in origins]
+    for mask, tails in enumerate(groups, 1):
+        for i in range(3):
+            if mask & (1 << i):
+                rebuilt[i].update(tails)
+    assert saved_month == month and rebuilt == sets
+script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(packets.map(p => enc.encode(p).length)));
+"""
+tokens = json.loads(subprocess.check_output(["node", "-e", script], cwd=sys.argv[2],
+                    input=json.dumps(packets).encode("utf-8")))
+for offset in (0, 1):
+    raw = [p.encode("utf-8") for p in packets[offset::2]]
+    print(sum(map(len, raw)), sum(len(gzip.compress(p, compresslevel=9, mtime=0)) for p in raw),
+          sum(tokens[offset::2]))
+print("months with fewer tokens", sum(a > b for a,b in zip(tokens[::2], tokens[1::2])))
+```
+
 ### Does a later test month measure performance on unfamiliar aircraft?
 
 A team evaluating arrival-delay predictions can split the pinned nycflights13 flights by month and still test predominantly on familiar aircraft. Taking January through November as training and December as evaluation, keep rows with a recorded arrival delay in each split. The training set has 300,326 flights. December has 27,020 eligible flights, all with a tail number, and 1,115 more with no arrival-delay label.
