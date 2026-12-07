@@ -22100,9 +22100,9 @@ A [fresh first-turn comparison](bench/receipts/junit-timing-first-turn.json) gav
 
 #### Should a CI reviewer investigate the slowest case or the suite with the most recorded case time?
 
-In the Jenkins `junit/testcase3/input.xml` fixture, the longest individual case took 34.795 seconds in `FiltersTest: internet explorer`. Its three cases summed to 72.422 seconds. Ten cases labelled `FiltersTest::testFilterByNull` summed to 141.597 seconds, although none exceeded 33.122 seconds. To investigate accumulated test work, sum the recorded case seconds locally and give the worker the leading group's cases. To investigate a single slow occurrence, give it the individual maximum. Elapsed CI time needs separate evidence about scheduling and timing scope.
+In the Jenkins `junit/testcase3/input.xml` fixture, the longest individual case took 34.795 seconds in `FiltersTest: internet explorer`. Its three cases summed to 72.422 seconds. Ten cases labelled `FiltersTest::testFilterByNull` summed to 141.597 seconds, although none exceeded 33.122 seconds. The label pools two nested suite elements. The five Chrome cases contributed 61.919 seconds and the five Internet Explorer cases contributed 79.678 seconds. To investigate accumulated test work, sum the recorded case seconds locally and give the worker the leading group's cases. To investigate a single slow occurrence, give it the individual maximum. Elapsed CI time needs separate evidence about scheduling and timing scope.
 
-Run `python bench/survey-junit-timings.py --report results.xml --cumulative-by suite` to find the leading suite names. Use `class` to group by classname or `test` to group by classname and test name. Missing labels or incomplete timings give an unknown ranking. The replay compares the entire set of tied leaders within each fully timed report, pooling occurrences by the exact label fields below. Reports enter a row only when all its labels are nonblank. Suite labels refer to the direct containing suite. Skipped cases with recorded times are included.
+Run `python bench/survey-junit-timings.py --report results.xml --cumulative-by suite` to find the leading suite names. Use `class` to group by classname or `test` to group by classname and test name. Missing labels or incomplete timings give an unknown ranking. The replay compares the entire set of tied leaders within each fully timed report, pooling occurrences by the exact label fields below. Reports enter a row only when all its labels are nonblank. Of the 150 reports eligible for the suite-name comparison, five repeated a name across suite elements with direct cases. Pooling raised the maximum in two reports (the input and result for the browser fixture), while the set of winning names agreed in all 150. When assigning an individual suite to a worker, include its occurrence index and parent so the worker can recover the intended browser run. Suite labels refer to the direct containing suite. Skipped cases with recorded times are included.
 
 | Group fields | Eligible reports | Identical leaders by peak and sum | Overlapping but different | Disjoint |
 | --- | ---: | ---: | ---: | ---: |
@@ -22129,6 +22129,7 @@ import hashlib, runpy, sys
 api = runpy.run_path("bench/survey-junit-timings.py")
 counts = Counter()
 half = Counter()
+identity = Counter()
 largest = (0,)
 for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/resources/"),
         ("c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205",
@@ -22170,6 +22171,17 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
                         break
                     durations[key].append(Fraction(api["seconds"](case.get("time"))))
                 else:
+                    if fields == ("suite",):
+                        occurrence = Counter()
+                        for suite, case in cases:
+                            occurrence[suite] += Fraction(case.get("time"))
+                        largest_element = max(occurrence.values())
+                        largest_label = max(map(sum, durations.values()))
+                        element_names = {s.get("name") for s,v in occurrence.items() if v == largest_element}
+                        pooled_names = {k[0] for k,v in durations.items() if sum(v) == largest_label}
+                        identity["repeatedNames"] += len(occurrence) > len(durations)
+                        identity["higherPooledMaximum"] += largest_label > largest_element
+                        identity["differentLeaderNames"] += element_names != pooled_names
                     peaks = {k: max(v) for k,v in durations.items()}
                     sums = {k: sum(v) for k,v in durations.items()}
                     max_peak, max_sum = max(peaks.values()), max(sums.values())
@@ -22181,6 +22193,7 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
                     counts[fields,result] += 1
 print(dict(counts))
 print(dict(half), largest)
+print(dict(identity))
 ```
 
 In a synthetic four-case report with durations of 4, 3, 3 and 3 seconds, a Groq GPT-OSS 120B worker correctly returned two cases for a minimum set and all four for a tie-preserving handoff. It cited lines 2 through 5 for the times and line 6 for the missing wall-clock measurement. The receipt extracted lines 2 and 6, so the parent also checked lines 3 through 5 against the input. This single accepted answer used two requests, 830 input tokens and 841 output tokens. [Prompt, answer and evidence](bench/receipts/junit-half-time-ties.json)
