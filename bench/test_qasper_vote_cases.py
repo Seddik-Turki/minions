@@ -16,6 +16,18 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_quote_extension_considers_all_occurrences_and_equal_length_solutions(self):
+        extend = survey["shortest_quote_extensions"]
+        body = {"a": " z x y x w ", "b": " z x y ", "c": " x w u "}
+        self.assertEqual(extend(body, "a", ["x"]), {"addedWords": 1, "quotes": ["y x"]})
+        body = {"a": " p x y end ", "b": " p x z ", "c": " q x y other "}
+        self.assertEqual(extend(body, "a", ["x"]), {"addedWords": 2, "quotes": ["p x y", "x y end"]})
+        self.assertEqual(extend(body, "a", ["end"]), {"addedWords": 0, "quotes": ["end"]})
+        body["d"] = " before p x y end after "
+        self.assertEqual(extend(body, "a", ["x"]), {"addedWords": None, "quotes": []})
+        with self.assertRaises(ValueError):
+            extend(body, "a", ["absent"])
+
     def test_paper_coverage_separates_followups_from_unscorable_questions(self):
         def question(qid, evidence, unanswerable=False):
             return {"question_id": qid, "question": "alpha", "answers": [

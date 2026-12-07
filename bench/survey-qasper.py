@@ -1357,6 +1357,30 @@ def quote_match_summary(matches):
             "uniqueParagraph": location if count == 1 else None}
 
 
+def shortest_quote_extensions(body, position, base):
+    if position not in body or not base:
+        raise ValueError("--extend-quote requires a nonblank paragraph and quote")
+    matches = quote_locations(body, base)
+    if position not in matches:
+        raise ValueError("quote does not occur in the requested paragraph")
+    others = [body[key] for key in matches if key != position]
+    words = body[position].split()
+    # A paragraph contained verbatim in another has no identifying extension.
+    if any(body[position] in paragraph for paragraph in others):
+        return {"addedWords": None, "quotes": []}
+    starts = [i for i in range(len(words) - len(base) + 1) if words[i:i + len(base)] == base]
+    for added in range(len(words) - len(base) + 1):
+        width = len(base) + added
+        candidates = {}
+        for i in starts:
+            for start in range(max(0, i - added), min(i, len(words) - width) + 1):
+                candidates[" ".join(words[start:start + width])] = None
+        unique = [q for q in candidates if all(" " + q + " " not in p for p in others)]
+        if unique:
+            return {"addedWords": added, "quotes": unique}
+    raise AssertionError("full target paragraph must identify its source")
+
+
 def shortest_unique_prefix(body, words):
     # Any paragraph matching a longer prefix also matches all shorter ones.
     if len(quote_locations(body, words)) != 1:
@@ -2082,6 +2106,8 @@ if __name__ == "__main__":
     parser.add_argument("--exclude-writer-answers", action="store_true", help="Remove each question writer's answers before building its review assignment or passage packet")
     parser.add_argument("--writer-review-changes", action="store_true", help="List question IDs entering or leaving review after removing writer answers, grouped by paper")
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
+    parser.add_argument("--extend-quote", nargs=3, metavar=("PAPER", "PARAGRAPH", "QUOTE"),
+                        help="find all shortest contiguous quotes containing QUOTE that identify the target paragraph")
     parser.add_argument("--citation-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
                         help="return the shortest opening quote identifying the paragraph, or all full-text matches")
     parser.add_argument("--neighbor-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
@@ -2192,7 +2218,7 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
-    modes = [args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if args.exclude_bm25_top is not None and (args.rank_range is None or args.exclude_bm25_top < 0):
         parser.error("--exclude-bm25-top requires --rank-range and a nonnegative count")
@@ -2378,6 +2404,15 @@ if __name__ == "__main__":
             parser.error("unknown paper in --neighbor-prefix")
         try:
             result = {"paper": pid, **neighboring_prefix(papers[pid], position)}
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.extend_quote is not None:
+        pid, position, quote = args.extend_quote
+        if pid not in papers:
+            parser.error("unknown paper in --extend-quote")
+        try:
+            result = {"paper": pid, "paragraph": position,
+                      **shortest_quote_extensions(quote_body(papers[pid]), position, quote.split())}
         except ValueError as error:
             parser.error(str(error))
     elif args.citation_prefix is not None:
