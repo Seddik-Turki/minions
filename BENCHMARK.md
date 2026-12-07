@@ -4722,6 +4722,47 @@ for (const run of trial.runs) {
 }
 ```
 
+#### Will four section-based renderer review packets fit a byte limit?
+
+A parent wants four workers to review the 652 CommonMark fixtures while keeping each of the 26 spec sections with one reviewer. Give each fixture one compact UTF-8 JSON line containing its example ID, section, Markdown input and expected HTML, followed by LF. The full payload is 66,266 bytes. With an illustrative limit of 17,000 bytes per worker, a perfectly even example count still overfills one packet.
+
+| Weight used to assign whole sections | Examples per worker | Bytes per worker |
+| --- | --- | --- |
+| Example count | 163 / 163 / 163 / 163 | 15,249 / 16,255 / 19,422 / 15,340 |
+| Serialized fixture bytes | 175 / 182 / 147 / 148 | 16,577 / 16,560 / 16,543 / 16,586 |
+
+Both assignments give each example to exactly one worker. Both place the largest remaining section on the least-loaded worker using the selected weight. The largest byte-balanced packet is just 19 bytes above the best possible lower bound of 16,567 bytes (the rounded-up mean). For a byte-limited handoff, measure the representation the worker will receive. These sizes cover the fixture rows only. Worker prompts, token counts and review time are separate quantities.
+
+Run with the pinned CommonMark JSON as the first argument.
+
+```python
+import hashlib, json, sys
+from collections import defaultdict
+from pathlib import Path
+
+data = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(data).hexdigest() == "d431b29d97b6f73e69d547109cf5081578fac931e72afe95639ebe766c1b2a20"
+examples = json.loads(data)
+sections = defaultdict(list)
+for row in examples:
+    packet = [row["example"], row["section"], row["markdown"], row["html"]]
+    line = json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n"
+    sections[row["section"]].append((row["example"], line.encode("utf-8")))
+sizes = {name: sum(len(line) for _, line in rows) for name, rows in sections.items()}
+counts = {name: len(rows) for name, rows in sections.items()}
+for weights in (counts, sizes):
+    assignments = [[] for _ in range(4)]
+    loads = [0] * 4
+    for name in sorted(sections, key=lambda k: (-weights[k], k)):
+        worker = min(range(4), key=loads.__getitem__)
+        assignments[worker].append(name)
+        loads[worker] += weights[name]
+    ids = [i for group in assignments for name in group for i, _ in sections[name]]
+    assert sorted(ids) == sorted(r["example"] for r in examples)
+    print([(sum(counts[k] for k in g), sum(sizes[k] for k in g)) for g in assignments])
+print("sections", len(sections), "total bytes", sum(sizes.values()), "largest section", max(sizes.items(), key=lambda item: item[1]))
+```
+
 #### Which Markdown fixtures distinguish six candidate renderer settings?
 
 Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
