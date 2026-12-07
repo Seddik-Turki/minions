@@ -21825,6 +21825,47 @@ counts = json.loads(subprocess.check_output(['node','-e',counter],input=json.dum
 print(counts, [sum(column) for column in zip(*counts)])
 ```
 
+#### How often can a release-review worker reuse every target line?
+
+Across 27 pinned pip wheels, 3,015 adjacent-release comparisons changed the CRLF-normalized contents of a Python file at the same path. In 128 comparisons the target was nonempty and every target line already occurred somewhere in the base. Another two targets became empty. The other 2,885 each introduced at least one line absent from the base. Across the full cohort, 1,105,842 of 1,236,592 target line occurrences (89.4%) could be copied from the corresponding base. A handoff can therefore have substantial line reuse and still require literal text to reconstruct most targets.
+
+Of the 128 nonempty targets, 94 fit within the base multiplicities and 34 needed to reference at least one line more times than it occurred in the base. For example, pip 20.2 added one blank line before the final assignment in `pip/_vendor/html5lib/treewalkers/etree.py`. A worker can describe that addition by reusing an existing blank line. For other changes, it can mix base references with literal lines. The parent must preserve their order and repeated occurrences.
+
+Append to the line-preview replay. This checks reconstruction after CRLF normalization for each release and path. It counts occurrences, including blank lines and terminators. It does not estimate the token cost of transmitting references for all these files.
+
+```python
+totals = Counter()
+examples = {}
+with ExitStack() as stack:
+    books = {v: stack.enter_context(ZipFile(directory/name)) for v,name in by_release.items()}
+    for tickets in changes.values():
+        for old,new,member in tickets:
+            a,b = [lines(books[v].read(member)) for v in (old,new)]
+            if a == b:
+                continue
+            source = {}
+            for i,line in enumerate(a):
+                source.setdefault(line,i)
+            recipe = [source.get(line,line) for line in b]
+            assert [a[x] if isinstance(x,int) else x for x in recipe] == b
+            literals = sum(isinstance(x,bytes) for x in recipe)
+            totals['comparisons'] += 1
+            totals['target lines'] += len(b)
+            totals['literal occurrences'] += literals
+            if literals:
+                kind = 'needs literals'
+            elif not b:
+                kind = 'empty target'
+            elif Counter(b) - Counter(a):
+                kind = 'needs repeated references'
+            else:
+                kind = 'fits base multiplicities'
+            totals[kind] += 1
+            examples.setdefault(kind,(old,new,member,len(a),len(b),literals))
+print(dict(totals))
+print(examples)
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
