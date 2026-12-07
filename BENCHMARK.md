@@ -964,6 +964,61 @@ for tag, (line, node) in sorted(queue.items()):
     print(tag.decode(), line, node.decode())
 ```
 
+#### Can workers choose alert examples independently on separate log slices?
+
+In a distributed review, workers may see only their own slice of the log. Have each return the first line for up to two **different recorded node IDs** per alert tag, in archive order. If a tag has no known node in that slice, keep its first line as a fallback. The parent groups the returned candidates by tag and chooses one per tag to maximize the number of distinct IDs. On the pinned BGL export all six configurations covered all 41 alert tags. Their source-line counts and device coverage differed.
+
+| Consecutive source records per slice | Slices | Candidate lines with one per tag per slice | Distinct IDs achievable | Candidate lines with up to two | Distinct IDs achievable |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 48 | 240 | 38 | 397 | 38 |
+| 1,000,000 | 5 | 96 | 38 | 158 | 38 |
+| 5,000,000 | 1 | 41 | 33 | 72 | 38 |
+
+With five slices, the first candidates exposed enough alternatives for all 38 identifiable tags. The second candidate added 62 lines without improving that review queue. With a single slice, offering the second candidate increased coverage by five IDs. These counts measure the lines available to the parent before it selects the final 41. They do not measure worker tokens. The full-source upper bound of 38 makes the successful results conclusive for this archive.
+
+A local cap has no general guarantee. In a slice containing A/X, A/Y and B/X, sending only the first known node per tag hides A/Y. The parent can cover both tags but sees only one ID. If the returned evidence falls short of the known upper bound, ask for additional candidates or run the full selector before claiming maximum coverage.
+
+```python
+import sys, zipfile
+from collections import defaultdict
+
+def max_nodes(edges):
+    owner = {}
+    def assign(tag, seen):
+        for node in edges[tag]:
+            if node not in seen:
+                seen.add(node)
+                if node not in owner or assign(owner[node], seen):
+                    owner[node] = tag
+                    return True
+        return False
+    for tag in edges:
+        assign(tag, set())
+    return len(owner)
+
+widths = (100_000, 1_000_000, 5_000_000)
+shards = {w: {} for w in widths}
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
+    for line, raw in enumerate(stream, 1):
+        tag, _, _, node, _ = raw.split(None, 4)
+        if tag == b"-":
+            continue
+        for width, local in shards.items():
+            key = (line-1)//width, tag
+            first, nodes = local.setdefault(key, (line, {}))
+            if node not in (b"-", b"NULL") and len(nodes) < 2:
+                nodes.setdefault(node, line)
+for width, local in shards.items():
+    for limit in (1, 2):
+        sent = 0
+        edges = defaultdict(set)
+        for (_, tag), (first, nodes) in local.items():
+            sample = list(nodes.items())[:limit] or [(None, first)]
+            sent += len(sample)
+            edges[tag].update(node for node, line in sample if node is not None)
+        print(width, limit, sent, len(edges), max_nodes(edges))
+```
+
 #### Which day brought the most newly affected nodes?
 
 A busy aggregate alert stream can hide long gaps for individual IDs. Among 348,189 tagged alerts with a recorded node ID, the largest gap between adjacent alerts anywhere was 330,071 seconds (under four days). Group those same alerts by ID and 5,812 IDs had at least one gap over seven days, for 11,888 such gaps. The largest was 17,514,476 seconds (over 202 days) between archive rows 738,941 and 4,746,538 for `R27-M0-NA-C:J11-U11`. To delegate a recurrence investigation, specify which records qualify and which ID must match at both ends. In 10,953 of the 11,888 long gaps, the archive contains at least one intervening untagged record for the same ID. The longest gap contains 95 such records. Inspect other event types before calling a gap silent. For the remaining 935 gaps the archive alone cannot distinguish an idle node, downtime, or missing telemetry. The comparison uses epoch seconds and includes only intervals bounded by two observed alerts. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --node-alert-gaps`.
