@@ -22704,6 +22704,8 @@ The two-archive timing replay also compares each leaf suite's reported seconds w
 
 #### Which CI timing discrepancies survive a rounding check?
 
+Run `python bench/survey-junit-timings.py --report FILE --suite-totals --rounding-bounds` to count fully timed discrepancies by interval overlap, endpoint contact or separation. Equal totals and incomplete suites retain their existing counts.
+
 A CI worker asked to explain a timing discrepancy can send the original suite and case time strings. Keeping trailing zeros lets the parent test one explanation locally. Assume each reporter rounded a nonnegative duration to the nearest unit of its last displayed digit. For example, `0.039` gives a closed interval from 0.0385 to 0.0395 seconds. Sum the bounds for the direct cases and compare them with the suite interval. The test assumes a common timing scope and additive case durations. The XML fixtures do not establish that either assumption holds.
 
 | Comparison of printed values | Intervals overlap by a positive amount | Touch at one endpoint | Disjoint |

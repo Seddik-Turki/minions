@@ -190,7 +190,13 @@ def encoded(result):
     return (json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf8")
 
 
-def count_leaf_suite_totals(root, counts):
+def displayed_interval(value):
+    center = Fraction(value)
+    half_unit = Fraction(10) ** value.as_tuple().exponent / 2
+    return max(0, center - half_unit), center + half_unit
+
+
+def count_leaf_suite_totals(root, counts, rounding_bounds=False):
     if root.tag not in {"testsuite", "testsuites"}:
         raise ValueError("expected an unqualified JUnit testsuite or testsuites root")
     for suite in root.iter("testsuite"):
@@ -219,6 +225,17 @@ def count_leaf_suite_totals(root, counts):
             counts["suite_total_above_case_sum"] += 1
         else:
             counts["suite_total_below_case_sum"] += 1
+        if rounding_bounds and total != reported:
+            suite_low, suite_high = displayed_interval(reported)
+            case_bounds = [displayed_interval(value) for value in durations]
+            left = max(suite_low, sum(low for low, _ in case_bounds))
+            right = min(suite_high, sum(high for _, high in case_bounds))
+            if left > right:
+                counts["rounding_disjoint"] += 1
+            elif left == right:
+                counts["rounding_touch"] += 1
+            else:
+                counts["rounding_overlap"] += 1
 
 
 def failure_times(root):
@@ -315,6 +332,8 @@ if __name__ == "__main__":
     parser.add_argument("--summary", action="store_true", help="report the maximum recorded seconds and tie count without case rows")
     parser.add_argument("--failure-times", action="store_true",
                         help="count positive, zero, missing and invalid times on cases with direct failure/error elements")
+    parser.add_argument("--rounding-bounds", action="store_true",
+                        help="with --suite-totals, classify fully timed discrepancies using half a unit of the last displayed digit")
     parser.add_argument("--suite-totals", action="store_true",
                         help="compare leaf suite times with direct case sums and individual case durations")
     parser.add_argument("--cumulative-by", choices=("suite", "suite-index", "class", "test"),
@@ -322,6 +341,8 @@ if __name__ == "__main__":
     parser.add_argument("--half-time-cases", action="store_true",
                         help="list the longest cases covering half the summed case time, including cutoff ties")
     args = parser.parse_args()
+    if args.rounding_bounds and not args.suite_totals:
+        parser.error("--rounding-bounds requires --suite-totals")
     if args.half_time_cases and (args.report is None or args.cumulative_by or args.summary or args.failure_times or args.suite_totals):
         parser.error("--half-time-cases requires --report and cannot be combined with another projection")
     if args.cumulative_by and (args.report is None or args.summary or args.failure_times or args.suite_totals):
@@ -343,7 +364,7 @@ if __name__ == "__main__":
                 result = cumulative_leaders(root, args.cumulative_by, args.exclude_skipped)
             elif args.suite_totals:
                 result = Counter()
-                count_leaf_suite_totals(root, result)
+                count_leaf_suite_totals(root, result, args.rounding_bounds)
             else:
                 result = failure_times(root) if args.failure_times else slowest(root, args.exclude_skipped, args.summary)
         except (OSError, ValueError, ET.ParseError) as error:

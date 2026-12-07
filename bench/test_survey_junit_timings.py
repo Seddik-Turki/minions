@@ -68,6 +68,24 @@ class TimingCoverageTest(unittest.TestCase):
         self.assertEqual(counts, {"suite_total_equal": 1, "suite_total_incomplete": 1,
                                   "partial_case_sum_inconclusive": 1})
 
+    def test_rounding_bounds_keep_original_decimal_precision(self):
+        for reported, values, expected in [
+            ("0.1", [".14"], "rounding_overlap"),
+            ("0.100", [".14"], "rounding_disjoint"),
+            ("5e-3", ["0.004"], "rounding_touch"),
+            ("0.092", [".035", ".029", ".029"], "rounding_overlap"),
+            ("0.000", [".028"], "rounding_disjoint"),
+            (".30", [".1", ".2"], None),
+            (".30", ["unknown"], None),
+        ]:
+            with self.subTest(reported=reported, values=values):
+                cases = "".join(f'<testcase time="{value}"/>' for value in values)
+                root = ElementTree.fromstring(f'<testsuite time="{reported}">{cases}</testsuite>')
+                counts = Counter()
+                survey["count_leaf_suite_totals"](root, counts, rounding_bounds=True)
+                self.assertEqual({k: v for k, v in counts.items() if k.startswith("rounding_")},
+                                 {expected: 1} if expected else {})
+
     def test_incomplete_suite_sum_uses_recorded_cases_as_lower_bound(self):
         for reported, expected in [(".29", "partial_case_sum_already_exceeds_suite"),
                                    (".30", "partial_case_sum_inconclusive"),
