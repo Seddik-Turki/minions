@@ -7637,6 +7637,35 @@ FROM ranked r WHERE 2*covered >= total AND 2*(covered-missing) < total;
 
 With one worker per month, all 1,095 named day/origin/count rows used 14,161 bytes. The 12 frequency tables used 1,836 bytes. Requesting every row at or above the cutoff added 1,168 bytes for 83 candidates, including all seven tied days. Sorting by missing count, then date and origin, reproduced the same 78 assignments in order. The two rounds used 3,004 response bytes, 78.8% fewer than the single full return. This measures compact JSON arrays with one newline per monthly response. The caller knows the month from the assignment. Prompts, transport and latency are outside the byte counts. [Replay the packet comparison](bench/survey-flight-backlog-packets.py) with `python bench/survey-flight-backlog-packets.py flights.csv` on Python 3.11 or later.
 
+### Which missing departure rows should a reviewer open to see every affected airport?
+
+On the [pinned 2013 flights table](#how-many-flight-records-have-a-reported-aircraft-manufacturing-year), 8,255 rows had a blank departure time. A reviewer wants one example from each affected origin on each service date. Taking the first matching row by numeric CSV row ID each day returned 358 examples and covered 358 of 872 affected airport-days. Taking the first three where available returned 1,000 examples but covered only 595 airport-days. Selecting the smallest matching ID separately for each date and origin covered all 872 with 872 examples. Each flight has one origin and date, so every covered airport-day requires at least one example.
+
+On January 2 the first three IDs were 1778, 1779 and 1780, all at EWR. IDs 1778 (EWR), 1783 (JFK) and 1784 (LGA) represent all three origins with the same review budget. If workers scan disjoint row ranges, each can return its minimum ID for every date-origin pair with a missing departure time. The parent then takes the minimum per pair across all completed ranges. Row IDs locate examples; the missing time alone gives no reason for the omission.
+
+Run this on the flights CSV imported as `flights`. It returns the example count and distinct airport-day count for each selection rule.
+
+```sql
+WITH missing AS (
+  SELECT year, month, day, origin, CAST(rownames AS INTEGER) AS id
+  FROM flights WHERE NULLIF(dep_time, '') IS NULL
+), ranked AS (
+  SELECT *,
+    ROW_NUMBER() OVER (PARTITION BY year, month, day ORDER BY id) AS daily_rank,
+    ROW_NUMBER() OVER (PARTITION BY year, month, day, origin ORDER BY id) AS origin_rank
+  FROM missing
+), samples AS (
+  SELECT 'first per day' AS rule, * FROM ranked WHERE daily_rank = 1
+  UNION ALL SELECT 'first three per day', * FROM ranked WHERE daily_rank <= 3
+  UNION ALL SELECT 'first per airport-day', * FROM ranked WHERE origin_rank = 1
+), coverage AS (
+  SELECT rule, year, month, day, origin, COUNT(*) AS examples FROM samples
+  GROUP BY rule, year, month, day, origin
+)
+SELECT rule, SUM(examples) AS examples, COUNT(*) AS covered_airport_days
+FROM coverage GROUP BY rule ORDER BY examples;
+```
+
 ### Should a reviewer start at yesterday’s busiest airport?
 
 Suppose one reviewer can visit one of the three origins each day. Before seeing the new day's missing departure times, send the reviewer to the origin with the most missing times on the previous calendar day. Break prior-day ties alphabetically by origin code. This is a retrospective replay that assumes yesterday's counts were available at decision time. The CSV gives no publication timestamps to verify that assumption.
