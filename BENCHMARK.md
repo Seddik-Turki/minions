@@ -16491,6 +16491,20 @@ print("Table 1 in 1911.04474", labels["1911.04474", "Table", "1"])
 print("Table IV in 1906.08871", labels["1906.08871", "Table", "IV"])
 ```
 
+The marked citations do not exercise the ambiguous lookup case. All 459 recorded caption evidence occurrences refer to labels with just one matching row in their paper. Taking the first result would therefore score 459/459 on that subset while hiding the second candidate for each of the 12 repeated labels. In paper 2004.01970, Table 1 at index 3 summarizes dataset statistics, while Table 1 at index 8 reports test accuracy. A request for the accuracy table needs index 8. This example checks candidate selection separately from recorded annotation accuracy.
+
+Append this check to the replay above.
+
+```python
+candidates = {(pid, papers[pid]["figures_and_tables"][i-1]["caption"]): len(indexes)
+              for (pid, kind, numeral), indexes in labels.items() for i in indexes}
+by_candidate_count = Counter(candidates[pid, text.removeprefix("FLOAT SELECTED: ")]
+                             for pid, paper in papers.items() for q in paper["qas"]
+                             for ref in q["answers"] for text in ref["answer"]["evidence"]
+                             if text.startswith("FLOAT SELECTED: "))
+print("marked occurrences by label candidate count", sorted(by_candidate_count.items()))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.

@@ -194,6 +194,24 @@ class AnnotationEvidenceTest(unittest.TestCase):
                     self.assertEqual(result.stdout, output)
                     self.assertIn(diagnostic, result.stderr)
 
+    def test_printed_table_lookup_keeps_both_candidates_in_archive_order(self):
+        captions = ["Table 1: Dataset sizes", "Figure 1: Sample", "Table 10: Other",
+                    "Table 1.2 Subsection", "Table 1a: Subpanel", "TABLE 1 Test accuracy"]
+        papers = {"p": {"figures_and_tables": [{"caption": text, "file": f"{i}.png"}
+                                               for i, text in enumerate(captions, 1)]}}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.tgz"
+            data = json.dumps(papers).encode()
+            with tarfile.open(path, "w:gz") as archive:
+                member = tarfile.TarInfo("qasper-test-v0.3.json")
+                member.size = len(data)
+                archive.addfile(member, io.BytesIO(data))
+            result = subprocess.check_output([sys.executable, survey["__file__"], str(path),
+                                              "--caption-label", "p", "Table", "1"])
+            self.assertEqual(json.loads(result)["matches"],
+                             [{"captionId": f"p/{i}", "file": f"{i}.png", "caption": captions[i-1]}
+                              for i in (1, 6)])
+
     def test_marked_caption_matches_stay_scoped_and_keep_ambiguity(self):
         texts = ["FLOAT SELECTED: Table 1", "Table 1", "FLOAT SELECTED: table 1"]
         question = {"question_id": "q", "answers": [{"annotation_id": "a",
