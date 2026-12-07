@@ -13537,6 +13537,56 @@ for (const run of [receipt, receipt.allEligiblePairsRun]) {
 }
 ```
 
+#### Which single-route omissions remove an airline ranking reversal?
+
+At the 30-flight minimum, three carrier pairs reverse order when the reviewer switches from each carrier's own traffic mix to common route weights. A worker can reuse the same scheduled and missing-departure counts per route to check how much each finding depends on a single route. Remove the same route for both carriers, recompute both comparisons over the retained routes, and keep the minimum fixed.
+
+| Carrier pair | Shared routes | Single-route omissions preserving the original reversal | Omissions eliminating it |
+| --- | ---: | ---: | --- |
+| 9E and MQ | 11 | 9 | JFK–BWI, LGA–RDU |
+| AA and MQ | 2 | 0 | JFK–TPA, LGA–STL |
+| FL and WN | 2 | 0 | LGA–ATL, LGA–MKE |
+
+For 9E and MQ, omitting JFK–BWI leaves 9E with the higher blank-departure rate under both comparisons: 5.157% versus 4.582% with each carrier's own mix, and 4.558% versus 4.425% with common weights. For each two-route comparison, either omission leaves one route, where the pooled and common-weight rates necessarily agree for each carrier. This sensitivity check measures dependence on route selection within the recorded schedule.
+
+Run the exact-fraction replay with the pinned flights CSV as the first argument. The common-weight sums below have the same positive denominator for both carriers, so comparing the sums gives the same ordering as comparing their rates.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+from fractions import Fraction
+from itertools import combinations
+
+counts = defaultdict(Counter)
+missing = defaultdict(Counter)
+with open(sys.argv[1], encoding='utf-8-sig', newline='') as stream:
+    for row in csv.DictReader(stream):
+        route = row['origin'], row['dest']
+        counts[row['carrier']][route] += 1
+        missing[row['carrier']][route] += row['dep_time'] == ''
+
+def directions(a, b, routes):
+    pooled, weighted = [], []
+    for carrier in (a, b):
+        pooled.append(Fraction(sum(missing[carrier][r] for r in routes),
+                               sum(counts[carrier][r] for r in routes)))
+        weighted.append(sum(Fraction(missing[carrier][r], counts[carrier][r])
+                            * (counts[a][r] + counts[b][r]) for r in routes))
+    return tuple((x > y) - (x < y) for x, y in (pooled, weighted))
+
+for a, b in combinations(sorted(counts), 2):
+    routes = sorted(r for r in counts[a].keys() & counts[b].keys()
+                    if min(counts[a][r], counts[b][r]) >= 30)
+    if len(routes) < 2:
+        continue
+    original = directions(a, b, routes)
+    if original[0] * original[1] != -1:
+        continue
+    outcomes = {r: directions(a, b, [s for s in routes if s != r]) for r in routes}
+    print(a, b, len(routes), sum(d == original for d in outcomes.values()),
+          [r for r, d in outcomes.items() if d != original], dict(Counter(outcomes.values())))
+```
+
 #### Can pairwise route comparisons form a leaderboard?
 
 Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
