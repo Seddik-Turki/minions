@@ -151,6 +151,34 @@ def source_lines_and_ignores(source, member):
         return stream.read().split("\n"), tree.type_ignores
 
 
+def docstring_lines(directory, version, member, owner):
+    if not member.endswith(".py"):
+        raise ValueError("expected a .py archive member")
+    wheel = pinned_wheel(directory, version)
+    with ZipFile(wheel) as archive:
+        source = archive.read(member)
+    tree = ast.parse(source, filename=member)
+    encoding, _ = detect_encoding(BytesIO(source).readline)
+    with TextIOWrapper(BytesIO(source), encoding=encoding) as stream:
+        lines = stream.read().split("\n")
+    matches = []
+
+    def visit(node, scope):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            scope = (*scope, node.name)
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            name = ".".join(scope) or "<module>"
+            if name == owner and ast.get_docstring(node, clean=False) is not None:
+                expr = node.body[0]
+                matches.append({"line": expr.lineno, "endLine": expr.end_lineno,
+                                "sourceLines": lines[expr.lineno - 1:expr.end_lineno]})
+        for child in ast.iter_child_nodes(node):
+            visit(child, scope)
+
+    visit(tree, ())
+    return {"version": version, "member": member, "owner": owner, "matches": matches}
+
+
 def python_declarations(directory, release):
     wheel = pinned_wheel(directory, release)
     rows = []
@@ -2273,6 +2301,8 @@ if __name__ == "__main__":
                              help="include named class and function AST spans containing each marked line")
     comparisons.add_argument("--coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote comment lines matching pragma: no cover in one Python member of two pinned wheels")
+    comparisons.add_argument("--docstring-lines", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
+                             help="show every docstring source range for an exact dotted owner or <module>")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote type-ignore directive lines in one Python member of two pinned wheels")
     comparisons.add_argument("--python-copies", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
@@ -2374,6 +2404,11 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.docstring_lines:
+        try:
+            result = docstring_lines(args.directory, *args.docstring_lines)
+        except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
     elif args.python_declarations:
         try:
             result = [python_declarations(args.directory, version) for version in args.python_declarations]
