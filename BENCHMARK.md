@@ -16266,6 +16266,8 @@ Across 960 Qasper test questions with eligible extractive answers and evidence, 
 
 For “How is intent annotated?” in paper 1911.10742, the two eligible annotations illustrate the difference. One has three short spans and cites S3P1. The other has longer spans, including a description of semantic slots, and cites S3P1, S3P2 and S3P3. Checking the two fields independently would accept the longer answer with S3P1 alone. No eligible annotation records that pairing.
 
+To check a worker's body citations, append one `--check-answer-passage PAPER/SnPm` per passage to the extractive answer check. The checker resolves each coordinate in the selected paper and compares the set of exact paragraph texts and the answer spans to the same annotation. Inspect `pairedCheck.matchingAnnotationIds`. An empty result exits 3, and an unknown coordinate gives a usage error. Annotations referring to figure captions or other evidence outside the body may require manual review.
+
 Replay on the pinned Qasper archive. Count each distinct pair once per question. Compare answer spans as case-folded, trimmed sets and supporting evidence as sets of exact nonblank strings.
 
 ```python
