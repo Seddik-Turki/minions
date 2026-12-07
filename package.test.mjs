@@ -181,6 +181,26 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const researchText=execFileSync(process.execPath,[cli,'demo','--research'],{env:isolated,cwd:dir,encoding:'utf8'});
     for(const row of researchTrial.rows) assert.ok(researchText.includes(row.passageId));
     assert.ok(researchText.includes(researchTrial.answer));
+    const savedResearchPath=path.join(installed,researchReceipt);
+    const savedResearchBytes=await readFile(savedResearchPath);
+    try {
+      for(const [damage,reason] of [
+        [t=>{ t.rows[0].inputLine+=' '; }, /Grouped research passages differ/],
+        [t=>{ t.separate.runs.reverse(); t.separate.runs[0].inputSha256=t.separate.runs[1].inputSha256; }, /Separate research passage differs/],
+        [t=>{ t.separate.runs.pop(); }, /Separate research runs are missing/],
+        [t=>{ t.separate.runs[1]=t.separate.runs[0]; }, /Separate research passage differs/]
+      ]) {
+        const altered=structuredClone(researchTrial);
+        damage(altered);
+        await writeFile(savedResearchPath,JSON.stringify(altered));
+        const rejected=spawnSync(process.execPath,[cli,'demo','--research','--json'],{env:isolated,cwd:dir,encoding:'utf8'});
+        assert.equal(rejected.status,1);
+        assert.equal(rejected.stdout,'');
+        assert.match(rejected.stderr,reason);
+      }
+    } finally {
+      await writeFile(savedResearchPath,savedResearchBytes);
+    }
     const demoReceiptPath=path.join(dir,receiptName);
     const verifyDemo=()=>spawnSync(process.execPath,[cli,'demo','--verify',receiptName],
       {env:isolated,cwd:dir,encoding:'utf8'});

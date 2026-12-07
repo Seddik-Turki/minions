@@ -1063,6 +1063,20 @@ else switch (command) {
         const receiptFile = 'bench/receipts/qasper-two-datasets.json';
         const trial = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
         const runs = trial.separate.runs;
+        const inputDigest = text => createHash('sha256').update(text, 'utf8').digest('hex');
+        const remaining = new Map(trial.rows.map(row => [row.questionId, row.inputLine]));
+        if (!remaining.size || remaining.size !== trial.rows.length ||
+            inputDigest(trial.rows.map(row => row.inputLine).join('\n')) !== trial.inputSha256) {
+          fail('Grouped research passages differ from the saved input receipt.');
+        }
+        for (const run of runs) {
+          const input = remaining.get(run.questionId);
+          if (typeof input !== 'string' || inputDigest(input) !== run.inputSha256) {
+            fail('Separate research passage differs from the saved input receipt for ' + run.questionId);
+          }
+          remaining.delete(run.questionId);
+        }
+        if (remaining.size) fail('Separate research runs are missing for one or more grouped passages.');
         const usageTotals = rows => rows.reduce((sum, row) => ({
           requests: sum.requests + row.requests,
           input: sum.input + row.inputTokens,
@@ -1074,7 +1088,7 @@ else switch (command) {
         const separateTokens = separate.input + separate.output;
         if (researchJson) {
           console.log(JSON.stringify({
-            replay: true, receiptFile, task: trial.task, rows: trial.rows,
+            replay: true, receiptFile, inputDigestsVerified: true, task: trial.task, rows: trial.rows,
             together: {served: trial.served, answer: trial.answer, usage: trial.usage},
             separate: {runs},
             workerTokens: {together: togetherTokens, separate: separateTokens,
@@ -1084,6 +1098,7 @@ else switch (command) {
           break;
         }
         console.log(`Offline research demo · saved answers from ${trial.served.model}`);
+        console.log('Matched the grouped and separate passage inputs to their saved SHA-256 digests.');
         console.log('Question: What datasets are used?');
         console.log('\nSource excerpts');
         for (const row of trial.rows) {

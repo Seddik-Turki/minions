@@ -60,7 +60,7 @@ The question was "What datasets are used?" Both approaches found Craigslist Barg
 | Output tokens | 102 | 75 |
 | Total tokens | 965 | 1,459 |
 
-Grouping used 494 fewer worker tokens on this pair of preselected passages. Host usage was unmeasured. Add `--json` for the machine-readable comparison. [Inspect the passages, answers and original usage receipt](bench/receipts/qasper-two-datasets.json).
+The replay checks the UTF-8 passage inputs against the saved SHA-256 digest for each separate run and for the grouped run. Grouping used 494 fewer worker tokens on this pair of preselected passages. Host usage was unmeasured. Add `--json` for the machine-readable comparison. [Inspect the passages, answers and original usage receipt](bench/receipts/qasper-two-datasets.json).
 
 [Try a live build-log investigation](#try-a-build-log-investigation) · [Triage a JUnit report](#triage-failing-tests-with-a-free-worker) · [Check a CSV join](#find-a-usable-key-in-336776-flight-records)
 
