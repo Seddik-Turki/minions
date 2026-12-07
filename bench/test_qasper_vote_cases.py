@@ -16,6 +16,21 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_paper_coverage_separates_followups_from_unscorable_questions(self):
+        def question(qid, evidence, unanswerable=False):
+            return {"question_id": qid, "question": "alpha", "answers": [
+                {"answer": {"evidence": evidence, "unanswerable": unanswerable}}]}
+        paper = {"full_text": [{"paragraphs": ["alpha", "beta"]}], "qas": [
+            question("hit", ["alpha", " "]), question("part", ["alpha", "beta"]),
+            question("miss", ["beta"]), question("outside", ["caption"]),
+            question("empty", [" "]), question("abstention", ["alpha"], True)]}
+        lookup = survey["paper_evidence_coverage"]
+        self.assertEqual(lookup("p", paper, 1)["questionIds"], {
+            "complete": ["hit"], "partial": ["part"], "none": ["miss"],
+            "noCompleteBodyReference": ["outside"],
+            "noAnswerableReferenceWithEvidence": ["empty", "abstention"]})
+        self.assertEqual(lookup("p", paper, 2)["questionIds"]["complete"], ["hit", "part", "miss"])
+
     def test_followup_slices_after_excluding_seen_coordinates(self):
         q = {"question_id": "q", "question": "needle"}
         paper = {"qas": [q], "full_text": [{"paragraphs": ["needle other", "needle", "third", "fourth"]}]}
