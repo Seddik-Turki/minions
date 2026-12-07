@@ -9802,6 +9802,8 @@ Keep a directory of active months per aircraft. Workers can resolve interior tic
 
 Filtering the input to severe delays before finding predecessors loses the very records the reviewer needs. It produced no predecessor for 1,881 tickets that had one and an older predecessor for another 1,848. For example, row 27474 (tail N901XJ, 327 minutes late) follows row 336598, delayed just 18 minutes. Filtering first instead points to row 278854, delayed 198 minutes. The earlier delay alone does not establish the cause of the later one.
 
+In a [two-run worker check](bench/receipts/flight-delay-predecessors.json), Groq GPT-OSS-120B received the same prompt and three public records, once per display order. In source-ID order it selected July's 198-minute delay for both questions, inferred a persistent problem, and returned no machine-readable source lines. In chronological order it identified September's 18-minute delay as the immediate predecessor, kept July as the previous severe delay, and left the cause open. Its two quoted lines matched the supplied records. Each run made two requests and used 884 input tokens; outputs were 499 and 447 tokens respectively. One trial per order leaves the effect of ordering unmeasured.
+
 Replay on the pinned CSV. Apply the ticket threshold after computing the preceding distinct instant. For a ticket requiring source rows, return all IDs at that instant.
 
 ```sql
