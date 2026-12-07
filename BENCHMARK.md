@@ -21585,6 +21585,38 @@ subprocess.run(["node", "-e", counter], cwd=sys.argv[2], check=True,
                                 for packets in (decimal_packets, raw_packets, summary_packets)]).encode())
 ```
 
+#### How many participants changed correlation sign after adjusting for activity?
+
+A reviewer receives two counts for the same nine people: how many had a positive correlation before adjustment and how many had one afterward. A count difference alone can miss people moving in opposite directions. Here each person supplies one correlation per axis pair over their own windows. Adjustment centers the axes separately within each activity for that person. Every reported correlation has a nonzero sign.
+
+| Axes | Positive before | Positive after | Possible changed counts from those two totals | People who changed (original test IDs) |
+| --- | ---: | ---: | --- | --- |
+| X/Y | 2 | 1 | 1 or 3 | 9, 10, 20 |
+| X/Z | 1 | 4 | 3 or 5 | 2, 13, 18 |
+| Y/Z | 7 | 1 | 6 or 8 | 2, 4, 12, 13, 18, 20 |
+
+For X/Y the positive count fell by one, yet three people switched signs. For a count-only task, have each participant worker compare the two signs locally and send one changed flag per axis pair. Sum those flags. For an audit, retain the participant IDs with the flags. If the two positive counts are all that remain, let them be A and B in a cohort of N. The changed count is A + B minus twice the number positive both times. It ranges from |A - B| to min(A + B, 2N - A - B) in steps of two. This bound assumes paired coverage of the same cohort and two possible signs. Missing or zero correlations need their own handling.
+
+Append this block to the exact-integer summary replay above. The sign of the covariance numerator suffices for these nonconstant axes. Fractions preserve the individual activity denominators in the adjusted sum.
+
+```python
+from fractions import Fraction
+for i,j,product in [(0,1,7), (0,2,8), (1,2,9)]:
+    before, after = set(), set()
+    for person, places, cells in summary_packets:
+        values = [tuple(map(int, cell[1:])) for cell in cells]
+        def cross(v):
+            return v[product] - Fraction(v[1+i]*v[1+j], v[0])
+        pooled = cross(tuple(map(sum, zip(*values))))
+        adjusted = sum(map(cross, values))
+        assert pooled and adjusted
+        if pooled > 0: before.add(person)
+        if adjusted > 0: after.add(person)
+    a, b, n = len(before), len(after), len(summary_packets)
+    print("XYZ"[i]+"XYZ"[j], a, b, abs(a-b), min(a+b,2*n-a-b),
+          sorted(before ^ after))
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
