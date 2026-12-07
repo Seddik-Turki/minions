@@ -1316,6 +1316,17 @@ def body_passages(paper):
                 yield f"S{s}P{p}", text
 
 
+def abbreviation_definitions(papers, short):
+    words = r"\s+".join(c + "[a-z]*" for c in short)
+    pattern = re.compile(r"(?<![\w-])((?i:" + words + r"))\s*\(" + re.escape(short) + r"\)", re.ASCII)
+    matches = []
+    for paper_id, paper in papers.items():
+        for position, text in body_passages(paper):
+            for match in pattern.finditer(text):
+                matches.append({"passageId": f"{paper_id}/{position}", "expansion": match[1]})
+    return {"abbreviation": short, "papersChecked": len(papers), "matches": matches}
+
+
 def quote_body(paper):
     # Boundary spaces keep punctuation literal and prevent partial-word matches.
     return {position: " " + " ".join(text.split()) + " " for position, text in body_passages(paper)}
@@ -2114,6 +2125,8 @@ if __name__ == "__main__":
                         help="return the shortest opening quote identifying the paragraph, or all full-text matches")
     parser.add_argument("--neighbor-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
                         help="find a shortest adjacent paragraph opening distinguishing an exact-text duplicate in its paper")
+    parser.add_argument("--abbreviation", nargs="+", metavar="ARG",
+                        help="ABBR [PAPER ...]: locate literal body definitions with matching word initials")
     quote_input = parser.add_mutually_exclusive_group()
     quote_input.add_argument("--locate-quote", nargs="+", metavar="ARG",
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
@@ -2222,7 +2235,7 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
-    modes = [args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.abbreviation is not None, args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if args.exclude_bm25_top is not None and (args.rank_range is None or args.exclude_bm25_top < 0):
         parser.error("--exclude-bm25-top requires --rank-range and a nonnegative count")
@@ -2386,6 +2399,15 @@ if __name__ == "__main__":
                                         list_oversized=args.list_oversized_questions)
     elif args.annotation_attribution or args.writer_review_changes:
         result = annotation_attribution(papers, changes_only=args.writer_review_changes)
+    elif args.abbreviation is not None:
+        short, *selected = args.abbreviation
+        if not re.fullmatch("[A-Z]{2,6}", short):
+            parser.error("--abbreviation requires two to six uppercase ASCII letters")
+        for pid in selected:
+            if pid not in papers:
+                parser.error(f"unknown paper in --abbreviation: {pid}")
+        scope = {pid: papers[pid] for pid in selected} if selected else papers
+        result = abbreviation_definitions(scope, short)
     elif args.locate_quote is not None:
         quote, *selected = args.locate_quote
         words = quote.split()

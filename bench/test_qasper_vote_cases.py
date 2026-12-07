@@ -16,6 +16,13 @@ votes = survey["abstention_votes"]
 
 
 class RankedHandoffTest(unittest.TestCase):
+    def test_abbreviations_preserve_text_and_paper_coordinates(self):
+        papers = {"a": {"full_text": [{"paragraphs": ["", "Alpha  Beta (AB); alpha beta (ab)."]}]},
+                  "b": {"full_text": [{"paragraphs": ["pre-alpha beta (AB). Another basis (AB)."]}]}}
+        result = survey["abbreviation_definitions"](papers, "AB")
+        self.assertEqual(result["matches"], [{"passageId": "a/S1P2", "expansion": "Alpha  Beta"},
+                                             {"passageId": "b/S1P1", "expansion": "Another basis"}])
+
     def test_quote_extension_considers_all_occurrences_and_equal_length_solutions(self):
         extend = survey["shortest_quote_extensions"]
         body = {"a": " z x y x w ", "b": " z x y ", "c": " x w u "}

@@ -16698,6 +16698,8 @@ print(sorted(results.items()))
 
 In the Qasper test archive, `ADR` expands to “adverse drug reactions” in `1805.04558/S1P1` and “automatic diacritic restoration” in `2003.10564/S1P2`. A single glossary entry would give a reviewer the wrong expansion for one paper. Include the paper ID, passage ID and local expansion when handing terminology to another worker.
 
+Run `python bench/survey-qasper.py ARCHIVE --abbreviation ADR 1805.04558 2003.10564` to return the two original expansions and paper-qualified passage IDs. Omit the paper arguments to search the full archive. An empty matches list means this literal definition pattern found no expansion in the selected bodies.
+
 A literal scan of the 416 papers found 1,196 candidate definitions in 337 papers. Of 424 distinct abbreviations, 66 had multiple expansion strings. Keeping the first expansion in archive order gave 149 disagreements with the local strings. Even choosing the most frequent expansion for every abbreviation after seeing the entire archive left 131 disagreements. Paper scope resolved much of the ambiguity: 391 paper–abbreviation pairs had a single local expansion for a globally ambiguous abbreviation. Fifteen of the 1,078 paper–abbreviation pairs still had multiple strings within the same paper. For those, keep the cited passage as well.
 
 These are exact wording comparisons after lowercasing and collapsing whitespace. Singular and plural variants can count separately. The scan looks for two to six uppercase ASCII letters in parentheses immediately after words with the same initials. It measures this reproducible subset of definitions and makes no estimate of semantic error rates or worker accuracy.
