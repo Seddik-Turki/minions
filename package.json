@@ -500,6 +500,7 @@
     "bench/receipts/pip-launcher-provenance.json",
     "bench/receipts/qasper-dan-glossary.json",
     "bench/receipts/qasper-two-datasets.json",
+    "bench/receipts/paper-opening-repair.json",
     "bench/receipts/tied-flight-filter.json",
     "bench/receipts/python-method-index.json",
     "bench/receipts/benchmark-query-rewrites.json",

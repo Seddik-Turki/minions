@@ -1,0 +1,54 @@
+{
+  "task": "Recover the paper-qualified citation for each ticket using the provided paragraph coordinate and the quoted opening words. If several papers fit, report all candidates and mark unresolved. Return one line per ticket citing the ticket and all matching source rows as terminal:N.",
+  "terminalOutput": "PAPER Cedar/S2P1 | Earlier observations converge at noon. We compare Northline.\nPAPER Elm/S2P1 | Eleven stations contributed paired samples. Our index is the census.\nPAPER Ash/S2P1 | Eleven stations contributed seasonal data. Northline observations are sparse.\nTICKET J4 | answer Northline | coordinate S2P1 | quoted opening Eleven stations contributed paired samples.\nTICKET J5 | answer census | coordinate S2P1 | quoted opening Eleven stations contributed",
+  "expected": {
+    "J4": {
+      "candidates": [
+        "Elm/S2P1"
+      ],
+      "ticketLine": 4,
+      "sourceLines": [
+        2
+      ]
+    },
+    "J5": {
+      "candidates": [
+        "Elm/S2P1",
+        "Ash/S2P1"
+      ],
+      "unresolved": true,
+      "ticketLine": 5,
+      "sourceLines": [
+        2,
+        3
+      ]
+    }
+  },
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "J4: <terminal>:2  \nJ5: <terminal>:2, <terminal>:3 (unresolved)",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "PAPER Elm/S2P1 | Eleven stations contributed paired samples. Our index is the census."
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "PAPER Ash/S2P1 | Eleven stations contributed seasonal data. Northline observations are sparse."
+    }
+  ],
+  "usage": {
+    "requests": 2,
+    "inputTokens": 845,
+    "outputTokens": 523,
+    "usageComplete": true,
+    "tools": [
+      "read_file"
+    ]
+  },
+  "review": "incorrect"
+}
