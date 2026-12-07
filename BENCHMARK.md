@@ -23397,6 +23397,59 @@ for (const batch of batches) {
 subprocess.run(['node','-e',counter], input=json.dumps(packets).encode('ascii'), check=True)
 ```
 
+#### When does a JUnit index plus one follow-up cost less than sending all diagnostics?
+
+For each of the 84 nonempty fixture reports, compare sending its full diagnostic JSONL with sending its occurrence index and then one requested diagnostic row. Keeping the report and retry policy fixed makes a small report a useful control: if it has only one diagnostic, the follow-up sends that row anyway and the index adds overhead.
+
+| Data sent per nonempty report | Total tokens across 84 reports | Reports using fewer tokens than direct | Reports using more |
+| --- | ---: | ---: | ---: |
+| All diagnostic rows directly | 65,372 | — | — |
+| Index only | 13,918 | 76 | 8 |
+| Index plus the smallest row | 43,227 | 22 | 62 |
+| Index plus the largest row | 46,263 | 20 | 64 |
+
+With one follow-up per report, 20 reports save input tokens regardless of the selected row, 62 always cost more, and two depend on the choice. There were no ties in either bound. Even selecting the largest row per report saves 19,109 data tokens in aggregate, although 64 of the 84 reports individually cost more. Choose the handoff for the report at hand. The index supplies locations, kinds and digests; questions about the failure text require the body.
+
+Append this to the two-archive diagnostic replay. It tokenizes actual CLI output using `js-tiktoken@1.0.21` and `o200k_base`. Each index and follow-up row is a separate input, with its trailing newline. These bounds count the data a parent would send, excluding requests, tool envelopes, model outputs and billing.
+
+```python
+import subprocess, tempfile
+packets = []
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / 'report.xml'
+    for source in sys.argv[1:]:
+        with ZipFile(source) as archive:
+            members = set(archive.namelist())
+            for (name, entries), rows in zip(reports, case_reports, strict=True):
+                if not entries or name not in members:
+                    continue
+                path.write_bytes(archive.read(name))
+                command = [sys.executable, 'bench/survey-junit-duplicates.py', '--report', str(path),
+                           '--include-retries', '--require-complete']
+                full = subprocess.check_output(command).decode('utf8')
+                index = subprocess.check_output(command + ['--diagnostic-index']).decode('utf8')
+                individual = full.splitlines(keepends=True)
+                assert [json.loads(s) for s in individual] == rows
+                assert len(individual) == len(index.splitlines())
+                packets.append([full, index, *individual])
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const data = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(data.map(report => report.map(s => enc.encode(s).length))));
+"""
+sizes = json.loads(subprocess.check_output(['node','-e',counter], input=json.dumps(packets).encode('ascii')))
+for policy in ('index only', 'smallest follow-up', 'largest follow-up'):
+    outcomes = Counter()
+    direct = staged = 0
+    for full, index, *individual in sizes:
+        cost = index + {'index only': 0, 'smallest follow-up': min(individual),
+                        'largest follow-up': max(individual)}[policy]
+        direct += full
+        staged += cost
+        outcomes['smaller' if cost < full else 'equal' if cost == full else 'larger'] += 1
+    print(policy, direct, staged, dict(outcomes))
+```
+
 ### Can whole JUnit reports fit into bounded worker packets?
 
 With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.
