@@ -1252,6 +1252,17 @@ Slice size changed which handoff was cheaper. With two slices, indexing saved ju
 
 At 100,000 records per slice, 39 of 48 slices returned candidates and 22 supplied final text. The table counts only messages carrying data. A host that requires an acknowledgement from every empty slice should include those replies in its budget.
 
+How much room does that leave for message overhead? Suppose each data-bearing message adds the same fixed number of tokens. The net saving equals the payload saving minus that overhead times the number of additional messages. The table gives the largest whole-token overhead per message for which index-first still uses strictly fewer tokens.
+
+| Simulated slices | Messages sending all text | Messages indexing then fetching | Payload tokens saved | Largest overhead preserving a saving |
+| ---: | ---: | ---: | ---: | ---: |
+| 48 | 39 | 83 | 10,444 | 237 |
+| 5 | 5 | 15 | 2,224 | 222 |
+| 2 | 2 | 6 | 24 | 5 |
+| 1 | 1 | 3 | -961 | None |
+
+In the 48-slice replay, the 54.1% reduction applies to serialized payloads for the same 41 selected lines. At 237 extra tokens per message the saving falls to 16 tokens. At 238 the index costs 28 more. With two slices, six overhead tokens per message produce a tie. Actual host prompts, tool envelopes and acknowledgements can differ by direction and route. Count them separately for a live estimate.
+
 Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second. The optional third argument sets records per slice. The four output rows give message count, bytes and tokens for all text, index, requests and replies, respectively.
 
 ```python
