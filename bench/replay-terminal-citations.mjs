@@ -5,10 +5,10 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 import {replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] RECEIPT.json [original-log.txt]');
   const saved = await readSavedDelegation(receiptPath);
   let trial = saved;
   const runKey = values['run-key'];
@@ -35,6 +35,14 @@ try {
   if (logPath && typeof savedOutput === 'string' && savedOutput !== terminalOutput)
     throw Error('The supplied log differs from the saved terminalOutput.');
   const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines, {fullLines:values['full-lines']});
+  if (values['show-origin']) {
+    const savedRows = Array.isArray(trial.sourceLines) ? trial.sourceLines : [];
+    for (const row of evidence.sourceLines ?? []) {
+      const recorded = savedRows.some(saved => saved?.file === row.file && saved.line === row.line &&
+        (saved.column ?? 1) === (row.column ?? 1) && saved.text === row.text);
+      row.excerptOrigin = recorded ? 'saved' : 'replay';
+    }
+  }
   console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
 } catch (error) {
   console.error(error.message);

@@ -3351,6 +3351,22 @@ test('offline replay expands only truncated cited lines from the supplied captur
   assert.ok(!Object.hasOwn(compact.sourceLines[0],'fullText'));
 });
 
+test('offline replay labels each exact saved excerpt separately',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-excerpt-origin-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const long='b'.repeat(350);
+  const trial={answer:'terminal:1 terminal:2 terminal:3',terminalOutput:['alpha',long,'alpha'].join('\n'),
+    sourceLines:[{file:'<terminal>',line:1,text:'alpha'},{file:'<terminal>',line:2,text:'bb',truncated:true}]};
+  await writeFile(saved,JSON.stringify(trial));
+  const read=(...args)=>JSON.parse(execFileSync(process.execPath,[script,...args,saved])).sourceLines;
+  const plain=read('--full-lines');
+  const annotated=read('--show-origin','--full-lines');
+  assert.deepEqual(annotated.map(row=>row.excerptOrigin),['saved','replay','replay']);
+  assert.deepEqual(annotated.map(({excerptOrigin,...row})=>row),plain);
+  assert.equal(annotated[1].fullText,long);
+});
+
 test('offline replay selects a named run and its original terminal rows',()=>{
   const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
   const receipt=fileURLToPath(new URL('./bench/receipts/carrier-reversal-membership.json',import.meta.url));
