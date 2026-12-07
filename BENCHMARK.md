@@ -27496,3 +27496,57 @@ print(len(changed), len(both_wrong), len({people[i] for i in both_wrong}), trans
 for i in both_wrong[:1]:
     print(i + 1, people[i], labels[i], first_labels[i], second_labels[i])
 ```
+
+## Which pip upgrades add a required keyword-only argument to a retained function?
+
+A release reviewer can scan function declarations locally before sending a worker the affected callers. Across 26 adjacent upgrades in the 27 pinned pip wheels, 9,999 retained function comparisons yielded one new required keyword-only name. In pip 23.3 to 24.0, `build_source` in `pip/_internal/index/sources.py` gained `project_name` (definition lines 166 and 226). The earlier call shape supplies a location and four keywords. With the new signature that shape lacks the required fifth keyword.
+
+For the review packet, include both declarations and both updated calls in `pip/_internal/index/collector.py`. The old calls at lines 470 and 480 omit the name. The new calls at lines 470 and 481 both pass `project_name=project_name`. This identifies a migration for callers using the private function and shows how the bundled collector adapted. Runtime compatibility of an external caller requires checking its own arguments.
+
+Run the following from the checkout root with the pinned wheel directory as its argument. The comparison key is archive member path plus function name. The scan covers unique, directly module-defined, undecorated functions under `pip/_internal/`. A hit requires a keyword-only parameter with no default whose name was absent from the previous positional and keyword-only parameter lists. Renames of functions, methods, decorated callables and existing parameters becoming required are outside this count.
+
+```python
+import ast, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+def signatures(wheel):
+    found = {}
+    with ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith("pip/_internal/") and path.endswith(".py")):
+                continue
+            defs = [n for n in ast.parse(archive.read(path)).body
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+            frequency = Counter(n.name for n in defs)
+            for n in defs:
+                if frequency[n.name] != 1 or n.decorator_list:
+                    continue
+                args = n.args
+                named = {p.arg for p in args.posonlyargs + args.args + args.kwonlyargs}
+                required = {p.arg for p, default in zip(args.kwonlyargs, args.kw_defaults)
+                            if default is None}
+                found[path, n.name] = named, required, n.lineno
+    return found
+
+previous = {}
+comparisons = 0
+hits = []
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    current = signatures(survey["pinned_wheel"](Path(sys.argv[1]), version))
+    shared = current.keys() & previous.keys()
+    comparisons += len(shared)
+    for key in sorted(shared):
+        old_names, _, old_line = previous[key]
+        _, required, new_line = current[key]
+        added = sorted(required - old_names)
+        if added:
+            hits.append((old_version, version, *key, old_line, new_line, added))
+    old_version, previous = version, current
+print(comparisons, len(hits), sum(len(hit[-1]) for hit in hits))
+for hit in hits:
+    print(*hit)
+```
