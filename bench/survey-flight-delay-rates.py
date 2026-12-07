@@ -134,10 +134,44 @@ def joint_review_plans(path, export_ids=False):
             print(f"{order[0]} first: {sizes[0]} initial, {sizes[1]} covering both, {len(chosen)} after pruning")
 
 
-def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False):
+def reversal_packet(path, thresholds):
+    scheduled = defaultdict(Counter)
+    missing = defaultdict(Counter)
+    with path.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            carrier = row["carrier"]
+            route = row["origin"], row["dest"]
+            scheduled[carrier][route] += 1
+            missing[carrier][route] += row["dep_time"] == ""
+
+    print("minimum scheduled flights per carrier on each route | eligible pairs | all reversed pairs")
+    for minimum in thresholds:
+        eligible = 0
+        reversed_pairs = []
+        for a, b in combinations(sorted(scheduled), 2):
+            shared = scheduled[a].keys() & scheduled[b].keys()
+            routes = [r for r in shared if min(scheduled[a][r], scheduled[b][r]) >= minimum]
+            if not routes:
+                continue
+            eligible += 1
+            pooled = [Fraction(sum(missing[c][r] for r in routes), sum(scheduled[c][r] for r in routes))
+                      for c in (a, b)]
+            # Both standardized rates have the same denominator.
+            weighted_difference = sum((scheduled[a][r] + scheduled[b][r]) *
+                                      (Fraction(missing[a][r], scheduled[a][r]) -
+                                       Fraction(missing[b][r], scheduled[b][r])) for r in routes)
+            if (pooled[0] - pooled[1]) * weighted_difference < 0:
+                reversed_pairs.append(f"{a}/{b}")
+        print(f"{minimum} | {eligible} | " + ", ".join(reversed_pairs))
+
+
+def replay(path, transitions=False, threshold_packets=False, joint_review_plan=False, joint_review_ids=False, reversal_thresholds=None):
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42":
             raise ValueError("Unexpected flights.csv digest")
+    if reversal_thresholds:
+        reversal_packet(path, reversal_thresholds)
+        return
     if joint_review_plan or joint_review_ids:
         joint_review_plans(path, export_ids=joint_review_ids)
         return
@@ -282,5 +316,10 @@ if __name__ == "__main__":
                       help="Compare and prune month-first and carrier-first delay review plans.")
     mode.add_argument("--joint-review-ids", action="store_true",
                       help="Print the weighted plan as a JSON array of numeric CSV row IDs, with diagnostics on stderr.")
+    mode.add_argument("--reversal-packet", metavar="MIN", type=int, nargs="+",
+                      help="Print shared-route reversal pairs for each minimum scheduled flight count.")
     args = parser.parse_args()
-    replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan, args.joint_review_ids)
+    if args.reversal_packet and min(args.reversal_packet) < 1:
+        parser.error("--reversal-packet requires positive minimum counts")
+    replay(args.flights, args.transitions, args.threshold_packets, args.joint_review_plan, args.joint_review_ids,
+           args.reversal_packet)
