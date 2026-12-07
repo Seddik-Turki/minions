@@ -8,6 +8,18 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_direct_ride_needs_regular_visits_in_order_on_one_trip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,arrival_time,departure_time,pickup_type,drop_off_type,start_pickup_drop_off_window\n"
+                              "T,A,104,,,0,0,\nT,B,75,,,0,1,\nT,B,9,,,0,0,\nT,A,50,,,0,0,\n"
+                              "T,B,120,,,0,0,\nT,A,12,,,2,0,\nT,B,60,,,0,0,08:00:00\nU,C,1,,,0,0,\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path, "--direct-ride", "T"]
+            for stops, expected in [(("A","B"), (50,120)), (("A","A"), (50,104)), (("A","C"), None)]:
+                witness = json.loads(subprocess.check_output(cmd + list(stops)))["witness"]
+                self.assertEqual(witness, dict(zip(("boardSequence","alightSequence"),expected)) if expected else None)
+
     def test_route_name_keeps_all_short_and_long_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

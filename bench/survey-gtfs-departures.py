@@ -200,7 +200,7 @@ def stop_sequence(row):
     return int(sequence)
 
 
-def read_trip_visits(path, *trip_ids):
+def read_trip_visits(path, *trip_ids, include_windows=False):
     visits = {trip: {} for trip in trip_ids}
     required = ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time")
     with ZipFile(path) as archive:
@@ -214,12 +214,31 @@ def read_trip_visits(path, *trip_ids):
             visit = {field: row[field] for field in ("stop_id", "arrival_time", "departure_time")}
             for field in ("pickup_type", "drop_off_type"):
                 visit[field] = row.get(field) or "0"
+            if include_windows:
+                visit["hasWindow"] = bool(row.get("start_pickup_drop_off_window") or row.get("end_pickup_drop_off_window"))
             visits[trip][sequence] = visit
 
     for trip, rows in visits.items():
         if not rows:
             raise ValueError(f"no stop times for trip {trip!r}")
     return {trip: sorted(rows.items()) for trip, rows in visits.items()}
+
+
+def direct_ride(path, trip, origin, destination):
+    if not all(value.strip() for value in (trip, origin, destination)):
+        raise ValueError("trip and stop IDs must be nonblank")
+    visits = read_trip_visits(path, trip, include_windows=True)[trip]
+    boarding = None
+    witness = None
+    for seq, row in visits:
+        if row["hasWindow"]:
+            continue
+        if row["stop_id"] == destination and row["drop_off_type"] == "0" and boarding is not None:
+            witness = {"boardSequence": boarding, "alightSequence": seq}
+            break
+        if row["stop_id"] == origin and row["pickup_type"] == "0" and boarding is None:
+            boarding = seq
+    return {"tripId": trip, "boardingStop": origin, "alightingStop": destination, "witness": witness}
 
 
 def read_comparison_trip(path, trip, side):
@@ -632,6 +651,8 @@ if __name__ == "__main__":
                         help="compare trips after shifting clocks by the first departure difference, in seconds")
     parser.add_argument("--against-feed", type=Path, metavar="ZIP",
                         help="read the right trip of --compare-trip-visits from a second feed")
+    mode.add_argument("--direct-ride", nargs=3, metavar=("TRIP_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
+                      help="Return an ordered regular boarding and alighting witness on one trip")
     mode.add_argument("--compare-trip-visits", nargs=2, metavar=("LEFT_TRIP", "RIGHT_TRIP"),
                       help="show the first differing stop visit in numeric sequence order")
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
@@ -684,7 +705,7 @@ if __name__ == "__main__":
         parser.error("--service-date requires --route-name, --route-stops, --trip-matches or --accessibility-shortlist")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
-    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
+    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride:
         try:
             if args.accessibility_shortlist is not None:
                 label = "accessibility shortlist"
@@ -695,6 +716,9 @@ if __name__ == "__main__":
             elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
+            elif args.direct_ride:
+                label = "direct ride"
+                result = direct_ride(args.archive, *args.direct_ride)
             elif args.compare_trip_visits:
                 label = "trip visit comparison"
                 result = compare_trip_visits(args.archive, *args.compare_trip_visits, against_feed=args.against_feed,
