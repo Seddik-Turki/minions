@@ -21738,6 +21738,36 @@ with ExitStack() as stack:
 print(same_set,same_counts,moved_nonblank)
 ```
 
+#### How much source does a worker need to return for a line reorder?
+
+Across the six adjacent-release comparisons with identical line multiplicities, the target files contained 919 lines in total. Only 32 positions differed. A worker with access to both files could return the eight changed ranges and their 32 target lines to a parent holding the corresponding base files. Replacing those ranges reconstructed all six targets exactly after CRLF normalization. These counts measure source lines and exclude the range headers and file identifiers.
+
+Returning only the first contiguous change would leave two targets incomplete. In pip 20.3, `pip/_vendor/urllib3/filepost.py` changed at lines 2-5 and 8-10. In pip 25.2, `pip/_vendor/resolvelib/resolvers/__init__.py` changed at lines 16-18 and 20-26. For a review that asks for the first discrepancy, one location suffices. For a handoff that promises to reconstruct the target, apply every returned range to the identified base and compare the result with the target.
+
+Append to the preceding replay. Positions are one-based and both endpoints are inclusive.
+
+```python
+with ExitStack() as stack:
+    books = {v: stack.enter_context(ZipFile(directory/name)) for v,name in by_release.items()}
+    for tickets in changes.values():
+        for old,new,member in tickets:
+            a,b = [lines(books[v].read(member)) for v in (old,new)]
+            if a == b or Counter(a) != Counter(b):
+                continue
+            positions = [i for i,(x,y) in enumerate(zip(a,b),1) if x != y]
+            runs = []
+            for i in positions:
+                if runs and i == runs[-1][1]+1:
+                    runs[-1][1] = i
+                else:
+                    runs.append([i,i])
+            patch = list(a)
+            for first,last in runs:
+                patch[first-1:last] = b[first-1:last]
+            assert patch == b
+            print(old,new,member,len(a),len(positions),runs)
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
