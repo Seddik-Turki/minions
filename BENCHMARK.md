@@ -2364,6 +2364,46 @@ Suppose 34 workers each receive a contiguous slice of the pinned flight export, 
 
 Run `python bench/locate-csv-records.py flights.csv --chunk-bytes 1028002 --keep-group year --keep-group month --keep-group day` to produce the 34 byte-capped ranges. If a whole group with its header exceeds the cap, the planner reports its line range and required bytes.
 
+### Will CSV assignments still fit after a line-ending conversion?
+
+The [hourly BGL export](demo/bgl-hourly-counts.csv) contains 3,619 data rows. With a 4,096-byte limit including the repeated header, the LF export fits in 15 packets. Converting it to CRLF preserves every field and row, but reusing the same line ranges puts 14 of the 15 packets over budget. The first grows to 4,325 bytes and the largest reaches 4,344. Planning on the CRLF export gives 16 packets within the limit. When a transfer step rewrites line endings, run the planner on the bytes the worker will receive. This limit measures the CSV payload in bytes.
+
+Replay from the checkout root with Python. The assertions check the ordered rows and the size of every planned packet.
+
+```python
+import csv, io, json, subprocess, sys, tempfile
+from pathlib import Path
+
+source = Path("demo/bgl-hourly-counts.csv").read_bytes().replace(b"\r\n", b"\n")
+wire = source.replace(b"\n", b"\r\n")
+def rows(raw):
+    return list(csv.reader(io.StringIO(raw.decode("utf-8"), newline="")))
+assert rows(source) == rows(wire)
+
+def plan(path):
+    return json.loads(subprocess.check_output([sys.executable, "bench/locate-csv-records.py",
+                                               str(path), "--chunk-bytes", "4096"]))["chunks"]
+
+def packets(raw, ranges):
+    lines = raw.splitlines(keepends=True)
+    return [lines[0] + b"".join(lines[c["firstLine"]-1:c["lastLine"]]) for c in ranges]
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "hours.csv"
+    path.write_bytes(source)
+    original = plan(path)
+    path.write_bytes(wire)
+    updated = plan(path)
+    for raw, ranges in ((source, original), (wire, updated)):
+        batch = packets(raw, ranges)
+        assert [len(p) for p in batch] == [c["packetBytes"] for c in ranges]
+        assert all(len(p) <= 4096 for p in batch)
+        assert [r for p in batch for r in rows(p)[1:]] == rows(source)[1:]
+    reused = [len(p) for p in packets(wire, original)]
+    print(len(rows(source))-1, len(source), len(wire), len(original), len(updated),
+          sum(n > 4096 for n in reused), max(reused), reused[0])
+```
+
 Append `--measure-bytes` to either chunk-planning command to get `headerBytes` and each assignment's `packetBytes`. This counts the original UTF-8 header plus the inclusive source range, including any BOM in the header and blank lines inside the range.
 
 For a host with a byte limit, measure the header and complete records exactly as they will be sent. Here, filling each packet with the longest remaining prefix of whole days minimizes the packet count at a fixed cap: any feasible first packet can end no later, and removing that prefix leaves no more work for subsequent packets. A binary search then finds the smallest feasible cap. This replay preserves source line endings and checks the one-physical-line-per-record assumption on this export. It measures CSV payload bytes only.
