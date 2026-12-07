@@ -16223,6 +16223,43 @@ for paper, record in papers.items():
 print(dict(counts))
 ```
 
+#### Does matching an extractive answer identify the supporting paragraph?
+
+For each paper and question in the pinned Qasper test split, group annotations by the normalized set of answer spans used by `--check-answer-span`. Keep annotations with nonblank extractive spans and at least one nonblank evidence string. Of 164 groups with two or more annotations, **43 gave the same answer with different evidence sets**. Comparing annotations pairwise within these groups gave 177 equal evidence sets, 37 with partial overlap and 19 with no shared evidence string. The unit here is an exact recorded evidence string; the same fact can appear in different paragraphs.
+
+In paper 1908.11049 the question asks which languages the new dataset contains. Annotation `01448f46…` names English, French and Arabic and cites S2P7, where the authors describe a trilingual dataset. Annotation `6fff2672…` gives the same languages and cites S9P1, where the authors enumerate the corpora. A reviewer choosing just the first matching annotation would miss the second recorded citation. Keep all matching annotation IDs and check the worker’s cited passage against each eligible reference. A passage outside the recorded alternatives still needs a direct support check before a semantic verdict.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+from itertools import combinations
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for paper, record in papers.items():
+    for qa in record["qas"]:
+        by_answer = defaultdict(list)
+        for annotation in qa["answers"]:
+            a = annotation["answer"]
+            spans = a["extractive_spans"]
+            evidence = frozenset(p for p in a["evidence"] if p.strip())
+            if not a["unanswerable"] and evidence and spans and all(s.strip() for s in spans):
+                key = frozenset(s.strip().casefold() for s in spans)
+                by_answer[key].append((annotation["annotation_id"], evidence))
+        for key, refs in by_answer.items():
+            if len(refs) < 2:
+                continue
+            counts["repeated answer groups"] += 1
+            counts["groups with different evidence"] += len({e for _, e in refs}) > 1
+            for (i, left), (j, right) in combinations(refs, 2):
+                relation = "equal" if left == right else "overlap" if left & right else "disjoint"
+                if relation == "disjoint" and not counts[relation]:
+                    print(paper, qa["question_id"], sorted(key), i, j, len(left), len(right))
+                counts[relation] += 1
+print(dict(counts))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
