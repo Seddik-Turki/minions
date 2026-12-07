@@ -21397,6 +21397,42 @@ assert b == d and a.replace(b"\r\n", b"\n") != b
 assert c.count(b"\r\n") == 1120 and c.replace(b"\r\n", b"\n") == d
 ```
 
+#### Can file sizes identify the Python changes to hand to a release reviewer?
+
+A worker reviewing changes across the 27 pinned pip wheels would receive an incomplete queue if the parent selected files only when their uncompressed size changed. Among 10,866 same-path Python file comparisons, that rule caught 3,197 of the 3,448 changed files and missed 251 (7.3%). The misses spanned 24 of the 26 adjacent release pairs. Among the 7,669 equal-size comparisons, a digest check separated those 251 edits from 7,418 identical files.
+
+For example, `pip/_vendor/msgpack/_version.py` stayed at 20 bytes when pip moved from 20.0 to 20.1. Its declaration changed from `version = (0, 6, 2)` to `version = (1, 0, 0)`. A size change establishes that the bytes changed. For equal-size members, compare content digests locally before excluding the path from a worker's review.
+
+Append this block to the preceding ordered-digest replay with the same pinned wheel directory.
+
+```python
+from collections import Counter
+counts = Counter()
+release_counts = Counter()
+sizes = {}
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    release = name.split("-")[1]
+    with ZipFile(directory / name) as archive:
+        latest = {}
+        for info in archive.infolist():
+            member = info.filename
+            if member.startswith("pip/") and member.endswith(".py"):
+                latest[member] = (info.file_size, digest(archive.read(info)))
+    for member in sorted(sizes.keys() & latest.keys()):
+        length, old = sizes[member]
+        size, new = latest[member]
+        counts[length == size, old == new] += 1
+        if length == size and old != new:
+            release_counts[prior,release] += 1
+    prior, sizes = release, latest
+print(counts, len(release_counts))
+for release in ('20.0','20.1'):
+    name = next(n for n in pins if n.split("-")[1] == release)
+    with ZipFile(directory / name) as archive:
+        data = archive.read('pip/_vendor/msgpack/_version.py')
+        print(release, len(data), data.decode().strip())
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
