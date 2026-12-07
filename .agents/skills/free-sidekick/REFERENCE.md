@@ -130,6 +130,18 @@ To reuse a previous file comparison, add `--member-digests` and match the ordere
 
 For changes hidden by equal compressed sizes, add `--same-size-examples 3`. For possible moves, use `--move-candidates` and inspect the listed paths. Several files can have identical bytes. [Pinned wheel replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-file-sizes-identify-the-python-changes-to-hand-to-a-release-reviewer)
 
+### Reviewing Python documentation changes
+
+Start with the changed, added and removed Python members. In changed files, compare docstrings by qualified owner even when executable code also changed. In added and removed files, inspect the available side. When the same bytes appear under a different path, reuse the text review and keep both paths for questions about imports.
+
+For a pinned pip wheel, retrieve a definition's original docstring lines before delegating. For example:
+
+```sh
+python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --docstring-lines 20.3 pip/_internal/utils/compat.py get_terminal_size
+```
+
+Give the worker the release, full path and every matching range. This example returns lines 243–246 and 251–254 for two definitions with identical text. If the question concerns a doctest, include the preceding examples in that docstring and the current expected output. Ask the worker to cite the source range and distinguish the documented expectation from any observed execution result. [Repeated prompts with different expected outputs](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/which-documentation-examples-have-an-expected-output-to-review)
+
 ## Checking whether a CLI command works across releases
 
 For a command added or renamed between releases, check the help entry and run the requested operation against each pinned distribution. Confirm the executable or module comes from the intended installation. Use the same inputs, an isolated configuration and a scratch output directory. Record the exit code and check the returned value. For example, the pip wheel replay checks that `cache dir` prints the configured path. A zero exit alone would miss a command that returned a different directory.
