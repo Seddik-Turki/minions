@@ -10978,6 +10978,7 @@ with open(sys.argv[1], newline="", encoding="utf-8-sig") as source:
             cell[0] += int(row["distance"])
             cell[1] += int(row["air_time"])
 
+wins = set()
 counts = Counter()
 for a, b in combinations(sorted(routes), 2):
     shared = routes[a].keys() & routes[b].keys()
@@ -10992,12 +10993,39 @@ for a, b in combinations(sorted(routes), 2):
                                sum(cells[k][1] for k in shared)))
         common.append(sum(weights[k] * Fraction(60 * cells[k][0], cells[k][1])
                           for k in shared) / sum(weights.values()))
+    if common[0] != common[1]:
+        wins.add((a, b) if common[0] > common[1] else (b, a))
     product = (pooled[0] - pooled[1]) * (common[0] - common[1])
     label = "reversed" if product < 0 else "tie in either" if product == 0 else "same"
     counts[label] += 1
     if label == "reversed":
         print(a, b, len(shared), *(round(float(x), 2) for x in pooled + common))
 print(dict(counts))
+```
+
+#### Can pairwise route comparisons form a leaderboard?
+
+Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
+
+For a ranking on routes all three served, intersect the three route sets first. Only JFK–Tampa remains for these three carriers. On that route MQ leads at 418.46 route miles per airborne hour, followed by B6 at 417.46 and AA at 414.15. Report the route alongside that ranking so its scope is clear.
+
+```python
+# Continue with routes and wins from the preceding replay.
+triples = Counter()
+for a, b, c in combinations(sorted(routes), 3):
+    pairs = ((a, b), (b, c), (c, a))
+    forward = sum((x, y) in wins for x, y in pairs)
+    backward = sum((y, x) in wins for x, y in pairs)
+    if forward + backward < 3:
+        triples["missing or tied pair"] += 1
+    elif forward == 3 or backward == 3:
+        triples["cycle"] += 1
+    else:
+        triples["transitive"] += 1
+print(dict(triples))
+carriers = ("AA", "MQ", "B6")
+for key in sorted(set.intersection(*(set(routes[c]) for c in carriers))):
+    print(key, {c: round(float(60 * Fraction(*routes[c][key])), 2) for c in carriers})
 ```
 
 ### Does arrival-delay coverage change with departure delay?
