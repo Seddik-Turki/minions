@@ -8,7 +8,7 @@ from configparser import ConfigParser, Error as ConfigError
 from importlib.machinery import PathFinder
 from zipimport import zipimporter
 from io import BytesIO, TextIOWrapper
-from tokenize import detect_encoding
+from tokenize import COMMENT, TokenError, detect_encoding, tokenize
 from email.parser import BytesParser
 import hashlib
 import json
@@ -196,17 +196,30 @@ def compare_type_ignore_search(wheels):
     return {"python": sys.version.split()[0], "totals": dict(totals), "differences": differences}
 
 
-def type_ignore_rows(directory, version, member):
+def type_ignore_directives(source, member):
+    lines, ignores = source_lines_and_ignores(source, member)
+    return [{"line": item.lineno, "tag": item.tag, "source": lines[item.lineno - 1]} for item in ignores]
+
+
+def coverage_directives(source, member):
+    pattern = re.compile(r"\bpragma:\s*no\s+cover\b", re.I)
+    return [{"line": token.start[0], "source": token.line.rstrip("\r\n")}
+            for token in tokenize(BytesIO(source).readline)
+            if token.type == COMMENT and pattern.search(token.string)]
+
+
+def directive_rows(directory, version, member, extract):
     wheel = pinned_wheel(directory, version)
     with ZipFile(wheel) as archive:
         try:
             source = archive.read(member)
         except KeyError:
             return {"version": version, "present": False, "directives": None}
-    lines, ignores = source_lines_and_ignores(source, member)
-    return {"version": version, "present": True,
-            "directives": [{"line": item.lineno, "tag": item.tag, "source": lines[item.lineno - 1]}
-                           for item in ignores]}
+    return {"version": version, "present": True, "directives": extract(source, member)}
+
+
+def type_ignore_rows(directory, version, member):
+    return directive_rows(directory, version, member, type_ignore_directives)
 
 
 def python_copies(directory, before, after, member):
@@ -2241,6 +2254,8 @@ if __name__ == "__main__":
     comparisons.add_argument("--move-candidates", choices=("python", "all"),
                              help="group removed and added pip/ paths with identical bytes at adjacent releases")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
+    comparisons.add_argument("--coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="quote comment lines matching pragma: no cover in one Python member of two pinned wheels")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote type-ignore directive lines in one Python member of two pinned wheels")
     comparisons.add_argument("--python-copies", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
@@ -2347,13 +2362,14 @@ if __name__ == "__main__":
             result = [python_declarations(args.directory, version) for version in args.python_declarations]
         except (ValueError, OSError, BadZipFile, KeyError) as error:
             parser.error(str(error))
-    elif args.type_ignore_lines:
-        before, after, member = args.type_ignore_lines
+    elif args.type_ignore_lines or args.coverage_lines:
+        before, after, member = args.type_ignore_lines or args.coverage_lines
+        extract = coverage_directives if args.coverage_lines else type_ignore_directives
         if not member.endswith(".py"):
             parser.error("expected a .py archive member")
         try:
-            result = {"path": member, "releases": [type_ignore_rows(args.directory, v, member) for v in (before, after)]}
-        except (ValueError, SyntaxError) as error:
+            result = {"path": member, "releases": [directive_rows(args.directory, v, member, extract) for v in (before, after)]}
+        except (ValueError, SyntaxError, TokenError) as error:
             parser.error(str(error))
     elif args.python_copies:
         try:
