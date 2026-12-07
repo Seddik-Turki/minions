@@ -166,6 +166,17 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(demoJson,{replay:true,receiptFile:'bench/receipts/bundled-demo-stdio.json',
       served:demoTrial.served,recordedAttempts:demoTrial.attempts,answer:demoTrial.answer,
       sourceLines:[4,7,8,10].map(line=>({file:'<terminal>',line,text:demoLogLines[line-1]}))});
+    const pilot=JSON.parse(execFileSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],
+      {env:isolated,cwd:dir,encoding:'utf8'}));
+    const pilotReceipt=JSON.parse(await readFile(path.join(installed,'build-log-pilot.json'),'utf8'));
+    assert.equal(pilot.replay,true);
+    assert.equal(pilot.billingMeasured,false);
+    assert.deepEqual(pilot.evidence,[8,7,10].map(line=>({line,text:demoLogLines[line-1]})));
+    for(const arm of ['native','free']) {
+      const result=pilot.arms.find(row=>row.arm===arm);
+      assert.equal(result.answer,pilotReceipt.arms[arm].answer);
+      assert.equal(result.durationMs,pilotReceipt.arms[arm].durationMs);
+    }
     const receiptName='worker receipt.json';
     const researchReceipt='bench/receipts/qasper-two-datasets.json';
     const researchTrial=JSON.parse(await readFile(path.join(installed,researchReceipt),'utf8'));
