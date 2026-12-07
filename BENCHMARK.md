@@ -19460,6 +19460,8 @@ For each of the 6,516 moved statement starts in the preceding replay, search the
 
 For a host repairing citations, try the original quote first. When several lines match, use the enclosing definition or adjacent statements to distinguish them. When the text changed, locate the corresponding statement and quote the target release. A unique hit always found the right line in this sample of equal syntax trees. That result does not establish a match across arbitrary edits.
 
+For the 1,181 ambiguous starts, compare each candidate's immediately preceding and following physical lines with the original excerpt, using the available neighbor at a file boundary. This resolved 866 to the correct unique line. Another 188 retained several candidates including the correct one, and 127 lost all candidates. No unique context match pointed to the wrong statement in this sample. In `pip/_vendor/requests/compat.py`, line 53 of pip 20.0 says `builtin_str = str`. Both lines 54 and 71 in pip 20.1 have that text, but only line 54 is followed by `bytes = str`. If nearby lines have changed or the excerpt still repeats, inspect the enclosing code before citing a location.
+
 Append this block to the preceding replay. It checks every search result against the target line established by the tree comparison.
 
 ```python
@@ -19474,6 +19476,7 @@ def source_rows(version, path):
     return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
 matches = Counter()
+context_results = Counter()
 for old_version, version, path, old, new in moved_pairs:
     left = source_rows(old_version, path)
     right = source_rows(version, path)
@@ -19489,7 +19492,14 @@ for old_version, version, path, old, new in moved_pairs:
         if not matches[key]:
             print(key, old_version, version, path, a, b, sorted(hits)[:5])
         matches[key] += 1
+        if len(hits) > 1:
+            offsets = [d for d in (-1, 1) if 1 <= a+d <= len(left)]
+            candidates = {h for h in hits if all(1 <= h+d <= len(right) and
+                          left[a+d-1] == right[h+d-1] for d in offsets)}
+            result = "unique" if len(candidates) == 1 else "multiple" if candidates else "absent"
+            context_results[result, b in candidates] += 1
 print(sorted(matches.items()))
+print(sorted(context_results.items()))
 ```
 
 #### Do first and last appearances prove a file was shipped in every release between them?

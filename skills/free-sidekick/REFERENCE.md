@@ -304,6 +304,8 @@ In the pinned pip replay, the first existence check read three index candidates 
 
 ### Reviewing repeated diffs across releases
 
+When carrying a source citation to another release, search the target file for the full quoted line. If it repeats, compare the lines immediately before and after each hit. If the excerpt has changed or several candidates remain, check the enclosing statement and quote it at its target-release line. [Moved citation replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-an-exact-quote-locate-a-moved-python-statement-in-the-next-release)
+
 When several tickets ask what changed in the same file, group them by full path and the ordered before-and-after contents. Give each distinct comparison a job ID. For a source-only question, send the ID, path and diff, and keep the affected release tickets with the parent. Include the release and caller context when the question asks which versions exhibit a behavior.
 
 As replies arrive, use the job ID to recover the comparison, check the finding against its diff, then attach it to the associated tickets. Keep tickets open for missing or unverified replies. A path can identify several comparisons: in the pip replay, keeping the last reply per path attached the wrong diff to seven of 32 tickets. [Release ticket replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/how-many-tokens-does-grouping-repeated-wheel-diffs-save)
