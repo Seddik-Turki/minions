@@ -3326,6 +3326,9 @@ test('research demo JSON reproduces saved inputs, answers and worker usage',asyn
   assert.equal(report.replay,true);
   assert.equal(report.receiptFile,receiptFile);
   assert.equal(report.inputDigestsVerified,true);
+  assert.deepEqual(report.passageIdChecks,trial.rows.map((row,i)=>({
+    questionId:row.questionId,passageId:row.passageId,inGroupedAnswer:true,inSeparateAnswer:i===0
+  })));
   assert.deepEqual(report.rows,trial.rows);
   assert.deepEqual(report.together,{served:trial.served,answer:trial.answer,usage:trial.usage});
   assert.deepEqual(report.separate.runs,trial.separate.runs);

@@ -1143,6 +1143,19 @@ else switch (command) {
           remaining.delete(run.questionId);
         }
         if (remaining.size) fail('Separate research runs are missing for one or more grouped passages.');
+        const separateAnswers = new Map(runs.map(run => [run.questionId, run.answer]));
+        const passageIdsIn = answer => new Set(answer.match(/[\w./-]+\/S\d+P\d+(?![\w/-])/g) || []);
+        const groupedIds = passageIdsIn(trial.answer);
+        const passageIdChecks = trial.rows.map(row => {
+          if (!row.passageId || row.inputLine.split(' ', 1)[0] !== row.passageId) {
+            fail('Research passage ID differs from the verified input for ' + row.questionId);
+          }
+          return {
+            questionId: row.questionId, passageId: row.passageId,
+            inGroupedAnswer: groupedIds.has(row.passageId),
+            inSeparateAnswer: passageIdsIn(separateAnswers.get(row.questionId)).has(row.passageId)
+          };
+        });
         const usageTotals = rows => rows.reduce((sum, row) => ({
           requests: sum.requests + row.requests,
           input: sum.input + row.inputTokens,
@@ -1154,7 +1167,7 @@ else switch (command) {
         const separateTokens = separate.input + separate.output;
         if (researchJson) {
           console.log(JSON.stringify({
-            replay: true, receiptFile, inputDigestsVerified: true, task: trial.task, rows: trial.rows,
+            replay: true, receiptFile, inputDigestsVerified: true, passageIdChecks, task: trial.task, rows: trial.rows,
             together: {served: trial.served, answer: trial.answer, usage: trial.usage},
             separate: {runs},
             workerTokens: {together: togetherTokens, separate: separateTokens,
@@ -1179,7 +1192,10 @@ else switch (command) {
         console.log(`Together: ${together.requests} requests, ${together.input} input tokens, ${together.output} output tokens.`);
         console.log(`Separately: ${separate.requests} requests, ${separate.input} input tokens, ${separate.output} output tokens.`);
         console.log(`Grouping used ${separateTokens - togetherTokens} fewer worker tokens on these two passages. Host usage was unmeasured.`);
-        console.log('Check each passage ID against its source excerpt.');
+        console.log('\nPaper-qualified passage IDs found in the saved answers');
+        for (const check of passageIdChecks) {
+          console.log(`${check.passageId} | grouped ${check.inGroupedAnswer ? 'present' : 'absent'} | separate ${check.inSeparateAnswer ? 'present' : 'absent'}`);
+        }
       } catch (error) { fail(error.message); }
       break;
     }
