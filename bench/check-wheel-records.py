@@ -49,7 +49,7 @@ def verify_inventory(archive, record, path, *, require_casefold_unique=False):
         for name in members:
             prior = folded.setdefault(name.casefold(), name)
             if prior != name:
-                raise ValueError(f"{path.name}: full member paths collide under case folding: {prior!r} and {name!r}")
+                raise ValueError(f"{path.name!a}: full member paths collide under case folding: {prior!a} and {name!a}")
     return len(members) - 1
 
 

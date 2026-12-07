@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -66,11 +67,11 @@ class PinnedWheelTest(unittest.TestCase):
         self.assertEqual([(r["beforeMode"], r["afterMode"]) for r in report["permissionOnlyChanges"]],
                          [("0644", "1644")])
 
-    def build(self, rows, data=b"abc", extra=None):
+    def build(self, rows, data=b"abc", extra=None, payload_name=PAYLOAD):
         manifest = io.StringIO(newline="")
         csv.writer(manifest).writerows(rows)
         with ZipFile(self.wheel, "w") as archive:
-            archive.writestr(PAYLOAD, data)
+            archive.writestr(payload_name, data)
             archive.writestr(RECORD, manifest.getvalue())
             if extra:
                 archive.writestr(extra, b"")
@@ -94,6 +95,19 @@ class PinnedWheelTest(unittest.TestCase):
                 self.check(pin, 2, f"{PAYLOAD!r} and {extra!r}", "--require-casefold-unique")
             else:
                 self.check(pin, 0, "2 size/hash matches", "--require-casefold-unique")
+
+    def test_casefold_error_round_trips_across_pipe_encodings(self):
+        self.wheel = self.wheel.with_name("caf\u00e9.whl")
+        old, extra = "demo/Stra\u00dfe.txt", "demo/STRASSE.txt"
+        empty = base64.urlsafe_b64encode(hashlib.sha256(b"").digest()).decode().rstrip("=")
+        rows = [(old, *self.row[1:]), (extra, "sha256=" + empty, "0"), (RECORD, "", "")]
+        pin = self.build(rows, extra=extra, payload_name=old)
+        proc = subprocess.run([sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin,
+                               "--require-casefold-unique"], capture_output=True,
+                              env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual(proc.returncode, 2)
+        self.assertEqual(proc.stdout, b"")
+        self.assertIn(f"{old!a} and {extra!a}", proc.stderr.decode("utf-8"))
 
     def test_multichunk_payload_and_mutation(self):
         class BoundedReader(io.BytesIO):
