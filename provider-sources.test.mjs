@@ -695,6 +695,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(coldSummary.changelog.count,null);
   assert.deepEqual(coldSummary.catalogCoverage,{catalogs:4,withSnapshot:0,staleSnapshots:0,failedWithoutSnapshot:0,candidateCount:null});
   assert.deepEqual(cold.catalogCoverage,coldSummary.catalogCoverage);
+  assert.equal(coldSummary.omniRouteEvidence.distinctSourceUrlCount,null);
   assert.equal(coldSummary.repositorySearch.count,null);
   assert.deepEqual(coldSummary.repositorySearch.coverage,{queries:4,withSnapshot:0,failedWithoutSnapshot:0,staleSnapshots:0});
   assert.ok(coldSummary.repositorySearch.searches.every(row=>row.count===null && row.distinctCount===null));
@@ -951,6 +952,9 @@ test('scouting reuses recent observations and retains independent search evidenc
   const mixed=await providerScout({refresh:true});
   assert.equal(cold.omniRouteEvidence.uncataloguedIds,null);
   assert.deepEqual(fresh.omniRouteEvidence.uncataloguedIds,['fixture-before']);
+  assert.equal(fresh.omniRouteEvidence.distinctSourceUrlCount,1);
+  assert.equal(failed.omniRouteEvidence.distinctSourceUrlCount,1);
+  assert.equal((await providerScout({summary:true})).omniRouteEvidence.distinctSourceUrlCount,1);
   assert.deepEqual(mixed.omniRouteEvidence.newIds,['fixture-new']);
   assert.equal(fresh.omniRouteEvidence.claimChanges,null);
   assert.equal(fresh.omniRouteEvidence.summaryChanges,null);

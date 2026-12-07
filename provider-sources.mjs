@@ -683,6 +683,8 @@ export async function providerScout({refresh=false,due=false,now=new Date(),mode
     else if(offers.size>1) recordedOfferCounts.multiple++;
     else recordedOfferCounts[offers.values().next().value]++;
   }
+  omniRouteEvidence.distinctSourceUrlCount=omniRouteEvidence.observedAt
+    ? new Set(omniRouteEvidence.entries.flatMap(row=>row.claims.map(claim=>claim.sourceUrl))).size : null;
   omniRouteEvidence.uncataloguedIds=omniRouteEvidence.observedAt ? omniRouteEvidence.entries
     .map(row=>row.id).filter(id=>!knownProvider(id)).sort() : null;
   const groqRoutes=providerRoutes('groq');
