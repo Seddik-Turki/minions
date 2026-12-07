@@ -48,6 +48,12 @@ try {
   }
   if (reviewRows) {
     if (!evidence.sourceLines?.length) throw Error('No terminal citation resolved to a review row.');
+    const exported = new Set(evidence.sourceLines.map(row => row.line));
+    const incompleteRange = evidence.sourceLines.some(({line, citedEndLine, partialRange}) =>
+      partialRange || (citedEndLine && [...exported].filter(n => n >= line && n <= citedEndLine).length < citedEndLine - line + 1));
+    if (incompleteRange || evidence.sourceLinesTruncated || evidence.outOfRangeCitations?.length ||
+        evidence.outOfRangeColumnCitations || evidence.unknownNumberedSourceCitations)
+      console.error('Partial citation coverage. Run without --review-rows for citation details.');
     for (const row of evidence.sourceLines) console.log(JSON.stringify([row.line, row.fullText ?? row.text]));
   } else {
     console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));

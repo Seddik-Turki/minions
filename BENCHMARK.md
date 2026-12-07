@@ -13599,7 +13599,7 @@ At `77c6060a`, 92 saved answer locations produced at least one terminal excerpt 
 | Default excerpts with original line numbers | 6,789 |
 | Smaller of original capture and full cited rows per answer | 8,952 |
 
-Export the full cited rows as JSONL with `node bench/replay-terminal-citations.mjs --review-rows RECEIPT.json`. Each pair contains the original line number and the complete normalized text of a line returned by the replay. A receipt with no resolved terminal lines produces an error.
+Export the full cited rows as JSONL with `node bench/replay-terminal-citations.mjs --review-rows RECEIPT.json`. Each pair contains the original line number and the complete normalized text of a line returned by the replay. A receipt with no resolved terminal lines produces an error. When some citations resolve but the parser reports omissions, an unresolved numbered source, an invalid location or a partly represented range, the export keeps the available rows on stdout and warns on stderr. In this corpus, eight of the 92 exports triggered a warning: three had incomplete ranges, three reached the excerpt limit and two had unresolved numbered sources. These counts describe citations recognized by the parser.
 
 Sending only full cited rows reduced input for 63 answers and increased it for 29. JSON quoting and line numbers add overhead when an answer cites much of a short capture. Choosing the smaller representation per answer retained the complete cited lines for 4,702 fewer tokens (34.4%) than always sending the capture. For questions about omitted events, ordering beyond the cited rows or an uncited contradiction, give the reviewer the required surrounding records as well.
 

@@ -3387,6 +3387,22 @@ test('offline replay exports complete numbered rows for a reviewer',async t=>{
   }
 });
 
+test('review row exports flag partial citation coverage on stderr',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-partial-review-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const terminalOutput=Array.from({length:10},(_,i)=>String(i+1)).join('\n');
+  for(const [answer,partial] of [['terminal:1-3',false],['terminal:1-8',true],
+      ['terminal:1-12',true],['terminal:1 and terminal:20',true]]) {
+    await writeFile(saved,JSON.stringify({answer,terminalOutput}));
+    const result=spawnSync(process.execPath,[script,'--review-rows',saved],{encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout.split('\n')[0]),[1,'1']);
+    if(partial) assert.match(result.stderr,/Partial citation coverage/);
+    else assert.equal(result.stderr,'');
+  }
+});
+
 test('offline replay selects a named run and its original terminal rows',()=>{
   const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
   const receipt=fileURLToPath(new URL('./bench/receipts/carrier-reversal-membership.json',import.meta.url));
