@@ -17828,6 +17828,8 @@ console.log(JSON.stringify(totals));
 subprocess.run(["node", "-e", js, sys.argv[2]], input=json.dumps(alternatives).encode(), check=True)
 ```
 
+In a synthetic shared-table trial, two fresh Groq GPT-OSS 120B delegations received the same four passages and two question-specific index lists. Both reported the Reed result (480 samples, 81%) and the Vale follow-up (240 samples, accuracy unknown). The first gave table indexes and correct line numbers but omitted the requested stable passage IDs. The second prompt added a concrete ID and citation format. Its answer copied all four IDs and cited their correct terminal lines. Neither live receipt included extracted source lines, so the parent checked the numbers against the supplied table. The first run used 886 input and 500 output tokens. The second used 924 and 442, with two requests each. One run per prompt tests this fixture only. [Prompts, answers and reviews](bench/receipts/shared-passage-attribution.json)
+
 ### Does opening every cited section recover the annotation's other paragraphs?
 
 Across 416 Qasper papers, 108 answerable annotations selected text matching a section heading verbatim. Of these, 103 also cited at least one other distinct excerpt matching a body paragraph. Reading every section with a cited heading recovered all those companion paragraphs for 56 annotations, some for 43 and none for four. A section-only handoff would therefore omit cited body text for **47 of the 103**. Five further annotations had no exact body companion to score. Match within the same paper, include every occurrence of a repeated heading, and count a companion text as recovered if any copy occurs in the selected sections. The check excludes marked visual evidence and unmatched text.

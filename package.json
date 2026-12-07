@@ -253,6 +253,7 @@
     "bench/receipts/release-churn.json",
     "bench/compare-zip-builds.py",
     "bench/audit-receipt-evidence.py",
+    "bench/receipts/shared-passage-attribution.json",
     "bench/receipts/junit-half-time-ties.json",
     "bench/receipts/junit-partial-maximum.json",
     "bench/receipts/wheel-launcher-path.json",

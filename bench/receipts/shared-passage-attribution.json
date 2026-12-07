@@ -1,0 +1,61 @@
+{
+  "terminalOutput": "Shared passage table (zero-based indexes, stable passage IDs)\n0 Atlas/S2P1: The evaluation used the Reed dataset, 480 samples.\n1 Atlas/S5P2: Reported accuracy for this evaluation was 81%.\n2 Atlas/S8P1: The follow-up evaluation used the Vale dataset, 240 samples.\n3 Atlas/S8P3: The follow-up used the same scoring procedure; no outcome was printed here.\nQ-A allowed indexes [0,1]. What was evaluated and how did it score?\nQ-B allowed indexes [2,3]. What was evaluated and how did it score?",
+  "expected": [
+    [
+      "Q-A",
+      "Reed",
+      480,
+      "81%",
+      [
+        "Atlas/S2P1",
+        "Atlas/S5P2"
+      ]
+    ],
+    [
+      "Q-B",
+      "Vale",
+      240,
+      "unknown",
+      [
+        "Atlas/S8P1",
+        "Atlas/S8P3"
+      ]
+    ]
+  ],
+  "runs": [
+    {
+      "task": "Read the synthetic packet. For each question give the dataset, sample count, reported accuracy (or unknown), and supporting passage IDs with terminal line citations. Use only the passages assigned to that question. Keep the answer under 90 words.",
+      "answer": "Q‑A: Reed dataset, 480 samples, 81 % accuracy. Sources – 0[2], 1[3].  \nQ‑B: Vale dataset, 240 samples, accuracy unknown. Sources – 2[4], 3[5].",
+      "sourceLines": null,
+      "usage": {
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 886,
+        "outputTokens": 500,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ]
+      },
+      "verdict": "incorrect"
+    },
+    {
+      "task": "Read the synthetic packet. For each question give the dataset, sample count, reported accuracy (or unknown), and supporting passage IDs with terminal line citations. Use only the passages assigned to that question. Keep the answer under 90 words. Cite each passage in the form Atlas/S2P1 (terminal:2), copying the stable ID from the table.",
+      "answer": "Q‑A: Dataset = Reed; Samples = 480; Accuracy = 81 % → Atlas/S2P1 (terminal:2), Atlas/S5P2 (terminal:3)  \nQ‑B: Dataset = Vale; Samples = 240; Accuracy = unknown → Atlas/S8P1 (terminal:4), Atlas/S8P3 (terminal:5)",
+      "sourceLines": null,
+      "usage": {
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 924,
+        "outputTokens": 442,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ]
+      },
+      "verdict": "accepted"
+    }
+  ]
+}
