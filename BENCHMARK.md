@@ -22737,6 +22737,49 @@ How often can a release reviewer give a worker both versions of an edited file? 
 | 65,536 | 3,109 | 245 | 94 |
 | 262,144 | 3,429 | 16 | 3 |
 
+Can a parent plan the same source-review handoffs from the compressed sizes in the ZIP directory? At 64 KiB, that rule admitted 3,429 edits. Of these, 320 exceeded the source allowance after decompression. The largest such pair contained 268,078 source bytes, over four times the 65,536-byte cap. A parent can check this before reading the bodies by summing the two uncompressed member sizes. The replay checks those sizes against extracted payload lengths on the pinned wheels.
+
+| Allowance | Pairs fitting as source | Pairs admitted by compressed size | Admitted over budget | Fitting pairs rejected |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 KiB | 1,947 | 3,081 | 1,134 | 0 |
+| 64 KiB | 3,109 | 3,429 | 320 | 0 |
+| 256 KiB | 3,429 | 3,448 | 19 | 0 |
+
+Both layouts count the two member bodies only. A transport that accepts a compressed wheel and a worker reading extracted source have different byte budgets. For a model context limit, tokenize the rendered handoff with its framing. Run the following from the checkout with the pinned wheel directory as the argument.
+
+```python
+import hashlib, runpy, sys, zipfile
+from pathlib import Path
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = {}
+pairs = []
+for name, digest in sorted(pins.items(), key=lambda item: tuple(map(int, item[0].split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    current = {}
+    with zipfile.ZipFile(path) as wheel:
+        for member in wheel.infolist():
+            key = member.filename
+            if key.startswith("pip/") and key.endswith(".py"):
+                payload = wheel.read(member)
+                assert key not in current and len(payload) == member.file_size
+                current[key] = (hashlib.sha256(payload).digest(), len(payload), member.compress_size)
+    for key in sorted(current.keys() & previous.keys()):
+        before, after = previous[key], current[key]
+        if before[0] != after[0]:
+            pairs.append((before[1] + after[1], before[2] + after[2]))
+    previous = current
+assert len(pairs) == 3448
+for kib in (16, 64, 256):
+    cap = kib * 1024
+    fits = sum(source <= cap for source, packed in pairs)
+    admits = sum(packed <= cap for source, packed in pairs)
+    over = [source for source, packed in pairs if packed <= cap < source]
+    misses = sum(source <= cap < packed for source, packed in pairs)
+    print(kib, fits, admits, len(over), misses, max(over))
+```
+
 Can a worker reuse a previous answer to “what changed in this file?” Run `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --member-digests` and use the ordered `beforeSha256` and `afterSha256` on each ticket. Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
 
 Indexing by the new file alone gives 3,356 distinct results. For 88 of those results, the prior file had more than one possible digest. For example, `pip/_vendor/__init__.py` had identical contents entering 20.1 and 20.3, but each transition started from different bytes. A review queue keyed only on the final digest would merge 89 distinct comparisons beyond the three reusable tickets.
