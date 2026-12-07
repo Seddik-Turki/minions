@@ -5738,6 +5738,30 @@ for elapsed in (0, 1800, 3600, 5400, 7200, 9000, 10500, 10501, 10800):
 print("last Friday-service pickup", sorted(k for k,t in last_spill.items() if t==max(last_spill.values())))
 ```
 
+Could a date worker drop the direction column and send one first pickup per route and stop? Across the December 12 civil day, 8,882 route/direction/stop keys reduce to 8,690 route/stop keys. At 192 route/stop keys both directions offered regular pickup. Their first clocks tied at just one. At the other 191, a pooled minimum gives an early answer for the later direction. The error exceeded 15 minutes at 159 keys and one hour at 96.
+
+The largest difference was 22 hours on CR-Haverhill at stop WR-0163-S. Direction 0 trip `NorthFall26WKDYBase-882031-2025` had a Friday-service clock of 24:17, or Saturday 00:17. Direction 1 trip `NorthFall26WKNDBase-882433-2516` had a Saturday-service clock of 22:17. The stop ID and route match exactly. Carry the direction ID through local filtering and the parent merge. For a destination-specific question, verify that the selected trip serves the requested destination as well.
+
+Append to the Friday spillover replay (using `spill` and `first_new`). Times printed for the example are seconds from Friday midnight.
+
+```python
+first = dict(first_new)
+for key, t in spill.items():
+    first[key] = min(first.get(key, t), t)
+by_stop = defaultdict(dict)
+for (route, direction, stop), clock in first.items():
+    by_stop[route, stop][direction] = clock
+both = {key:times for key,times in by_stop.items() if set(times) == {"0", "1"}}
+gaps = {key:abs(times["0"]-times["1"]) for key,times in both.items()}
+print("directional keys, route-stop keys, bidirectional, tied, unequal",
+      len(first), len(by_stop), len(both), sum(g==0 for g in gaps.values()),
+      sum(g>0 for g in gaps.values()))
+print("over 15 min, over an hour",sum(g>900 for g in gaps.values()),sum(g>3600 for g in gaps.values()))
+if gaps:
+    key = min(gaps, key=lambda k:(-gaps[k],k))
+    print(key, both[key], gaps[key])
+```
+
 A [synthetic overlapping-service trial](bench/receipts/gtfs-overlapping-service-dates.json) tested a case the pinned Friday/Saturday groups did not exhibit. Two trips tied at Saturday civil time 00:12, one on Friday service at 24:12 and one on Saturday service at 00:12. For an inclusive 00:12 lookup both qualify. The first regular pickup strictly after 00:12 was Saturday trip S16 at 00:16. Strictly after 00:16 it was Friday trip F18 at 24:18 (Saturday 00:18). The Gemini Flash Lite worker returned only S20 at 00:20. Its cited row exists, but an earlier eligible pickup exists for all three questions. Review each cutoff separately and retain every trip tied at the minimum. This one tool-backed run used two requests, 802 input tokens and 93 output tokens.
 
 Two fresh runs on the same Gemini route used the same trips with a Saturday civil-time column appended. With the original question, the worker again chose S20 at 00:20 and omitted the inclusive lookup. Its excerpt matched line 8 exactly, yet S20 was the earliest eligible trip for zero of the three cutoffs (849 input and 127 output tokens). A separate prompt assigned query IDs, specified the comparison operators and requested one row per lookup. All three query IDs came back. The worker reported the right time for two, the complete trip set for one, and correct terminal line numbers for none. It inferred line numbers from trip ID suffixes, citing 12, 16 and 20 in an eight-line capture (867 input and 117 output tokens). Each run used two requests. Score query coverage, earliest time, tied trip membership and citation accuracy separately. These are single runs per prompt. [Prompts, tables and verbatim answers](bench/receipts/gtfs-overlapping-service-dates.json).
