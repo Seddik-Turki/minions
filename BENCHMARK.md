@@ -5645,6 +5645,35 @@ print("tied slots with later time, last ties, over 15 min, max seconds",
 print("maximum example", witness)
 ```
 
+What happens to the ten end-of-day cases if the reviewer opens the next service date? All ten had a regular-pickup departure at the same route, direction and stop on December 8. Eight intervals were exactly 24 hours. Route 216, direction 0, stop 3242 went from 14:43 to 09:51 the following day (19 hours 8 minutes). Route 39, direction 0, stop 11780 went from 14:30 to 14:17 the following day (23 hours 47 minutes). Copying December 7's first departure clock happened to agree in all ten cases. This date pair therefore cannot establish that the shortcut works across timetable changes. For a next-day assignment send the new service date explicitly and apply its calendar exceptions. Compare clocks on a common timeline, retaining hours above 23 on their original service date.
+
+Append this block to the strictly-later replay above. The second date's clocks include an 86,400-second offset for this overnight comparison. The interval is between scheduled clocks at the specified stop; it does not measure actual passenger waits.
+
+```python
+last = {key:max(counts) for key, counts in daily.items() if counts[max(counts)] > 1}
+tomorrow = {}
+with ZipFile(sys.argv[1]) as feed:
+    active = active_services(feed, date(2026, 12, 8))
+    with feed.open("trips.txt") as raw:
+        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            if r["trip_id"] not in routes or r["pickup_type"] not in ("", "0"):
+                continue
+            key = (*routes[r["trip_id"]], r["stop_id"])
+            if key not in last or not r["departure_time"]:
+                continue
+            h, m, s = map(int, r["departure_time"].split(":"))
+            clock = 86400 + 3600*h + 60*m + s
+            if clock > last[key] and (key not in tomorrow or clock < tomorrow[key]):
+                tomorrow[key] = clock
+for key, end in sorted(last.items()):
+    first = tomorrow.get(key)
+    print(key, end, first, None if first is None else first-end,
+          "copied first", 86400 + min(daily[key]))
+```
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
