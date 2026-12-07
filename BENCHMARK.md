@@ -19995,6 +19995,39 @@ print("eligible at 40 and 41 km", [sum(depth >= cutoff for _, depth in events.va
 print([(r["id"], r["mag"], r["depthKm"]) for r in direct])
 ```
 
+#### What depth counts should a worker return before the next cutoff is known?
+
+For the same 6,397 events, a frequency table with 3,294 exact depths answers every inclusive depth-count query. If the caller promises integer-kilometre cutoffs, 448 occupied one-kilometre bins suffice. Assign depth `h` to bin `floor(h)` and sum the bins whose lower edges meet the cutoff. The two counts agreed at every integer from the lowest occupied bin through one above the highest (654 checks).
+
+At a fractional cutoff, only its containing bin is unresolved. For 10.5 km, the integer bins bound the count from 3,356 to 6,190, while the export gives 3,388. A small addition helps when many depths sit exactly on bin edges: include the number at each occupied integer depth (98 nonzero edge counts). Of the 2,834 events in the 10 km bin, 2,765 sat exactly at 10 km. They all fall below 10.5 km, tightening the upper bound to 3,425. Across all bins the largest remaining uncertainty is 69 events. For an exact fractional answer, request the count meeting the cutoff inside just the straddling bin and add the already-known count from deeper bins. These are counts of returned entries and events; packet bytes depend on the encoding.
+
+Append this block to the catalog replay above.
+
+```python
+from collections import Counter
+from decimal import Decimal
+from math import floor
+
+depths = Counter(h for m, h in events.values())
+bins = Counter()
+for h, n in depths.items():
+    bins[floor(h)] += n
+print("depths, bins, rows", len(depths), len(bins), sum(bins.values()))
+for cut in map(Decimal, ("10", "10.5", "40", "40.5", "41")):
+    count = sum(n for h, n in depths.items() if h >= cut)
+    lower = sum(n for k, n in bins.items() if k >= cut)
+    upper = sum(n for k, n in bins.items() if k + 1 > cut)
+    edge_upper = upper if cut == floor(cut) else upper - depths[floor(cut)]
+    print(cut, lower, count, upper, edge_upper)
+    assert lower <= count <= edge_upper <= upper
+grid = range(min(bins), max(bins) + 2)
+assert all(sum(n for h,n in depths.items() if h >= k) ==
+           sum(n for b,n in bins.items() if b >= k) for k in grid)
+print("integer checks", len(grid), "widest bin", bins.most_common(1))
+print("nonempty integer edges", sum(bool(depths[k]) for k in bins))
+print("widest remaining uncertainty", max(n - depths[k] for k, n in bins.items()))
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
