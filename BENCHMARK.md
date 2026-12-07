@@ -6362,6 +6362,60 @@ for group,weights in sorted(patterns.items()):
 print(dict(sorted(counts.items())),sum(counts.values()))
 ```
 
+#### Does counting from both ends of a trip reduce follow-up work?
+
+On the same 447,737 directed pairs with shared trips, adding positions measured from the last visit resolved 45,332 of the 55,012 queries left open by start-relative ranges. Of these additional decisions, 24,118 had the full shared-trip count and 21,214 had zero qualifying trips. The two summaries together settled 438,057 pairs (97.8%), leaving 9,680 for ordered-pattern lookup. Using only the end-relative summary would lose 38,206 decisions that the start-relative summary settled. The replay checks every decision from each summary against the exact trip count.
+
+For example, route 10 direction 0 had one trip with both eligible endpoints for stop `10` to stop `8`. Across patterns, the origin's first boarding was at position 9 and the destination's last alighting ranged from 8 to 14. Those ranges overlap. Counting from the final visit as zero, the boarding was at -22 and the alighting ranged from -26 to -23, always earlier. This proves zero rides in the requested direction. Adding these ranges requires two extra extrema per eligible stop role. The 97.8% figure measures query coverage once the summaries are available.
+
+Append to the systemwide replay. Subtracting a pattern's length from both visit positions preserves their order within that trip.
+
+```python
+from itertools import product
+def verdict(start, end):
+    if max(start) < min(end):
+        return 'full'
+    if min(start) >= max(end):
+        return 'zero'
+    return None
+
+results = Counter()
+example = None
+for group,weights in sorted(patterns.items()):
+    boards,drops = defaultdict(list),defaultdict(list)
+    common,valid = Counter(),Counter()
+    for stops,n in weights.items():
+        first,last = {},{}
+        for i,(s,p,d) in enumerate(stops,1):
+            if p:
+                first.setdefault(s,i)
+            if d:
+                last[s] = i
+        for s,i in first.items():
+            boards[s].append((i,i-len(stops)))
+        for t,j in last.items():
+            drops[t].append((j,j-len(stops)))
+        for s,t in product(first,last):
+            if s != t:
+                common[s,t] += n
+                if first[s] < last[t]:
+                    valid[s,t] += n
+    for s,t in sorted(common):
+        left = list(zip(*boards[s]))
+        right = list(zip(*drops[t]))
+        front,back = [verdict(a,b) for a,b in zip(left,right)]
+        for decision in (front,back):
+            if decision:
+                assert valid[s,t] == (common[s,t] if decision=='full' else 0)
+        results[bool(front),bool(back)] += 1
+        if back and not front:
+            results[back] += 1
+            if example is None:
+                example = (group,s,t,common[s,t],back,
+                           [(min(a),max(a),min(b),max(b)) for a,b in zip(left,right)])
+print([(k,results[k]) for k in ((True,True),(True,False),(False,True),(False,False),'full','zero')],example)
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
