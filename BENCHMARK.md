@@ -22215,6 +22215,53 @@ for release in ('20.0','20.1'):
         print(release, len(data), data.decode().strip())
 ```
 
+#### Can four release reviewers keep each directory together?
+
+Across 26 adjacent pairs of pinned pip wheels, the review queue had 4,037 tickets: one for each added, removed or byte-changed `pip/*.py` path per transition. To keep related files with the same worker, group tickets by their immediate parent directory. This rule treats nested directories separately. File count is the unit of work here; durations and token usage were unmeasured.
+
+For four workers, the busiest worker must receive at least the larger of the largest directory and the total ticket count divided by four, rounded up. Assign each directory, largest first, to the worker with the fewest tickets so far. On **all 26 transitions** this produced an assignment meeting the lower bound. That proves the smallest possible maximum load for these inputs.
+
+The busiest transition, 21.0 to 21.1, had 382 tickets. The largest directory contained 39, and the four-worker assignment peaked at 96. Three other transitions required exceeding the evenly divided target to preserve directories: 21.3 to 22.0 (74 versus 64), 22.0 to 22.1 (38 versus 37), and 24.3 to 25.0 (28 versus 26). For the first of these, `pip/_vendor/rich` alone supplied 74 tickets. If 64 is a hard cap there, split that directory or change the assignment constraint.
+
+Run from the checkout root with the pinned wheel directory as the argument.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys, zipfile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+results = []
+for name, checksum in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == checksum
+    release = name.split("-")[1]
+    with zipfile.ZipFile(wheel) as archive:
+        paths = [p for p in archive.namelist() if p.startswith("pip/") and p.endswith(".py")]
+        assert len(paths) == len(set(paths))
+        current = {p: sha256(archive.read(p)).digest() for p in paths}
+    if previous is not None:
+        tickets = {p for p in current.keys() | previous.keys() if previous.get(p) != current.get(p)}
+        loads = Counter(p.rsplit("/", 1)[0] for p in tickets)
+        directory, largest = min(loads.items(), key=lambda item: (-item[1], item[0]))
+        ideal = (len(tickets) + 3) // 4
+        workers = [0] * 4
+        for folder in sorted(loads, key=lambda p: (-loads[p], p)):
+            worker = min(range(4), key=workers.__getitem__)
+            workers[worker] += loads[folder]
+        assert sum(workers) == len(tickets)
+        results.append((len(tickets), prior_release, release, directory, largest, ideal, max(workers)))
+    prior_release, previous = release, current
+print("tickets, transitions over four-worker target:", sum(r[0] for r in results),
+      sum(r[4] > r[5] for r in results))
+print("busiest transition:", max(results))
+print("largest directory assignment:", max(results, key=lambda r: r[4]))
+print("assignments meeting lower bound:", sum(r[6] == max(r[4], r[5]) for r in results))
+print("forced overloads:", [(r[1:3], r[4:]) for r in results if r[4] > r[5]])
+```
+
 #### How many edits survive a preview of the first and last source lines?
 
 An agent can read a fixed number of lines from each end of an updated file, compare them with the previous release and still miss an edit in the middle. Across 3,448 changed same-path Python file comparisons in the pinned pip wheels, 433 became identical after CRLF-to-LF normalization. For the remaining 3,015 comparisons, the table counts edits whose head and tail matched at both ends.
