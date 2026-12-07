@@ -2356,13 +2356,18 @@ if __name__ == "__main__":
                         parser.error(f"unknown body passage for {paper_id}: {location}")
                     cited.add(body[location])
                 paired = []
+                body_texts = set(body.values())
+                pair_status = "no_complete_body_reference" if matches else status
                 for annotation in question["answers"]:
                     answer = annotation["answer"]
-                    if (not answer["unanswerable"]
-                            and candidate == {s.strip().casefold() for s in answer["extractive_spans"]}
-                            and cited == {p for p in answer["evidence"] if p.strip()}):
+                    if answer["unanswerable"] or candidate != {s.strip().casefold() for s in answer["extractive_spans"]}:
+                        continue
+                    evidence = {p for p in answer["evidence"] if p.strip()}
+                    if evidence and evidence <= body_texts:
+                        pair_status = "mismatch"
+                    if evidence == cited:
                         paired.append(annotation["annotation_id"])
-                result["pairedCheck"] = {"matchingAnnotationIds": paired}
+                result["pairedCheck"] = {"status": "match" if paired else pair_status, "matchingAnnotationIds": paired}
     elif args.retrieval_cache_keys:
         result = retrieval_cache_keys(papers)
     elif args.repeated_citations:

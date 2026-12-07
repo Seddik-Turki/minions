@@ -16301,6 +16301,45 @@ for paper, record in papers.items():
 print(dict(totals))
 ```
 
+How much of the reference data can the body checker cover? Across the 960 questions with extractive answers, 1,464 of 1,619 distinct question-and-answer combinations had at least one complete reference made up of exact body paragraphs. All answers were checkable for 837 questions, some for 58 and none for 65. Among distinct answer–evidence pairs, 1,502 had complete body evidence, 124 had a mixture of body and outside text, 35 had only outside text and two had empty evidence. For an answer match with no complete body reference, the CLI reports `pairedCheck.status` as `no_complete_body_reference`. Route these cases to source review.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for paper in papers.values():
+    body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
+    for question in paper["qas"]:
+        alternatives = defaultdict(set)
+        for annotation in question["answers"]:
+            a = annotation["answer"]
+            spans = a["extractive_spans"]
+            if a["unanswerable"] or not spans or not all(s.strip() for s in spans):
+                continue
+            key = frozenset(s.strip().casefold() for s in spans)
+            evidence = frozenset(p for p in a["evidence"] if p.strip())
+            alternatives[key].add(evidence)
+        if not alternatives:
+            continue
+        counts["questions"] += 1
+        scorable = 0
+        for choices in alternatives.values():
+            complete = [e for e in choices if e and e <= body]
+            scorable += bool(complete)
+            counts["distinct answers"] += 1
+            counts["answers with body support"] += bool(complete)
+            for e in choices:
+                status = "empty" if not e else "complete" if e <= body else "partial" if e & body else "outside"
+                counts[status] += 1
+        counts["all answers checkable"] += scorable == len(alternatives)
+        counts["some answers checkable"] += 0 < scorable < len(alternatives)
+        counts["no answers checkable"] += scorable == 0
+print(dict(counts))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
