@@ -1260,7 +1260,7 @@ Suppose an hourly monitor sends one notification as soon as the Hth consecutive 
 
 At a three-hour threshold, 63 of the 174 flagged gaps lasted exactly three hours. Each triggered at the boundary of the next observed hour and had zero additional empty hour buckets. Across all flagged gaps, 522 missing hours had already elapsed (174 times 3). Reporting 922 hours as remaining would therefore overstate the time available for response. This replay assumes timely, complete hourly counts and immediate evaluation at bucket close. It measures archive gaps and does not establish service outages or response effectiveness.
 
-Replay with the same SQLite `hours` table. An hour-by-hour simulation that resets on every observed hour gives the same notification and remaining-hour totals.
+Run `python bench/rank-hourly-alerts.py demo/bgl-hourly-counts.csv --missing-hour-gaps --notify-after 3 --top 2` to compute the policy across every internal gap and display only the two longest examples. Replay with the same SQLite `hours` table. An hour-by-hour simulation that resets on every observed hour gives the same notification and remaining-hour totals.
 
 ```sql
 WITH observed AS (

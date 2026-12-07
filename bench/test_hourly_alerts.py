@@ -30,6 +30,16 @@ class HourlyAlertTest(unittest.TestCase):
         for hours in ([], [0], [0, 3600]):
             self.assertEqual(find({h: (0, 1) for h in hours}, 1)["gapCount"], 0)
 
+    def test_notification_policy_includes_gaps_outside_display_limit(self):
+        find = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["missing_hour_gaps"]
+        counts = {h * 3600: (0, 1) for h in (0, 4, 10, 12)}
+        report = find(counts, 1, notify_after=3)
+        self.assertEqual(len(report["gaps"]), 1)
+        self.assertEqual(report["notificationPolicy"], {
+            "afterMissingHours": 3, "notifications": 2, "hoursInFlaggedGaps": 8,
+            "hoursAfterNotification": 2, "gapsEndingAtThreshold": 1})
+        self.assertEqual(find(counts, 1, notify_after=6)["notificationPolicy"]["notifications"], 0)
+
     def test_spaced_hours_against_all_subsets(self):
         from itertools import combinations
 
