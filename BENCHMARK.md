@@ -22704,6 +22704,50 @@ print(doc_counts, mixed_example)
 print(dict(ambiguity))
 ```
 
+#### How much documentation sits in added or removed files?
+
+A reviewer auditing documentation across adjacent releases needs the added and removed paths as well as edits at shared paths. The 27 pinned pip wheels yielded 862 changed docstring inventories at shared paths. Inspecting the unpaired paths added **423 documented file occurrences** to the review queue, for 1,285 release/path tickets before checking for moves.
+
+| Side of the release comparison | Unpaired Python files | Files with docstrings | Docstring occurrences |
+| --- | ---: | ---: | ---: |
+| Added | 311 | 241 | 1,908 |
+| Removed | 278 | 182 | 1,996 |
+
+The last column counts documentation at those paths. A move can appear on both sides. Comparing complete file bytes within each transition found one documented addition with an identical removed counterpart. Between pip 20.0 and 20.1, `pip/_internal/distributions/source.py` disappeared and `pip/_internal/distributions/sdist.py` appeared with identical contents, including its one docstring. A worker can reuse the text review while retaining both paths for the import-path review. Renames accompanied by edits need other evidence.
+
+Continue the preceding docstring replay with the same pinned wheel directory.
+
+```python
+previous = None
+unpaired = Counter()
+for name in names:
+    wheel_path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel_path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel_path) as z:
+        current = {p: z.read(p) for p in z.namelist() if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        removed = previous.keys() - current.keys()
+        added = current.keys() - previous.keys()
+        for side, paths, source, opposite in (
+            ("removed", removed, previous, {current[p] for p in added}),
+            ("added", added, current, {previous[p] for p in removed}),
+        ):
+            for path in paths:
+                payload = source[path]
+                count = doc_inventory(payload).total()
+                unpaired[side, "files"] += 1
+                unpaired[side, "documented files"] += bool(count)
+                unpaired[side, "docstrings"] += count
+                if count and payload in opposite:
+                    print(name, side, path)
+                if payload in opposite:
+                    unpaired[side, "identical counterpart with docs"] += bool(count)
+                    unpaired[side, "docs with identical counterpart"] += count
+    previous = current
+for side in ("added", "removed"):
+    print(side, {key: count for (label, key), count in unpaired.items() if side == label})
+```
+
 #### Which Python paths gained their first statement beyond a docstring?
 
 Across the 26 adjacent release comparisons, 304 Python paths went from absent to containing a statement beyond a module docstring. No existing path moved into that class from an empty file, comments or a lone docstring. A queue limited to edits of existing files would therefore miss all 304 arrivals. Give the worker an added-path inventory for this question. The unit is a path in one transition, so a rename or a returning file can count as an arrival.
