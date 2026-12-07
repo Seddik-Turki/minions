@@ -16340,6 +16340,46 @@ for paper in papers.values():
 print(dict(counts))
 ```
 
+#### Which body-only review misses can a caption lookup resolve?
+
+Of the 155 distinct question-and-answer combinations lacking a complete body reference above, **25 have a complete recorded reference when the paper’s own figure and table captions are included**. For 24 of them a reviewer needs both body text and a caption. One has a complete caption-only reference. The remaining 130 still need other investigation under exact text matching. These are counts of answer combinations, so another wording for the same question may have different evidence.
+
+For example, in paper 1911.04474 the six-dataset answer in annotation `aaf8c29a25b98d373ece9884dbe3e60dc118dd23` cites S1P10, S12P1 through S12P7, and the caption for `6-Table1-1.png`. Run `python bench/survey-qasper.py ARCHIVE --annotation-evidence 1911.04474 6e040e80f2da69d50386a90a38ed6d2fa4f77bbd aaf8c29a25b98d373ece9884dbe3e60dc118dd23` to locate them. A matching caption identifies the annotated source. A question about values inside the table can still require inspecting its cells.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+totals = Counter()
+for pid, paper in papers.items():
+    body = {p for section in paper["full_text"] for p in section["paragraphs"] if p.strip()}
+    captions = {"FLOAT SELECTED: " + item["caption"] for item in paper["figures_and_tables"] if item["caption"].strip()}
+    available = body | captions
+    for q in paper["qas"]:
+        choices = defaultdict(set)
+        for ref in q["answers"]:
+            a = ref["answer"]
+            spans = a["extractive_spans"]
+            if not a["unanswerable"] and spans and all(s.strip() for s in spans):
+                choices[frozenset(s.strip().casefold() for s in spans)].add(
+                    frozenset(p for p in a["evidence"] if p.strip()))
+        for key, refs in choices.items():
+            if any(e and e <= body for e in refs):
+                continue
+            complete = [e for e in refs if e and e <= available]
+            if not complete:
+                totals["still unavailable"] += 1
+            elif any(e <= captions for e in complete):
+                totals["caption-only reference available"] += 1
+            else:
+                totals["body plus caption required"] += 1
+                if totals["body plus caption required"] == 1:
+                    print(pid, q["question_id"], sorted(key))
+print(dict(totals))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
