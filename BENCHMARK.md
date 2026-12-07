@@ -23450,6 +23450,37 @@ for policy in ('index only', 'smallest follow-up', 'largest follow-up'):
     print(policy, direct, staged, dict(outcomes))
 ```
 
+#### Which CI reports should the parent index first?
+
+Suppose a worker can select one diagnostic from its index and needs at most one full row. The parent has the serialized report before delegation. The table charges the largest possible follow-up in each indexed report. Sending all 84 reports directly costs 65,372 data tokens.
+
+| Index-first rule | Reports indexed | Total data tokens at the upper bound | Indexed reports whose bound exceeds direct |
+| --- | ---: | ---: | ---: |
+| More than one diagnostic | 41 | 43,619 | 21 |
+| Index plus largest row is smaller in UTF-8 bytes | 33 | 43,162 | 13 |
+| Index plus largest row is smaller in tokens | 20 | 42,778 | 0 |
+
+All three rules found the 20 reports with guaranteed data-token savings. Measuring tokens also avoided the 13 reports where the byte comparison could increase the worker input. Across these fixtures the measured rule saved at least 22,594 data tokens (34.6%) against sending every row directly. The bound assumes the index contains enough information to choose the row. A task requiring several bodies needs a different follow-up budget.
+
+Continue the preceding replay with the same packets and tokenizer.
+
+```python
+for rule in ('multiple rows', 'smaller byte bound', 'smaller token bound'):
+    total = indexed = worse = missed = 0
+    for data, size in zip(packets, sizes, strict=True):
+        full, index, *rows = size
+        bound = index + max(rows)
+        full_bytes, index_bytes, *row_bytes = [len(s.encode('utf8')) for s in data]
+        use_index = {'multiple rows': len(rows) > 1,
+                     'smaller byte bound': index_bytes + max(row_bytes) < full_bytes,
+                     'smaller token bound': bound < full}[rule]
+        total += bound if use_index else full
+        indexed += use_index
+        worse += use_index and bound > full
+        missed += not use_index and bound < full
+    print(rule, indexed, total, worse, missed)
+```
+
 ### Can whole JUnit reports fit into bounded worker packets?
 
 With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.

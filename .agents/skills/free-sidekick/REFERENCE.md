@@ -659,6 +659,8 @@ For a successful GitHub Actions job with an optional failing check, look up the 
 
 ## CI test retries
 
+When one JUnit diagnostic body will suffice, send a single-row report directly. For larger reports, measure the full diagnostic JSONL, the occurrence index and the largest individual row with the worker's tokenizer. If the index lets the worker choose a row and the index plus that row's worst-case token count fits below the direct cost, use the index first. Include request overhead when budgeting a live follow-up.
+
 For Maven Surefire XML, count testcase elements, final outcomes and retry elements locally. Compare the declared suite totals with the observed cases. For retry comparisons, extract the XML tag, exception class, assertion message and first test-class frame. Name the column being compared and count distinct observed values locally. Send excerpts to a worker when the remaining question needs interpretation. When combining reports, preserve each testcase occurrence and its source file. Compare file digests and logical case keys separately. Execution counts need run or shard provenance. The whole build verdict needs build-level evidence. If recovered tests coincide with a failed Maven job, inspect the effective `surefire.failOnFlakeCount`, the runner's cumulative flake count and the final Maven status. A positive threshold triggers at equality. Zero disables this check. For Surefire retry timing, a recovered testcase reports the successful attempt's duration. An exhausted testcase reports the first attempt's duration. Obtain per-attempt timings before estimating time spent retrying.
 
 ### Explaining a Playwright exit after retries
