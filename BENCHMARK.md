@@ -9290,6 +9290,8 @@ Even the three pairwise overlaps leave the answer open. EWR/JFK shared 1,320 tai
 
 If only those six worker counts are available, the tight range for the fleet union is **3,677 to 4,305**. To see why, let the unknown three-way count be `t`. Each pair-only count equals its reported overlap minus `t`. Each airport-only count equals its airport total minus both incident overlaps plus `t`. Keeping all seven disjoint counts nonnegative gives `682 <= t <= 1310`. Every integer in that interval is attainable from the six counts alone by assigning distinct identifiers to the seven regions. For an exact answer, request the three-way count from a source that can compare identifiers across all airports, or merge the identifiers locally.
 
+Run `python bench/check-three-set-overlap.py --sizes 3040 1957 2944 --pairs 1320 2316 1310` to print both attainable bounds with their seven disjoint region counts. If the fleet size is independently known, supply `--population N`. For three alert categories of size two with pairwise overlaps of one, a fleet of four admits union sizes three and four. A fleet of three admits only three. The checker rejects infeasible counts.
+
 ```python
 import csv, sys
 from collections import defaultdict

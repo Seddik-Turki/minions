@@ -63,6 +63,7 @@
     "bench/fixtures/benchmark-discovery-heldout.json",
     "bench/compare-benchmark-discovery.mjs",
     "bench/rank-hourly-alerts.py",
+    "bench/check-three-set-overlap.py",
     "bench/check-csv-lookup.py",
     "bench/check-pairwise-ranking.py",
     "bench/compare-csv-windows.py",
