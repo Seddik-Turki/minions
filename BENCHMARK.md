@@ -6177,6 +6177,31 @@ console.log(trips.length,size(trips),size(patterns),size(p));
 subprocess.run(['node','-e',counter],input=json.dumps(packet).encode(),check=True)
 ```
 
+#### Once a ride is known to exist, do separate stop counts give its frequency?
+
+For the 2,061 reachable route/direction and stop-pair combinations above, the smaller of the boarding-stop and alighting-stop trip counts equaled the exact number of trips offering that ride. This held for all 276 and 276 reachable pairs on route 1 and all 801 and 708 on route 66. Each count is for distinct trips on December 7, 2026. A parent already holding the reachable-pair inventory could recover frequencies from the separate stop counts for this sample.
+
+The reachability check matters. Across the same four groups there were 4,025 candidate pairs with positive counts at both endpoints. The smaller endpoint count was therefore positive for 1,964 pairs with no eligible ride. Even for a reachable pair the smaller count is only an upper bound in general. For example, suppose three trips offer A to B, A to C, and D to B respectively. Two trips serve each endpoint of A to B, but only one offers that ride. For another feed or service date, retain ordered patterns with multiplicities or verify the shortcut against individual trips before using it.
+
+Append to the direct-ride replay. The last three columns show boarding, alighting and exact ride counts for a pair with the largest gap in each group.
+
+```python
+from collections import Counter
+for group in sorted(set(keys.values())):
+    board,alight,rides = Counter(),Counter(),Counter()
+    for trip,g in keys.items():
+        if g != group:
+            continue
+        rows = sorted(visits[trip])
+        board.update({s for _,s,p,_ in rows if p})
+        alight.update({s for _,s,_,d in rows if d})
+        rides.update({(s,t) for i,s,p,_ in rows if p for j,t,_,d in rows if d and i<j and s!=t})
+    gaps = {(s,t):min(board[s],alight[t])-n for (s,t),n in rides.items()}
+    assert min(gaps.values()) >= 0
+    s,t = max(gaps,key=lambda pair:(gaps[pair],pair))
+    print(group,len(rides),sum(diff>0 for diff in gaps.values()),(s,t),board[s],alight[t],rides[s,t])
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
