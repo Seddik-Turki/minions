@@ -19350,6 +19350,58 @@ for key, tickets in sorted(jobs.items(), key=lambda item: -len(item[1]))[:3]:
     print(key[0], tickets)
 ```
 
+#### How many tokens does grouping repeated wheel diffs save?
+
+For the 32 content-difference tickets above, the flat handoff sends one JSON packet per ticket with the full path, its three release IDs and the unified diff. The grouped handoff sends the diff once per distinct comparison and lists its associated release triples. All 32 expanded tickets matched their independently rendered flat diffs exactly.
+
+| Layout | Packets | UTF-8 bytes | Serialized input tokens | Largest packet in tokens |
+| --- | ---: | ---: | ---: | ---: |
+| One diff per release ticket | 32 | 45,095 | 11,490 | 1,271 |
+| One diff per distinct comparison | 20 | 36,262 | 9,017 | 1,271 |
+
+Grouping saved 2,473 serialized input tokens (21.5%). It reduced total traffic while leaving the largest individual assignment unchanged. The replay counts the unwrapped packet bodies with three context lines per hunk. It does not measure model answers, provider usage or billing.
+
+Append this block to the previous replay and pass a directory containing `js-tiktoken` 1.0.21 as the second argument. Release triples are ordered as the earlier reference, the intervening release under review and the return of the reference contents.
+
+```python
+import difflib, json, subprocess
+from collections import Counter
+
+def lines_at(version, path, digest):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        raw = wheel.read(path).replace(b"\r\n", b"\n")
+    assert hashlib.sha256(raw).hexdigest() == digest
+    return raw.decode("utf-8").splitlines(keepends=True)
+
+flat, grouped = [], []
+for (path, before, after), tickets in sorted(jobs.items()):
+    left, mid, right = tickets[0]
+    a, b = lines_at(left, path, before), lines_at(mid, path, after)
+    diff = list(difflib.unified_diff(a, b, fromfile="expected", tofile="observed", n=3))
+    grouped.append([path, tickets, diff])
+    for ticket in tickets:
+        expected_lines = lines_at(ticket[0], path, before)
+        observed_lines = lines_at(ticket[1], path, after)
+        assert lines_at(ticket[2], path, before) == expected_lines
+        own_diff = list(difflib.unified_diff(expected_lines, observed_lines,
+                                             fromfile="expected", tofile="observed", n=3))
+        flat.append([path, [ticket], own_diff])
+
+def expand(packets):
+    return Counter((path, ticket, tuple(diff)) for path, tickets, diff in packets for ticket in tickets)
+
+assert expand(flat) == expand(grouped)
+counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+for (const arm of JSON.parse(require('node:fs').readFileSync(0,'utf8'))) {
+  const packets = arm.map(p => JSON.stringify(p));
+  const tokens = packets.map(p => enc.encode(p).length);
+  console.log(packets.length, packets.reduce((s,p)=>s+Buffer.byteLength(p),0),
+              tokens.reduce((a,b)=>a+b,0), Math.max(...tokens));
+}"""
+subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
+               input=json.dumps([flat,grouped]).encode())
+```
+
 #### Which callers followed a module to its new path?
 
 For the two unique content matches above, inspect the import statements inside each enclosing package. In pip 20.0, line 1 of `pip/_internal/distributions/__init__.py` imported `SourceDistribution` from `.source` by its absolute module name. The same file and line in 20.1 imported it from `.sdist`. This identifies a caller that adopted the new path and connects the file comparison to the import failure.
