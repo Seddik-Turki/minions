@@ -23327,6 +23327,74 @@ for names in (set(by_report), chosen, least_tokens):
     print(len(names), weight(names), max(tokens[name] for name in names))
 ```
 
+#### Can every diagnostic fit when the worker receives the testcase occurrence?
+
+Sending a projected testcase occurrence for each distinct diagnostic makes the 32,768-token **data** allowance feasible on the same archives. Take the first occurrence in the two-archive replay order. Include its archive path, suite and case indexes, case attributes, suite name and diagnostic payload. A one-based diagnostic ordinal within the testcase distinguishes multiple entries returned by the projection with retries enabled. All 154 selected rows resolved back to the same content in their original XML reports.
+
+The largest single example took 11,999 tokens (`boosttest/testcase17/result.xml`, suite 2, case 1, diagnostic 1). At a 1,024-token data allowance, 147 examples fit individually. At 4,096 and 8,192, 153 fit. All 154 fit individually at 32,768. Packing examples in source order into compact JSON arrays produced two assignments: 109 examples in 32,749 tokens and 45 in 17,217 tokens. A host needs a separate allowance for instructions and tool messages before using these packet sizes on a model. The projection preserves one example per distinct body. Other occurrences and surrounding XML remain in the original archives.
+
+Append the following to the two-archive diagnostic replay with `js-tiktoken@1.0.21` available to Node. The lookup step reopens the original XML for each selected report.
+
+```python
+import subprocess
+
+examples = {}
+for (name, _), rows in zip(reports, case_reports, strict=True):
+    ordinals = Counter()
+    for row in rows:
+        case = row["suiteIndex"], row["caseIndex"]
+        ordinals[case] += 1
+        body = {key: row[key] for key in ("kind", "attributes", "text", "parts") if key in row}
+        identity = json.dumps(body, sort_keys=True)
+        examples.setdefault(identity, [name, *case, ordinals[case], row])
+
+# Resolve every chosen location against a fresh projection of the source XML.
+selected = defaultdict(list)
+for name, suite, case, ordinal, row in examples.values():
+    selected[name].append((suite, case, ordinal, row))
+verified = 0
+for archive in sys.argv[1:]:
+    with ZipFile(archive) as z:
+        for name in set(z.namelist()) & selected.keys():
+            cases = defaultdict(list)
+            for row in api["failure_rows"](ET.fromstring(z.read(name)), include_retries=True, require_complete=True):
+                cases[row["suiteIndex"], row["caseIndex"]].append(row)
+            for suite, case, ordinal, expected in selected[name]:
+                assert cases[suite, case][ordinal - 1] == expected
+                verified += 1
+assert verified == len(examples)
+
+# Each worker receives the path, within-case diagnostic ordinal and projected row.
+packets = [json.dumps([name, ordinal, row], ensure_ascii=False, separators=(',', ':'))
+           for name, _, _, ordinal, row in examples.values()]
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const sizes = rows.map(row => enc.encode(row).length);
+console.log(rows.length, sizes.reduce((a,b) => a+b,0), Math.max(...sizes));
+for (const cap of [1024,4096,8192,32768]) console.log(cap, sizes.filter(n => n <= cap).length);
+const batches = [];
+let current = [];
+for (const row of rows) {
+  const next = [...current, row];
+  if (enc.encode('[' + next.join(',') + ']').length > 32768) {
+    if (!current.length) throw Error('Oversized row');
+    batches.push(current);
+    current = [];
+  }
+  current.push(row);
+}
+if (current.length) batches.push(current);
+for (const batch of batches) {
+  const payload = '[' + batch.join(',') + ']';
+  const tokens = enc.encode(payload).length;
+  if (tokens > 32768) throw Error('Oversized batch');
+  console.log(JSON.parse(payload).length, tokens);
+}
+"""
+subprocess.run(['node','-e',counter], input=json.dumps(packets).encode('ascii'), check=True)
+```
+
 ### Can whole JUnit reports fit into bounded worker packets?
 
 With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.
