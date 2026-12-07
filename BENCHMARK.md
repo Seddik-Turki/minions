@@ -19438,6 +19438,8 @@ What if the worker copies the first two title words correctly but increments the
 
 For example, “Towards better” at `1612.02695/S2P1` accompanies the opening “Our speech recognition system,”. Change the coordinate to `S2P2` and the sole candidate becomes `1908.07888/S2P2`, beginning “Firstly, each ASR engine”. Run `python bench/survey-qasper.py ARCHIVE --locate-title-opening "Towards better" --at-coordinate S2P2 --with-passage-opening "Our speech recognition system,"` to check both clues at the cited location. It returns no matches. With the original coordinate `S2P1`, it returns only `1612.02695/S2P1`. An independent check of the original paragraph's first four words (or all available words for shorter paragraphs) rejected all 109 wrong-paper results. It still accepted 90 of the 13,616 wrong locations within the intended paper. A useful follow-up asks the worker to read back the supporting passage and check it against the claim.
 
+Among the 90 shifted locations that passed the four-word check, 24 still passed with eight opening words. Sixteen passed with 16 words and even with the entire original paragraph used as an opening. Thirteen of those had identical whitespace-normalized text in both adjacent paragraphs. In the other three, the complete original paragraph was a strict prefix of the next. For example, `2003.03131/S10P4` consists of “EM+Viterbi-prune”, and `S10P5` starts with the same word. Asking whether the quote covers the *entire* paragraph distinguishes this pair. In `1911.04474`, however, both `S9P7` and `S9P8` contain only “(cd2-1t)”. Resolving that location needs another clue, such as the neighboring text or the original assignment.
+
 Continue the replay above with:
 
 ```python
@@ -19445,6 +19447,7 @@ from collections import Counter
 drift = Counter()
 examples = []
 quote_matches = Counter()
+survivors = Counter()
 for pid, words in titles.items():
     prefix = words[:2]
     candidates = {other for other, title in titles.items() if title[:len(prefix)] == prefix}
@@ -19456,9 +19459,15 @@ for pid, words in titles.items():
         if len(matches) == 1:
             match = next(iter(matches))
             status = "same paper" if match == pid else "other paper"
-            source = papers[pid]["full_text"][section-1]["paragraphs"][paragraph-1].split()[:4]
+            source = papers[pid]["full_text"][section-1]["paragraphs"][paragraph-1].split()
             target = papers[match]["full_text"][section-1]["paragraphs"][paragraph].split()
-            quote_matches[status] += target[:len(source)] == source
+            opening = source[:4]
+            quote_matches[status] += target[:len(opening)] == opening
+            for width in (4, 8, 16, None):
+                opening = source[:width]
+                survivors[width] += target[:len(opening)] == opening
+            if target[:len(source)] == source:
+                survivors["identical" if target == source else "strict prefix"] += 1
             if status == "other paper":
                 examples.append((pid, section, paragraph, match))
         else:
@@ -19467,6 +19476,7 @@ for pid, words in titles.items():
 print(dict(sorted(drift.items())))
 print(dict(sorted(quote_matches.items())))
 print(sorted(examples)[0])
+print(dict(survivors))
 ```
 
 #### Can words from a worker's answer recover an omitted paper ID?
