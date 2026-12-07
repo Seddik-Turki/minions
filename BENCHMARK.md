@@ -1234,7 +1234,7 @@ An investigator can give a worker eight observed hours to inspect and require a 
 
 At six-hour spacing, the greedy selection takes June 12 at 01:00 UTC (24,321 tagged records). The optimal schedule instead includes 00:00 and 06:00 that day (17,627 and 15,974). Across eight slots the optimal schedule covers 7,378 more tagged records. Spacing gives the investigator temporal separation. Establishing whether two hours contain different incidents requires additional evidence.
 
-The replay sorts hours chronologically. At each hour it compares skipping the hour with taking it and adding the best total for one fewer slot through the last compatible start. The one-hour boundary is inclusive, as are all longer separations. Missing hours consume elapsed time in this calculation.
+Run `python bench/rank-hourly-alerts.py demo/bgl-hourly-counts.csv --top 8 --min-separation-hours 6` to get the selected UTC starts, covered alerts and records to inspect. The slot count is an upper limit. Hours with zero alerts can be skipped. The replay sorts hours chronologically. At each hour it compares skipping the hour with taking it and adding the best total for one fewer slot through the last compatible start. The one-hour boundary is inclusive, as are all longer separations. Missing hours consume elapsed time in this calculation.
 
 ```python
 import csv

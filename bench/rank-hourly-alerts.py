@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import re
+from bisect import bisect_right
 from collections import defaultdict
 from fractions import Fraction
 from pathlib import Path
@@ -78,6 +79,43 @@ def rank_hours(paths, minimum, limit, *, unique_hours_per_file=False):
     return {"observedHours": len(hours), "eligibleHours": len(eligible),
             "byAlertCount": by_count, "byAlertShare": by_share,
             "omittedAtCutoff": {"byAlertCount": count_ties, "byAlertShare": share_ties}}
+
+
+def spaced_review_hours(counts, minimum, limit, separation):
+    """Maximize alerts in at most limit hours separated by the given number of hours."""
+    if any(type(value) is not int or value < 1 for value in (minimum, limit, separation)):
+        raise ValueError("minimum, limit and separation must be positive integers")
+    starts = sorted(h for h in counts if counts[h][1] >= minimum and counts[h][0] > 0)
+    prior = [bisect_right(starts, h - separation * 3600) for h in starts]
+    choices = []
+    best = [0] * (len(starts) + 1)
+    for _ in range(min(limit, len(starts))):
+        layer = [0]
+        take = bytearray(len(starts))
+        for i, h in enumerate(starts):
+            score = counts[h][0] + best[prior[i]]
+            if score > layer[-1]:
+                take[i] = 1
+                layer.append(score)
+            else:
+                layer.append(layer[-1])
+        if layer == best:
+            break
+        choices.append(take)
+        best = layer
+
+    selected = []
+    end = len(starts)
+    for take in reversed(choices):
+        while end and not take[end - 1]:
+            end -= 1
+        if not end:
+            break
+        selected.append(starts[end - 1])
+        end = prior[end - 1]
+    selected.reverse()
+    return {"minSeparationHours": separation, "maxHours": limit, "coveredAlerts": best[-1],
+            "selectedRecords": sum(counts[h][1] for h in selected), "hourStarts": selected}
 
 
 def half_alert_hours(counts):
@@ -220,6 +258,8 @@ if __name__ == "__main__":
                         help="with --verify-shortlists, exit 3 if membership is uncertified")
     mode.add_argument("--half-alert-window", action="store_true",
                       help="find the earliest shortest continuous UTC interval containing at least half the recorded alerts")
+    mode.add_argument("--min-separation-hours", metavar="H", type=int,
+                      help="maximize covered alerts in up to --top hours whose UTC starts are at least H hours apart")
     mode.add_argument("--half-alert-hours", action="store_true",
                       help="select the fewest independent UTC hours covering half the alerts and return their ranges")
     args = parser.parse_args()
@@ -232,6 +272,9 @@ if __name__ == "__main__":
             if len(args.inputs) != 1 or args.min_records != 1 or args.unique_hours_per_file:
                 parser.error("--verify-shortlists requires one JSONL file and no CSV filters")
             result = verify_shortlists(args.inputs[0], args.top)
+        elif args.min_separation_hours is not None:
+            counts = read_hour_counts(args.inputs, args.unique_hours_per_file)
+            result = spaced_review_hours(counts, args.min_records, args.top, args.min_separation_hours)
         elif args.half_alert_window or args.half_alert_hours:
             if args.min_records != 1 or args.top != 10:
                 parser.error("half-alert review uses all recorded alerts and takes no ranking filters")

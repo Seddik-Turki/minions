@@ -20,6 +20,25 @@ class HourlyAlertTest(unittest.TestCase):
                          "selectedRecords": 12, "hourStarts": [0, 3600, 14400],
                          "ranges": [{"start": 0, "endExclusive": 7200}, {"start": 14400, "endExclusive": 18000}]})
 
+    def test_spaced_hours_against_all_subsets(self):
+        from itertools import combinations
+
+        select = runpy.run_path(str(Path(__file__).with_name("rank-hourly-alerts.py")))["spaced_review_hours"]
+        counts = {h * 3600: (a, a + 1) for h, a in [(-1, 4), (0, 7), (1, 4), (2, 0), (5, 2)]}
+        for gap in (1, 2, 4, 20):
+            for limit in (1, 2, 8):
+                for minimum in (1, 5, 20):
+                    hours = [h for h in counts if counts[h][1] >= minimum]
+                    valid = [s for k in range(min(limit, len(hours)) + 1) for s in combinations(hours, k)
+                             if all(b - a >= gap * 3600 for a, b in zip(s, s[1:]))]
+                    result = select(counts, minimum, limit, gap)
+                    chosen = tuple(result["hourStarts"])
+                    self.assertIn(chosen, valid)
+                    optimum = max(sum(counts[h][0] for h in s) for s in valid)
+                    self.assertEqual(sum(counts[h][0] for h in chosen), optimum)
+                    self.assertEqual(result["coveredAlerts"], optimum)
+                    self.assertEqual(result["selectedRecords"], sum(counts[h][1] for h in chosen))
+
     def test_bundled_bgl_review_window(self):
         root = Path(__file__).resolve().parents[1]
         report = subprocess.check_output(
