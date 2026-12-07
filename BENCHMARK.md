@@ -20079,6 +20079,44 @@ for order in (sorted(months), sorted(months, key=lambda m: (-uncertain[m], m))):
     print("targets 3388 and 3389", decide(3388, order), decide(3389, order))
 ```
 
+#### Which events need review when a depth estimate can cross the cutoff?
+
+For a sensitivity check, allow each event's depth to vary independently from its reported depth minus `depthError` to its depth plus `depthError`, including both endpoints. These are analyst-chosen scenarios. They provide no probability or confidence level. At an inclusive 40 km cutoff, the reported depths qualify 2,294 of 6,397 events. Under the scenarios, 2,123 qualify throughout and 3,940 stay below. A worker reviewing individual membership needs the remaining 334 IDs, including 171 nominally inside and 163 nominally outside. Forwarding only borderline events from the nominally eligible set would miss nearly half the review queue. The attainable count spans 2,123 through 2,457 under the independence assumption.
+
+At 640 km, only two rows need review. The interval for us6000phnc (642.98 ± 9.517 km) reaches below the cutoff. The interval for us7000myfa (639.503 ± 4.43 km) reaches above it. One other event qualifies throughout, so the count ranges from one to three. A handoff for this question can return fixed counts plus IDs and interval endpoints for the crossing rows. Keep missing error estimates separate. All 6,397 rows supplied a nonnegative value in this export.
+
+Run this replay with the pinned CSV path as its argument.
+
+```python
+from collections import Counter
+from decimal import Decimal
+import csv, hashlib, io, sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+for cut in (10, 40, 41, 640):
+    counts = Counter()
+    examples = {}
+    for row in rows:
+        depth = Decimal(row["depth"])
+        if not row["depthError"]:
+            group = "missing"
+        else:
+            error = Decimal(row["depthError"])
+            assert error.is_finite() and error >= 0
+            if depth - error >= cut:
+                group = "always"
+            elif depth + error < cut:
+                group = "never"
+            else:
+                group = "nominal_in" if depth >= cut else "nominal_out"
+        counts[group] += 1
+        examples.setdefault(group, (row["id"], row["depth"], row["depthError"]))
+    print(cut, dict(counts), examples.get("nominal_in"), examples.get("nominal_out"))
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
