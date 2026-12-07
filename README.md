@@ -4,7 +4,15 @@
 
 **Let Claude Code or Codex hand a long investigation to a free model.** A Minions worker reads the files or log you give it and returns a short answer with line citations. Your main agent can keep working, check the evidence, and make the change.
 
-In one Claude Code build-log pilot, Minions used **48,091 host tokens versus 169,836 with a native subagent**. Including 2,027 reported worker tokens across four attempts, Minions used 50,118 tokens in total (70.5% fewer). Both answers identified the missing file, the failed build stage and the packaging step that was skipped. Each approach ran once through a free gateway. Billing and plan credits were unmeasured. If you already know the error string, start with a direct local search. Run `node bin/free-sidekick.mjs demo --build-log-pilot` from the checkout to see both saved answers beside the log evidence. [Inspect the build-log pilot](build-log-pilot.json) or [compare other workloads](#what-the-benchmarks-show).
+In one Claude Code build-log pilot, the native subagent run used **169,836 host tokens**. Minions used **48,091 host tokens** plus 2,027 worker tokens across four attempts, or **70.5% fewer tokens overall**. Both answers identified the [missing file](demo/asset-build.log#L7), [failed stage](demo/asset-build.log#L8) and [skipped packaging step](demo/asset-build.log#L10).
+
+Replay the comparison from the Minions checkout with Node.js 22+. It runs offline, needs no provider key, and prints both saved answers, their tool calls and token counts.
+
+```sh
+node bin/free-sidekick.mjs demo --build-log-pilot
+```
+
+Each approach ran once through a free gateway. The native parent reread the log twice. Billing and plan credits were unmeasured. If you already know the error string, start with a direct local search. [Inspect the pilot receipt](build-log-pilot.json) · [Compare other workloads](#what-the-benchmarks-show)
 
 [Set up Minions](#ask-your-coding-agent) · [Check a build-log answer offline](#try-the-saved-build-log-demo) · [Compare worker token usage offline](#compare-two-research-passages-offline)
 
