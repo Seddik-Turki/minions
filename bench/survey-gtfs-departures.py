@@ -545,7 +545,7 @@ def normalized_stop_name(name):
     return "".join(char for char in name.casefold() if char.isalnum())
 
 
-def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None, normalize_name=False, by_code=False):
+def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None, normalize_name=False, by_code=False, count_pickup_trips=False):
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
     with ZipFile(path) as archive:
@@ -575,6 +575,7 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
                  if r["route_id"] == route and r["direction_id"] == direction
                  and (active is None or r["service_id"] in active)}
         pickups = defaultdict(Counter)
+        regular_trips = defaultdict(set)
         drop_offs = defaultdict(Counter)
         examples = defaultdict(dict)
         required = ("trip_id", "stop_id", "stop_sequence") if drop_off_examples else ("trip_id", "stop_id")
@@ -586,6 +587,8 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
                     if code not in ("0", "1", "2", "3"):
                         raise ValueError(f"Unknown {field} {code!r} at stop {stop}")
                     counts[stop][code] += 1
+                if count_pickup_trips and r.get("pickup_type", "") in ("", "0"):
+                    regular_trips[stop].add(r["trip_id"])
                 if drop_off_examples:
                     sequence = stop_sequence(r)
                     drop_code = r.get("drop_off_type") or "0"
@@ -596,6 +599,8 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
         entry = dict(stopId=stop, parentStation=candidates[stop][0], scheduledRows=sum(pickups[stop].values()),
                      pickupTypeCounts=dict(sorted(pickups[stop].items())),
                      dropOffTypeCounts=dict(sorted(drop_offs[stop].items())))
+        if count_pickup_trips:
+            entry["regularPickupTrips"] = len(regular_trips[stop])
         if normalize_name or by_code:
             entry["stopName"] = candidates[stop][1]
         if drop_off_examples:
@@ -758,6 +763,8 @@ if __name__ == "__main__":
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00 to 26:00 and same-day 00:00 to 02:00 stop records")
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
+    parser.add_argument("--count-pickup-trips", action="store_true",
+                        help="count distinct trips with regular pickup at each returned route stop")
     parser.add_argument("--drop-off-examples", action="store_true",
                         help="With --route-stops, show the first scheduled visit in file order per stop and drop-off code")
     parser.add_argument("--arrivals", action="store_true",
@@ -815,6 +822,8 @@ if __name__ == "__main__":
         parser.error("--service-date requires --route-ride, --direct-ride, --route-name, --route-stops, --route-stop-code, --trip-matches or --accessibility-shortlist")
     if args.normalize_stop_name and not args.route_stops:
         parser.error("--normalize-stop-name requires --route-stops")
+    if args.count_pickup_trips and not route_stop_query:
+        parser.error("--count-pickup-trips requires --route-stops or --route-stop-code")
     if args.drop_off_examples and not route_stop_query:
         parser.error("--drop-off-examples requires --route-stops or --route-stop-code")
     if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or route_stop_query or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride:
@@ -850,7 +859,8 @@ if __name__ == "__main__":
             elif route_stop_query:
                 label = "route stops"
                 result = route_stops(args.archive, *route_stop_query, by_code=bool(args.route_stop_code), drop_off_examples=args.drop_off_examples,
-                                     service_date=args.service_date, normalize_name=args.normalize_stop_name)
+                                     service_date=args.service_date, normalize_name=args.normalize_stop_name,
+                                     count_pickup_trips=args.count_pickup_trips)
             else:
                 label = "stop visits"
                 result = stop_visits(args.archive, *args.stop_visits, headsigns=args.headsigns)

@@ -7132,7 +7132,7 @@ for s in sorted(excluded, key=lambda s: (-scheduled[s], s))[:3]:
 
 #### How many scheduled trips pick up at a stop visited twice?
 
-At Granite St @ Davis Rd (stop `4023`), route 238 direction 0 had 234 regular-pickup visits on 117 distinct scheduled trips in the pinned feed. Trip `78850125` visited at 06:05 (sequence 33) and again at 06:07 (sequence 36). For a rider asking how many boarding opportunities are on the timetable, keep both visits. For a question asking how many different trips serve the stop, count that trip ID once.
+At Granite St @ Davis Rd (stop `4023`), route 238 direction 0 had 234 regular-pickup visits on 117 distinct scheduled trips in the pinned feed. Trip `78850125` visited at 06:05 (sequence 33) and again at 06:07 (sequence 36). For a rider asking how many boarding opportunities are on the timetable, keep both visits. For a question asking how many different trips serve the stop, count that trip ID once. Run `python bench/survey-gtfs-departures.py FEED.zip --route-stop-code 238 0 4023 --count-pickup-trips` and compare `pickupTypeCounts["0"]` with `regularPickupTrips`.
 
 Across all 13,168 route/direction/stop groups with regular pickup, the feed had 2,314,265 visits and 2,314,143 distinct trip/group pairs. Only three groups had repeated pickups on the same trip. Stop 4023 accounted for 117 of the 122 excess visits. These counts use the entire scheduled feed. Apply the service calendar before answering for a specific day.
 

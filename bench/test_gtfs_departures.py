@@ -489,6 +489,21 @@ class RouteStopsTest(unittest.TestCase):
                         self.assertEqual(result.stdout, "")
                         self.assertIn(f"Invalid thursday flag {flag!r} for service 'W'", result.stderr)
 
+    def test_pickup_trip_count_deduplicates_only_regular_visits_per_stop(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name\nA,Main\nB,Main\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id\nT,R,0\nU,R,0\nV,R,0\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,pickup_type\nT,A,1\nT,A,0\nT,A,\nU,A,0\nV,A,2\nT,B,3\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--route-stops", "R", "0", "Main"]
+            rows = json.loads(subprocess.check_output(cmd + ["--count-pickup-trips"]))["stops"]
+            self.assertEqual([(r["stopId"], r["scheduledRows"], r["regularPickupTrips"]) for r in rows],
+                             [("A", 5, 2), ("B", 1, 0)])
+            self.assertEqual([r.pop("regularPickupTrips") for r in rows], [2, 0])
+            self.assertEqual(rows, json.loads(subprocess.check_output(cmd))["stops"])
+
     def test_stop_code_matches_text_and_returns_all_scheduled_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
