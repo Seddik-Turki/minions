@@ -570,6 +570,50 @@ for term, result in matches.items():
     print(term.decode(), *result)
 ```
 
+#### Can a match excerpt identify the original log record?
+
+For a worker returning late matches from a long log, the excerpt can establish the field value while leaving the event identity ambiguous. Among the 43,590 BGL records at least 300 bytes long, all 43,590 first-300-character prefixes are distinct. Starting the excerpt at the first literal match changes that result. The table covers records where the first match starts after column 300. Each excerpt extends up to 300 characters from that match, as in a column-targeted terminal citation.
+
+| Literal | Cited records | Distinct excerpts | Excerpts shared by multiple records | Records with a shared excerpt | Most records sharing one excerpt |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `error` | 920 | 650 | 68 | 338 | 172 |
+| `timeout` | 752 | 5 | 3 | 750 | 715 |
+
+Lines 851,103 and 851,143 both show `timeout = 1000` followed by the same command and reply fields. Their identical 114-character excerpts begin at columns 610 and 606 respectively. If a parent groups identical quotes to save space, retain every occurrence as a (source, line, column) tuple. Counting the five distinct timeout excerpts would undercount the 752 cited records.
+
+To replay on the same ZIP with Python 3.11 or later:
+
+```python
+import hashlib, sys, zipfile
+from collections import defaultdict
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+with archive.open('rb') as stream:
+    assert hashlib.file_digest(stream, 'sha256').hexdigest() == 'd67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8'
+prefixes = set()
+hits = {term: defaultdict(list) for term in (b'error', b'timeout')}
+records = 0
+with zipfile.ZipFile(archive) as z, z.open('BGL.log') as stream:
+    for n, raw in enumerate(stream, 1):
+        line = raw.removesuffix(b'\n')
+        if len(line) < 300:
+            continue
+        assert line.isascii() and b'\x1b' not in line and b'\r' not in line
+        records += 1
+        prefixes.add(line[:300])
+        for term, groups in hits.items():
+            pos = line.find(term)
+            if pos >= 300:
+                groups[line[pos:pos+300]].append((n, pos+1))
+print('prefixes', records, len(prefixes))
+for term, groups in hits.items():
+    repeated = [rows for rows in groups.values() if len(rows) > 1]
+    most = max(groups.values(), key=len)
+    print(term.decode(), sum(map(len,groups.values())), len(groups), len(repeated),
+          sum(map(len,repeated)), len(most), most[:2])
+```
+
 ### Retrieving a known alert line from a retained capture
 
 The pinned BGL.log (archive MD5 `4452953c470f2d95fcb32d5f6e733f7a`) was split in file order into 45 captures of at most 16 MiB, ending each capture on a whole record. For each of the 37 captures containing a labeled alert (first field other than `-`), the parent requested its first alert by the already-known line number. Across these lookups, reading the whole capture would consume 608,967,964 bytes. Trying a 64 KiB prefix then reading the remainder on a miss would consume 508,698,253 bytes. Only six requested lines ended within that prefix.
