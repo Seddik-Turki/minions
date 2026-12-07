@@ -10910,6 +10910,45 @@ SELECT carrier, scheduled, timed, round(60.0 * timed_miles / timed_minutes,2) AS
 FROM carrier_totals ORDER BY carrier;
 ```
 
+#### Does Delta still lead American when both get the same route weights?
+
+A reviewer comparing carrier rates can ask two separate questions. First, restrict the comparison to origin–destination pairs flown by both carriers with recorded airborne minutes. Then give each shared route the same weight for both carriers. On the pinned 2013 NYC flights, 15 shared routes account for 16,482 eligible AA flights and 17,960 eligible DL flights.
+
+| Route selection and weighting | AA, route miles per airborne hour | DL, route miles per airborne hour |
+| --- | ---: | ---: |
+| All eligible flights, each carrier's own airborne minutes | 426.84 | 427.65 |
+| Shared routes, each carrier's own airborne minutes | 440.26 | 442.75 |
+| Shared routes, same combined airborne-minute weights | 438.53 | 442.52 |
+
+DL leads under all three definitions, but the common-weight gap is 3.98 mph before rounding the carrier rates. It also leads on 13 of the 15 shared routes. AA leads on LGA–MIA and JFK–LAX. A worker can verify the common-weight result from each carrier's total miles and airborne minutes per route. Use the combined minutes from both carriers as each route's weight. The comparison describes the recorded flights and leaves aircraft, weather and other within-route differences uncontrolled.
+
+```sql
+WITH by_route AS (
+  SELECT origin, dest, carrier, count(*) AS flights,
+         sum(CAST(distance AS INTEGER)) AS miles,
+         sum(CAST(air_time AS INTEGER)) AS minutes
+  FROM flights
+  WHERE carrier IN ('AA','DL') AND nullif(air_time,'') IS NOT NULL
+  GROUP BY origin, dest, carrier
+), shared AS (
+  SELECT a.origin, a.dest, a.flights AS aa_n, d.flights AS dl_n,
+         a.miles AS aa_miles, d.miles AS dl_miles,
+         a.minutes AS aa_min, d.minutes AS dl_min,
+         60.0 * a.miles / a.minutes AS aa_rate,
+         60.0 * d.miles / d.minutes AS dl_rate
+  FROM by_route AS a JOIN by_route AS d USING (origin, dest)
+  WHERE a.carrier='AA' AND d.carrier='DL'
+)
+SELECT count(*) AS routes, sum(aa_n) AS aa_flights, sum(dl_n) AS dl_flights,
+       60.0 * sum(aa_miles) / sum(aa_min) AS aa_pooled,
+       60.0 * sum(dl_miles) / sum(dl_min) AS dl_pooled,
+       sum(aa_rate * (aa_min + dl_min)) / sum(aa_min + dl_min) AS aa_standardized,
+       sum(dl_rate * (aa_min + dl_min)) / sum(aa_min + dl_min) AS dl_standardized,
+       sum(aa_miles * dl_min > dl_miles * aa_min) AS aa_route_wins,
+       sum(aa_miles * dl_min < dl_miles * aa_min) AS dl_route_wins
+FROM shared;
+```
+
 ### Does arrival-delay coverage change with departure delay?
 
 Among the 328,521 flights with a recorded departure delay in the pinned nycflights13 data, arrival delay was missing for 257 of 27,059 departures delayed at least an hour (0.95%) and 918 of 301,462 departures below that threshold (0.30%). The missing rate was higher for the hour-late group in 31 of 36 origin-airport/month pairs and lower in five. A complete-case arrival metric therefore loses a larger fraction of hour-late departures overall. The unobserved arrival delays could fall on either side of an arrival target.
