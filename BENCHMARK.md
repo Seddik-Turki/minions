@@ -1188,6 +1188,39 @@ WHERE total > 0 AND 2 * (covered - alerts) < total
 ORDER BY review_order;
 ```
 
+#### Does a zero-alert day have records from every UTC hour?
+
+For a daily monitoring review, ask the worker to report both tagged records and the number of hours with any records. The [BGL hourly export](demo/bgl-hourly-counts.csv) spans 216 UTC calendar dates from June 3, 2005 through January 4, 2006. Twenty-six dates with records had zero tagged records. Only one of those dates, November 2, had records in all 24 hour buckets. June 3, the first date in the export, had zero alerts across two observed hours. One further calendar date had no records at all.
+
+| Hour coverage | Calendar dates | Dates with records and zero alerts | Recorded alerts |
+| --- | ---: | ---: | ---: |
+| All 24 UTC hours represented | 11 | 1 | 6,591 |
+| Between 1 and 23 hours represented | 204 | 25 | 341,869 |
+| No recorded hours | 1 | 0 | Unknown |
+
+Filtering to dates with all hours represented also drops the largest recorded daily count: June 12 had 152,183 tagged records across 14 observed hours. Pick the denominator to suit the question. For recorded volume, retain partial dates and label their coverage. For a rule requiring activity in every hour, count the eligible dates explicitly. Even 24 represented hours establish only that each bucket contains a record. The export cannot establish continuous logging within an hour.
+
+Replay in SQLite with the bundled CSV imported into `hours(hourStart INTEGER, alerts INTEGER, records INTEGER)`. The calendar join leaves the alert sum null for a date with no records.
+
+```sql
+WITH RECURSIVE daily AS (
+  SELECT date(hourStart, 'unixepoch') AS day, COUNT(DISTINCT hourStart) AS hours,
+         SUM(alerts) AS alerts
+  FROM hours WHERE records > 0 GROUP BY day
+), calendar(day) AS (
+  SELECT MIN(day) FROM daily
+  UNION ALL
+  SELECT date(day, '+1 day') FROM calendar WHERE day < (SELECT MAX(day) FROM daily)
+)
+SELECT CASE WHEN d.day IS NULL THEN 'no records'
+            WHEN hours = 24 THEN 'all 24 hours represented'
+            ELSE 'partial day' END AS coverage,
+       COUNT(*) AS days, COUNT(*) FILTER (WHERE alerts = 0) AS observed_zero_days,
+       SUM(alerts) AS recorded_alerts
+FROM calendar LEFT JOIN daily d USING (day)
+GROUP BY coverage ORDER BY coverage;
+```
+
 #### What does one review hour per observed month cost in alert coverage?
 
 A worker asked to inspect seven hours cannot cover every observed UTC month in the [BGL hourly export](demo/bgl-hourly-counts.csv). Its 3,619 hourly rows span eight months, June 2005 through January 2006, including the partial months at both ends. At eight slots, the choice of sampling rule changes what the worker sees:
