@@ -16449,6 +16449,8 @@ The CLI also recognizes case variants, Fig. and Fig, and a period followed by wh
 
 Uppercase Roman numerals are also accepted as the printed label. They cover 84 additional caption rows, ranging from I through VIII on this archive. For example, `--caption-label 1906.08871 Table IV` returns archive index 9. Use the numeral printed on the paper when issuing the lookup. Decimal and Roman labels are queried separately.
 
+Another 52 rows use a decimal number followed by whitespace, including five captions with a vertical bar after the space. Accepting a whitespace boundary for decimal labels brings lookup coverage to all 2,878 nonblank captions in this archive. A lookup can still return several rows when a paper repeats a label.
+
 For paper 1911.04474, Table 1 is archive index 5. Run `python bench/survey-qasper.py ARCHIVE --caption-label 1911.04474 Table 1` to list every matching caption, filename and paper-qualified index. Supply the selected index to `--check-answer-caption`. For a repeated label, inspect the captions and surrounding text before choosing.
 
 ```python

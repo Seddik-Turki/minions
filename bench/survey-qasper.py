@@ -2405,8 +2405,7 @@ if __name__ == "__main__":
         if kind not in ("Table", "Figure") or not (roman or re.fullmatch(r"[1-9][0-9]*", number)):
             parser.error("--caption-label expects Table or Figure and a positive decimal or uppercase Roman numeral")
         prefix = r"(?:Figure|Fig\.?)" if kind == "Figure" else "Table"
-        ending = r"(?=\s|:|\.(?:\s|$)|$)" if roman else r"\s*(?::|\.(?=\s|$))"
-        label = re.compile(rf"^{prefix}\s+{number}{ending}", re.IGNORECASE)
+        label = re.compile(rf"^{prefix}\s+{number}(?=\s|:|\.(?:\s|$)|$)", re.IGNORECASE)
         result = {"paper": pid, "label": f"{kind} {number}", "matches": [
             {"captionId": f"{pid}/{index}", "file": item["file"], "caption": item["caption"]}
             for index, item in enumerate(papers[pid]["figures_and_tables"], 1) if label.match(item["caption"])
