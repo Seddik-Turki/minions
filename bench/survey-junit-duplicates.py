@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 import hashlib
 from itertools import groupby
 import json
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -197,6 +198,10 @@ def emit_rows(rows, args):
             if args.diagnostic > len(rows):
                 raise ValueError(f"diagnostic {args.diagnostic} outside case with {len(rows)} selected diagnostics")
             rows = [rows[args.diagnostic - 1]]
+            if args.expect_body_sha256:
+                actual = next(body_digests(rows))["sha256"]
+                if actual != args.expect_body_sha256.lower():
+                    raise ValueError(f"selected diagnostic body SHA-256 differs: got {actual}")
     for row in rows:
         sys.stdout.buffer.write(json_line(row))
 
@@ -364,7 +369,12 @@ if __name__ == "__main__":
                         help="with --compare-bodies, also compare body counts per suite, classname and testcase name")
     parser.add_argument("--diagnostic", type=int, metavar="N",
                         help="with --case, emit its Nth selected diagnostic in XML order (one-based)")
+    parser.add_argument("--expect-body-sha256", metavar="HEX",
+                        help="with --diagnostic, verify the selected body against a saved --body-digests hash")
     args = parser.parse_args()
+    if args.expect_body_sha256 is not None:
+        if args.diagnostic is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_body_sha256):
+            parser.error("--expect-body-sha256 requires --diagnostic and a 64-digit hexadecimal digest")
     if args.diagnostic is not None and (args.case is None or args.diagnostic < 1):
         parser.error("--diagnostic needs --case SUITE CASE and a positive one-based index")
     if args.by_case and args.compare_bodies is None:

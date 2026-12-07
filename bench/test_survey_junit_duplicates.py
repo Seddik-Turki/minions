@@ -311,6 +311,21 @@ class FailureRowsTest(unittest.TestCase):
                 self.assertEqual(error.exception.stdout, b"")
                 self.assertEqual(error.exception.returncode, 2)
 
+    def test_expected_digest_detects_a_shift_with_the_same_failure_message(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            report.write_text('<testsuite><testcase><rerunFailure message="same"/>'
+                              '<failure message="same"/></testcase></testsuite>')
+            retry = ("--include-retries",)
+            lookup = ("--case", "1", "1", "--diagnostic", "1")
+            digest = json.loads(run(*retry, "--body-digests", report=report).splitlines()[0])["sha256"]
+            guard = ("--expect-body-sha256", digest.upper())
+            self.assertEqual(run(*retry, *lookup, *guard, report=report), run(*retry, *lookup, report=report))
+            for args in [(*lookup, *guard), guard, (*lookup, "--expect-body-sha256", "")]:
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    run(*args, report=report)
+                self.assertEqual(failed.exception.stdout, b"")
+
     def test_index_omits_bodies_and_case_matches_full_output(self):
         full = [json.loads(line) for line in run("--include-retries", report=self.report).splitlines()]
         index = run("--include-retries", "--index", report=self.report).decode("utf8")
