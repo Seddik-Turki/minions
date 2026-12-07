@@ -19464,6 +19464,8 @@ For the 1,181 ambiguous starts, compare each candidate's immediately preceding a
 
 Choosing the matching line nearest the old line number gave a unique correct choice for 970 of the 1,181 ambiguous starts and a unique wrong choice for 188. Of 23 equal-distance ties, 22 included the corresponding statement; one excluded it. For example, in pip 20.2 line 77 of `pip/_internal/self_outdated_check.py` returned early when the state file path was missing. In 20.3 the nearest matching `return` was line 73, inside the path ownership check. The original guard and return moved to lines 68 and 69. Check the guard before carrying the finding forward.
 
+A worker can also send the enclosing class and function names with a quote. On the same 1,181 repeated lines, keeping only hits under the same chain of definition names left one correct candidate for 728 statement starts. The other 453 still had multiple candidates, including the correct line. For example, the quote from pip 20.2 line 164 in `pip/_internal/models/link.py` occurred only once inside `Link.egg_fragment` in 20.3, at line 165. Both `builtin_str` assignments above are at module scope, so the definition name provides no distinction there. This replay uses the line spans of class and function definitions. A renamed definition or a changed tree needs a separate check.
+
 Append this block to the preceding replay. It checks every search result against the target line established by the tree comparison.
 
 ```python
@@ -19477,12 +19479,29 @@ def source_rows(version, path):
     encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
     return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n").split("\n")
 
+def definition_paths(rows):
+    owners = [()] * (len(rows) + 1)
+
+    def visit(node, path):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            path = (*path, node.name)
+            for line in range(node.lineno, node.end_lineno + 1):
+                owners[line] = path
+        for child in ast.iter_child_nodes(node):
+            visit(child, path)
+
+    visit(ast.parse("\n".join(rows), type_comments=True), ())
+    return owners
+
+scope_results = Counter()
 matches = Counter()
 context_results = Counter()
 nearest_results = Counter()
 for old_version, version, path, old, new in moved_pairs:
     left = source_rows(old_version, path)
     right = source_rows(version, path)
+    old_owner = definition_paths(left)
+    new_owner = definition_paths(right)
     locations = defaultdict(set)
     for line, text in enumerate(right, 1):
         locations[text].add(line)
@@ -19496,6 +19515,8 @@ for old_version, version, path, old, new in moved_pairs:
             print(key, old_version, version, path, a, b, sorted(hits)[:5])
         matches[key] += 1
         if len(hits) > 1:
+            scoped = {line for line in hits if new_owner[line] == old_owner[a]}
+            scope_results[len(scoped) == 1, b in scoped] += 1
             distance = min(abs(line-a) for line in hits)
             closest = {line for line in hits if abs(line-a) == distance}
             nearest_results[len(closest), b in closest] += 1
@@ -19507,6 +19528,7 @@ for old_version, version, path, old, new in moved_pairs:
 print(sorted(matches.items()))
 print(sorted(context_results.items()))
 print(sorted(nearest_results.items()))
+print(sorted(scope_results.items()))
 ```
 
 #### Do first and last appearances prove a file was shipped in every release between them?
