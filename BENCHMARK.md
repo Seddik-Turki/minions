@@ -19277,6 +19277,10 @@ For example, `pip/_vendor/distlib/_backport/__init__.py` occurs in 21.3 and 22.1
 
 Give each worker an ordered slice of the pinned wheels. Ask for each key's consecutive runs of release indices. The parent can merge touching runs at shard boundaries and keep an interior gap explicit. Consecutive here means adjacent in the supplied 27-wheel inventory. Other pip releases are outside the comparison.
 
+What should a worker reopen for a line-oriented source review? Of the 218 raw-payload gap pairs, 181 have the same path and identical bytes after replacing CRLF with LF, five lack the path, and 32 still differ. The 132/136/132-byte initializer above is a line-ending-only example. Rebuilding histories with the normalized digest yields 3,675 distinct path/content keys and 37 falsely included release pairs under the first-to-last shortcut.
+
+For a question about exact artifact bytes, retain the raw digest. If the review explicitly ignores CRLF versus LF, a worker can compare a second digest computed with that one transformation. The comparison preserves lone CR, trailing spaces and the final newline. A remaining difference calls for inspection of the changed bytes before drawing conclusions about behavior.
+
 Replay from the checkout with the pinned wheel directory as the first argument.
 
 ```python
@@ -19288,11 +19292,16 @@ from zipfile import ZipFile
 survey = runpy.run_path("bench/survey-pip-vendoring.py")
 versions = [name.split("-")[1] for name in survey["PUBLISHED"]]
 paths, payloads = defaultdict(list), defaultdict(list)
+states, normalized = [], {}
 for index, version in enumerate(versions):
+    states.append({})
     with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
         for path in sorted(set(wheel.namelist())):
             if path.startswith("pip/") and path.endswith(".py"):
-                digest = hashlib.sha256(wheel.read(path)).hexdigest()
+                raw = wheel.read(path)
+                digest = hashlib.sha256(raw).hexdigest()
+                states[index][path] = digest
+                normalized[digest] = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
                 paths[path].append(index)
                 payloads[path, digest].append(index)
 
@@ -19304,6 +19313,26 @@ for inventory in (paths, payloads):
     if gaps:
         key, a, b = gaps[0]
         print(key, versions[a], versions[a+1:b], versions[b])
+
+counts = defaultdict(int)
+for (path, digest), indexes in payloads.items():
+    for left, right in zip(indexes, indexes[1:]):
+        for mid in range(left+1, right):
+            other = states[mid].get(path)
+            if other is None:
+                kind = "path absent"
+            elif normalized[digest] == normalized[other]:
+                kind = "CRLF/LF only"
+            else:
+                kind = "other bytes differ"
+            counts[kind] += 1
+print(dict(counts))
+canonical = defaultdict(list)
+for index, rows in enumerate(states):
+    for path, digest in rows.items():
+        canonical[path, normalized[digest]].append(index)
+print(len(canonical), sum(b-a-1 for indexes in canonical.values()
+                          for a,b in zip(indexes, indexes[1:])))
 ```
 
 #### Which callers followed a module to its new path?
