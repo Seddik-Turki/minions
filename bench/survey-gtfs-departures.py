@@ -264,7 +264,7 @@ def ride_witness(visits, origin, destination, via=None):
     return None
 
 
-def route_ride(path, route, direction, origin, destination, day, *, via=None):
+def route_ride(path, route, direction, origin, destination, day, *, via=None, endpoint_counts=False):
     if direction not in ("0", "1") or not all(v.strip() for v in (route, origin, destination)):
         raise ValueError("supply nonblank route and stop IDs and direction 0 or 1")
     with ZipFile(path) as archive:
@@ -284,9 +284,24 @@ def route_ride(path, route, direction, origin, destination, day, *, via=None):
               "matchingTrips": 0, "witness": None}
     if via is not None:
         result["viaStop"] = via
+    if endpoint_counts:
+        counts = {"boarding": 0, "alighting": 0, "both": 0, "inOrder": 0}
+        result["endpointTrips"] = counts
     if selected:
         for trip, visits in read_trip_visits(path, *sorted(selected), include_windows=True).items():
             witness = ride_witness(visits, origin, destination, via)
+            if endpoint_counts:
+                board = any(not row["hasWindow"] and row["stop_id"] == origin and row["pickup_type"] == "0"
+                            for _, row in visits)
+                alight = any(not row["hasWindow"] and row["stop_id"] == destination and row["drop_off_type"] == "0"
+                             for _, row in visits)
+                counts["boarding"] += board
+                counts["alighting"] += alight
+                counts["both"] += board and alight
+                ordered = witness
+                if via is not None and witness is None and board and alight:
+                    ordered = ride_witness(visits, origin, destination)
+                counts["inOrder"] += ordered is not None
             if witness is not None:
                 result["matchingTrips"] += 1
                 if result["witness"] is None:
@@ -704,6 +719,8 @@ if __name__ == "__main__":
                         help="compare trips after shifting clocks by the first departure difference, in seconds")
     parser.add_argument("--against-feed", type=Path, metavar="ZIP",
                         help="read the right trip of --compare-trip-visits from a second feed")
+    parser.add_argument("--endpoint-counts", action="store_true",
+                        help="with --route-ride, count trips allowing boarding, alighting, both, and both in order before any via-stop filter")
     mode.add_argument("--route-ride", nargs=4, metavar=("ROUTE_ID", "DIRECTION_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
                       help="Find a direct-ride witness across scheduled trips on --service-date")
     mode.add_argument("--direct-ride", nargs=3, metavar=("TRIP_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
@@ -760,6 +777,8 @@ if __name__ == "__main__":
         parser.error("--accessibility-shortlist requires a positive N and --service-date")
     if args.via_stop is not None and (not args.via_stop.strip() or not (args.direct_ride or args.route_ride)):
         parser.error("--via-stop requires a nonblank stop ID and --direct-ride or --route-ride")
+    if args.endpoint_counts and not args.route_ride:
+        parser.error("--endpoint-counts requires --route-ride")
     if args.route_ride and not args.service_date:
         parser.error("--route-ride requires --service-date")
     if args.service_date and not (args.route_ride or args.direct_ride or args.route_name is not None or args.route_stops or args.trip_matches or args.accessibility_shortlist):
@@ -779,7 +798,8 @@ if __name__ == "__main__":
                 result = station_visits(args.archive, args.station_visits)
             elif args.route_ride:
                 label = "route ride"
-                result = route_ride(args.archive, *args.route_ride, args.service_date, via=args.via_stop)
+                result = route_ride(args.archive, *args.route_ride, args.service_date, via=args.via_stop,
+                                    endpoint_counts=args.endpoint_counts)
             elif args.direct_ride:
                 label = "direct ride"
                 result = direct_ride(args.archive, *args.direct_ride, service_date=args.service_date, via=args.via_stop)

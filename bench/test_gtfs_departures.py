@@ -56,6 +56,11 @@ class ScheduledTripMatchTest(unittest.TestCase):
             result = json.loads(subprocess.check_output(cmd + ["2026-12-07"]))
             self.assertEqual((result["scheduledTrips"],result["matchingTrips"]), (3,2))
             self.assertEqual(result["witness"], {"tripId":"A","boardSequence":0,"alightSequence":30})
+            self.assertNotIn("endpointTrips", result)
+            for via, expected in [([], 2), (["--via-stop", "missing"], 0)]:
+                detailed = json.loads(subprocess.check_output(cmd + ["2026-12-07", "--endpoint-counts", *via]))
+                self.assertEqual(detailed["endpointTrips"], {"boarding":3,"alighting":3,"both":3,"inOrder":2})
+                self.assertEqual(detailed["matchingTrips"], expected)
             inactive = json.loads(subprocess.check_output(cmd + ["2026-12-08"]))
             self.assertEqual((inactive["scheduledTrips"],inactive["matchingTrips"],inactive["witness"]), (0,0,None))
 
