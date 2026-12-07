@@ -4695,6 +4695,15 @@ sizes = {r["example"]: len(r["markdown"].encode("utf-8")) for r in examples}
 print("equal byte lengths", [(a, b) for a, b in collisions if sizes[a] == sizes[b]])
 ```
 
+A live Groq worker (`openai/gpt-oss-120b`) received two separate synthetic three-line captures. The instructions defined A as a dash alone on line 2 and B as a dash followed by three ASCII spaces. Both captures began with `items` and ended with `end`. The same prompt asked for the fixture letter, line 2 encoded as a JSON string, and a citation. Each completed attempt recorded `read_file` and two requests.
+
+| Supplied line 2 (JSON) | Answer | Live receipt quoted line 2 | Worker input / output tokens |
+| --- | --- | --- | ---: |
+| `"-   "` | B, exact string | No | 830 / 274 |
+| `"-"` | A, exact string | Yes | 784 / 185 |
+
+The first reply escaped both angle brackets in its terminal citation. Its live receipt omitted `sourceLines`, so the parent checked the quote directly against the supplied text. Replaying both verbatim answers against their captures with the development checkout's `replayTerminalCitations` recovered line 2 with its original spacing in both cases. This pair exercises exact reads and receipt verification. It has one run per input and no parent-only usage comparison.
+
 #### Which Markdown fixtures distinguish six candidate renderer settings?
 
 Suppose a migration reviewer has six candidate configurations and can ask a worker to report only whether each probe's serialized HTML exactly matches the published example. Four fixtures suffice to distinguish the six configurations in markdown-it-py 4.0.0. Three fixtures distinguish at most five. Across all 652 fixtures there were 12 distinct pass/fail patterns; checking every subset of up to four patterns found 22 four-pattern solutions. This table uses the lexicographically earliest example IDs.
