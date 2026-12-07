@@ -3139,6 +3139,48 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
     prior = calls
 ```
 
+### Can identical contents identify a wheel file that changed paths?
+
+In the 26 adjacent pinned pip upgrades, 285 file paths under `pip/` disappeared and 358 appeared, counted per upgrade. Matching removed and added files within the same upgrade by their complete uncompressed bytes produced six possible old/new path pairs. Only two had nonempty contents. In 20.0 → 20.1, `pip/_internal/distributions/source.py` matched `pip/_internal/distributions/sdist.py`. In 22.3 → 23.0, the vendored `pep517/_compat.py` matched `pyproject_hooks/_compat.py`.
+
+The four empty-file matches show why even a unique candidate needs review. One removed initializer in 20.0 matched three newly added initializers in 20.1. In 25.0 → 25.1 the only empty removed path was `pip/_vendor/resolvelib/compat/__init__.py` and the only empty added path was `pip/_vendor/dependency_groups/py.typed`. Their contents and candidate counts agree, yet the filenames serve different roles. Give the worker both paths, the payload length, and all alternatives before asking it to trace a move. To establish history, check the source change or its callers. The wheel comparison covers byte-preserving candidates only.
+
+Replay with the pinned wheel directory as the first argument. Version-specific distribution metadata is outside the `pip/` package tree.
+
+```python
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import runpy, sys
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+removed_count = added_count = 0
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        files = [i for i in archive.infolist() if i.filename.startswith("pip/") and not i.is_dir()]
+        current = {i.filename: archive.read(i) for i in files}
+        assert len(files) == len(current)
+    if previous is not None:
+        old_name, old = previous
+        removed = defaultdict(list)
+        added = defaultdict(list)
+        for path in sorted(old.keys() - current.keys()):
+            removed[old[path]].append(path)
+        for path in sorted(current.keys() - old.keys()):
+            added[current[path]].append(path)
+        removed_count += sum(map(len, removed.values()))
+        added_count += sum(map(len, added.values()))
+        for payload, paths in removed.items():
+            if payload in added:
+                print(old_name, name, len(payload), paths, added[payload])
+    previous = name, current
+print(removed_count, added_count)
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
