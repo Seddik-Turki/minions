@@ -13383,6 +13383,26 @@ FROM pairs GROUP BY k ORDER BY k;
 
 In one [worker trial](bench/receipts/carrier-reversal-membership.json), Groq GPT-OSS 120B received the two lists for thresholds 30 and 100. It correctly identified 9E/EV entering, 9E/MQ and FL/WN leaving, and AA/MQ remaining, and cited both rows accurately. Its explanation used the eligible-pair totals (48 and 45). The reversal lists themselves shrank from three pairs to two. The worker made two requests using 797 input and 604 output tokens. The trial measured interpretation of the supplied lists. A second run on the same route with the identical prompt supplied a yes/no reversal flag for every eligible pair on the same two lines. It also got the pair changes right, using two requests and 1,298 input plus 639 output tokens. The compact run used 501 fewer worker input tokens (38.6%). The detailed answer pointed to lines 2 and 3 with backslash-escaped angle brackets, and its receipt contained no sourceLines excerpts. Only the compact run returned both verifiable excerpts. Each representation was tried once. Both inputs used precomputed reversal flags or lists, and the comparison covers worker usage only.
 
+The checkout's offline citation replay resolves lines 2 and 3 for both saved answers. The compact excerpts reproduce both rows in full (29 and 23 characters). Each detailed excerpt contains the first 300 characters of its 491- or 461-character row. In particular, the 30-flight excerpt ends before `FL/WN=yes`. A reviewer checking why FL/WN left the list needs the original row. Recovering the line number alone does not establish every claim about its contents.
+
+Run from the checkout with Node in ES module mode to compare each recovered excerpt with the original input:
+
+```javascript
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {replayTerminalCitations} from './worker.mjs';
+const receipt = JSON.parse(readFileSync('bench/receipts/carrier-reversal-membership.json', 'utf8'));
+for (const run of [receipt, receipt.allEligiblePairsRun]) {
+  const {sourceLines} = replayTerminalCitations(run.answer, run.terminalOutput, run.sourceLines);
+  assert.deepEqual(sourceLines.map(row => row.line), [2, 3]);
+  for (const row of sourceLines) {
+    const original = run.terminalOutput.split('\n')[row.line - 1];
+    assert.ok(row.truncated ? original.startsWith(row.text) : original === row.text);
+    console.log(row.line, row.text.length, original.length, row.truncated === true);
+  }
+}
+```
+
 #### Can pairwise route comparisons form a leaderboard?
 
 Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
