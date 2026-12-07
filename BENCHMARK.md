@@ -925,6 +925,45 @@ The same replay reports overlap among the three tags with the most distinct reco
 
 A synthetic privacy check supplied only a fleet size of 10 and category counts of 7 and 6. The Nemotron worker returned the tight range 7 through 10 and identified one sufficient additional aggregate, the intersection count. Enumerating all 25,200 possible ordered pairs of sets confirmed every integer in the range and the formula 13 minus the intersection. The answer cited lines 1 through 3, while the receipt reproduced only line 1; the parent checked both counts against the input. An offline replay of the parser in the checkout registered with Codex also returned only line 1. The release branch replay at 2557875 returned all three lines through a simulated OpenCode process. The live trial did not record a startup fingerprint, so its exact running revision remains unknown. The OpenCode route reported 9,061 input tokens, 131 output tokens and cost 0 after a Gemini 503 (140 input and 18 output tokens reported, incomplete usage). A local calculation suffices for this two-category question.
 
+#### Can one example per alert tag show a different node each time?
+
+A reviewer wants one source line for each alert tag and as many different recorded node IDs as those lines can show. In the 4,747,963-row BGL archive, choosing the first identifiable row for each of the 38 tags with a node yielded only 33 distinct node IDs. A single file-order scan reached **38 distinct IDs in 38 rows** by accepting a row when both its tag and its recorded node were still unassigned. Keep one additional row for each of the three tags that never recorded a node. This gives 41 citable examples and reaches the upper bound of 38 identifiable nodes for this assignment.
+
+The first identifiable KERNCON, KERNMNT and KERNMNTF rows all name `R00-M0-NC-I:J18-U11`. The selection keeps KERNCON at archive line 2,418,346, moves KERNMNT one row later to 2,935,880, and moves KERNMNTF two rows later to 2,935,897. Those three lines show three different node IDs. This is a sample for inspecting varied examples. Estimating how common an ID is requires the original counts.
+
+On another export, accepting the first unused node can strand a later tag. For example, with records A/X, A/Y, B/X in order, choosing A/X leaves B without an unused ID; A/Y and B/X would cover both. Check that every tag with a known ID received a distinct assignment before claiming maximum coverage. The replay below performs that check against the complete scan.
+
+```python
+import sys, zipfile
+
+first = {}         # First alert for each tag, including unknown nodes.
+first_known = {}   # First identifiable alert for each tag.
+distinct = {}      # One example per tag, preferring an unused node.
+used = set()
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
+    for line, record in enumerate(stream, 1):
+        tag, _, _, node, _ = record.split(None, 4)
+        if tag == b"-":
+            continue
+        first.setdefault(tag, (line, node))
+        if node in (b"-", b"NULL"):
+            continue
+        first_known.setdefault(tag, (line, node))
+        if tag not in distinct and node not in used:
+            distinct[tag] = (line, node)
+            used.add(node)
+print("identifiable tags", len(first_known), "distinct first nodes", len({n for _, n in first_known.values()}))
+print("tags assigned distinct nodes", len(distinct), "still unassigned", sorted(first_known.keys()-distinct.keys()))
+print("only unknown nodes", sorted(first.keys()-first_known.keys()))
+for tag in (b"KERNCON", b"KERNMNT", b"KERNMNTF"):
+    print(tag, first_known[tag], distinct[tag])
+assert distinct.keys() == first_known.keys()
+queue = {tag: distinct.get(tag, example) for tag, example in first.items()}
+assert len(queue) == len(first) and len(used) == len(distinct)
+for tag, (line, node) in sorted(queue.items()):
+    print(tag.decode(), line, node.decode())
+```
+
 #### Which day brought the most newly affected nodes?
 
 A busy aggregate alert stream can hide long gaps for individual IDs. Among 348,189 tagged alerts with a recorded node ID, the largest gap between adjacent alerts anywhere was 330,071 seconds (under four days). Group those same alerts by ID and 5,812 IDs had at least one gap over seven days, for 11,888 such gaps. The largest was 17,514,476 seconds (over 202 days) between archive rows 738,941 and 4,746,538 for `R27-M0-NA-C:J11-U11`. To delegate a recurrence investigation, specify which records qualify and which ID must match at both ends. In 10,953 of the 11,888 long gaps, the archive contains at least one intervening untagged record for the same ID. The longest gap contains 95 such records. Inspect other event types before calling a gap silent. For the remaining 935 gaps the archive alone cannot distinguish an idle node, downtime, or missing telemetry. The comparison uses epoch seconds and includes only intervals bounded by two observed alerts. Replay with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --node-alert-gaps`.
