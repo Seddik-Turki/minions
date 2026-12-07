@@ -19373,6 +19373,8 @@ A per-worker cap changes which release tickets can be covered. At 256 tokens, in
 
 If the worker's task is to explain the source difference, send a job ID, full path and diff. Keep the release triples with the parent, which can attach a verified finding to every ticket for that job. The last column counts tickets mapped to whole packets at or below the cap. A task that asks the worker to judge version-specific behavior needs the relevant release context in its input.
 
+Reply order also matters when attaching results to release tickets. Five paths each have several different comparisons, including three for `pip/_internal/req/req_set.py`. In a replay that returns the diff itself as a stand-in for a finding, keeping only the last reply for each path attaches the wrong diff to 7 of 32 tickets in the listed job order. Matching replies by their assigned job ID restores all 32 ticket-to-diff associations even when replies arrive in reverse order. The IDs are local to this batch.
+
 Append this block to the previous replay and pass a directory containing `js-tiktoken` 1.0.21 as the second argument. Release triples are ordered as the earlier reference, the intervening release under review and the return of the reference contents.
 
 ```python
@@ -19401,6 +19403,19 @@ for (path, before, after), tickets in sorted(jobs.items()):
 
 def expand(packets):
     return Counter((path, ticket, tuple(diff)) for path, tickets, diff in packets for ticket in tickets)
+
+# Echo each comparison to check how the parent attributes asynchronous replies.
+jobs_by_id = dict(enumerate(grouped, start=1))
+replies = [(job_id, diff) for job_id, (_, _, diff) in jobs_by_id.items()]
+by_path = {jobs_by_id[job_id][0]: diff for job_id, diff in replies}
+misassigned = sum(1 for path, _, expected in flat if by_path[path] != expected)
+print("tickets misassigned using path alone", misassigned)
+assert misassigned == 7
+restored = []
+for job_id, returned_diff in reversed(replies):
+    path, tickets, _ = jobs_by_id[job_id]
+    restored.append([path, tickets, returned_diff])
+assert expand(restored) == expand(flat)
 
 assert expand(flat) == expand(grouped)
 counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
