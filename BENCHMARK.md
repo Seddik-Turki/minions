@@ -22708,6 +22708,10 @@ print(dict(ambiguity))
 
 A documentation reviewer can ask a worker to check example commands and the output the reader is supposed to see. Across 79,050 docstring occurrences in the 27 pinned pip wheels, 1,561 contained the literal prompt marker `>>>`. Python 3.12.16's doctest parser found 5,462 examples in 1,557 of those docstrings. Of the examples, 3,299 had nonempty expected output and 2,163 had none. An example with no output may still perform setup for the next example. Keep the enclosing docstring and example order in the worker's assignment. None of the parsed examples carried an explicit positive doctest skip directive.
 
+An output-only review queue would omit 51 example occurrences with an explicit top-level `assert`. For instance, pip 20.0's `pip/_vendor/webencodings/__init__.py` documents `assert keyword.lower() == u'background'` with no expected output. Give the worker the assertion and the setup that defines `keyword` when asking what behavior the example promises.
+
+Of the 2,163 examples with empty expected output, 1,182 were assignments, 445 were imports, 435 were expression statements, 51 had a top-level assertion, and 49 were class or function definitions, `with` statements or `try` statements. One additional prompt was incomplete as standalone Python: `with requests.Session() as s:` in pip 20.0's `pip/_vendor/requests/sessions.py`. The doctest parser extracted the prompt, while parsing its source as Python 3.12 raised a syntax error. These counts classify source syntax only and include repeated releases.
+
 The other four marked docstrings raised a parser error. All four belonged to `dumps` in `pip/_vendor/toml/encoder.py`, lines 35–55 in pip 20.2, 20.3, 21.0 and 21.1. Python reported inconsistent leading whitespace in the decoded example. Send those occurrences for source inspection. To see one, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --docstring-lines 20.2 pip/_vendor/toml/encoder.py dumps`. The counts include repeated releases. Parsing establishes example boundaries and recorded output; this replay executes no example and measures no pass rate.
 
 In a separate synthetic worker trial, the same `bool(queue)` prompt appeared before and after a queue mutation. The worker identified both documented outputs and their correct lines, and correctly said execution was unverified. It wrote “terminal line 4” and “terminal line 7” using prose spacing instead of the requested `terminal:4` and `terminal:7`. The receipt recovered both output lines and both prompt lines. The strict review failed on citation format alone. Groq served `openai/gpt-oss-120b` with one `read_file` tool type, two requests, 786 input tokens and 283 output tokens. This was one syntax-and-evidence check on a supplied excerpt. [Saved task, answer and scores](bench/receipts/doctest-repeated-prompt.json)
@@ -22759,6 +22763,23 @@ def inspect_examples(source):
                              next(line.strip() for line in text.splitlines() if ">>>" in line)))
             continue
         sessions.append(tuple((ex.source, ex.want) for ex in examples))
+        for ex in examples:
+            if ex.want:
+                continue
+            try:
+                statements = ast.parse(ex.source).body
+            except SyntaxError:
+                kind = "unparsed"
+                first.setdefault(kind, (node.body[0].lineno, ex.source.strip()))
+            else:
+                if any(isinstance(stmt, ast.Assert) for stmt in statements):
+                    kind = "top-level assert"
+                    first.setdefault(kind, (node.body[0].lineno, ex.source.strip()))
+                elif len(statements) == 1:
+                    kind = type(statements[0]).__name__
+                else:
+                    kind = "multiple or empty"
+            counts["silent: " + kind] += 1
         counts["with examples"] += 1
         counts["examples"] += len(examples)
         counts["with expected output"] += sum(bool(ex.want) for ex in examples)
