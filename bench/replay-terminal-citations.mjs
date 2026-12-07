@@ -5,10 +5,13 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 import {replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows] RECEIPT.json [original-log.txt]');
+  const reviewRows = values['review-rows'];
+  if (reviewRows && (values['show-origin'] || values['show-answer']))
+    throw Error('--review-rows emits only numbered rows. Use the JSON report for --show-origin or --show-answer.');
   const saved = await readSavedDelegation(receiptPath);
   let trial = saved;
   const runKey = values['run-key'];
@@ -34,7 +37,7 @@ try {
   if (typeof terminalOutput !== 'string') throw Error('Supply the original log file or a saved terminalOutput string.');
   if (logPath && typeof savedOutput === 'string' && savedOutput !== terminalOutput)
     throw Error('The supplied log differs from the saved terminalOutput.');
-  const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines, {fullLines:values['full-lines']});
+  const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines, {fullLines:reviewRows || values['full-lines']});
   if (values['show-origin']) {
     const savedRows = Array.isArray(trial.sourceLines) ? trial.sourceLines : [];
     for (const row of evidence.sourceLines ?? []) {
@@ -43,7 +46,12 @@ try {
       row.excerptOrigin = recorded ? 'saved' : 'replay';
     }
   }
-  console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
+  if (reviewRows) {
+    if (!evidence.sourceLines?.length) throw Error('No terminal citation resolved to a review row.');
+    for (const row of evidence.sourceLines) console.log(JSON.stringify([row.line, row.fullText ?? row.text]));
+  } else {
+    console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

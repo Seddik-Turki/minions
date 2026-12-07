@@ -3367,6 +3367,26 @@ test('offline replay labels each exact saved excerpt separately',async t=>{
   assert.equal(annotated[1].fullText,long);
 });
 
+test('offline replay exports complete numbered rows for a reviewer',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-review-rows-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const run=(...args)=>spawnSync(process.execPath,[script,'--review-rows',...args,saved],{encoding:'utf8'});
+  const line='alpha "quoted" '+ 'z'.repeat(340);
+  const trial={terminalOutput:'unrelated\r\n'+line+'\r\nbeta',answer:'terminal:2:310 and terminal:3'};
+  await writeFile(saved,JSON.stringify(trial));
+  const rows=run();
+  assert.equal(rows.status,0,rows.stderr);
+  assert.equal(rows.stdout,[JSON.stringify([2,line]),JSON.stringify([3,'beta']),''].join('\n'));
+  for(const option of ['--show-origin','--show-answer']) assert.equal(run(option).status,1);
+  for(const overrides of [{answer:'No citation'},{sourceLines:[{file:'<terminal>',line:3,text:'wrong'}]}]) {
+    await writeFile(saved,JSON.stringify({...trial,...overrides}));
+    const rejected=run();
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+  }
+});
+
 test('offline replay selects a named run and its original terminal rows',()=>{
   const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
   const receipt=fileURLToPath(new URL('./bench/receipts/carrier-reversal-membership.json',import.meta.url));

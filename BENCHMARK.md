@@ -13599,6 +13599,8 @@ At `77c6060a`, 92 saved answer locations produced at least one terminal excerpt 
 | Default excerpts with original line numbers | 6,789 |
 | Smaller of original capture and full cited rows per answer | 8,952 |
 
+Export the full cited rows as JSONL with `node bench/replay-terminal-citations.mjs --review-rows RECEIPT.json`. Each pair contains the original line number and the complete normalized text of a line returned by the replay. A receipt with no resolved terminal lines produces an error.
+
 Sending only full cited rows reduced input for 63 answers and increased it for 29. JSON quoting and line numbers add overhead when an answer cites much of a short capture. Choosing the smaller representation per answer retained the complete cited lines for 4,702 fewer tokens (34.4%) than always sending the capture. For questions about omitted events, ordering beyond the cited rows or an uncited contradiction, give the reviewer the required surrounding records as well.
 
 Replay from the pinned checkout with Node in ES module mode and `js-tiktoken@1.0.21` installed. Count each answer location independently, including those sharing a capture. Each excerpt packet is JSONL containing line number and text. Complete cited text uses the replayer's normalized terminal lines. Counts exclude task prompts, worker outputs and tool envelopes.
