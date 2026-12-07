@@ -1220,6 +1220,51 @@ SELECT rule, COUNT(*) AS hours, COUNT(DISTINCT month) AS months,
 FROM picks GROUP BY rule ORDER BY rule;
 ```
 
+#### Which busy hours should a worker inspect when review times must be spaced apart?
+
+An investigator can give a worker eight observed hours to inspect and require a minimum interval between their UTC start times. Choosing the busiest remaining eligible hour first can spend a slot that rules out two good choices. On the bundled BGL export, the following totals count tagged records in the selected hours.
+
+| Minimum start separation | Best achievable with eight slots | Busiest eligible first |
+| --- | ---: | ---: |
+| 1 hour | 193,553 | 193,553 |
+| 2 hours | 143,875 | 137,428 |
+| 6 hours | 101,211 | 93,833 |
+| 12 hours | 93,833 | 93,833 |
+| 24 hours | 79,136 | 79,136 |
+
+At six-hour spacing, the greedy selection takes June 12 at 01:00 UTC (24,321 tagged records). The optimal schedule instead includes 00:00 and 06:00 that day (17,627 and 15,974). Across eight slots the optimal schedule covers 7,378 more tagged records. Spacing gives the investigator temporal separation. Establishing whether two hours contain different incidents requires additional evidence.
+
+The replay sorts hours chronologically. At each hour it compares skipping the hour with taking it and adding the best total for one fewer slot through the last compatible start. The one-hour boundary is inclusive, as are all longer separations. Missing hours consume elapsed time in this calculation.
+
+```python
+import csv
+from bisect import bisect_right
+
+with open("demo/bgl-hourly-counts.csv", newline="") as src:
+    rows = sorted((int(r["hourStart"]), int(r["alerts"])) for r in csv.DictReader(src))
+starts = [h for h, alerts in rows]
+assert len(starts) == len(set(starts))
+budget = 8
+for spacing in (1, 2, 6, 12, 24):
+    gap = spacing * 3600
+    prior = [bisect_right(starts, h - gap) for h in starts]
+    best = [0] * (len(rows) + 1)
+    for _ in range(budget):
+        layer = [0]
+        for i, (_, alerts) in enumerate(rows):
+            layer.append(max(layer[-1], alerts + best[prior[i]]))
+        best = layer
+    chosen = []
+    greedy = 0
+    for h, alerts in sorted(rows, key=lambda row: (-row[1], row[0])):
+        if all(abs(h - other) >= gap for other in chosen):
+            chosen.append(h)
+            greedy += alerts
+            if len(chosen) == budget:
+                break
+    print(spacing, best[-1], greedy)
+```
+
 ### Which alert categories would a volume-based log review miss?
 
 The seven busiest BGL hours cover 177,169 alerts but contain only three of the archive's 41 recorded alert tags: 136,208 `KERNDTLB`, 40,960 `KERNSTOR`, and one `KERNMC`. All 49,651 `APPSEV` alerts fall outside the selection. A worker asked to describe failure categories from those seven hours alone would have no examples for 38 tags.
