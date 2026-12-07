@@ -14134,6 +14134,41 @@ for previous, current in zip(months, months[1:]):
 print(winner[months[0]], dict(scores))
 ```
 
+### Did the lookup savings repay the cost of learning an airport order?
+
+A parent starting without historical readings can query all three sites for an initial period, choose the cheapest order on those readings, then keep it for the remaining hours. Charge each requested airport-hour once. The calibration answers also classify those hours, so the parent need not request them again. Compare against using alphabetical order for the entire 8,730-hour grid.
+
+| Initial hours read at all three sites | Order chosen for later hours | Extra reads during calibration | Reads saved afterward | Total reads |
+| ---: | --- | ---: | ---: | ---: |
+| 0 | EWR, JFK, LGA | 0 | 0 | 9,272 |
+| 24 | EWR, LGA, JFK | 46 | 42 | 9,276 |
+| 168 | LGA, EWR, JFK | 330 | -132 | 9,734 |
+| 738 (January in this export) | EWR, LGA, JFK | 1,398 | 39 | 10,631 |
+
+None of these three calibration periods paid back its extra requests within the export. Even the first 24 hours selected the best full-year order, yet the added reads exceeded the later saving by four. For an agent planning a handoff, whether the calibration readings are already available changes the decision. The table assumes individual indexed lookups with equal cost and measures requested data only.
+
+Continue the airport-order replay above.
+
+```python
+ordered_hours = sorted(grid)
+def staged_reads(hours, order):
+    total = 0
+    for stamp in hours:
+        for site in order:
+            total += 1
+            reading = values[stamp].get(site)
+            if reading is not None and reading < 20:
+                break
+    return total
+
+for n in (0, 24, 168, 738):
+    training, later = ordered_hours[:n], ordered_hours[n:]
+    choice = min(permutations(airports), key=lambda order: (staged_reads(training, order), order))
+    extra = 3*n - staged_reads(training, airports)
+    saved = staged_reads(later, airports) - staged_reads(later, choice)
+    print(n, choice, extra, saved, 3*n + staged_reads(later, choice))
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
