@@ -3532,6 +3532,47 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(dict(counts))
 ```
 
+#### Which pip launchers appeared after installing each wheel?
+
+A packaging support worker investigating a missing command needs the installer version, interpreter version and installed scripts directory. On Windows x64 with CPython 3.12.16 and pip 26.2.2 as the installer, every one of the 27 pinned wheels produced the same three files in a fresh prefix: `Scripts/pip.exe`, `Scripts/pip3.exe` and `Scripts/pip3.12.exe`. The nine changes to declared command names across adjacent releases corresponded to zero changes in the installed filename set on this host.
+
+Seventeen wheels declared a minor-specific command for Python 3.8, 3.9, 3.10 or 3.11. The remaining ten declared only `pip` and `pip3`. All 27 installations created `pip3.12.exe`. The measurement covers filenames in the prefix. Successful execution and command resolution through `PATH` would require separate checks.
+
+Run from the checkout root with the pinned wheel directory as the first argument. The active interpreter supplies the installer for every release. Each wheel goes into a separate temporary prefix using local files only.
+
+```python
+import configparser, hashlib, os, runpy, subprocess, sys
+from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+directory = Path(sys.argv[1]).resolve()
+env = os.environ.copy()
+env.pop("ENSUREPIP_OPTIONS", None)
+counts = Counter()
+for name, pin in pins.items():
+    version = name.split("-")[1]
+    wheel = directory / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        config = configparser.ConfigParser(interpolation=None)
+        config.optionxform = str
+        config.read_string(archive.read(f"pip-{version}.dist-info/entry_points.txt").decode())
+        declared = set(config["console_scripts"])
+    with TemporaryDirectory() as tmp:
+        subprocess.run([sys.executable, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                        "install", "--no-index", "--no-deps", "--no-compile", "--no-warn-script-location",
+                        "--ignore-installed", "--prefix", tmp, str(wheel)], env=env,
+                       check=True, stdout=subprocess.DEVNULL)
+        scripts = Path(tmp) / ("Scripts" if os.name == "nt" else "bin")
+        installed = {p.name.removesuffix(".exe") for p in scripts.iterdir() if p.is_file()}
+    counts[tuple(sorted(declared)), tuple(sorted(installed))] += 1
+for (declared, installed), n in sorted(counts.items()):
+    print(n, declared, installed)
+```
+
 #### Did a wheel metadata edit change the declared Python requirements?
 
 For a compatibility review, give the worker the repeated `Tag` headers from `WHEEL` and the `Requires-Python` header from `METADATA` for both releases. In the 26 pinned pip transitions, eight pairs had byte-identical `WHEEL` files. Of the 18 edited pairs, 17 changed only the generator header values. Only pip 20.3 to 21.0 changed the declared tags: it dropped `py2-none-any` and retained `py3-none-any`. Expanded filename tags agreed with the internal tags on all 27 wheels.
