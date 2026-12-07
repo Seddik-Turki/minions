@@ -7203,6 +7203,33 @@ with ZipFile(feed) as archive:
     print(sorted(overlaps, reverse=True)[:4])
 ```
 
+A reviewer asking “at least 500 distinct scheduled trips?” can often work from per-stop counts alone. The largest stop count is a lower bound on the union and the sum is an upper bound. If the lower bound reaches the threshold, answer yes. If the upper bound is strictly below it, answer no. Otherwise ask for the deduplicated count. Across these 84 groups, the union equalled the sum for 43 and the largest count for 41. Other schedules can have partial overlap with a union strictly between those endpoints.
+
+| Minimum trips | Yes from counts | No from counts | Lookup answered yes | Lookup answered no |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 27 | 42 | 7 | 8 |
+| 250 | 13 | 70 | 0 | 1 |
+| 500 | 7 | 72 | 0 | 5 |
+
+At 500 trips the parent can resolve 79 of 84 groups from counts. One of the five follow-ups is Palmer St @ Sea St on route 216 direction 0: the per-stop sum is 602, but only 303 distinct trips serve the matching stops. These are offline decisions on the pinned feed. They measure how many follow-ups are needed under this rule, without assigning a token cost to them.
+
+Append to the preceding stop-group replay:
+
+```python
+for threshold in (100, 250, 500):
+    decisions = Counter()
+    for members in by_group.values():
+        sizes = [len(ids) for ids in members.values()]
+        if max(sizes) >= threshold:
+            decisions["yes"] += 1
+        elif sum(sizes) < threshold:
+            decisions["no"] += 1
+        else:
+            union = set.union(*members.values())
+            decisions["look up: yes" if len(union) >= threshold else "look up: no"] += 1
+    print(threshold, decisions)
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
