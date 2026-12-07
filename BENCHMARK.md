@@ -1245,6 +1245,37 @@ SELECT datetime(firstMissing, 'unixepoch') AS gapStartUtc,
 FROM gaps ORDER BY missingHours DESC, firstMissing LIMIT 2;
 ```
 
+#### How much of a missing-data gap remains when a monitoring alert fires?
+
+Suppose an hourly monitor sends one notification as soon as the Hth consecutive empty UTC hour closes. A worker reviewing that policy needs three counts: notifications, all missing hours in the gaps that qualified, and missing hours still ahead when the threshold was met. Across the 647 internal gaps in the BGL hourly export:
+
+| Empty hours required | Notifications | Missing hours in flagged gaps | Missing hours after notification |
+| ---: | ---: | ---: | ---: |
+| 1 | 647 | 1,536 | 889 |
+| 2 | 315 | 1,204 | 574 |
+| 3 | 174 | 922 | 400 |
+| 6 | 54 | 481 | 157 |
+| 12 | 10 | 168 | 48 |
+| 24 | 1 | 48 | 24 |
+
+At a three-hour threshold, 63 of the 174 flagged gaps lasted exactly three hours. Each triggered at the boundary of the next observed hour and had zero additional empty hour buckets. Across all flagged gaps, 522 missing hours had already elapsed (174 times 3). Reporting 922 hours as remaining would therefore overstate the time available for response. This replay assumes timely, complete hourly counts and immediate evaluation at bucket close. It measures archive gaps and does not establish service outages or response effectiveness.
+
+Replay with the same SQLite `hours` table. An hour-by-hour simulation that resets on every observed hour gives the same notification and remaining-hour totals.
+
+```sql
+WITH observed AS (
+  SELECT DISTINCT hourStart FROM hours WHERE records > 0
+), neighbors AS (
+  SELECT hourStart, LEAD(hourStart) OVER (ORDER BY hourStart) AS nextHour FROM observed
+), gaps AS (
+  SELECT (nextHour - hourStart) / 3600 - 1 AS duration FROM neighbors
+  WHERE nextHour > hourStart + 3600
+), thresholds(h) AS (VALUES (1), (2), (3), (6), (12), (24))
+SELECT h, COUNT(duration) AS notifications, COALESCE(SUM(duration), 0) AS hoursInFlaggedGaps,
+       COALESCE(SUM(duration - h), 0) AS hoursAfterNotification
+FROM thresholds LEFT JOIN gaps ON duration >= h GROUP BY h ORDER BY h;
+```
+
 #### What does one review hour per observed month cost in alert coverage?
 
 A worker asked to inspect seven hours cannot cover every observed UTC month in the [BGL hourly export](demo/bgl-hourly-counts.csv). Its 3,619 hourly rows span eight months, June 2005 through January 2006, including the partial months at both ends. At eight slots, the choice of sampling rule changes what the worker sees:
