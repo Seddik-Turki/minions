@@ -207,11 +207,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const researchText=execFileSync(process.execPath,[cli,'demo','--research'],{env:isolated,cwd:dir,encoding:'utf8'});
     for(const row of researchTrial.rows) assert.ok(researchText.includes(row.passageId));
     assert.ok(researchText.includes(researchTrial.answer));
+    assert.ok(researchText.includes('1603.03876/S8P1 | grouped present | separate absent'));
+    assert.deepEqual(research.passageIdChecks.map(row=>[row.passageId,row.inGroupedAnswer,row.inSeparateAnswer]),[
+      ['2004.02363/S2P2',true,true], ['1603.03876/S8P1',true,false]
+    ]);
     const savedResearchPath=path.join(installed,researchReceipt);
     const savedResearchBytes=await readFile(savedResearchPath);
     try {
       for(const [damage,reason] of [
         [t=>{ t.rows[0].inputLine+=' '; }, /Grouped research passages differ/],
+        [t=>{ t.rows[0].passageId=t.rows[1].passageId; }, /Research passage ID differs from the verified input/],
         [t=>{ t.separate.runs.reverse(); t.separate.runs[0].inputSha256=t.separate.runs[1].inputSha256; }, /Separate research passage differs/],
         [t=>{ t.separate.runs.pop(); }, /Separate research runs are missing/],
         [t=>{ t.separate.runs[1]=t.separate.runs[0]; }, /Separate research passage differs/]
