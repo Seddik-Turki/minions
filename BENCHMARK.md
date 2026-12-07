@@ -19941,6 +19941,21 @@ For a numeric ranking, filter at the data source and compute the extrema locally
 
 Run `python bench/replay-usgs-extrema.py` to check the cited text and recompute the count, maxima and tied event IDs from the packaged snapshot. Supply `--catalog FILE.csv` to compare every qualifying event ID, magnitude and depth with a broader export for the same period.
 
+#### Which events must a worker retain if the minimum depth can change?
+
+For the ten magnitude-7-or-greater events in the saved 2024 export, four rows suffice to answer this family of follow-ups: among events at or below a given depth in the earth (depth in km greater than or equal to the cutoff), which IDs tie for the highest magnitude? Run `python bench/replay-usgs-extrema.py --depth-candidates` to print the four rows in descending depth order.
+
+| Depth (km) | Magnitude | Event ID |
+| ---: | ---: | --- |
+| 639.503 | 7.1 | us7000myfa |
+| 127.291 | 7.4 | us7000n05d |
+| 40 | 7.4 | us7000m9g4 |
+| 10 | 7.5 | us6000m0xl |
+
+With a 40 km cutoff, both magnitude-7.4 IDs win. Raising the cutoff to 41 km leaves only us7000n05d. Sending just the deepest and strongest rows would miss both winners at 40 km. Even discarding the shallower of two equal magnitudes would lose one ID at that boundary.
+
+Scan equal-depth groups together, deepest first. Retain every row tied for its group's highest magnitude whenever that magnitude meets or exceeds the best already seen at greater depth. Each retained row wins at the cutoff equal to its own depth. Every discarded row has a strictly stronger event at the same or a greater depth, so it cannot win for any cutoff that admits it. This reduces the handoff for these follow-ups from ten rows to four. Counts of all eligible events still require the full inventory.
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
