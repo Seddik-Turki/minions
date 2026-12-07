@@ -17390,6 +17390,50 @@ for url, group in pages.items():
 ```
 
 
+#### How much input does a grouped offer-limitation review need?
+
+For a review of offer conditions, select the provider, exact model ID, claim label, source URL, check date and limitation text. In the pinned ledger, 307 rows held 59 distinct limitation strings. Five URLs each appeared with two different limitations, so copying one limitation per page would lose evidence. Instead, group rows only when provider, claim, URL, date and limitation all match, and list the associated model IDs.
+
+That produces 63 groups. The flat six-field packet took 91,616 UTF-8 bytes and 23,792 o200k_base tokens. The grouped packet took 24,471 bytes and 7,405 tokens, **69% fewer input tokens** for the same multiset of six-field records. This comparison excludes instructions, summaries and other ledger fields. It measures serialized input size; worker accuracy, billed usage and credit savings were unmeasured.
+
+Run from the pinned ledger's directory with Python 3 and Node able to resolve `js-tiktoken` 1.0.21. The equality check includes repeated records and ignores row order.
+
+```python
+import json
+from collections import defaultdict
+from hashlib import sha256
+from pathlib import Path
+
+source = Path("free-catalog-evidence.json").read_bytes()
+assert sha256(source).hexdigest() == "6670f396b376075b2849a521284a3aca01f70a7755a9dd2452fccee67024a194"
+rows = json.loads(source)["evidence"]
+fields = ("provider", "modelId", "claim", "sourceUrl", "checkedAt", "limitations")
+flat = [tuple(row[k] for k in fields) for row in rows]
+groups = defaultdict(list)
+for provider, model, claim, url, date, limit in flat:
+    groups[provider, claim, url, date, limit].append(model)
+packet = [(*key, models) for key, models in groups.items()]
+expanded = [(p, m, c, u, d, l) for p, c, u, d, l, models in packet for m in models]
+assert sorted(expanded) == sorted(flat)
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+print(len(flat), len(packet), len({row[-1] for row in flat}), len(compact(flat)), len(compact(packet)))
+for url in sorted({row[3] for row in flat}):
+    limits = {row[-1] for row in flat if row[3] == url}
+    if len(limits) > 1:
+        print(url, len(limits))
+import subprocess
+tokenizer = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const texts = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+console.log(texts.map(s => enc.encode(s).length));
+"""
+subprocess.run(["node", "-e", tokenizer], check=True,
+               input=compact([compact(flat).decode(), compact(packet).decode()]))
+```
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
