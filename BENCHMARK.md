@@ -21768,6 +21768,63 @@ with ExitStack() as stack:
             print(old,new,member,len(a),len(positions),runs)
 ```
 
+#### Can a worker return base-line references for a reordered file?
+
+On the six reorder comparisons above, returning whole targets took **9,097 tokens**. Sending the changed ranges with literal replacement lines took **921 tokens**. Sending those ranges with one-based references into the parent's base file took **772 tokens**. References saved another 149 tokens (16.2% of the literal-range total) and were shorter on each of the six comparisons. Each reply included the same path, release pair, and SHA-256 digests of the normalized base and target. The measurement counts each compact JSON reply separately with o200k_base and excludes prompts, reading the base, and tool envelopes.
+
+The parent must keep the original base available while it applies replacements. For a two-line swap, applying the first replacement and then reading the second from the modified buffer would copy the same line twice. The replay reads every reference from the original base, accepts any occurrence with identical bytes, and checks the reconstructed file against the target digest. These six examples all preserve line multiplicities. A newly introduced line would need a literal or another source.
+
+Append to the release-review replay above with Node able to resolve `js-tiktoken@1.0.21`.
+
+```python
+import hashlib, json, subprocess
+packets = []
+with ExitStack() as stack:
+    books = {v: stack.enter_context(ZipFile(directory/name)) for v,name in by_release.items()}
+    for tickets in changes.values():
+        for old,new,member in tickets:
+            a,b = [lines(books[v].read(member)) for v in (old,new)]
+            if a == b or Counter(a) != Counter(b):
+                continue
+            def digest(rows):
+                return hashlib.sha256(b''.join(rows)).hexdigest()
+            header = dict(path=member, before=old, after=new, baseSha256=digest(a), targetSha256=digest(b))
+            source = {}
+            for number,line in enumerate(a,1):
+                source.setdefault(line,number)
+            edits = [(i,source[y]) for i,(x,y) in enumerate(zip(a,b),1) if x != y]
+            runs = []
+            for i,j in edits:
+                if runs and runs[-1][0]+len(runs[-1][1]) == i:
+                    runs[-1][1].append(j)
+                else:
+                    runs.append([i,[j]])
+            versions = [dict(header,text=b''.join(b).decode()),
+                        dict(header,ranges=[[i,[a[j-1].decode() for j in refs]] for i,refs in runs]),
+                        dict(header,baseLines=runs)]
+            row = []
+            for packet in versions:
+                wire = json.dumps(packet,ensure_ascii=False,separators=(',',':'))
+                received = json.loads(wire)
+                assert received['baseSha256'] == digest(a)
+                rebuilt = list(a)
+                if 'text' in received:
+                    rebuilt = lines(received['text'].encode())
+                else:
+                    references = 'baseLines' in received
+                    for start,values in received['baseLines' if references else 'ranges']:
+                        rebuilt[start-1:start-1+len(values)] = [
+                            a[v-1] if references else v.encode() for v in values]
+                assert rebuilt == b and digest(rebuilt) == received['targetSha256']
+                row.append(wire)
+            packets.append(row)
+counter = """const fs=require('node:fs'), enc=require('js-tiktoken').getEncoding('o200k_base');
+const rows=JSON.parse(fs.readFileSync(0,'utf8'));
+console.log(JSON.stringify(rows.map(row=>row.map(s=>enc.encode(s).length))));"""
+counts = json.loads(subprocess.check_output(['node','-e',counter],input=json.dumps(packets).encode()))
+print(counts, [sum(column) for column in zip(*counts)])
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
