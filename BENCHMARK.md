@@ -19439,6 +19439,40 @@ subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
                input=json.dumps([flat,grouped]).encode())
 ```
 
+#### Can two worker quotas cover all release reviews?
+
+Suppose two free routes each have 4,509 input tokens left for review packet bodies. All 20 comparisons are ready to assign, and each must go to one route intact. Sending the next comparison to the route with fewer assigned tokens gives loads of 4,559 and 4,458 in replay order. Sending the largest comparisons first improves the busiest route to 4,544 tokens. Both plans exceed the allowance.
+
+An exact split fits all 32 tickets. Give comparison IDs 3, 4, 5, 6, 7, 9, 10, 12, 13 and 16 to the first route and the rest to the second. Their loads are 4,508 and 4,509 tokens. The total is 9,017, so no split can use fewer than 4,509 on its busiest route. These are cumulative input allowances across individually serialized packets. Reserve space separately for instructions, tool messages and any provider quota shared with outputs. The replay measures neither elapsed time nor live route availability.
+
+Append this block to the grouped diff replay above. It keeps one assignment for each reachable first-route load up to half the total. Each comparison can enter an assignment once.
+
+```python
+split_counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const jobs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const weights = jobs.map(job => enc.encode(JSON.stringify(job)).length);
+const total = weights.reduce((sum, n) => sum + n, 0);
+const half = Math.floor(total / 2);
+// Each entry holds the job IDs assigned to the first worker at this load.
+const plans = new Map([[0, []]]);
+for (const [i, tokens] of weights.entries()) {
+  for (const [load, ids] of [...plans]) {
+    const next = load + tokens;
+    if (next <= half && !plans.has(next)) plans.set(next, [...ids, i + 1]);
+  }
+}
+const best = Math.max(...plans.keys());
+console.log('exact split', best, total - best, 'first worker IDs', plans.get(best).join(','));
+for (const order of [weights, [...weights].sort((a,b) => b-a)]) {
+  const loads = [0, 0];
+  for (const tokens of order) loads[loads[0] <= loads[1] ? 0 : 1] += tokens;
+  console.log('greedy split', ...loads);
+}"""
+subprocess.run(["node", "-e", split_counter], cwd=sys.argv[2], check=True,
+               input=json.dumps(grouped).encode())
+```
+
+
 #### Which callers followed a module to its new path?
 
 For the two unique content matches above, inspect the import statements inside each enclosing package. In pip 20.0, line 1 of `pip/_internal/distributions/__init__.py` imported `SourceDistribution` from `.source` by its absolute module name. The same file and line in 20.1 imported it from `.sdist`. This identifies a caller that adopted the new path and connects the file comparison to the import failure.
