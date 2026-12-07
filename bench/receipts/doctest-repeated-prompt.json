@@ -1,0 +1,79 @@
+{
+  "task": "Read the supplied excerpt using a tool. For each occurrence of bool(queue), give the documented expected output and cite its output line as terminal:N. Say whether the release checks establish that the examples passed.",
+  "terminalOutput": "Excerpt from the release manual (expected examples)\n>>> queue = []\n>>> bool(queue)\nFalse\n>>> queue.append(\"draft\")\n>>> bool(queue)\nTrue\nRelease checks: no test-run record supplied.",
+  "expected": {
+    "outputs": [
+      {
+        "line": 4,
+        "value": false
+      },
+      {
+        "line": 7,
+        "value": true
+      }
+    ],
+    "passedEstablished": false
+  },
+  "delegationId": "f2b891b5-5ee4-4729-9036-de1f31845e31",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "- **First occurrence** – `bool(queue)` (line 3) → expected output **`False`** – see terminal line 4.  \n- **Second occurrence** – `bool(queue)` (line 6) → expected output **`True`** – see terminal line 7.  \n\n**Release‑check status:** The release notes state “Release checks: no test‑run record supplied.” Therefore the checks do **not** confirm that these examples have been executed and passed.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": ">>> bool(queue)"
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "False"
+    },
+    {
+      "file": "<terminal>",
+      "line": 6,
+      "text": ">>> bool(queue)"
+    },
+    {
+      "file": "<terminal>",
+      "line": 7,
+      "text": "True"
+    }
+  ],
+  "attempts": [
+    {
+      "delegationId": "f2b891b5-5ee4-4729-9036-de1f31845e31",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 786,
+      "outputTokens": 283,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1280
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "verdict": "incorrect",
+    "correctOutputs": 2,
+    "correctOutputLocations": 2,
+    "exactRequestedCitationForm": 0,
+    "correctExecutionAssessment": true
+  }
+}

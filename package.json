@@ -478,6 +478,7 @@
     "bench/receipts/delay-rate-tipping-point.json",
     "bench/receipts/qualified-build-review-rows.json",
     "bench/receipts/coverage-pragma-move.json",
+    "bench/receipts/doctest-repeated-prompt.json",
     "bench/receipts/weighted-trip-witness.json",
     "bench/receipts/dated-boarding-roster.json",
     "bench/receipts/transit-trip-pair-citations.json",
