@@ -20226,6 +20226,43 @@ With a 40 km cutoff, both magnitude-7.4 IDs win. Raising the cutoff to 41 km lea
 
 Scan equal-depth groups together, deepest first. Retain every row tied for its group's highest magnitude whenever that magnitude meets or exceeds the best already seen at greater depth. Each retained row wins at the cutoff equal to its own depth. Every discarded row has a strictly stronger event at the same or a greater depth, so it cannot win for any cutoff that admits it. This reduces the handoff for these follow-ups from ten rows to four. Counts of all eligible events still require the full inventory.
 
+#### Can a current earthquake export reconstruct a past briefing?
+
+A worker preparing a retrospective can count events by occurrence time. A worker reconstructing what an analyst could see at an earlier cutoff also needs a version of the catalog available then. In the pinned December 7 export of 2024 earthquakes, every one of the 6,397 records has a last update more than 30 days after the event. This describes the latest versions in this export. Earlier bulletins could have appeared within minutes. The CSV does not contain their publication times or values. [USGS definitions of event time and last update](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#updated)
+
+| UTC cutoff, exclusive | Events occurring before cutoff in this export | Last update before cutoff | Last update at or after cutoff |
+| --- | ---: | ---: | ---: |
+| February 1, 2024 | 623 | 0 | 623 |
+| July 1, 2024 | 3,398 | 1,997 | 1,401 |
+| January 1, 2025 | 6,397 | 4,989 | 1,408 |
+
+For example, `us6000m0xl` occurred on January 1, 2024 at 07:10:09.476 UTC. Its row shows an update on November 17, 2026 at 17:16:05.547 UTC. That timestamp alone cannot tell a worker which field changed, whether the initial magnitude differed, or when anyone first saw the event. Filtering on both timestamps would drop all 623 January events from the February briefing. To verify what the analyst could report then, ask for a dated snapshot or bulletin history, including the selection threshold used at the time.
+
+Replay on the pinned December 7 USGS CSV. The second check measures elapsed days from each event, independently of the calendar cutoffs.
+
+```python
+import csv, sys
+from datetime import datetime, timedelta, timezone
+
+def utc(text):
+    assert text.endswith("Z"), text
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    rows = [(r["id"], utc(r["time"]), utc(r["updated"])) for r in csv.DictReader(source)]
+assert len(set(r[0] for r in rows)) == len(rows)
+assert all(event <= updated for _, event, updated in rows)
+for boundary in ("2024-02-01", "2024-07-01", "2025-01-01"):
+    cutoff = utc(boundary + "T00:00:00Z")
+    past = [row for row in rows if row[1] < cutoff]
+    later = [row for row in past if row[2] >= cutoff]
+    print(boundary, len(past), len(past) - len(later), len(later))
+for days in (1, 7, 30, 365):
+    print("within days", days, sum(u - t <= timedelta(days=days) for _, t, u in rows))
+print("same UTC date", sum(t.date() == u.date() for _, t, u in rows))
+print("longest lag", max(rows, key=lambda row: row[2] - row[1]))
+```
+
 #### Can a worker identify an earthquake from its map coordinates?
 
 A map reviewer receiving a question about a particular event needs a key that resolves to one catalog row. In the 6,397-event December 7 export, 62 events shared their two-decimal latitude and longitude with another event. Adding the UTC date still left 22 events in 11 ambiguous pairs. For example, `us7000m8p0` (magnitude 4.9) and `us7000m8pq` (magnitude 5.0) both display at 17.06, 147.24 on March 29. The first occurred at 01:54 UTC and the second at 04:58 UTC. Picking the first coordinate match would give the wrong magnitude for the second event.
