@@ -11009,6 +11009,8 @@ Among the 560 triples of carriers, 113 have a shared-route comparison for every 
 
 For a ranking on routes all three served, intersect the three route sets first. Only JFK–Tampa remains for these three carriers. On that route MQ leads at 418.46 route miles per airborne hour, followed by B6 at 417.46 and AA at 414.15. Report the route alongside that ranking so its scope is clear.
 
+In a [worker trial](bench/receipts/carrier-ranking-cycle.json), we supplied just the three pairwise rates, route counts and weighting rule. Groq served `openai/gpt-oss-120b`. It identified the cycle, cited all three rows accurately, and correctly left the shared route and its ranking unknown. Its proposed next step nevertheless claimed that route-level data could yield a strict leaderboard respecting every pairwise edge. That contradicts its own cycle finding if applied to the original comparisons, so the review was incorrect overall. More detailed data can answer a new question using a common route set. When checking a worker's recommendation, verify that its proposed remedy preserves the question being answered. This single trial used `read_file` and two requests totaling 882 input and 1,256 output tokens.
+
 ```python
 # Continue with routes and wins from the preceding replay.
 triples = Counter()
