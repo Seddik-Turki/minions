@@ -227,6 +227,12 @@ When a worker cites an artifact by filename, resolve the citation against the co
 
 Accept a shortened citation only when exactly one inventory path matches. Return its original spelling and check the finding against that artifact. For zero matches, request a corrected citation. For multiple matches, ask for the full path. If full paths also collide under the chosen case rule, use the exact source ID from the parent. For a classification batch that requires exact IDs, give workers the IDs the validator expects.
 
+## Preparing retry pages for grouped inputs
+
+When several fixtures share a section, send its name once in a header and keep a stable ID on every fixture. Start each independently requested page with the section for its first row and include a new header whenever the section changes. A worker retrying page two may never see page one. If the host requests a single fixture by ID, send its section with that fixture.
+
+Before delegation, decode each page from an empty state and compare its IDs, section labels and contents with the assigned rows. Check the assembled page's UTF-8 bytes against the transport limit and count its tokens with the target tokenizer. Budget the task prompt and tool messages separately. In the CommonMark replay, repeating 18 opening headers made 22 pages independently readable for 123 extra payload tokens. [Four-worker packet and retry-page replay](sidekick://benchmarks/topics/reviewing-markdown-renderer-preset-changes/can-the-renderer-review-fit-both-a-byte-limit-and-a-token-limit)
+
 ## Validating a classification batch
 
 
