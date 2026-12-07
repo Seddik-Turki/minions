@@ -22316,6 +22316,10 @@ How often can a release reviewer give a worker both versions of an edited file? 
 | 65,536 | 3,109 | 245 | 94 |
 | 262,144 | 3,429 | 16 | 3 |
 
+Can a worker reuse a previous answer to “what changed in this file?” Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
+
+Indexing by the new file alone gives 3,356 distinct results. For 88 of those results, the prior file had more than one possible digest. For example, `pip/_vendor/__init__.py` had identical contents entering 20.1 and 20.3, but each transition started from different bytes. A review queue keyed only on the final digest would merge 89 distinct comparisons beyond the three reusable tickets.
+
 Replay with the pinned wheel directory as the first argument. These counts cover raw source bytes. Reserve additional room for paths, prompts and message encoding when planning an actual handoff.
 
 ```python
@@ -22327,6 +22331,7 @@ import runpy, sys
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 previous = {}
 pairs = []
+reviews = {}
 for filename, digest in pins.items():
     wheel = Path(sys.argv[1]) / filename
     assert sha256(wheel.read_bytes()).hexdigest() == digest
@@ -22336,6 +22341,8 @@ for filename, digest in pins.items():
         current = {p: archive.read(p) for p in names}
     for path in sorted(previous.keys() & current.keys()):
         if previous[path] != current[path]:
+            key = sha256(previous[path]).digest(), sha256(current[path]).digest()
+            reviews.setdefault(key, []).append((filename.split("-")[1], path))
             pairs.append((len(previous[path]), len(current[path]), filename.split("-")[1], path))
     previous = current
 
@@ -22344,6 +22351,13 @@ for cap in (16384, 65536, 262144):
     apart = sum(max(a, b) <= cap < a + b for a, b, *_ in pairs)
     print(cap, together, apart, len(pairs) - together - apart)
 print(next(row for row in pairs if max(row[:2]) <= 65536 < sum(row[:2])))
+by_result = {}
+for before, after in reviews:
+    by_result.setdefault(after, set()).add(before)
+print(len(reviews), len(by_result), sum(len(values) > 1 for values in by_result.values()))
+for tickets in reviews.values():
+    if len(tickets) > 1:
+        print(tickets)
 ```
 
 When a release adds a path, can a reviewer reuse a previous file inspection? Of the 311 Python path additions, 305 appeared for the first time in this 27-wheel sample. Six returned after an absence. Five files under `pip/_vendor/distlib/_backport/` returned in 22.1 with exactly their 21.3 bytes after disappearing in 22.0. The sixth, `pip/_vendor/packaging/__about__.py`, was last seen in 20.2 and returned in 21.0 with different bytes. For a returning path, give the worker the last release containing it and compare the payloads. A matching digest can support reuse of a file-content inspection; the effect of reintroducing the file still depends on the receiving release.
