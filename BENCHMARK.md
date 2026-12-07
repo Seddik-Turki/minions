@@ -22820,6 +22820,50 @@ for p in places:
     print("follow-up", p, counts[p,"queries"], counts[p,"values"], counts[p,"widest"])
 ```
 
+#### Do the largest sensor readings in a window all have the same sign?
+
+A reviewer looking for windows with equally extreme positive and negative normalized features needs the signs of all maximum-magnitude readings. Keeping the first winning column loses one sign in 236 windows across the two splits.
+
+| Split | Windows | Negative maxima only | Both signs | First winner negative among mixed windows | First winner positive among mixed windows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 7,352 | 7,180 | 172 | 132 | 40 |
+| Test | 2,947 | 2,883 | 64 | 51 | 13 |
+
+There were no positive-only or all-zero windows. In test window 75, column 63 records `-1.0000000` and column 293 records `1.0000000`. A ticket carrying only column 63 would hide the positive extreme. Check both coordinates with `--feature-maximum test 75`.
+
+For workers assigned different columns, request the exact local maximum magnitude and one numbered source column for each sign attaining it. The parent selects the largest reported magnitude and combines the sign witnesses from every shard attaining that magnitude. This needs at most two witnesses per shard for this question. A request for **every** tied column still needs the complete tie lists. An all-zero row, if present, has a single zero sign.
+
+Replay with the pinned archive as the first argument.
+
+```python
+import io, sys, zipfile
+from collections import Counter
+from decimal import Decimal
+
+with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(
+        outer.read("UCI HAR Dataset.zip"))) as archive:
+    for split in ("train", "test"):
+        counts, first_sign = Counter(), Counter()
+        example = None
+        with archive.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as rows:
+            for number, line in enumerate(rows, 1):
+                values = [Decimal(v.decode("ascii")) for v in line.split()]
+                low, high = min(values), max(values)
+                if low == high == 0:
+                    counts["zero"] += 1
+                elif low < 0 < high and low.copy_abs() == high:
+                    counts["both"] += 1
+                    negative, positive = values.index(low)+1, values.index(high)+1
+                    first_sign["negative" if negative < positive else "positive"] += 1
+                    if example is None:
+                        example = (number, negative, str(low), positive, str(high))
+                elif low.copy_abs() > high.copy_abs() or high <= 0:
+                    counts["negative"] += 1
+                else:
+                    counts["positive"] += 1
+        print(split, dict(counts), dict(first_sign), example)
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
