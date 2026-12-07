@@ -21339,6 +21339,64 @@ for name in survey["PUBLISHED"]:
 print(sorted(groups.items()))
 ```
 
+#### Can two release reviews share a worker when the updated files are identical?
+
+For a byte-level change review, group tickets by the ordered SHA-256 digests of the old and new file and keep the releases and paths for each ticket. Across 26 adjacent pairs of pinned pip wheels, 7,418 same-path Python file comparisons had identical bytes. The remaining 3,448 changed-file tickets reduced to 3,445 distinct old/new comparisons. Grouping only by the new digest would yield 3,356 assignments, but 88 of those groups, covering 177 tickets, had multiple starting payloads.
+
+For example, both pip 20.2 and 21.1 ship identical `pip/_vendor/distlib/compat.py` bytes. The 21.0 to 21.1 change replaced 1,120 CRLF endings with LF. The 20.1 to 20.2 change started from an LF file and still differed after normalizing line endings. A worker seeing just the newer file cannot distinguish the two explanations. Even an identical old/new pair establishes only a shared byte diff. A conclusion about the impact on a particular release may need its callers and configuration.
+
+Run with the pinned wheel directory. The comparison includes Python files present at the same path in both wheels under `pip/`. Additions, removals and moves are separate review tasks.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+directory = Path(sys.argv[1])
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+previous = {}
+changes = defaultdict(list)
+starts = defaultdict(set)
+same = 0
+previous_release = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = directory / name
+    assert digest(wheel.read_bytes()) == pins[name]
+    release = name.split("-")[1]
+    with ZipFile(wheel) as archive:
+        current = {p: digest(archive.read(p)) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    for p in sorted(previous.keys() & current.keys()):
+        old, new = previous[p], current[p]
+        if old == new:
+            same += 1
+            continue
+        changes[old, new].append((previous_release, release, p))
+        starts[new].add(old)
+    previous_release, previous = release, current
+ambiguous = {new for new, olds in starts.items() if len(olds) > 1}
+tickets = sum(map(len, changes.values()))
+print(same, tickets, len(changes), len(starts), len(ambiguous))
+print(sum(len(rows) for (_,new),rows in changes.items() if new in ambiguous))
+for new in sorted(ambiguous)[:1]:
+    for old in sorted(starts[new])[:2]:
+        print(old[:12], new[:12], changes[old,new][0])
+p = "pip/_vendor/distlib/compat.py"
+def payload(release):
+    name, = (n for n in pins if n.split("-")[1] == release)
+    with ZipFile(directory / name) as archive:
+        return archive.read(p)
+a, b, c, d = map(payload, ("20.1","20.2","21.0","21.1"))
+assert b == d and a.replace(b"\r\n", b"\n") != b
+assert c.count(b"\r\n") == 1120 and c.replace(b"\r\n", b"\n") == d
+```
+
 #### Can a worker reuse a line citation when the Python syntax tree stays the same?
 
 Across 26 adjacent pairs of pinned pip wheels, 568 same-path Python files changed bytes while retaining the same syntax tree under Python 3.12 with type comments enabled. In 105 of those file comparisons at least one statement moved to another line. Of 78,437 corresponding statement starts across the 568 pairs, 6,516 changed line number. Each adjacent comparison counts separately.
