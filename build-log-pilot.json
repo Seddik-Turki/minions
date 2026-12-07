@@ -1,5 +1,6 @@
 {
   "fixture": "demo/asset-build.log",
+  "replayFixtureSha256": "5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8",
   "date": "2026-11-20",
   "arms": {
     "native": {

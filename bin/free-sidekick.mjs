@@ -1063,7 +1063,11 @@ else switch (command) {
         fail('Usage: free-sidekick demo --build-log-pilot [--json]');
       const receiptFile = 'build-log-pilot.json';
       const pilot = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
-      const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
+      const fixtureBytes = readFileSync(path.join(packageRoot, 'demo/asset-build.log'));
+      const replayFixtureSha256 = createHash('sha256').update(fixtureBytes).digest('hex');
+      if (replayFixtureSha256 !== pilot.replayFixtureSha256)
+        fail('The bundled build log differs from the pinned replay fixture.');
+      const log = fixtureBytes.toString('utf8').split(/\r\n|\r|\n/);
       const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
       function countToolCalls(calls) {
         const counts = {parent: {}, nativeChild: {}};
@@ -1089,7 +1093,7 @@ else switch (command) {
       const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
       if (rest.includes('--json')) {
         console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
-          arms, evidence, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
+          arms, evidence, replayFixtureSha256, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
       } else {
         console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
         for (const row of arms) {

@@ -3280,6 +3280,7 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.ok(text.includes('29.9 s for the native run and 17.0 s for Minions (one run each)'));
   assert.match(text,/groq .*request_rejected .*440 reported tokens/);
   assert.match(text,/nvidia .*completed .*1,587 reported tokens/);
+  assert.equal(report.replayFixtureSha256,pilot.replayFixtureSha256);
   assert.equal(report.hostTokensSaved,121745);
   assert.equal(report.hostPercentReduction,72);
   assert.deepEqual(report.arms.map(row=>row.hostToolCalls),[
