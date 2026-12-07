@@ -4775,9 +4775,12 @@ Give each fixture packet a 17,000-byte transport allowance and a 6,800-token inp
 
 Starting from the byte assignment, exchange *Code spans* with *Indented code blocks*, and *Images* with *Fenced code blocks*. This is one feasible assignment. Measure each assembled packet in its final order with the target tokenizer. The tightest packet here leaves just two tokens of fixture allowance.
 
+A format change also made the original byte-balanced assignment fit both limits without moving a section. Write a two-field section header once, followed by one JSON line per fixture containing only the numeric ID, Markdown and expected HTML. Across the same four packets, payload size fell from 66,266 to 55,109 bytes and from 26,691 to 24,403 tokens. The largest grouped packet used 14,546 bytes and 6,501 tokens. A round-trip check restores every original row in packet order, including whitespace in both text fields. This encoding assumes workers receive the section header with its rows.
+
 Save the following as a CommonJS script beside `js-tiktoken@1.0.21` and pass the pinned CommonMark JSON path as its argument. Token counts use `o200k_base`.
 
 ```javascript
+const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {createHash} = require('node:crypto');
 const {getEncoding} = require('js-tiktoken');
@@ -4808,6 +4811,25 @@ for (const unit of ['bytes','tokens']) {
   }
   console.log(unit, sizes());
   if (unit === 'bytes') {
+    for (const packet of packets) {
+      const flat = packet.items.flatMap(s => s.text.trimEnd().split('\n').map(line => JSON.parse(line)));
+      const grouped = packet.items.flatMap(s => [
+        ['section', s.name],
+        ...s.text.trimEnd().split('\n').map(line => {
+          const [id, , markdown, html] = JSON.parse(line);
+          return [id, markdown, html];
+        })
+      ]).map(row => JSON.stringify(row) + '\n').join('');
+      let section;
+      const restored = [];
+      for (const line of grouped.trimEnd().split('\n')) {
+        const [id, markdown, html] = JSON.parse(line);
+        if (id === 'section') section = markdown;
+        else restored.push([id, section, markdown, html]);
+      }
+      assert.deepEqual(restored, flat);
+      console.log('grouped', Buffer.byteLength(grouped), enc.encode(grouped).length);
+    }
     for (const [left,right] of [['Code spans','Indented code blocks'],['Images','Fenced code blocks']]) {
       const a = packets.find(p => p.items.some(s => s.name === left)).items;
       const b = packets.find(p => p.items.some(s => s.name === right)).items;
