@@ -12,7 +12,7 @@ Replay both saved answers and check the three findings against the original log.
 node bin/free-sidekick.mjs demo --build-log-pilot
 ```
 
-The replay runs offline and requires no provider key.
+The replay runs offline and requires no provider key. The original pilot ran once per approach through a free gateway. In the native-subagent run, the child read the log and the parent made two additional Read calls.
 
 [Tester setup for Codex and Claude Code](https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator#ask-your-coding-agent) · [Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
 

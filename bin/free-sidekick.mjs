@@ -844,6 +844,7 @@ else switch (command) {
         console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
       }
       console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
+      console.log('Both approaches used a free gateway. The native run included one child Read and two parent Reads.');
       console.log('Host counts come from each Claude Code final result event. Billing and plan credits were unmeasured.');
       console.log('Check the failed stage, missing file and skipped stage against the saved answers:');
       for (const row of evidence) console.log(`${pilot.fixture}:${row.line}  ${row.text}`);
