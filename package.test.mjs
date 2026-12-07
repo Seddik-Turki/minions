@@ -167,6 +167,20 @@ test('a fresh install of the tarball can start MCP and open the README reference
       served:demoTrial.served,recordedAttempts:demoTrial.attempts,answer:demoTrial.answer,
       sourceLines:[4,7,8,10].map(line=>({file:'<terminal>',line,text:demoLogLines[line-1]}))});
     const receiptName='worker receipt.json';
+    const researchReceipt='bench/receipts/qasper-two-datasets.json';
+    const researchTrial=JSON.parse(await readFile(path.join(installed,researchReceipt),'utf8'));
+    const research=JSON.parse(execFileSync(process.execPath,[cli,'demo','--research','--json'],
+      {env:isolated,cwd:dir,encoding:'utf8'}));
+    assert.equal(research.replay,true);
+    assert.equal(research.receiptFile,researchReceipt);
+    assert.deepEqual(research.rows,researchTrial.rows);
+    assert.deepEqual(research.separate.runs,researchTrial.separate.runs);
+    assert.equal(research.together.answer,researchTrial.answer);
+    assert.deepEqual(research.workerTokens,{together:965,separate:1459,separateMinusTogether:494});
+    assert.equal(research.hostUsageMeasured,false);
+    const researchText=execFileSync(process.execPath,[cli,'demo','--research'],{env:isolated,cwd:dir,encoding:'utf8'});
+    for(const row of researchTrial.rows) assert.ok(researchText.includes(row.passageId));
+    assert.ok(researchText.includes(researchTrial.answer));
     const demoReceiptPath=path.join(dir,receiptName);
     const verifyDemo=()=>spawnSync(process.execPath,[cli,'demo','--verify',receiptName],
       {env:isolated,cwd:dir,encoding:'utf8'});
