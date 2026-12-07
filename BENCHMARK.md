@@ -26896,3 +26896,64 @@ for (const parent of parents) {
 }
 console.log({topics:topics.length, parents:parents.length, fullTotal, overviewTotal, cheaper, equal, dearer, expensiveExample});
 ```
+
+## Does the cheapest Qasper evidence packet support the selected answer?
+
+A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
+
+Allowing evidence from another extractive answer to the same question produced a strictly cheaper packet for 281 combinations, understating the required evidence by 40,116 tokens in aggregate. Under a 256-token cap, 116 answers appeared to fit even though every complete paired reference exceeded the cap. The largest difference was question `4288621e960ffbfce59ef1c740d30baac1588b9b` in paper `1611.04887`: 171 tokens for the cheapest question-level packet and 1,296 for the cheapest packet recorded with the selected answer. This tests recorded annotation pairing. A different paragraph could independently support a claim and would require separate review.
+
+Run with Python 3.11 or later, the pinned Qasper archive and a path to `js-tiktoken` 1.0.21. The replay deduplicates normalized extractive span sets within each question, retains only evidence found verbatim in the body, and measures compact arrays of paper-qualified paragraph IDs and text in body order. Duplicate paragraph texts use the first coordinate. Counts exclude prompts and responses.
+
+```python
+import hashlib, json, subprocess, sys, tarfile
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as z:
+    papers = json.load(z.extractfile(next(m for m in z if m.name.endswith("qasper-test-v0.3.json"))))
+packets, jobs = {}, []
+for pid, paper in papers.items():
+    body = {}
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            body.setdefault(text, f"{pid}/S{s}P{p}")
+    for q in paper["qas"]:
+        options = {}
+        for annotation in q["answers"]:
+            answer = annotation["answer"]
+            spans = answer["extractive_spans"]
+            key = frozenset(v.strip().casefold() for v in spans)
+            evidence = {v for v in answer["evidence"] if v.strip()}
+            if answer["unanswerable"] or not key or "" in key or not evidence or not evidence <= body.keys():
+                continue
+            payload = json.dumps([[loc, t] for t, loc in body.items() if t in evidence],
+                                 ensure_ascii=False, separators=(",", ":"))
+            index = packets.setdefault(payload, len(packets))
+            options.setdefault(key, set()).add(index)
+        pool = set().union(*options.values())
+        for key, allowed in options.items():
+            jobs.append((pid, q["question_id"], key, allowed, pool))
+
+counter = """const fs = require('node:fs');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(p=>enc.encode(p).length)));"""
+cost = json.loads(subprocess.check_output(["node","-e",counter,sys.argv[2]],
+                  input=json.dumps(list(packets)).encode()))
+diffs = []
+for pid, qid, key, allowed, pool in jobs:
+    paired = min(cost[i] for i in allowed)
+    any_answer = min(cost[i] for i in pool)
+    diffs.append((paired, any_answer, pid, qid))
+print(len(jobs), sum(a>b for a,b,*_ in diffs), sum(a-b for a,b,*_ in diffs))
+print(sum(b<=256<a for a,b,*_ in diffs))
+print(max(diffs, key=lambda row: row[0]-row[1]))
+lengths = [len(json.loads(packet)) for packet in packets]
+penalties = []
+for _, _, _, allowed, _ in jobs:
+    fewest = min(lengths[i] for i in allowed)
+    penalties.append(min(cost[i] for i in allowed if lengths[i] == fewest) - min(cost[i] for i in allowed))
+print(sum(p > 0 for p in penalties), sum(penalties))
+print(sum(len(allowed)>1 for _,_,_,allowed,_ in jobs))
+```
