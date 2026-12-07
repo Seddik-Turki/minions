@@ -20226,6 +20226,47 @@ With a 40 km cutoff, both magnitude-7.4 IDs win. Raising the cutoff to 41 km lea
 
 Scan equal-depth groups together, deepest first. Retain every row tied for its group's highest magnitude whenever that magnitude meets or exceeds the best already seen at greater depth. Each retained row wins at the cutoff equal to its own depth. Every discarded row has a strictly stronger event at the same or a greater depth, so it cannot win for any cutoff that admits it. This reduces the handoff for these follow-ups from ten rows to four. Counts of all eligible events still require the full inventory.
 
+#### Can a parent filter a worker’s rounded earthquake measurements?
+
+Suppose a worker sends event IDs and whole-kilometre depths, and the parent later asks for all events at least 40 km deep. In the pinned 6,397-row December 7 export, the rounded packet admits 2,306 events. The original decimals admit 2,294. Event `us6000m1e1` illustrates the discrepancy: 39.683 km displays as 40 km. With nearest-kilometre decimal half-up rounding, only events displayed at the threshold need another lookup. Asking for the original depths of those 31 IDs recovers the exact qualifying set. This is a display-precision check on the recorded values. Measurement uncertainty is a separate question.
+
+| Minimum depth (km) | Qualify on original | Qualify on display | IDs requiring original depth | Extra IDs admitted on display |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 6,190 | 6,227 | 2,839 | 37 |
+| 40 | 2,294 | 2,306 | 31 | 12 |
+| 70 | 1,554 | 1,565 | 20 | 11 |
+| 300 | 314 | 314 | 1 | 0 |
+| 500 | 220 | 221 | 1 | 1 |
+
+The choice of field matters. Showing magnitude to one decimal preserved the exact qualifying IDs at all five tested cutoffs (5, 5.5, 6, 6.5 and 7). A worker that already knows the cutoff can filter the original values before formatting. For a later cutoff, retain the event IDs so the parent can request the boundary rows.
+
+Replay on the December 7 CSV (SHA-256 `88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b`).
+
+```python
+import csv, sys
+from decimal import Decimal, ROUND_HALF_UP
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    rows = list(csv.DictReader(source))
+assert len({r["id"] for r in rows}) == len(rows)
+for field, step, limits in [("depth", "1", "10 40 70 300 500"), ("mag", "0.1", "5 5.5 6 6.5 7")]:
+    for limit in map(Decimal, limits.split()):
+        original, above, boundary = set(), set(), {}
+        for row in rows:
+            event, value = row["id"], Decimal(row[field])
+            shown = value.quantize(Decimal(step), rounding=ROUND_HALF_UP)
+            if value >= limit:
+                original.add(event)
+            if shown > limit:
+                above.add(event)
+            elif shown == limit:
+                boundary[event] = value
+        displayed = above.union(boundary)
+        repaired = above.union(event for event, value in boundary.items() if value >= limit)
+        assert repaired == original and original <= displayed
+        print(field, limit, len(original), len(displayed), len(boundary), len(displayed - original))
+```
+
 #### Can monthly workers preserve depth-cutoff rankings for a whole earthquake catalog?
 
 A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc) contained 6,397 events. Applying the preceding tie-preserving rule independently to 12 UTC calendar months produced 83 candidate rows. Applying it again to those rows yielded the same six IDs, magnitudes and depths as scanning the whole export. Each event discarded in a month already had a strictly stronger eligible witness in that month. Pooling other months cannot make the discarded event a winner.
