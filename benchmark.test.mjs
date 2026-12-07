@@ -892,3 +892,33 @@ test('overnight pickup receipt preserves civil times, tied trips and source line
     }
   }
 });
+
+test('grouped depth reviews preserve decisions, citation scores and raw JSON status', async () => {
+  const file = new URL('./bench/receipts/grouped-depth-cutoffs.json', import.meta.url);
+  const receipt = JSON.parse(await readFile(file, 'utf8'));
+  const expected = [];
+  const lines = receipt.terminalOutput.split('\n');
+  for (const [index, line] of lines.slice(1).entries()) {
+    const [event, low, high, cutoffs] = line.split(' ');
+    for (const cutoff of cutoffs.split(',').map(Number)) {
+      let label = 'uncertain';
+      if (low === '?' || high === '?') label = 'unknown';
+      else if (cutoff <= Number(low)) label = 'always';
+      else if (cutoff > Number(high)) label = 'never';
+      expected.push([event, cutoff, label, 'terminal:' + (index + 2)]);
+    }
+  }
+  assert.deepEqual(receipt.expected, expected);
+  assert.equal(expected.length, 8);
+  assert.equal(receipt.runs.length, 2);
+
+  const [placeholder, escaped] = receipt.runs;
+  const placeholderRows = JSON.parse(placeholder.answer);
+  assert.deepEqual(placeholderRows, expected.map(([event, cutoff, label]) =>
+    [event, cutoff, label, 'terminal:N']));
+  assert.throws(() => JSON.parse(escaped.answer), SyntaxError);
+  // Compare the saved malformed text without accepting it as a valid response.
+  assert.equal(escaped.answer, JSON.stringify(expected).replaceAll('"', '\\"'));
+  assert.deepEqual(receipt.runs.map(run => [run.rawJson, run.correctLabels, run.correctCitations]),
+    [[true, 8, 0], [false, 8, 8]]);
+});
