@@ -26483,3 +26483,42 @@ for entries in groups.values():
                      left[mismatch] + shift, right[mismatch])
 print(len(trips), len(groups), dict(counts), first)
 ```
+
+#### How many distinct timetable profiles does a worker need?
+
+Group each trip by its ordered stop IDs and pickup/drop-off permissions, direction, and service ID. Store arrival and departure offsets from its first departure. The 277 adjacent mismatches above start new runs, so sending a fresh profile on every change needs 291 profiles across 14 groups. Checking all earlier profiles within each group reduces that to 290. Sharing profiles across service IDs while retaining each trip's own service ID reduces it further to 130 across three direction and stop-pattern groups.
+
+The raw schedules contain 69,858 clock values. The shared profiles contain 8,710 offsets. To reconstruct a trip, the worker also needs its profile reference and first departure. Keep the service ID on the trip ticket so the parent can apply the correct calendar. The replay checks all stop IDs, permissions and both service-day clocks for every visit of all 1,043 trips. The value counts exclude tickets, stop patterns and serialization, so they quantify clock reuse only.
+
+Append this block to the preceding replay. Each result row gives the number of groups, distinct profiles, stored offsets and trip tickets.
+
+```python
+def audit_profiles(share_across_services):
+    profiles, tickets = {}, []
+    for (service, direction, stops), entries in groups.items():
+        group = (direction, stops) if share_across_services else (service, direction, stops)
+        table = profiles.setdefault(group, {})
+        for start, trip, clocks in sorted(entries):
+            shape = tuple(t - start for t in clocks)
+            index = table.setdefault(shape, len(table))
+            tickets.append((trip, service, group, start, index))
+
+    dictionaries = {group: list(table) for group, table in profiles.items()}
+    restored = set()
+    for trip, service, group, start, index in tickets:
+        offsets = dictionaries[group][index]
+        clocks = tuple(start + t for t in offsets)
+        source = visits[trip]
+        assert service == trips[trip][0]
+        assert group[-1] == tuple(r[1:4] for r in source)
+        assert clocks == tuple(t for r in source for t in r[4:])
+        assert trip not in restored
+        restored.add(trip)
+    assert restored == set(trips)
+    print(len(dictionaries), sum(map(len, dictionaries.values())),
+          sum(len(shape) for table in dictionaries.values() for shape in table), len(tickets))
+
+print(sum(len(v) * 2 for v in visits.values()))
+audit_profiles(False)
+audit_profiles(True)
+```
