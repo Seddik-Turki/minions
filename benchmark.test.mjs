@@ -922,3 +922,11 @@ test('grouped depth reviews preserve decisions, citation scores and raw JSON sta
   assert.deepEqual(receipt.runs.map(run => [run.rawJson, run.correctLabels, run.correctCitations]),
     [[true, 8, 0], [false, 8, 8]]);
 });
+
+test('benchmark overviews keep fenced headings and child links without child bodies', async () => {
+  const {benchmarkOverview} = await import('./benchmark-catalog.mjs');
+  const intro = ['## Parent', '', '~~~text', '#### Inside a fence', '~~~'].join('\n');
+  const navigation = '\n\nSubtopics\n\n- [Child](sidekick://benchmarks/topics/parent/child)';
+  assert.equal(benchmarkOverview({markdown: intro+'\n\n#### Child\n\nDetails', navigation}), intro+navigation);
+  assert.equal(benchmarkOverview({markdown:'#### Child\n\nDetails', navigation:''}), '#### Child\n\nDetails');
+});

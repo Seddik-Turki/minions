@@ -993,7 +993,7 @@ Commands:
   benchmarks search <words> [--page N] [--whole-words]  Find studies by substring or whole-word matches
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri> [--receipts | --replays]  Read a study by URI or BENCHMARK.md#anchor
+  benchmarks read <topic-uri> [--overview | --receipts | --replays]  Read a study by URI or BENCHMARK.md#anchor
   benchmarks read <readme-uri|manual-uri|source-uri>  Read packaged guidance or source evidence
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
@@ -1276,7 +1276,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
+    const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
       readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles, benchmarkSourceLine} = await import('../benchmark-catalog.mjs');
     function reportCatalogError(error) {
       if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
@@ -1306,13 +1306,13 @@ else switch (command) {
       break;
     }
     if (action === 'read') {
-      if (words.length !== 1 || Object.keys(options).some(key => !['_','receipts','replays'].includes(key)) ||
-          (options.receipts && options.replays) ||
-          [options.receipts,options.replays].some(flag => flag !== undefined && flag !== true))
-        fail('Use benchmarks read <topic-uri> [--receipts | --replays]');
+      const readModes = [options.overview, options.receipts, options.replays].filter(flag => flag !== undefined);
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','receipts','replays'].includes(key)) ||
+          readModes.length > 1 || readModes.some(flag => flag !== true))
+        fail('Use benchmarks read <topic-uri> [--overview | --receipts | --replays]');
       const uri = words[0];
       if (uri.startsWith(readmePrefix) || uri.startsWith(manualPrefix) || uri.startsWith(sourcePrefix)) {
-        if (options.receipts || options.replays) fail('--receipts and --replays apply to benchmark studies.');
+        if (readModes.length) fail('Benchmark read options apply only to benchmark studies.');
         if (uri.startsWith(sourcePrefix)) {
           const file = sourceFiles.get(uri);
           if (file) process.stdout.write(readFileSync(path.join(packageRoot,file)));
@@ -1339,7 +1339,7 @@ else switch (command) {
       if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
         console.log(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri))));
-      } else console.log(topic.markdown+topic.navigation);
+      } else console.log(options.overview ? benchmarkOverview(topic) : topic.markdown+topic.navigation);
       break;
     }
     const sections = await benchmarkSections().catch(reportCatalogError);
