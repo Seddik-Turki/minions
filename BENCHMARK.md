@@ -3414,6 +3414,54 @@ for version in sorted(versions, key=lambda v: tuple(map(int, v.split(".")))):
 print(categories)
 ```
 
+#### Will the first 20 lines answer a Python compatibility question?
+
+On the 27 pinned pip wheels, sending a worker the first 20 lines of each `METADATA` file exposed `Requires-Python` in only 4 releases. Its first occurrence ranged from line 6 to line 29. A 30-line prefix happened to cover all 27. A parent with local archive access can instead read the metadata header block and send the original numbered `Requires-Python` and `WHEEL` `Tag` lines, retaining every repeated tag for each release.
+
+Across both members of all 27 wheels, the complete numbered-line packets used 133,004 UTF-8 bytes. First-20-line packets used 32,995 bytes and omitted the Python requirement in 23 releases. Selecting the required lines used 5,011 bytes and preserved every parsed value in this corpus. All three measurements use the same JSON envelope with archive filename, member path and numbered lines. The byte totals cover the prepared worker input; model usage and answer quality would require a separate trial.
+
+Run this from the checkout root with the wheel directory as its first argument. Scanning stops at the blank line that ends the header block. The assertion checks the selected values against a header parser, including multiplicity and order.
+
+```python
+import json, runpy, sys
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+def size(filename, path, rows):
+    packet = json.dumps([filename, path, rows], ensure_ascii=False, separators=(",", ":"))
+    return len((packet + "\n").encode("utf-8"))
+
+positions, sizes = [], Counter()
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        for member, field in (("WHEEL", "Tag"), ("METADATA", "Requires-Python")):
+            path = f"pip-{version}.dist-info/{member}"
+            raw = wheel.read(path)
+            lines = raw.decode("utf-8").split("\n")
+            rows = [[i, line.removesuffix("\r")] for i, line in enumerate(lines, 1)]
+            if rows[-1][1] == "":
+                rows.pop()
+            evidence = []
+            for i, line in rows:
+                if not line:
+                    break
+                if line.lower().startswith(field.lower() + ":"):
+                    evidence.append([i, line])
+            expected = BytesParser().parsebytes(raw).get_all(field)
+            assert expected and [line.split(":", 1)[1].strip() for _, line in evidence] == expected
+            if member == "METADATA":
+                positions.append(evidence[0][0])
+            sizes["full"] += size(filename, path, rows)
+            sizes["head20"] += size(filename, path, rows[:20])
+            sizes["selected"] += size(filename, path, evidence)
+print(min(positions), max(positions), {n: sum(i <= n for i in positions) for n in (10, 20, 30, 40)})
+print(sizes)
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
