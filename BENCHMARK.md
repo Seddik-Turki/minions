@@ -19446,6 +19446,8 @@ For example, `Attentive Reader` at `S9P1` identified paper `1603.01547`. The ann
 
 In a [synthetic worker trial](bench/receipts/paper-opening-repair.json), two citation-repair tickets shared three candidate paragraphs. The worker cited the correct source row for the unique opening and both correct rows for the ambiguous opening, which it marked unresolved. It omitted all three requested paper-qualified IDs and both ticket-line citations. A reader could recover the candidate IDs from the cited rows, but the reply itself was incomplete. Groq served `openai/gpt-oss-120b` once, using two requests, 845 input tokens and 523 output tokens.
 
+A fresh run on the same five rows and model specified fields for the ticket, status, passage IDs, ticket citation and source citations. It supplied both correct statuses, the correct paper names and the two ticket line numbers. It still dropped `/S2P1` from every candidate and wrote the ambiguous source list as `terminal:2,3`. Its live receipt contained no source excerpts. Checking the answer against the saved input establishes the intended row numbers. Both prompts were tried once. The explicit-fields run used two requests, 867 input tokens and 566 output tokens.
+
 Add `--paragraph-opening` to the lookup to require the first excerpt at the start of the paragraph after whitespace normalization.
 
 This replay takes excerpts from the known source. It measures how well a correctly copied excerpt distinguishes the paper within this specific failure set. A live worker would still have to read the assigned passage and return its wording accurately.

@@ -50,5 +50,23 @@
       "read_file"
     ]
   },
-  "review": "incorrect"
+  "review": "incorrect",
+  "explicitFieldsRun": {
+    "task": "Match each ticket's coordinate and quoted opening to the supplied PAPER rows. Output one line per ticket in this format: ticket ID | unique or unresolved | all matching paper-qualified passage IDs copied from PAPER rows | ticket citation terminal:N | all matching PAPER citations terminal:N. Use unresolved when multiple candidates match.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "answer": "J4 | unique | Elm | ticket citation terminal:4 | paper citation terminal:2  \nJ5 | unresolved | Elm, Ash | ticket citation terminal:5 | paper citation terminal:2,3",
+    "usage": {
+      "requests": 2,
+      "inputTokens": 867,
+      "outputTokens": 566,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    },
+    "review": "incorrect"
+  }
 }
