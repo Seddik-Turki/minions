@@ -15142,6 +15142,59 @@ Download the [Qasper v0.3 test archive](https://qasper-dataset.s3.us-west-2.amaz
 
 For the 2,761 texts uniquely located within the 16-word cap, the shortest identifying opening quotes totaled 6,402 whitespace-delimited words, compared with 42,865 when always taking up to 16. A single word sufficed for 611 texts, and two sufficed for another 1,323. These lengths measure location within the paper. Include enough of the passage to support the finding separately. Run `--citation-prefix PAPER PARAGRAPH` to find the shortest opening quote. In paper `2003.04978`, paragraph `S17P2` needs 12 words; `S18P3` has no unique opening quote, and the lookup returns both matching paragraph IDs.
 
+#### Can a worker cite eight words from anywhere in the evidence paragraph?
+
+A worker explaining a research result may quote the sentence containing the result, several lines into a paragraph. The opening-quote test above does not tell the host whether that specific excerpt identifies its source. On the pinned Qasper test archive, enumerate every contiguous eight-word window of each cited body text (one whole-text window for a shorter paragraph). Look for each excerpt throughout the same paper. Count matching paragraph locations once each, even when the words recur within a paragraph.
+
+| Result for that cited text | Texts, counted once per paper |
+| --- | ---: |
+| Every excerpt identifies one paragraph | 2,537 |
+| Some excerpts identify one paragraph and others match several | 224 |
+| Every excerpt matches several paragraphs | 5 |
+
+Across 211,459 candidate windows, 1,374 matched multiple paragraphs. Four texts had ambiguous opening **and** closing excerpts but a unique eight-word excerpt in the interior. In paper `2003.04978`, the eight words starting at word five, "of computing resource, the grid search for LSTMs", locate only `S18P10`. Verify with `python bench/survey-qasper.py ARCHIVE --quote-locations 2003.04978 "of computing resource, the grid search for LSTMs"`.
+
+For a worker handoff, ask for the paper ID, paragraph coordinate and words that support the claim. Match the actual returned quote. If several paragraphs contain it, check the coordinate or ask for nearby distinguishing words. These counts measure all possible window starts on the cited texts. They give no empirical probability for the excerpts a model will choose, and a uniquely located quote still needs to support the answer.
+
+```python
+import json, sys, tarfile
+from collections import Counter
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+
+def windows(words, size):
+    return (words[i:i + size] for i in range(len(words) - size + 1))
+
+totals = Counter()
+example = None
+for pid, paper in papers.items():
+    rows = [tuple(p.split()) for s in paper["full_text"] for p in s["paragraphs"] if p.strip()]
+    cited = {tuple(e.split()) for q in paper["qas"] for a in q["answers"]
+             if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]} & set(rows)
+    owners = Counter()
+    for size in {min(8, len(words)) for words in cited}:
+        wanted = {w for words in cited if min(8, len(words)) == size for w in windows(words, size)}
+        for words in rows:
+            owners.update(wanted.intersection(windows(words, size)))
+    for words in sorted(cited):
+        excerpts = list(windows(words, min(8, len(words))))
+        unique = [owners[w] == 1 for w in excerpts]
+        totals["texts"] += 1
+        totals["openUnique"] += unique[0]
+        totals["allUnique"] += all(unique)
+        totals["someUnique"] += any(unique)
+        totals["windows"] += len(unique)
+        totals["ambiguousWindows"] += unique.count(False)
+        if not unique[0] and not unique[-1] and any(unique):
+            totals["interiorOnly"] += 1
+            if example is None:
+                pos = unique.index(True)
+                example = pid, pos + 1, " ".join(excerpts[pos])
+print(dict(totals))
+print(example)
+```
+
 #### Can a second excerpt resolve an ambiguous research citation?
 
 When a worker's opening quote matches several paragraphs in a paper, ask for a second excerpt from the same passage and intersect the two sets of matching positions. On the pinned Qasper split, the first eight words uniquely located 2,743 of 2,766 distinct cited body texts counted once per paper. For the 23 ambiguous openings, taking the last eight words resolved 15: the closing quote alone identified 14, and one more needed both excerpts together. Eight still needed a paragraph coordinate or other evidence. Using closing quotes alone across the whole corpus would also lose 38 locations that opening quotes uniquely identified. This measures position lookup. Reading the identified passage is still necessary to verify the answer.
