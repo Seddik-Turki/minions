@@ -821,8 +821,14 @@ else switch (command) {
     if (!rest.includes('--build-log-pilot') || !(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
       fail('Usage: free-sidekick demo --build-log-pilot [--json]');
     const receiptFile = 'build-log-pilot.json';
-    const pilot = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
-    const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
+    function readPinnedPilotText(file, expectedHash) {
+      const text = readFileSync(path.join(packageRoot, file), 'utf8').replace(/\r\n/g, '\n');
+      if (createHash('sha256').update(text).digest('hex') !== expectedHash)
+        fail(`Bundled pilot file differs from the pinned comparison: ${file}`);
+      return text;
+    }
+    const pilot = JSON.parse(readPinnedPilotText(receiptFile, 'bb554ba884305f4d95aea41ed3e2f17dfd8006ac956428f98d0ac4f5467158ca'));
+    const log = readPinnedPilotText('demo/asset-build.log', '5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8').split('\n');
     const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
     const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
       arm, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
