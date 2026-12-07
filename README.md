@@ -208,7 +208,7 @@ free-sidekick demo --verify-findings receipt.json
 
 If you launched Minions with Node, append `demo --verify-findings receipt.json` to the same CLI path you used for setup. The checker verifies the four values, the line assigned to each finding, and the original timestamped quotes in `sourceLines`. If the worker returned prose or a Markdown fence, repeat the structured prompt above. For a quote-only check on a prose answer, use `demo --verify receipt.json`.
 
-To inspect what the installed citation parser recovers from a saved answer, run `node bench/replay-terminal-citations.mjs receipt.json demo/asset-build.log` from the checkout with the exact log supplied to the worker. Edits outside the quoted text can go undetected when the receipt omits the original input. See the benchmarks below for measured savings.
+To inspect what the installed citation parser recovers from a saved answer, run `node bench/replay-terminal-citations.mjs receipt.json demo/asset-build.log` from the checkout with the exact log supplied to the worker. Add `--full-lines` to include the complete normalized capture line in `fullText` for each truncated excerpt. Edits outside the quoted text can go undetected when the receipt omits the original input. See the benchmarks below for measured savings.
 
 **Try a count you can verify.** Paste this into Codex or Claude Code after setup:
 

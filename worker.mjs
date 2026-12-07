@@ -763,10 +763,10 @@ function publicDocumentAliases(filenames) {
   }
   return publicAliases;
 }
-export function replayTerminalCitations(answer, terminalOutput, savedSourceLines) {
+export function replayTerminalCitations(answer, terminalOutput, savedSourceLines, {fullLines=false}={}) {
   const capture=terminalRecords(terminalOutput);
+  const lines=Array.isArray(savedSourceLines) || fullLines ? sourceRecords(capture) : undefined;
   if (Array.isArray(savedSourceLines)) {
-    const lines=sourceRecords(capture);
     for (const row of savedSourceLines) {
       if (row?.file!=='<terminal>') continue;
       const column=row.column ?? 1;
@@ -779,9 +779,15 @@ export function replayTerminalCitations(answer, terminalOutput, savedSourceLines
       if (!matches) throw Error('The supplied log differs from the saved quote at terminal:'+row.line+'.');
     }
   }
-  return citedSourceLines(answer, {
+  const evidence=citedSourceLines(answer, {
     items:new Map([['<terminal>',capture]]), lineStarts:new Map()
   });
+  if (fullLines) {
+    for (const row of evidence.sourceLines ?? []) {
+      if (row.truncated) row.fullText=lines[row.line-1];
+    }
+  }
+  return evidence;
 }
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];

@@ -3333,6 +3333,24 @@ test('research demo JSON reproduces saved inputs, answers and worker usage',asyn
   assert.equal(report.hostUsageMeasured,false);
 });
 
+test('offline replay expands only truncated cited lines from the supplied capture',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-full-lines-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const line='a'.repeat(340)+' included here';
+  const answer='terminal:2:341 and terminal:3';
+  const terminalOutput='uncited\r\n\x1b[32m'+line+'\x1b[0m\rshort';
+  await writeFile(saved,JSON.stringify({answer,terminalOutput}));
+  const replay=(...args)=>JSON.parse(execFileSync(process.execPath,[script,...args,saved],{encoding:'utf8'}));
+  const compact=replay();
+  assert.equal(compact.sourceLines[0].column,341);
+  assert.equal(compact.sourceLines[0].text,' included here');
+  assert.deepEqual(replay('--full-lines').sourceLines,[
+    {...compact.sourceLines[0],fullText:line},{file:'<terminal>',line:3,text:'short'}
+  ]);
+  assert.ok(!Object.hasOwn(compact.sourceLines[0],'fullText'));
+});
+
 test('demo verifies structured finding values and citation assignment',async t=>{
   const {dir}=await ownedTempDir(t,'minions-demo-findings-');
   const saved=path.join(dir,'receipt.json');
