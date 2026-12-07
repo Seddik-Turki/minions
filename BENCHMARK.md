@@ -27689,3 +27689,62 @@ else:
         assert code == (1 if version == "24.0" else 0)
         subprocess.run([sys.executable, "-I", "-B", __file__, str(directory), version, str(root)], check=True)
 ```
+
+### Which pinned pip releases need a fresh process to see the added wheel?
+
+On Windows with CPython 3.12.16 importing directly from each wheel, **14 of 27** pip implementations successfully downloaded the initial 23.1 artifact and the newly added 23.2 artifact in a fresh-process control. In that comparable set, pip 23.1, 23.2 and 23.3 also downloaded the added wheel in the original process. All eleven pinned releases from 24.0 through 26.2 returned status 1 on the same-process repeat and succeeded in the fresh process. Every successful download was checked byte for byte against its pinned wheel.
+
+The other 13 implementations cannot establish mirror-refresh behavior in this replay: ten processes raised an exception before reporting an initial status and three (22.2, 22.3 and 23.0) returned status 2 even on the initial download. When assigning a release range to workers, require a successful initial request and a successful fresh control for the added artifact before scoring the repeat. Preserve the interpreter version and import method with the report.
+
+Save the sweep as `mirror_sweep.py` and run `python -I mirror_sweep.py WHEEL_DIRECTORY` from the checkout. Each release gets its own mirror. The repeat process and fresh control use the same directory and different destinations.
+
+```python
+import json, os, runpy, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+directory = Path(sys.argv[1]).resolve()
+pinned = lambda version: survey["pinned_wheel"](directory, version)
+if len(sys.argv) > 2:
+    version, folder, mode = sys.argv[2:]
+    root = Path(folder)
+    sys.path.insert(0, str(pinned(version).resolve()))
+    from pip._internal.cli.main import main
+    import pip
+    assert Path(pip.__file__).is_relative_to(pinned(version).resolve())
+    os.environ["PIP_CONFIG_FILE"] = os.devnull
+    def fetch(target, stage):
+        dest = root / stage
+        status = main(["--isolated", "--disable-pip-version-check", "download", "--no-index",
+                       "--no-cache-dir", "--no-deps", "--only-binary=:all:", "--find-links",
+                       str(root / "mirror"), "--dest", str(dest), "pip==" + target])
+        if status == 0:
+            artifact, = dest.iterdir()
+            assert artifact.read_bytes() == pinned(target).read_bytes()
+        else:
+            assert not list(dest.glob("*.whl"))
+        print(stage, status, flush=True)
+    if mode == "repeat":
+        fetch("23.1", "initial")
+        shutil.copy(pinned("23.2"), root / "mirror")
+    fetch("23.2", mode)
+else:
+    for name in survey["PUBLISHED"]:
+        version = name.split("-")[1]
+        with tempfile.TemporaryDirectory() as tmp:
+            mirror = Path(tmp) / "mirror"
+            mirror.mkdir()
+            shutil.copy(pinned("23.1"), mirror)
+            outcomes = []
+            for mode in ("repeat", "fresh"):
+                if mode == "fresh" and not (mirror / pinned("23.2").name).exists():
+                    shutil.copy(pinned("23.2"), mirror)
+                run = subprocess.run([sys.executable, "-I", "-B", __file__, str(directory), version, tmp, mode],
+                                     capture_output=True, text=True)
+                if run.returncode:
+                    outcomes.append(run.stderr.strip().splitlines()[-1])
+                else:
+                    outcomes.extend(line for line in run.stdout.splitlines()
+                                    if line.split()[:1] in (["initial"], ["repeat"], ["fresh"]))
+            print(version, json.dumps(outcomes), flush=True)
+```
