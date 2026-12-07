@@ -23278,6 +23278,55 @@ assert len(chosen) == len(forced) + len(witnesses)
 print(json.dumps(sorted(chosen)))
 ```
 
+#### Does the minimum-report handoff also minimize worker input tokens?
+
+A reviewer who needs original XML context can send each selected report as a separate compact JSON array containing the archive member path and the decoded XML. With `o200k_base`, the choice among equally small sets of reports changes the token cost.
+
+| Selection covering all 154 diagnostic bodies | Reports | Total input data tokens |
+| --- | ---: | ---: |
+| All nonempty reports | 84 | 240,831 |
+| Minimum report count, path tie-break from the preceding replay | 66 | 215,403 |
+| Minimum total data tokens | 66 | 215,121 |
+
+The token-minimum set replaces three reports and saves 282 tokens over the first minimum-count solution. The 55 mandatory reports alone consume 197,898 tokens. One of them, `boosttest/testcase7/result.xml`, costs 40,994 tokens. A worker limited to 32,768 tokens of input data per assignment therefore cannot cover this corpus using whole reports alone, however many workers are available. For that case, extract the diagnostic and enough surrounding testcase context to answer the question.
+
+Append this block to the minimum-report replay. Each report packet is tokenized separately using `js-tiktoken@1.0.21`, without a trailing newline. Task prompts, tool messages and worker replies are outside the measurement.
+
+```python
+import subprocess
+packets = {}
+for archive in sys.argv[1:]:
+    with ZipFile(archive) as z:
+        for name in sorted(set(z.namelist()) & by_report.keys()):
+            assert name not in packets
+            packets[name] = json.dumps([name, z.read(name).decode('utf-8')],
+                                       ensure_ascii=False, separators=(',', ':'))
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(packets.map(p => enc.encode(p).length)));
+"""
+sizes = json.loads(subprocess.check_output(['node', '-e', counter],
+                   input=json.dumps(list(packets.values())).encode('ascii')))
+tokens = dict(zip(packets, sizes, strict=True))
+def weight(names):
+    return sum(tokens[name] for name in names)
+
+@cache
+def cheapest(todo):
+    if not todo:
+        return ()
+    pivot = min(todo, key=lambda body: (len(owners[body]), body))
+    alternatives = ((name,) + cheapest(todo - by_report[name]) for name in sorted(owners[pivot]))
+    return min(alternatives, key=lambda names: (weight(names), len(names), names))
+
+least_tokens = forced | set(cheapest(remaining))
+assert set().union(*(by_report[name] for name in least_tokens)) == set(owners)
+for names in (set(by_report), chosen, least_tokens):
+    print(len(names), weight(names), max(tokens[name] for name in names))
+```
+
 ### Can whole JUnit reports fit into bounded worker packets?
 
 With **4,096 tokens reserved for evidence per worker**, 168 of the 169 report inventories fit when assigned in archive order. Keeping bodies distinct within each report took 11 packets and 36,399 tokens. Trying both encodings at each append and choosing the smaller of the two took **10 packets and 32,493 tokens** for those same 168 reports. Each worker received the bodies needed to decode its own packet. The largest admitted packets were 4,082 and 4,093 tokens respectively.
