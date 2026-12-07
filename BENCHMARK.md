@@ -6000,6 +6000,49 @@ assert active_ids == seqs.keys()
 print(dict(totals))
 ```
 
+#### Can an incorrect stop-sequence citation still resolve to a real visit?
+
+Of the 42,048 incorrect position-based citations above, 38,285 pointed to no row on the trip. The remaining 3,763 resolved to an actual visit on the same trip, but every one pointed to a different stop. These plausible citations occurred on 2,186 trips. Checking that a trip and sequence exist would therefore miss 3,763 errors. Checking the stop ID at that coordinate caught them all in this feed.
+
+For example, the tenth visit on trip `77871022` was stop `70079` at 06:16, with source sequence 90. Sequence 10 also exists on that trip: it identifies stop `70063` at 05:58. Verify the claim with `python bench/survey-gtfs-departures.py MBTA.zip --stop-visits 77871022 70079`, then repeat with stop `70063` to inspect the misleading citation. For trips that revisit a stop, compare the claimed visit's clocks or adjacent calls as well.
+
+Append to the preceding active-trip replay. It checks the erroneous coordinate against the same trip and distinguishes absent rows, different stops and repeated visits to the same stop.
+
+```python
+calls = defaultdict(dict)
+with ZipFile(path) as feed:
+    for row in records('stop_times.txt'):
+        trip = row['trip_id']
+        if trip not in active_ids:
+            continue
+        seq = int(row['stop_sequence'])
+        assert seq not in calls[trip]
+        calls[trip][seq] = (row['stop_id'],row['arrival_time'],row['departure_time'])
+counts = Counter()
+affected = defaultdict(set)
+examples = {}
+for trip, indexed in sorted(calls.items()):
+    for pos,seq in enumerate(sorted(indexed),1):
+        actual = indexed[seq]
+        cited = indexed.get(pos)
+        if pos == seq:
+            status = 'correct'
+        elif cited is None:
+            status = 'missing'
+        elif actual[0] != cited[0]:
+            status = 'other stop'
+        elif actual[1:] != cited[1:]:
+            status = 'same stop, different clocks'
+        else:
+            status = 'same stop and clocks'
+        counts[status] += 1
+        affected[status].add(trip)
+        examples.setdefault(status,(trip,pos,seq,actual,cited))
+print(dict(counts))
+print({k:len(v) for k,v in affected.items()})
+print(examples)
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
