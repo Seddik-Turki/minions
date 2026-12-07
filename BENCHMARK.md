@@ -5814,30 +5814,27 @@ One example is route 134, direction 0, stop 15002. In the 07:00 hour its four vi
 Run this replay from the checkout with the pinned schedule ZIP as its first argument. Hours above 23 stay on their originating service date.
 
 ```python
-import csv
 import runpy
 import sys
 from collections import Counter, defaultdict
 from datetime import date, timedelta
-from io import TextIOWrapper
 from zipfile import ZipFile
 
-active_services = runpy.run_path("bench/survey-gtfs-departures.py")["active_services"]
+gtfs = runpy.run_path("bench/survey-gtfs-departures.py")
+active_services, records = gtfs["active_services"], gtfs["records"]
 service_day = date.fromisoformat(sys.argv[2]) if len(sys.argv) > 2 else date(2026, 12, 7)
 with ZipFile(sys.argv[1]) as feed:
     active = active_services(feed, service_day)
-    with feed.open("trips.txt") as raw:
-        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
-                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
+    routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+              for r in records(feed, "trips.txt") if r["service_id"] in active}
     times = defaultdict(Counter)
-    with feed.open("stop_times.txt") as raw:
-        for r in csv.DictReader(TextIOWrapper(raw)):
-            clock = r["departure_time"]
-            if r["trip_id"] not in routes or not clock or r["pickup_type"] not in ("", "0"):
-                continue
-            h, m, s = map(int, clock.split(":"))
-            key = (*routes[r["trip_id"]], r["stop_id"], h)
-            times[key][60*m + s] += 1
+    for r in records(feed, "stop_times.txt"):
+        clock = r["departure_time"]
+        if r["trip_id"] not in routes or not clock or r["pickup_type"] not in ("", "0"):
+            continue
+        h, m, s = map(int, clock.split(":"))
+        key = (*routes[r["trip_id"]], r["stop_id"], h)
+        times[key][60*m + s] += 1
 slots = sum(map(len, times.values()))
 rows = sum(c.total() for c in times.values())
 flips = sorted(k for k, c in times.items() if len(c) < 4 <= c.total())
@@ -5885,20 +5882,18 @@ last = {key:max(counts) for key, counts in daily.items() if counts[max(counts)] 
 tomorrow = {}
 with ZipFile(sys.argv[1]) as feed:
     active = active_services(feed, service_day + timedelta(days=1))
-    with feed.open("trips.txt") as raw:
-        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
-                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
-    with feed.open("stop_times.txt") as raw:
-        for r in csv.DictReader(TextIOWrapper(raw)):
-            if r["trip_id"] not in routes or r["pickup_type"] not in ("", "0"):
-                continue
-            key = (*routes[r["trip_id"]], r["stop_id"])
-            if key not in last or not r["departure_time"]:
-                continue
-            h, m, s = map(int, r["departure_time"].split(":"))
-            clock = 86400 + 3600*h + 60*m + s
-            if clock > last[key] and (key not in tomorrow or clock < tomorrow[key]):
-                tomorrow[key] = clock
+    routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+              for r in records(feed, "trips.txt") if r["service_id"] in active}
+    for r in records(feed, "stop_times.txt"):
+        if r["trip_id"] not in routes or r["pickup_type"] not in ("", "0"):
+            continue
+        key = (*routes[r["trip_id"]], r["stop_id"])
+        if key not in last or not r["departure_time"]:
+            continue
+        h, m, s = map(int, r["departure_time"].split(":"))
+        clock = 86400 + 3600*h + 60*m + s
+        if clock > last[key] and (key not in tomorrow or clock < tomorrow[key]):
+            tomorrow[key] = clock
 for key, end in sorted(last.items()):
     first = tomorrow.get(key)
     print(key, end, first, None if first is None else first-end,
@@ -5909,7 +5904,7 @@ Friday to Saturday exposed both ways the copied clock could fail. Run the three 
 
 For the first regular pickup on **Saturday's calendar date**, some eligible visits belong to Friday's service date. On December 12, 5,186 route/direction/stop groups had such a visit. Of those, 5,114 also had a Saturday-service visit before the following midnight. In every shared group the last Friday-service departure preceded the first Saturday-service departure. The other 72 groups would disappear from a Saturday-service-only search despite having a scheduled Saturday pickup. Across the shared groups, the largest error in the first clock was 23 hours 50 minutes. On CR-Fitchburg, direction 0, at stop FR-0064-01, the first clock was 00:05 (Friday service 24:05); the Saturday-service-only answer was 23:55. Three groups tied at that gap. Use the civil date to bound the result and the service date to select trips. These counts cover scheduled pickup opportunities, without regard to a particular destination.
 
-For this Friday/Saturday comparison append the following to the first two replay blocks, passing `2026-12-11`. The latest clock in the pinned Friday timetable was 26:55. For feeds with longer service-day clocks, inspect all earlier service dates that could reach the requested civil date.
+For this Friday/Saturday comparison append the following to the first two replay blocks, passing `2026-12-11`. The latest Friday-service departure allowing regular pickup was 26:55. The same trip continued to its final stop at 26:57 with pickup code 1. For feeds with longer service-day clocks, inspect all earlier service dates that could reach the requested civil date.
 
 ```python
 spill = {key:min(t for t in counts if 86400 <= t < 172800)
@@ -5917,19 +5912,17 @@ spill = {key:min(t for t in counts if 86400 <= t < 172800)
 first_new = {}
 with ZipFile(sys.argv[1]) as feed:
     active = active_services(feed, service_day + timedelta(days=1))
-    with feed.open("trips.txt") as raw:
-        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
-                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
-    with feed.open("stop_times.txt") as raw:
-        for r in csv.DictReader(TextIOWrapper(raw)):
-            if r["trip_id"] not in routes or not r["departure_time"] or r["pickup_type"] not in ("", "0"):
-                continue
-            h, m, s = map(int, r["departure_time"].split(":"))
-            if h >= 24:
-                continue
-            key = (*routes[r["trip_id"]], r["stop_id"])
-            clock = 86400 + 3600*h + 60*m + s
-            first_new[key] = min(first_new.get(key, clock), clock)
+    routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+              for r in records(feed, "trips.txt") if r["service_id"] in active}
+    for r in records(feed, "stop_times.txt"):
+        if r["trip_id"] not in routes or not r["departure_time"] or r["pickup_type"] not in ("", "0"):
+            continue
+        h, m, s = map(int, r["departure_time"].split(":"))
+        if h >= 24:
+            continue
+        key = (*routes[r["trip_id"]], r["stop_id"])
+        clock = 86400 + 3600*h + 60*m + s
+        first_new[key] = min(first_new.get(key, clock), clock)
 shared = spill.keys() & first_new.keys()
 overlap = [key for key in shared if first_new[key] <= max(daily[key])]
 delays = {key:first_new[key]-spill[key] for key in shared}
