@@ -7114,6 +7114,22 @@ s = max(missing, key=missing.get)
 print(s, platforms[s]["stop_name"], platforms[s]["platform_code"], missing[s])
 ```
 
+A second shortcut is to export only stop IDs that parse as unsigned decimal integers. Across the 7,499 regular-pickup locations above, 7,090 IDs contained only ASCII digits and all round-tripped through integer conversion in this feed. The filter still dropped **409 locations and 22,323 scheduled pickup rows**. South Station ID `NEC-2287` alone accounted for 812 rows. All 409 excluded IDs had blank rider-facing codes. Another 163 blank-code locations had decimal IDs and contributed 10,453 rows. This reconciles the two losses: 22,323 + 10,453 = 32,776. When handing a worker a schedule extract, keep the ID column as text from import through lookup.
+
+Append this check to the preceding replay.
+
+```python
+digits = {s for s in scheduled if s.isascii() and s.isdecimal()}
+excluded = scheduled.keys() - digits
+rewritten = {s for s in digits if str(int(s)) != s}
+print("decimal, rewritten, excluded", len(digits), len(rewritten), len(excluded))
+for label, subset in (("excluded", excluded), ("blank code and decimal ID", digits & missing.keys()),
+                      ("nonblank code and nondecimal ID", excluded - missing.keys())):
+    print(label, len(subset), sum(scheduled[s] for s in subset))
+for s in sorted(excluded, key=lambda s: (-scheduled[s], s))[:3]:
+    print(s, platforms[s]["stop_name"], scheduled[s])
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
