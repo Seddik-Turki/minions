@@ -3370,6 +3370,50 @@ for old, new in zip(names, names[1:]):
 print(dict(sorted(counts.items())))
 ```
 
+#### Did a wheel metadata edit change the declared Python requirements?
+
+For a compatibility review, give the worker the repeated `Tag` headers from `WHEEL` and the `Requires-Python` header from `METADATA` for both releases. In the 26 pinned pip transitions, eight pairs had byte-identical `WHEEL` files. Of the 18 edited pairs, 17 changed only the generator header values. Only pip 20.3 to 21.0 changed the declared tags: it dropped `py2-none-any` and retained `py3-none-any`. Expanded filename tags agreed with the internal tags on all 27 wheels.
+
+Checking only the tags would miss four later increases in the declared Python minimum. The `py3-none-any` tag stayed the same while pip 22.0 raised the minimum to 3.7, 24.1 to 3.8, 25.1 to 3.9 and 26.1 to 3.10. For example, a Python 3.9 user sees the same wheel tag at 26.0 and 26.1, but only 26.0's published range admits 3.9. These comparisons concern package declarations. Runtime behavior requires a separate check.
+
+Replay with the pinned wheel directory as the first argument. Comparing a sorted tuple per header preserves repeated values while ignoring order.
+
+```python
+import runpy, sys
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+versions = [name.split("-")[1] for name in survey["PUBLISHED"]]
+previous = None
+categories = Counter()
+for version in sorted(versions, key=lambda v: tuple(map(int, v.split(".")))):
+    path = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with ZipFile(path) as wheel:
+        meta = BytesParser().parsebytes(wheel.read(f"pip-{version}.dist-info/METADATA"))
+        python_range = meta.get("Requires-Python")
+        raw = wheel.read(f"pip-{version}.dist-info/WHEEL")
+    headers = BytesParser().parsebytes(raw)
+    fields = {key.lower(): tuple(sorted(headers.get_all(key))) for key in headers.keys()}
+    py, abi, plat = path.stem.rsplit("-", 3)[1:]
+    assert set(fields["tag"]) == {f"{p}-{a}-{s}" for p in py.split(".")
+                                  for a in abi.split(".") for s in plat.split(".")}
+    if previous is not None:
+        prior_version, prior_raw, prior_fields, prior_range = previous
+        if python_range != prior_range:
+            print("python range", prior_version, version, prior_range, python_range)
+        changed = sorted(k for k in fields.keys() | prior_fields.keys()
+                         if fields.get(k) != prior_fields.get(k))
+        category = "same bytes" if raw == prior_raw else ", ".join(changed) or "encoding/order only"
+        categories[category] += 1
+        if "tag" in changed:
+            print(prior_version, version, prior_fields["tag"], fields["tag"])
+    previous = version, raw, fields, python_range
+print(categories)
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
