@@ -27237,3 +27237,38 @@ for available in (team, tuple(carriers)):
     print(cap, only_ev, sorted(Counter(c for c, _ in plan).items()))
     assert cap == only_ev == 11
 ```
+
+### Did the first scheduled flights also depart first?
+
+On the pinned 336,776-row NYC flights CSV, the earliest scheduled and earliest recorded departure sets were identical on 854 of 1,095 airport-days. On 154 days they overlapped but differed in membership. On 87 days they were disjoint. Seven of those 87 had no recorded departure for any scheduled leader. On the other 80, at least one scheduled leader departed and a later-scheduled flight left earlier. At Newark on March 9, flight row 143762 was scheduled at 05:00 and left at 05:47. Row 143758 was scheduled at 05:15 and left at 05:07.
+
+For a handoff about the first recorded departure, ask each worker for its minimum observed departure and all flight IDs tied there. Group by origin and scheduled service date. Convert the scheduled clock to minutes and add the signed departure delay so that a departure after midnight retains its day offset. All 328,521 nonblank results agreed with the recorded departure clock modulo 24 hours. Rows with missing delays remain eligible for the scheduled comparison and have no recorded departure time. A question about the first departure on a civil date requires regrouping by the actual date.
+
+Replay in SQLite with the same flights table. The shared count uses the original flight rows to preserve identity through ties.
+
+```sql
+WITH clocks AS (
+  SELECT origin, month, day, rownames,
+         (CAST(sched_dep_time AS INTEGER) / 100) * 60
+           + CAST(sched_dep_time AS INTEGER) % 100 AS scheduled,
+         CAST(NULLIF(dep_delay, '') AS INTEGER) AS delay
+  FROM flights
+), ranked AS (
+  SELECT *, min(scheduled) OVER w AS first_schedule,
+         min(scheduled + delay) OVER w AS first_recorded
+  FROM clocks WINDOW w AS (PARTITION BY origin, month, day)
+), days AS (
+  SELECT origin, month, day, count(*) FILTER (WHERE scheduled = first_schedule) AS s,
+         count(*) FILTER (WHERE scheduled + delay = first_recorded) AS a,
+         count(*) FILTER (WHERE scheduled = first_schedule AND scheduled + delay = first_recorded) AS shared,
+         count(delay) FILTER (WHERE scheduled = first_schedule) AS recorded_leaders
+  FROM ranked GROUP BY origin, month, day
+)
+SELECT CASE WHEN a = 0 THEN 'no recorded departure'
+            WHEN s = shared AND a = shared THEN 'identical'
+            WHEN shared > 0 THEN 'partial overlap'
+            WHEN recorded_leaders = 0 THEN 'disjoint, scheduled leaders missing'
+            ELSE 'disjoint, later service left first' END AS outcome,
+       count(*) AS airport_days
+FROM days GROUP BY outcome ORDER BY outcome;
+```
