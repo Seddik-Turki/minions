@@ -1339,12 +1339,15 @@ def quote_body(paper, coordinate=None):
     return {position: " " + " ".join(text.split()) + " " for position, text in body_passages(paper, coordinate)}
 
 
-def quote_locations(body, words, also_words=None, *, ordered=False, max_gap_words=None):
+def quote_locations(body, words, also_words=None, *, ordered=False, max_gap_words=None, opening_only=False):
     needle = " " + " ".join(words) + " "
     second = " " + " ".join(also_words) + " " if also_words else None
+    candidates = body.items()
+    if opening_only:
+        candidates = ((pos, text) for pos, text in body.items() if text.startswith(needle))
     if ordered:
         matches = []
-        for position, paragraph in body.items():
+        for position, paragraph in candidates:
             start = paragraph.find(needle)
             # Adjacent excerpts share the boundary space. Their words cannot overlap.
             while start >= 0:
@@ -1355,12 +1358,14 @@ def quote_locations(body, words, also_words=None, *, ordered=False, max_gap_word
                 if max_gap_words is None or paragraph.count(" ", end, following) <= max_gap_words:
                     matches.append(position)
                     break
+                if opening_only:
+                    break
                 # Try the last opening that ends before this closing. If it still
                 # misses the bound, subsequent openings require a later closing.
                 closest = paragraph.rfind(needle, start + 1, following + 1)
                 start = closest if closest >= 0 else paragraph.find(needle, start + 1)
         return matches
-    return [position for position, paragraph in body.items()
+    return [position for position, paragraph in candidates
             if needle in paragraph and (second is None or second in paragraph)]
 
 
@@ -2172,6 +2177,8 @@ if __name__ == "__main__":
                         help="with --locate-quote, match the complete body paragraph including whitespace")
     parser.add_argument("--require-unique-paragraph", action="store_true",
                         help="with a quote lookup, print its usual result and exit 3 unless exactly one paragraph matches in scope")
+    parser.add_argument("--paragraph-opening", action="store_true",
+                        help="with quote lookup, match the first excerpt at the start of the paragraph after whitespace normalization")
     parser.add_argument("--at-coordinate", metavar="SnPm",
                         help="with --locate-quote, search only this one-based body coordinate in each selected paper")
     parser.add_argument("--quote-summary", action="store_true",
@@ -2240,6 +2247,8 @@ if __name__ == "__main__":
         parser.error("--word-boundaries requires --check-quote")
     if args.check_quote is not None and (args.cited_passage is None or not args.check_quote.strip()):
         parser.error("--check-quote requires --cited-passage and a nonblank excerpt")
+    if args.paragraph_opening and (args.locate_quote is None or args.exact_paragraph):
+        parser.error("--paragraph-opening requires quote lookup and cannot be combined with --exact-paragraph")
     if args.exact_paragraph and (args.locate_quote is None or args.also_contains is not None or args.followed_by is not None):
         parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
     if args.require_unique_paragraph and args.locate_quote is None:
@@ -2541,8 +2550,10 @@ if __name__ == "__main__":
         else:
             matches = (f"{pid}/{position}" for pid in scope
                        for position in quote_locations(quote_body(papers[pid], args.at_coordinate), words, second_words, ordered=args.followed_by is not None,
-                                                       max_gap_words=args.max_gap_words))
+                                                       max_gap_words=args.max_gap_words, opening_only=args.paragraph_opening))
         result = {"papersChecked": len(scope)}
+        if args.paragraph_opening:
+            result["paragraphOpening"] = True
         if args.at_coordinate is not None:
             result["coordinate"] = args.at_coordinate
         result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})

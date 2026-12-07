@@ -588,6 +588,13 @@ class QuoteScopeTest(unittest.TestCase):
                     "matchingPaperCount": paper_count, "matchingParagraphCount": len(matches),
                     "uniquePaper": paper, "uniqueParagraph": paragraph})
 
+    def test_paragraph_opening_stays_anchored_for_ordered_quotes(self):
+        body = survey["quote_body"]({"full_text":[{"paragraphs":["x a b","  a  x a b","a b","ab b"]}]})
+        locate = survey["quote_locations"]
+        self.assertEqual(locate(body, ["a"], opening_only=True), ["S1P2","S1P3"])
+        self.assertEqual(locate(body, ["a"], ["b"], ordered=True, max_gap_words=0,
+                                opening_only=True), ["S1P3"])
+
     def test_two_excerpts_must_match_one_paragraph(self):
         body = survey["quote_body"]({"full_text": [{"paragraphs": [
             "alpha beta", "gamma alpha", "alphas gamma", "gamma  alpha"]}]})
