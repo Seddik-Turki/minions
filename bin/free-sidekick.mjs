@@ -1062,7 +1062,11 @@ else switch (command) {
       if (!(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
         fail('Usage: free-sidekick demo --build-log-pilot [--json]');
       const receiptFile = 'build-log-pilot.json';
-      const pilot = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
+      const receipt = readFileSync(path.join(packageRoot, receiptFile));
+      const receiptHash = createHash('sha256').update(receipt).digest('hex');
+      if (receiptHash !== '051aa98c339b75001d9e460ef5ba2c91d5c7622d822f913d2c5c98355db0a274')
+        fail('The bundled build-log pilot receipt differs from the pinned comparison.');
+      const pilot = JSON.parse(receipt.toString('utf8'));
       const fixtureBytes = readFileSync(path.join(packageRoot, 'demo/asset-build.log'));
       const replayFixtureSha256 = createHash('sha256').update(fixtureBytes).digest('hex');
       if (replayFixtureSha256 !== pilot.replayFixtureSha256)
