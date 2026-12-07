@@ -19281,6 +19281,8 @@ What should a worker reopen for a line-oriented source review? Of the 218 raw-pa
 
 For a question about exact artifact bytes, retain the raw digest. If the review explicitly ignores CRLF versus LF, a worker can compare a second digest computed with that one transformation. The comparison preserves lone CR, trailing spaces and the final newline. A remaining difference calls for inspection of the changed bytes before drawing conclusions about behavior.
 
+The 32 remaining content-difference tickets require 20 distinct source comparisons across 14 paths when the review key is (full path, normalized expected digest, normalized observed digest). For example, all nine pinned releases from 22.3 through 24.3 carry the same intervening version of `pip/_vendor/requests/certs.py`. Compared with 22.2, it adds a branch reading `_PIP_STANDALONE_CERT` from the environment. The 25.0 payload returns to the 22.2 version. One worker can describe that source difference once and return the nine release IDs it covers. Verify release membership locally before attaching the finding to each ticket. A claim about which branch executed in an installation requires runtime evidence specific to that installation.
+
 Replay from the checkout with the pinned wheel directory as the first argument.
 
 ```python
@@ -19333,6 +19335,19 @@ for index, rows in enumerate(states):
         canonical[path, normalized[digest]].append(index)
 print(len(canonical), sum(b-a-1 for indexes in canonical.values()
                           for a,b in zip(indexes, indexes[1:])))
+
+jobs = defaultdict(list)
+for (path, digest), indexes in payloads.items():
+    for left, right in zip(indexes, indexes[1:]):
+        for mid in range(left+1, right):
+            actual = states[mid].get(path)
+            if actual is not None and normalized[actual] != normalized[digest]:
+                key = path, normalized[digest], normalized[actual]
+                jobs[key].append((versions[left], versions[mid], versions[right]))
+assert sum(map(len,jobs.values())) == counts["other bytes differ"]
+print("review jobs",len(jobs),"paths",len({k[0] for k in jobs}))
+for key, tickets in sorted(jobs.items(), key=lambda item: -len(item[1]))[:3]:
+    print(key[0], tickets)
 ```
 
 #### Which callers followed a module to its new path?
