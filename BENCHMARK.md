@@ -20586,6 +20586,45 @@ for (const k of [10, 40, 70, 300, 500]) {
 }
 ```
 
+#### Which depth packet answers any whole-kilometre cutoff without a follow-up?
+
+If the research question is “which events were at least *k* kilometres deep?” and *k* is an integer, send the event ID and the floor of its recorded depth. For any integer *k*, a depth is at least *k* exactly when its floor is at least *k*. Label this field as a lower bound in kilometres so a worker can apply the intended comparison.
+
+On the pinned 6,397-event USGS export the floored and nearest-integer packets each took **61,812 tokens**. The floor recovered the exact event IDs for all 656 tested cutoffs from 0 through 655 km. Nearest-integer rounding changed membership at 346 of them. The original depth strings took 68,267 tokens. As in the preceding replay these packet counts include the IDs and values and exclude prompts, schema descriptions, model replies and billing.
+
+This representation gives up other questions. Event `us6000m1e1` at 39.683 km has floor 39, as would an event at exactly 39 km. Those two depths give different answers to “strictly deeper than 39 km” and “at least 39.5 km”. Keep the original measurement available if those follow-ups matter.
+
+Replay with the pinned CSV and js-tiktoken 1.0.21. Save the two blocks as `depth-floor.py` and `count-floor.cjs`, then run `python depth-floor.py CATALOG.csv | node count-floor.cjs js-tiktoken`. The counter reads one compact JSON packet per line, in original, nearest, then floor order, and prints bytes and o200k_base tokens.
+
+```python
+import csv, json, math, sys
+from decimal import Decimal, ROUND_HALF_UP
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    rows = [(r["id"], r["depth"]) for r in csv.DictReader(source)]
+depth = {i: Decimal(v) for i, v in rows}
+assert len(depth) == len(rows)
+lower = {i: math.floor(v) for i, v in depth.items()}
+nearest = {i: int(v.to_integral_value(rounding=ROUND_HALF_UP)) for i, v in depth.items()}
+changed = 0
+cutoffs = range(min(lower.values()) - 1, max(lower.values()) + 3)
+for k in cutoffs:
+    truth = {i for i, v in depth.items() if v >= k}
+    assert {i for i, n in lower.items() if n >= k} == truth
+    changed += {i for i, n in nearest.items() if n >= k} != truth
+print("cutoffs", cutoffs.start, cutoffs.stop - 1, "nearest disagrees", changed, file=sys.stderr)
+for packet in (rows, [(i, str(nearest[i])) for i, _ in rows], [(i, str(lower[i])) for i, _ in rows]):
+    print(json.dumps(packet, separators=(",", ":")))
+```
+
+```js
+const fs = require("node:fs");
+const enc = require(process.argv[2]).getEncoding("o200k_base");
+for (const packet of fs.readFileSync(0, "utf8").trimEnd().split(/\r?\n/)) {
+  console.log(Buffer.byteLength(packet), enc.encode(packet).length);
+}
+```
+
 #### Can monthly workers preserve depth-cutoff rankings for a whole earthquake catalog?
 
 A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc) contained 6,397 events. Applying the preceding tie-preserving rule independently to 12 UTC calendar months produced 83 candidate rows. Applying it again to those rows yielded the same six IDs, magnitudes and depths as scanning the whole export. Each event discarded in a month already had a strictly stronger eligible witness in that month. Pooling other months cannot make the discarded event a winner.
