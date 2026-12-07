@@ -13864,6 +13864,8 @@ Across 28 pairs of the eight numeric fields listed in the replay, three changed 
 | Wind gust and pressure | 4,993 | -0.23694 | +0.04293 |
 | Wind gust and visibility | 5,337 | -0.17527 | +0.05249 |
 
+A worker answering several two-field questions might drop every row missing *any* of the eight fields so it can reuse one table. This leaves 4,993 observations and discards eligible observations for 27 of the 28 pairs. Four correlations change sign. The largest absolute shift is precipitation versus visibility. Both fields are recorded on all 26,115 rows, where their correlation is -0.31991. Restricting the calculation to rows with six additional measurements gives -0.54606. For a handoff asking about all recorded precipitation and visibility, tell the worker which two fields determine eligibility and ask it to return the paired row count alongside the correlation.
+
 Run with the pinned weather CSV as the first argument using Python 3.10 or newer.
 
 ```python
@@ -13875,10 +13877,15 @@ assert hashlib.sha256(path.read_bytes()).hexdigest() == "e69580cc3c18070692b6bf2
 with path.open(newline="", encoding="utf-8") as source:
     records = list(csv.DictReader(source))
 fields = ("temp", "dewp", "humid", "wind_speed", "wind_gust", "precip", "pressure", "visib")
+all_eight = [r for r in records if all(r[field] for field in fields)]
+restrictions = []
 changes = []
 for x, y in itertools.combinations(fields, 2):
     paired = [(float(r[x]), float(r[y])) for r in records if r[x] and r[y]]
     complete = statistics.correlation(*zip(*paired))
+    restricted = statistics.correlation([float(r[x]) for r in all_eight],
+                                        [float(r[y]) for r in all_eight])
+    restrictions.append((x, y, len(paired), complete, restricted))
     filled = statistics.correlation([float(r[x] or 0) for r in records],
                                     [float(r[y] or 0) for r in records])
     if complete * filled < 0:
@@ -13886,6 +13893,12 @@ for x, y in itertools.combinations(fields, 2):
 print("observations", len(records), "pairs", len(list(itertools.combinations(fields, 2))))
 for row in changes:
     print(*row)
+print("all eight", len(all_eight), "pairs losing rows",
+      sum(n > len(all_eight) for _, _, n, _, _ in restrictions))
+for x, y, n, paired_r, restricted_r in restrictions:
+    if paired_r * restricted_r < 0:
+        print("sign change", x, y, n, round(paired_r, 5), round(restricted_r, 5))
+print("largest shift", max(restrictions, key=lambda pair: abs(pair[3] - pair[4])))
 ```
 
 ### Which airports were missing weather records together?
