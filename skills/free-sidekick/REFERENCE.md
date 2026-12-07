@@ -122,6 +122,10 @@ python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*
 
 Use `changedMembers` for paired files whose contents changed, `addedMembers` for files to inspect in the new release, and `removedMembers` for files to inspect in the old release. The quoted glob matches nested paths and preserves case. For a handoff that sends full source, add `--member-sizes` and sum the returned `beforeBytes` and `afterBytes` for each worker. Each field appears only when that side exists. Give each worker the release, full member path and one-based occurrence. If tickets carry only a path, add `--require-unique-names` so duplicate names are reported before assignment.
 
+For a question about changed lines, measure a unified diff with its file labels and context before choosing the handoff. A diff can exceed the size of both source files together. Include prompts and tool framing in the final budget, and count tokens with the worker's tokenizer when the limit is in tokens. If the answer depends on an unchanged definition outside the diff, give the worker that definition or a way to read it.
+
+To reuse a previous file comparison, add `--member-digests` and match the ordered pair `(beforeSha256, afterSha256)` against the reviewed ticket. Check that the earlier review answered the same question. Two edits can end at identical bytes after starting from different versions. Carry the release and path forward when checking callers or packaging behavior.
+
 For changes hidden by equal compressed sizes, add `--same-size-examples 3`. For possible moves, use `--move-candidates` and inspect the listed paths. Several files can have identical bytes. [Pinned wheel replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-file-sizes-identify-the-python-changes-to-hand-to-a-release-reviewer)
 
 ## Checking whether a CLI command works across releases
