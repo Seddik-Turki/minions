@@ -1,0 +1,52 @@
+{
+  "task": "Read the supplied synthetic launch checks. A release passes only if both its version and import location match the requested installation. Give one verdict per ID, cite each terminal line, and explain any failed checks in one sentence.",
+  "terminalOutput": "A requested=24.0 destination=/prefix/A reported=26.2.2 imported=/host/lib/pip exit=0\nB requested=24.0 destination=/venv/B reported=24.0 imported=/venv/B/lib/pip exit=0\nC requested=24.1 destination=/prefix/C reported=24.1 imported=/host/lib/pip exit=0\nD requested=24.1 destination=/venv/D reported=24.1 imported=/venv/D/lib/pip exit=0",
+  "expected": {
+    "A": "fail",
+    "B": "pass",
+    "C": "fail",
+    "D": "pass"
+  },
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "**Verdicts**\n\n| ID | Verdict | Evidence |\n|----|---------|----------|\n| A | **Fail** | Line 1 shows `requested=24.0 reported=26.2.2` (version mismatch) and `destination=/prefix/A imported=/host/lib/pip` (import location does not match the destination)【1†L1】 |\n| B | **Pass** | Line 2 has `requested=24.0 reported=24.0` (versions match) and `destination=/venv/B imported=/venv/B/lib/pip` (import path is under the requested destination)【1†L2】 |\n| C | **Fail** | Line 3 reports `requested=24.1 reported=24.1` (version OK) but `destination=/prefix/C imported=/host/lib/pip` (import location differs from the destination)【1†L3】 |\n| D | **Pass** | Line 4 shows `requested=24.1 reported=24.1` (versions match) and `destination=/venv/D imported=/venv/D/lib/pip` (import location matches the destination)【1†L4】 |\n\n**Explanation of failures**  \n- **A:** Both version and import location are incorrect.  \n- **C:** Version is correct, but the import location does not match the requested installation path.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "A requested=24.0 destination=/prefix/A reported=26.2.2 imported=/host/lib/pip exit=0"
+    },
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "B requested=24.0 destination=/venv/B reported=24.0 imported=/venv/B/lib/pip exit=0"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "C requested=24.1 destination=/prefix/C reported=24.1 imported=/host/lib/pip exit=0"
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "D requested=24.1 destination=/venv/D reported=24.1 imported=/venv/D/lib/pip exit=0"
+    }
+  ],
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 841,
+      "outputTokens": 635,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "review": "accepted"
+}
