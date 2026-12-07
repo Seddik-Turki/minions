@@ -5904,7 +5904,7 @@ for key, runs in sorted(patterns.items()):
 
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
 
-On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results.
+On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results. Sending the same route, direction, stops and eligibility flags once per scheduled trip took 106,416 tokens. The weighted packet saved 104,353 serialized input tokens (98.1%) for these count queries. Both packets omit clocks and trip IDs.
 
 For example, all four patterns on route 66 direction 0 allow boarding at stop `64000` and alighting at `964`. The scheduled count was 127 trips. Check it with `python bench/survey-gtfs-departures.py MBTA.zip --route-ride 66 0 64000 964 --service-date 2026-12-07`. The CLI also returns a witness, trip `78172213`, sequences 1 and 23. The compact packet answers how many trips offer the ride on that service date. Finding the next departure requires departure clocks.
 
@@ -5943,7 +5943,9 @@ counter = """
 const p=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 const enc=require('js-tiktoken').getEncoding('o200k_base');
 const size=x=>enc.encode(JSON.stringify(x)+'\\n').length;
-console.log(size(p.map(row=>row.slice(0,-1))),size(p));
+const patterns=p.map(row=>row.slice(0,-1));
+const trips=p.flatMap((row,i)=>Array(row.at(-1)).fill(patterns[i]));
+console.log(trips.length,size(trips),size(patterns),size(p));
 """
 subprocess.run(['node','-e',counter],input=json.dumps(packet).encode(),check=True)
 ```
