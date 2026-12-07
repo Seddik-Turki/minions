@@ -5677,6 +5677,40 @@ for key, end in sorted(last.items()):
 
 Friday to Saturday exposed both ways the copied clock could fail. Run the three blocks together with `2026-12-11` as the second argument. Of 413 tied Friday departure times, ten ended their group's service day. Copying Friday's first clock gave the wrong Saturday result in all ten. Nine groups had no regular pickup for that exact route, direction and stop on the Saturday service date. The remaining group, route 216 direction 0 at stop 3242, resumed at 08:56 on Saturday, 55 minutes earlier than Friday's 09:51 first departure. Its scheduled interval from Friday 14:43 was 18 hours 13 minutes. For an overnight lookup, record whether the next date was covered by the feed and queried successfully before reporting a group as having no service. December 12 is the final covered service date in this pinned release.
 
+For the first regular pickup on **Saturday's calendar date**, some eligible visits belong to Friday's service date. On December 12, 5,186 route/direction/stop groups had such a visit. Of those, 5,114 also had a Saturday-service visit before the following midnight. In every shared group the last Friday-service departure preceded the first Saturday-service departure. The other 72 groups would disappear from a Saturday-service-only search despite having a scheduled Saturday pickup. Across the shared groups, the largest error in the first clock was 23 hours 50 minutes. On CR-Fitchburg, direction 0, at stop FR-0064-01, the first clock was 00:05 (Friday service 24:05); the Saturday-service-only answer was 23:55. Three groups tied at that gap. Use the civil date to bound the result and the service date to select trips. These counts cover scheduled pickup opportunities, without regard to a particular destination.
+
+For this Friday/Saturday comparison append the following to the first two replay blocks, passing `2026-12-11`. The latest clock in the pinned Friday timetable was 26:55. For feeds with longer service-day clocks, inspect all earlier service dates that could reach the requested civil date.
+
+```python
+spill = {key:min(t for t in counts if 86400 <= t < 172800)
+         for key, counts in daily.items() if any(86400 <= t < 172800 for t in counts)}
+first_new = {}
+with ZipFile(sys.argv[1]) as feed:
+    active = active_services(feed, service_day + timedelta(days=1))
+    with feed.open("trips.txt") as raw:
+        routes = {r["trip_id"]: (r["route_id"], r["direction_id"])
+                  for r in csv.DictReader(TextIOWrapper(raw)) if r["service_id"] in active}
+    with feed.open("stop_times.txt") as raw:
+        for r in csv.DictReader(TextIOWrapper(raw)):
+            if r["trip_id"] not in routes or not r["departure_time"] or r["pickup_type"] not in ("", "0"):
+                continue
+            h, m, s = map(int, r["departure_time"].split(":"))
+            if h >= 24:
+                continue
+            key = (*routes[r["trip_id"]], r["stop_id"])
+            clock = 86400 + 3600*h + 60*m + s
+            first_new[key] = min(first_new.get(key, clock), clock)
+shared = spill.keys() & first_new.keys()
+overlap = [key for key in shared if first_new[key] <= max(daily[key])]
+delays = {key:first_new[key]-spill[key] for key in shared}
+print("spill groups, shared, spill only, overlapping ranges",
+      len(spill), len(shared), len(spill.keys()-shared), len(overlap))
+worst = min(delays, key=lambda key: (-delays[key], key))
+print("early spill, equal, later spill",sum(d>0 for d in delays.values()),
+      sum(d==0 for d in delays.values()),sum(d<0 for d in delays.values()))
+print("largest difference", worst, spill[worst], first_new[worst], delays[worst])
+```
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
