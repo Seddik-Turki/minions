@@ -946,7 +946,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
-      /【read_file line=([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?】/g,
+      /【read_file line(?:=|[ \t]+)([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?】/g,
       /(?:^|[\s(;`,|\[])(\*\*|["'])?terminal:(?<first>[1-9]\d*)(?:[-\u2010\u2011\u2013](?<last>[1-9]\d*)|:(?<column>\d+))?\1(?=$|[\s;!?)`|\]]|,(?!\d)|\.(?=\s|$))/gi,
       /\(terminal(?::[^\S\r\n]+lines?)?[^\S\r\n]+([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
       /\(term:([1-9]\d*)(?:[-\u2010\u2011\u2013]([1-9]\d*))?\)/gi,
@@ -980,6 +980,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
       // A traceback can cite a source file's line number inside a log.
       const prefix=answer.slice(Math.max(0,m.index-128),m.index);
+      if(prefix.endsWith('【read_file ')) continue;
       if(/[\w.-]+\.\w+["'\x60]?[,]?\s+(?:at\s+)?$/i.test(prefix)) continue;
       references.push({file:files[0],line:Number(m[1]),offset:m.index});
     }

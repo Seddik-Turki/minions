@@ -2367,6 +2367,14 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   answer=excerptTrial.runs[0].answer;
   const quoted=await delegate({...args,terminalOutput:excerptTrial.excerpt});
   assert.deepEqual(quoted.sourceLines,[3,4,5,6].map(line=>({file:'<terminal>',line,text:excerptTrial.excerpt.split('\n')[line-1]})));
+  const timingTrial=JSON.parse(await readFile(new URL('./bench/receipts/junit-half-time-ties.json',import.meta.url),'utf8'));
+  answer=timingTrial.answer;
+  const timingReplay=await delegate({...args,terminalOutput:timingTrial.terminalOutput});
+  const timingLines=timingTrial.terminalOutput.split('\n');
+  assert.deepEqual(timingReplay.sourceLines.sort((a,b)=>a.line-b.line),
+    [2,3,4,5,6].map(line=>({file:'<terminal>',line,text:timingLines[line-1]})));
+  answer='【read_file line 3-2】【read_file line 2-】【read_file line 2x】';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='【read_file line=3-2】【read_file line=2-】【read_file line=0】';
   assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Two exceptions (lines\u202f3, 1, 3). Ignore (lines 1,000), (lines 1, 0) and (lines 1, 2x).';
