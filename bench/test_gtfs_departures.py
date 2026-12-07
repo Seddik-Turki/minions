@@ -489,6 +489,23 @@ class RouteStopsTest(unittest.TestCase):
                         self.assertEqual(result.stdout, "")
                         self.assertIn(f"Invalid thursday flag {flag!r} for service 'W'", result.stderr)
 
+    def test_normalized_route_stop_lookup_preserves_every_original(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name\nA,Main St.\nB,Main St\nC,Main-St\n")
+                feed.writestr("trips.txt", "trip_id,route_id,direction_id\nT,R,0\nU,R,1\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id\nT,A\nT,B\nU,C\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--route-stops", "R", "0"]
+            exact = json.loads(subprocess.check_output(cmd + ["Main St"]))["stops"]
+            self.assertEqual([r["stopId"] for r in exact], ["B"])
+            self.assertNotIn("stopName", exact[0])
+            rows = json.loads(subprocess.check_output(cmd + ["MAIN ST", "--normalize-stop-name"]))["stops"]
+            self.assertEqual([(r["stopId"], r["stopName"]) for r in rows], [("A", "Main St."), ("B", "Main St")])
+            invalid = subprocess.run(cmd + ["...", "--normalize-stop-name"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
+
     def test_route_stops_reports_conflicting_and_invalid_calendar_exceptions(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
