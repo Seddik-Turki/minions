@@ -22320,17 +22320,44 @@ Can a worker reuse a previous answer to “what changed in this file?” Run `py
 
 Indexing by the new file alone gives 3,356 distinct results. For 88 of those results, the prior file had more than one possible digest. For example, `pip/_vendor/__init__.py` had identical contents entering 20.1 and 20.3, but each transition started from different bytes. A review queue keyed only on the final digest would merge 89 distinct comparisons beyond the three reusable tickets.
 
+A worker comparing file changes can receive both versions or a three-line-context unified diff. Across the same 3,448 edits, diffs were smaller for 2,710 and larger for 738. The table counts both file labels in each layout. The full layout sends the two bodies as separate parts. Transport framing, prompts and tool calls are outside this byte count.
+
+| Allowance in bytes | Both layouts fit | Only diff fits | Only full files fit | Neither fits |
+| ---: | ---: | ---: | ---: | ---: |
+| 16,384 | 1,933 | 1,163 | 4 | 348 |
+| 65,536 | 3,106 | 265 | 2 | 75 |
+| 262,144 | 3,429 | 12 | 0 | 7 |
+
+At 64 KiB the two full-file exceptions were the edits to `pip/_vendor/packaging/specifiers.py` entering 21.0 and 21.1. Each used 65,364 bytes for both files and 67,112 for the diff. The first transition converted all 864 LF endings to CRLF with identical normalized contents. A worker checking exact release bytes needs those endings preserved. For a change-local question, measure the actual diff before dispatch. For questions about distant callers or unchanged definitions, give the worker access to those lines as well.
+
 Replay with the pinned wheel directory as the first argument. These counts cover raw source bytes. Reserve additional room for paths, prompts and message encoding when planning an actual handoff.
 
 ```python
+from difflib import diff_bytes, unified_diff
 from pathlib import Path
 from hashlib import sha256
 from zipfile import ZipFile
 import runpy, sys
 
+def lines(data):
+    parts = data.split(b"\n")
+    return [part + b"\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+
+def sizes(name, old, new):
+    label = name.encode("utf-8")
+    headers = b"--- a/" + label + b"\n+++ b/" + label + b"\n"
+    full = len(headers) + len(old) + len(new)
+    patch = 0
+    for line in diff_bytes(unified_diff, lines(old), lines(new), b"a/" + label, b"b/" + label):
+        patch += len(line)
+        if not line.endswith(b"\n"):
+            patch += len(b"\n\\ No newline at end of file\n")
+    return full, patch
+
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 previous = {}
 pairs = []
+layouts = []
 reviews = {}
 for filename, digest in pins.items():
     wheel = Path(sys.argv[1]) / filename
@@ -22343,6 +22370,7 @@ for filename, digest in pins.items():
         if previous[path] != current[path]:
             key = sha256(previous[path]).digest(), sha256(current[path]).digest()
             reviews.setdefault(key, []).append((filename.split("-")[1], path))
+            layouts.append((*sizes(path, previous[path], current[path]), filename.split("-")[1], path))
             pairs.append((len(previous[path]), len(current[path]), filename.split("-")[1], path))
     previous = current
 
@@ -22358,6 +22386,11 @@ print(len(reviews), len(by_result), sum(len(values) > 1 for values in by_result.
 for tickets in reviews.values():
     if len(tickets) > 1:
         print(tickets)
+print("diff smaller/larger", sum(a > b for a, b, *_ in layouts), sum(a < b for a, b, *_ in layouts))
+for cap in (16384, 65536, 262144):
+    print(cap, [sum((a <= cap, b <= cap) == flags for a, b, *_ in layouts)
+                for flags in ((True, True), (False, True), (True, False), (False, False))])
+print("full only at 64 KiB", [row for row in layouts if row[0] <= 65536 < row[1]])
 ```
 
 When a release adds a path, can a reviewer reuse a previous file inspection? Of the 311 Python path additions, 305 appeared for the first time in this 27-wheel sample. Six returned after an absence. Five files under `pip/_vendor/distlib/_backport/` returned in 22.1 with exactly their 21.3 bytes after disappearing in 22.0. The sixth, `pip/_vendor/packaging/__about__.py`, was last seen in 20.2 and returned in 21.0 with different bytes. For a returning path, give the worker the last release containing it and compare the payloads. A matching digest can support reuse of a file-content inspection; the effect of reintroducing the file still depends on the receiving release.
