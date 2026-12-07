@@ -20,6 +20,21 @@ class ScheduledTripMatchTest(unittest.TestCase):
                                     {"routeId": "B", "shortName": "Town", "longName": "Town"}])
             self.assertEqual(json.loads(subprocess.check_output(cmd + ["TOWN"]))["routes"], [])
 
+    def test_route_name_boarding_stop_keeps_active_regular_visits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("routes.txt", "route_id,route_short_name\nA,Bus\nB,Bus\nC,Bus\n")
+                feed.writestr("trips.txt", "route_id,trip_id,service_id\nA,T,S\nB,U,S\nB,V,OFF\nC,W,OFF\n")
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,pickup_type\nT,01,\nT,01,0\nU,01,2\nU,1,0\nV,01,0\nW,01,0\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path, "--route-name", "Bus"]
+            for stop, ids in [("01", ["A"]), ("1", ["B"]), ("X", [])]:
+                result = json.loads(subprocess.check_output(cmd + ["--service-date", "2026-12-07", "--boarding-stop", stop]))
+                self.assertEqual((result["unfilteredRoutes"], result["scheduledRoutes"], result["boardingStop"]), (3, 2, stop))
+                self.assertEqual([r["routeId"] for r in result["routes"]], ids)
+            self.assertEqual(subprocess.run(cmd + ["--boarding-stop", "01"], capture_output=True).returncode, 2)
+
     def test_route_name_applies_service_exceptions(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

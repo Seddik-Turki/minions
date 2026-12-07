@@ -393,7 +393,31 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
     return result
 
 
-def route_names(path, name, *, service_date=None):
+def routes_boarding_at(archive, active, stop):
+    trips = {}
+    for row in records(archive, "trips.txt", ("route_id", "trip_id", "service_id")):
+        trip = row["trip_id"]
+        if not trip or trip in trips:
+            raise ValueError(f"trips.txt: empty or repeated trip_id {trip!r}")
+        trips[trip] = row["route_id"] if row["service_id"] in active else None
+    boarding = set()
+    for row in records(archive, "stop_times.txt", ("trip_id", "stop_id")):
+        if row["stop_id"] != stop:
+            continue
+        trip = row["trip_id"]
+        if trip not in trips:
+            raise ValueError(f"stop_times.txt: unknown trip_id {trip!r}")
+        pickup = row.get("pickup_type") or "0"
+        if pickup not in ("0", "1", "2", "3"):
+            raise ValueError(f"invalid pickup_type {pickup!r}")
+        if trips[trip] is not None and pickup == "0" and not row.get("start_pickup_drop_off_window"):
+            boarding.add(trips[trip])
+    return boarding
+
+
+def route_names(path, name, *, service_date=None, boarding_stop=None):
+    if boarding_stop is not None and (not boarding_stop.strip() or service_date is None):
+        raise ValueError("boarding stop lookup requires a nonblank stop ID and service date")
     if not name.strip():
         raise ValueError("supply a nonblank route name")
     matches = []
@@ -419,6 +443,10 @@ def route_names(path, name, *, service_date=None):
                          if row["service_id"] in active}
             result.update(serviceDate=service_date.isoformat(), unfilteredRoutes=len(matches))
             matches = [row for row in matches if row["routeId"] in scheduled]
+            if boarding_stop is not None:
+                result.update(boardingStop=boarding_stop, scheduledRoutes=len(matches))
+                boarding = routes_boarding_at(archive, active, boarding_stop)
+                matches = [row for row in matches if row["routeId"] in boarding]
     result["routes"] = sorted(matches, key=lambda r: r["routeId"])
     return result
 
@@ -623,11 +651,15 @@ if __name__ == "__main__":
                         help="With --trip-matches, require this exact following scheduled call")
     parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Select trips scheduled on this service date for route, trip or accessibility lookups")
+    parser.add_argument("--boarding-stop", metavar="STOP_ID",
+                        help="Limit a dated route-name lookup to regular pickup at this exact stop")
     parser.add_argument("--boarding-stops", action="store_true",
                         help="With --date, count distinct stops by the best pickup available in the window")
     parser.add_argument("--boarding-places", action="store_true",
                         help="With --date, group stops by direct parent station or standalone stop ID")
     args = parser.parse_args()
+    if args.boarding_stop is not None and (args.route_name is None or not args.service_date or not args.boarding_stop.strip()):
+        parser.error("--boarding-stop requires --route-name, --service-date and a nonblank stop ID")
     if args.boarding_places and not args.date:
         parser.error("--boarding-places requires --date")
     if args.boarding_stops and not args.date:
@@ -659,7 +691,7 @@ if __name__ == "__main__":
                 result = accessibility_shortlist(args.archive, args.service_date, args.accessibility_shortlist)
             elif args.route_name is not None:
                 label = "route names"
-                result = route_names(args.archive, args.route_name, service_date=args.service_date)
+                result = route_names(args.archive, args.route_name, service_date=args.service_date, boarding_stop=args.boarding_stop)
             elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)

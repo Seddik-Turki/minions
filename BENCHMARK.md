@@ -5704,6 +5704,8 @@ A rider gives a route label, service date and exact boarding stop ID. Start with
 | Several | 184 |
 | None | 70 |
 
+Replay the stop lookup with `python bench/survey-gtfs-departures.py MBTA.zip --route-name "Harvard Square - Nubian Station" --service-date 2026-11-26 --boarding-stop 1301`. The output counts the name matches before date filtering and the scheduled candidates before checking regular pickup.
+
 All 70 empty results would appear to have exactly one candidate if a worker checked route activity on the date but looked up stops across all dates. For “Harvard Square - Nubian Station” at stop `1301` (7 Winship St), route 66 had nine scheduled regular-pickup visits on November 25 and zero on November 26. Route 1 had zero there on both dates. Knowing that route 66 operated somewhere on November 26 would give the rider the wrong answer about boarding at this stop.
 
 Append this to the preceding route-name and calendar replay. Bind the pickup row to a trip whose service is active on the requested date. Blank and zero pickup codes count as regular pickup. Arrival time, direction, conditional boarding and other stops outside the tested candidate set are outside this comparison.
