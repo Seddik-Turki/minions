@@ -201,6 +201,12 @@ For fixed-format logs, search the record heading with enough trailing context to
 
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 
+### Selecting representative alert lines from log slices
+
+When a reviewer needs one example per alert tag across as many devices as possible, run `python bench/survey-loghub-levels.py LOG --distinct-node-examples` on the full BGL-format log if it is available locally. Use the original line numbers in the result to retrieve the evidence. A missing node ID can supply an example for its tag but contributes no device to the coverage count.
+
+For separately held slices, ask for the source or capture ID, original line number, alert tag and recorded node ID for each candidate. Include the local tag count if the review needs totals. Choose one candidate per tag centrally, then fetch and verify the selected lines from the same source version. If the device count falls short, request candidates on additional devices before claiming maximum coverage. When almost every candidate needs inspection, return the text with the first response. In the BGL replay the extra round saved 54% of payload tokens for 41 of 240 lines, but cost 961 extra tokens for 41 of 41. [Log handoff measurements](sidekick://benchmarks/topics/do-fatal-log-records-identify-alerts/should-workers-send-the-log-text-now-or-wait-for-the-parent-to-choose)
+
 ## Checking shortened artifact citations
 
 When a worker cites an artifact by filename, resolve the citation against the complete inventory for that run. Match whole path components from the end, using the case rules agreed for the task. For example, if the inventory contains both `Sisbase.dll` and `analySIS/Sisbase.dll`, the suffix `Sisbase.dll` matches both. Agree that a leading `./` anchors a citation to the inventory root so the worker can cite `./Sisbase.dll` for the first entry.
