@@ -27482,6 +27482,8 @@ print("nonpositive after omitting one scored participant", sensitive)
 
 A review of changed correctness finds 277 windows. A review of changed predicted labels finds **299**. On the extra 22 windows, spanning ten participants, both plans missed the reference activity and disagreed on the replacement label. The largest such group contains eleven upstairs-walking windows predicted as downstairs walking by the window-balanced plan and as level walking by the activity-balanced plan.
 
+Run `python bench/compare-prediction-runs.py manifest.csv first.csv second.csv --label-changes-for 1` to retrieve every changed prediction for participant 1, including changes between two incorrect labels. The JSON lists the example ID, reference label and both predicted labels in manifest order.
+
 For a concrete lookup, training window 297 (one-based) belongs to participant 1. Its reference is downstairs walking. The first plan predicted level walking and the second predicted upstairs walking. Both outcomes contribute to the same `neither` count. For a label migration audit, join the two predictions on the window ID and retain the ordered triple of reference, first prediction and second prediction. Append this block to the preceding replays.
 
 ```python

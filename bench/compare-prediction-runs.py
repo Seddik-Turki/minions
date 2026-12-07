@@ -30,7 +30,7 @@ def records(path, fields):
         return result
 
 
-def compare(manifest, first, second, *, changed_ids_for=None):
+def compare(manifest, first, second, *, changed_ids_for=None, label_changes_for=None):
     expected = records(manifest, ("id", "group", "truth"))
     runs = []
     for path in (first, second):
@@ -40,6 +40,19 @@ def compare(manifest, first, second, *, changed_ids_for=None):
             if ids:
                 raise ValueError(f"{path}: {len(ids)} {description} IDs, including {min(ids)!r}")
         runs.append(predictions)
+    if label_changes_for is not None:
+        if changed_ids_for is not None:
+            raise ValueError("select only one group report")
+        group_rows = [(identifier, truth) for identifier, (group, truth) in expected.items()
+                      if group == label_changes_for]
+        if not group_rows:
+            raise ValueError(f"unknown group {label_changes_for!r}")
+        changes = []
+        for identifier, truth in group_rows:
+            left, right = (run[identifier][0] for run in runs)
+            if left != right:
+                changes.append({"id": identifier, "truth": truth, "first": left, "second": right})
+        return {"group": label_changes_for, "examples": len(group_rows), "labelChanges": changes}
     groups = {}
     changed = {"firstOnly": [], "secondOnly": []}
     cells = ("neither", "secondOnly", "firstOnly", "both")
@@ -67,11 +80,15 @@ if __name__ == "__main__":
     parser.add_argument("manifest", type=Path, help="CSV with id, group and truth columns")
     parser.add_argument("first", type=Path, help="first run CSV with id and prediction columns")
     parser.add_argument("second", type=Path, help="second run with the same schema")
-    parser.add_argument("--changed-ids-for", metavar="GROUP",
+    reports = parser.add_mutually_exclusive_group()
+    reports.add_argument("--changed-ids-for", metavar="GROUP",
                         help="return this group's counts and IDs correct under exactly one run, in manifest order")
+    reports.add_argument("--label-changes-for", metavar="GROUP",
+                         help="return ID, truth and both predictions for every changed label in manifest order")
     args = parser.parse_args()
     try:
-        report = compare(args.manifest, args.first, args.second, changed_ids_for=args.changed_ids_for)
+        report = compare(args.manifest, args.first, args.second, changed_ids_for=args.changed_ids_for,
+                         label_changes_for=args.label_changes_for)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not compare predictions: {error}\n")
     print(json.dumps(report, ensure_ascii=True, sort_keys=True))
