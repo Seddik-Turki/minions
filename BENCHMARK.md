@@ -13901,6 +13901,45 @@ for x, y, n, paired_r, restricted_r in restrictions:
 print("largest shift", max(restrictions, key=lambda pair: abs(pair[3] - pair[4])))
 ```
 
+### Can three airport workers screen weather correlations using only their local coefficients?
+
+Suppose a reviewer wants to inspect every field pair whose pooled Pearson correlation has magnitude at least 0.20. Each worker holds one airport's observations. Across 28 field pairs, weighting each airport's correlation by its eligible observation count preserved every sign but changed one screening decision. For dew point and wind speed, the three local coefficients were -0.10750 (EWR, 8,701 pairs), -0.25508 (JFK, 8,703), and -0.27470 (LGA, 8,706). Their weighted mean was -0.21244, enough to flag the pair. The pooled coefficient on the same 26,110 rows was -0.16892. The 0.20 cutoff illustrates a review rule.
+
+For a pooled screen, have each worker return the six paired totals per field pair described above. The parent can add corresponding totals and compute the coefficient once. This also accounts for differences between airport means. The replay checks every merged coefficient against a direct calculation over the eligible observations.
+
+Continue the preceding Python replay with this block.
+
+```python
+import math
+from collections import defaultdict
+airports = defaultdict(list)
+for row in records:
+    airports[row["origin"]].append(row)
+def totals(rows, x, y):
+    pairs = [(float(r[x]), float(r[y])) for r in rows if r[x] and r[y]]
+    xs, ys = zip(*pairs)
+    return (len(pairs), math.fsum(xs), math.fsum(ys), math.fsum(v*v for v in xs),
+            math.fsum(v*v for v in ys), math.fsum(a*b for a, b in pairs))
+def correlation(t):
+    n, sx, sy, xx, yy, xy = t
+    return (n*xy - sx*sy) / math.sqrt((n*xx - sx*sx) * (n*yy - sy*sy))
+results = []
+for x, y in itertools.combinations(fields, 2):
+    reports = [totals(rows, x, y) for rows in airports.values()]
+    pooled = correlation(tuple(map(math.fsum, zip(*reports))))
+    pairs = [(float(r[x]), float(r[y])) for r in records if r[x] and r[y]]
+    assert math.isclose(pooled, statistics.correlation(*zip(*pairs)), abs_tol=1e-10)
+    weighted = sum(t[0] * correlation(t) for t in reports) / len(pairs)
+    results.append((x, y, len(pairs), pooled, weighted))
+print("pairs", len(results), "sign differences", sum(p*w < 0 for _, _, _, p, w in results))
+print("largest difference", max(results, key=lambda r: abs(r[3] - r[4])))
+print("screen disagreements", [(x, y) for x, y, _, p, w in results
+                              if (abs(p) >= 0.20) != (abs(w) >= 0.20)])
+for airport, rows in sorted(airports.items()):
+    report = totals(rows, "dewp", "wind_speed")
+    print(airport, report[0], round(correlation(report), 5))
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
