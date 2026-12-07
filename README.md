@@ -116,7 +116,7 @@ The choice of baseline matters. Each of these early Claude Code comparisons used
 | Timer bug, direct read / Minions | 71,985 / 48,424 | Both fixes preserved the helper. Minions used 33% fewer host tokens. |
 | Build log, direct read / Minions in a separate comparison | 48,067 / 48,182 | The direct read scored 3/3 and Minions scored 2/3. |
 
-Run `node demo/replay-retry-delay.mjs` from the checkout to check the saved timer proposals offline. The replay applies each one-line proposal to temporary copies of the fixtures, records the delay passed to the scheduler, and tests the conversion helper separately.
+Run `node demo/replay-retry-delay.mjs` from the checkout to check the saved timer proposals offline. The replay reports host and worker tokens through the first substantive answer in each run and lists the later native acknowledgement separately. It applies each one-line proposal to temporary copies of the fixtures, records the delay passed to the scheduler, and tests the conversion helper separately.
 
 Later Claude Opus 5.5 comparisons on a 480-line log, a 5,000-line log and a three-file trace scored equally. Delegation used 135%, 34% and 1% more host tokens respectively. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
 

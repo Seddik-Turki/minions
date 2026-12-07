@@ -68,6 +68,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const timerReplay=execFileSync(process.execPath,[path.join(installed,'demo','replay-retry-delay.mjs')],
       {env:isolated,cwd:dir,encoding:'utf8'});
     assert.match(timerReplay,/native: timer received 25 ms; helper returned 25 microseconds/);
+    assert.match(timerReplay,/direct first substantive result: 71985 host tokens, 0 reported free-worker tokens/);
+    assert.match(timerReplay,/native first substantive result: 97488 host tokens, 0 reported free-worker tokens/);
+    assert.match(timerReplay,/native later results: 25428 additional host tokens/);
+    assert.match(timerReplay,/free first substantive result: 48424 host tokens, 2776 reported free-worker tokens/);
     assert.match(timerReplay,/free: timer received 25 ms; helper returned 25000 microseconds/);
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});

@@ -16,7 +16,17 @@ try {
     if (arm !== 'original') {
       const matches = receipt.filter(entry => entry.run.endsWith('sidekick-controlled-' + arm + '.jsonl'));
       assert.equal(matches.length, 1);
-      const answer = matches[0].results[0].answer;
+      const [first, ...later] = matches[0].results;
+      const answer = first.answer;
+      const hostTokens = first.inputTokens + first.outputTokens;
+      const attempts = first.calls.flatMap(call => call.workerReceipts ?? []).flatMap(r => r.attempts);
+      assert.ok(attempts.every(a => a.usageComplete === true), 'Incomplete saved worker usage');
+      const workerTokens = attempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0);
+      console.log(`${arm} first substantive result: ${hostTokens} host tokens, ${workerTokens} reported free-worker tokens`);
+      if (later.length) {
+        const laterTokens = later.reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0);
+        console.log(`${arm} later results: ${laterTokens} additional host tokens`);
+      }
       const index = arm === 'native' ? 1 : 0;
       const [before, after] = index === 1 ? helperFix : callerFix;
       assert.ok(answer.includes(after), 'Expected the saved proposal for ' + arm);
