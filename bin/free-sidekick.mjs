@@ -1077,6 +1077,15 @@ else switch (command) {
         }
         return counts;
       }
+      const validCount = value => Number.isSafeInteger(value) && value >= 0;
+      for (const [name, run] of Object.entries(pilot.arms)) {
+        if (!validCount(run.hostInputTokens) || !validCount(run.hostOutputTokens))
+          fail(`Invalid host token counts in the ${name} pilot receipt.`);
+        for (const [index, attempt] of run.workerAttempts.entries()) {
+          if (attempt.usageComplete !== true || !validCount(attempt.inputTokens) || !validCount(attempt.outputTokens))
+            fail(`Incomplete or invalid token usage for ${name} worker attempt ${index + 1}.`);
+        }
+      }
       const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
         arm, durationMs: run.durationMs, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
         hostTokens: run.hostInputTokens + run.hostOutputTokens,
@@ -1087,6 +1096,7 @@ else switch (command) {
       const free = arms.find(row => row.arm === 'free');
       const nativeTotal = native.hostTokens + native.freeWorkerTokens;
       const freeTotal = free.hostTokens + free.freeWorkerTokens;
+      if (!native.hostTokens) fail('The native host token baseline must be positive for the pilot comparison.');
       const combinedTokensSaved = nativeTotal - freeTotal;
       const combinedPercentReduction = Number((100 * combinedTokensSaved / nativeTotal).toFixed(1));
       const hostTokensSaved = native.hostTokens - free.hostTokens;

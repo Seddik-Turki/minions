@@ -177,6 +177,26 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.equal(result.answer,pilotReceipt.arms[arm].answer);
       assert.equal(result.durationMs,pilotReceipt.arms[arm].durationMs);
     }
+    const pilotPath=path.join(installed,'build-log-pilot.json');
+    const savedPilot=await readFile(pilotPath);
+    try {
+      for (const [damage,reason] of [
+        [r=>{r.arms.free.workerAttempts[0].usageComplete=false;}, /free worker attempt 1/],
+        [r=>{r.arms.free.workerAttempts[1].inputTokens=null;}, /free worker attempt 2/],
+        [r=>{r.arms.native.hostOutputTokens='648';}, /Invalid host token counts/],
+        [r=>{r.arms.native.hostInputTokens=r.arms.native.hostOutputTokens=0;}, /baseline must be positive/]
+      ]) {
+        const altered=structuredClone(pilotReceipt);
+        damage(altered);
+        await writeFile(pilotPath,JSON.stringify(altered));
+        const rejected=spawnSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],{env:isolated,cwd:dir,encoding:'utf8'});
+        assert.equal(rejected.status,1);
+        assert.equal(rejected.stdout,'');
+        assert.match(rejected.stderr,reason);
+      }
+    } finally {
+      await writeFile(pilotPath,savedPilot);
+    }
     const pilotLogPath=path.join(installed,'demo/asset-build.log');
     const originalLog=await readFile(pilotLogPath);
     assert.equal(pilot.replayFixtureSha256,createHash('sha256').update(originalLog).digest('hex'));
