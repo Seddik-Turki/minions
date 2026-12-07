@@ -1,0 +1,47 @@
+{
+  "terminalOutput": "roster 0: Amber=[\"01\",\"19\"]; Blue=[\"1\",\"19\"]\nroster 1: Amber=[\"19\"]; Blue=[\"1\",\"19\"]\n2026-12-07: roster 0\n2026-12-08: roster 1\n2026-12-09: roster 0",
+  "task": "Read the supplied synthetic timetable. Stop IDs are exact strings. Which routes offer pickup for Q1 Dec 7 stop \"01\", Q2 Dec 8 stop \"01\", Q3 Dec 8 stop \"19\", and Q4 Dec 9 stop \"1\"? Answer each with all matching routes or none, citing both the date row and the roster row as terminal:N.",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "- **Q1 – 2026‑12‑07 stop “01”** – Amber (roster 0 includes “01”)【3†L3-L3】【1†L1-L1】\n\n- **Q2 – 2026‑12‑08 stop “01”** – none (roster 1 has only “19” for Amber and “1”, “19” for Blue)【4†L4-L4】【2†L2-L2】\n\n- **Q3 – 2026‑12‑08 stop “19”** – Amber, Blue (both routes in roster 1 list “19”)【4†L4-L4】【2†L2-L2】\n\n- **Q4 – 2026‑12‑09 stop “1”** – Blue (roster 0 lists “1” for Blue)【5†L5-L5】【1†L1-L1】",
+  "expected": [
+    [
+      "Amber",
+      3,
+      1
+    ],
+    [
+      "none",
+      4,
+      2
+    ],
+    [
+      "Amber and Blue",
+      4,
+      2
+    ],
+    [
+      "Blue",
+      5,
+      1
+    ]
+  ],
+  "usage": {
+    "requests": 2,
+    "inputTokens": 870,
+    "outputTokens": 547,
+    "usageComplete": true
+  },
+  "tools": [
+    "read_file"
+  ],
+  "review": {
+    "routeSetsCorrect": 4,
+    "dateAndRosterLineNumbersCorrect": 4,
+    "requestedCitationFormatCorrect": 0,
+    "recordedTerminalExcerpts": 0
+  }
+}

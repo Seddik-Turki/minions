@@ -5840,6 +5840,12 @@ console.log(rosters.length,cost(input),cost({rosters,refs}));
 subprocess.run(['node','-e',counter],input=json.dumps(dated_rosters).encode(),check=True)
 ```
 
+#### Can a worker follow a shared boarding roster across dates?
+
+In one [synthetic worker trial](bench/receipts/dated-boarding-roster.json), three dates referenced two stop lists. Groq GPT-OSS 120B answered four queries with all the correct routes, including a stop with no pickup, a stop served by both routes and the distinction between stop IDs `01` and `1`. The line numbers in each answer pointed to the correct date and roster. The worker used `read_file` and two requests totaling 870 input and 547 output tokens.
+
+Citation formatting scored separately. All four answers used numbered-source markers in place of the requested `terminal:N` syntax. The live receipt contained no terminal excerpts. Replaying the saved answer recovered only roster line 1 and reported six unknown numbered-source citations. Run `node bench/replay-terminal-citations.mjs --show-origin bench/receipts/dated-boarding-roster.json` to inspect what the host can verify automatically. This single trial evaluated lookup accuracy and citation handling on the shared representation.
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
