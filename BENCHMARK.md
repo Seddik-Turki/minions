@@ -19445,6 +19445,10 @@ Suppose two free routes each have 4,509 input tokens left for review packet bodi
 
 An exact split fits all 32 tickets. Give comparison IDs 3, 4, 5, 6, 7, 9, 10, 12, 13 and 16 to the first route and the rest to the second. Their loads are 4,508 and 4,509 tokens. The total is 9,017, so no split can use fewer than 4,509 on its busiest route. These are cumulative input allowances across individually serialized packets. Reserve space separately for instructions, tool messages and any provider quota shared with outputs. The replay measures neither elapsed time nor live route availability.
 
+Now suppose only route A can review `pip/_internal/` and either route can review the vendored files. This is a hypothetical eligibility rule on the same public inputs. The eight restricted jobs cost 3,039 tokens. The remaining 12 jobs admit 4,096 possible assignments. None fits two allowances of 4,509: the smallest feasible equal allowance is 4,510. Assigning jobs 9, 12, 16 and 19 to A alongside the restricted jobs gives loads of 4,510 and 4,507.
+
+With unequal allowances of 3,300 for A and 5,717 for B, the combined budget exactly equals the 9,017-token queue. Yet the largest eligible load that fits A is 3,255. Holding A's allowance fixed, B needs at least 5,762 tokens, a shortfall of 45. A host can use this check to identify which route needs more quota before dispatching the reviews.
+
 Append this block to the grouped diff replay above. It keeps one assignment for each reachable first-route load up to half the total. Each comparison can enter an assignment once.
 
 ```python
@@ -19467,7 +19471,18 @@ for (const order of [weights, [...weights].sort((a,b) => b-a)]) {
   const loads = [0, 0];
   for (const tokens of order) loads[loads[0] <= loads[1] ? 0 : 1] += tokens;
   console.log('greedy split', ...loads);
-}"""
+}
+const restricted = jobs.map(([path]) => path.startsWith('pip/_internal/'));
+const fixed = weights.reduce((sum, n, i) => sum + (restricted[i] ? n : 0), 0);
+const flexible = weights.filter((_, i) => !restricted[i]);
+const reachable = new Set([fixed]);
+for (const n of flexible) {
+  for (const load of [...reachable]) reachable.add(load + n);
+}
+const equalCap = Math.min(...Array.from(reachable, a => Math.max(a, total-a)));
+const a = Math.max(...Array.from(reachable).filter(load => load <= 3300));
+console.log('restricted jobs and tokens', weights.length-flexible.length, fixed);
+console.log('minimum equal allowance', equalCap, 'unequal split', a, total-a);"""
 subprocess.run(["node", "-e", split_counter], cwd=sys.argv[2], check=True,
                input=json.dumps(grouped).encode())
 ```
