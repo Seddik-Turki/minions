@@ -930,3 +930,20 @@ test('benchmark overviews keep fenced headings and child links without child bod
   assert.equal(benchmarkOverview({markdown: intro+'\n\n#### Child\n\nDetails', navigation}), intro+navigation);
   assert.equal(benchmarkOverview({markdown:'#### Child\n\nDetails', navigation:''}), '#### Child\n\nDetails');
 });
+
+test('suggestion overview counts describe the evidence links in the shorter MCP read', async () => {
+  const {benchmarkSections, benchmarkOverview, linkedUris, receiptFiles, replayFiles, suggestBenchmarks} =
+    await import('./benchmark-catalog.mjs');
+  const sections = await benchmarkSections();
+  const parent = sections.find(section => section.navigation && section.receiptCount > 0 &&
+    linkedUris(benchmarkOverview(section, section.text), receiptFiles).length === 0);
+  assert.ok(parent, 'fixture needs a parent whose receipt links occur outside its overview');
+  const suggestion = suggestBenchmarks(sections, parent.title).find(row => row.uri === parent.uri);
+  assert.ok(suggestion?.receiptCount > 0);
+  assert.equal(suggestion.overview.receiptCount, 0);
+  for (const section of sections.filter(row => row.navigation)) {
+    const body = benchmarkOverview(section, section.text);
+    assert.equal(section.overview.receiptCount, linkedUris(body, receiptFiles).length, section.uri);
+    assert.equal(section.overview.replayCount, linkedUris(body, replayFiles).length, section.uri);
+  }
+});

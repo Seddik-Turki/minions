@@ -124,9 +124,12 @@ async function loadBenchmarkSnapshot() {
     const navigation=links.length ? '\n\nSubtopics\n\n'+links.join('\n') : '';
     text+=navigation;
     if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
+    const overviewText = navigation ? benchmarkOverview({navigation}, text) : undefined;
     const overview = navigation ? {
       uri: uri.replace('/topics/', '/topic-overview/'),
-      resourceBytes: Buffer.byteLength(benchmarkOverview({navigation}, text))
+      resourceBytes: Buffer.byteLength(overviewText),
+      receiptCount: linkedUris(overviewText, receiptFiles).length,
+      replayCount: linkedUris(overviewText, replayFiles).length
     } : undefined;
     const fields=sectionSearchFields(title,markdown);
     return {title,uri,text,overview,resourceBytes:Buffer.byteLength(text),receiptCount:linkedUris(text,receiptFiles).length,
