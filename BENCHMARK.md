@@ -3497,6 +3497,41 @@ for old, new in zip(names, names[1:]):
 print(dict(sorted(counts.items())))
 ```
 
+#### Which pip upgrades changed the commands declared by the wheel?
+
+A release reviewer checking shell commands can compare the `[console_scripts]` name and target pairs in each wheel’s `entry_points.txt`. Across 26 adjacent upgrades, the file changed ten times. Eight edits replaced a Python-minor-specific command name, and pip 24.1 removed `pip3.10` without adding a replacement. The tenth edit, from 25.2 to 25.3, changed spacing around `=` and added a trailing blank line. All 27 wheels declared `pip` and `pip3` with the same target, `pip._internal.cli.main:main`.
+
+For a question about a particular launcher, send the worker the command name and its target in each release. To check which launchers an installer actually creates, inspect the installed environment separately. Run the replay from the checkout root with the pinned wheel directory as its first argument.
+
+```python
+import configparser, hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+counts = Counter()
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    version = name.split("-")[1]
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        raw = archive.read(f"pip-{version}.dist-info/entry_points.txt")
+    config = configparser.ConfigParser(interpolation=None)
+    config.optionxform = str
+    config.read_string(raw.decode("utf-8"))
+    commands = dict(config["console_scripts"])
+    if previous is not None:
+        counts["compared"] += 1
+        counts["fileChanged"] += raw != previous_raw
+        counts["commandsChanged"] += commands != previous
+        if commands != previous:
+            print(previous_version, version, sorted(previous.keys() - commands.keys()), sorted(commands.keys() - previous.keys()))
+    previous, previous_raw, previous_version = commands, raw, version
+print(dict(counts))
+```
+
 #### Did a wheel metadata edit change the declared Python requirements?
 
 For a compatibility review, give the worker the repeated `Tag` headers from `WHEEL` and the `Requires-Python` header from `METADATA` for both releases. In the 26 pinned pip transitions, eight pairs had byte-identical `WHEEL` files. Of the 18 edited pairs, 17 changed only the generator header values. Only pip 20.3 to 21.0 changed the declared tags: it dropped `py2-none-any` and retained `py3-none-any`. Expanded filename tags agreed with the internal tags on all 27 wheels.
