@@ -8,6 +8,7 @@ from array import array
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from itertools import zip_longest
 from math import dist
 from contextlib import ExitStack
 from zipfile import ZipFile
@@ -233,9 +234,13 @@ def gravity_sign_changes(data, split):
     people = defaultdict(lambda: defaultdict(lambda: (0,)*7))
     base = f"UCI HAR Dataset/{split}"
     with ExitStack() as stack:
-        streams = [stack.enter_context(data.open(f"{base}/{stem}_{split}.txt"))
-                   for stem in ("subject", "y", "X")]
-        for number, (person, activity, line) in enumerate(zip(*streams, strict=True), 1):
+        filenames = [f"{stem}_{split}.txt" for stem in ("subject", "y", "X")]
+        streams = [stack.enter_context(data.open(f"{base}/{name}")) for name in filenames]
+        for number, rows in enumerate(zip_longest(*streams), 1):
+            if None in rows:
+                missing = ", ".join(name for name, row in zip(filenames, rows) if row is None)
+                raise ValueError(f"{split} row {number} missing from {missing}")
+            person, activity, line = rows
             fields = line.split()
             if len(fields) != len(names):
                 raise ValueError(f"Feature count differs from dictionary at {split} row {number}")

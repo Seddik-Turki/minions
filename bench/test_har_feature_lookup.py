@@ -42,6 +42,24 @@ class SplitManifestTest(unittest.TestCase):
 
 
 class GravitySignTest(unittest.TestCase):
+    def test_first_unaligned_row_names_exhausted_files(self):
+        for split, lengths in (("test", (1, 2, 2)), ("train", (2, 1, 1))):
+            with self.subTest(split=split), tempfile.TemporaryDirectory() as tmp:
+                inner = io.BytesIO()
+                with ZipFile(inner, "w") as data:
+                    data.writestr("UCI HAR Dataset/features.txt", "".join(
+                        f"{i} tGravityAcc-mean()-{axis}\n" for i, axis in enumerate("XYZ", 1)))
+                    for stem, row, count in zip(("subject", "y", "X"), ("7", "1", "1 2 3"), lengths):
+                        data.writestr(f"UCI HAR Dataset/{split}/{stem}_{split}.txt", (row + "\n") * count)
+                archive = Path(tmp) / "download.zip"
+                with ZipFile(archive, "w") as outer:
+                    outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+                result = subprocess.run([sys.executable, SCRIPT, archive, "--gravity-sign-changes", split],
+                                        capture_output=True, text=True)
+                self.assertEqual((result.returncode, result.stdout), (2, ""))
+                ended = ", ".join(f"{stem}_{split}.txt" for stem, n in zip(("subject", "y", "X"), lengths) if n == 1)
+                self.assertIn(f"{split} row 2 missing from {ended}", result.stderr)
+
     def test_opposing_group_means_and_constant_axis(self):
         inner = io.BytesIO()
         with ZipFile(inner, "w") as data:
