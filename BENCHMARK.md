@@ -5743,6 +5743,56 @@ with ZipFile(path) as feed:
     print(examples)
 ```
 
+#### Should a worker send every route's stops or answer a single boarding lookup?
+
+For one rider asking about a known stop, the targeted exchange was smaller in all 45 ambiguous route-label and service-date groups above, even for the most expensive stop query in each group. For a reviewer checking every stop, the result reversed. Across all 5,066 distinct queries, the targeted exchanges used 37,174 data tokens. Sending one roster of route IDs and their regular-pickup stop IDs per group used 16,257 tokens. The roster reproduced every answer, including the 70 empty results.
+
+A host can also bound the cost before it knows which stops will be requested. Within each group, sort the individual lookup costs from cheapest to most expensive. The first prefix whose sum exceeds the roster cost gives the smallest number of distinct questions at which the roster is guaranteed to win for any selection. The thresholds were 6, 13, 55 and 63 questions across the groups. For a smaller batch the answer can depend on the particular stops.
+
+Append this block to the boarding-stop replay above with `js-tiktoken@1.0.21` available to Node. The parent and worker already share the label, service date and candidate scope. Each targeted exchange sends one stop ID and receives its list of eligible route IDs. Both messages and each roster are measured as separate compact JSON values ending in LF. This compares serialized data only and assumes the reviewer can reuse a roster across queries for the same group.
+
+```python
+with ZipFile(path) as feed:
+    import json, subprocess
+    groups = []
+    for offset in range(19):
+        day = date(2026,11,24) + timedelta(days=offset)
+        active = api['active_services'](feed, day)
+        scheduled = set().union(*(by_service[s] for s in active))
+        for label, ids in multi.items():
+            candidates = sorted(ids & scheduled)
+            if len(candidates) < 2:
+                continue
+            today = {r: set().union(*(boardable.get((s,r),set()) for s in active)) for r in candidates}
+            roster = [[r,sorted(today[r])] for r in candidates]
+            stops = sorted(set.union(*(ever[r] for r in candidates)))
+            queries = [[stop,[r for r in candidates if stop in today[r]]] for stop in stops]
+            assert all(answer == [r for r,served in roster if stop in served] for stop,answer in queries)
+            groups.append([roster,queries])
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const cost = value => enc.encode(JSON.stringify(value)+'\\n').length;
+let rosters=0, exchanges=0, largestSingleWins=0;
+const thresholds=[];
+for (const [roster, queries] of groups) {
+  const upfront=cost(roster);
+  const costs=queries.map(([stop,answer])=>cost(stop)+cost(answer)).sort((a,b)=>a-b);
+  rosters+=upfront;
+  exchanges+=costs.reduce((a,b)=>a+b,0);
+  if (costs.at(-1)<upfront) largestSingleWins++;
+  let sum=0;
+  const index=costs.findIndex(c=>(sum+=c)>upfront);
+  thresholds.push(index<0?null:index+1);
+}
+console.log({groups:groups.length,rosters,exchanges,largestSingleWins,
+  never:thresholds.filter(x=>x===null).length,
+  attained:thresholds.filter(x=>x!==null).sort((a,b)=>a-b)});
+"""
+subprocess.run(['node','-e',counter],input=json.dumps(groups).encode(),check=True)
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
