@@ -22704,6 +22704,74 @@ print(doc_counts, mixed_example)
 print(dict(ambiguity))
 ```
 
+#### Which documentation examples have an expected output to review?
+
+A documentation reviewer can ask a worker to check example commands and the output the reader is supposed to see. Across 79,050 docstring occurrences in the 27 pinned pip wheels, 1,561 contained the literal prompt marker `>>>`. Python 3.12.16's doctest parser found 5,462 examples in 1,557 of those docstrings. Of the examples, 3,299 had nonempty expected output and 2,163 had none. An example with no output may still perform setup for the next example. Keep the enclosing docstring and example order in the worker's assignment. None of the parsed examples carried an explicit positive doctest skip directive.
+
+The other four marked docstrings raised a parser error. All four belonged to `dumps` in `pip/_vendor/toml/encoder.py`, lines 35–55 in pip 20.2, 20.3, 21.0 and 21.1. Python reported inconsistent leading whitespace in the decoded example. Send those occurrences for source inspection. To see one, run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --docstring-lines 20.2 pip/_vendor/toml/encoder.py dumps`. The counts include repeated releases. Parsing establishes example boundaries and recorded output; this replay executes no example and measures no pass rate.
+
+Run from the checkout with the wheel directory as the argument.
+
+```python
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+from zipfile import ZipFile
+import ast, doctest, hashlib, runpy, sys, warnings
+
+parser = doctest.DocTestParser()
+
+@lru_cache(maxsize=None)
+def inspect_examples(source):
+    counts = Counter()
+    first = {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        text = ast.get_docstring(node, clean=False)
+        if text is None:
+            continue
+        counts["docstrings"] += 1
+        if ">>>" not in text:
+            continue
+        counts["marker"] += 1
+        try:
+            examples = parser.get_examples(text)
+        except ValueError as error:
+            counts["parse error"] += 1
+            first.setdefault("parse error", (node.body[0].lineno, str(error)))
+            continue
+        if not examples:
+            counts["marker only"] += 1
+            first.setdefault("marker only", (node.body[0].lineno,
+                             next(line.strip() for line in text.splitlines() if ">>>" in line)))
+            continue
+        counts["with examples"] += 1
+        counts["examples"] += len(examples)
+        counts["with expected output"] += sum(bool(ex.want) for ex in examples)
+        counts["explicit skip"] += sum(ex.options.get(doctest.SKIP, False) for ex in examples)
+    return counts, first
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+total = Counter()
+witness = {}
+for name, digest in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as wheel:
+        for p in wheel.namelist():
+            if p.startswith("pip/") and p.endswith(".py"):
+                counts, first = inspect_examples(wheel.read(p))
+                total.update(counts)
+                for kind, row in first.items():
+                    witness.setdefault(kind, (name, p, row))
+print(dict(total))
+print(witness)
+```
+
 #### Does a docstring citation include anything outside the expression?
 
 Across 79,050 docstring occurrences in the Python members of the 27 pinned wheels, 79,049 occupied physical lines with only whitespace outside the expression. One citation also included a lint directive. In pip 21.1, `pip/_vendor/tenacity/_utils.py` lines 143–149 end with `# noqa: E501` after the closing quotes. A reviewer quoting those physical lines should keep the directive separate from the documentation. No occurrence in this corpus shared its boundary lines with a definition header or a following executable statement. A one-line definition such as `def f(): "example"` still needs that distinction when reviewing other inputs.
