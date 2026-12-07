@@ -22327,6 +22327,8 @@ A sensor reviewer wants one ticket per participant whose correlation changed sig
 
 Divide work by participant and give each worker all activities and axes for its assigned people. For a queue size, each worker can send a single count of qualifying participants. To open tickets, request their IDs. If workers split by axis pair instead, the parent needs the IDs to count how often each person appears. All participants here had three eligible comparisons. In another dataset, track ineligible pairs separately so a missing comparison cannot be mistaken for an unchanged sign.
 
+In one [saved worker trial](bench/receipts/sensor-review-tickets.json), Groq GPT-OSS-120B read the three test-split lists and returned the four qualifying IDs in order. It identified X/Z and Y/Z for participants 2, 13 and 18, and X/Y and Y/Z for participant 20. All three evidence lines matched the input. The run used two requests, 782 input tokens and 842 output tokens. The local replay below supplies the answer key.
+
 Replay from the checkout with the pinned archive path as the first argument.
 
 ```python

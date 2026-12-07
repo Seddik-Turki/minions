@@ -456,6 +456,7 @@
     "bench/receipts/junit-timing-coverage.json",
     "bench/receipts/loghub-recovery-prompt.json",
     "bench/receipts/sensor-correlation-extrema.json",
+    "bench/receipts/sensor-review-tickets.json",
     "bench/receipts/sensor-scale-thresholds.json",
     "bench/receipts/fixture-whitespace.json",
     "bench/receipts/flight-review-stopping-counts.json",

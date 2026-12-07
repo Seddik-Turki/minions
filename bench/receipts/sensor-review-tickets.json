@@ -1,0 +1,59 @@
+{
+  "task": "For the held-out split, open one ticket per participant whose sign changed for at least two distinct axis pairs. Return the participant IDs in ascending order, the pair names supporting each ticket, and cite the line numbers you used.",
+  "terminalOutput": "XY changed: 9 10 20\nXZ changed: 2 13 18\nYZ changed: 2 4 12 13 18 20",
+  "expected": {
+    "2": [
+      "XZ",
+      "YZ"
+    ],
+    "13": [
+      "XZ",
+      "YZ"
+    ],
+    "18": [
+      "XZ",
+      "YZ"
+    ],
+    "20": [
+      "XY",
+      "YZ"
+    ]
+  },
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "**Tickets (held‑out split)**  \n\n| Participant ID | Axis‑pair(s) with sign change | Evidence |\n|----------------|------------------------------|----------|\n| 2 | XZ, YZ | XZ line 2 (participants 2 …)【2†L1-L1】; YZ line 3 (participants 2 …)【3†L1-L1】 |\n| 13 | XZ, YZ | XZ line 2 (participants … 13 …)【2†L1-L1】; YZ line 3 (participants … 13 …)【3†L1-L1】 |\n| 18 | XZ, YZ | XZ line 2 (participants … 18 …)【2†L1-L1】; YZ line 3 (participants … 18 …)【3†L1-L1】 |\n| 20 | XY, YZ | XY line 1 (participants … 20)【1†L1-L1】; YZ line 3 (participants … 20)【3†L1-L1】 |\n\n**Explanation**  \nThe file lists participants whose sign changed for each axis‑pair:\n\n* XY changed: 9 10 **20** (line 1)  \n* XZ changed: 2 13 **18** (line 2)  \n* YZ changed: **2** 4 12 **13** **18** **20** (line 3)\n\nParticipants that appear in **at least two** distinct axis‑pair lists are 2, 13, 18, 20. The table above shows each participant, the supporting axis‑pair names, and cites the line numbers that contain the evidence.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "XZ changed: 2 13 18"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "YZ changed: 2 4 12 13 18 20"
+    },
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "XY changed: 9 10 20"
+    }
+  ],
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 782,
+      "outputTokens": 842,
+      "tools": [
+        "read_file"
+      ],
+      "usageComplete": true,
+      "httpAttempts": 2
+    }
+  ],
+  "verdict": "accepted"
+}
