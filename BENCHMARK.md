@@ -522,6 +522,52 @@ SELECT COUNT(*) AS event_ids, SUM(CASE WHEN nodes > 1 THEN 1 ELSE 0 END) AS mult
 FROM per_event
 ```
 
+### When does a cited BGL line hide the search match?
+
+A line-only terminal citation returns an excerpt starting at column 1. On the pinned BGL archive, 43,561 of 4,747,963 records exceed the 300-character preview. All of those long records have a dash in the alert-tag field. A check restricted to tagged alerts would therefore miss every truncated row in this archive.
+
+| Case-sensitive literal | Records containing the literal | Records whose first 300 characters omit the complete literal |
+| --- | ---: | ---: |
+| `error` | 427,963 | 920 |
+| `failed` | 54,382 | 0 |
+| `timeout` | 19,647 | 752 |
+
+Archive line 851,103 is 723 characters long. Its first `error` starts at column 359 and its first `timeout` at 610 (one-based). With this record supplied as terminal line 1, `terminal:1` returned neither word. `terminal:1:359` returned a 300-character excerpt containing both. `terminal:1:610` returned the last 114 characters, including `timeout`. The offline replay's `--full-lines` option recovered the complete record in each case. A reviewer can request the match column on the first handoff, or inspect the original capture when an existing excerpt falls short.
+
+Recount with Python 3.11 or later, passing the pinned BGL ZIP as the first argument. Every record over 300 bytes is ASCII and the archive contains no ESC byte. The eight non-ASCII records are short enough to fit in full.
+
+```python
+import sys, zipfile, hashlib
+from pathlib import Path
+archive = Path(sys.argv[1])
+with archive.open('rb') as f:
+    assert hashlib.file_digest(f, 'sha256').hexdigest() == 'd67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8'
+terms = (b'error', b'failed', b'timeout')
+matches = {term: [0, 0, None] for term in terms}
+count = long = tagged_long = 0
+longest = (0, 0)
+with zipfile.ZipFile(archive) as z, z.open('BGL.log') as stream:
+    for count, raw in enumerate(stream, 1):
+        line = raw.rstrip(b'\r\n')
+        if b'\x1b' in line or (len(line) > 300 and not line.isascii()):
+            raise ValueError(f'Check terminal rendering on archive line {count}')
+        longest = max(longest, (len(line), count))
+        if len(line) > 300:
+            long += 1
+            tagged_long += not line.startswith(b'- ')
+        for term, result in matches.items():
+            start = line.find(term)
+            if start >= 0:
+                result[0] += 1
+                if start + len(term) > 300:
+                    result[1] += 1
+                    if result[2] is None:
+                        result[2] = (count, start + 1)
+print(count, long, tagged_long, longest)
+for term, result in matches.items():
+    print(term.decode(), *result)
+```
+
 ### Retrieving a known alert line from a retained capture
 
 The pinned BGL.log (archive MD5 `4452953c470f2d95fcb32d5f6e733f7a`) was split in file order into 45 captures of at most 16 MiB, ending each capture on a whole record. For each of the 37 captures containing a labeled alert (first field other than `-`), the parent requested its first alert by the already-known line number. Across these lookups, reading the whole capture would consume 608,967,964 bytes. Trying a 64 KiB prefix then reading the remainder on a miss would consume 508,698,253 bytes. Only six requested lines ended within that prefix.
