@@ -21403,6 +21403,8 @@ A worker reviewing changes across the 27 pinned pip wheels would receive an inco
 
 For example, `pip/_vendor/msgpack/_version.py` stayed at 20 bytes when pip moved from 20.0 to 20.1. Its declaration changed from `version = (0, 6, 2)` to `version = (1, 0, 0)`. A size change establishes that the bytes changed. For equal-size members, compare content digests locally before excluding the path from a worker's review.
 
+Generate the review queue for one release pair with `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py"`. Each `changedMembers` row names a paired file and its one-based archive occurrence. The case-sensitive pattern includes nested directories. Across all 26 adjacent wheel pairs the packaged checker returned the same 3,448 release/path tickets as the digest replay.
+
 Append this block to the preceding ordered-digest replay with the same pinned wheel directory.
 
 ```python

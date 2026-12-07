@@ -19,6 +19,15 @@ def archive(rows, method):
 
 
 class ZipComparisonTest(unittest.TestCase):
+    def test_changed_member_queue(self):
+        rows = [("src/x.py", "a"), ("src/x.py", "b"), ("src/deep/y.py", "z"), ("src/U.PY", "u")]
+        old = archive(rows + [("src/gone.py", "x")], ZIP_STORED)
+        new = archive([rows[0], ("src/x.py", "c"), ("src/U.PY", "v"), ("src/deep/y.py", "p"),
+                       ("src/new.py", "q")], ZIP_DEFLATED)
+        self.assertEqual(compare(old, new, changed_members="src/*.py")["changedMembers"],
+                         [{"member": "src/x.py", "occurrence": 2}, {"member": "src/deep/y.py", "occurrence": 1}])
+        self.assertNotIn("changedMembers", compare(old, new))
+
     def test_duplicate_occurrences_and_order_ignore_unpaired_members(self):
         old = archive([("x", "old"), ("obsolete", ""), ("y", ""), ("x", "same")], ZIP_STORED)
         new = archive([("added", ""), ("x", "new"), ("y", ""), ("x", "same")], ZIP_DEFLATED)

@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from contextlib import nullcontext
+from fnmatch import fnmatchcase
 from hashlib import file_digest, sha256
 import json
 from io import BytesIO
@@ -60,7 +61,7 @@ def unpaired_payloads(entries, shared):
     return groups
 
 
-def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False):
+def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None):
     old_sha, old, old_comment = archive_evidence(before)
     new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
@@ -81,6 +82,14 @@ def compare(before, after, same_size_examples=None, *, order_example=False, move
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}
 
+    if changed_members is not None:
+        report["changedMembers"] = [
+            {"member": name, "occurrence": occurrence}
+            for name, occurrence in old
+            if (name, occurrence) in shared and not name.endswith("/")
+            and fnmatchcase(name, changed_members)
+            and old[name, occurrence][0] != new[name, occurrence][0]
+        ]
     if move_candidates:
         removed = unpaired_payloads(old, shared)
         added = unpaired_payloads(new, shared)
@@ -121,7 +130,11 @@ if __name__ == "__main__":
     parser.add_argument("--same-size-examples", type=int, metavar="N", help="show up to N changed members whose compressed size stayed equal")
     parser.add_argument("--order-example", action="store_true", help="show one reversed pair with one-based archive positions")
     parser.add_argument("--move-candidates", action="store_true", help="pair exact names by archive occurrence first, then group remaining files by uncompressed SHA-256 and size")
+    parser.add_argument("--changed-members", metavar="GLOB",
+                        help="list paired files with changed bytes in before-archive order; case-sensitive glob over full member names, * spans /")
     args = parser.parse_args()
+    if args.changed_members is not None and len(args.archives) != 2:
+        parser.error("--changed-members requires two archives")
     if args.move_candidates and len(args.archives) != 2:
         parser.error("--move-candidates requires two archives")
     if args.order_example and len(args.archives) != 2:
@@ -133,7 +146,7 @@ if __name__ == "__main__":
             parser.error("supply a before ZIP and an after ZIP")
         try:
             print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example,
-                                     move_candidates=args.move_candidates), indent=2))
+                                     move_candidates=args.move_candidates, changed_members=args.changed_members), indent=2))
         except (OSError, BadZipFile, RuntimeError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit
