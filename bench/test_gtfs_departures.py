@@ -8,6 +8,18 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_route_name_keeps_all_short_and_long_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("routes.txt", "route_id,route_short_name,route_long_name\n"
+                              "B,Town,Town\nA,01,Town\nC,town,Elsewhere\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path, "--route-name"]
+            rows = json.loads(subprocess.check_output(cmd + ["Town"]))["routes"]
+            self.assertEqual(rows, [{"routeId": "A", "shortName": "01", "longName": "Town"},
+                                    {"routeId": "B", "shortName": "Town", "longName": "Town"}])
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["TOWN"]))["routes"], [])
+
     def test_accessibility_shortlist_counts_active_regular_rows_and_inherits_flags(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

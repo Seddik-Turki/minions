@@ -5620,7 +5620,7 @@ Download the [MBTA static schedule](https://cdn.mbta.com/MBTA_GTFS.zip) and run 
 
 #### Can a timetable reviewer identify a route from its displayed name?
 
-A rider asking about “Harvard Square - Nubian Station” could mean bus route 1 or 66. Both have that exact long name and scheduled trips in this feed. “Arlington Center - Lechmere Station” likewise maps to routes 80 and 87. Together these four route IDs account for 4,175 of the 97,969 trip records. Carry the route ID into subsequent timetable lookups. When given only a shared label, return the candidates and ask for the bus number or another distinguishing detail.
+Run `python bench/survey-gtfs-departures.py MBTA.zip --route-name "Harvard Square - Nubian Station"` to list both matching route IDs and their short and long names. A rider asking about “Harvard Square - Nubian Station” could mean bus route 1 or 66. Both have that exact long name and scheduled trips in this feed. “Arlington Center - Lechmere Station” likewise maps to routes 80 and 87. Together these four route IDs account for 4,175 of the 97,969 trip records. Carry the route ID into subsequent timetable lookups. When given only a shared label, return the candidates and ask for the bus number or another distinguishing detail.
 
 | Exact lookup key | Blank keys among 402 routes | Shared nonblank keys | Route IDs under shared keys | Route IDs under shared keys after restricting to routes with trips |
 | --- | ---: | ---: | ---: | ---: |

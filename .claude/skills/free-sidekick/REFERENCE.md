@@ -376,7 +376,7 @@ To measure hindsight bias, apply the historical and full-period thresholds to ex
 
 ## Checking a scheduled transit transfer
 
-For a timetable question that names a route, resolve the supplied short or long name against `routes.txt` and count the matching route IDs. If several remain, use the rider's bus number or another supplied detail to narrow the candidates. Keep the resolved route ID for the trip, stop and service-date lookups.
+For a timetable question that names a route, run `python bench/survey-gtfs-departures.py ARCHIVE --route-name NAME` to retrieve every exact short- or long-name match. If several remain, use the rider's bus number or another supplied detail to narrow the candidates. Keep the resolved route ID for the trip, stop and service-date lookups.
 
 For a rider asking whether they can get off at a named stop, run the packaged lookup from the Minions package root. For example, `python bench/survey-gtfs-departures.py ARCHIVE --route-stops CR-Foxboro 1 Mansfield --service-date 2026-12-10 --drop-off-examples` checks the service calendar and returns trip and stop-sequence evidence. Read `dropOffTypeCounts` for each candidate stop. In the pinned feed the only Mansfield visit in that direction on December 10 prohibits drop-off. If regular and other codes both occur, ask which trip the rider means and check its sequence with `--stop-visits TRIP_ID STOP_ID`. A stop with no scheduled visit on that service day has no entry in the result.
 

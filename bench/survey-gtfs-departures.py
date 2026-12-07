@@ -393,6 +393,26 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
     return result
 
 
+def route_names(path, name):
+    if not name.strip():
+        raise ValueError("supply a nonblank route name")
+    matches = []
+    seen = set()
+    with ZipFile(path) as archive:
+        for row in records(archive, "routes.txt", ("route_id",)):
+            route = row["route_id"]
+            if not route or route in seen:
+                raise ValueError(f"routes.txt: empty or repeated route_id {route!r}")
+            seen.add(route)
+            short = row.get("route_short_name", "")
+            long = row.get("route_long_name", "")
+            if not short and not long:
+                raise ValueError(f"routes.txt: no short or long name for route {route!r}")
+            if name in (short, long):
+                matches.append({"routeId": route, "shortName": short, "longName": long})
+    return {"name": name, "routes": sorted(matches, key=lambda r: r["routeId"])}
+
+
 def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None):
     if direction not in ("0", "1"):
         raise ValueError("Direction must be 0 or 1")
@@ -567,6 +587,7 @@ if __name__ == "__main__":
                       help="Count scheduled records on a station ID and its direct child stops or platforms")
     mode.add_argument("--trip-matches", nargs=4, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_ID", "TIME"),
                       help="Find regular-pickup calls at the exact recorded time and show the preceding and following calls")
+    mode.add_argument("--route-name", metavar="NAME", help="List every route with this exact short or long name")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
     parser.add_argument("--check-clock-shift", action="store_true",
@@ -621,11 +642,14 @@ if __name__ == "__main__":
         parser.error("--service-date requires --route-stops, --trip-matches or --accessibility-shortlist")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
-    if args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
+    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
         try:
             if args.accessibility_shortlist is not None:
                 label = "accessibility shortlist"
                 result = accessibility_shortlist(args.archive, args.service_date, args.accessibility_shortlist)
+            elif args.route_name is not None:
+                label = "route names"
+                result = route_names(args.archive, args.route_name)
             elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
