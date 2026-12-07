@@ -1221,6 +1221,30 @@ FROM calendar LEFT JOIN daily d USING (day)
 GROUP BY coverage ORDER BY coverage;
 ```
 
+#### How long did the archive go without a recorded hour?
+
+For a monitoring handoff, report the first missing UTC hour and the first observed hour after the gap. Between the first and last observed hour of the [BGL hourly export](demo/bgl-hourly-counts.csv), 1,536 of 5,155 hour buckets had no records. They formed 647 separate gaps. Sixteen crossed a UTC date boundary. The only gap of at least 24 hours lasted 48 hours, from July 31, 2005 at 20:00 UTC through August 2 at 20:00 UTC (exclusive). The runner-up lasted 17 hours.
+
+Counting wholly missing calendar dates would flag only August 1 and understate the longest gap by half. The hour immediately before the gap starts at July 31 19:00 UTC. August 2 20:00 UTC has records. This identifies where evidence is missing from the archive. Establishing a service outage or a logging failure would require another source. The measurement excludes time before the first observed hour and after the last.
+
+Replay on the same SQLite `hours` table. The window totals cover every gap before the final two-row output limit.
+
+```sql
+WITH observed AS (
+  SELECT DISTINCT hourStart FROM hours WHERE records > 0
+), neighbors AS (
+  SELECT hourStart, LEAD(hourStart) OVER (ORDER BY hourStart) AS nextHour FROM observed
+), gaps AS (
+  SELECT hourStart + 3600 AS firstMissing, nextHour AS endExclusive,
+         (nextHour - hourStart) / 3600 - 1 AS missingHours
+  FROM neighbors WHERE nextHour > hourStart + 3600
+)
+SELECT datetime(firstMissing, 'unixepoch') AS gapStartUtc,
+       datetime(endExclusive, 'unixepoch') AS firstObservedAfterUtc, missingHours,
+       COUNT(*) OVER () AS gapCount, SUM(missingHours) OVER () AS allMissingHours
+FROM gaps ORDER BY missingHours DESC, firstMissing LIMIT 2;
+```
+
 #### What does one review hour per observed month cost in alert coverage?
 
 A worker asked to inspect seven hours cannot cover every observed UTC month in the [BGL hourly export](demo/bgl-hourly-counts.csv). Its 3,619 hourly rows span eight months, June 2005 through January 2006, including the partial months at both ends. At eight slots, the choice of sampling rule changes what the worker sees:
