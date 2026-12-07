@@ -413,9 +413,15 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 | Understand when the parent delegates | [Delegation skill](skills/free-sidekick/SKILL.md) |
 | Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
 
-From a source checkout, run `npm run test:release` to run the main Node tests and then install and exercise a freshly packed tarball. Each suite prints its own result. To check the research tools from the same checkout, run `npm run test:bench-python` with Python installed. This runs the offline benchmark unit tests and the flight-weather scorer. To check the package on a second laptop, run just `node --test package.test.mjs` from the checkout with Node and npm installed. It packs the checkout, installs the tarball offline in a temporary project, compares the installed release files with the checkout, starts the registered MCP server and checks the usage dashboard. A pass verifies the installation on that machine. To verify a live provider as well, run the first-worker demo above.
+From a source checkout, choose the check that matches your setup.
 
-To check the offline Python benchmark replays, run `npm run test:bench-python` with Python 3.12 on your path as `python`. This runs the discovered unit tests and the flight-weather scoring suite.
+| What to verify | Command | What it exercises |
+| --- | --- | --- |
+| Full Node release | `npm run test:release` | Runs the main Node tests, then the fresh-install package suite. |
+| Installation on a second laptop with Node and npm | `node --test package.test.mjs` | Packs the checkout, installs the tarball offline in a temporary project, compares release files, starts the registered MCP server and checks the usage dashboard. |
+| Research tools with Python 3.12 available as `python` | `npm run test:bench-python` | Runs the offline benchmark unit tests and the flight-weather scoring suite. |
+
+For a live provider check, run the first-worker demo above.
 
 ## License
 
