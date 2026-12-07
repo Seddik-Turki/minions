@@ -22133,6 +22133,7 @@ import hashlib, runpy, sys
 api = runpy.run_path("bench/survey-junit-timings.py")
 counts = Counter()
 half = Counter()
+packets = []
 identity = Counter()
 tally = Counter()
 
@@ -22178,6 +22179,34 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
                              missed=len(wanted-local), extra=len(local-wanted),
                              missingReports=int(bool(wanted-local)), extraReports=int(bool(local-wanted)),
                              localCases=len(local), globalCases=len(wanted))
+            if len(parts) > 1 and sum(whole.values()) > 0:
+                direct, adaptive = [], []
+                for i, rows in parts.items():
+                    direct.append([i, [str(t) for t in rows.values()]])
+                    freq = Counter(rows.values())
+                    adaptive.append([i, [[str(t), n] for t,n in sorted(freq.items())]])
+                pooled = Counter()
+                maxima = {}
+                for i, freq_rows in adaptive:
+                    freq = {Fraction(t): n for t,n in freq_rows}
+                    maxima[i] = max(freq)
+                    pooled.update(freq)
+                total = sum(t*n for t,n in pooled.items())
+                covered = 0
+                for threshold, n in sorted(pooled.items(), reverse=True):
+                    covered += threshold*n
+                    if 2*covered >= total:
+                        break
+                found = set()
+                for i, rows in parts.items():
+                    if maxima[i] >= threshold:
+                        adaptive.append([i, str(threshold)])
+                        matches = [j for (_,j),t in rows.items() if t >= threshold]
+                        adaptive.append([i, matches])
+                        found.update((i,j) for j in matches)
+                decoded = {(i,j): Fraction(t) for i,values in direct for j,t in enumerate(values, 1)}
+                assert decoded == whole and found == choose(decoded)
+                packets.append([direct, adaptive])
             times = sorted((Fraction(api["seconds"](case.get("time"))) for _, case in cases), reverse=True)
             total = sum(times)
             if total:
@@ -22228,6 +22257,26 @@ print(dict(tally))
 ```
 
 In a synthetic four-case report with durations of 4, 3, 3 and 3 seconds, a Groq GPT-OSS 120B worker correctly returned two cases for a minimum set and all four for a tie-preserving handoff. It cited lines 2 through 5 for the times and line 6 for the missing wall-clock measurement. The receipt extracted lines 2 and 6, so the parent also checked lines 3 through 5 against the input. This single accepted answer used two requests, 830 input tokens and 841 output tokens. [Prompt, answer and evidence](bench/receipts/junit-half-time-ties.json)
+
+#### Does a second round save tokens when suites hold separate timing lists?
+
+Across the 26 eligible multi-suite reports, one message per suite containing durations in testcase order used 3,982 tokens. Array position supplied the one-based case index. A two-round protocol sent each suite's frequency table, followed by a cutoff request and matching case indexes only for suites whose maximum reached the cutoff. It recovered the identical set in all 26 reports, used 4,969 tokens and was smaller on five reports. The message count rose from 140 to 228. For these fixtures, sending the ordered durations cost fewer tokens overall and allowed the parent to compute other time-share cutoffs locally.
+
+Both encodings use exact rational seconds as strings and identify cases by suite and case index. The comparison assumes the same complete report, stable source order and agreed schemas. It excludes task prompts, message envelopes and elapsed time. To reproduce the totals, append this block to the preceding two-archive replay with Node and `js-tiktoken` 1.0.21 available. Set `module` to the installed module name or directory.
+
+```python
+module = "js-tiktoken"
+import json, subprocess
+js = """
+const rows=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const enc=require(process.argv[1]).getEncoding('o200k_base');
+const size=messages=>messages.reduce((n,m)=>n+enc.encode(JSON.stringify(m)).length,0);
+console.log(JSON.stringify(rows.map(pair=>pair.map(size))));
+"""
+sizes=json.loads(subprocess.check_output(["node","-e",js,module],input=json.dumps(packets).encode()))
+print(len(sizes), sum(x for x,y in sizes), sum(y for x,y in sizes), sum(y<x for x,y in sizes),
+      sum(len(d) for d,a in packets),sum(len(a) for d,a in packets))
+```
 
 #### How much context does a CI timing review packet save?
 
