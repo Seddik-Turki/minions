@@ -20301,6 +20301,39 @@ for places in (1, 2, 3, None):
             print("Example:", repeated[0])
 ```
 
+#### What if the map rounds halfway coordinates to even?
+
+At two decimal places, 58 of the 6,397 event labels change when the display rounds exact halfway values to even. Querying the half-up index with those 58 half-even labels returned zero matches in every case. The same check found 5 changed labels at one decimal place and 629 at three. None of the changed labels produced an unrelated candidate in this export.
+
+For example, `us6000m0wm` has latitude 76.065 and longitude 17.4987. Its two-decimal half-even label is 76.06, 17.50. The default half-up lookup puts it at 76.07, 17.50. For a display that uses half-even rounding, run `python bench/replay-usgs-extrema.py --catalog CATALOG.csv --map-label 76.06 17.50 --half-even`. Both rules here operate on the recorded decimal values. A producer that rounds binary floating-point values may also differ near a midpoint.
+
+Replay with the pinned catalog as the first argument. For each precision the counts are changed labels, then lookups returning zero, one or multiple candidates among those changed event rows.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN, ROUND_HALF_UP
+
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
+    events = {r["id"]: (Decimal(r["latitude"]), Decimal(r["longitude"])) for r in csv.DictReader(source)}
+for places in (1, 2, 3):
+    unit = Decimal(1).scaleb(-places)
+    def label(coords, rule):
+        return tuple(v.quantize(unit, rounding=rule) for v in coords)
+    index = defaultdict(list)
+    for key, coords in events.items():
+        index[label(coords, ROUND_HALF_UP)].append(key)
+    counts = Counter()
+    for key, coords in events.items():
+        printed = label(coords, ROUND_HALF_EVEN)
+        if printed == label(coords, ROUND_HALF_UP):
+            continue
+        matches = index.get(printed, [])
+        assert key not in matches
+        counts[min(len(matches), 2)] += 1
+    print(places, sum(counts.values()), counts[0], counts[1], counts[2])
+```
+
 #### Can a parent filter a worker’s rounded earthquake measurements?
 
 Suppose a worker sends event IDs and whole-kilometre depths, and the parent later asks for all events at least 40 km deep. In the pinned 6,397-row December 7 export, the rounded packet admits 2,306 events. The original decimals admit 2,294. Event `us6000m1e1` illustrates the discrepancy: 39.683 km displays as 40 km. With nearest-kilometre decimal half-up rounding, only events displayed at the threshold need another lookup. Asking for the original depths of those 31 IDs recovers the exact qualifying set. This is a display-precision check on the recorded values. Measurement uncertainty is a separate question.

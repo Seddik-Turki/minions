@@ -23,6 +23,15 @@ class DepthCandidateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             lookup(io.StringIO(text), ["-1.3", "0.00"], "2024-03-29T22:0")
 
+    def test_half_even_map_accepts_both_endpoints_only_for_even_digit(self):
+        text = ("id,time,latitude,longitude,mag\n"
+                "a,2024-01-01T00:00Z,-1.25,0.005,5\n"
+                "b,2024-01-01T00:01Z,-1.15,-0.005,4\n")
+        lookup = api["map_matches"]
+        for lat, ids in [("-1.2", ["a", "b"]), ("-1.1", []), ("-1.3", [])]:
+            packet = lookup(io.StringIO(text), [lat, "0.00"], half_even=True)
+            self.assertEqual([r[1] for r in packet["rows"]], ids)
+
     def test_retains_all_ties_at_each_depth(self):
         events = {key: (Decimal(mag), Decimal(depth)) for key, mag, depth in [
             ("a", "7.1", "60"), ("b", "7.4", "50"), ("c", "7.4", "40"),

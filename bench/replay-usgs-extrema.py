@@ -46,7 +46,7 @@ def qualifying_events(text, minimum_magnitude=7):
     return events
 
 
-def map_matches(stream, labels, utc_filter=None):
+def map_matches(stream, labels, utc_filter=None, half_even=False):
     # Each axis keeps its own displayed precision, including trailing zeros.
     cells = []
     for label, limit in zip(labels, (90, 180)):
@@ -56,7 +56,7 @@ def map_matches(stream, labels, utc_filter=None):
         if abs(center) > limit:
             raise ValueError(f"Coordinate {label!r} exceeds {limit} degrees")
         half = Fraction(10) ** center.as_tuple().exponent / 2
-        cells.append((Fraction(center), half, limit))
+        cells.append((Fraction(center), half, limit, center.as_tuple().digits[-1] % 2 == 0))
     if utc_filter is not None:
         fmt = "%Y-%m-%d" if len(utc_filter) == 10 else "%Y-%m-%dT%H:%M"
         if len(utc_filter) not in (10, 16) or datetime.strptime(utc_filter, fmt).isoformat()[:len(utc_filter)] != utc_filter:
@@ -69,13 +69,13 @@ def map_matches(stream, labels, utc_filter=None):
             raise ValueError(f"Missing or duplicate event ID at line {line}: {key!r}")
         seen.add(key)
         inside = True
-        for field, (center, half, limit) in zip(("latitude", "longitude"), cells):
+        for field, (center, half, limit, even_digit) in zip(("latitude", "longitude"), cells):
             value = Fraction(finite_decimal(row[field]))
             if abs(value) > limit:
                 raise ValueError(f"Invalid {field} at line {line}")
             delta = abs(value - center)
-            # Half-up sends an endpoint to the center only when moving away from zero.
-            if delta > half or (delta == half and abs(value) >= abs(center)):
+            accepts_midpoint = even_digit if half_even else abs(value) < abs(center)
+            if delta > half or (delta == half and not accepts_midpoint):
                 inside = False
         if inside and utc_filter is not None:
             stamp = datetime.fromisoformat(row["time"].replace("Z", "+00:00"))
@@ -163,8 +163,11 @@ def main():
                       help="export events whose depth plus or minus depthError crosses an inclusive cutoff")
     mode.add_argument("--map-label", nargs=2, metavar=("LAT", "LON"),
                       help="list all events matching the displayed coordinates at their written decimal precision (half-up)")
+    parser.add_argument("--half-even", action="store_true", help="with --map-label, round exact decimal ties to the even digit")
     parser.add_argument("--utc", help="restrict --map-label matches to YYYY-MM-DD or YYYY-MM-DDTHH:MM in UTC")
     args = parser.parse_args()
+    if args.half_even and args.map_label is None:
+        parser.error("--half-even requires --map-label")
     if args.utc is not None and args.map_label is None:
         parser.error("--utc requires --map-label")
     if args.depth_review is not None or args.map_label is not None:
@@ -173,7 +176,7 @@ def main():
         try:
             with args.catalog.open(encoding="utf-8-sig", newline="") as stream:
                 if args.map_label:
-                    packet = map_matches(stream, args.map_label, args.utc)
+                    packet = map_matches(stream, args.map_label, args.utc, args.half_even)
                 else:
                     packet = depth_review(stream, args.depth_review)
         except (OSError, ValueError, csv.Error) as error:
