@@ -27361,3 +27361,43 @@ for group in (left, middle, set(weights) - left - middle):
     count = sum(weights[p] for p in group)
     print("participant fold", sorted(group), count)
 ```
+
+### Can equally sized participant folds also balance activity coverage?
+
+With seven people per fold and window totals fixed at 2,451, 2,451 and 2,450, the first feasible assignment above puts 52 more walking windows in one fold than another. A worker comparing activity-specific results needs the denominator for each activity. To design that review, measure each activity's spread as its largest fold count minus its smallest, then minimize the worst of the six spreads.
+
+Across 5,725 distinct partitions meeting the person and window constraints, the minimum worst spread is **16 windows**, achieved by three partitions. In the first optimum below, the walking counts are 415, 408 and 403. Laying has the largest spread, with 475, 459 and 473. This design uses training activity labels for stratification and leaves the published test set reserved. The objective measures coverage, and makes no prediction about model accuracy.
+
+Append this to the preceding replay. Each disjoint pair of 2,451-window folds determines its 2,450-window complement. Counting the pair in increasing index order counts every unordered partition exactly once.
+
+```python
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    labels = list(map(int, data.read("UCI HAR Dataset/train/y_train.txt").split()))
+by_pair = Counter(zip(people, labels, strict=True))
+activities = sorted(set(labels))
+def counts(group):
+    return tuple(sum(by_pair[p, a] for p in group) for a in activities)
+
+totals = counts(weights)
+vectors = [counts(group) for group in candidates]
+scores = Counter()
+best = None
+for i, a in enumerate(candidates):
+    for j in range(i+1, len(candidates)):
+        b = candidates[j]
+        if not a.isdisjoint(b):
+            continue
+        x, y = vectors[i], vectors[j]
+        z = tuple(total - u - v for total, u, v in zip(totals, x, y))
+        spreads = tuple(max(v)-min(v) for v in zip(x, y, z))
+        score = max(spreads)
+        scores[score] += 1
+        if best is None or score < best[0]:
+            best = score, i, j, spreads
+        if a == left and b == middle:
+            print("first partition", spreads)
+score, i, j, spreads = best
+print("partitions", sum(scores.values()), "best", score, "ties", scores[score])
+for g in (candidates[i], candidates[j], set(weights)-candidates[i]-candidates[j]):
+    print(sorted(g), counts(g))
+```
