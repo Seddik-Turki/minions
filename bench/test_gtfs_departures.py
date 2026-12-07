@@ -20,6 +20,12 @@ class ScheduledTripMatchTest(unittest.TestCase):
                 witness = json.loads(subprocess.check_output(cmd + list(stops)))["witness"]
                 self.assertEqual(witness, dict(zip(("boardSequence","alightSequence"),expected)) if expected else None)
 
+            for via, expected in [("B", {"boardSequence": 50, "viaSequence": 75, "alightSequence": 104}),
+                                  ("A", None), ("C", None)]:
+                result = json.loads(subprocess.check_output(cmd + ["A", "A", "--via-stop", via]))
+                self.assertEqual(result["viaStop"], via)
+                self.assertEqual(result["witness"], expected)
+
     def test_dated_direct_ride_distinguishes_inactive_trip_and_absent_witness(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

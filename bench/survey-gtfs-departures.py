@@ -224,10 +224,12 @@ def read_trip_visits(path, *trip_ids, include_windows=False):
     return {trip: sorted(rows.items()) for trip, rows in visits.items()}
 
 
-def direct_ride(path, trip, origin, destination, *, service_date=None):
+def direct_ride(path, trip, origin, destination, *, service_date=None, via=None):
     if not all(value.strip() for value in (trip, origin, destination)):
         raise ValueError("trip and stop IDs must be nonblank")
     result = {"tripId": trip, "boardingStop": origin, "alightingStop": destination, "witness": None}
+    if via is not None:
+        result["viaStop"] = via
     if service_date is not None:
         with ZipFile(path) as archive:
             if declared_coverage(archive, service_date, service_date)["status"] == "outside":
@@ -241,23 +243,28 @@ def direct_ride(path, trip, origin, destination, *, service_date=None):
             if not scheduled:
                 return result
     visits = read_trip_visits(path, trip, include_windows=True)[trip]
-    result["witness"] = ride_witness(visits, origin, destination)
+    result["witness"] = ride_witness(visits, origin, destination, via)
     return result
 
 
-def ride_witness(visits, origin, destination):
-    boarding = None
+def ride_witness(visits, origin, destination, via=None):
+    boarding = waypoint = None
     for seq, row in visits:
         if row["hasWindow"]:
             continue
         if row["stop_id"] == destination and row["drop_off_type"] == "0" and boarding is not None:
-            return {"boardSequence": boarding, "alightSequence": seq}
+            if via is None:
+                return {"boardSequence": boarding, "alightSequence": seq}
+            if waypoint is not None:
+                return {"boardSequence": boarding, "viaSequence": waypoint, "alightSequence": seq}
+        if row["stop_id"] == via and boarding is not None and waypoint is None:
+            waypoint = seq
         if row["stop_id"] == origin and row["pickup_type"] == "0" and boarding is None:
             boarding = seq
     return None
 
 
-def route_ride(path, route, direction, origin, destination, day):
+def route_ride(path, route, direction, origin, destination, day, *, via=None):
     if direction not in ("0", "1") or not all(v.strip() for v in (route, origin, destination)):
         raise ValueError("supply nonblank route and stop IDs and direction 0 or 1")
     with ZipFile(path) as archive:
@@ -275,9 +282,11 @@ def route_ride(path, route, direction, origin, destination, day):
     result = {"routeId": route, "directionId": direction, "serviceDate": day.isoformat(),
               "boardingStop": origin, "alightingStop": destination, "scheduledTrips": len(selected),
               "matchingTrips": 0, "witness": None}
+    if via is not None:
+        result["viaStop"] = via
     if selected:
         for trip, visits in read_trip_visits(path, *sorted(selected), include_windows=True).items():
-            witness = ride_witness(visits, origin, destination)
+            witness = ride_witness(visits, origin, destination, via)
             if witness is not None:
                 result["matchingTrips"] += 1
                 if result["witness"] is None:
@@ -716,6 +725,8 @@ if __name__ == "__main__":
                         help="With departure --trip-matches, require regular drop-off at this exact stop later on the same trip")
     parser.add_argument("--next-call", nargs=2, metavar=("STOP_ID", "TIME"),
                         help="With --trip-matches, require this exact following scheduled call")
+    parser.add_argument("--via-stop", metavar="STOP_ID",
+                        help="Require a fixed intermediate stop visit on the same trip, strictly between boarding and alighting")
     parser.add_argument("--service-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
                         help="Select trips scheduled on this service date for route, trip or accessibility lookups")
     parser.add_argument("--boarding-stop", metavar="STOP_ID",
@@ -747,6 +758,8 @@ if __name__ == "__main__":
         parser.error("--trip-matches requires --service-date")
     if args.accessibility_shortlist is not None and (args.accessibility_shortlist < 1 or not args.service_date):
         parser.error("--accessibility-shortlist requires a positive N and --service-date")
+    if args.via_stop is not None and (not args.via_stop.strip() or not (args.direct_ride or args.route_ride)):
+        parser.error("--via-stop requires a nonblank stop ID and --direct-ride or --route-ride")
     if args.route_ride and not args.service_date:
         parser.error("--route-ride requires --service-date")
     if args.service_date and not (args.route_ride or args.direct_ride or args.route_name is not None or args.route_stops or args.trip_matches or args.accessibility_shortlist):
@@ -766,10 +779,10 @@ if __name__ == "__main__":
                 result = station_visits(args.archive, args.station_visits)
             elif args.route_ride:
                 label = "route ride"
-                result = route_ride(args.archive, *args.route_ride, args.service_date)
+                result = route_ride(args.archive, *args.route_ride, args.service_date, via=args.via_stop)
             elif args.direct_ride:
                 label = "direct ride"
-                result = direct_ride(args.archive, *args.direct_ride, service_date=args.service_date)
+                result = direct_ride(args.archive, *args.direct_ride, service_date=args.service_date, via=args.via_stop)
             elif args.compare_trip_visits:
                 label = "trip visit comparison"
                 result = compare_trip_visits(args.archive, *args.compare_trip_visits, against_feed=args.against_feed,
