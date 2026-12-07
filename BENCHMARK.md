@@ -6078,6 +6078,57 @@ subprocess.run(['node','--input-type=module','-e',script],
                input=json.dumps(list(exports.items())).encode(),check=True)
 ```
 
+#### Can smaller source groups preserve evidence previews?
+
+On the same 38 receipt exports, keep each source's rows in order. Before adding a row, serialize the proposed group. If the JSON line would exceed the terminal preview limit of 300 UTF-16 code units, start a new group with the same source ID. Keep an oversized single row intact so the reviewer can recover it with the original packet.
+
+| Layout | Packet lines | Original rows fully visible in individual line previews | Input tokens |
+| --- | ---: | ---: | ---: |
+| Source ID on every row | 118 | 116 | 4,634 |
+| One group per receipt | 38 | 97 | 3,773 |
+| Groups split at the preview limit | 52 | 116 | 3,980 |
+
+Splitting cost 207 tokens compared with one group per receipt and restored all 19 rows that grouping had hidden. It used 654 fewer tokens than the flat layout. Two individual rows exceeded the preview limit even on their own. The replay checks each packet line in isolation; a live answer citing many packet lines also faces the receipt's excerpt-count limit.
+
+Append to the strict-budget replay with the same tokenizer. The split uses JavaScript string length for the preview limit and tokenizes the entire outgoing JSONL separately.
+
+```python
+script = r"""
+import {createRequire} from 'node:module';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {replayTerminalCitations} from './worker.mjs';
+const enc=createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base');
+const input=JSON.parse(fs.readFileSync(0,'utf8'));
+const packed=[];
+for (const [id,rows] of input) {
+  let chunk=[];
+  for (const row of rows) {
+    if (chunk.length && JSON.stringify([id,[...chunk,row]]).length>300) {
+      packed.push([id,chunk]);
+      chunk=[];
+    }
+    chunk.push(row);
+  }
+  packed.push([id,chunk]);
+}
+const expand=groups=>groups.flatMap(([id,rows])=>rows.map(row=>[id,...row]));
+assert.deepEqual(expand(packed),expand(input));
+const lines=packed.map(group=>JSON.stringify(group));
+let visible=0,oversized=0;
+for(const [i,line] of lines.entries()) {
+  const [excerpt]=replayTerminalCitations('terminal:1',line,undefined,{fullLines:true}).sourceLines;
+  assert.equal(excerpt.fullText??excerpt.text,line);
+  if(excerpt.truncated) {assert.equal(packed[i][1].length,1); oversized++;}
+  else visible+=packed[i][1].length;
+}
+const wire=lines.join('\n')+'\n';
+console.log(lines.length,visible,oversized,Buffer.byteLength(wire),enc.encode(wire).length);
+"""
+subprocess.run(['node','--input-type=module','-e',script],
+               input=json.dumps(list(exports.items())).encode(),check=True)
+```
+
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
 
 On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results. Sending the same route, direction, stops and eligibility flags once per scheduled trip took 106,416 tokens. The weighted packet saved 104,353 serialized input tokens (98.1%) for these count queries. Both packets omit clocks and trip IDs.
