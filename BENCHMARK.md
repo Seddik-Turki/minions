@@ -3314,6 +3314,62 @@ for before, after in zip(names, names[1:]):
 print(len(names), totals, "unmatched", totals["removed"] - totals["matched"])
 ```
 
+#### Which wheel metadata files need a content review after the version directory changes?
+
+A reviewer comparing two pip releases can pair metadata files by the path below each wheel's own versioned `.dist-info/` directory, then check their bytes. Across the same 26 transitions, 250 of the 535 disappearing full paths belonged to the old metadata directory. At the corresponding relative path in the next release:
+
+| Result | Old metadata entries | Review action |
+| --- | ---: | --- |
+| Same bytes | 146 | Reuse a byte-level finding when its question and context still apply. |
+| Changed bytes | 99 | Compare the two versions of that metadata file. |
+| Relative path missing | 5 | Inspect removal or relocation evidence. |
+
+Of the 146 unchanged counterparts, 27 also matched another added path by content. Relative paths give the worker a specific counterpart to inspect even when several files have identical bytes. Both `METADATA` and `RECORD` changed in all 26 transitions. Of the five missing relative paths, one had an exact byte match elsewhere among the added members. A rule that discards all version-directory changes would therefore skip 99 content changes and five paths needing follow-up.
+
+Replay with the pinned wheel directory as the first argument. This comparison uses the exact metadata root for each filename and preserves all nested directories and case.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+def members(name):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        return {p: archive.read(p) for p in archive.namelist()}
+
+names = sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."))))
+counts = Counter()
+before = members(names[0])
+for old, new in zip(names, names[1:]):
+    after = members(new)
+    added = after.keys() - before.keys()
+    old_root, new_root = ["-".join(n.split("-")[:2]) + ".dist-info/" for n in (old, new)]
+    for path in before.keys() - after.keys():
+        matches = [p for p in added if before[path] == after[p]]
+        counts["removed"] += 1
+        if not path.startswith(old_root):
+            continue
+        counts["oldMetadata"] += 1
+        counterpart = new_root + path[len(old_root):]
+        if counterpart not in added:
+            counts["suffixMissing"] += 1
+            counts["missingWithOtherMatch"] += bool(matches)
+        elif counterpart in matches:
+            counts["suffixUnchanged"] += 1
+            if len(matches) > 1:
+                counts["suffixPlusOther"] += 1
+        else:
+            counts["suffixChanged"] += 1
+            if matches:
+                counts["changedButMatchesElsewhere"] += 1
+    before = after
+print(dict(sorted(counts.items())))
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
