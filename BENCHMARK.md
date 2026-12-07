@@ -7303,6 +7303,47 @@ for threshold in (100, 250, 500):
     print(threshold, full, counts, asks, replies, counts + asks + replies)
 ```
 
+#### Should workers send counts first when the planner will ask several trip thresholds?
+
+A planner can keep each stop's count and request its trip IDs once if any threshold falls between the group's lower bound (exclusive) and upper bound (inclusive). The table uses the same 84 groups and tokenized messages as the preceding replay. Every requested threshold is known to the planner. Workers send the same count and ID rows regardless of how many thresholds the planner checks locally.
+
+| Minimum trip counts requested | Groups needing IDs | Count-first tokens | Send-all tokens |
+| --- | ---: | ---: | ---: |
+| 100, 250 and 500 | 21 | 33,872 | 105,617 |
+| Every integer from 100 through 500 | 35 | 51,166 | 105,617 |
+| Every integer from 1 through 2,000 | 84 | 112,255 | 105,617 |
+
+Running the three sparse thresholds independently costs 40,874 tokens. Sharing the first count report saves 7,002 tokens, exactly two copies of that report. The three thresholds request IDs for disjoint groups on this feed. With all 2,000 thresholds, every group needs its IDs and sending them up front saves 6,638 tokens. The comparison covers handoff payloads under the preceding replay's assumptions. The checks below compare each group and threshold against the exact union of trip IDs.
+
+```python
+def threshold_batch(thresholds):
+    unresolved = {
+        group for group, members in by_group.items()
+        if any(max(map(len, members.values())) < k <= sum(map(len, members.values()))
+               for k in thresholds)
+    }
+    initial = followup = send_all = 0
+    for (_, _, texts), (ids, count, ask) in zip(token_rows, units, strict=True):
+        group = tuple(json.loads(texts[2])[:-1])
+        initial += count
+        send_all += ids
+        if group in unresolved:
+            followup += ask + ids
+    for group, members in by_group.items():
+        lower = max(map(len, members.values()))
+        upper = sum(map(len, members.values()))
+        exact = len(set.union(*members.values()))
+        for k in thresholds:
+            verdict = exact >= k if group in unresolved else lower >= k
+            assert verdict == (exact >= k)
+            if group not in unresolved:
+                assert lower >= k or upper < k
+    return len(unresolved), initial + followup, send_all
+
+for thresholds in ((100, 250, 500), range(100, 501), range(1, 2001)):
+    print(len(thresholds), *threshold_batch(thresholds))
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
