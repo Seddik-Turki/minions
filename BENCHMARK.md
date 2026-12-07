@@ -7344,6 +7344,66 @@ for thresholds in ((100, 250, 500), range(100, 501), range(1, 2001)):
     print(len(thresholds), *threshold_batch(thresholds))
 ```
 
+#### Can the first and last trip IDs save a follow-up?
+
+Suppose each stop worker can append its lexicographically smallest and largest trip ID to its count. When one stop's last ID sorts strictly before another's first ID, the two sets are disjoint and their counts can be added. The replay chooses the maximum sum of counts over mutually disjoint closed intervals. It uses the feed's exact string IDs and checks the resulting lower bound against each group's exact union.
+
+The range rule tightened the lower bound for 23 of the 84 groups. It saved zero follow-ups at the three trip thresholds tested. Counts with endpoints cost 6,507 tokens up front, against 3,501 for counts alone. The 3,006 extra tokens carried through to each final total.
+
+| Minimum trips | Groups still needing IDs | Counts alone, including follow-ups | Counts and endpoints, including follow-ups |
+| ---: | ---: | ---: | ---: |
+| 100 | 15 | 19,852 | 22,858 |
+| 250 | 1 | 5,277 | 8,283 |
+| 500 | 5 | 15,745 | 18,751 |
+
+Run after the token replay above. The two small checks exercise the endpoint equality case. A shared endpoint may be the same trip.
+
+```python
+from bisect import bisect_left
+
+def disjoint_lower(intervals):
+    best = [0]
+    ends = []
+    for end, start, count in sorted(intervals):
+        compatible = bisect_left(ends, start)
+        best.append(max(best[-1], best[compatible] + count))
+        ends.append(end)
+    return best[-1]
+
+assert disjoint_lower([("B", "A", 2), ("C", "B", 2)]) == 2
+assert disjoint_lower([("B", "A", 2), ("D", "C", 2)]) == 4
+summaries = []
+limits = {}
+for group, members in sorted(by_group.items()):
+    intervals = []
+    for stop, ids in sorted(members.items()):
+        first, last = min(ids), max(ids)
+        intervals.append((last, first, len(ids)))
+        summaries.append([json.dumps([*group, stop, len(ids), first, last],
+                          ensure_ascii=False, separators=(",", ":")) + "\n"])
+    simple = max(len(ids) for ids in members.values())
+    lower = disjoint_lower(intervals)
+    exact = len(set.union(*members.values()))
+    assert simple <= lower <= exact
+    limits[group] = (simple, lower, exact)
+sizes = json.loads(subprocess.check_output(["node", "-e", counter],
+                   input=json.dumps(summaries).encode("utf-8")))
+initial = sum(row[0] for row in sizes)
+print("bounds improved", sum(a < b for a, b, _ in limits.values()), "initial", initial)
+for k in (100, 250, 500):
+    unresolved = set()
+    total = initial
+    for (simple, upper, texts), (ids, _, ask) in zip(token_rows, units, strict=True):
+        group = tuple(json.loads(texts[2])[:-1])
+        _, lower, exact = limits[group]
+        if lower < k <= upper:
+            total += ask + ids
+            unresolved.add(group)
+        else:
+            assert (lower >= k) == (exact >= k)
+    print(k, len(unresolved), total)
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
