@@ -26966,15 +26966,19 @@ Across 27 digest-pinned pip wheels, all 60 retained command-name comparisons sti
 
 For example, pip 23.2 added a `warnings.filterwarnings` call for `pkg_resources` inside `main`. One worker can inspect that hunk for both `pip` and `pip3`. In 25.2 the changed function tree reflects a type annotation rewrite. In 26.2 only comments in the module changed. Use the result to locate source edits. Runtime behavior also depends on imports, installer-generated launchers and the environment.
 
+For the ten upgrades whose target module changed, a separate unified diff for each retained alias took 11,958 tokens across 24 packets. Grouping the command names with their shared diff took 4,403 tokens across ten packets (63.2% fewer). Expanding those packets reproduced every original command, release pair and diff in order. The largest packet grew from 1,531 to 1,538 tokens. At a 1,531-token cap the three individual 20.3 to 21.0 packets all fit, while their shared packet needs seven more tokens. These counts cover serialized input only.
+
 From the checkout root, save this replay as `entry_review.py` and run `python entry_review.py WHEEL_DIRECTORY` with the pinned wheels. It reads source from the archives and parses it without importing pip.
 
 ```python
-import ast, configparser, runpy, sys, zipfile
+import ast, configparser, difflib, json, runpy, sys, zipfile
 from collections import Counter
 from pathlib import Path
 
 survey = runpy.run_path("bench/survey-pip-vendoring.py")
 counts = Counter()
+grouped = []
+flat = []
 previous = None
 for filename in survey["PUBLISHED"]:
     version = filename.split("-")[1]
@@ -26997,6 +27001,27 @@ for filename in survey["PUBLISHED"]:
         counts[state, "commands"] += len(shared)
         if state != "identical":
             print(old, version, state, ",".join(shared))
+            path = "pip/_internal/cli/main.py"
+            diff = "".join(difflib.unified_diff(
+                payload.decode().splitlines(keepends=True), source.decode().splitlines(keepends=True),
+                fromfile=f"{old}/{path}", tofile=f"{version}/{path}"))
+            grouped.append([old, version, shared, diff])
+            flat.extend([old, version, name, diff] for name in shared)
     previous = version, commands, source, tree
 print(dict(sorted(counts.items())))
+assert flat == [[a, b, name, diff] for a, b, names, diff in grouped for name in names]
+if len(sys.argv) == 3:
+    Path(sys.argv[2]).write_bytes(json.dumps([flat, grouped], separators=(",", ":")).encode())
+```
+
+To reproduce the token counts, pass `packets.json` as the second argument to `entry_review.py`. Run this from a directory with js-tiktoken 1.0.21 installed and the packet file present. Each row is one compact JSON input, with no trailing newline.
+
+```js
+const { getEncoding } = require("js-tiktoken");
+const encoding = getEncoding("o200k_base");
+const layouts = JSON.parse(require("node:fs").readFileSync("packets.json", "utf8"));
+for (const rows of layouts) {
+  const sizes = rows.map(row => encoding.encode(JSON.stringify(row)).length);
+  console.log(rows.length, sizes.reduce((sum, size) => sum + size, 0), Math.max(...sizes));
+}
 ```
