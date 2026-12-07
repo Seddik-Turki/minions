@@ -16694,6 +16694,45 @@ for paper in papers.values():
 print(sorted(results.items()))
 ```
 
+#### Can workers share one glossary across a batch of research papers?
+
+In the Qasper test archive, `ADR` expands to “adverse drug reactions” in `1805.04558/S1P1` and “automatic diacritic restoration” in `2003.10564/S1P2`. A single glossary entry would give a reviewer the wrong expansion for one paper. Include the paper ID, passage ID and local expansion when handing terminology to another worker.
+
+A literal scan of the 416 papers found 1,196 candidate definitions in 337 papers. Of 424 distinct abbreviations, 66 had multiple expansion strings. Keeping the first expansion in archive order gave 149 disagreements with the local strings. Even choosing the most frequent expansion for every abbreviation after seeing the entire archive left 131 disagreements. Paper scope resolved much of the ambiguity: 391 paper–abbreviation pairs had a single local expansion for a globally ambiguous abbreviation. Fifteen of the 1,078 paper–abbreviation pairs still had multiple strings within the same paper. For those, keep the cited passage as well.
+
+These are exact wording comparisons after lowercasing and collapsing whitespace. Singular and plural variants can count separately. The scan looks for two to six uppercase ASCII letters in parentheses immediately after words with the same initials. It measures this reproducible subset of definitions and makes no estimate of semantic error rates or worker accuracy.
+
+Replay with the pinned Qasper test archive as the first argument.
+
+```python
+import collections, json, re, sys, tarfile
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+by_short = collections.defaultdict(list)
+for paper, record in papers.items():
+    for sec, section in enumerate(record["full_text"], 1):
+        for para, text in enumerate(section["paragraphs"], 1):
+            for match in re.finditer(r"\(([A-Z]{2,6})\)", text):
+                short = match[1]
+                pattern = r"(?<![\w-])(" + r"\s+".join(c + r"[A-Za-z]*" for c in short) + r")\s*$"
+                full = re.search(pattern, text[:match.start()], re.I | re.ASCII)
+                if full:
+                    by_short[short].append((paper, f"S{sec}P{para}", " ".join(full[1].lower().split())))
+local = collections.defaultdict(set)
+for short, rows in by_short.items():
+    for paper, location, full in rows:
+        local[paper, short].add(full)
+ambiguous = {k for k, rows in by_short.items() if len({r[2] for r in rows}) > 1}
+print("occurrences, papers, abbreviations, ambiguous:", sum(map(len, by_short.values())),
+      len({p for p, s in local}), len(by_short), len(ambiguous))
+print("paper-abbreviation keys, ambiguous locally:", len(local), sum(len(v) > 1 for v in local.values()))
+print("locally unique in globally ambiguous keys:", sum(len(v) == 1 and s in ambiguous for (p, s), v in local.items()))
+print("first expansion mismatches:", sum(r[2] != rows[0][2] for rows in by_short.values() for r in rows))
+print("best single expansion mismatches:", sum(len(rows) - max(collections.Counter(r[2] for r in rows).values())
+                                               for rows in by_short.values()))
+print("ADR:", by_short["ADR"])
+```
+
 #### Would a paragraph-number check catch a citation copied from another paper?
 
 Across the 416 Qasper test papers, we paired questions with identical wording in different papers whenever both had at least one answerable annotation supported by a single distinct nonblank paragraph matching the body verbatim. For each ordered pair, we looked up each distinct evidence coordinate from the first question in the second paper. Of 209 lookups, 60 pointed outside the second paper’s nonblank paragraphs, 143 pointed to a real paragraph outside its single-paragraph reference sets, and six landed on a reference paragraph there too. A check that only opens the paragraph would accept 149 of the 209 substitutions. This counts constructed substitutions. It does not estimate how often workers make the error or judge support beyond the recorded annotations.
