@@ -10949,6 +10949,57 @@ SELECT count(*) AS routes, sum(aa_n) AS aa_flights, sum(dl_n) AS dl_flights,
 FROM shared;
 ```
 
+#### Can a carrier lead on every shared route and still trail overall?
+
+Delta and Southwest share two origin–destination pairs with recorded airborne time. Delta leads on both. Pooling each carrier's own flights puts Southwest ahead, because nearly all of Southwest's airborne minutes on these routes are on the faster Denver route.
+
+| Route from LaGuardia | Delta airborne minutes | Southwest airborne minutes | Delta route miles/hour | Southwest route miles/hour |
+| --- | ---: | ---: | ---: | ---: |
+| Atlanta | 618,151 | 7,123 | 404.50 | 372.28 |
+| Denver | 153,346 | 162,061 | 427.86 | 422.24 |
+| Pooled using each carrier's minutes | 771,497 | 169,184 | 409.14 | 420.14 |
+
+For a like-for-like comparison, weight both carriers' route rates by the combined minutes on each route. Delta then leads 412.33 to 389.03. Give a worker the two route rows and ask it to explain how both the within-route and pooled statements can be true. Verify its explanation against the minute counts.
+
+Across all 120 unordered carrier pairs in this export, 62 had no shared route with recorded airborne time. Of the 58 comparable pairs, 10 reversed under common weights, 48 kept the same leader, and none tied. Each pair uses its own shared routes and combined minutes, so these comparisons do not define a single fleet-wide ranking. Replay with the pinned flights CSV as the first argument. The signs use exact fractions before rounding.
+
+```python
+from collections import defaultdict, Counter
+from fractions import Fraction
+from itertools import combinations
+import csv, sys
+
+routes = defaultdict(dict)
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as source:
+    for row in csv.DictReader(source):
+        if row["air_time"]:
+            key = (row["origin"], row["dest"])
+            cell = routes[row["carrier"]].setdefault(key, [0, 0])
+            cell[0] += int(row["distance"])
+            cell[1] += int(row["air_time"])
+
+counts = Counter()
+for a, b in combinations(sorted(routes), 2):
+    shared = routes[a].keys() & routes[b].keys()
+    if not shared:
+        counts["no shared route"] += 1
+        continue
+    weights = {k: routes[a][k][1] + routes[b][k][1] for k in shared}
+    pooled, common = [], []
+    for carrier in (a, b):
+        cells = routes[carrier]
+        pooled.append(Fraction(60 * sum(cells[k][0] for k in shared),
+                               sum(cells[k][1] for k in shared)))
+        common.append(sum(weights[k] * Fraction(60 * cells[k][0], cells[k][1])
+                          for k in shared) / sum(weights.values()))
+    product = (pooled[0] - pooled[1]) * (common[0] - common[1])
+    label = "reversed" if product < 0 else "tie in either" if product == 0 else "same"
+    counts[label] += 1
+    if label == "reversed":
+        print(a, b, len(shared), *(round(float(x), 2) for x in pooled + common))
+print(dict(counts))
+```
+
 ### Does arrival-delay coverage change with departure delay?
 
 Among the 328,521 flights with a recorded departure delay in the pinned nycflights13 data, arrival delay was missing for 257 of 27,059 departures delayed at least an hour (0.95%) and 918 of 301,462 departures below that threshold (0.30%). The missing rate was higher for the hour-late group in 31 of 36 origin-airport/month pairs and lower in five. A complete-case arrival metric therefore loses a larger fraction of hour-late departures overall. The unobserved arrival delays could fall on either side of an arrival target.
