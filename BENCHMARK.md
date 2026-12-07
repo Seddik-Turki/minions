@@ -1265,6 +1265,17 @@ In the 48-slice replay, the 54.1% reduction applies to serialized payloads for t
 
 Can every worker message fit a 1,024-token payload allowance? At 100,000 records per slice, five of the 39 full-text messages exceeded the allowance. The largest contained 1,552 tokens. All 83 messages in the two-round handoff fit, with maxima of 425 tokens for an index, 17 for a request and 370 for a reply. At one million records per slice, four of five full-text messages exceeded the allowance (maximum 2,260). All 15 two-round messages fit, including the largest reply at 905 tokens. A host with a per-message limit can use these maxima to decide whether it needs to split a handoff. Reserve space separately for instructions and tool metadata.
 
+What if a worker sends full text immediately whenever its packet fits? In the same replay, each slice measured its full-text packet locally against the 1,024-token allowance. Oversized slices sent the index and supplied selected lines on request. The parent recovered all 41 selected lines with their original text at every width.
+
+| Records per slice | Slices fetched in round two | Total messages | Payload tokens | Largest message (tokens) | Messages over 1,024 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100,000 | 5 | 49 | 15,662 | 1,020 | 0 |
+| 1,000,000 | 4 | 13 | 5,520 | 905 | 0 |
+| 2,500,000 | 2 | 6 | 4,768 | 1,795 | 2 |
+| 5,000,000 | 1 | 3 | 4,395 | 3,340 | 1 |
+
+At one million records per slice, this rule saved 88 payload tokens and two messages over indexing every slice. At 100,000 it saved 34 messages but added 6,800 payload tokens. Under the fixed-overhead assumption above, the approaches tie at 200 overhead tokens per message. For the two coarsest partitions every index fit, but the requested text exceeded the allowance in every reply. A hard limit also requires measuring the reply and splitting it at line boundaries when necessary. The table counts the original unsplit messages.
+
 Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second. The optional third argument sets records per slice. The four output rows correspond to all text, index, requests and replies. Each row gives message count, total bytes, total tokens, largest message in tokens and number of messages exceeding 1,024 tokens.
 
 ```python
@@ -1324,7 +1335,36 @@ for (const part of parts) {
   console.log(messages.length, messages.reduce((s,x)=>s+Buffer.byteLength(x),0),
               sizes.reduce((s,n)=>s+n,0), Math.max(0,...sizes),
               sizes.filter(n=>n>1024).length);
-}"""
+}
+const [full, indexes, requests, replies] = parts;
+const size = packet => enc.encode(JSON.stringify(packet)).length;
+const sent = [];
+const available = new Map();
+const indexedLines = new Set();
+for (const [i, packet] of full.entries()) {
+  if (size(packet) <= 1024) {
+    sent.push(packet);
+    for (const [line, , text] of packet) available.set(line, text);
+  } else {
+    sent.push(indexes[i]);
+    for (const [line] of indexes[i]) indexedLines.add(line);
+  }
+}
+let fetchedSlices = 0;
+for (const [i, request] of requests.entries()) {
+  if (!indexedLines.has(request[0])) continue;
+  if (!request.every(line => indexedLines.has(line))) throw Error('mixed slice');
+  sent.push(request, replies[i]);
+  fetchedSlices++;
+  for (const [line, text] of replies[i]) available.set(line, text);
+}
+for (const [line, text] of replies.flat()) {
+  if (available.get(line) !== text) throw Error('missing or changed evidence');
+}
+const sizes = sent.map(size);
+console.log('mixed: messages, fetched slices, tokens, maximum, over limit',
+            sizes.length, fetchedSlices, sizes.reduce((a,b)=>a+b,0),
+            Math.max(...sizes), sizes.filter(n=>n>1024).length);"""
 subprocess.run(["node", "-e", counter], cwd=sys.argv[2],
                input=json.dumps(parts).encode(), check=True)
 ```
