@@ -19390,6 +19390,48 @@ print('S8P1',len(rows),[(n,sum(w[:n]==words[:n] for w in rows.values())) for n i
 print(len(papers),len(slots),sum(map(len,slots.values())))
 ```
 
+#### Can a partial paper title recover a passage citation?
+
+A worker returns a passage coordinate and the first few words of the paper title. To repair the citation, find papers whose titles start with those words, then keep the papers with a nonblank paragraph at that coordinate. In the pinned Qasper test collection, two title words uniquely identified 393 of 416 papers. With the coordinate, two words uniquely identified 19,272 of 19,817 paragraph locations. These columns use different denominators: each paper counts once on the left and each nonblank location once on the right.
+
+| Title opening supplied | Unique papers from title alone | Unique locations from title and coordinate |
+|---|---:|---:|
+| One word | 247 | 14,688 |
+| Two words | 393 | 19,272 |
+| Three words | 408 | 19,631 |
+| Four words | 414 | 19,751 |
+| Full title | 416 | 19,817 |
+
+The four-word opening “Reducing Gender Bias in” matches papers `1808.07231` and `2004.04498`. They share 33 nonblank coordinates, so 66 source locations remain ambiguous. Ask for the next title word (“Abusive” or “Neural”) or the original paper ID before attaching the citation. This replay assumes a correctly copied opening and coordinate. It case-folds and splits on whitespace, preserving punctuation within words.
+
+```python
+from collections import defaultdict
+from hashlib import sha256
+import json, sys, tarfile
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as source:
+    papers = json.load(source.extractfile("qasper-test-v0.3.json"))
+titles = {pid: paper["title"].casefold().split() for pid, paper in papers.items()}
+assert all(titles.values())
+owners = defaultdict(set)
+for pid, paper in papers.items():
+    for section, body in enumerate(paper["full_text"], 1):
+        for paragraph, text in enumerate(body["paragraphs"], 1):
+            if text.strip():
+                owners[section, paragraph].add(pid)
+for width in (1, 2, 3, 4, None):
+    paper_hits = location_hits = 0
+    for pid, words in titles.items():
+        prefix = words[:width]
+        matches = {other for other, title in titles.items() if title[:len(prefix)] == prefix}
+        paper_hits += len(matches) == 1
+        location_hits += sum(pid in group and len(matches & group) == 1 for group in owners.values())
+    print(width, paper_hits, location_hits)
+```
+
 #### Can words from a worker's answer recover an omitted paper ID?
 
 The separate research-demo answer actually says `PDTB 2.0 (or PDTB), S8P1`. Searching for its phrase `PDTB 2.0` at its coordinate `S8P1` recovered `1603.03876/S8P1` uniquely, both within the two assigned papers and across all 416. Searching the whole archive for the phrase without the coordinate matched two papers. Reproduce the scoped search with `--locate-quote "PDTB 2.0" 2004.02363 1603.03876 --at-coordinate S8P1 --quote-summary`. This is a parent-side recovery. The saved answer still omitted the requested paper ID.
