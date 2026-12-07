@@ -14012,6 +14012,53 @@ day = min(candidates - alerts)
 print(day, {site: [h for h in range(24) if mask & (1 << h)] for site, mask in masks[day].items()})
 ```
 
+### Which simultaneous wind alerts remain possible when a reading is missing?
+
+Give each airport worker a second 24-bit mask marking hours with a recorded wind speed. Any observed value below 20 mph rules out an all-airport alert for that hour. Three readings at or above 20 confirm one. Every other hour remains unresolved. Evaluate the full hourly grid between the export's first and last timestamps, including hours absent from every worker's report.
+
+Across the 8,730 UTC hours from January 1 at 06:00 through December 30 at 23:00 in 2013, the two masks per airport classified 129 hours as confirmed, 8,583 as ruled out and 18 as unresolved. Sixteen of the unresolved hours had no wind reading at any airport. In the other two, JFK and LGA both reached the threshold and EWR lacked a reading. On February 20 at 19:00 UTC, for example, JFK recorded 26.47 mph and LGA 20.71 mph. The export allows **129 to 147 qualifying hours on 39 to 45 dates** if missing readings are unconstrained. Both endpoints are attainable by assigning every missing reading below the threshold or every missing reading at the threshold.
+
+Continue the preceding replay. It checks each mask-based verdict against the recorded values at that timestamp.
+
+```python
+from collections import Counter
+from datetime import datetime, timedelta
+
+observed = defaultdict(lambda: dict.fromkeys(airports, 0))
+values = defaultdict(dict)
+for row in records:
+    stamp, site = row["time_hour"], row["origin"]
+    if row["wind_speed"]:
+        observed[stamp[:10]][site] |= 1 << int(stamp[11:13])
+        values[stamp][site] = float(row["wind_speed"])
+
+first, last = (datetime.fromisoformat(s.replace("Z", "+00:00")) for s in
+               (min(r["time_hour"] for r in records), max(r["time_hour"] for r in records)))
+counts = Counter()
+missing_sites = Counter()
+unknown_days = set()
+for offset in range((last - first) // timedelta(hours=1) + 1):
+    moment = first + timedelta(hours=offset)
+    day, hour = moment.date().isoformat(), moment.hour
+    stamp = moment.strftime("%Y-%m-%dT%H:00:00Z")
+    bit = 1 << hour
+    if all(masks[day][site] & bit for site in airports):
+        state = "confirmed"
+    elif any(observed[day][site] & bit and not masks[day][site] & bit for site in airports):
+        state = "ruled out"
+    else:
+        state = "unresolved"
+        unknown_days.add(day)
+        missing_sites[3 - len(values[stamp])] += 1
+    readings = values[stamp].values()
+    direct = ("ruled out" if any(v < 20 for v in readings) else
+              "confirmed" if len(readings) == 3 else "unresolved")
+    assert direct == state
+    counts[state] += 1
+print(first, last, counts, missing_sites)
+print("additional possible dates", len(unknown_days - alerts))
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
