@@ -22864,6 +22864,59 @@ with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(
         print(split, dict(counts), dict(first_sign), example)
 ```
 
+#### How often does a sensor-column worker need a second sign witness?
+
+Divide each held-out window's 561 columns into consecutive blocks. Each block returns the exact local maximum magnitude and the lowest column attaining it for each sign present. The parent keeps blocks at the overall maximum and takes the lowest reported column for each surviving sign. This reconstructed both the sign set and its original source columns in every one of the 2,947 test windows at all three block widths.
+
+| Columns per block | Block summaries | Source columns returned | Extra columns beyond one per block | Windows missing a sign with only the first local winner |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 | 53,046 | 53,075 | 29 | 12 |
+| 128 | 14,735 | 14,782 | 47 | 19 |
+| 561 | 2,947 | 3,011 | 64 | 64 |
+
+In test window 75 the block covering columns 289 through 320 has negative extrema at 290, 291 and 292 and a positive extremum at 293. The first local winner reports only the negative sign. Including column 293 lets the parent recover the positive sign, while another block supplies the earliest negative witness at column 63. These counts measure source columns and logical summaries. Several windows can share a message.
+
+Replay with the same pinned UCI HAR archive.
+
+```python
+import io, sys, zipfile
+from decimal import Decimal
+
+def summarize(cells):
+    peak = max(v.copy_abs() for _,v in cells)
+    first = {}
+    for column, value in cells:
+        if value.copy_abs() == peak:
+            first.setdefault(value.compare(0), column)
+    return peak, first
+
+with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(
+        outer.read("UCI HAR Dataset.zip"))) as archive:
+    for width in (32, 128, 561):
+        witnesses = packets = missed = 0
+        example = None
+        with archive.open("UCI HAR Dataset/test/X_test.txt") as rows:
+            for number, line in enumerate(rows, 1):
+                cells = list(enumerate((Decimal(v.decode("ascii")) for v in line.split()), 1))
+                peak, truth = summarize(cells)
+                parts = [summarize(cells[i:i+width]) for i in range(0,len(cells),width)]
+                packets += len(parts)
+                witnesses += sum(len(signs) for _,signs in parts)
+                best = max(value for value,_ in parts)
+                merged, shortcut = {}, set()
+                for value, signs in parts:
+                    if value == best:
+                        shortcut.add(min(signs, key=signs.get))
+                        for sign, column in signs.items():
+                            merged[sign] = min(column, merged.get(sign, column))
+                assert (best, merged) == (peak, truth)
+                if shortcut != set(truth):
+                    missed += 1
+                    if example is None:
+                        example = number
+        print(width, packets, witnesses, missed, example)
+```
+
 #### Which held-out sensor measurements fall outside the training range?
 
 A reviewer preparing an activity-recognition model can compute each numbered feature's minimum and maximum on training windows, then send workers the held-out exceptions with row and column coordinates. Across 7,352 training windows and 2,947 test windows in the pinned UCI HAR archive, **521 test measurements fell outside their own column's training range** (278 below, 243 above). Those cells span 182 of 561 columns and 211 test windows. Equality with either training endpoint counts as within range.
