@@ -5,13 +5,19 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 import {replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N] [--show-answer] [--full-lines] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] RECEIPT.json [original-log.txt]');
   const saved = await readSavedDelegation(receiptPath);
   let trial = saved;
-  if (values.run !== undefined) {
+  const runKey = values['run-key'];
+  if (runKey !== undefined) {
+    if (values.run !== undefined) throw Error('Choose either --run or --run-key.');
+    if (!runKey || !saved || !Object.hasOwn(saved, runKey))
+      throw Error('No saved run at the requested top-level field.');
+    trial = saved[runKey];
+  } else if (values.run !== undefined) {
     if (!/^[1-9]\d*$/.test(values.run) || !Number.isSafeInteger(Number(values.run)))
       throw Error('--run requires a positive one-based integer.');
     if (!Array.isArray(saved?.runs) || Number(values.run) > saved.runs.length)

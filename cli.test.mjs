@@ -3351,6 +3351,23 @@ test('offline replay expands only truncated cited lines from the supplied captur
   assert.ok(!Object.hasOwn(compact.sourceLines[0],'fullText'));
 });
 
+test('offline replay selects a named run and its original terminal rows',()=>{
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const receipt=fileURLToPath(new URL('./bench/receipts/carrier-reversal-membership.json',import.meta.url));
+  const run=(...args)=>spawnSync(process.execPath,[script,...args,receipt],{encoding:'utf8'});
+  const detailed=run('--run-key','allEligiblePairsRun','--full-lines');
+  assert.equal(detailed.status,0,detailed.stderr);
+  const rows=JSON.parse(detailed.stdout).sourceLines;
+  assert.deepEqual(rows.map(row=>[row.line,row.fullText.length]),[[2,491],[3,461]]);
+  assert.match(rows[0].fullText,/FL\/WN=yes/);
+  assert.doesNotMatch(rows[1].fullText,/FL\/WN=/);
+  for(const args of [['--run-key','toString'],['--run','1','--run-key','allEligiblePairsRun']]) {
+    const rejected=run(...args);
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+  }
+});
+
 test('demo verifies structured finding values and citation assignment',async t=>{
   const {dir}=await ownedTempDir(t,'minions-demo-findings-');
   const saved=path.join(dir,'receipt.json');
