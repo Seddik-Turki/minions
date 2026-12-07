@@ -21405,6 +21405,8 @@ For example, `pip/_vendor/msgpack/_version.py` stayed at 20 bytes when pip moved
 
 Generate the review queue for one release pair with `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py"`. Each `changedMembers` row names a paired file and its one-based archive occurrence. The case-sensitive pattern includes nested directories. Across all 26 adjacent wheel pairs the packaged checker returned the same 3,448 release/path tickets as the digest replay.
 
+For full path coverage, pass `--unpaired-members "pip/*.py"` alongside `--changed-members "pip/*.py"`. Across the same comparisons this adds 311 new paths and 278 removed paths to the 3,448 edits. Both additions and removals occurred in 21 of the 26 transitions. Three transitions kept the same file count despite replacing paths: 22.2 to 22.3 added and removed one each, 24.3 to 25.0 two each, and 25.0 to 25.1 sixteen each. Each unmatched occurrence is a review item on its own side. Use the separate move-candidate check if the question concerns identical payloads under different names.
+
 Append this block to the preceding ordered-digest replay with the same pinned wheel directory.
 
 ```python

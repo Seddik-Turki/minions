@@ -28,6 +28,15 @@ class ZipComparisonTest(unittest.TestCase):
                          [{"member": "src/x.py", "occurrence": 2}, {"member": "src/deep/y.py", "occurrence": 1}])
         self.assertNotIn("changedMembers", compare(old, new))
 
+    def test_unpaired_member_queue_preserves_occurrences_and_archive_order(self):
+        old = archive([("x.py", "a"), ("z.py", "z"), ("x.py", "b"), ("keep", "")], ZIP_STORED)
+        new = archive([("x.py", "a"), ("d/y.py", "b"), ("dir.py/", ""), ("UP.PY", "")], ZIP_STORED)
+        report = compare(old, new, unpaired_members="*.py")
+        self.assertEqual(report["addedMembers"], [{"member": "d/y.py", "occurrence": 1}])
+        self.assertEqual(report["removedMembers"],
+                         [{"member": "z.py", "occurrence": 1}, {"member": "x.py", "occurrence": 2}])
+        self.assertNotIn("removedMembers", compare(old, new))
+
     def test_duplicate_occurrences_and_order_ignore_unpaired_members(self):
         old = archive([("x", "old"), ("obsolete", ""), ("y", ""), ("x", "same")], ZIP_STORED)
         new = archive([("added", ""), ("x", "new"), ("y", ""), ("x", "same")], ZIP_DEFLATED)
