@@ -9486,6 +9486,64 @@ for (const line of fs.readFileSync(process.argv[2], 'utf8').trimEnd().split(/\r?
 console.log({rows, shorterSwitches, bytePolicy, tokenPolicy, budgets});
 ```
 
+#### Can airport reports rank months without sending lists of aircraft tails?
+
+Using the pinned 336,776-flight export, the three airport sizes and three inclusive pair overlaps gave a range for each month's distinct recorded tails. All twelve ranges overlapped in a common interval, so those reports alone established zero of the 66 strict month-pair rankings. August had the highest observed union at 3,219, but its range was 2,906–3,412.
+
+Split the same reports by a shared prefix of the SHA-256 digest of the exact tail string. Compute union bounds in each occupied bucket and sum them within each month. Each tail belongs to one bucket. This assumes the upstream reports can supply inclusive pair overlaps for the same bucket, month and identifier convention. The parent receives six counts per occupied bucket plus the bucket key. Blank tails are excluded throughout.
+
+| Hash prefix bits | Occupied month-bucket rows | Widest monthly interval (upper minus lower) | Months with an exact count | Month pairs with provable strict order (of 66) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 12 | 530 | 0 | 0 |
+| 4 | 192 | 513 | 0 | 0 |
+| 8 | 3,072 | 262 | 0 | 0 |
+| 12 | 26,531 | 4 | 0 | 65 |
+| 16 | 36,949 | 0 | 12 | 66 |
+
+At 12 bits the reports established August as the peak even though its count still ranged from 3,219 to 3,221. Only June versus October remained unresolved. The source identifiers give June 3,164 and October 3,163. A reviewer who needs just that comparison can request the missing three-way counts for those months. Increasing the partition depth everywhere raises the number of count rows substantially. This replay measures certainty and row counts. Transport bytes and worker usage were unmeasured.
+
+Run from the checkout root with the pinned flights CSV as the first argument.
+
+```python
+import csv, hashlib, runpy, sys
+from collections import defaultdict
+from itertools import combinations
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+bounds = runpy.run_path("bench/check-three-set-overlap.py")["overlap_bounds"]
+groups = defaultdict(lambda: defaultdict(set))
+with source.open(newline="", encoding="utf-8") as stream:
+    for row in csv.DictReader(stream):
+        if row["tailnum"]:
+            groups[int(row["month"])][row["origin"]].add(row["tailnum"])
+digest = {tail: int.from_bytes(hashlib.sha256(tail.encode("utf-8")).digest()[:2], "big")
+          for airports in groups.values() for tails in airports.values() for tail in tails}
+for bits in (0, 4, 8, 12, 16):
+    intervals = []
+    sent = 0
+    for month, airports in sorted(groups.items()):
+        buckets = defaultdict(lambda: [set(), set(), set()])
+        for i, airport in enumerate(("EWR", "JFK", "LGA")):
+            for tail in airports[airport]:
+                buckets[digest[tail] >> (16-bits)][i].add(tail)
+        low = high = 0
+        for sets in buckets.values():
+            sizes = [len(s) for s in sets]
+            pairs = [len(a & b) for a,b in combinations(sets,2)]
+            r = bounds(sizes, pairs)
+            low += r["minimum"]["union"]
+            high += r["maximum"]["union"]
+        exact = len(set.union(*airports.values()))
+        assert low <= exact <= high
+        sent += len(buckets)
+        intervals.append((low, high))
+    widths = [hi-lo for lo,hi in intervals]
+    ordered = sum(hi < lo2 or hi2 < lo for (lo,hi),(lo2,hi2) in combinations(intervals,2))
+    print(bits, sent, sum(widths), max(widths), widths.count(0), ordered, intervals[7])
+```
+
 ### Does a later test month measure performance on unfamiliar aircraft?
 
 A team evaluating arrival-delay predictions can split the pinned nycflights13 flights by month and still test predominantly on familiar aircraft. Taking January through November as training and December as evaluation, keep rows with a recorded arrival delay in each split. The training set has 300,326 flights. December has 27,020 eligible flights, all with a tail number, and 1,115 more with no arrival-delay label.
