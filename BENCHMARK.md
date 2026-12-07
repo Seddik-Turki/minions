@@ -16700,6 +16700,8 @@ Across the 416 Qasper test papers, we paired questions with identical wording in
 
 For example, both papers ask “what was the baseline?” Paper `1708.05521` cites `S4P1`. Paper `1804.07445` also has an `S4P1`, but its only single-paragraph reference is `S7P1`. Keep the paper ID with the coordinate when handing evidence back to the parent.
 
+To check a worker reply against an exported packet, run `python bench/survey-qasper.py PACKET.json --cited-passage QUESTION_ID PAPER/SxPy --require-paper-id --check-quote "excerpt" --require-quote-match` using the citation exactly as returned. An omitted or incorrect paper ID exits 2. A supplied passage whose text lacks the excerpt exits 3. A successful lookup establishes the source of the quotation; evaluating the answer still requires reading it in context.
+
 Replay with the pinned Qasper test archive as the first argument.
 
 ```python

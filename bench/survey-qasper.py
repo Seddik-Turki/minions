@@ -2095,6 +2095,8 @@ if __name__ == "__main__":
                         help="with --check-quote, exit 3 if the excerpt fails the selected matching rule")
     parser.add_argument("--check-quote", metavar="TEXT",
                         help="with --cited-passage, report whether the supplied passage contains this exact substring")
+    parser.add_argument("--require-paper-id", action="store_true",
+                        help="with --cited-passage, require the worker to include the saved paper ID before /SxPy")
     parser.add_argument("--cited-passage", nargs=2, metavar=("QUESTION_ID", "PASSAGE_ID"), help="Look up SxPy or PAPER/SxPy in a saved single-question handoff, review or batch packet")
     parser.add_argument("--list-oversized-questions", action="store_true", help="List question IDs and measured payload sizes still over budget after splitting")
     parser.add_argument("--max-packet-tokens", type=int, metavar="TOKENS", help="Enforce an o200k_base packet allowance on export or report coverage among fitting review packets")
@@ -2181,6 +2183,8 @@ if __name__ == "__main__":
         parser.error("--caption-packet requires a paper and one or more distinct question IDs")
     if args.group_wording and not args.evidence_folds:
         parser.error("--group-wording requires --evidence-folds")
+    if args.require_paper_id and args.cited_passage is None:
+        parser.error("--require-paper-id requires --cited-passage")
     if args.require_distinct_quote and args.check_quote is None:
         parser.error("--require-distinct-quote requires --check-quote")
     if args.require_quote_match and args.check_quote is None:
@@ -2232,6 +2236,8 @@ if __name__ == "__main__":
         try:
             question_id, citation = args.cited_passage
             cited_paper, separator, cited_id = citation.rpartition("/")
+            if args.require_paper_id and not cited_paper:
+                raise ValueError("expected a paper-qualified passage ID (PAPER/SxPy)")
             if args.require_distinct_quote:
                 paper, texts = assigned_packet_texts(args.archive, question_id)
                 if cited_id not in texts:

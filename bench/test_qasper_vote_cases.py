@@ -280,6 +280,12 @@ class CombinedHandoffTest(unittest.TestCase):
                 wrong = subprocess.run([*cli, "other/S1P1", *flags], capture_output=True)
                 self.assertEqual((wrong.returncode, wrong.stdout), (2, b""))
                 self.assertIn(b"cited paper ID differs", wrong.stderr)
+            strict = ["--require-paper-id", "--check-quote", "Alpha", "--require-quote-match"]
+            accepted = subprocess.check_output([*cli, "p/S1P1", *strict])
+            self.assertEqual(json.loads(accepted)["quoteMatches"], True)
+            for citation in ["S1P1", "/S1P1", "other/S1P1", "p/S1P2"]:
+                result = subprocess.run([*cli, citation, *strict], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (2, b""), citation)
             for excerpt, expected in [("Alpha  beta", True), ("Alpha beta", False), ("alpha", False), ("neighbor", False)]:
                 result = json.loads(subprocess.check_output([*cli, "S1P1", "--check-quote", excerpt]))
                 self.assertEqual(result, {"paper": "p", "questionId": "q", "passageId": "S1P1", "quoteMatches": expected})
