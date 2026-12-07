@@ -318,6 +318,12 @@ Check the returned record IDs locally. If a worker resolves duplicate keys by ta
 
 When a join reuses one measurement across several events, keep the measurement ID and its assignment count in each group. Compute the mean locally using the denominator the question asks for. For an average per event, weight each measurement by its assignment count. For an average per assigned measurement, count each distinct ID once, even when two IDs have the same numeric value. Report unmatched events separately. With no eligible rows the mean is undefined. Give the worker both denominators when asking it to explain a difference.
 
+### Checking simultaneous alerts across sensor feeds
+
+Give each worker a site, a threshold and comparison operator, and the same UTC time grid. For hourly readings, ask for the UTC date and two 24-bit integers per day. Bit 0 represents 00:00 UTC. Set the first mask's bit for each hour with a usable reading and the second mask's bit for each hour meeting the threshold. If the feed can have several readings per site-hour, agree on the aggregation rule before building the masks.
+
+Check every expected hour, including hours missing at all sites. Confirm an alert when every required site reports a threshold hit. Rule it out when any required site reports a usable reading below an inclusive lower threshold. Otherwise mark the hour unresolved. A missing worker report leaves that site's hours unknown. Verify the timestamps for a confirmed alert and an unresolved hour against the source. [Three-airport wind replay](sidekick://benchmarks/topics/which-simultaneous-wind-alerts-remain-possible-when-a-reading-is-missing)
+
 ### Finding the previous record when status can be missing
 
 For “did the previous scheduled flight depart?”, take the greatest scheduled minute strictly before the query and inspect the departure field on every row tied there. For “which previous scheduled flight has a recorded departure?”, first keep rows with a recorded departure, then select the greatest eligible scheduled minute. In the pinned flight history these requests point to different minutes for 5,587 rows. [Filter-order replay](sidekick://benchmarks/topics/can-adjacent-flights-for-the-same-aircraft-establish-ground-turnaround/which-previous-flight-had-a-recorded-departure)
