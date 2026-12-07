@@ -22708,6 +22708,8 @@ print(dict(ambiguity))
 
 A documentation reviewer can ask a worker to check example commands and the output the reader is supposed to see. Across 79,050 docstring occurrences in the 27 pinned pip wheels, 1,561 contained the literal prompt marker `>>>`. Python 3.12.16's doctest parser found 5,462 examples in 1,557 of those docstrings. Of the examples, 3,299 had nonempty expected output and 2,163 had none. An example with no output may still perform setup for the next example. Keep the enclosing docstring and example order in the worker's assignment. None of the parsed examples carried an explicit positive doctest skip directive.
 
+For a review of documented error behavior, select examples whose parsed `exc_msg` is present. Of the 3,299 examples with nonempty expected output, **193 expect an exception** and 3,106 have other expected output. In pip 20.0's `pip/_vendor/pkg_resources/__init__.py`, the prompt at line 1520 is followed by an expected traceback at line 1521 and a wrapped `ValueError` message at lines 1523–1524. Those lines show what the manual expects for the path in that prompt. A claim that the release failed this check would require an observed execution result. On this corpus, no other parsed expected output contained the case-sensitive word `Traceback`.
+
 An output-only review queue would omit 51 example occurrences with an explicit top-level `assert`. For instance, pip 20.0's `pip/_vendor/webencodings/__init__.py` documents `assert keyword.lower() == u'background'` with no expected output. Give the worker the assertion and the setup that defines `keyword` when asking what behavior the example promises.
 
 Of the 2,163 examples with empty expected output, 1,182 were assignments, 445 were imports, 435 were expression statements, 51 had a top-level assertion, and 49 were class or function definitions, `with` statements or `try` statements. One additional prompt was incomplete as standalone Python: `with requests.Session() as s:` in pip 20.0's `pip/_vendor/requests/sessions.py`. The doctest parser extracted the prompt, while parsing its source as Python 3.12 raised a syntax error. These counts classify source syntax only and include repeated releases.
@@ -22782,6 +22784,13 @@ def inspect_examples(source):
             counts["silent: " + kind] += 1
         counts["with examples"] += 1
         counts["examples"] += len(examples)
+        for ex in examples:
+            if ex.exc_msg is not None:
+                counts["expected exception"] += 1
+                first.setdefault("expected exception", (node.body[0].lineno, ex.source.strip(), ex.exc_msg.strip()))
+            elif "Traceback" in ex.want:
+                counts["other output mentioning Traceback"] += 1
+                first.setdefault("other output mentioning Traceback", (node.body[0].lineno, ex.source.strip(), ex.want))
         counts["with expected output"] += sum(bool(ex.want) for ex in examples)
         counts["explicit skip"] += sum(ex.options.get(doctest.SKIP, False) for ex in examples)
     return counts, first, sessions
