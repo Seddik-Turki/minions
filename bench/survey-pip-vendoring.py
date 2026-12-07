@@ -740,6 +740,36 @@ def compare_newlines(wheels):
     return {"totals": dict(totals), "transitions": transitions}
 
 
+def compare_vendor_notice_mirrors(wheels):
+    """Compare pip's metadata notice copies with their exact vendored member paths."""
+    releases = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            paths = Counter(entry.filename for entry in archive.infolist() if not entry.is_dir())
+            notices = []
+            for path in sorted(paths):
+                root, separator, vendor = path.partition(".dist-info/licenses/src/")
+                if not separator or not root or "/" in root or not vendor.startswith("pip/_vendor/"):
+                    continue
+                if paths[path] != 1 or paths[vendor] > 1:
+                    repeated = path if paths[path] != 1 else vendor
+                    raise ValueError(f"{wheel.name}: duplicate archive member {repeated}")
+                status = "missing"
+                if paths[vendor]:
+                    with archive.open(path) as metadata, archive.open(vendor) as payload:
+                        while True:
+                            block = metadata.read(65536)
+                            if block != payload.read(65536):
+                                status = "different"
+                                break
+                            if not block:
+                                status = "identical"
+                                break
+                notices.append({"metadataPath": path, "vendorPath": vendor, "status": status})
+        releases.append({"wheel": wheel.name, "notices": notices})
+    return releases
+
+
 def compare_record_order(wheels):
     releases = []
     for wheel in wheels:
@@ -2134,6 +2164,7 @@ if __name__ == "__main__":
         ("--compare-review-cache", compare_review_cache, "replay bounded LRU caches for content-only review results"),
         ("--compare-review-reuse", compare_review_reuse, "count reusable byte-identical Python payloads"),
         ("--compare-timestamps", compare_timestamps, "compare ZIP timestamps with verified Python payload changes"),
+        ("--compare-vendor-notice-mirrors", compare_vendor_notice_mirrors, "compare pip metadata notice copies with exact vendored paths"),
         ("--compare-record-order", compare_record_order, "compare ZIP and RECORD path order and multiplicity"),
         ("--compare-records", compare_records, "compare Python payloads across the pinned releases"),
         ("--compare-reports", compare_reports, "exercise installation reports offline (use Python 3.11)"),
@@ -2259,7 +2290,7 @@ if __name__ == "__main__":
     if args.find_member is not None:
         from functools import partial
         args.compare = partial(find_members, basename=args.find_member)
-    if (args.compare in (compare_import_paths, compare_path_case, compare_record_order, compare_verification_workload) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
+    if (args.compare in (compare_import_paths, compare_path_case, compare_record_order, compare_verification_workload, compare_vendor_notice_mirrors) or args.find_member is not None) and args.directory.suffix.lower() == ".whl" and not args.directory.is_dir():
         if args.published or args.download:
             parser.error("--published and --download require the complete corpus directory")
         try:
