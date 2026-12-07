@@ -13640,6 +13640,59 @@ for (const file of (await readdir('bench/receipts')).filter(s => s.endsWith('.js
 console.log(stats);
 ```
 
+#### Can a second reviewer share cited terminal lines across answers?
+
+For two or more answers about the same capture, send a table of numbered lines once and keep a separate ordered list of line numbers for each answer. This lets a reviewer distinguish which answer actually cited a line. For example, in `adjacent-node-attribution.json` the first answer cited lines 2 and 1, while the second also cited line 3. A union of all three lines alone loses that distinction.
+
+At `f702bddf`, eight groups within individual receipts contained 17 answers about identical saved terminal captures. Across the groups, 53 citations referenced 32 distinct capture lines. Repeating each answer's full cited lines took 1,310 tokens. Sharing lines and retaining the per-answer references took 938 (28.4% fewer). Both layouts use the same run identifiers and reproduce every answer's ordered evidence exactly. Seven groups got smaller. In `airport-backlog-priority.json` the two answers shared just line 4, and the table took 55 tokens against 54 directly.
+
+Run the following on that checkout with Node in ES module mode and `js-tiktoken@1.0.21`. Group by exact capture text within a receipt. Use a run-local capture when supplied and skip runs that declare an appended line without storing the resulting capture. Each layout is one compact JSON input per group, including its final LF. This measures evidence for reviewing citations. It excludes answer text, prompts and any provider overhead.
+
+```javascript
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {replayTerminalCitations} from './worker.mjs';
+const enc = createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base');
+const tokens = value => enc.encode(JSON.stringify(value) + '\n').length;
+const totals = {groups:0,runs:0,references:0,distinctRows:0,direct:0,shared:0,smaller:0,equal:0,larger:0,cheapest:0};
+for (const file of readdirSync('bench/receipts').filter(f => f.endsWith('.json'))) {
+  const receipt = JSON.parse(readFileSync('bench/receipts/' + file,'utf8'));
+  const groups = new Map();
+  const candidates = [['root', receipt],
+    ...(Array.isArray(receipt.runs) ? receipt.runs.map((run,i) => ['runs/'+(i+1),run]) : []),
+    ...Object.entries(receipt).map(([key,run]) => ['field/'+key,run])];
+  for (const [id,run] of candidates) {
+    if (typeof run?.answer !== 'string' || (run.status !== undefined && run.status !== 'completed')) continue;
+    if (!Object.hasOwn(run,'terminalOutput') && Object.hasOwn(run,'appendedLine')) continue;
+    const log = Object.hasOwn(run,'terminalOutput') ? run.terminalOutput : receipt.terminalOutput;
+    if (typeof log !== 'string') continue;
+    const {sourceLines=[]} = replayTerminalCitations(run.answer, log, run.sourceLines, {fullLines:true});
+    if (!sourceLines.length) continue;
+    if (!groups.has(log)) groups.set(log,[]);
+    groups.get(log).push([id,sourceLines.map(r => [r.line,r.fullText ?? r.text])]);
+  }
+  for (const direct of groups.values()) {
+    if (direct.length < 2) continue;
+    const unique = new Map(direct.flatMap(([,rows]) => rows));
+    const refs = direct.map(([id,rows]) => [id,rows.map(([line]) => line)]);
+    const shared = {rows:[...unique],refs};
+    const decoded = new Map(shared.rows);
+    assert.deepEqual(shared.refs.map(([id,lines]) => [id,lines.map(n => [n,decoded.get(n)])]),direct);
+    const before = tokens(direct), after = tokens(shared);
+    totals.groups++;
+    totals.runs += direct.length;
+    totals.references += refs.reduce((n,[,lines]) => n+lines.length,0);
+    totals.distinctRows += unique.size;
+    totals.direct += before;
+    totals.shared += after;
+    totals.cheapest += Math.min(before,after);
+    totals[after < before ? 'smaller' : after > before ? 'larger' : 'equal']++;
+  }
+}
+console.log(totals);
+```
+
 #### Which single-route omissions remove an airline ranking reversal?
 
 At the 30-flight minimum, three carrier pairs reverse order when the reviewer switches from each carrier's own traffic mix to common route weights. A worker can reuse the same scheduled and missing-departure counts per route to check how much each finding depends on a single route. Remove the same route for both carriers, recompute both comparisons over the retained routes, and keep the minimum fixed.
