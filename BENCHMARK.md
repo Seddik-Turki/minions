@@ -17776,6 +17776,58 @@ for pid, questions in by_paper.items():
 print(dict(pair_counts), witness)
 ```
 
+### When does a shared evidence table fit more paired questions?
+
+At a 512-token evidence allowance, 820 of the 974 question pairs fit when each question ID carried its own inline passages. Another 23 pairs fit when the parent could send each distinct passage once and give each question a list of indexes into that table. The replay checks that expanding those indexes recovers every selected passage ID and text in order for each question. Every choice preserves a complete annotated alternative per question.
+
+The shared table was smaller for 164 pairs. Inline passages were smaller for the other 810. Choosing the smaller layout per pair took 346,984 tokens in total, compared with 368,048 for inline packets throughout and 351,271 for shared tables throughout. Sending each question separately took 367,074 tokens across the same pair assignments. Each layout was allowed to choose its cheapest combination of complete references. The measurement includes question IDs, passage IDs, text and attribution indexes. A real delegation also needs the question wording, instructions and tool envelopes.
+
+Append this block to the annotation replay with the tokenizer module as the second argument after the archive.
+
+```python
+import subprocess
+js = """
+const fs = require('node:fs');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const cost = packet => enc.encode(JSON.stringify(packet)).length;
+const papers = new Map();
+for (const [pid,qid,options] of JSON.parse(fs.readFileSync(0,'utf8'))) {
+  if (!papers.has(pid)) papers.set(pid,[]);
+  papers.get(pid).push({qid,options,solo: Math.min(...options.map(rows => cost([qid,rows])))});
+}
+const totals = {pairs:0, separate:0, inline:0, shared:0, bestLayout:0, sharedWins:0, ties:0, inlineFits512:0, eitherFits512:0};
+for (const questions of papers.values()) {
+  for (let i=0; i<questions.length; i++) for (const b of questions.slice(i+1)) {
+    const a=questions[i];
+    let inline=Infinity, shared=Infinity;
+    for (const x of a.options) for (const y of b.options) {
+      inline=Math.min(inline,cost([[a.qid,x],[b.qid,y]]));
+      const table=[...new Map([...x,...y])];
+      const index=new Map(table.map(([id],i)=>[id,i]));
+      const refs=rows=>rows.map(([id])=>index.get(id));
+      const links=[[a.qid,refs(x)],[b.qid,refs(y)]];
+      for (const [j,rows] of [x,y].entries()) {
+        const rebuilt=links[j][1].map(n=>table[n]);
+        if (JSON.stringify(rebuilt)!==JSON.stringify(rows)) throw Error('passage mismatch');
+      }
+      shared=Math.min(shared,cost([table,links]));
+    }
+    totals.pairs++;
+    totals.inlineFits512+=inline<=512;
+    totals.eitherFits512+=Math.min(shared,inline)<=512;
+    totals.separate+=a.solo+b.solo;
+    totals.inline+=inline;
+    totals.shared+=shared;
+    totals.bestLayout+=Math.min(shared,inline);
+    totals.sharedWins+=shared<inline;
+    totals.ties+=shared===inline;
+  }
+}
+console.log(JSON.stringify(totals));
+"""
+subprocess.run(["node", "-e", js, sys.argv[2]], input=json.dumps(alternatives).encode(), check=True)
+```
+
 ### Does opening every cited section recover the annotation's other paragraphs?
 
 Across 416 Qasper papers, 108 answerable annotations selected text matching a section heading verbatim. Of these, 103 also cited at least one other distinct excerpt matching a body paragraph. Reading every section with a cited heading recovered all those companion paragraphs for 56 annotations, some for 43 and none for four. A section-only handoff would therefore omit cited body text for **47 of the 103**. Five further annotations had no exact body companion to score. Match within the same paper, include every occurrence of a repeated heading, and count a companion text as recovered if any copy occurs in the selected sections. The check excludes marked visual evidence and unmatched text.
