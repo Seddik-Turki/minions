@@ -22844,10 +22844,10 @@ Assigning packets by the complete labeled size put the other 3,108 pairs into 83
 from zipfile import ZipFile
 from collections import Counter
 
-def packets(sizes):
+def packets(sizes, capacity=cap):
     groups, loads = [], []
     for path in sorted(sizes, key=sizes.get, reverse=True):
-        target = next((i for i, used in enumerate(loads) if used + sizes[path] <= cap), len(loads))
+        target = next((i for i, used in enumerate(loads) if used + sizes[path] <= capacity), len(loads))
         if target == len(loads):
             groups.append([])
             loads.append(0)
@@ -22895,6 +22895,54 @@ for before, after in pairwise(wheels):
             assert offset == len(packet)
             stats["repacked"] += 1
 print(dict(stats))
+```
+
+Would writing the release names once per packet save a dispatch? In the same 64 KiB replay, a shared release header used **164,622 framing bytes** across the 3,108 admitted comparisons. Repeating the versions on each admitted edit used 194,726 bytes (194,789 across all candidates minus the 63-byte header on the oversized edit). Sharing the versions saved 30,104 bytes, but both plans still required **838 packets**. The nearly full `req_install.py` pair still exceeded the cap as a one-pair packet. For this workload the smaller format helps transmitted bytes while leaving the number of dispatches unchanged.
+
+Append this to the preceding replay. Each packet begins with its two release labels. Each edit then carries its path, byte lengths and both bodies. The planner reserves the shared header before placing edits.
+
+```python
+def header(fields):
+    return json.dumps(fields, separators=(",", ":")).encode("utf-8") + b"\n"
+
+shared_stats = Counter()
+for before, after in pairwise(wheels):
+    versions = [p.name.split("-")[1] for p in (before, after)]
+    prefix = header(versions)
+    frames = {}
+    with ZipFile(before) as old, ZipFile(after) as new:
+        common = set(new.namelist())
+        for path in old.namelist():
+            if path not in common or not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            left, right = old.read(path), new.read(path)
+            if left == right or len(left) + len(right) > cap:
+                continue
+            frame = header([path, len(left), len(right)]) + left + right
+            if len(prefix) + len(frame) > cap:
+                shared_stats["oversize"] += 1
+                continue
+            frames[path] = frame
+        groups = packets({p: len(f) for p, f in frames.items()}, cap - len(prefix))
+        shared_stats["packets"] += len(groups)
+        shared_stats["pairs"] += len(frames)
+        for group in groups:
+            packet = prefix + b"".join(frames[p] for p in group)
+            assert len(packet) <= cap
+            end = packet.index(b"\n")
+            assert json.loads(packet[:end]) == versions
+            pos = end + 1
+            shared_stats["framingBytes"] += pos
+            for expected in group:
+                end = packet.index(b"\n", pos)
+                path, a, b = json.loads(packet[pos:end])
+                shared_stats["framingBytes"] += end + 1 - pos
+                pos = end + 1
+                assert path == expected and packet[pos:pos+a] == old.read(path)
+                assert packet[pos+a:pos+a+b] == new.read(path)
+                pos += a+b
+            assert pos == len(packet)
+print(dict(shared_stats))
 ```
 
 Can a worker reuse a previous answer to “what changed in this file?” Run `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --member-digests` and use the ordered `beforeSha256` and `afterSha256` on each ticket. Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
