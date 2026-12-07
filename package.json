@@ -474,6 +474,7 @@
     "bench/receipts/provider-outage-survivors.json",
     "bench/receipts/wheel-compatibility-assertions.json",
     "bench/receipts/pip-same-arity-caller.json",
+    "bench/receipts/pip-wheel-python39.json",
     "bench/receipts/qasper-two-datasets.json",
     "bench/receipts/tied-flight-filter.json",
     "bench/receipts/python-method-index.json",

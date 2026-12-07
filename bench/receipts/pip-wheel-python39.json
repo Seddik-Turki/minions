@@ -1,0 +1,68 @@
+{
+  "source": "pip 26.0 and 26.1 wheels verified against bench/survey-pip-vendoring.py PUBLISHED",
+  "task": "Read the supplied wheel evidence with read_file. For Python 3.9, which of these two releases admits this interpreter according to the declarations? Cite the excerpt row for each decision as <terminal>:N. Explain whether the wheel tag alone distinguishes them, citing both tag rows. Stay within the supplied evidence.",
+  "terminalOutput": "pip-26.0.dist-info/WHEEL:4 Tag: py3-none-any\npip-26.0.dist-info/METADATA:6 Requires-Python: >=3.9\npip-26.1.dist-info/WHEEL:4 Tag: py3-none-any\npip-26.1.dist-info/METADATA:6 Requires-Python: >=3.10",
+  "run": {
+    "delegationId": "0e628932-f101-4ae5-9f27-ad1d4704e9f4",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "cerebras",
+      "model": "gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "**Decision**\n\n- **pip‑26.0** – *admits* Python 3.9.  \n- **pip‑26.1** – *does **not** admit* Python 3.9.\n\n**Evidence**\n\n| Release | Evidence line | Excerpt |\n|---|---|---|\n| **pip‑26.0** | <terminal>:2 | `Requires-Python: >=3.9` |\n| **pip‑26.1** | <terminal>:4 | `Requires-Python: >=3.10` |\n\n**Explanation of wheel‑tag relevance**\n\nBoth wheels use the same tag:\n\n- `<terminal>:1` – `Tag: py3-none-any` (pip‑26.0)  \n- `<terminal>:3` – `Tag: py3-none-any` (pip‑26.1)\n\nThe tag `py3-none-any` only indicates that the distribution is compatible with **any** Python 3 interpreter; it does **not** differentiate between Python 3.9 and Python 3.10. The actual admission of a specific interpreter version is determined solely by the `Requires-Python` metadata, not by the wheel tag. Thus, the wheel tag alone cannot distinguish which release supports Python 3.9.",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "pip-26.0.dist-info/METADATA:6 Requires-Python: >=3.9"
+      },
+      {
+        "file": "<terminal>",
+        "line": 4,
+        "text": "pip-26.1.dist-info/METADATA:6 Requires-Python: >=3.10"
+      },
+      {
+        "file": "<terminal>",
+        "line": 1,
+        "text": "pip-26.0.dist-info/WHEEL:4 Tag: py3-none-any"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "pip-26.1.dist-info/WHEEL:4 Tag: py3-none-any"
+      }
+    ],
+    "attempts": [
+      {
+        "delegationId": "0e628932-f101-4ae5-9f27-ad1d4704e9f4",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "cerebras",
+        "route": "sidekick-cerebras-gptoss",
+        "model": "gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 550,
+        "outputTokens": 301,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 810
+      }
+    ],
+    "turn": 1
+  },
+  "review": {
+    "verdict": "incorrect",
+    "releaseDecisionsCorrect": 2,
+    "citationsCorrect": 4,
+    "reason": "Both decisions and tag comparison are correct. The claim that the distribution is compatible with any Python 3 interpreter exceeds the evidence and conflicts with the version constraints."
+  }
+}

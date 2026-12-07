@@ -3420,6 +3420,8 @@ On the 27 pinned pip wheels, sending a worker the first 20 lines of each `METADA
 
 Across both members of all 27 wheels, the complete numbered-line packets used 133,004 UTF-8 bytes. First-20-line packets used 32,995 bytes and omitted the Python requirement in 23 releases. Selecting the required lines used 5,011 bytes and preserved every parsed value in this corpus. All three measurements use the same JSON envelope with archive filename, member path and numbered lines. The byte totals cover the prepared worker input; model usage and answer quality would require a separate trial.
 
+One [saved worker trial](bench/receipts/pip-wheel-python39.json) used four lines from pip 26.0 and 26.1. Asked which release admits Python 3.9, Cerebras `gpt-oss-120b` read the packet, answered both release decisions correctly and cited all four lines accurately. The overall review was incorrect because its explanation claimed compatibility with any Python 3 interpreter, which the two minimum-version declarations rule out. The single run used two requests, 550 input tokens and 301 output tokens. Host usage was unmeasured.
+
 Run this from the checkout root with the wheel directory as its first argument. Scanning stops at the blank line that ends the header block. The assertion checks the selected values against a header parser, including multiplicity and order.
 
 ```python
