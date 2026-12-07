@@ -22183,6 +22183,8 @@ print(dict(counts))
 print(dict(half), largest)
 ```
 
+In a synthetic four-case report with durations of 4, 3, 3 and 3 seconds, a Groq GPT-OSS 120B worker correctly returned two cases for a minimum set and all four for a tie-preserving handoff. It cited lines 2 through 5 for the times and line 6 for the missing wall-clock measurement. The receipt extracted lines 2 and 6, so the parent also checked lines 3 through 5 against the input. This single accepted answer used two requests, 830 input tokens and 841 output tokens. [Prompt, answer and evidence](bench/receipts/junit-half-time-ties.json)
+
 #### How much context does a CI timing review packet save?
 
 Across the 99 fully timed fixtures with positive total case time, sending each original XML report used 297,978 tokens in total. Sending only each case's suite index, case index, name and recorded time reduced that to 68,452. The half-time selector, including cutoff ties and coverage metadata, used 7,859 tokens, 88.5% below the all-case list. The selected packet was smaller than XML in every report.
