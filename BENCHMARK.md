@@ -26227,3 +26227,63 @@ For large captures with known literals, count the union directly in one local pa
 In the reversed two-caption trial, the worker returned the correct filename and an incorrect caption ID. The parent can resolve the filename locally when it knows the paper. Across the pinned Qasper test archive, all 2,878 nonblank captions had unique (paper, filename) pairs. There were only 393 distinct filenames across papers. Of those, 212 occurred more than once and accounted for 2,697 captions. The trial filename occurred in 11 papers.
 
 Run `python bench/survey-qasper.py ARCHIVE --caption-file 2004.01970 7-Table1-1.png` to recover `2004.01970/8`. The lookup returns every exact match in archive order. Use a single match as a candidate, then check that the caption supports the claim. The worker's original ID still scores incorrect.
+
+### How many caption lookups cover every paper and filename?
+
+A parent preparing a Qasper citation audit can ask workers to check one paper and filename pair per ticket. In the pinned test archive, taking the first caption from each of the 408 papers with a nonblank caption gives 408 tickets but covers only 34 of the 393 filenames. Restricting review to filenames reused across papers misses paper `1612.00866` entirely. Its 17 filenames each occur once. Eight papers have no nonblank caption and sit outside this audit.
+
+Covering every eligible paper and every filename takes **586 tickets**. Treat each observed pair as an edge between a paper and a filename. A maximum matching covers 215 disjoint pairs. Adding one edge for each remaining vertex gives a minimum edge cover of 408 + 393 − 215 = 586. The replay checks an equally sized vertex cover as an independent certificate of the matching size. Coverage here means exercising each paper and each filename at least once. An erroneous mapping specific to an unselected pair can still escape this audit.
+
+Save the following as `caption-audit.py` and run `python caption-audit.py ARCHIVE` with Python 3.11 or later. Pass `--tickets` after the archive to print the 586 paper-qualified lookup requests in stable order.
+
+```python
+import collections, hashlib, json, sys, tarfile
+with open(sys.argv[1], "rb") as f:
+    assert hashlib.file_digest(f, "sha256").hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile(next(m for m in archive if m.name.endswith("qasper-test-v0.3.json"))))
+files = {p: [r["file"] for r in doc["figures_and_tables"] if r["caption"].strip()] for p, doc in papers.items()}
+files = {p: names for p, names in files.items() if names}
+freq = collections.Counter(f for names in files.values() for f in names)
+owner = {}
+def assign(p, seen):
+    for f in files[p]:
+        if f in seen:
+            continue
+        seen.add(f)
+        if f not in owner or assign(owner[f], seen):
+            owner[f] = p
+            return True
+    return False
+for p in files:
+    assign(p, set())
+# Alternating paths give a vertex cover certifying maximum matching size.
+reached_p = set(files) - set(owner.values())
+pending = list(reached_p)
+reached_f = set()
+while pending:
+    p = pending.pop()
+    for f in files[p]:
+        if owner.get(f) == p or f in reached_f:
+            continue
+        reached_f.add(f)
+        if f in owner and owner[f] not in reached_p:
+            reached_p.add(owner[f])
+            pending.append(owner[f])
+assert len(files) - len(reached_p) + len(reached_f) == len(owner)
+assert all(p not in reached_p or f in reached_f for p, names in files.items() for f in names)
+sample = {(p, f) for f, p in owner.items()}
+covered = set(owner.values())
+sample.update((p, names[0]) for p, names in files.items() if p not in covered)
+for p, names in files.items():
+    for f in names:
+        if f not in owner:
+            sample.add((p, f))
+            owner[f] = p
+assert {p for p, f in sample} == set(files) and {f for p, f in sample} == set(freq)
+print(len(files), len(freq), len(covered), len(sample), len({n[0] for n in files.values()}))
+print(sum(all(freq[f] == 1 for f in names) for names in files.values()), len(papers)-len(files))
+if "--tickets" in sys.argv[2:]:
+    for paper, filename in sorted(sample):
+        print(json.dumps({"paper": paper, "filename": filename}))
+```
