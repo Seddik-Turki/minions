@@ -13348,6 +13348,39 @@ for a, b in combinations(sorted(routes), 2):
 print(dict(counts))
 ```
 
+#### Does a minimum route size change which cancellation comparisons reverse?
+
+In the pinned NYC flights CSV (336,776 scheduled flights in 2013), use a blank actual departure time as the cancellation indicator. A worker can send two counts per carrier and route: scheduled flights and blank departures. From those counts the parent can compare two carriers on identical origin–destination routes, first pooling each carrier's own flights and then weighting both carriers' route rates by their combined scheduled flights on that route. Apply the minimum separately to each carrier before computing either rate.
+
+| Minimum flights per carrier on a shared route | Eligible carrier pairs | Pairs whose ordering reverses with common weights |
+| ---: | ---: | ---: |
+| 1 | 58 | 6 |
+| 10 | 52 | 3 |
+| 30 | 48 | 3 |
+| 100 | 45 | 2 |
+
+Raising the minimum can introduce a reversal. At 100 flights per carrier, 9E has more blank departures than EV as a share of its own flights on their seven eligible routes (6.150% versus 5.687%). With common weights, 9E has the lower rate (5.449% versus 5.686%). This pair did not reverse at 30. AA and MQ reverse at every minimum. When reviewing a worker's sensitivity summary, compare the identities of the pairs as well as the total. These rates describe the recorded schedules and departures on the selected routes.
+
+Run this SQLite query after importing the pinned CSV as `flights`. The four summary rows also matched a separate Python recount using exact fractions.
+
+```sql
+WITH routes AS (
+  SELECT carrier, origin, dest, COUNT(*) AS n,
+         SUM(CASE WHEN dep_time IS NULL OR dep_time = '' THEN 1 ELSE 0 END) AS m
+  FROM flights GROUP BY carrier, origin, dest
+), floors(k) AS (VALUES (1),(10),(30),(100)), pairs AS (
+  SELECT k, a.carrier AS first, b.carrier AS second,
+         SUM(a.m)*1.0/SUM(a.n) AS p1, SUM(b.m)*1.0/SUM(b.n) AS p2,
+         SUM((a.n+b.n)*1.0*a.m/a.n)/SUM(a.n+b.n) AS w1,
+         SUM((a.n+b.n)*1.0*b.m/b.n)/SUM(a.n+b.n) AS w2
+  FROM routes a JOIN routes b USING (origin,dest) CROSS JOIN floors
+  WHERE a.carrier < b.carrier AND a.n >= k AND b.n >= k
+  GROUP BY k, a.carrier, b.carrier
+)
+SELECT k, COUNT(*) AS eligible_pairs, SUM((p1-p2)*(w1-w2)<0) AS reversals
+FROM pairs GROUP BY k ORDER BY k;
+```
+
 #### Can pairwise route comparisons form a leaderboard?
 
 Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
