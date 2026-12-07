@@ -16184,6 +16184,43 @@ for question, rows in groups.items():
 print("pairs sharing a span, proper-subset directions, directions", overlap_pairs, subset_directions, directions)
 ```
 
+#### Should a research reviewer merge answer lists from different annotators?
+
+Keep each recorded answer as an alternative when scoring a worker’s list. In the Qasper test split, 636 question instances had at least two nonblank extractive annotations. In 537 of them the annotators supplied different sets of spans after case folding and trimming outer whitespace. Pooling all spans produced an answer that **no annotator supplied in 518 of 636 cases**. Keeping only the spans shared by every annotator also produced an unrecorded answer in 519 cases, including 473 empty intersections.
+
+For the metrics question in paper 2002.09616, one annotation gives “accuracy” and “bilingual evaluation understudy (bleu) bibref22”. Another gives “accuracy score” and “bleu”. The union has four strings and the intersection is empty despite both answers naming accuracy and BLEU. A worker returning the second annotation verbatim should receive full credit under exact reference matching. If the review instead calls for semantic consolidation, check the proposed equivalences against the paper before merging them.
+
+Replay on the pinned Qasper archive. Each question counts once. The test compares sets of complete recorded spans, ignoring order and repeated copies within an annotation.
+
+```python
+import json, sys, tarfile
+from collections import Counter
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for paper, record in papers.items():
+    for qa in record["qas"]:
+        refs = []
+        for annotation in qa["answers"]:
+            answer = annotation["answer"]
+            spans = answer["extractive_spans"]
+            if spans and all(s.strip() for s in spans) and not answer["unanswerable"]:
+                refs.append(frozenset(s.strip().casefold() for s in spans))
+        if len(refs) < 2:
+            continue
+        union = frozenset.union(*refs)
+        shared = frozenset.intersection(*refs)
+        counts["questions"] += 1
+        counts["distinct alternatives"] += len(set(refs)) > 1
+        counts["unrecorded union"] += union not in refs
+        counts["unrecorded intersection"] += shared not in refs
+        counts["empty intersection"] += not shared
+        if paper == "2002.09616" and qa["question"] == "What evaluation metrics did they use?":
+            print(paper, qa["question_id"], [sorted(r) for r in refs])
+print(dict(counts))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
