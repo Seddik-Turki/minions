@@ -33,6 +33,25 @@ class DiagnosticEncodingTest(unittest.TestCase):
             self.assertEqual(line_counts(path, "utf-8"), {"before\x00after": 1})
 
 class DiagnosticGateTest(unittest.TestCase):
+    def test_first_position_with_equal_counts_blank_or_missing(self):
+        with TemporaryDirectory() as directory:
+            before, after = (Path(directory) / name for name in ("before", "after"))
+            command = [sys.executable, str(Path(__file__).with_name("compare-diagnostic-lines.py")),
+                       str(before), str(after), "--first-difference", "--fail-on-added"]
+            before.write_bytes(b"a\nb\n")
+            after.write_bytes(b"b\na\n")
+            report = json.loads(subprocess.check_output(command))
+            self.assertEqual((report["added"], report["removed"]), ([], []))
+            self.assertEqual(report["firstDifference"], {"line": 1, "before": {"text": "a"}, "after": {"text": "b"}})
+            after.write_bytes(b"a\r\nb")
+            self.assertIsNone(json.loads(subprocess.check_output(command))["firstDifference"])
+            before.write_bytes(b"a\nb\n\n")
+            self.assertEqual(json.loads(subprocess.check_output(command))["firstDifference"],
+                             {"line": 3, "before": {"text": ""}, "after": None})
+            after.write_bytes(b"x\n" * 5000 + b"\xff")
+            result = subprocess.run(command, capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (1, b""))
+
     def test_gate_counts_every_occurrence_before_limiting_output(self):
         with TemporaryDirectory() as directory:
             before = Path(directory) / "before"

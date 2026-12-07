@@ -7,7 +7,7 @@ from collections import Counter
 import hashlib
 import json
 from io import StringIO, TextIOWrapper
-from itertools import islice
+from itertools import islice, zip_longest
 from pathlib import Path
 import tokenize
 
@@ -109,11 +109,28 @@ def locate_line(args):
     return report
 
 
-def sample(text, count, max_chars):
+def line_excerpt(text, max_chars, **fields):
     if max_chars is None or len(text) <= max_chars:
-        return {"text": text, "count": count}
-    return {"prefix": text[:max_chars], "count": count, "totalChars": len(text),
+        return {"text": text, **fields}
+    return {"prefix": text[:max_chars], **fields, "totalChars": len(text),
             "sha256Utf8": hashlib.sha256(text.encode("utf8")).hexdigest()}
+
+
+def compare_positions(args):
+    before, after = Counter(), Counter()
+    difference = None
+    pairs = zip_longest(read_lines(args.before, args.before_encoding),
+                        read_lines(args.after, args.after_encoding))
+    for number, (left, right) in enumerate(pairs, 1):
+        if left is not None:
+            before[left] += 1
+        if right is not None:
+            after[right] += 1
+        if left != right and difference is None:
+            difference = {"line": number,
+                          "before": line_excerpt(left, args.max_chars) if left is not None else None,
+                          "after": line_excerpt(right, args.max_chars) if right is not None else None}
+    return before, after, difference
 
 
 if __name__ == "__main__":
@@ -123,6 +140,8 @@ if __name__ == "__main__":
     parser.add_argument("--locate-line", type=int, metavar="N",
                         help="list exact target lines for before line N and those matching its available neighbors. "
                              "Lines start at 1. LF, CRLF and lone CR each end a line.")
+    parser.add_argument("--first-difference", action="store_true",
+                        help="include the first unequal line position (null side means end of file)")
     parser.add_argument("--python-definition", action="store_true",
                         help="restrict lookup to hits under the same chain of Python class and function names")
     parser.add_argument("--limit", type=int, help="show up to this many entries per list, in first-seen order; lookup counts include all matches")
@@ -142,7 +161,7 @@ if __name__ == "__main__":
     if args.python_definition and args.locate_line is None:
         parser.error("--python-definition requires --locate-line")
     if args.locate_line is not None:
-        if args.locate_line < 1 or args.max_chars is not None or args.fail_on_added:
+        if args.locate_line < 1 or args.max_chars is not None or args.fail_on_added or args.first_difference:
             parser.error("--locate-line needs a positive line number and cannot be combined with difference options")
         try:
             print(json.dumps(locate_line(args)))
@@ -150,11 +169,16 @@ if __name__ == "__main__":
             parser.exit(1, f"Cannot locate source line: {error}\n")
         raise SystemExit(0)
     try:
-        before = line_counts(args.before, args.before_encoding)
-        after = line_counts(args.after, args.after_encoding)
+        if args.first_difference:
+            before, after, difference = compare_positions(args)
+        else:
+            before = line_counts(args.before, args.before_encoding)
+            after = line_counts(args.after, args.after_encoding)
     except (OSError, UnicodeError) as error:
         parser.exit(1, f"Cannot read diagnostic capture: {error}\n")
     report = {"beforeLines": sum(before.values()), "afterLines": sum(after.values())}
+    if args.first_difference:
+        report["firstDifference"] = difference
     added = after - before
     for side, delta in (("removed", before - after), ("added", added)):
         entries = delta.items()
@@ -162,7 +186,7 @@ if __name__ == "__main__":
             report[side + "Summary"] = {"occurrences": sum(delta.values()), "distinct": len(delta),
                                         "omittedDistinct": max(0, len(delta) - args.limit)}
             entries = islice(entries, min(args.limit, len(delta)))
-        report[side] = [sample(text, count, args.max_chars) for text, count in entries]
+        report[side] = [line_excerpt(text, args.max_chars, count=count) for text, count in entries]
     print(json.dumps(report, ensure_ascii=True, indent=2))
     if args.fail_on_added and added:
         raise SystemExit(3)

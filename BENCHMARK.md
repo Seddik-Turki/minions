@@ -21711,6 +21711,8 @@ print(newline_only,[(w,misses[w],same_count[w]) for w in widths],example)
 
 #### Can a worker compare source files as unordered lines?
 
+Run `python bench/compare-diagnostic-lines.py BEFORE AFTER --first-difference` on the extracted files to locate the first changed position. The report includes the one-based line and both excerpts alongside the occurrence counts. A null side marks end of file.
+
 Among the 3,015 same-path comparisons that differed after CRLF normalization, 63 had exactly the same set of distinct lines. Retaining the number of occurrences of each line exposed 57 of those edits. Six comparisons still had identical line counts for every distinct line. In four of the six, even the nonblank lines changed order. In the other two, removing blank lines restored the same sequence.
 
 For example, line 12 of `pip/_internal/commands/completion.py` changed from `from typing import List` in pip 20.2 to `from optparse import Values` in 20.3. Both versions contained the same lines with the same multiplicities. A worker's unordered comparison would miss the change and could carry an incorrect line citation into the next release. When the task concerns source order or citation repair, retain the ordered lines and check the target location directly.
