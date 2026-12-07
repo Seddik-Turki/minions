@@ -1263,7 +1263,9 @@ How much room does that leave for message overhead? Suppose each data-bearing me
 
 In the 48-slice replay, the 54.1% reduction applies to serialized payloads for the same 41 selected lines. At 237 extra tokens per message the saving falls to 16 tokens. At 238 the index costs 28 more. With two slices, six overhead tokens per message produce a tie. Actual host prompts, tool envelopes and acknowledgements can differ by direction and route. Count them separately for a live estimate.
 
-Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second. The optional third argument sets records per slice. The four output rows give message count, bytes and tokens for all text, index, requests and replies, respectively.
+Can every worker message fit a 1,024-token payload allowance? At 100,000 records per slice, five of the 39 full-text messages exceeded the allowance. The largest contained 1,552 tokens. All 83 messages in the two-round handoff fit, with maxima of 425 tokens for an index, 17 for a request and 370 for a reply. At one million records per slice, four of five full-text messages exceeded the allowance (maximum 2,260). All 15 two-round messages fit, including the largest reply at 905 tokens. A host with a per-message limit can use these maxima to decide whether it needs to split a handoff. Reserve space separately for instructions and tool metadata.
+
+Run from the repository root with the pinned BGL ZIP as the first argument and a directory containing an installation of `js-tiktoken@1.0.21` as the second. The optional third argument sets records per slice. The four output rows correspond to all text, index, requests and replies. Each row gives message count, total bytes, total tokens, largest message in tokens and number of messages exceeding 1,024 tokens.
 
 ```python
 import json, subprocess, sys, tempfile, zipfile
@@ -1318,8 +1320,10 @@ counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
 const parts = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 for (const part of parts) {
   const messages = part.map(x => JSON.stringify(x));
+  const sizes = messages.map(x=>enc.encode(x).length);
   console.log(messages.length, messages.reduce((s,x)=>s+Buffer.byteLength(x),0),
-              messages.reduce((s,x)=>s+enc.encode(x).length,0));
+              sizes.reduce((s,n)=>s+n,0), Math.max(0,...sizes),
+              sizes.filter(n=>n>1024).length);
 }"""
 subprocess.run(["node", "-e", counter], cwd=sys.argv[2],
                input=json.dumps(parts).encode(), check=True)
