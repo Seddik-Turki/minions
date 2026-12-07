@@ -76,19 +76,23 @@ def depth_candidates(events):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, help="USGS CSV export; default replay compares its magnitude-7 subset with the saved snapshot")
-    parser.add_argument("--depth-candidates", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--depth-candidates", action="store_true",
                         help="list rows needed to recover all strongest events at any inclusive minimum depth")
-    parser.add_argument("--depth-summary", nargs="+", type=finite_decimal, metavar="KM",
+    mode.add_argument("--depth-summary", nargs="+", type=finite_decimal, metavar="KM",
                         help="count and rank all rows in --catalog at each inclusive minimum depth")
+    mode.add_argument("--all-depths", action="store_true",
+                      help="count and rank at every distinct depth in --catalog, deepest first")
     args = parser.parse_args()
-    if args.depth_summary is not None:
-        if args.catalog is None or args.depth_candidates:
-            parser.error("--depth-summary requires --catalog and cannot be combined with --depth-candidates")
+    if args.depth_summary is not None or args.all_depths:
+        if args.catalog is None:
+            parser.error("depth summaries require --catalog")
         try:
             events = qualifying_events(args.catalog.read_text(encoding="utf-8-sig"), minimum_magnitude=None)
         except (OSError, ValueError, csv.Error) as error:
             parser.exit(1, f"Cannot read event catalog: {error}\n")
-        print(json.dumps({"catalogEvents": len(events), "cutoffs": depth_summaries(events, args.depth_summary)}))
+        cutoffs = sorted({depth for _, depth in events.values()}, reverse=True) if args.all_depths else args.depth_summary
+        print(json.dumps({"catalogEvents": len(events), "cutoffs": depth_summaries(events, cutoffs)}))
         return
     path = Path(__file__).parent / "receipts" / "usgs-event-extrema.json"
     receipt = json.loads(path.read_text(encoding="utf-8"))
