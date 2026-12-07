@@ -65,6 +65,7 @@
     "bench/rank-hourly-alerts.py",
     "bench/check-three-set-overlap.py",
     "bench/check-csv-lookup.py",
+    "bench/compare-prediction-runs.py",
     "bench/check-pairwise-ranking.py",
     "bench/compare-csv-windows.py",
     "bench/check-percentile-limit.py",

@@ -27447,6 +27447,8 @@ The window-balanced plan scored 17 more windows correctly overall, but it did be
 
 Participant 25 accounts for a net gain of 38 windows under the window-balanced plan: 40 correct only under that plan and two only under the activity-balanced plan. Omitting this participant from the score, with all predictions held fixed, changes the pooled difference from +17 to −21 windows. No other single omission erases the lead. This is a sensitivity check on the recorded predictions. Retraining with a participant excluded would require new predictions.
 
+Run `python bench/compare-prediction-runs.py manifest.csv first.csv second.csv` with columns `id,group,truth` in the manifest and `id,prediction` in each run. The checker requires each manifest ID exactly once per run, rejects unexpected IDs, and compares labels as exact strings. It emits the four counts per group in JSON.
+
 For a participant-level review, join both out-of-fold predictions on the original window ID and verify that each expected ID occurs once in each plan. Then a worker can return four counts per participant: correct under both, first only, second only and neither. These counts preserve the three comparisons above and allow a reviewer to request source IDs for a particular participant. Append this to the preceding replay.
 
 ```python
