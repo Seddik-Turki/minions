@@ -22210,6 +22210,38 @@ for name in survey["PUBLISHED"]:
 print(sum(counts.values()), sorted(counts.items()), len(states))
 ```
 
+#### Which Python paths gained their first statement beyond a docstring?
+
+Across the 26 adjacent release comparisons, 304 Python paths went from absent to containing a statement beyond a module docstring. No existing path moved into that class from an empty file, comments or a lone docstring. A queue limited to edits of existing files would therefore miss all 304 arrivals. Give the worker an added-path inventory for this question. The unit is a path in one transition, so a rename or a returning file can count as an arrival.
+
+In the other direction, 267 paths containing statements disappeared and one remained present as an empty file. In pip 21.3, `pip/_vendor/urllib3/packages/__init__.py` was 108 bytes, imported `ssl_match_hostname` and listed it in `__all__`. In 22.0 the same path contained zero bytes. A removed-path inventory alone misses that change. These classifications describe syntax in shipped members. A claim about effects on callers requires separate evidence.
+
+Append this replay to the statement inventory in the preceding section. The first wheel supplies the baseline.
+
+```python
+previous = None
+transition_counts = Counter()
+examples = {}
+for name in survey["PUBLISHED"]:
+    version = name.split("-")[1]
+    current = {}
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        for path in wheel.namelist():
+            if path.startswith("pip/") and path.endswith(".py"):
+                assert path not in current
+                current[path] = states[hashlib.sha256(wheel.read(path)).digest()]
+    if previous is not None:
+        for path in sorted(current.keys() | previous.keys()):
+            old, new = previous.get(path, "absent"), current.get(path, "absent")
+            if old == new or "other statements" not in (old, new):
+                continue
+            transition_counts[old, new] += 1
+            examples.setdefault((old, new), (version, path))
+    previous = current
+for change, count in sorted(transition_counts.items()):
+    print(change, count, examples[change])
+```
+
 #### How many files carry the same vendored notice?
 
 A worker inventorying notice wording can review one copy of the Colorama header. A worker answering *which shipped files carry it* also needs the release and path of each match. The exact same comment appeared in 137 Python file occurrences across the pinned wheels. Twelve wheels had six matching modules each, five had 13 each, and ten shipped no Python modules under `pip/_vendor/colorama/`.
