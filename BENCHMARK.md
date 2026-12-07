@@ -7644,6 +7644,8 @@ Would keeping a single trip also preserve the earliest scheduled arrival at ever
 
 There were 5,324 slot-and-destination pairs reachable from at least two boarding visits. Their arrival times differed in 1,918 pairs across 213 slots. The largest spread was 13 minutes: on route 66, direction 1, two visits departed stop 926 at 14:51 and reached stop 1323 at 15:17 and 15:30. To inspect that pair, run `python bench/survey-gtfs-departures.py FEED.zip --service-date 2026-12-07 --trip-matches 66 1 926 14:51:00 --drop-off-stop 1323`. Each returned visit identifies the first later regular drop-off by stop sequence and reports its recorded arrival time. A blank arrival stays null even if a departure clock or later timed visit exists. Each visit is scored by its earliest scheduled regular drop-off at that exact stop after boarding, including when a trip visits it more than once. A rider choosing a trip needs the arrival associated with that trip. For this pinned service date the relevant regular drop-offs had recorded arrival times. A host preparing one handoff per tied slot can retain a smallest set of boarding visits that covers the earliest scheduled arrival at every reachable stop. Across the 412 slots on December 7, this took **533 of 871 visits**. One visit sufficed in 294 slots, two were necessary in 115, and three were necessary in three. Thus a fixed two-visit allowance would lose an earliest arrival or a destination in three slots. This preserves the destination and earliest-time answers. A request for *every trip* attaining those times still needs the other tied witnesses. For a byte comparison, encode each slot as one compact UTF-8 JSON line containing the boarding key and its visits. Each visit carries its trip ID, boarding sequence and a sorted list of reachable stop IDs with scheduled arrival seconds. Sending all visits required 215,439 bytes. The smallest packets preserving every earliest arrival used 143,222 bytes in total (33.5% fewer). In this feed, each byte minimum was attainable with the minimum visit count. Three slots had equally small visit counts with different byte lengths; choosing the longer alternatives raised the total to 143,225 bytes. This measures the specified packet format. Prompts, worker tokens and response quality were unmeasured.
 
+For a rider asking for *all* earliest trips, keep each boarding visit that ties for first at any downstream stop. This retains 823 of 871 visits. In 278 of the 412 slots, preserving all tied options requires more visits than preserving one witness per destination. Sending every downstream arrival for those 823 visits costs 209,416 bytes. Keeping just the stops where each visit ties for first brings the total to **181,962 bytes**, about 15.5% below the full 215,439-byte handoff. After decoding, the replay checks every destination, trip ID, boarding sequence and earliest arrival against the full timetable. The filtered packet answers the earliest-trip question; a rider asking for a later alternative needs the original arrivals.
+
 Continue the preceding replay with:
 
 ```python
@@ -7692,6 +7694,20 @@ for key, choices in sorted(options.items()):
     byte_totals["longest among fewest"] += max(tied_sizes)
     byte_totals["smallest overall"] += min(size for n, size in eligible)
     byte_totals["slots with unequal minimum-cover sizes"] += min(tied_sizes) != max(tied_sizes)
+    winners = [i for i in indices if covers[i]]
+    byte_totals["every earliest visit"] += packet_bytes(winners)
+    byte_totals["visits retained for all ties"] += len(winners)
+    byte_totals["slots needing extra witnesses"] += len(winners) > least_visits
+    byte_totals["slots with dispensable visits"] += len(winners) < len(rows)
+    expected = {(stop, i) for stop in targets for i, a in enumerate(per_visit)
+                if a.get(stop) == fastest[stop]}
+    winning_rows = [[rows[i][0], rows[i][1], [(s, t) for s, t in rows[i][2] if s in covers[i]]]
+                    for i in winners]
+    encoded = json.dumps([key, winning_rows], separators=(",", ":"), ensure_ascii=False) + "\n"
+    byte_totals["only earliest stop entries"] += len(encoded.encode())
+    _, decoded = json.loads(encoded)
+    assert {(s, trip, seq, t) for trip, seq, stops in decoded for s, t in stops} == {
+        (s, choices[i][0], choices[i][1], fastest[s]) for s, i in expected}
     minimum_visits[least_visits] += 1
     summary["one visit preserves all earliest arrivals"] += any(a == fastest for a in per_visit)
     differs = False
