@@ -20,3 +20,5 @@ The two-paper trial measures a different cost. Grouping used 965 worker tokens a
 ## Launch readiness
 
 The offline build-log demo gives a visitor something to verify before configuring a provider. The open onboarding check is an attended run in each supported host, starting with a clean project and the repository link and ending with a real tool-backed answer and verified citations. Record the first point where a tester needs help. That result will say more about readiness for a public launch than the commit count.
+
+On December 7, an anonymous request to the Minions repository API returned HTTP 404. The same check returned 200 for the public GitHub Docs repository and for GitHub's daily and weekly Trending pages. The current tester branch can be shared with authorized testers. A public launch needs a repository URL that a signed-out visitor can open. Once a public URL is available, try the copyable setup prompt from that URL in a fresh project and verify the receipt before promoting it. [GitHub discovery guide](https://docs.github.com/en/get-started/exploring-projects-on-github/finding-ways-to-contribute-to-open-source-on-github)
