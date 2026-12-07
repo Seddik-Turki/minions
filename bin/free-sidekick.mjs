@@ -1066,7 +1066,8 @@ else switch (command) {
       const log = readFileSync(path.join(packageRoot, 'demo/asset-build.log'), 'utf8').split(/\r\n|\r|\n/);
       const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
       const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
-        arm, hostTokens: run.hostInputTokens + run.hostOutputTokens,
+        arm, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
+        hostTokens: run.hostInputTokens + run.hostOutputTokens,
         freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
         answer: run.answer
       }));
@@ -1076,14 +1077,15 @@ else switch (command) {
       const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
       if (rest.includes('--json')) {
         console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
-          arms, evidence, hostTokensSaved, hostPercentReduction}));
+          arms, evidence, hostTokensSaved, hostPercentReduction, billingMeasured: false}));
       } else {
         console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
         for (const row of arms) {
           const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
-          console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens, ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
+          console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
         }
         console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
+        console.log('Host counts come from each Claude Code final result event. Billing and plan credits were unmeasured.');
         console.log('Check the failed stage, missing file and skipped stage against the saved answers:');
         for (const row of evidence) console.log(`${pilot.fixture}:${row.line}  ${row.text}`);
         console.log(`\nNative subagent answer\n${native.answer}\n\nMinions answer\n${free.answer}`);

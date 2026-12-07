@@ -3271,6 +3271,10 @@ test('build-log pilot replays both recorded answers and separates host and worke
   const pilot=JSON.parse(await readFile(new URL('./build-log-pilot.json',import.meta.url),'utf8'));
   assert.deepEqual(report.arms.map(r=>[r.arm,r.hostTokens,r.freeWorkerTokens]),[
     ['native',169836,0],['free',48091,2027]]);
+  assert.deepEqual(report.arms.map(r=>[r.hostInputTokens,r.hostOutputTokens]),[[169188,648],[47718,373]]);
+  assert.equal(report.billingMeasured,false);
+  assert.match(text,/47,718 input \+ 373 output/);
+  assert.match(text,/Billing and plan credits were unmeasured/);
   assert.equal(report.hostTokensSaved,121745);
   assert.equal(report.hostPercentReduction,72);
   for(const row of report.arms) {
