@@ -2353,6 +2353,12 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[1,3]);
   answer='See (terminal: lines 2\u20113). Ignore (terminal: lines 3-1), (terminal 1,000) and (terminal 1.txt).';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
+  const sensor=JSON.parse(await readFile(new URL('./bench/receipts/har-participant-means.json',import.meta.url),'utf8'));
+  answer=sensor.answer;
+  const replay=await delegate({...args,terminalOutput:sensor.terminalOutput});
+  assert.deepEqual(replay.sourceLines,[{file:'<terminal>',line:2,text:'2 302 -39.357642582',citedEndLine:10}]);
+  answer='Ignore (table rows 2-3), (terminal rows 3-2) and (terminal rows 1,000).';
+  assert.equal((await delegate(args)).sourceLines,undefined);
   answer='Boundary cited as terminal:2 and terminal:3. Ignore /tmp/terminal:1, terminal:1.5 and terminal:1-extra. Also ignore terminal:1,000 rows.';
   assert.deepEqual((await delegate(args)).sourceLines?.map(entry=>entry.line),[2,3]);
   answer='(**Terminal:3**;terminal:2,terminal:1) and "terminal:2".';
