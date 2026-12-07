@@ -21664,6 +21664,51 @@ for release in ('20.0','20.1'):
         print(release, len(data), data.decode().strip())
 ```
 
+#### How many edits survive a preview of the first and last source lines?
+
+An agent can read a fixed number of lines from each end of an updated file, compare them with the previous release and still miss an edit in the middle. Across 3,448 changed same-path Python file comparisons in the pinned pip wheels, 433 became identical after CRLF-to-LF normalization. For the remaining 3,015 comparisons, the table counts edits whose head and tail matched at both ends.
+
+| Lines read from each end of each version | Edits invisible in the excerpts | Still invisible with the total line count |
+| ---: | ---: | ---: |
+| 1 | 2,360 | 626 |
+| 3 | 1,944 | 540 |
+| 10 | 1,174 | 331 |
+| 25 | 683 | 209 |
+
+For example, pip 20.0 and 20.1 both shipped 180 lines in `pip/_internal/commands/show.py`. Reading 25 lines from each end of both versions would miss the first differing line, 145. When assigning a release review, compare the complete files locally and send the worker the changed regions. This replay preserves the final newline when present and counts a final unterminated line once.
+
+Append to the ordered-digest replay above.
+
+```python
+from collections import Counter
+widths = (1, 3, 10, 25)
+misses, same_count = Counter(), Counter()
+newline_only = 0
+example = None
+by_release = {name.split("-")[1]:name for name in pins}
+def lines(data):
+    pieces = data.replace(b'\r\n',b'\n').split(b'\n')
+    return [p+b'\n' for p in pieces[:-1]] + ([pieces[-1]] if pieces[-1] else [])
+from contextlib import ExitStack
+with ExitStack() as stack:
+    books = {v:stack.enter_context(ZipFile(directory/name)) for v,name in by_release.items()}
+    for tickets in changes.values():
+        for old, new, member in tickets:
+            a,b = [lines(books[v].read(member)) for v in (old,new)]
+            if a == b:
+                newline_only += 1
+                continue
+            for w in widths:
+                if a[:w] == b[:w] and a[-w:] == b[-w:]:
+                    misses[w] += 1
+                    if len(a) == len(b):
+                        same_count[w] += 1
+                        if w == 25 and example is None:
+                            i = next(i for i,(x,y) in enumerate(zip(a,b),1) if x != y)
+                            example = (old,new,member,len(a),i)
+print(newline_only,[(w,misses[w],same_count[w]) for w in widths],example)
+```
+
 #### When can a worker reuse a release diff in reverse?
 
 Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
