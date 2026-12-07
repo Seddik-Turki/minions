@@ -24,19 +24,19 @@ If you received a [tester tarball](#testing-from-an-npm-tarball) or a [Git bundl
 
 ### Try the saved build-log demo
 
-With Node.js 22+, run this from the Minions checkout or the installed `node_modules/free-sidekick` directory. It checks a recorded NVIDIA worker answer against the original build log on your machine.
+A saved NVIDIA worker investigated a failed web build. Follow its citations to inspect the original log on GitHub.
+
+| What happened | Evidence in the build log |
+| --- | --- |
+| The cache recovered on retry. | [Line 4](demo/asset-build.log#L4) · `cache restore succeeded` |
+| The icon was missing. | [Line 7](demo/asset-build.log#L7) · `manifest input missing: assets/icons/pause.svg` |
+| The manifest stage failed. | [Line 8](demo/asset-build.log#L8) · `asset-manifest failed with exit code 2` |
+| Packaging was skipped. | [Line 10](demo/asset-build.log#L10) · `package-web skipped: prerequisite asset-manifest failed` |
+
+To replay the [saved worker answer](bench/receipts/bundled-demo-stdio.json) locally, run this with Node.js 22+ from the Minions checkout or the installed `node_modules/free-sidekick` directory.
 
 ```sh
 node bin/free-sidekick.mjs demo
-```
-
-The saved worker found the missing asset and traced its effect on the build:
-
-```text
-Failed stage: asset-manifest (<terminal>:8)
-Missing input: assets/icons/pause.svg (<terminal>:7)
-Skipped stage: package-web (<terminal>:10)
-Cache retry: cache restore succeeded (<terminal>:4)
 ```
 
 With the CLI on your PATH, run `free-sidekick demo` from any directory. The demo prints the original log lines below the findings so you can check each citation. This replay works without an API key or network connection. Use `free-sidekick demo --json` to inspect the saved answer, serving model, cited lines and original worker usage. Its `recordedAttempts` show the requests and tokens used to produce the saved answer. The `receiptFile` path starts at the Minions installation directory. From any project with the CLI on PATH, run `free-sidekick benchmarks receipt bench/receipts/bundled-demo-stdio.json` to read the full packaged trial. If you launch Minions with Node, use the same CLI path you used for the demo and replace `demo --json` with `benchmarks receipt bench/receipts/bundled-demo-stdio.json`.
