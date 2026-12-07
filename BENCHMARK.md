@@ -3422,6 +3422,8 @@ Across both members of all 27 wheels, the complete numbered-line packets used 13
 
 One [saved worker trial](bench/receipts/pip-wheel-python39.json) used four lines from pip 26.0 and 26.1. Asked which release admits Python 3.9, Cerebras `gpt-oss-120b` read the packet, answered both release decisions correctly and cited all four lines accurately. The overall review was incorrect because its explanation claimed compatibility with any Python 3 interpreter, which the two minimum-version declarations rule out. The single run used two requests, 550 input tokens and 301 output tokens. Host usage was unmeasured.
 
+In a fresh delegation with the same task and served model, the parent withheld the final row (pip 26.1's Python requirement). The worker correctly identified 26.0 as eligible and acknowledged that the remaining evidence could not establish 26.1 eligibility. Its decision table nevertheless labeled 26.1 `No`. All three citations quoted the excerpt accurately. The review marked the answer incorrect because the supported decision was unknown. The control used two requests, 527 input tokens and 343 output tokens. A reviewer can resolve this case by requesting the missing `Requires-Python` header from 26.1's `METADATA`.
+
 Run this from the checkout root with the wheel directory as its first argument. Scanning stops at the blank line that ends the header block. The assertion checks the selected values against a header parser, including multiplicity and order.
 
 ```python

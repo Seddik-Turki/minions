@@ -64,5 +64,69 @@
     "releaseDecisionsCorrect": 2,
     "citationsCorrect": 4,
     "reason": "Both decisions and tag comparison are correct. The claim that the distribution is compatible with any Python 3 interpreter exceeds the evidence and conflicts with the version constraints."
+  },
+  "missingFieldControl": {
+    "terminalOutput": "pip-26.0.dist-info/WHEEL:4 Tag: py3-none-any\npip-26.0.dist-info/METADATA:6 Requires-Python: >=3.9\npip-26.1.dist-info/WHEEL:4 Tag: py3-none-any",
+    "run": {
+      "delegationId": "8251c2b5-f902-4a5a-a2b4-07ad1eacc75e",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "**Decision**\n\n| Release | Declares support for Python 3.9? |\n|---------|-----------------------------------|\n| **pip‑26.0** | **Yes** – the `Requires‑Python` field in its `METADATA` file states `>=3.9`. |\n| **pip‑26.1** | **No** – there is no `Requires‑Python` field in the supplied evidence for this release. Consequently we cannot assert that it admits Python 3.9. |\n\n**Citations**\n\n* **pip‑26.0** – `METADATA:6 Requires-Python: >=3.9` <terminal>:2  \n* **pip‑26.1** – No `Requires-Python` line appears in its `WHEEL` file (the only line shown is the tag) <terminal>:3  \n\n**Tag analysis**\n\nBoth releases share the same wheel tag:\n\n* `Tag: py3-none-any` <terminal>:1 (for 26.0) and <terminal>:3 (for 26.1)\n\nThe `py3-none-any` tag indicates compatibility with *any* Python 3 version, but it does **not** distinguish whether a release explicitly requires Python 3.9 or later. The decisive information comes from the `Requires-Python` metadata field, which is present only for 26.0. Hence the wheel tag alone does not differentiate the two releases with respect to Python 3.9 support.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "pip-26.0.dist-info/METADATA:6 Requires-Python: >=3.9"
+        },
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "pip-26.1.dist-info/WHEEL:4 Tag: py3-none-any"
+        },
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "pip-26.0.dist-info/WHEEL:4 Tag: py3-none-any"
+        }
+      ],
+      "attempts": [
+        {
+          "delegationId": "8251c2b5-f902-4a5a-a2b4-07ad1eacc75e",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "cerebras",
+          "route": "sidekick-cerebras-gptoss",
+          "model": "gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 527,
+          "outputTokens": 343,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 821
+        }
+      ],
+      "turn": 1
+    },
+    "review": {
+      "verdict": "incorrect",
+      "expected": [
+        "admits",
+        "unknown from excerpt"
+      ],
+      "citationsCorrect": 3,
+      "reason": "The table labels 26.1 No even though the explanation acknowledges insufficient evidence. The only supplied 26.1 row is a wheel tag."
+    }
   }
 }
