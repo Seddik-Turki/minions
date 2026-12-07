@@ -22897,6 +22897,75 @@ print(source["line"], source["endLine"], len(examples))
 print(list(zip([len(p.encode("utf-8")) for p in packets], tokens)))
 ```
 
+Does the shorter layout for that method generalize? Counting each parseable, example-bearing docstring occurrence separately gave 1,557 assignments across the 27 wheels. The cited source excerpt was shorter for 795, the parsed JSON for 733, and 29 tied. Each packet identifies its release, member, owner and source range. The parsed format retains ordered examples and drops the surrounding explanatory prose.
+
+| Fit within 512 o200k_base tokens | Docstring occurrences |
+| --- | ---: |
+| Both layouts | 1,480 |
+| Source excerpt only | 27 |
+| Parsed examples only | 40 |
+| Neither layout | 10 |
+
+For a question answerable from the ordered examples alone, selecting a fitting layout admitted 1,547 assignments. For a review that requires the author's explanation, the source excerpt fit for 1,507. These counts use one complete docstring per packet, repeat release occurrences and exclude the four malformed doctest blocks. They measure input fit; no worker answers were scored. Continue the preceding replay to reproduce the table.
+
+```python
+from collections import Counter
+from functools import lru_cache
+from io import BytesIO, TextIOWrapper
+from tokenize import detect_encoding
+import warnings
+
+@lru_cache(maxsize=None)
+def example_rows(payload):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(payload)
+    encoding, _ = detect_encoding(BytesIO(payload).readline)
+    with TextIOWrapper(BytesIO(payload), encoding=encoding) as stream:
+        lines = stream.read().split("\n")
+    rows = []
+    def visit(node, scope):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope = (*scope, node.name)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            text = ast.get_docstring(node, clean=False)
+            if text and ">>>" in text:
+                try:
+                    examples = doctest.DocTestParser().get_examples(text)
+                except ValueError:
+                    examples = []
+                if examples:
+                    line, end = node.body[0].lineno, node.body[0].end_lineno
+                    parsed = [{"source": e.source, "expectedOutput": e.want, "expectedException": e.exc_msg,
+                               "inlineOptions": {k: e.options[v] for k, v in doctest.OPTIONFLAGS_BY_NAME.items()
+                                                 if v in e.options}} for e in examples]
+                    rows.append((".".join(scope) or "<module>", line, end, "\n".join(lines[line-1:end]), parsed))
+        for child in ast.iter_child_nodes(node):
+            visit(child, scope)
+    visit(tree, ())
+    return rows
+
+messages = []
+for filename in survey["PUBLISHED"]:
+    release = filename.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](directory, release)) as wheel:
+        for path in wheel.namelist():
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            for name, line, end, literal, parsed in example_rows(wheel.read(path)):
+                messages.append(packet([release, path, name, line, end, literal]))
+                messages.append(packet({"version": release, "member": path, "owner": name,
+                                        "matches": [{"line": line, "endLine": end, "examples": parsed}]}))
+sizes = json.loads(subprocess.check_output(["node", "-e", count], input=json.dumps(messages).encode()))
+results = Counter()
+for original, structured in zip(sizes[::2], sizes[1::2], strict=True):
+    results["source smaller" if original < structured else
+            "parsed smaller" if structured < original else "equal"] += 1
+    results[original <= 512, structured <= 512] += 1
+assert len(sizes) == 2 * 1557
+print(results)
+```
+
 #### Does a docstring citation include anything outside the expression?
 
 Across 79,050 docstring occurrences in the Python members of the 27 pinned wheels, 79,049 occupied physical lines with only whitespace outside the expression. One citation also included a lint directive. In pip 21.1, `pip/_vendor/tenacity/_utils.py` lines 143–149 end with `# noqa: E501` after the closing quotes. A reviewer quoting those physical lines should keep the directive separate from the documentation. No occurrence in this corpus shared its boundary lines with a definition header or a following executable statement. A one-line definition such as `def f(): "example"` still needs that distinction when reviewing other inputs.
