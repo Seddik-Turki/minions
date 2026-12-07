@@ -417,6 +417,7 @@ From a source checkout, choose the check that matches your setup.
 
 | What to verify | Command | What it exercises |
 | --- | --- | --- |
+| Worker guide links after editing benchmark headings | `node --test --test-name-pattern="direct worker guide evidence links" benchmark.test.mjs` | Resolves the guide's linked topics, receipts, replays and source files against the checkout. |
 | Full Node release | `npm run test:release` | Runs the main Node tests, then the fresh-install package suite. |
 | Installation on a second laptop with Node and npm | `node --test package.test.mjs` | Packs the checkout, installs the tarball offline in a temporary project, compares release files, starts the registered MCP server and checks the usage dashboard. |
 | Research tools with Python 3.12 available as `python` | `npm run test:bench-python` | Runs the offline benchmark unit tests and the flight-weather scoring suite. |
