@@ -128,5 +128,71 @@
       "citationsCorrect": 3,
       "reason": "The table labels 26.1 No even though the explanation acknowledges insufficient evidence. The only supplied 26.1 row is a wheel tag."
     }
+  },
+  "guidedMissingField": {
+    "task": "Read the supplied wheel evidence with read_file. For Python 3.9, which of these two releases admits this interpreter according to the declarations? Cite the excerpt row for each decision as <terminal>:N. Explain whether the wheel tag alone distinguishes them, citing both tag rows. Stay within the supplied evidence. For each release choose exactly one decision: admits, excludes, or unknown from excerpt. For an unknown, name the member and field needed to resolve it.",
+    "terminalOutput": "pip-26.0.dist-info/WHEEL:4 Tag: py3-none-any\npip-26.0.dist-info/METADATA:6 Requires-Python: >=3.9\npip-26.1.dist-info/WHEEL:4 Tag: py3-none-any",
+    "run": {
+      "delegationId": "7d262fff-82eb-4f46-9a02-399472e8b4d9",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "cerebras",
+        "model": "gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "**pip 26.0** – **admits**  \n- Tag row: `<terminal>:1` – `Tag: py3‑none‑any` (compatible with any Python 3, including 3.9).  \n- Requires‑Python row: `<terminal>:2` – `Requires-Python: >=3.9` (explicitly allows Python 3.9).  \n\n**pip 26.1** – **admits**  \n- Tag row: `<terminal>:3` – `Tag: py3‑none‑any` (again compatible with any Python 3, thus with 3.9).  \n- No `Requires-Python` field is present, so there is no additional version restriction; the tag alone suffices to admit Python 3.9.\n\n**Does the wheel tag alone distinguish the two releases?**  \nNo. Both releases have the identical tag `py3‑none‑any` (rows `<terminal>:1` and `<terminal>:3`). The tag does **not** differentiate them; the only difference in the supplied evidence is the presence of an explicit `Requires-Python: >=3.9` line for pip 26.0.  \n\n**Conclusion** – Both releases admit the Python 3.9 interpreter. The wheel tag does not discriminate between them; only the `Requires-Python` metadata for pip 26.0 provides extra information, while pip 26.1 lacks that field but is still admitted by the universal `py3` tag.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "pip-26.0.dist-info/WHEEL:4 Tag: py3-none-any"
+        },
+        {
+          "file": "<terminal>",
+          "line": 2,
+          "text": "pip-26.0.dist-info/METADATA:6 Requires-Python: >=3.9"
+        },
+        {
+          "file": "<terminal>",
+          "line": 3,
+          "text": "pip-26.1.dist-info/WHEEL:4 Tag: py3-none-any"
+        }
+      ],
+      "attempts": [
+        {
+          "delegationId": "7d262fff-82eb-4f46-9a02-399472e8b4d9",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "cerebras",
+          "route": "sidekick-cerebras-gptoss",
+          "model": "gpt-oss-120b",
+          "requests": 3,
+          "inputTokens": 1116,
+          "outputTokens": 1095,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 3,
+          "failedToolCalls": 1,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1454
+        }
+      ],
+      "turn": 1
+    },
+    "review": {
+      "verdict": "incorrect",
+      "expected": [
+        "admits",
+        "unknown from excerpt"
+      ],
+      "citationsCorrect": 3,
+      "reason": "The answer inferred that pip 26.1 has no additional restriction from an excerpt that contains no METADATA line for that release."
+    }
   }
 }
