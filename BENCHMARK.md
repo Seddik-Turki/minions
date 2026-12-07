@@ -27591,3 +27591,51 @@ with tempfile.TemporaryDirectory() as local:
                 assert version == sys.argv[2] and url.startswith("file:")
                 print(version, call.lineno, "on", sys.argv[2], type(source).__name__)
 ```
+
+### Does a change in local file links change the downloaded wheel?
+
+A worker comparing two pip releases can observe a different number of source links even when both select identical payloads. In a local directory containing the 27 pinned pip wheels, two empty files named as wheels for another project, and a README, pip 23.3's flat-directory source yielded all 30 names. With project name `PIP`, pip 24.0 yielded exactly the 27 pip wheel names. The two decoys exercise filename filtering only. In fresh isolated Python processes, both releases successfully downloaded `pip==23.1` from that directory, and both resulting files matched the pinned wheel's SHA-256.
+
+For a migration review, report the source's emitted names separately from the selected artifact and digest. If the question concerns installation, test that operation too. This replay exercises a pinned, dependency-free download on CPython 3.12.
+
+Save this as `wheelhouse_review.py` in the checkout and run `python -I wheelhouse_review.py WHEEL_DIRECTORY 23.3`, then repeat with `24.0`.
+
+```python
+import hashlib, os, runpy, shutil, sys, tempfile
+from pathlib import Path
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+directory, version = Path(sys.argv[1]), sys.argv[2]
+implementation = survey["pinned_wheel"](directory, version).resolve()
+sys.path.insert(0, str(implementation))
+from pip._internal.cli.main import main
+from pip._internal.index import sources
+assert Path(sources.__file__).is_relative_to(implementation)
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    house, dest = root / "wheelhouse", root / "downloads"
+    house.mkdir()
+    for filename in survey["PUBLISHED"]:
+        shutil.copyfile(survey["pinned_wheel"](directory, filename.split("-")[1]), house / filename)
+    for name in ("other_demo-1.0-py3-none-any.whl", "other_demo-2.0-py3-none-any.whl", "README.txt"):
+        (house / name).touch()
+    options = dict(candidates_from_page=lambda link: (), page_validator=lambda link: True,
+                   expand_dir=True, cache_link_parsing=True)
+    if version == "24.0":
+        options["project_name"] = "PIP"
+    _, source = sources.build_source(str(house), **options)
+    links = {link.filename for link in source.file_links()}
+    names = set(survey["PUBLISHED"])
+    assert links == (names if version == "24.0" else {p.name for p in house.iterdir()})
+    print("file links", len(links), "extra", sorted(links - names))
+    os.environ["PIP_CONFIG_FILE"] = os.devnull
+    status = main(["--isolated", "--disable-pip-version-check", "download", "--no-index",
+                   "--no-cache-dir", "--no-deps", "--only-binary=:all:", "--find-links",
+                   str(house), "--dest", str(dest), "pip==23.1"])
+    artifact, = dest.iterdir()
+    expected = survey["pinned_wheel"](directory, "23.1")
+    assert status == 0 and artifact.name == expected.name
+    assert hashlib.sha256(artifact.read_bytes()).hexdigest() == survey["PUBLISHED"][artifact.name]
+    print("verified", artifact.name)
+```
