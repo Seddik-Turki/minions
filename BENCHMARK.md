@@ -22605,6 +22605,10 @@ A release lead can give a worker a smaller queue when the task is specifically t
 
 Give a documentation reviewer both release labels, the full path and the source diff. Tree equality ignores ordinary comments and formatting, so other textual edits may coexist with a docstring change. Docstrings are observable through Python's `__doc__` attribute and may supply help text. A review of all documentation changes would also need the files with mixed code and docstring edits.
 
+What if the documentation reviewer owns changes to docstrings even when the same file also changes code? Comparing docstring text together with its owning module, class or function identified **862 changed file pairs**. The 164 focused candidates covered 19.0% of this queue. The other 698 pairs also changed the tree after stripping docstrings. In pip 20.1, for example, `pip/_internal/cache.py` gained documentation for `WheelCache.get_cache_entry` alongside other syntax changes.
+
+A compact worker assignment can carry the release pair, file path, qualified owner and the added or removed text. Across these file pairs the inventory differences contained 1,444 removed and 2,059 added docstring occurrences. Rewording counts once on each side. Moving a documented definition to a differently named scope also changes the inventory. Repeated definitions at the same qualified name retain their multiplicity, but swapping their docstrings can leave the multiset unchanged. The denominator covers edited same-path Python members only.
+
 Run from the checkout with the pinned wheel directory as the argument. The parser reads archived source without importing it. Only a leading string expression in a module, class or function body qualifies as a docstring.
 
 ```python
@@ -22628,6 +22632,26 @@ def fingerprints(payload):
                 del scope.body[0]
     return original, fingerprint()
 
+@lru_cache(maxsize=None)
+def doc_inventory(payload):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = compile(payload, "<wheel member>", "exec", ast.PyCF_ONLY_AST)
+    result = Counter()
+    def visit(node, owner):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            owner = (*owner, (type(node).__name__, node.name))
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            doc = ast.get_docstring(node, clean=False)
+            if doc is not None:
+                result[(owner, doc)] += 1
+        for child in ast.iter_child_nodes(node):
+            visit(child, owner)
+    visit(tree, ())
+    return result
+
+doc_counts = Counter()
+mixed_example = []
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 names = sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."))))
 previous = {}
@@ -22643,6 +22667,17 @@ for name in names:
             continue
         old, old_stripped = fingerprints(previous[p])
         new, new_stripped = fingerprints(current[p])
+        prior_docs = doc_inventory(previous[p])
+        next_docs = doc_inventory(current[p])
+        if prior_docs != next_docs:
+            category = "mixed" if old_stripped != new_stripped else "focused"
+            doc_counts[category] += 1
+            removed = prior_docs - next_docs
+            added = next_docs - prior_docs
+            doc_counts["removed"] += removed.total()
+            doc_counts["added"] += added.total()
+            if category == "mixed" and not mixed_example:
+                mixed_example.append((name, p, [(owner, text[:65]) for owner, text in added][:1]))
         if old == new:
             counts["equalTree"] += 1
         elif old_stripped == new_stripped:
@@ -22653,6 +22688,7 @@ for name in names:
     previous = current
 print(dict(counts), len({name for name, path in examples}))
 print(examples[:3])
+print(doc_counts, mixed_example)
 ```
 
 #### Which Python paths gained their first statement beyond a docstring?
