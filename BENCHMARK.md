@@ -27196,3 +27196,44 @@ forced = {next(iter(owners)) for owners in providers.values() if len(owners) == 
 assert forced == set(team)
 print(sorted(forced))
 ```
+
+### What is the smallest reply limit that still covers every first-departure example?
+
+With one reply per carrier, **11 flight examples per reply** is sufficient for all 58 requirements. The seven-carrier assignment below returns 11 examples each from AA, B6, DL and EV, six from FL, five from UA and three from US. Reassigning examples shared by several carriers brings the largest reply down from 28 under alphabetical assignment to 11.
+
+Ten examples per reply fails even if all nine eligible carriers participate. Eleven airport-day and category combinations have EV as their sole eligible carrier, so every complete plan needs at least eleven EV examples. The limit here counts examples. A token budget also requires measuring the serialized replies.
+
+Append this to the airline replay. Each worker gets one slot per allowed example. If a slot is occupied, the search tries to move its previous assignment to another eligible slot. The replay checks all 58 assigned flight IDs against the original earliest departures.
+
+```python
+def capped_plan(team, cap):
+    assigned = {}
+    def place(key, visited):
+        for owner in sorted(providers[key].intersection(team)):
+            for slot in range(cap):
+                pos = (owner, slot)
+                if pos in visited:
+                    continue
+                visited.add(pos)
+                if pos not in assigned or place(assigned[pos], visited):
+                    assigned[pos] = key
+                    return True
+        return False
+    for key in sorted(providers):
+        if not place(key, set()):
+            return None
+    return assigned
+
+for available in (team, tuple(carriers)):
+    for cap in range(1, len(providers) + 1):
+        plan = capped_plan(available, cap)
+        if plan is not None:
+            break
+    assert set(plan.values()) == set(providers) and len(plan) == len(providers)
+    for (carrier, slot), (day, label) in plan.items():
+        assert slot < cap and carrier in providers[day, label]
+        assert any(row[1:] == (evidence[day, label, carrier], label) for row in earliest(days[day]))
+    only_ev = sum(owners.intersection(available) == {"EV"} for owners in providers.values())
+    print(cap, only_ev, sorted(Counter(c for c, _ in plan).items()))
+    assert cap == only_ev == 11
+```
