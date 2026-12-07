@@ -1,0 +1,75 @@
+{
+  "wheel": "pip 25.1",
+  "path": "pip/_vendor/typing_extensions.py",
+  "task": "For Python 3.8, 3.10, 3.11 and 3.12, which of the two shown @property lines for _UnpackAlias.__typing_unpacked_tuple_args__ belongs to the selected branch? Give the original source line number or neither for each. Cite terminal rows supporting the branch choice. The first number on each row is its original source line.",
+  "terminalOutput": "2695 if sys.version_info >= (3, 12):  # PEP 692 changed the repr of Unpack[]\n2696     Unpack = typing.Unpack\n2701 elif sys.version_info[:2] >= (3, 9):  # 3.9+\n2707     class _UnpackAlias(typing._GenericAlias, _root=True):\n2708         if sys.version_info < (3, 11):\n2709             # needed for compatibility with Generic[Unpack[Ts]]\n2712         @property\n2713         def __typing_unpacked_tuple_args__(self):\n2742 else:  # 3.8\n2743     class _UnpackAlias(typing._GenericAlias, _root=True):\n2746         @property\n2747         def __typing_unpacked_tuple_args__(self):",
+  "expectedSourceLines": {
+    "3.8": 2746,
+    "3.10": 2712,
+    "3.11": 2712,
+    "3.12": null
+  },
+  "delegationId": "90592f16-6e6b-4631-bb08-5c0002f2797d",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "**Python 3.8** – the `@property` line that belongs to the *3.8* branch is the second one, at the original source line **2746** (shown after the `else:  # 3.8` block).【<terminal>:11:14】\n\n**Python 3.10** – the `@property` line that belongs to the *≥3.9 < 3.12* branch (which includes 3.10) is the first one, at the original source line **2712**.【<terminal>:7:14】\n\n**Python 3.11** – the same branch as for 3.10 applies, so the `@property` line is also **2712**.【<terminal>:7:14】\n\n**Python 3.12** – neither of the two `@property` lines is present in the selected branch (Python 3.12 takes the `if sys.version_info >= (3, 12):` path, which does not define `_UnpackAlias` at all). → **neither**.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 11,
+      "text": "2746         @property"
+    },
+    {
+      "file": "<terminal>",
+      "line": 7,
+      "text": "2712         @property"
+    }
+  ],
+  "attempts": [
+    {
+      "delegationId": "90592f16-6e6b-4631-bb08-5c0002f2797d",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 6,
+      "inputTokens": 6795,
+      "outputTokens": 1037,
+      "usageComplete": true,
+      "tools": [
+        "read_file",
+        "search_text",
+        "read_file"
+      ],
+      "httpAttempts": 6,
+      "rateLimits": {
+        "observedAt": "2026-12-07T07:17:56.270Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 994,
+          "resetAt": "2026-12-07T07:26:34.670Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 581,
+          "resetAt": "2026-12-07T07:18:51.912Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "failedToolCalls": 2,
+      "elapsedMs": 4579
+    }
+  ],
+  "turn": 1,
+  "review": "incorrect",
+  "reviewReason": "All four branch choices are correct. The cited terminal rows show decorators only. No cited row establishes the version conditions."
+}

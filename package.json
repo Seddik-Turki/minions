@@ -514,6 +514,7 @@
     "bench/receipts/bgl-tag-coincidence.json",
     "bench/receipts/bgl-grouped-alert-wording.json",
     "bench/receipts/qasper-surrounding-words.json",
+    "bench/receipts/python-decorator-branches.json",
     "bench/receipts/qasper-worker-quote-extension.json",
     "bench/receipts/caption-rank-attribution.json",
     "bench/receipts/qasper-caption-paired-counts.json",

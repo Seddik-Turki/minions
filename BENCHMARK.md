@@ -19543,6 +19543,8 @@ print(sorted(handoff_results.items()))
 
 Across the 27 pinned pip wheels, 10,810 decorator occurrences occupied a physical line containing only `@property` and optional whitespace. For 9,575 occurrences the exact line repeated among property decorators under the same enclosing definition in that file. Including the decorated definition's own name reduced the ambiguous occurrences to four. All four were in pip 25.1's vendored `typing_extensions.py`. Looking up the `_UnpackAlias.__typing_unpacked_tuple_args__` decorator at line 2712 returned both 2712 and 2746, even after checking immediate neighbors. Each shipped occurrence counts once per release. This measures how well a locator identifies a decorator within one file. Matching the text and name across releases still requires checking the method in the target version.
 
+In one [worker trial](bench/receipts/python-decorator-branches.json), Groq's `openai/gpt-oss-120b` read 12 numbered rows from the pip 25.1 file. It selected line 2746 for Python 3.8, line 2712 for 3.10 and 3.11, and neither for 3.12. All four choices were correct. The task also required citations supporting each branch choice. The receipt quotes only the two decorator rows, which contain no version conditions. The parent marked the answer incorrect on that requirement. The run used six requests, 6,795 input tokens and 1,037 output tokens. For a version-specific review, check the cited condition as well as the cited definition.
+
 For decorator findings, send the release, path, decorated definition name, and quoted line. The citation lookup's `--python-definition` option includes decorators in the definition span. When a name repeats, inspect its surrounding code before reusing a citation.
 
 ```python
