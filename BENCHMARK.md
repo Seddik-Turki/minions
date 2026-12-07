@@ -16380,6 +16380,67 @@ for pid, paper in papers.items():
 print(dict(totals))
 ```
 
+#### Can a short caption quote identify the figure a worker used?
+
+In the pinned Qasper test archive, all 2,878 nonblank caption rows had distinct full text, even across papers. All 459 marked caption evidence occurrences resolved to exactly one row in their own paper. When only the first 16 characters were available, every occurrence still identified one row within its paper, but **188 of 459** matched multiple captions across the corpus. At 32, 64 and 128 characters the cross-paper ambiguity counts were 15, 3 and 3. Repeated annotations count separately in these figures.
+
+All three remaining occurrences cite the same short caption in paper 1801.04433, “Table 3: Evaluation Results”. Its entire text is the beginning of a longer caption in paper 2004.02214. Increasing the prefix budget cannot disambiguate that quote under a starts-with search. Use the paper ID and one-based caption index when handing a figure to a worker. Full caption equality identifies the row on this archive; text matching alone does not verify any value inside the image.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+across = defaultdict(set)
+for pid, paper in papers.items():
+    labels = defaultdict(list)
+    for index, item in enumerate(paper["figures_and_tables"], 1):
+        text = item["caption"]
+        if text.strip():
+            labels[text].append((index, item["file"]))
+            across[text].add(pid)
+            counts["caption rows"] += 1
+    counts["paper and caption keys"] += len(labels)
+    for text, rows in labels.items():
+        if len(rows) > 1:
+            counts["repeated keys"] += 1
+            counts["rows in repeated keys"] += len(rows)
+            if counts["repeated keys"] <= 2:
+                print(pid, rows, repr(text)[:80])
+    for q in paper["qas"]:
+        for ref in q["answers"]:
+            for evidence in ref["answer"]["evidence"]:
+                if evidence.startswith("FLOAT SELECTED: "):
+                    rows = labels.get(evidence.removeprefix("FLOAT SELECTED: "), [])
+                    counts["marked evidence occurrences"] += 1
+                    counts["no exact row"] += not rows
+                    counts["ambiguous row"] += len(rows) > 1
+print(dict(counts))
+print("caption texts in multiple papers", sum(len(ids) > 1 for ids in across.values()))
+for width in (16, 32, 64, 128):
+    ambiguous = Counter()
+    example = None
+    for pid, paper in papers.items():
+        captions = [r["caption"] for r in paper["figures_and_tables"] if r["caption"].strip()]
+        for q in paper["qas"]:
+            for ref in q["answers"]:
+                for e in ref["answer"]["evidence"]:
+                    if not e.startswith("FLOAT SELECTED: "):
+                        continue
+                    caption = e.removeprefix("FLOAT SELECTED: ")
+                    prefix = caption[:width]
+                    local = sum(t.startswith(prefix) for t in captions)
+                    if local > 1:
+                        ambiguous["in paper"] += 1
+                        if example is None:
+                            example = (pid, prefix, local)
+                    if sum(t.startswith(prefix) for t in across) > 1:
+                        ambiguous["in corpus"] += 1
+    print(width, dict(ambiguous), example)
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
