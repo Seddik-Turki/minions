@@ -24,12 +24,14 @@ def build(*, reverse=False, second=0, executable=False, edited=False):
     return out.getvalue()
 
 
-def inventory(source):
+def inventory(source, *, unique_for=None):
     entries = {}
     occurrences = Counter()
     with ZipFile(source) as archive:
         for entry in archive.infolist():
             occurrences[entry.filename] += 1
+            if unique_for and occurrences[entry.filename] > 1:
+                raise ValueError(f"{unique_for} archive repeats member name {entry.filename!r}")
             key = (entry.filename, occurrences[entry.filename])
             with archive.open(entry) as data:
                 digest = file_digest(data, "sha256").digest()
@@ -37,13 +39,13 @@ def inventory(source):
         return entries, archive.comment
 
 
-def archive_evidence(source):
+def archive_evidence(source, *, unique_for=None):
     handle = nullcontext(source) if hasattr(source, "read") else open(source, "rb")
     with handle as stream:
         stream.seek(0)
         checksum = file_digest(stream, "sha256").hexdigest()
         stream.seek(0)
-        entries, comment = inventory(stream)
+        entries, comment = inventory(stream, unique_for=unique_for)
     return checksum, entries, comment
 
 
@@ -61,9 +63,9 @@ def unpaired_payloads(entries, shared):
     return groups
 
 
-def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None):
-    old_sha, old, old_comment = archive_evidence(before)
-    new_sha, new, new_comment = archive_evidence(after)
+def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False):
+    old_sha, old, old_comment = archive_evidence(before, unique_for="before" if require_unique_names else None)
+    new_sha, new, new_comment = archive_evidence(after, unique_for="after" if require_unique_names else None)
     shared = old.keys() & new.keys()
     new_positions = {key: i for i, key in enumerate(new)}
     same_size_changes = same_size_changed_members(old, new)
@@ -142,7 +144,11 @@ if __name__ == "__main__":
                         help="list paired files with changed bytes in before-archive order; case-sensitive glob over full member names, * spans /")
     parser.add_argument("--unpaired-members", metavar="GLOB",
                         help="list added and removed file occurrences matching a case-sensitive full-name glob in their own archive order")
+    parser.add_argument("--require-unique-names", action="store_true",
+                        help="reject repeated exact member names in either archive before emitting a report")
     args = parser.parse_args()
+    if args.require_unique_names and len(args.archives) != 2:
+        parser.error("--require-unique-names requires two archives")
     if args.unpaired_members is not None and len(args.archives) != 2:
         parser.error("--unpaired-members requires two archives")
     if args.changed_members is not None and len(args.archives) != 2:
@@ -159,8 +165,8 @@ if __name__ == "__main__":
         try:
             print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example,
                                      move_candidates=args.move_candidates, changed_members=args.changed_members,
-                                     unpaired_members=args.unpaired_members), indent=2))
-        except (OSError, BadZipFile, RuntimeError) as error:
+                                     unpaired_members=args.unpaired_members, require_unique_names=args.require_unique_names), indent=2))
+        except (OSError, BadZipFile, RuntimeError, ValueError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit
     base = build()

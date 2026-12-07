@@ -19,6 +19,17 @@ def archive(rows, method):
 
 
 class ZipComparisonTest(unittest.TestCase):
+    def test_unique_names_gate_on_reordered_duplicate_payloads(self):
+        rows = [("x", "a"), ("x", "b")]
+        first = archive(rows, ZIP_STORED)
+        second = archive(rows[::-1], ZIP_STORED)
+        self.assertEqual(compare(first, second)["changedPayloads"], 2)
+        distinct = archive([("x", "a"), ("X", "b")], ZIP_STORED)
+        for side, old, new in [("before", first, distinct), ("after", distinct, second)]:
+            with self.assertRaisesRegex(ValueError, f"{side} archive repeats member name 'x'"):
+                compare(old, new, require_unique_names=True)
+        self.assertEqual(compare(distinct, distinct, require_unique_names=True), compare(distinct, distinct))
+
     def test_changed_member_queue(self):
         rows = [("src/x.py", "a"), ("src/x.py", "b"), ("src/deep/y.py", "z"), ("src/U.PY", "u")]
         old = archive(rows + [("src/gone.py", "x")], ZIP_STORED)
