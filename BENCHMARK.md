@@ -7265,6 +7265,44 @@ for threshold in (100, 250, 500):
     print(threshold, full, counts, asks, replies, counts + asks + replies)
 ```
 
+Counting the same handoff with `js-tiktoken` 1.0.21 and `o200k_base` gives the following totals. Each JSON row includes its final LF and is tokenized separately. At 250 trips only one of the 84 groups needs a follow-up. Raising the threshold to 500 leaves five groups unresolved and increases the tokens spent returning trip IDs from 1,746 to 12,104. The amount of evidence needed depends on which groups straddle the threshold. These figures cover the serialized messages in the offline replay and exclude model prompts, transport envelopes and billing.
+
+| Trip threshold | Send every ID (tokens) | Initial counts | Requests | Returned IDs | Count-first total |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 105,617 | 3,501 | 605 | 15,746 | 19,852 |
+| 250 | 105,617 | 3,501 | 30 | 1,746 | 5,277 |
+| 500 | 105,617 | 3,501 | 140 | 12,104 | 15,745 |
+
+Continue the replay above with Node and the pinned tokenizer available.
+
+```python
+import subprocess
+token_rows = []
+for group, members in sorted(by_group.items()):
+    sizes = [len(ids) for ids in members.values()]
+    for stop, ids in sorted(members.items()):
+        key = [*group, stop]
+        variants = ([*key, sorted(ids)], [*key, len(ids)], key)
+        texts = [json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in variants]
+        token_rows.append((max(sizes), sum(sizes), texts))
+
+counter = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(row => row.map(text => enc.encode(text).length))));"""
+units = json.loads(subprocess.check_output(["node", "-e", counter], input=json.dumps(
+    [texts for _, _, texts in token_rows]).encode("utf-8")))
+for threshold in (100, 250, 500):
+    full = counts = asks = replies = 0
+    for (lower, upper, _), (ids, count, request) in zip(token_rows, units, strict=True):
+        full += ids
+        counts += count
+        if lower < threshold <= upper:
+            asks += request
+            replies += ids
+    print(threshold, full, counts, asks, replies, counts + asks + replies)
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
