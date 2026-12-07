@@ -25111,6 +25111,60 @@ Append this block inside the preceding replay’s split loop, immediately after 
             print(split, places, wrong, unresolved)
 ```
 
+#### Does asking for exact sensor sums only when needed save handoff tokens?
+
+For the pooled-sign question above, the parent and workers agree on the 561 feature positions. Each participant sends its ID, window count, decimal-place setting and a vector of rounded means encoded as scaled integers. If a pooled rounding interval contains zero, the parent sends each participant the unresolved column IDs and receives exact sum strings in request order. The one-pass baseline sends each participant’s ID, count and all exact decimal sums.
+
+| Packet strategy | Train tokens (21 participants) | Test tokens (9 participants) |
+| --- | ---: | ---: |
+| Exact sums for all columns | 85,873 | 36,631 |
+| Two decimals plus follow-ups | 25,239 | 10,562 |
+| Three decimals plus follow-ups | 23,709 | 10,305 |
+| Four decimals plus follow-ups | 33,784 | 14,586 |
+| Five decimals, all signs resolved in one pass | 35,283 | 15,134 |
+
+Three decimals was the smallest of these four tested settings for both splits. For the test split it required nine initial messages and nine request/reply pairs for column 54. The five-decimal version needed nine initial messages alone. Both recover all signs. A parent requiring the exact means would need different evidence. Counts are o200k_base tokens summed over separately serialized compact JSON messages, excluding prompts, tool envelopes and model reasoning.
+
+In the participant-weighting Python replay above, keep the code through `n = sum(sizes.values())`, replace its remaining lines with the block below, and pipe its output to `node count-sensor-messages.cjs js-tiktoken` using js-tiktoken 1.0.21.
+
+```python
+        import json
+
+        def emit(mode, packet):
+            print(split, mode, json.dumps(packet, separators=(",", ":")), sep="\t")
+
+        for k, row in sums.items():
+            emit("exact", [k, sizes[k], [str(v.normalize()) for v in row]])
+        for places in (2, 3, 4, 5):
+            scale = 10**places
+            scaled = {}
+            for k, row in sums.items():
+                scaled[k] = [round(Fraction(v)*scale/sizes[k]) for v in row]
+                emit(places, [k, sizes[k], places, scaled[k]])
+            unknown = [j for j in range(len(next(iter(sums.values()))))
+                       if 2*abs(sum(sizes[k]*scaled[k][j] for k in sums)) <= n]
+            for k, row in sums.items():
+                if unknown:
+                    emit(places, [k, [j+1 for j in unknown]])
+                    emit(places, [k, [str(row[j].normalize()) for j in unknown]])
+            for j, column in enumerate(zip(*sums.values(), strict=True)):
+                exact = sum(column)
+                result = exact if j in unknown else sum(sizes[k]*scaled[k][j] for k in sums)
+                assert (result > 0) - (result < 0) == (exact > 0) - (exact < 0)
+```
+
+```js
+const fs = require("node:fs");
+const enc = require(process.argv[2]).getEncoding("o200k_base");
+const totals = {};
+for (const line of fs.readFileSync(0, "utf8").trimEnd().split(/\r?\n/)) {
+  const [split, mode, packet] = line.split("\t");
+  const key = split + "/" + mode;
+  totals[key] = (totals[key] ?? 0) + enc.encode(packet).length;
+}
+console.log(totals);
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
