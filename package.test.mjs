@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
 import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -8,8 +9,15 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('a fresh install of the tarball can start MCP and open the README references',async()=>{
   const root=fileURLToPath(new URL('.',import.meta.url));
+  let npmCli=process.env.npm_execpath;
+  if(!npmCli && process.platform==='win32') {
+    const directories=[path.dirname(process.execPath), ...(process.env.PATH || '').split(path.delimiter).filter(Boolean)];
+    npmCli=directories.map(dir=>path.join(dir,'node_modules','npm','bin','npm-cli.js')).find(file=>existsSync(file));
+    assert.ok(npmCli,'Could not locate npm-cli.js. Run npm run test:package with your npm installation.');
+  }
   const dir=await mkdtemp(path.join(tmpdir(),'minions-packed-'));
-  const npm=(args,cwd)=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,encoding:'utf8',timeout:90000});
+  const npm=(args,cwd,options={})=>execFileSync(npmCli ? process.execPath : 'npm',npmCli ? [npmCli,...args] : args,
+    {cwd,encoding:'utf8',timeout:90000,...options});
   try {
     const [packed]=JSON.parse(npm(['pack','--json','--ignore-scripts','--pack-destination',dir],root));
     await writeFile(path.join(dir,'package.json'),JSON.stringify({private:true,scripts:{probe:'free-sidekick serve'}}));
@@ -94,8 +102,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.ok(cliPanel.indexOf('opencode/fixture') < cliPanel.indexOf('Estimated parent input equivalent'));
       assert.equal(cliPanel.includes('Estimated input cost equivalent'),Boolean(price));
     }
-    const reply=JSON.parse(execFileSync(process.execPath,[process.env.npm_execpath,'--silent','run','probe'],
-      {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));
+    const reply=JSON.parse(npm(['--silent','run','probe'],dir,
+      {env,input:JSON.stringify(request)+'\n',timeout:20000}));
     assert.deepEqual(reply.result.serverInfo,{name:manifest.name,version:manifest.version});
   } finally {await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}
 });
