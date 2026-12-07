@@ -41,6 +41,28 @@ class SplitManifestTest(unittest.TestCase):
                                                       "orderedSubjectActivitySha256": hashlib.sha256(pairs).hexdigest()})
 
 
+class GravitySignTest(unittest.TestCase):
+    def test_opposing_group_means_and_constant_axis(self):
+        inner = io.BytesIO()
+        with ZipFile(inner, "w") as data:
+            base = "UCI HAR Dataset/"
+            data.writestr(base+"features.txt", "1 tGravityAcc-mean()-Z\n2 tGravityAcc-mean()-X\n3 tGravityAcc-mean()-Y\n")
+            data.writestr(base+"test/X_test.txt", "0 0 10\n0 1 11\n0 10 0\n0 11 1\n")
+            data.writestr(base+"test/subject_test.txt", "7\n"*4)
+            data.writestr(base+"test/y_test.txt", "1\n1\n2\n2\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "download.zip"
+            with ZipFile(archive, "w") as outer:
+                outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+            pairs = json.loads(subprocess.check_output(
+                [sys.executable, SCRIPT, archive, "--gravity-sign-changes", "test"]))["pairs"]
+        self.assertEqual(pairs["XY"]["changedParticipantIds"], [7])
+        self.assertEqual((pairs["XY"]["positiveBefore"], pairs["XY"]["positiveAfter"]), (0, 1))
+        for pair in ("XZ", "YZ"):
+            self.assertEqual(pairs[pair]["eligible"], 0)
+            self.assertEqual(pairs[pair]["zeroCrossProductParticipantIds"], [7])
+
+
 class IndividualReviewQueueTest(unittest.TestCase):
     def test_tied_participant_rates_and_one_based_test_rows(self):
         with tempfile.TemporaryDirectory() as tmp:

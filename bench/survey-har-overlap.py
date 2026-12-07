@@ -221,6 +221,52 @@ def finite_decimal(token):
     return value
 
 
+def gravity_sign_changes(data, split):
+    names = feature_names(data)
+    columns = []
+    for axis in "XYZ":
+        name = f"tGravityAcc-mean()-{axis}"
+        if names.count(name) != 1:
+            raise ValueError(f"Expected exactly one feature named {name}")
+        columns.append(names.index(name))
+    people = defaultdict(lambda: defaultdict(list))
+    base = f"UCI HAR Dataset/{split}"
+    with ExitStack() as stack:
+        streams = [stack.enter_context(data.open(f"{base}/{stem}_{split}.txt"))
+                   for stem in ("subject", "y", "X")]
+        for number, (person, activity, line) in enumerate(zip(*streams, strict=True), 1):
+            fields = line.split()
+            if len(fields) != len(names):
+                raise ValueError(f"Feature count differs from dictionary at {split} row {number}")
+            values = [Fraction(finite_decimal(fields[i].decode("ascii"))) for i in columns]
+            people[int(person)][int(activity)].append(values)
+
+    def cross(rows, i, j):
+        return (sum(row[i] * row[j] for row in rows)
+                - sum(row[i] for row in rows) * sum(row[j] for row in rows) / len(rows))
+
+    pairs = {}
+    for pair, i, j in (("XY", 0, 1), ("XZ", 0, 2), ("YZ", 1, 2)):
+        before, after, excluded = set(), set(), []
+        for person, activities in sorted(people.items()):
+            pooled = cross([row for group in activities.values() for row in group], i, j)
+            adjusted = sum(cross(group, i, j) for group in activities.values())
+            if not pooled or not adjusted:
+                excluded.append(person)
+                continue
+            if pooled > 0:
+                before.add(person)
+            if adjusted > 0:
+                after.add(person)
+        n = len(people) - len(excluded)
+        a, b = len(before), len(after)
+        pairs[pair] = dict(eligible=n, positiveBefore=a, positiveAfter=b,
+                           minimumChanged=abs(a-b), maximumChanged=min(a+b, 2*n-a-b),
+                           changedParticipantIds=sorted(before ^ after),
+                           zeroCrossProductParticipantIds=excluded)
+    return dict(split=split, participants=len(people), pairs=pairs)
+
+
 def training_range_exceptions(data, row_number, *more_rows):
     requested = (row_number, *more_rows)
     pending = set(requested)
@@ -335,6 +381,8 @@ def main():
     parser.add_argument("--individual-review-budget", type=int, metavar="WINDOWS",
                         help="with --centroid-errors, return the shortest test-row queue attaining the best worst participant rate")
     lookups = parser.add_mutually_exclusive_group()
+    lookups.add_argument("--gravity-sign-changes", choices=("train", "test"),
+                         help="compare participant gravity-axis signs before and after centering within activity")
     lookups.add_argument("--split-manifest", action="store_true",
                          help="report participant IDs, activity counts and cross-split participant overlap")
     lookups.add_argument("--feature-changes", nargs=3, metavar=("SPLIT", "COLUMN", "THRESHOLD"),
@@ -353,7 +401,7 @@ def main():
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
     lookup = args.feature_values or args.feature_interval
-    if (lookup or args.split_manifest or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
+    if (lookup or args.gravity_sign_changes or args.split_manifest or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
         parser.error("Feature lookups must run standalone" if not args.split_manifest else "--split-manifest must run standalone")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
@@ -361,9 +409,9 @@ def main():
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
     with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
-        if args.split_manifest:
+        if args.split_manifest or args.gravity_sign_changes:
             try:
-                result = split_manifest(data)
+                result = gravity_sign_changes(data, args.gravity_sign_changes) if args.gravity_sign_changes else split_manifest(data)
             except (ValueError, KeyError) as error:
                 parser.error(str(error))
             print(json.dumps(result))

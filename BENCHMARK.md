@@ -21587,6 +21587,8 @@ subprocess.run(["node", "-e", counter], cwd=sys.argv[2], check=True,
 
 #### How many participants changed correlation sign after adjusting for activity?
 
+Run `python bench/survey-har-overlap.py UCI_DOWNLOAD.zip --gravity-sign-changes test` from the checkout or extracted package to reproduce this table as JSON. Use `train` to inspect the training participants separately. The eligible count excludes participants with a zero pooled or adjusted cross-product, including constant axes for which the correlation is undefined. Their IDs are reported per axis pair.
+
 A reviewer receives two counts for the same nine people: how many had a positive correlation before adjustment and how many had one afterward. A count difference alone can miss people moving in opposite directions. Here each person supplies one correlation per axis pair over their own windows. Adjustment centers the axes separately within each activity for that person. Every reported correlation has a nonzero sign.
 
 | Axes | Positive before | Positive after | Possible changed counts from those two totals | People who changed (original test IDs) |
