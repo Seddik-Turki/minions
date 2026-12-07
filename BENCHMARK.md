@@ -3281,6 +3281,39 @@ An empty `moveCandidates` means the unpaired files share no matching payload acr
 
 Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--move-candidates all`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
 
+#### How often does a removed wheel member have several byte-identical destinations?
+
+A release reviewer can delegate a candidate path for inspection when a member disappears. Across 26 adjacent pairs of the 27 pinned pip wheels, 535 member paths disappeared from one release to the next. For 384, no newly added path had the same uncompressed payload. For 123 there was one candidate, for 25 there were two, for one there were three, and for two there were four. The 151 removed paths with a match generated 184 possible source-destination pairs. These counts cover the entire wheel, including versioned distribution metadata. Each removal counts once per transition.
+
+For example, the pip 25.2 distribution metadata included a vendored `tomli/LICENSE`. Four added paths in 25.3 have the same bytes: the `tomli` and `tomli_w` licenses under both `pip/_vendor/` and the versioned distribution license tree. A worker can verify all four byte matches. Determining which path continues the original license record requires evidence beyond payload equality.
+
+Run this Python replay from the checkout root with the pinned wheel directory as its first argument. All 27 archives had unique member names and no directory entries. An independent comparison of the uncompressed bytes for every removed and added path gave the same destination-count histogram.
+
+```python
+import runpy, sys
+from collections import Counter
+from pathlib import Path
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+compare = runpy.run_path("bench/compare-zip-builds.py")["compare"]
+directory = Path(sys.argv[1])
+names = sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."))))
+totals = Counter()
+for before, after in zip(names, names[1:]):
+    report = compare(directory / before, directory / after, move_candidates=True)
+    assert (report["beforeSha256"], report["afterSha256"]) == (pins[before], pins[after])
+    totals["removed"] += report["removedEntries"]
+    for group in report["moveCandidates"]:
+        left, right = len(group["removed"]), len(group["added"])
+        totals["matched"] += left
+        totals["groups"] += 1
+        totals[f"targets_{right}"] += left
+        totals["oneToOne" if left == right == 1 else "ambiguous"] += left
+        totals["emptyMatched"] += left if group["bytes"] == 0 else 0
+        totals["possiblePairs"] += left * right
+print(len(names), totals, "unmatched", totals["removed"] - totals["matched"])
+```
+
 ### Why are there extra unhashed files after installing a wheel?
 
 On Windows x64 with CPython 3.10.22, pip 26.1 installed its pinned wheel into two empty prefixes. The wheel had 465 files. With bytecode compilation enabled, the installed RECORD listed 866 files, including 395 generated `.pyc` files with blank size and digest. Disabling compilation produced 471 files and no bytecode. Both installations kept every original archive path and added three Windows launchers plus INSTALLER, REQUESTED and direct_url.json. Both installed manifests covered every file in their prefix. Every nonempty size and hash matched the installed bytes; RECORD itself remained unhashed. For an integrity review, identify whether the supplied manifest comes from the wheel or from the installed environment before interpreting extra paths or blank hashes. Replay with `python bench/survey-pip-vendoring.py DIRECTORY --compare-installed-record` on the target interpreter.
