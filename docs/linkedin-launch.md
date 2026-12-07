@@ -8,6 +8,8 @@ Before posting, replace the bracketed link with the public checkout that contain
 2. **On launch day**, show the missing icon and its source line, then the token comparison. Link directly to the checkout containing the replay. Ask people who try it which task they would delegate and where setup first stopped.
 3. **After launch**, compare the star count at 24 hours and seven days with the baseline. In Insights > Traffic, check unique visitors, clones and referring sites. Treat these as separate signals. A clone does not establish a successful delegation. Check the Today and This week views before claiming a Trending appearance. If listed, record the date, time window and any language filter. [Repository traffic](https://docs.github.com/en/repositories/viewing-activity-and-data-for-your-repository/viewing-traffic-to-a-repository) | [GitHub Trending](https://github.com/trending)
 
+Attach the [build-log pilot image](../assets/build-log-pilot-linkedin.png) to the post. Suggested alt text: In one Claude Code build-log pilot, both answers found all three issues. The native run used 169,836 host tokens. Minions used 50,118 host and worker tokens combined, including retries. Billing was unmeasured.
+
 ## Post
 
 I built Minions so Claude Code and Codex can hand a focused task to a free worker. One job I wanted to delegate was reading a build log. The main agent needs the failed stage, the missing file and the lines that prove it. The worker can read the log and bring those back while the main agent keeps working.
