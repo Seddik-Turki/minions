@@ -6002,6 +6002,62 @@ wire = json.dumps(with_witness, separators=(',', ':')) + '\n'
 subprocess.run(['node', '-e', size_js], input=wire.encode(), check=True)
 ```
 
+#### Do rides in both directions establish a return on the same trip?
+
+A rider wants to board at stop A, pass a different stop B, and alight back at A on the same scheduled trip. The intermediate stop is a waypoint where the rider stays aboard. To answer from a handoff, keep the order of visits within each pattern, including repeated stops. Count a matching pattern's trips once for each ordered A/B query.
+
+Across the pinned MBTA schedule on December 7, 2026, 17,922 trips formed 785 distinct route and visit patterns when grouped across both directions. There were 236,207 distinct route/boarding/alighting combinations with regular service. For 2,368 of these the reverse ride also existed on the same route. Only 36 of the 2,368 had a single trip visiting A, B, then A with regular boarding and alighting at A. All 36 also had eligible separate legs in this feed. For example, route 1 served both legs between stops `110` and `64`, but no trip returned to `110` via `64`. Route 238 had 24 trips returning to `4023` via `4019`.
+
+Append this block to the pinned route-name replay. It compares the counts derived from weighted patterns with a second pass over individual trips that remembers the earliest permitted boarding at each stop. The query uses exact stop IDs and a single trip ID. Vehicle continuations across trip IDs would need separate evidence.
+
+```python
+from collections import Counter, defaultdict
+from datetime import date
+import runpy
+api = runpy.run_path('bench/survey-gtfs-departures.py')
+with ZipFile(path) as feed:
+    active = api['active_services'](feed, date(2026, 12, 7))
+    trips = {r['trip_id']: r['route_id'] for r in records('trips.txt') if r['service_id'] in active}
+    visits = defaultdict(list)
+    for r in records('stop_times.txt'):
+        if r['trip_id'] in trips:
+            visits[r['trip_id']].append((int(r['stop_sequence']), r['stop_id'],
+                (r.get('pickup_type') or '0') == '0', (r.get('drop_off_type') or '0') == '0'))
+assert trips.keys() == visits.keys()
+weights = Counter()
+direct = Counter()
+for trip, rows in visits.items():
+    stops = tuple((s,p,d) for _,s,p,d in sorted(rows))
+    route = trips[trip]
+    weights[route, stops] += 1
+    first_board = {}
+    completed = set()
+    for i, (stop, pick, drop) in enumerate(stops):
+        if drop and stop in first_board:
+            completed.update((route,stop,b) for b,_,_ in stops[first_board[stop]+1:i] if b != stop)
+        if pick:
+            first_board.setdefault(stop, i)
+    direct.update(completed)
+
+legs, loops = set(), Counter()
+for (route, stops), weight in weights.items():
+    rides = set()
+    for i, (a, pickup, _) in enumerate(stops):
+        if not pickup:
+            continue
+        for j in range(i+1,len(stops)):
+            b, _, drop = stops[j]
+            if drop and a != b:
+                legs.add((route,a,b))
+            if drop and a == b:
+                rides.update((route,a,s) for s,_,_ in stops[i+1:j] if s != a)
+    loops.update({key: weight for key in rides})
+assert loops == direct
+both = {(r,a,b) for r,a,b in legs if (r,b,a) in legs}
+print(len(trips),len(weights),len(legs),len(both),len(loops),len(both - loops.keys()),len(loops.keys() - both))
+print(sorted(both - loops.keys())[:1], loops.most_common(1), sorted(loops.keys() - both)[:1])
+```
+
 #### How many witness trips does a reviewer need for the direct-ride lookup?
 
 Seven scheduled trips suffice to demonstrate all 2,061 valid route/direction/stop-pair combinations in the preceding 462-trip study. The parent enumerated every subset of the distinct visit patterns within each route and direction, smallest subsets first. Each valid pair was then checked against actual stop sequences on at least one retained trip. Seven is the minimum across the four groups because each trip belongs to just one group.
