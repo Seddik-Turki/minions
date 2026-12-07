@@ -20652,6 +20652,55 @@ for k in range(656):
 print(json.dumps([(i, str(c)) for i, c in encoded], separators=(",", ":")))
 ```
 
+#### How many tokens do monthly workers need to report threshold counts?
+
+For a researcher who only needs event counts, each monthly worker can group equal comparison codes and send one `[code,count]` pair per occupied code. The parent adds the twelve monthly counts for any chosen threshold. For example, at 10 km count codes above 20 for the strict query and include code 20 for the inclusive query. This handoff discards event identities.
+
+On the pinned 6,397-event export, twelve compact JSON packets carrying one comparison code per event cost **13,086 tokens**. Sending only occupied codes and their counts took **8,362 tokens**, 36.1% fewer. Sending the first occupied code followed by a count at every position through the last took **29,894 tokens**. The occupied-code format beat that dense format in all twelve months. Every monthly count agreed with a direct scan for both comparisons at all 656 integer cutoffs. The totals include the month in each packet and exclude instructions and responses.
+
+Save these as `monthly-depth-counts.py` and `count-months.cjs`. Run `python monthly-depth-counts.py CATALOG.csv | node count-months.cjs js-tiktoken` with js-tiktoken 1.0.21. Each packet is tokenized separately.
+
+```python
+import csv, json, sys
+from collections import Counter, defaultdict
+from decimal import Decimal
+from math import floor
+
+months = defaultdict(list)
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as src:
+    for row in csv.DictReader(src):
+        months[row["time"][:7]].append(Decimal(row["depth"]))
+for month, depths in sorted(months.items()):
+    codes = [2 * floor(d) + int(d != floor(d)) for d in depths]
+    counts = Counter(codes)
+    start = min(counts)
+    dense = [counts[c] for c in range(start, max(counts) + 1)]
+    sparse = sorted(counts.items())
+    assert dict(sparse) == {start+i: n for i, n in enumerate(dense) if n}
+    for k in range(656):
+        above = sum(n for c, n in sparse if c > 2*k)
+        assert above == sum(d > k for d in depths)
+        assert above + counts[2*k] == sum(d >= k for d in depths)
+    for data in (codes, sparse, [start, dense]):
+        print(json.dumps([month, data], separators=(",", ":")))
+```
+
+```js
+const fs = require("node:fs");
+const enc = require(process.argv[2]).getEncoding("o200k_base");
+const totals = [0, 0, 0];
+let adaptive = 0;
+let denseWins = 0;
+const lines = fs.readFileSync(0, "utf8").trimEnd().split(/\r?\n/);
+for (let i = 0; i < lines.length; i += 3) {
+  const costs = lines.slice(i, i+3).map(s => enc.encode(s).length);
+  costs.forEach((n, j) => totals[j] += n);
+  adaptive += Math.min(costs[1], costs[2]);
+  denseWins += Number(costs[2] < costs[1]);
+}
+console.log(totals, adaptive, denseWins);
+```
+
 #### Can monthly workers preserve depth-cutoff rankings for a whole earthquake catalog?
 
 A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc) contained 6,397 events. Applying the preceding tie-preserving rule independently to 12 UTC calendar months produced 83 candidate rows. Applying it again to those rows yielded the same six IDs, magnitudes and depths as scanning the whole export. Each event discarded in a month already had a strictly stronger eligible witness in that month. Pooling other months cannot make the discarded event a winner.
