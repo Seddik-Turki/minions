@@ -169,6 +169,38 @@ class AnnotationEvidenceTest(unittest.TestCase):
                     self.assertEqual(json.loads(run.stdout)["answerCheck"],
                                      {"status": status, "matchingAnnotationIds": matched})
 
+    def test_joint_answer_and_citation_gate_rejects_crossed_annotations(self):
+        def reference(identifier, span, evidence):
+            return {"annotation_id": identifier, "answer": {
+                "unanswerable": False, "extractive_spans": [span], "evidence": evidence}}
+
+        refs = [reference("a", "north", ["Methods"]),
+                reference("b", "west", ["Results", "FLOAT SELECTED: Table 1"])]
+        citations = [["--check-answer-passage", "p/S1P1"],
+                     ["--check-answer-passage", "p/S1P2", "--check-answer-caption", "p/1"]]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "fixture.tgz"
+            for ordered in (refs, refs[::-1]):
+                paper = {"full_text": [{"paragraphs": ["Methods", "Results"]}],
+                         "figures_and_tables": [{"caption": "Table 1", "file": "table.png"}],
+                         "qas": [{"question_id": "q", "question": "Which region?", "answers": ordered}]}
+                data = json.dumps({"p": paper}).encode()
+                with tarfile.open(path, "w:gz") as archive:
+                    member = tarfile.TarInfo("qasper-test-v0.3.json")
+                    member.size = len(data)
+                    archive.addfile(member, io.BytesIO(data))
+                for i, span in enumerate(("north", "west")):
+                    for j, args in enumerate(citations):
+                        with self.subTest(order=ordered[0]["annotation_id"], span=span, citations=args):
+                            cmd = [sys.executable, survey["__file__"], str(path), "--extractive-answers", "p", "q",
+                                   "--check-answer-span", span, *args]
+                            result = subprocess.run(cmd, capture_output=True)
+                            self.assertEqual(result.returncode, 0 if i == j else 3, result.stderr)
+                            report = json.loads(result.stdout)
+                            self.assertEqual(report["answerCheck"]["matchingAnnotationIds"], [refs[i]["annotation_id"]])
+                            self.assertEqual(report["pairedCheck"]["matchingAnnotationIds"],
+                                             [refs[i]["annotation_id"]] if i == j else [])
+
     def test_reference_packet_requires_one_question(self):
         first, second = ({"question_id": "q", "answers": [{"answer": {"evidence": [text]}}]}
                          for text in ("first", "second"))
