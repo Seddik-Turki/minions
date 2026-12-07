@@ -6202,6 +6202,74 @@ for group in sorted(set(keys.values())):
     print(group,len(rides),sum(diff>0 for diff in gaps.values()),(s,t),board[s],alight[t],rides[s,t])
 ```
 
+#### Does the endpoint-count shortcut hold across the full service day?
+
+Extending the December 7 check to all 17,922 scheduled trips in the pinned MBTA feed produced 785 ordered stop patterns across 362 route/direction groups. Among 236,584 reachable stop pairs counted separately by route and direction, the smaller endpoint count overstated the number of eligible trips for 2,679 pairs across 47 groups. This denominator includes only pairs with at least one valid ride. A worker who already knows a ride exists can still overcount its frequency.
+
+The largest overstatement was 39 trips. On route 70 direction 0, 48 trips allowed boarding at stop `883321` and 48 allowed alighting at `88333`. They were the same 48 trips. Only nine visited those stops in boarding-then-alighting order. The other 39 visited them in reverse order, and the remaining 39 of the 87 scheduled trips served neither eligible endpoint. Even intersecting the exact trip IDs would give 48 unless the handoff retained visit order. Run `python bench/survey-gtfs-departures.py MBTA.zip --route-ride 70 0 883321 88333 --service-date 2026-12-07` to recover the nine and a witness, trip `78477462` at sequences 40 and 41.
+
+From the repository root, pass the pinned MBTA ZIP to the following replay. Each trip contributes at most once to a directed pair.
+
+```python
+from collections import Counter, defaultdict
+from datetime import date
+from zipfile import ZipFile
+from io import TextIOWrapper
+import sys, csv, runpy
+with ZipFile(sys.argv[1]) as feed:
+    active = runpy.run_path('bench/survey-gtfs-departures.py')['active_services'](feed,date(2026,12,7))
+    def records(name):
+        with feed.open(name) as raw:
+            yield from csv.DictReader(TextIOWrapper(raw,encoding='utf-8-sig',newline=''))
+    keys = {r['trip_id']:(r['route_id'],r['direction_id']) for r in records('trips.txt') if r['service_id'] in active}
+    visits = defaultdict(list)
+    for r in records('stop_times.txt'):
+        if r['trip_id'] in keys:
+            visits[r['trip_id']].append((int(r['stop_sequence']),r['stop_id'],(r['pickup_type'] or '0')=='0',(r['drop_off_type'] or '0')=='0'))
+patterns = defaultdict(Counter)
+for trip,rows in visits.items():
+    signature = tuple((s,p,d) for _,s,p,d in sorted(rows))
+    patterns[keys[trip]][signature] += 1
+assert set(keys) == set(visits)
+total = affected = groups_affected = 0
+worst = None
+for group,weights in sorted(patterns.items()):
+    board,alight,rides = Counter(),Counter(),Counter()
+    for stops,n in weights.items():
+        for s in {s for s,p,d in stops if p}:
+            board[s] += n
+        for t in {t for t,p,d in stops if d}:
+            alight[t] += n
+        earlier,valid = set(),set()
+        for t,p,d in stops:
+            if d:
+                valid.update((s,t) for s in earlier if s != t)
+            if p:
+                earlier.add(t)
+        for pair in valid:
+            rides[pair] += n
+    differences = 0
+    for (s,t),count in rides.items():
+        gap = min(board[s],alight[t]) - count
+        assert gap >= 0
+        differences += gap > 0
+        item = (gap,group,s,t,board[s],alight[t],count)
+        if worst is None or item > worst:
+            worst = item
+    total += len(rides)
+    affected += differences
+    groups_affected += differences > 0
+print(len(keys),len(patterns),sum(map(len,patterns.values())),total,affected,groups_affected,worst)
+trace = Counter()
+for trip,g in keys.items():
+    if g == ('70','0'):
+        rows = visits[trip]
+        boards = [i for i,s,p,d in rows if s=='883321' and p]
+        drops = [i for i,s,p,d in rows if s=='88333' and d]
+        trace[bool(boards),bool(drops),any(a<b for a in boards for b in drops)] += 1
+print(sorted(trace.items()))
+```
+
 #### Can a worker cite a real trip from the weighted packet?
 
 Adding one representative trip ID per pattern and enough information to recover its original stop sequences increased the packet from 2,063 to 2,218 tokens. The resulting packet reproduced the lexicographically first matching trip and its earliest valid boarding and alighting sequences for every one of the 2,061 reachable stop pairs. This gives a reviewer one trip to look up alongside the scheduled count. For seven of the nine representatives, the source sequences were exactly 1 through the number of visits. The other two needed explicit sequences.
