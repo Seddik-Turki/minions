@@ -24,6 +24,10 @@ async function checkReceipt(path, verifyFindings) {
   if(verifyFindings) {
     const formatHint='Return a raw JSON object with cacheRetryOutcome, missingInputPath, failedStage and skippedDownstreamStage. Omit Markdown fences and prose.';
     if(typeof receipt.answer!=='string') throw Error(formatHint);
+    const trimmed=receipt.answer.trimStart();
+    if(trimmed.startsWith('```') || trimmed.startsWith('~~~'))
+      throw Error('The answer starts with a Markdown fence. '+formatHint);
+    if(!trimmed.startsWith('{')) throw Error(formatHint);
     for(const [field,value,line] of [
       ['cacheRetryOutcome','cache restore succeeded',4], ['missingInputPath','assets/icons/pause.svg',7],
       ['failedStage','asset-manifest',8], ['skippedDownstreamStage','package-web',10]

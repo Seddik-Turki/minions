@@ -3297,12 +3297,14 @@ test('demo verifies structured finding values and citation assignment',async t=>
   const verify=()=>spawnSync(process.execPath,[bin,'demo','--verify-findings',saved],{encoding:'utf8'});
   await writeFile(saved,JSON.stringify(trial));
   assert.equal(verify().status,0);
-  for(const answer of ['The cache recovered.', '```json\n'+trial.answer+'\n```']) {
+  for(const answer of ['The cache recovered.', JSON.stringify(trial.answer), '['+trial.answer+']', 'null',
+    '```json\n'+trial.answer+'\n```','  ~~~json\n'+trial.answer+'\n~~~']) {
     await writeFile(saved,JSON.stringify({...trial,answer}));
     const result=verify();
     assert.equal(result.status,1);
     assert.equal(result.stdout,'');
     assert.match(result.stderr,/raw JSON object with cacheRetryOutcome, missingInputPath, failedStage and skippedDownstreamStage/);
+    if(/^(?:```|~~~)/.test(answer.trimStart())) assert.match(result.stderr,/starts with a Markdown fence/);
   }
   for(const [key,value,message] of [['citation','terminal:7',/failedStage to cite terminal:8/],
     ['value','package-web',/value for failedStage/]]) {
