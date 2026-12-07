@@ -1371,6 +1371,37 @@ def shortest_unique_prefix(body, words):
     return low
 
 
+def neighboring_prefix(paper, position):
+    body = dict(body_passages(paper))
+    if position not in body:
+        raise ValueError("unknown nonblank body paragraph in --neighbor-prefix")
+    matches = [location for location, text in body.items() if text == body[position]]
+    result = {"paragraph": position, "exactTextLocations": matches, "neighbor": None}
+    if len(matches) == 1:
+        return result
+    # Previous wins equal-length ties. Ignore absent or blank immediate neighbors.
+    for side, offset in (("previous", -1), ("next", 1)):
+        openings = {}
+        for location in matches:
+            section, number = location.split("P")
+            adjacent = f"{section}P{int(number) + offset}"
+            openings[location] = body.get(adjacent, "").split()
+        words = openings[position]
+        needed = 1
+        for location, other in openings.items():
+            if location == position:
+                continue
+            shared = 0
+            for left, right in zip(words, other):
+                if left != right:
+                    break
+                shared += 1
+            needed = max(needed, shared + 1)
+        if needed <= len(words) and (result["neighbor"] is None or needed < result["neighbor"]["wordCount"]):
+            result["neighbor"] = {"side": side, "wordCount": needed, "quote": " ".join(words[:needed])}
+    return result
+
+
 def archive_quote_scope(papers, local_matches):
     # Index requested quotes so each paragraph is scanned once for all of them.
     trie = {}
@@ -2035,6 +2066,8 @@ if __name__ == "__main__":
     parser.add_argument("--annotation-attribution", action="store_true", help="Count worker-ID reuse and measure review queue sensitivity to writer answers")
     parser.add_argument("--citation-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
                         help="return the shortest opening quote identifying the paragraph, or all full-text matches")
+    parser.add_argument("--neighbor-prefix", nargs=2, metavar=("PAPER", "PARAGRAPH"),
+                        help="find a shortest adjacent paragraph opening distinguishing an exact-text duplicate in its paper")
     quote_input = parser.add_mutually_exclusive_group()
     quote_input.add_argument("--locate-quote", nargs="+", metavar="ARG",
                         help="QUOTE [PAPER ...]: find matching paragraphs in the specified papers or throughout the archive")
@@ -2141,7 +2174,7 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
-    modes = [args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if args.exclude_bm25_top is not None and (args.rank_range is None or args.exclude_bm25_top < 0):
         parser.error("--exclude-bm25-top requires --rank-range and a nonnegative count")
@@ -2321,6 +2354,14 @@ if __name__ == "__main__":
                                                        max_gap_words=args.max_gap_words))
         result = {"papersChecked": len(scope)}
         result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})
+    elif args.neighbor_prefix is not None:
+        pid, position = args.neighbor_prefix
+        if pid not in papers:
+            parser.error("unknown paper in --neighbor-prefix")
+        try:
+            result = {"paper": pid, **neighboring_prefix(papers[pid], position)}
+        except ValueError as error:
+            parser.error(str(error))
     elif args.citation_prefix is not None:
         pid, position = args.citation_prefix
         if pid not in papers:

@@ -14526,6 +14526,8 @@ print(len(within), sum(within))
 
 Suppose a reviewer knows the paper and the full text of a repeated paragraph. They can ask the worker for the opening words of the paragraph immediately before or after it and which side it came from. Across the 164 ambiguous locations in Qasper, **one word on one side identified 110 locations**. Another 25 needed two words, four needed three, and four needed four. For 21 locations, neither side supplied a unique prefix of any length. The replay records those locations under zero. The search compares only candidate occurrences of the same full text in the same paper. It preserves case and punctuation, splits on whitespace and stays within the section. A missing neighbor supplies no quote.
 
+Run `python bench/survey-qasper.py ARCHIVE --neighbor-prefix 1805.04579 S6P21` to get the exact-text candidate locations and the shortest opening with its side. A null neighbor with one candidate means the paragraph text already identifies the location. With multiple candidates it means neither side supplied a unique opening.
+
 For example, two occurrences in paper `1805.04579` have preceding paragraphs beginning “Calculate similarity between”. The fourth word is “sentences” before `S6P16` and “sentence” before `S6P21`. In paper `2003.07568`, the repeated text at `S32P3` also appears on both sides of it. Request the coordinate when the available clue leaves multiple candidates. This replay measures how much evidence could distinguish a known location; it cannot recover an annotator’s intended location from an ambiguous quote alone.
 
 ```python

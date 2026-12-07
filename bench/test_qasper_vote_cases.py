@@ -388,6 +388,24 @@ class EvidenceFoldTest(unittest.TestCase):
 
 
 class QuoteScopeTest(unittest.TestCase):
+    def test_neighbor_prefix_for_exact_duplicate_locations(self):
+        lookup = survey["neighboring_prefix"]
+        paper = {"full_text": [{"paragraphs": ["One shared", "repeat", "same long one"]},
+                               {"paragraphs": ["One", "repeat", "same long two"]},
+                               {"paragraphs": ["other", " repeat", "ignored"]}]}
+        self.assertEqual(lookup(paper, "S1P2"), {"paragraph": "S1P2",
+                         "exactTextLocations": ["S1P2", "S2P2"],
+                         "neighbor": {"side": "previous", "wordCount": 2, "quote": "One shared"}})
+        self.assertEqual(lookup(paper, "S2P2")["neighbor"],
+                         {"side": "next", "wordCount": 3, "quote": "same long two"})
+        self.assertIsNone(lookup(paper, "S3P2")["neighbor"])
+        paper = {"full_text": [{"paragraphs": ["A", "x", "B"]}, {"paragraphs": ["C", "x", "D"]}]}
+        self.assertEqual(lookup(paper, "S2P2")["neighbor"]["side"], "previous")
+        paper = {"full_text": [{"paragraphs": ["x", "", "after"]}, {"paragraphs": ["x"]}]}
+        self.assertIsNone(lookup(paper, "S1P1")["neighbor"])
+        with self.assertRaisesRegex(ValueError, "unknown nonblank"):
+            lookup(paper, "S1P2")
+
     def test_exact_paragraph_cli_preserves_whitespace_and_scope(self):
         def paper(rows):
             return {"full_text": [{"paragraphs": rows}], "qas": []}
