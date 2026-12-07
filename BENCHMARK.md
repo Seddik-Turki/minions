@@ -16441,6 +16441,35 @@ for width in (16, 32, 64, 128):
     print(width, dict(ambiguous), example)
 ```
 
+#### Does the printed table number identify its archive caption index?
+
+Only 366 of 1,382 caption rows beginning with a literal `Table N:` had the same printed number and archive index. The other 1,016 differed. For `Figure N:`, 535 of 925 differed. Even within one paper, seven table labels and three figure labels each identified multiple rows. These counts cover the case-sensitive English labels with positive decimal numbers and a colon matched in the replay.
+
+For paper 1911.04474, Table 1 is archive index 5. Run `python bench/survey-qasper.py ARCHIVE --caption-label 1911.04474 Table 1` to list every matching caption, filename and paper-qualified index. Supply the selected index to `--check-answer-caption`. For a repeated label, inspect the captions and surrounding text before choosing.
+
+```python
+import json, re, sys, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+counts = Counter()
+for pid, paper in papers.items():
+    labels = defaultdict(list)
+    for index, row in enumerate(paper["figures_and_tables"], 1):
+        match = re.match(r"^(Table|Figure)\s+([1-9][0-9]*)\s*:", row["caption"])
+        if match:
+            kind, number = match[1], int(match[2])
+            labels[kind, number].append(index)
+            counts[kind, "rows"] += 1
+            counts[kind, "different index"] += index != number
+    for (kind, number), indexes in labels.items():
+        counts[kind, "ambiguous labels"] += len(indexes) > 1
+    if pid == "1911.04474":
+        print(pid, "Table 1", labels["Table", 1])
+print(sorted(counts.items()))
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
