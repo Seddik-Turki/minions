@@ -27056,3 +27056,57 @@ SELECT late, within_limit, missing, count(*) AS airport_days,
        sum(candidates > 1) AS tied_days
 FROM cohorts GROUP BY late, within_limit, missing ORDER BY 1, 2, 3;
 ```
+
+### Can each airline return just one flight from its earliest scheduled minute?
+
+Splitting the pinned flights CSV by carrier produces 11,864 nonempty carrier and airport-day combinations. Their earliest minutes contain 13,562 candidate flight rows. Returning every local tie and then selecting the earliest minute across carriers reproduces the exact flight IDs and delay labels for all 1,095 airport-days. For a verdict and count, one summary per combination also suffices. Send the local minimum clock, candidate count, and flags for late, within threshold and missing. At the global minimum, add the counts and take the union of the flags. Individual flight IDs require a separate lookup if they were omitted.
+
+Returning just the lowest numeric flight row ID per local tie loses a missing delay at LGA on March 31 and a late departure at LGA on May 27. Both days then appear to have only below-threshold departures. Choosing the highest ID happens to preserve the observed label sets across this CSV. That result depends on which row carries each delay. The replay checks both policies against the full earliest cohorts.
+
+Save the following as `carrier_first.py` and run `python carrier_first.py flights.csv` with the pinned CSV.
+
+```python
+import csv, sys
+from collections import Counter, defaultdict
+
+rows = defaultdict(list)
+days = defaultdict(list)
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    for r in csv.DictReader(source):
+        day = (r["origin"], int(r["month"]), int(r["day"]))
+        delay = r["dep_delay"]
+        label = "missing" if delay == "" else "late" if int(delay) >= 15 else "within"
+        item = (int(r["sched_dep_time"]), int(r["rownames"]), label)
+        rows[day, r["carrier"]].append(item)
+        days[day].append(item)
+
+def earliest(group):
+    t = min(row[0] for row in group)
+    return sorted(row for row in group if row[0] == t)
+
+packets = defaultdict(list)
+for (day, carrier), group in rows.items():
+    packets[day].append(earliest(group))
+loss = Counter()
+false_clear = Counter()
+for day, groups in sorted(packets.items()):
+    expected = earliest(days[day])
+    received = earliest([row for group in groups for row in group])
+    assert expected == received
+    labels = {row[2] for row in expected}
+    summaries = [(g[0][0], len(g), {r[2] for r in g}) for g in groups]
+    first_clock = min(clock for clock, _, _ in summaries)
+    selected = [s for s in summaries if s[0] == first_clock]
+    assert sum(n for _, n, _ in selected) == len(expected)
+    assert set().union(*(flags for _, _, flags in selected)) == labels
+    for policy, index in (("lowest_id", 0), ("highest_id", -1)):
+        reduced = earliest([group[index] for group in groups])
+        observed = {row[2] for row in reduced}
+        if observed != labels:
+            loss[policy] += 1
+            if len(observed) == 1 and "missing" not in observed:
+                false_clear[policy] += 1
+            print(policy, day, labels - observed, observed)
+print(len(rows), sum(len(g) for groups in packets.values() for g in groups), len(days))
+print(dict(loss), dict(false_clear))
+```
