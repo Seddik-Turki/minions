@@ -65,6 +65,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {env:isolated,cwd:dir,encoding:'utf8'}));
     const originalLog=(await readFile(path.join(root,'demo','asset-build.log'),'utf8')).split(/\r\n|\r|\n/);
     assert.deepEqual(replay.evidence,[8,7,10].map(line=>({line,text:originalLog[line-1]})));
+    const timerReplay=execFileSync(process.execPath,[path.join(installed,'demo','replay-retry-delay.mjs')],
+      {env:isolated,cwd:dir,encoding:'utf8'});
+    assert.match(timerReplay,/native: timer received 25 ms; helper returned 25 microseconds/);
+    assert.match(timerReplay,/free: timer received 25 ms; helper returned 25000 microseconds/);
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
