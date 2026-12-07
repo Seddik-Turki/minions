@@ -21397,6 +21397,43 @@ assert b == d and a.replace(b"\r\n", b"\n") != b
 assert c.count(b"\r\n") == 1120 and c.replace(b"\r\n", b"\n") == d
 ```
 
+#### When can a worker reuse a release diff in reverse?
+
+Ignoring direction would reduce 3,445 distinct old/new comparisons to 3,254 pairs of payloads. Across the pinned wheels, 191 pairs appeared in both directions, covering 385 changed-file tickets. All 191 had at least one path that saw both transitions. For 180 pairs the two files became identical after replacing CRLF with LF. The remaining 11 still differed.
+
+For example, at line 636 in `pip/_vendor/distlib/locators.py`, pip 22.0 replaced `t.setDaemon(True)` with `t.daemon = True`. Pip 22.1 restored the earlier bytes. A worker can report the two versions of that line once if each excerpt is labeled with its digest. To answer what changed in each release, the parent must retain the old-to-new direction for every ticket. Otherwise an accurate quote can become an incorrect claim about which call was introduced.
+
+Append this block to the preceding release-review replay.
+
+```python
+both_directions = [(a,b) for a,b in sorted(changes) if a < b and (b,a) in changes]
+unsigned = {tuple(sorted(pair)) for pair in changes}
+reverse_tickets = sum(len(changes[a,b]) + len(changes[b,a]) for a,b in both_directions)
+same_paths = sum(bool({row[2] for row in changes[a,b]} & {row[2] for row in changes[b,a]})
+                 for a,b in both_directions)
+print(len(unsigned), len(both_directions), reverse_tickets, same_paths)
+name_by_release = {name.split("-")[1]:name for name in pins}
+def read_pair(ticket):
+    old, new, member = ticket
+    data = []
+    for release in (old,new):
+        with ZipFile(directory / name_by_release[release]) as archive:
+            data.append(archive.read(member))
+    return data
+non_newline = []
+for a,b in both_directions:
+    left,right = read_pair(changes[a,b][0])
+    if left.replace(b"\r\n",b"\n") != right.replace(b"\r\n",b"\n"):
+        non_newline.append((a,b))
+print(len(non_newline))
+p = "pip/_vendor/distlib/locators.py"
+old, mid = read_pair(("21.3", "22.0", p))
+mid_again, restored = read_pair(("22.0", "22.1", p))
+assert old == restored and mid == mid_again
+assert old.splitlines()[635].strip() == b"t.setDaemon(True)"
+assert mid.splitlines()[635].strip() == b"t.daemon = True"
+```
+
 #### Can a worker reuse a line citation when the Python syntax tree stays the same?
 
 Across 26 adjacent pairs of pinned pip wheels, 568 same-path Python files changed bytes while retaining the same syntax tree under Python 3.12 with type comments enabled. In 105 of those file comparisons at least one statement moved to another line. Of 78,437 corresponding statement starts across the 568 pairs, 6,516 changed line number. Each adjacent comparison counts separately.
