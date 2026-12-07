@@ -22112,6 +22112,10 @@ Run `python bench/survey-junit-timings.py --report results.xml --cumulative-by s
 
 Both disjoint reports are the input and expected result for the same fixture. The class exception is `unittest++/testcase1/result.xml`: SuiteTwo has one six-second case, while SuiteOne's two cases also total six. Reporting just the class of the slowest case drops a tied leader.
 
+For a triage budget, ask how many case occurrences account for at least half of each report's recorded case time. Of 151 fully timed reports, 52 summed to zero and 99 had positive totals. One case sufficed in 72 of those 99. Across the 99 reports, forwarding the shortest qualifying prefix of cases sorted by decreasing duration would send 178 of 1,602 occurrences. Four reports split a tie at the cutoff. Including every equally slow case raised the handoff to 184 occurrences. The largest minimum was 13 of 32 cases in the Jenkins JUnit testcase3 input. A worker investigating this fixture needs more than its single longest case to cover half the recorded work.
+
+Sum case durations within each report before choosing the review set. Where the cutoff splits a tie, either retain all tied occurrences or specify a stable tie-break and record how many peers were omitted. These are counts of XML testcase occurrences in fixtures, including input and expected-output reports. Elapsed build time and worker token use were unmeasured.
+
 Run with the pinned junitparser and Jenkins ZIPs, in that order.
 
 ```python
@@ -22124,6 +22128,8 @@ import hashlib, runpy, sys
 
 api = runpy.run_path("bench/survey-junit-timings.py")
 counts = Counter()
+half = Counter()
+largest = (0,)
 for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/resources/"),
         ("c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205",
          "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"), strict=True):
@@ -22141,6 +22147,21 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
             if api["slowest"](root, summary=True)["overallRanking"] not in {"unique", "tied"}:
                 continue
             cases = [(suite, case) for suite in root.iter("testsuite") for case in suite.findall("testcase")]
+            times = sorted((Fraction(api["seconds"](case.get("time"))) for _, case in cases), reverse=True)
+            total = sum(times)
+            if total:
+                subtotal = 0
+                for k, value in enumerate(times, 1):
+                    subtotal += value
+                    if 2 * subtotal >= total:
+                        break
+                tied_end = sum(t >= value for t in times)
+                half.update(reports=1, cases=len(times), needed=k, includingTies=tied_end,
+                            oneEnough=int(k == 1), splitTie=int(tied_end > k))
+                if k > largest[0]:
+                    largest = (k, path, len(times), tied_end)
+            else:
+                half["zeroTotal"] += 1
             for fields in (("classname", "name"), ("classname",), ("suite",)):
                 durations = defaultdict(list)
                 for suite, case in cases:
@@ -22159,6 +22180,7 @@ for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/reso
                         print(path, fields, [(k, peaks[k], sums[k], len(durations[k])) for k in sorted(highest | busiest)])
                     counts[fields,result] += 1
 print(dict(counts))
+print(dict(half), largest)
 ```
 
 #### Can testcase durations reconstruct the suite total?
