@@ -39,6 +39,17 @@ class ZipComparisonTest(unittest.TestCase):
         self.assertEqual(report["removedMembers"], [{"member": "gone", "occurrence": 1, "beforeBytes": 0}])
         self.assertEqual(report["addedMembers"], [{"member": "new", "occurrence": 1, "afterBytes": 0}])
 
+    def test_member_digests_identify_payload_and_archive_side(self):
+        old = archive([("x", "keep"), ("x", "old"), ("gone", "")], ZIP_DEFLATED)
+        new = archive([("x", "keep"), ("x", "new"), ("added", "")], ZIP_STORED)
+        report = compare(old, new, changed_members="*", unpaired_members="*", member_digests=True)
+        self.assertEqual(report["changedMembers"], [{"member": "x", "occurrence": 2,
+                         "beforeSha256": sha256(b"old").hexdigest(), "afterSha256": sha256(b"new").hexdigest()}])
+        self.assertEqual(report["removedMembers"], [{"member": "gone", "occurrence": 1,
+                         "beforeSha256": sha256(b"").hexdigest()}])
+        self.assertEqual(report["addedMembers"], [{"member": "added", "occurrence": 1,
+                         "afterSha256": sha256(b"").hexdigest()}])
+
     def test_changed_member_queue(self):
         rows = [("src/x.py", "a"), ("src/x.py", "b"), ("src/deep/y.py", "z"), ("src/U.PY", "u")]
         old = archive(rows + [("src/gone.py", "x")], ZIP_STORED)

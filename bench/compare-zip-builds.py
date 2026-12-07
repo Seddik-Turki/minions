@@ -63,7 +63,7 @@ def unpaired_payloads(entries, shared):
     return groups
 
 
-def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False, member_sizes=False):
+def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False, member_sizes=False, member_digests=False):
     old_sha, old, old_comment = archive_evidence(before, unique_for="before" if require_unique_names else None)
     new_sha, new, new_comment = archive_evidence(after, unique_for="after" if require_unique_names else None)
     shared = old.keys() & new.keys()
@@ -87,11 +87,12 @@ def compare(before, after, same_size_examples=None, *, order_example=False, move
     def ticket(name, occurrence):
         row = {"member": name, "occurrence": occurrence}
         key = (name, occurrence)
-        if member_sizes:
-            if key in old:
-                row["beforeBytes"] = old[key][7]
-            if key in new:
-                row["afterBytes"] = new[key][7]
+        for side, entries in (("before", old), ("after", new)):
+            if key in entries:
+                if member_sizes:
+                    row[side + "Bytes"] = entries[key][7]
+                if member_digests:
+                    row[side + "Sha256"] = entries[key][0].hex()
         return row
 
     if unpaired_members is not None:
@@ -158,7 +159,11 @@ if __name__ == "__main__":
                         help="reject repeated exact member names in either archive before emitting a report")
     parser.add_argument("--member-sizes", action="store_true",
                         help="include uncompressed byte sizes for each available side of a listed member")
+    parser.add_argument("--member-digests", action="store_true",
+                        help="include SHA-256 of the uncompressed bytes for each available side of a listed member")
     args = parser.parse_args()
+    if args.member_digests and args.changed_members is None and args.unpaired_members is None:
+        parser.error("--member-digests requires --changed-members or --unpaired-members")
     if args.member_sizes and args.changed_members is None and args.unpaired_members is None:
         parser.error("--member-sizes requires --changed-members or --unpaired-members")
     if args.require_unique_names and len(args.archives) != 2:
@@ -180,7 +185,7 @@ if __name__ == "__main__":
             print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example,
                                      move_candidates=args.move_candidates, changed_members=args.changed_members,
                                      unpaired_members=args.unpaired_members, require_unique_names=args.require_unique_names,
-                                     member_sizes=args.member_sizes), indent=2))
+                                     member_sizes=args.member_sizes, member_digests=args.member_digests), indent=2))
         except (OSError, BadZipFile, RuntimeError, ValueError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit

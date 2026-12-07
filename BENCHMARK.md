@@ -22316,7 +22316,7 @@ How often can a release reviewer give a worker both versions of an edited file? 
 | 65,536 | 3,109 | 245 | 94 |
 | 262,144 | 3,429 | 16 | 3 |
 
-Can a worker reuse a previous answer to “what changed in this file?” Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
+Can a worker reuse a previous answer to “what changed in this file?” Run `python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --member-digests` and use the ordered `beforeSha256` and `afterSha256` on each ticket. Across these 3,448 edit tickets, exactly three repeated an earlier ordered pair of old and new payloads. All three occurred at the same paths: the edits to `compat.py`, `markers.py` and `util.py` under `pip/_vendor/distlib/` entering 22.0 recurred entering 22.2. Reusing those three file comparisons leaves 3,445 distinct comparisons. Release-specific integration checks still need the receiving release.
 
 Indexing by the new file alone gives 3,356 distinct results. For 88 of those results, the prior file had more than one possible digest. For example, `pip/_vendor/__init__.py` had identical contents entering 20.1 and 20.3, but each transition started from different bytes. A review queue keyed only on the final digest would merge 89 distinct comparisons beyond the three reusable tickets.
 
