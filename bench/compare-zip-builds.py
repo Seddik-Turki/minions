@@ -32,7 +32,7 @@ def inventory(source):
             key = (entry.filename, occurrences[entry.filename])
             with archive.open(entry) as data:
                 digest = file_digest(data, "sha256").digest()
-            entries[key] = (digest, entry.date_time, entry.external_attr, entry.compress_type, entry.create_system, entry.comment, entry.compress_size)
+            entries[key] = (digest, entry.date_time, entry.external_attr, entry.compress_type, entry.create_system, entry.comment, entry.compress_size, entry.file_size)
         return entries, archive.comment
 
 
@@ -50,7 +50,17 @@ def same_size_changed_members(old, new):
     return [key for key in old if key in new and old[key][0] != new[key][0] and old[key][6] == new[key][6]]
 
 
-def compare(before, after, same_size_examples=None, *, order_example=False):
+def unpaired_payloads(entries, shared):
+    groups = {}
+    for key, metadata in entries.items():
+        name, occurrence = key
+        if key not in shared and not name.endswith("/"):
+            payload = metadata[0], metadata[7]
+            groups.setdefault(payload, []).append({"member": name, "occurrence": occurrence})
+    return groups
+
+
+def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False):
     old_sha, old, old_comment = archive_evidence(before)
     new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
@@ -70,6 +80,14 @@ def compare(before, after, same_size_examples=None, *, order_example=False):
             "archiveCommentChanged": old_comment != new_comment,
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}
+
+    if move_candidates:
+        removed = unpaired_payloads(old, shared)
+        added = unpaired_payloads(new, shared)
+        report["moveCandidates"] = [
+            {"sha256": digest.hex(), "bytes": size, "removed": members, "added": added[digest, size]}
+            for (digest, size), members in removed.items() if (digest, size) in added
+        ]
 
     if order_example:
         previous = None
@@ -102,7 +120,10 @@ if __name__ == "__main__":
     parser.add_argument("archives", nargs="*", metavar="ZIP")
     parser.add_argument("--same-size-examples", type=int, metavar="N", help="show up to N changed members whose compressed size stayed equal")
     parser.add_argument("--order-example", action="store_true", help="show one reversed pair with one-based archive positions")
+    parser.add_argument("--move-candidates", action="store_true", help="group unpaired files with matching uncompressed SHA-256 and size")
     args = parser.parse_args()
+    if args.move_candidates and len(args.archives) != 2:
+        parser.error("--move-candidates requires two archives")
     if args.order_example and len(args.archives) != 2:
         parser.error("--order-example requires two archives")
     if args.same_size_examples is not None and (len(args.archives) != 2 or args.same_size_examples < 0):
@@ -111,7 +132,8 @@ if __name__ == "__main__":
         if len(args.archives) != 2:
             parser.error("supply a before ZIP and an after ZIP")
         try:
-            print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example), indent=2))
+            print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example,
+                                     move_candidates=args.move_candidates), indent=2))
         except (OSError, BadZipFile, RuntimeError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit

@@ -3145,6 +3145,8 @@ In the 26 adjacent pinned pip upgrades, 285 file paths under `pip/` disappeared 
 
 The four empty-file matches show why even a unique candidate needs review. One removed initializer in 20.0 matched three newly added initializers in 20.1. In 25.0 → 25.1 the only empty removed path was `pip/_vendor/resolvelib/compat/__init__.py` and the only empty added path was `pip/_vendor/dependency_groups/py.typed`. Their contents and candidate counts agree, yet the filenames serve different roles. Give the worker both paths, the payload length, and all alternatives before asking it to trace a move. To establish history, check the source change or its callers. The wheel comparison covers byte-preserving candidates only.
 
+For two local artifacts, run `python bench/compare-zip-builds.py BEFORE.zip AFTER.zip --move-candidates`. The [ZIP checker](bench/compare-zip-builds.py) pairs entries by name and occurrence first, then groups remaining files by uncompressed SHA-256 and size across the whole archive. Each group lists all removed and added occurrences. Directory entries are excluded. Check zero-byte groups before interpreting a match as a move.
+
 Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--move-candidates all`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
 
 ### Why are there extra unhashed files after installing a wheel?

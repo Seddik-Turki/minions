@@ -78,6 +78,22 @@ class ZipComparisonTest(unittest.TestCase):
         identical = compare(low, low)
         self.assertEqual(identical["beforeSha256"], identical["afterSha256"])
 
+    def test_move_candidates_preserve_alternatives(self):
+        old = archive([("keep", "abc"), ("keep", "abc"), ("empty", ""), ("dir/", "")], ZIP_STORED)
+        new = archive([("keep", "changed"), ("a", "abc"), ("b", "abc"), ("typed", ""),
+                       ("newdir/", ""), ("other", "xyz")], ZIP_DEFLATED)
+        self.assertNotIn("moveCandidates", compare(old, new))
+        groups = compare(old, new, move_candidates=True)["moveCandidates"]
+        self.assertEqual(groups, [
+            {"sha256": sha256(b"abc").hexdigest(), "bytes": 3,
+             "removed": [{"member": "keep", "occurrence": 2}],
+             "added": [{"member": "a", "occurrence": 1}, {"member": "b", "occurrence": 1}]},
+            {"sha256": sha256(b"").hexdigest(), "bytes": 0,
+             "removed": [{"member": "empty", "occurrence": 1}],
+             "added": [{"member": "typed", "occurrence": 1}]},
+        ])
+        self.assertEqual(compare(old, old, move_candidates=True)["moveCandidates"], [])
+
     def test_bounded_same_size_evidence_preserves_occurrence_and_archive_order(self):
         old = archive([("z", "same"), ("z", "old"), ("a", "yes")], ZIP_STORED)
         new = archive([("a", "new"), ("z", "same"), ("z", "now")], ZIP_STORED)
