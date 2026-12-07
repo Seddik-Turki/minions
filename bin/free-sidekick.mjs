@@ -1188,13 +1188,14 @@ else switch (command) {
         const separate = usageTotals(runs.map(run => run.usage), 'separate');
         const togetherTokens = together.input + together.output;
         const separateTokens = separate.input + separate.output;
+        const difference = separateTokens - togetherTokens;
         if (researchJson) {
           console.log(JSON.stringify({
             replay: true, receiptFile, inputDigestsVerified: true, passageIdChecks, task: trial.task, rows: trial.rows,
             together: {served: trial.served, answer: trial.answer, usage: trial.usage},
             separate: {runs},
             workerTokens: {together: togetherTokens, separate: separateTokens,
-              separateMinusTogether: separateTokens - togetherTokens},
+              separateMinusTogether: difference},
             hostUsageMeasured: false
           }));
           break;
@@ -1214,7 +1215,9 @@ else switch (command) {
         console.log('\nRecorded worker usage');
         console.log(`Together: ${together.requests} requests, ${together.input} input tokens, ${together.output} output tokens.`);
         console.log(`Separately: ${separate.requests} requests, ${separate.input} input tokens, ${separate.output} output tokens.`);
-        console.log(`Grouping used ${separateTokens - togetherTokens} fewer worker tokens on these two passages. Host usage was unmeasured.`);
+        const comparison = difference === 0 ? 'the same number of' :
+          `${Math.abs(difference)} ${difference > 0 ? 'fewer' : 'more'}`;
+        console.log(`Grouping used ${comparison} worker tokens on these two passages. Host usage was unmeasured.`);
         console.log('\nPaper-qualified passage IDs found in the saved answers');
         for (const check of passageIdChecks) {
           console.log(`${check.passageId} | grouped ${check.inGroupedAnswer ? 'present' : 'absent'} | separate ${check.inSeparateAnswer ? 'present' : 'absent'}`);

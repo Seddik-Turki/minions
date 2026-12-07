@@ -234,7 +234,19 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const savedResearchPath=path.join(installed,researchReceipt);
     const savedResearchBytes=await readFile(savedResearchPath);
     try {
+      for (const [extra, wording] of [[494, 'the same number of'], [496, '2 more']]) {
+        const altered = structuredClone(researchTrial);
+        altered.usage[0].inputTokens += extra;
+        await writeFile(savedResearchPath, JSON.stringify(altered));
+        const args = [cli, 'demo', '--research'];
+        const options = {env: isolated, cwd: dir, encoding: 'utf8'};
+        assert.ok(execFileSync(process.execPath, args, options).includes(`Grouping used ${wording} worker tokens`));
+        const report = JSON.parse(execFileSync(process.execPath, [...args, '--json'], options));
+        assert.equal(report.workerTokens.separateMinusTogether, 494 - extra);
+      }
       for(const [damage,reason] of [
+        [t=>{ delete t.usage[0].outputTokens; }, /Incomplete or invalid grouped research usage/],
+        [t=>{ t.separate.runs[0].usage.usageComplete=false; }, /Incomplete or invalid separate research usage/],
         [t=>{ t.rows[0].inputLine+=' '; }, /Grouped research passages differ/],
         [t=>{ t.rows[0].passageId=t.rows[1].passageId; }, /Research passage ID differs from the verified input/],
         [t=>{ t.separate.runs.reverse(); t.separate.runs[0].inputSha256=t.separate.runs[1].inputSha256; }, /Separate research passage differs/],
