@@ -7646,6 +7646,8 @@ There were 5,324 slot-and-destination pairs reachable from at least two boarding
 
 For a rider asking for *all* earliest trips, keep each boarding visit that ties for first at any downstream stop. This retains 823 of 871 visits. In 278 of the 412 slots, preserving all tied options requires more visits than preserving one witness per destination. Sending every downstream arrival for those 823 visits costs 209,416 bytes. Keeping just the stops where each visit ties for first brings the total to **181,962 bytes**, about 15.5% below the full 215,439-byte handoff. After decoding, the replay checks every destination, trip ID, boarding sequence and earliest arrival against the full timetable. The filtered packet answers the earliest-trip question; a rider asking for a later alternative needs the original arrivals.
 
+If the recommended trip is cancelled, can the rider board another trip in the same departure slot? Across 6,730 reachable slot-and-destination pairs, cancelling one earliest trip left 3,475 with the same scheduled arrival, 1,849 with a later arrival, and 1,406 with no other eligible trip in that slot. Count distinct trip IDs so a repeated boarding visit on the cancelled trip cannot become its own backup. The largest delay was 13 minutes: for the 14:51 departure from stop 926 on route 66, direction 1, trip `78180851` reached stop 1323 at 15:17 and backup `78174961` reached it at 15:30. For a backup handoff, retain the best two distinct trips per destination if one witness per answer suffices. This checks one hypothetical cancellation and the same boarding time; later departures and transfers are outside the search.
+
 Continue the preceding replay with:
 
 ```python
@@ -7661,6 +7663,8 @@ with ZipFile(sys.argv[1]) as feed, feed.open("stop_times.txt") as raw:
 summary = Counter()
 minimum_visits = Counter()
 byte_totals = Counter()
+backup = Counter()
+max_delay, worst = -1, None
 largest = None
 for key, choices in sorted(options.items()):
     per_visit = []
@@ -7676,6 +7680,21 @@ for key, choices in sorted(options.items()):
             by_stop[stop].append(seconds)
     fastest = {stop: min(values) for stop, values in by_stop.items()}
     targets = set(fastest)
+    for stop, first in fastest.items():
+        by_trip = {}
+        for (trip, _, _), arrivals in zip(choices, per_visit, strict=True):
+            if stop in arrivals:
+                by_trip[trip] = min(by_trip.get(trip, arrivals[stop]), arrivals[stop])
+        ranked = sorted((seconds, trip) for trip, seconds in by_trip.items())
+        assert ranked[0][0] == first
+        if len(ranked) == 1:
+            backup["no alternative"] += 1
+        else:
+            delay = ranked[1][0] - first
+            backup["same arrival" if delay == 0 else "later arrival"] += 1
+            if delay > max_delay:
+                max_delay = delay
+                worst = key, stop, ranked[:2]
     covers = [{stop for stop, seconds in a.items() if seconds == fastest[stop]} for a in per_visit]
     rows = [[trip, seq, sorted(a.items())] for (trip, seq, _), a in zip(choices, per_visit, strict=True)]
     def packet_bytes(indices):
@@ -7726,6 +7745,7 @@ print(dict(summary), largest)
 print("boarding visits", sum(map(len, options.values())), "minimum counts", sorted(minimum_visits.items()))
 print("retained", sum(n * count for n, count in minimum_visits.items()))
 print(dict(byte_totals))
+print("backup outcomes", dict(backup), "largest delay (seconds)", max_delay, worst)
 ```
 
 #### Can a missing arrival time still establish which trip arrives first?
