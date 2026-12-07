@@ -14059,6 +14059,43 @@ print(first, last, counts, missing_sites)
 print("additional possible dates", len(unknown_days - alerts))
 ```
 
+### Which airport should a worker check first for a simultaneous wind alert?
+
+For a historical investigation with indexed readings, the parent can stop looking up an hour as soon as one site reports wind below 20 mph. An absent reading leaves the hour open for the next site. On the same 8,730-hour grid, requesting every airport-hour would take 26,190 lookups. All six airport orders reproduced the same 129 confirmed hours and 18 unresolved hours. Starting with EWR, then LGA, then JFK needed the fewest lookups in this export.
+
+| Order | Hours requested from successive sites | Total airport-hours | Total airport-days requested |
+| --- | --- | ---: | ---: |
+| EWR, LGA, JFK | 8,730 / 328 / 171 | 9,229 | 514 |
+| JFK, LGA, EWR | 8,730 / 718 / 317 | 9,765 | 595 |
+| All sites upfront | 8,730 / 8,730 / 8,730 | 26,190 | 1,092 |
+
+The last column applies if each worker returns a whole daily mask for each requested date. Count each site and date once per stage. With EWR first, the parent needed LGA data on 97 dates and JFK data on 53. This order used 514 daily reports across three dependent stages, versus 1,092 in one parallel stage. These counts measure requested data. Message overhead, time spent scanning a source without an index, and provider usage require separate measurements. Choosing the best order here uses hindsight.
+
+Continue the preceding replay. For each order it compares the timestamp sets against the full-grid result.
+
+```python
+from itertools import permutations
+
+grid = {(first + timedelta(hours=h)).strftime("%Y-%m-%dT%H:00:00Z")
+        for h in range((last - first) // timedelta(hours=1) + 1)}
+assert grid == set(values)
+for order in permutations(airports):
+    pending = grid.copy()
+    slots = []
+    day_reports = []
+    for site in order:
+        slots.append(len(pending))
+        day_reports.append(len({stamp[:10] for stamp in pending}))
+        pending = {stamp for stamp in pending
+                   if values[stamp].get(site) is None or values[stamp][site] >= 20}
+    confirmed = {stamp for stamp in pending if len(values[stamp]) == len(airports)}
+    assert confirmed == expected
+    assert pending - confirmed == {stamp for stamp, readings in values.items()
+                                   if len(readings) < len(airports)
+                                   and all(v >= 20 for v in readings.values())}
+    print(order, slots, sum(slots), day_reports, sum(day_reports))
+```
+
 ### Which airports were missing weather records together?
 
 JFK and LGA both lacked a record in 21 of the 8,730 UTC hours in the shared observed window. In five of those hours EWR still reported. All three airports were absent in the other 16. The corresponding inclusive counts were 18 hours for EWR and JFK and 17 for EWR and LGA. Adding the three pair totals counts each shared three-station hour three times. Exactly 24 distinct hours had at least two stations absent: eight with exactly two absent and 16 with all three absent.
