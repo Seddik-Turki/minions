@@ -30,6 +30,15 @@ class ZipComparisonTest(unittest.TestCase):
                 compare(old, new, require_unique_names=True)
         self.assertEqual(compare(distinct, distinct, require_unique_names=True), compare(distinct, distinct))
 
+    def test_member_sizes_for_each_available_side(self):
+        old = archive([("d", "keep"), ("d", "a" * 120), ("gone", "")], ZIP_DEFLATED)
+        new = archive([("d", "keep"), ("d", "b" * 220), ("new", "")], ZIP_STORED)
+        report = compare(old, new, changed_members="*", unpaired_members="*", member_sizes=True)
+        self.assertEqual(report["changedMembers"], [
+            {"member": "d", "occurrence": 2, "beforeBytes": 120, "afterBytes": 220}])
+        self.assertEqual(report["removedMembers"], [{"member": "gone", "occurrence": 1, "beforeBytes": 0}])
+        self.assertEqual(report["addedMembers"], [{"member": "new", "occurrence": 1, "afterBytes": 0}])
+
     def test_changed_member_queue(self):
         rows = [("src/x.py", "a"), ("src/x.py", "b"), ("src/deep/y.py", "z"), ("src/U.PY", "u")]
         old = archive(rows + [("src/gone.py", "x")], ZIP_STORED)

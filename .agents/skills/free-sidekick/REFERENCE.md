@@ -118,7 +118,7 @@ To build a review queue for Python files under `pip/`, run:
 python bench/compare-zip-builds.py BEFORE.whl AFTER.whl --changed-members "pip/*.py" --unpaired-members "pip/*.py"
 ```
 
-Use `changedMembers` for paired files whose contents changed, `addedMembers` for files to inspect in the new release, and `removedMembers` for files to inspect in the old release. The quoted glob matches nested paths and preserves case. Give each worker the release, full member path and one-based occurrence. If tickets carry only a path, add `--require-unique-names` so duplicate names are reported before assignment.
+Use `changedMembers` for paired files whose contents changed, `addedMembers` for files to inspect in the new release, and `removedMembers` for files to inspect in the old release. The quoted glob matches nested paths and preserves case. For a handoff that sends full source, add `--member-sizes` and sum the returned `beforeBytes` and `afterBytes` for each worker. Each field appears only when that side exists. Give each worker the release, full member path and one-based occurrence. If tickets carry only a path, add `--require-unique-names` so duplicate names are reported before assignment.
 
 For changes hidden by equal compressed sizes, add `--same-size-examples 3`. For possible moves, use `--move-candidates` and inspect the listed paths. Several files can have identical bytes. [Pinned wheel replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-file-sizes-identify-the-python-changes-to-hand-to-a-release-reviewer)
 

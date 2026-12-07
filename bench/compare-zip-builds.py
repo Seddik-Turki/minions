@@ -63,7 +63,7 @@ def unpaired_payloads(entries, shared):
     return groups
 
 
-def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False):
+def compare(before, after, same_size_examples=None, *, order_example=False, move_candidates=False, changed_members=None, unpaired_members=None, require_unique_names=False, member_sizes=False):
     old_sha, old, old_comment = archive_evidence(before, unique_for="before" if require_unique_names else None)
     new_sha, new, new_comment = archive_evidence(after, unique_for="after" if require_unique_names else None)
     shared = old.keys() & new.keys()
@@ -84,17 +84,27 @@ def compare(before, after, same_size_examples=None, *, order_example=False, move
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}
 
+    def ticket(name, occurrence):
+        row = {"member": name, "occurrence": occurrence}
+        key = (name, occurrence)
+        if member_sizes:
+            if key in old:
+                row["beforeBytes"] = old[key][7]
+            if key in new:
+                row["afterBytes"] = new[key][7]
+        return row
+
     if unpaired_members is not None:
         for label, entries in (("removedMembers", old), ("addedMembers", new)):
             report[label] = [
-                {"member": name, "occurrence": occurrence}
+                ticket(name, occurrence)
                 for name, occurrence in entries
                 if (name, occurrence) not in shared and not name.endswith("/")
                 and fnmatchcase(name, unpaired_members)
             ]
     if changed_members is not None:
         report["changedMembers"] = [
-            {"member": name, "occurrence": occurrence}
+            ticket(name, occurrence)
             for name, occurrence in old
             if (name, occurrence) in shared and not name.endswith("/")
             and fnmatchcase(name, changed_members)
@@ -146,7 +156,11 @@ if __name__ == "__main__":
                         help="list added and removed file occurrences matching a case-sensitive full-name glob in their own archive order")
     parser.add_argument("--require-unique-names", action="store_true",
                         help="reject repeated exact member names in either archive before emitting a report")
+    parser.add_argument("--member-sizes", action="store_true",
+                        help="include uncompressed byte sizes for each available side of a listed member")
     args = parser.parse_args()
+    if args.member_sizes and args.changed_members is None and args.unpaired_members is None:
+        parser.error("--member-sizes requires --changed-members or --unpaired-members")
     if args.require_unique_names and len(args.archives) != 2:
         parser.error("--require-unique-names requires two archives")
     if args.unpaired_members is not None and len(args.archives) != 2:
@@ -165,7 +179,8 @@ if __name__ == "__main__":
         try:
             print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example,
                                      move_candidates=args.move_candidates, changed_members=args.changed_members,
-                                     unpaired_members=args.unpaired_members, require_unique_names=args.require_unique_names), indent=2))
+                                     unpaired_members=args.unpaired_members, require_unique_names=args.require_unique_names,
+                                     member_sizes=args.member_sizes), indent=2))
         except (OSError, BadZipFile, RuntimeError, ValueError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit
