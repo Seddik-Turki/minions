@@ -27324,3 +27324,40 @@ for key in sorted(service):
 print(sorted(offsets.items()), states, by_origin)
 print("civil-only keys", sorted(civil.keys() - service.keys()))
 ```
+
+## Can sensor validation workers hold out whole participants and still receive equal-sized folds?
+
+For a three-fold validation study on UCI HAR, keep the published test participants reserved. Splitting the 7,352 training windows by row index modulo three gives validation folds of 2,451, 2,451 and 2,450 windows. In each fold, all 21 validation participants also appear in its fitting rows. That split evaluates windows from people the model has already seen.
+
+The same three window counts are attainable with seven whole participants per validation fold. One valid assignment is `1,3,5,6,17,19,21`, `7,8,11,23,25,28,30`, and `14,15,16,22,26,27,29`. Each worker fits on the other two groups and validates on its assigned group. No participant crosses the fit/validation boundary within a worker. The one-window difference is the smallest possible because 7,352 is not divisible by three. This balances validation window counts. Activity proportions and prediction quality are separate checks.
+
+Run the replay with the [UCI HAR archive](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones), pinned outer SHA-256 `c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031`. Only participant manifests enter the assignment. No test labels or features are used.
+
+```python
+import io, sys
+from collections import Counter
+from itertools import combinations
+from zipfile import ZipFile
+
+with ZipFile(sys.argv[1]) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    def subjects(split):
+        return list(map(int, data.read(f"UCI HAR Dataset/{split}/subject_{split}.txt").split()))
+    people = subjects("train")
+    holdout = set(subjects("test"))
+weights = Counter(people)
+assert set(weights).isdisjoint(holdout)
+for fold in range(3):
+    validate = set(people[fold::3])
+    fit = {person for i, person in enumerate(people) if i % 3 != fold}
+    print("row fold", fold, len(people[fold::3]), len(validate & fit))
+size, remainder = divmod(len(people), 3)
+assert remainder == 2 and len(weights) == 21
+target = size + 1
+candidates = [set(group) for group in combinations(sorted(weights), 7)
+              if sum(weights[p] for p in group) == target]
+left, middle = next((a, b) for i, a in enumerate(candidates) for b in candidates[i+1:] if a.isdisjoint(b))
+for group in (left, middle, set(weights) - left - middle):
+    assert len(group) == 7 and group.isdisjoint(holdout)
+    count = sum(weights[p] for p in group)
+    print("participant fold", sorted(group), count)
+```
