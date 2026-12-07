@@ -16445,6 +16445,8 @@ for width in (16, 32, 64, 128):
 
 Only 366 of 1,382 caption rows beginning with a literal `Table N:` had the same printed number and archive index. The other 1,016 differed. For `Figure N:`, 535 of 925 differed. Even within one paper, seven table labels and three figure labels each identified multiple rows. These counts cover the case-sensitive English labels with positive decimal numbers and a colon matched in the replay.
 
+The CLI also recognizes case variants, Fig. and Fig, and a period followed by whitespace or the end of the caption. These forms locate 163 additional table rows and 272 additional figure rows in the pinned archive, bringing coverage to 2,742 of 2,878 nonblank captions. A period followed by a digit is excluded so a request for Table 1 cannot select Table 1.2.
+
 For paper 1911.04474, Table 1 is archive index 5. Run `python bench/survey-qasper.py ARCHIVE --caption-label 1911.04474 Table 1` to list every matching caption, filename and paper-qualified index. Supply the selected index to `--check-answer-caption`. For a repeated label, inspect the captions and surrounding text before choosing.
 
 ```python
