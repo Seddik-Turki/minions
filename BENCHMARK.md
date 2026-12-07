@@ -9826,6 +9826,72 @@ SELECT count(*) AS tickets, sum(local_prior = prior) AS local_answers,
 FROM ranked WHERE delay >= 180;
 ```
 
+#### Is a full aircraft directory worth sending for one delay review?
+
+For the 460 tickets lacking a predecessor in their own month, try the earlier monthly workers in reverse order. Stop at the first nonempty reply or at the start of the export. That took 570 lookups, including 142 empty replies. A complete month-to-aircraft directory cut the lookups to 428 and produced identical predecessor ID lists for all 460 tickets. Tickets in January require no earlier request under either method.
+
+| Handoff | Messages | UTF-8 bytes | Serialized tokens |
+| --- | ---: | ---: | ---: |
+| Direct requests and replies | 1,140 | 10,530 | 5,925 |
+| Indexed requests and replies, directory already available | 856 | 8,535 | 4,772 |
+| Twelve monthly directories alone | 12 | 340,760 | 159,083 |
+
+For a parent starting without a directory, sending the complete index and then looking up the flights took **163,855 serialized tokens** for this queue. A parent that already holds the index saves 1,153 serialized tokens using it. The direct search can require sequential round trips. This comparison sends one synchronous request per lookup, with the month and aircraft ID in the request and a sorted list of flight IDs in the reply. It excludes the common ticket input, local answers, final report, tool envelopes and provider billing. Other directory encodings and batched requests have different costs.
+
+Replay with the pinned flights CSV and a directory containing `js-tiktoken` 1.0.21 as the two arguments. Each compact JSON message is tokenized separately with `o200k_base`.
+
+```python
+import csv, json, subprocess, sys
+from collections import defaultdict
+from datetime import datetime
+
+cells = defaultdict(list)
+with open(sys.argv[1], newline="") as source:
+    for r in csv.DictReader(source):
+        if r["tailnum"] and r["dep_time"] and r["dep_delay"]:
+            delay = int(r["dep_delay"])
+            hour = datetime.fromisoformat(r["time_hour"].replace("Z", "+00:00"))
+            minute = int(hour.timestamp()) // 60 + int(r["minute"]) + delay
+            cells[int(r["month"]), r["tailnum"]].append((minute, int(r["rownames"]), delay))
+
+directory, direct, indexed = [], [], []
+members = {}
+for month in range(1, 13):
+    members[month] = sorted(tail for m, tail in cells if m == month)
+    directory.append([month, members[month]])
+index = {m: set(tails) for m, tails in members.items()}
+tickets = 0
+for (month, tail), rows in sorted(cells.items()):
+    first = min(t for t, _, _ in rows)
+    for _, flight, delay in (r for r in rows if r[0] == first and r[2] >= 180):
+        tickets += 1
+        answers = []
+        for packets, use_index in ((direct, False), (indexed, True)):
+            result = []
+            for earlier in range(month-1, 0, -1):
+                if use_index and tail not in index[earlier]:
+                    continue
+                group = cells.get((earlier, tail), [])
+                if group:
+                    last = max(t for t, _, _ in group)
+                    result = sorted(i for t, i, _ in group if t == last)
+                packets.extend(([earlier, tail], result))
+                if result:
+                    break
+            answers.append(result)
+        assert answers[0] == answers[1]
+print("boundary tickets", tickets)
+counter = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const sets = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+for (const packets of sets) {
+  const texts = packets.map(p => JSON.stringify(p));
+  console.log(texts.length, texts.reduce((n,s)=>n+Buffer.byteLength(s),0),
+              texts.reduce((n,s)=>n+enc.encode(s).length,0));
+}"""
+subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
+               input=json.dumps([directory, direct, indexed]).encode())
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
