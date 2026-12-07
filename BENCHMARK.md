@@ -19416,6 +19416,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 survey = runpy.run_path("bench/survey-pip-vendoring.py")
+moved_pairs = []
 previous = {}
 seen = {}
 counts = Counter()
@@ -19445,11 +19446,50 @@ for name in survey["PUBLISHED"]:
             counts["statements"] += len(before)
             counts["moved statements"] += moved
             if moved:
+                moved_pairs.append((last_version, version, path, old, digest))
                 if not counts["pairs with moves"]:
                     print(last_version, version, path, next((a,b) for a,b in zip(before,after) if a!=b))
                 counts["pairs with moves"] += 1
     previous, last_version = current, version
 print(dict(counts))
+```
+
+#### Can an exact quote locate a moved Python statement in the next release?
+
+For each of the 6,516 moved statement starts in the preceding replay, search the target file for the full original line, including indentation. A unique hit recovered the corresponding statement in 5,219 cases. For 1,181 starts, multiple lines matched and the correct line was among them. The old line was absent in 116 cases. These counts are per statement per release comparison; a physical line can start more than one statement.
+
+For a host repairing citations, try the original quote first. When several lines match, use the enclosing definition or adjacent statements to distinguish them. When the text changed, locate the corresponding statement and quote the target release. A unique hit always found the right line in this sample of equal syntax trees. That result does not establish a match across arbitrary edits.
+
+Append this block to the preceding replay. It checks every search result against the target line established by the tree comparison.
+
+```python
+import io
+import tokenize
+from collections import defaultdict
+
+def source_rows(version, path):
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as archive:
+        data = archive.read(path)
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+    return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+matches = Counter()
+for old_version, version, path, old, new in moved_pairs:
+    left = source_rows(old_version, path)
+    right = source_rows(version, path)
+    locations = defaultdict(set)
+    for line, text in enumerate(right, 1):
+        locations[text].add(line)
+    for a, b in zip(seen[old][1], seen[new][1], strict=True):
+        if a == b:
+            continue
+        hits = locations.get(left[a-1], set())
+        kind = "absent" if not hits else "unique" if len(hits) == 1 else "multiple"
+        key = kind, b in hits
+        if not matches[key]:
+            print(key, old_version, version, path, a, b, sorted(hits)[:5])
+        matches[key] += 1
+print(sorted(matches.items()))
 ```
 
 #### Do first and last appearances prove a file was shipped in every release between them?
