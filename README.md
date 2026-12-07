@@ -6,11 +6,15 @@
 
 In one Claude Code build-log pilot, the native subagent run used **169,836 host tokens**. Minions used **48,091 host tokens** plus 2,027 worker tokens across four attempts, or **70.5% fewer tokens overall**. Both answers identified the [missing file](demo/asset-build.log#L7), [failed stage](demo/asset-build.log#L8) and [skipped packaging step](demo/asset-build.log#L10).
 
-Replay the comparison from the Minions checkout with Node.js 22+. It runs offline, needs no provider key, and prints both saved answers, their tool calls and token counts.
+With Git, Node.js 22+ and access to the repository, run these commands to replay the pilot. If you already have the tester checkout, run just the last command from its root. The replay runs offline and prints both saved answers, their tool calls and token counts.
 
 ```sh
+git clone --branch codex/batch-reply-validator --single-branch https://github.com/seddik-degla-ai/minions.git
+cd minions
 node bin/free-sidekick.mjs demo --build-log-pilot
 ```
+
+If GitHub returns 404, use a [tester tarball](#testing-from-an-npm-tarball) or [Git bundle](#testing-from-a-git-bundle) supplied by the maintainer. The saved replay needs no provider account.
 
 Each approach ran once through a free gateway. The native parent reread the log twice. Billing and plan credits were unmeasured. If you already know the error string, start with a direct local search. [Inspect the pilot receipt](build-log-pilot.json) · [Compare other workloads](#what-the-benchmarks-show)
 
