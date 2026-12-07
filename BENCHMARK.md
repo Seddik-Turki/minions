@@ -14522,6 +14522,47 @@ print(len(repeated), sum(map(len, repeated)), len(cross_paper), sum(map(len, cro
 print(len(within), sum(within))
 ```
 
+#### How short a neighboring quote locates a repeated paragraph?
+
+Suppose a reviewer knows the paper and the full text of a repeated paragraph. They can ask the worker for the opening words of the paragraph immediately before or after it and which side it came from. Across the 164 ambiguous locations in Qasper, **one word on one side identified 110 locations**. Another 25 needed two words, four needed three, and four needed four. For 21 locations, neither side supplied a unique prefix of any length. The replay records those locations under zero. The search compares only candidate occurrences of the same full text in the same paper. It preserves case and punctuation, splits on whitespace and stays within the section. A missing neighbor supplies no quote.
+
+For example, two occurrences in paper `1805.04579` have preceding paragraphs beginning “Calculate similarity between”. The fourth word is “sentences” before `S6P16` and “sentence” before `S6P21`. In paper `2003.07568`, the repeated text at `S32P3` also appears on both sides of it. Request the coordinate when the available clue leaves multiple candidates. This replay measures how much evidence could distinguish a known location; it cannot recover an annotator’s intended location from an ambiguous quote alone.
+
+```python
+import json, tarfile
+from collections import Counter, defaultdict
+
+with tarfile.open("minions-qasper-test-v03.tgz") as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+costs = Counter()
+for doc in papers.values():
+    groups = defaultdict(list)
+    for section, block in enumerate(doc["full_text"], 1):
+        rows = block["paragraphs"]
+        for i, text in enumerate(rows):
+            if text.strip():
+                left = rows[i-1] if i else ""
+                right = rows[i+1] if i+1 < len(rows) else ""
+                groups[text].append((left.split(), right.split()))
+    for matches in groups.values():
+        if len(matches) < 2:
+            continue
+        for index, sides in enumerate(matches):
+            choices = []
+            for side, words in enumerate(sides):
+                for length in range(1, len(words)+1):
+                    if all(j == index or other[side][:length] != words[:length]
+                           for j, other in enumerate(matches)):
+                        choices.append((length, side))
+                        break
+            if choices:
+                length, side = min(choices)
+                costs[length] += 1
+            else:
+                costs[0] += 1
+print(sorted(costs.items()))
+```
+
 ### When does sharing retrieved passages across questions save input?
 
 For the same 178 flagged questions, BM25 retrieved three body paragraphs per question. The replay builds one compact JSON packet per paper in each layout. One embeds the three cited paragraphs inside each question. The other stores paragraphs once at paper scope and lists their IDs in retrieval order under each question. The replay reconstructs every question’s ordered ID/text pairs and checks equality before counting tokens.
