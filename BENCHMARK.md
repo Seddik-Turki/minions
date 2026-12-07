@@ -21284,6 +21284,48 @@ for packet in packets:
     print(len(packet["rows"]), len(payload), int(tokens))
 ```
 
+### Reviewing one earthquake at several depth cutoffs
+
+The pinned USGS export contains 6,397 events. Under the depth-error scenario above, 232 events straddle the inclusive 70 km cutoff. Testing five nearby cutoffs (68 through 72 km) creates 1,164 event-cutoff checks across 301 events. Send one row per event with its list of cutoffs, and require one answer per event-cutoff pair. This removes 863 repeated event rows while preserving all 1,164 checks. Of the 301 events, 164 need review at all five cutoffs. Event `us6000m3rq` spans 68.111 through 84.557 km and needs review at 69 through 72 km. It qualifies throughout at 68 km.
+
+Grouping buys little at widely spaced cutoffs. At 10, 40, 70, 300 and 500 km, 3,650 checks involve 3,645 events. Both comparisons count repeated records. Worker time and token usage were unmeasured. All rows supplied a depth error. A missing error would leave membership unresolved by this method.
+
+Run with the pinned CSV path followed by either set of five distinct integer cutoffs. The replay prints counts by cutoff, event counts by number of pending cutoffs, missing errors, a shared example, total checks and distinct review events.
+
+```python
+import csv, hashlib, sys
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+cuts = tuple(map(int, sys.argv[2:]))
+assert cuts and len(set(cuts)) == len(cuts)
+requests, multiplicity = Counter(), Counter()
+missing = []
+example = None
+seen = set()
+with path.open(encoding="utf-8-sig", newline="") as stream:
+    for row in csv.DictReader(stream):
+        event = row["id"]
+        assert event and event not in seen
+        seen.add(event)
+        if not row["depthError"]:
+            missing.append(event)
+            continue
+        d, e = map(Decimal, (row["depth"], row["depthError"]))
+        assert e >= 0
+        pending = [k for k in cuts if d - e < k <= d + e]
+        if pending:
+            requests.update(pending)
+            multiplicity[len(pending)] += 1
+            if len(pending) > 1 and example is None:
+                example = (event, str(d), str(e), pending)
+print([requests[k] for k in cuts], sorted(multiplicity.items()), len(missing), example)
+print(sum(requests.values()), sum(multiplicity.values()))
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
