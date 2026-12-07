@@ -21326,6 +21326,51 @@ print([requests[k] for k in cuts], sorted(multiplicity.items()), len(missing), e
 print(sum(requests.values()), sum(multiplicity.values()))
 ```
 
+How much worker input does grouping save? In archive order, encode each review request as `[eventId,depth,depthError,cutoff]`, retaining the original decimal strings. The grouped layout replaces the last value with a list of cutoffs per event. Expanding the serialized groups recovers the flat requests in the same order, including the original depth and error strings.
+
+| Cutoffs (km) | Flat bytes | Grouped bytes | Flat tokens | Grouped tokens |
+| --- | ---: | ---: | ---: | ---: |
+| 68, 69, 70, 71, 72 | 40,524 | 13,664 | 20,526 | 7,035 |
+| 10, 40, 70, 300, 500 | 116,002 | 123,148 | 58,914 | 58,852 |
+
+Grouping nearby cutoffs saves 13,491 serialized input tokens (65.7%). For widely spaced cutoffs, the nested arrays add 7,146 bytes and save just 62 tokens. These totals use one compact JSON array per layout and exclude instructions, API framing, responses and any additional overhead from splitting a queue across workers.
+
+Run the following with the pinned CSV, the path to `js-tiktoken` 1.0.21, and the five cutoff values. Output columns are rows, UTF-8 bytes and `o200k_base` tokens, flat layout first.
+
+```python
+import csv, hashlib, sys
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+cuts = tuple(map(int, sys.argv[3:]))
+assert cuts and len(set(cuts)) == len(cuts)
+rows = []
+with path.open(encoding="utf-8-sig", newline="") as stream:
+    for row in csv.DictReader(stream):
+        d, e = Decimal(row["depth"]), Decimal(row["depthError"])
+        pending = [k for k in cuts if d - e < k <= d + e]
+        if pending:
+            rows.append([row["id"], row["depth"], row["depthError"], pending])
+
+import json, subprocess
+flat = [[event, d, e, k] for event, d, e, ks in rows for k in ks]
+# Re-read the serialized packet exactly as a consumer would.
+def encode(value):
+    return json.dumps(value, separators=(",", ":")).encode("utf-8")
+
+expanded = [[event, d, e, k] for event, d, e, ks in json.loads(encode(rows)) for k in ks]
+assert expanded == json.loads(encode(flat))
+counter = """const fs = require('node:fs');
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+console.log(enc.encode(fs.readFileSync(0, 'utf8')).length);"""
+for packet in (flat, rows):
+    data = encode(packet)
+    count = subprocess.check_output(["node", "-e", counter, sys.argv[2]], input=data)
+    print(len(packet), len(data), int(count))
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
