@@ -22702,6 +22702,70 @@ For incomplete suites, add the usable direct-case durations as a lower bound. A 
 
 The two-archive timing replay also compares each leaf suite's reported seconds with the sum of its direct testcase times. It compares exact decimal values. Of 376 leaf suites with at least one direct testcase, 99 lacked a complete set of usable timings. Among the remaining 277, 146 suite totals matched, 112 exceeded the case sum and 19 were smaller. In junitparser's `tests/data/pytest_error.xml`, the suite reports 0.039 seconds and the cases sum to 0.001. The Jenkins googletest/testcase1 input has a suite reporting 0.001 seconds against 0.301 summed. When investigating a discrepancy, preserve both values and identify which cases had usable times. These XML values alone cannot distinguish parallel execution, setup time, rounding or a reporter defect.
 
+#### Which CI timing discrepancies survive a rounding check?
+
+A CI worker asked to explain a timing discrepancy can send the original suite and case time strings. Keeping trailing zeros lets the parent test one explanation locally. Assume each reporter rounded a nonnegative duration to the nearest unit of its last displayed digit. For example, `0.039` gives a closed interval from 0.0385 to 0.0395 seconds. Sum the bounds for the direct cases and compare them with the suite interval. The test assumes a common timing scope and additive case durations. The XML fixtures do not establish that either assumption holds.
+
+| Comparison of printed values | Intervals overlap by a positive amount | Touch at one endpoint | Disjoint |
+| --- | ---: | ---: | ---: |
+| Suite equals case sum | 146 | 0 | 0 |
+| Suite above case sum | 24 | 3 | 85 |
+| Suite below case sum | 8 | 0 | 11 |
+
+Of 131 discrepancies across the 277 fully timed leaf suites, 96 survive even the inclusive rounding bounds. Another three only touch. Each of those three has one case and two different printed durations at the same precision, so one deterministic rounding rule applied to the same underlying value cannot produce both strings. In the remaining 32, the intervals overlap enough for rounding alone to be a possible explanation.
+
+For example, `pytest_error.xml` reports 0.039 seconds for a suite whose only case reports 0.001. Even at their closest, the intervals are 0.037 seconds apart. In Jenkins’ phpunit/testcase3 result, the suite reports 0.092 and the three cases report 0.035, 0.029 and 0.029. A shared total of 0.092 seconds fits both sets of bounds. For the first report, ask for timing scope or runner evidence. For the second, ask for the reporter’s precision before interpreting the difference.
+
+Replay from the repository root with the pinned junitparser and xunit-plugin ZIPs as the first and second arguments. Archive fixtures count separately, including input and result files.
+
+```python
+import sys
+from collections import Counter
+import runpy
+seconds = runpy.run_path('bench/survey-junit-timings.py')['seconds']
+from fractions import Fraction
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+def interval(value):
+    center = Fraction(value)
+    half = Fraction(10) ** value.as_tuple().exponent / 2
+    return max(0, center - half), center + half
+
+counts = Counter()
+examples = {}
+for path, prefix in zip(sys.argv[1:], ("/tests/data/", "/src/test/resources/"), strict=True):
+    with ZipFile(path) as archive:
+        for name in sorted(archive.namelist()):
+            if prefix not in name or not name.endswith(".xml"):
+                continue
+            try:
+                root = ET.fromstring(archive.read(name))
+            except ET.ParseError:
+                continue
+            if root.tag not in ("testsuite", "testsuites"):
+                continue
+            for suite in root.iter("testsuite"):
+                cases = suite.findall("testcase")
+                if not cases or suite.find("testsuite") is not None:
+                    continue
+                tokens = [elem.get("time", "").strip() for elem in [suite, *cases]]
+                values = [seconds(t) for t in tokens]
+                if None in values:
+                    continue
+                total = sum(map(Fraction, values[1:]))
+                low, high = interval(values[0])
+                lows, highs = zip(*(interval(v) for v in values[1:]))
+                relation = "equal" if total == values[0] else "suite higher" if values[0] > total else "suite lower"
+                margin = min(high, sum(highs)) - max(low, sum(lows))
+                status = "disjoint" if margin < 0 else "touch" if margin == 0 else "overlap"
+                counts[relation, status] += 1
+                if relation != "equal" and len(tokens) <= 5:
+                    examples.setdefault((relation, status), (name.split(prefix)[1], tokens))
+print(sorted(counts.items()))
+print(sorted(examples.items()))
+```
+
 ### How much of a tester download comes from Git history?
 
 At Minions commit `b6448c0f`, the installable npm tarball was 1,559,108 bytes and contained 471 release files. The cloneable development-branch bundle was 7,997,235 bytes. Those downloads differ in both contents and format. To isolate the contribution of history, we cloned the bundle into a temporary bare repository, created one parentless commit with the same root tree, and bundled that snapshot with the same Git executable and one packing thread. The snapshot bundle was 2,802,365 bytes. The two Git bundles differed by about 5.19 MB while delivering exactly the same 574 checkout paths (root tree `1e36cd3f6ceaf032367dfedd4dec2ca03a071350`). Compressed sizes can vary with the Git pack and snapshot commit metadata.
