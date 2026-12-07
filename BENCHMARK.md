@@ -5902,6 +5902,51 @@ for key, runs in sorted(patterns.items()):
     print(key,sum(k==key for k in keys.values()),len(runs),len(naive),len(valid),len(same_trip-valid),len(naive-same_trip),min(naive-same_trip,default=None))
 ```
 
+#### How many witness trips does a reviewer need for the direct-ride lookup?
+
+Seven scheduled trips suffice to demonstrate all 2,061 valid route/direction/stop-pair combinations in the preceding 462-trip study. The parent enumerated every subset of the distinct visit patterns within each route and direction, smallest subsets first. Each valid pair was then checked against actual stop sequences on at least one retained trip. Seven is the minimum across the four groups because each trip belongs to just one group.
+
+| Route and direction | Valid pairs | Pairs on the single trip covering the most | Minimum trips for all pairs |
+| --- | ---: | ---: | ---: |
+| 1, direction 0 | 276 | 276 | 1 |
+| 1, direction 1 | 276 | 276 | 1 |
+| 66, direction 0 | 801 | 528 | 3 |
+| 66, direction 1 | 708 | 630 | 2 |
+
+Choosing just the highest-coverage trip in each group would miss 351 valid pairs. For instance, the highest-coverage route 66 direction 0 trip misses `1111` to `2168`. Trip `78182802` witnesses regular boarding at sequence 24 and regular alighting at sequence 31. A worker can cite the trip and its two visits. This selection answers whether the ride exists on the specified service date. Questions about frequency or the next departure need the remaining scheduled trips.
+
+Append to the preceding direct-ride replay. The lexicographically earliest trip ID represents each identical visit pattern. The search covers at most four distinct patterns per group in this example.
+
+```python
+from itertools import combinations
+for key in sorted(patterns):
+    representatives = {}
+    for trip in sorted(t for t in keys if keys[t] == key):
+        signature = tuple((s,p,d) for _,s,p,d in sorted(visits[trip]))
+        representatives.setdefault(signature,trip)
+    pairs = {}
+    for signature,trip in representatives.items():
+        pairs[trip] = {(s,t) for i,(s,p,_) in enumerate(signature) if p
+                       for t,_,d in signature[i+1:] if d and t != s}
+    target = set.union(*pairs.values())
+    best = max(sorted(pairs),key=lambda t:len(pairs[t]))
+    ids = sorted(pairs)
+    cover = next(c for n in range(1,len(ids)+1) for c in combinations(ids,n)
+                 if set.union(*(pairs[t] for t in c)) == target)
+    print(key,len(target),best,len(pairs[best]),cover)
+    for trip in cover:
+        exclusive = pairs[trip] - set().union(*(pairs[t] for t in cover if t != trip))
+        assert exclusive
+    for start,end in target:
+        assert any(any(a < b for a,s,p,_ in visits[t] if p and s == start
+                       for b,e,_,d in visits[t] if d and e == end) for t in cover)
+    if target != pairs[best]:
+        start,end = min(target - pairs[best])
+        witnesses = [(t,a,b) for t in cover for a,s,p,_ in visits[t] if p and s == start
+                     for b,e,_,d in visits[t] if d and e == end and a < b]
+        print(start,end,min(witnesses))
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
