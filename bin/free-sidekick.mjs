@@ -1166,13 +1166,26 @@ else switch (command) {
             inSeparateAnswer: passageIdsIn(separateAnswers.get(row.questionId)).has(row.passageId)
           };
         });
-        const usageTotals = rows => rows.reduce((sum, row) => ({
-          requests: sum.requests + row.requests,
-          input: sum.input + row.inputTokens,
-          output: sum.output + row.outputTokens
-        }), {requests: 0, input: 0, output: 0});
-        const together = usageTotals(trial.usage);
-        const separate = usageTotals(runs.map(run => run.usage));
+        function usageTotals(rows, arm) {
+          const validCount = value => Number.isSafeInteger(value) && value >= 0;
+          if (!Array.isArray(rows) || !rows.length) fail(`Missing ${arm} research usage.`);
+          const totals = {requests: 0, input: 0, output: 0};
+          for (const [index, row] of rows.entries()) {
+            // The original grouped receipt predates the completeness flag.
+            const complete = row?.usageComplete === true ||
+              (arm === 'grouped' && row?.usageComplete === undefined);
+            if (!complete || ![row?.requests, row?.inputTokens, row?.outputTokens].every(validCount))
+              fail(`Incomplete or invalid ${arm} research usage at row ${index + 1}.`);
+            totals.requests += row.requests;
+            totals.input += row.inputTokens;
+            totals.output += row.outputTokens;
+          }
+          if (!validCount(totals.requests) || !validCount(totals.input + totals.output))
+            fail(`Invalid ${arm} research usage totals.`);
+          return totals;
+        }
+        const together = usageTotals(trial.usage, 'grouped');
+        const separate = usageTotals(runs.map(run => run.usage), 'separate');
         const togetherTokens = together.input + together.output;
         const separateTokens = separate.input + separate.output;
         if (researchJson) {
