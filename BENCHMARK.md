@@ -5847,6 +5847,56 @@ for key in (("70","1","86944"), ("16","1","13")):
     print(key, board.get(key), alight.get(key))
 ```
 
+When the two last clocks agree, can one timetable row support both answers? For all 5,001 matching overnight groups above, the same single visit supports boarding and alighting. Over the full Friday service date, however, 10,836 groups have matching last clocks. In 10,834 the boarding and alighting visit sets are identical. The other two have no visit in common.
+
+At Lovejoy Wharf on route Boat-F10, direction 0, the 11:00 boarding is stop sequence 0 of the 11:00 trip. The 11:00 alighting is stop sequence 4 of the returning 10:05 trip. The other split is at Commonwealth Pier in direction 1 at 19:35. If a worker cites one row for both actions, verify that its trip ID and stop sequence belong to both eligible sets.
+
+Append this block to the replay above to check the full service date. It keeps tied visits at each maximum.
+
+```python
+from collections import Counter
+
+# Each entry holds the latest clock and all visits at that clock.
+latest = {}
+with ZipFile(sys.argv[1]) as feed:
+    for row in records(feed, "stop_times.txt"):
+        trip = row["trip_id"]
+        if trip not in trips:
+            continue
+        key = (*trips[trip], row["stop_id"])
+        for action, field, rule in (("board", "departure_time", "pickup_type"),
+                                    ("alight", "arrival_time", "drop_off_type")):
+            if not row[field] or row[rule] not in ("", "0"):
+                continue
+            h, m, s = map(int, row[field].split(":"))
+            clock = 3600*h + 60*m + s
+            entry = key, action
+            if entry not in latest or clock > latest[entry][0]:
+                latest[entry] = clock, set()
+            if clock == latest[entry][0]:
+                latest[entry][1].add((trip, row["stop_sequence"]))
+
+groups = Counter()
+for key, action in sorted(latest):
+    if action != "board" or (key, "alight") not in latest:
+        continue
+    depart, boarding = latest[key, "board"]
+    arrive, alighting = latest[key, "alight"]
+    if depart != arrive:
+        continue
+    if boarding == alighting:
+        relation = "identical"
+    elif boarding & alighting:
+        relation = "partial"
+    else:
+        relation = "disjoint"
+        print(key, depart, sorted(boarding), sorted(alighting))
+    groups["full", relation] += 1
+    if 86400 <= depart < 172800:
+        groups["overnight", relation] += 1
+print(sorted(groups.items()))
+```
+
 #### Do four scheduled stop visits give riders four different departure times?
 
 For the December 7, 2026 service date in the pinned MBTA feed, group regular-pickup visits by route, direction, stop ID and service-day hour. The 416,452 timed visits occupied 415,993 distinct departure seconds across 171,934 nonempty groups. At 412 departure seconds, multiple visits shared the same group and time. Counting visits instead of distinct times changed the answer for 48 groups at a threshold of four times per hour.
