@@ -26968,6 +26968,8 @@ For example, pip 23.2 added a `warnings.filterwarnings` call for `pkg_resources`
 
 For the ten upgrades whose target module changed, a separate unified diff for each retained alias took 11,958 tokens across 24 packets. Grouping the command names with their shared diff took 4,403 tokens across ten packets (63.2% fewer). Expanding those packets reproduced every original command, release pair and diff in order. The largest packet grew from 1,531 to 1,538 tokens. At a 1,531-token cap the three individual 20.3 to 21.0 packets all fit, while their shared packet needs seven more tokens. These counts cover serialized input only.
 
+In one tool-backed review of pip 23.1 to 23.2, a Groq openai/gpt-oss-120b worker identified both retained aliases, the removed pip3.10 declaration, the added pip3.11 declaration and the new pkg_resources deprecation warning filter. It left runtime success open. Its phrase "no special handling" describes the displayed hunk only. All five excerpts in the receipt matched their supplied lines. The worker used seven requests, 6,336 input tokens and 1,190 output tokens, including one failed tool call. This single grouped trial records answer quality and worker usage. [Prompt, diff, answer and citations](bench/receipts/pip-shared-launcher-review.json)
+
 From the checkout root, save this replay as `entry_review.py` and run `python entry_review.py WHEEL_DIRECTORY` with the pinned wheels. It reads source from the archives and parses it without importing pip.
 
 ```python
