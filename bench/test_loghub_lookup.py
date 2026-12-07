@@ -9,6 +9,22 @@ import unittest
 
 
 class EventLookupTest(unittest.TestCase):
+    def test_wording_cache_refreshes_hits_and_counts_evicted_repeats(self):
+        script = Path(__file__).with_name("survey-loghub-levels.py")
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "alerts"
+            header = b"A 1 date X time X RAS KERNEL INFO "
+            short = b"B 2 date Y time RAS KERNEL FATAL "
+            path.write_bytes(b"skipped\n" + header + b"x y\r\n" + short + b"b\n" +
+                             short + b"x y\n" + header + b"c\n" + short + b"b\n")
+            cmd = [sys.executable, script, path, "--wording-cache", "2", "--after-row", "1"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result, dict(capacity=2, afterRow=1, inputRows=6, taggedRows=5,
+                                          distinctBodies=3, hits=1, reviews=4, repeatReviews=1))
+            for suffix in (["--after-row", "7"], ["--after-row", "0"]):
+                run = subprocess.run(cmd + suffix, capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (2, b""))
+
     def test_distinct_node_examples_reassign_and_keep_unavoidable_repeats(self):
         script = Path(__file__).with_name("survey-loghub-levels.py")
         with tempfile.TemporaryDirectory() as folder:

@@ -1128,6 +1128,8 @@ assert len(early.keys() | late.keys()) == 49_001 and early.total() + late.total(
 
 #### How many recent alert explanations should a worker queue retain?
 
+Run `python bench/survey-loghub-levels.py BGL.zip --bgl-full --wording-cache 4096 --after-row 2373981` to reproduce the 4,096-entry result. For a local BGL-format log, pass the log path and omit `--bgl-full`. Omit `--after-row` to start at the first record. The JSON output contains aggregate counts. The replay retains distinct bodies locally to count first reviews separately from repeat reviews.
+
 Start with an empty cache at the midpoint of the BGL archive and read the remaining tagged records in file order. On a miss, count one wording review and retain its result under the exact body. On a hit, reuse that result and mark it most recently used. When the cache is full, evict the least recently used body. The capacity is a count of entries. The retained explanation lengths would determine the storage needed in bytes.
 
 | Cache entries | Reused explanations | Reviews needed | Repeat reviews after eviction |

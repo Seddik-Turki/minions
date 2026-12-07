@@ -1,5 +1,5 @@
 from bisect import bisect_left, bisect_right
-from collections import Counter, deque
+from collections import Counter, OrderedDict, deque
 from itertools import groupby, islice
 from datetime import date, datetime
 import argparse
@@ -13,6 +13,45 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 from pathlib import Path
+
+def wording_cache(stream, capacity, after_row):
+    cache = OrderedDict()
+    seen = set()
+    tagged = hits = total = 0
+    for total, raw in enumerate(stream, 1):
+        if total <= after_row:
+            continue
+        raw = raw.rstrip(b"\r\n")
+        fields = raw.split(None, 9)
+        level = severity_index(fields)
+        if len(fields) <= level:
+            raise ValueError(f"row {total}: incomplete BGL header")
+        if fields[0] == b"-":
+            continue
+        tagged += 1
+        if level == 7:
+            fields = raw.split(None, 8)
+        body = fields[level + 1] if len(fields) > level + 1 else b""
+        seen.add(body)
+        if body in cache:
+            hits += 1
+            cache.move_to_end(body)
+        else:
+            if len(cache) == capacity:
+                cache.popitem(last=False)
+            cache[body] = None
+    if after_row > total:
+        raise ValueError(f"--after-row {after_row} exceeds {total} input rows")
+    reviews = tagged - hits
+    return {"capacity": capacity, "afterRow": after_row, "inputRows": total,
+            "taggedRows": tagged, "distinctBodies": len(seen), "hits": hits,
+            "reviews": reviews, "repeatReviews": reviews - len(seen)}
+
+
+def severity_index(fields):
+    # Short RAS KERNEL headers omit the repeated node after the timestamp.
+    return 7 if fields[5:7] == [b"RAS", b"KERNEL"] else 8
+
 
 def distinct_node_examples(stream):
     first = {}
@@ -628,6 +667,9 @@ parser.add_argument("--by-level", action="store_true", help="with --event-id, re
 full_mode = parser.add_mutually_exclusive_group()
 full_mode.add_argument("--marker-overlap", nargs=2, metavar=("FIRST", "SECOND"),
                        help="count BGL rows containing either or both case-sensitive literal markers")
+full_mode.add_argument("--wording-cache", type=int, metavar="ENTRIES",
+                       help="simulate an empty LRU cache of exact alert bodies in raw BGL text or the pinned ZIP")
+parser.add_argument("--after-row", type=int, metavar="N", help="with --wording-cache, skip N source rows before starting")
 full_mode.add_argument("--distinct-node-examples", action="store_true",
                        help="select one alert row per tag maximizing distinct recorded nodes (raw BGL text or --bgl-full)")
 full_mode.add_argument("--alert-tag-index", action="store_true",
@@ -674,6 +716,10 @@ full_mode.add_argument("--error-literal", action="store_true", help="with --bgl-
 full_mode.add_argument("--daily-alert-precision", action="store_true", help="with --bgl-full, compare pooled and per-date precision of ERROR/FATAL as an alert filter")
 full_mode.add_argument("--timestamp-order", action="store_true", help="with --bgl-full, compare adjacent timestamp fields in archive order")
 args = parser.parse_args()
+if args.wording_cache is not None and args.wording_cache < 1:
+    parser.error("--wording-cache requires a positive capacity")
+if args.after_row is not None and (args.wording_cache is None or args.after_row < 0):
+    parser.error("--after-row requires --wording-cache and a nonnegative row count")
 if args.alert_tag_index and not args.bgl_full:
     parser.error("--alert-tag-index requires --bgl-full")
 if args.alert_tag_examples and not args.bgl_full:
@@ -751,6 +797,16 @@ if args.bgl_alerts and args.batches:
 if args.tokens and not (args.batches or args.hourly_alert_nodes or args.daily_alert_nodes or args.node_alert_gaps):
     parser.error("--tokens requires --batches, --hourly-alert-nodes, --daily-alert-nodes or --node-alert-gaps")
 root = args.checkout
+if args.wording_cache is not None:
+    if local_lookup or args.event_recurrence or args.event_severity or args.bgl_alerts or args.batches or args.stderr_receipts:
+        parser.error("--wording-cache requires raw BGL text or --bgl-full")
+    if not args.bgl_full:
+        try:
+            with root.open("rb") as stream:
+                print(json.dumps(wording_cache(stream, args.wording_cache, args.after_row or 0)))
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        raise SystemExit(0)
 if args.distinct_node_examples and not args.bgl_full:
     if local_lookup or args.event_recurrence or args.event_severity or args.bgl_alerts or args.batches:
         parser.error("--distinct-node-examples requires raw BGL text or --bgl-full")
@@ -885,9 +941,6 @@ if args.event_recurrence:
 
 
 if args.bgl_full:
-    def severity_index(fields):
-        # Short RAS KERNEL headers omit the repeated node after the timestamp.
-        return 7 if fields[5:7] == [b"RAS", b"KERNEL"] else 8
 
     checksum = hashlib.md5()
     with root.open("rb") as stream:
@@ -895,6 +948,13 @@ if args.bgl_full:
             checksum.update(block)
     if checksum.hexdigest() != "4452953c470f2d95fcb32d5f6e733f7a":
         raise ValueError("Expected Zenodo record 8196385 BGL.zip checksum")
+    if args.wording_cache is not None:
+        with ZipFile(root) as archive, archive.open("BGL.log") as stream:
+            try:
+                print(json.dumps(wording_cache(stream, args.wording_cache, args.after_row or 0)))
+            except ValueError as error:
+                parser.error(str(error))
+        raise SystemExit(0)
     if args.distinct_node_examples:
         with ZipFile(root) as archive, archive.open("BGL.log") as stream:
             print(json.dumps(distinct_node_examples(stream)))
