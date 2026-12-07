@@ -19434,6 +19434,41 @@ for width in (1, 2, 3, 4, None):
     print(width, paper_hits, location_hits)
 ```
 
+What if the worker copies the first two title words correctly but increments the paragraph number by one? In a controlled check, we applied that change to each of the 19,817 nonblank locations, keeping its section fixed. The lookup returned no candidate for 5,787, several for 305, and exactly one for **13,725**. Of those unique results, 13,616 pointed to another paragraph in the intended paper and 109 pointed to another paper altogether. These counts measure the injected error across all locations; its frequency in worker output is unknown.
+
+For example, “Towards better” at `1612.02695/S2P1` accompanies the opening “Our speech recognition system,”. Change the coordinate to `S2P2` and the sole candidate becomes `1908.07888/S2P2`, beginning “Firstly, each ASR engine”. An independent check of the original paragraph's first four words (or all available words for shorter paragraphs) rejected all 109 wrong-paper results. It still accepted 90 of the 13,616 wrong locations within the intended paper. A useful follow-up asks the worker to read back the supporting passage and check it against the claim.
+
+Continue the replay above with:
+
+```python
+from collections import Counter
+drift = Counter()
+examples = []
+quote_matches = Counter()
+for pid, words in titles.items():
+    prefix = words[:2]
+    candidates = {other for other, title in titles.items() if title[:len(prefix)] == prefix}
+    for (section, paragraph), group in owners.items():
+        if pid not in group:
+            continue
+        following = (section, paragraph + 1)
+        matches = candidates & owners.get(following, set())
+        if len(matches) == 1:
+            match = next(iter(matches))
+            status = "same paper" if match == pid else "other paper"
+            source = papers[pid]["full_text"][section-1]["paragraphs"][paragraph-1].split()[:4]
+            target = papers[match]["full_text"][section-1]["paragraphs"][paragraph].split()
+            quote_matches[status] += target[:len(source)] == source
+            if status == "other paper":
+                examples.append((pid, section, paragraph, match))
+        else:
+            status = "ambiguous" if matches else "absent"
+        drift[status] += 1
+print(dict(sorted(drift.items())))
+print(dict(sorted(quote_matches.items())))
+print(sorted(examples)[0])
+```
+
 #### Can words from a worker's answer recover an omitted paper ID?
 
 The separate research-demo answer actually says `PDTB 2.0 (or PDTB), S8P1`. Searching for its phrase `PDTB 2.0` at its coordinate `S8P1` recovered `1603.03876/S8P1` uniquely, both within the two assigned papers and across all 416. Searching the whole archive for the phrase without the coordinate matched two papers. Reproduce the scoped search with `--locate-quote "PDTB 2.0" 2004.02363 1603.03876 --at-coordinate S8P1 --quote-summary`. This is a parent-side recovery. The saved answer still omitted the requested paper ID.
