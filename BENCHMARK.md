@@ -5755,6 +5755,7 @@ Append this block to the boarding-stop replay above with `js-tiktoken@1.0.21` av
 with ZipFile(path) as feed:
     import json, subprocess
     groups = []
+    dated_rosters = []
     for offset in range(19):
         day = date(2026,11,24) + timedelta(days=offset)
         active = api['active_services'](feed, day)
@@ -5769,6 +5770,7 @@ with ZipFile(path) as feed:
             queries = [[stop,[r for r in candidates if stop in today[r]]] for stop in stops]
             assert all(answer == [r for r,served in roster if stop in served] for stop,answer in queries)
             groups.append([roster,queries])
+            dated_rosters.append([str(day),label,roster])
 
 counter = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
@@ -5791,6 +5793,51 @@ console.log({groups:groups.length,rosters,exchanges,largestSingleWins,
   attained:thresholds.filter(x=>x!==null).sort((a,b)=>a-b)});
 """
 subprocess.run(['node','-e',counter],input=json.dumps(groups).encode(),check=True)
+```
+
+#### Can the reviewer reuse yesterday's boarding-stop roster?
+
+On 40 adjacent service-date comparisons the same ambiguous label had the same candidate route IDs. The stop roster stayed identical in 35 comparisons and changed in five. Reusing yesterday's roster by route IDs alone would give 50 wrong answers in 4,767 stop lookups: 30 would offer boarding where none was scheduled that day, and 20 would miss available boarding. For example, route 66 served stop 1301 on November 25 and dropped it on November 26.
+
+For a multi-date handoff, the parent can compare the actual sorted route-to-stop lists and assign a reference only after finding an exact match. The 45 label/date entries used just five distinct rosters. Keeping every date and label alongside its full roster used 16,980 tokens in one compact JSON packet. A table of the five rosters with a reference for every label/date used 2,375 tokens (86.0% fewer). Expanding the references reproduced all 45 entries in order. These counts include the date and label and measure serialized input only.
+
+Append this to the preceding replay. Each stop lookup uses the same all-dates candidate-stop population as the boarding-stop study.
+
+```python
+previous = {}
+same_ids = same_roster = queries_checked = lost = gained = other_changes = 0
+for day, label, roster in dated_rosters:
+    old_day, old = previous.get(label, (None, None))
+    previous[label] = day, roster
+    if old_day is None or date.fromisoformat(day) - date.fromisoformat(old_day) != timedelta(days=1):
+        continue
+    old, new = dict(old), dict(roster)
+    if old.keys() != new.keys():
+        continue
+    same_ids += 1
+    same_roster += old == new
+    for stop in set.union(*(ever[r] for r in new)):
+        before = {r for r in old if stop in old[r]}
+        after = {r for r in new if stop in new[r]}
+        queries_checked += 1
+        lost += bool(before) and not after
+        gained += bool(after) and not before
+        other_changes += bool(before and after and before != after)
+print(same_ids, same_roster, queries_checked, lost, gained, other_changes)
+counter = """
+const input=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+const cost=x=>enc.encode(JSON.stringify(x)+'\\n').length;
+const ids=new Map(), rosters=[], refs=[];
+for(const [day,label,roster] of input){
+  const key=JSON.stringify(roster);
+  if(!ids.has(key)){ids.set(key,rosters.length);rosters.push(roster);}
+  refs.push([day,label,ids.get(key)]);
+}
+require('node:assert/strict').deepEqual(refs.map(([day,label,id])=>[day,label,rosters[id]]),input);
+console.log(rosters.length,cost(input),cost({rosters,refs}));
+"""
+subprocess.run(['node','-e',counter],input=json.dumps(dated_rosters).encode(),check=True)
 ```
 
 #### How long is the gap between yesterday's last service and today's first at the same stop?
