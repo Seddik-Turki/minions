@@ -1069,7 +1069,7 @@ else switch (command) {
         arm, durationMs: run.durationMs, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
         hostTokens: run.hostInputTokens + run.hostOutputTokens,
         freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
-        answer: run.answer
+        workerAttempts: run.workerAttempts, answer: run.answer
       }));
       const native = arms.find(row => row.arm === 'native');
       const free = arms.find(row => row.arm === 'free');
@@ -1087,6 +1087,11 @@ else switch (command) {
         for (const row of arms) {
           const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
           console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
+        }
+        console.log('Recorded free-worker attempts:');
+        for (const attempt of free.workerAttempts) {
+          const tokens = attempt.inputTokens + attempt.outputTokens;
+          console.log(`  ${attempt.platform} · ${attempt.model} · ${attempt.reason ?? 'completed'} · ${tokens.toLocaleString('en-US')} reported tokens`);
         }
         console.log(`Recorded elapsed time: ${(native.durationMs / 1000).toFixed(1)} s for the native run and ${(free.durationMs / 1000).toFixed(1)} s for Minions (one run each).`);
         console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);

@@ -3278,12 +3278,15 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.match(text,/Billing and plan credits were unmeasured/);
   assert.deepEqual(report.arms.map(row=>row.durationMs),[pilot.arms.native.durationMs,pilot.arms.free.durationMs]);
   assert.ok(text.includes('29.9 s for the native run and 17.0 s for Minions (one run each)'));
+  assert.match(text,/groq .*request_rejected .*440 reported tokens/);
+  assert.match(text,/nvidia .*completed .*1,587 reported tokens/);
   assert.equal(report.hostTokensSaved,121745);
   assert.equal(report.hostPercentReduction,72);
   assert.equal(report.combinedTokensSaved,119718);
   assert.equal(report.combinedPercentReduction,70.5);
   assert.ok(text.includes('50,118 tokens versus 169,836 for the native run (70.5% fewer)'));
   for(const row of report.arms) {
+    assert.deepEqual(row.workerAttempts,pilot.arms[row.arm].workerAttempts);
     assert.equal(row.answer,pilot.arms[row.arm].answer);
     assert.ok(text.includes(row.answer));
   }
