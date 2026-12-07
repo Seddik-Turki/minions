@@ -16190,7 +16190,7 @@ Keep each recorded answer as an alternative when scoring a worker’s list. In t
 
 For the metrics question in paper 2002.09616, one annotation gives “accuracy” and “bilingual evaluation understudy (bleu) bibref22”. Another gives “accuracy score” and “bleu”. The union has four strings and the intersection is empty despite both answers naming accuracy and BLEU. A worker returning the second annotation verbatim should receive full credit under exact reference matching. If the review instead calls for semantic consolidation, check the proposed equivalences against the paper before merging them.
 
-Inspect the two verbatim alternatives and annotation IDs with `python bench/survey-qasper.py ARCHIVE --extractive-answers 2002.09616 fa5f5f58f6277a1e433f80c9a92a5629d6d9a271`. An empty alternative list means this question has no eligible extractive annotation.
+Inspect the two verbatim alternatives and annotation IDs with `python bench/survey-qasper.py ARCHIVE --extractive-answers 2002.09616 fa5f5f58f6277a1e433f80c9a92a5629d6d9a271`. An empty alternative list means this question has no eligible extractive annotation. Append `--check-answer-span BLEU --check-answer-span "accuracy score"` to check the entire answer against each annotation. The comparison ignores case, outer whitespace, ordering and duplicate copies. A match exits 0 and reports the matching annotation IDs. A mismatch or unavailable extractive reference exits 3, with its reason in `answerCheck.status`.
 
 Replay on the pinned Qasper archive. Each question counts once. The test compares sets of complete recorded spans, ignoring order and repeated copies within an annotation.
 

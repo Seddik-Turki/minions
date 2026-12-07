@@ -2058,6 +2058,8 @@ if __name__ == "__main__":
     parser.add_argument("--evidence-locations", action="store_true", help="Measure ambiguous paragraph locations for exact evidence prefixes")
     parser.add_argument("--capture-windows", action="store_true", help="Compare bounded BM25 capture windows with complete body evidence sets")
     parser.add_argument("--preview-coverage", action="store_true", help="Measure answer spans visible in leading passage previews")
+    parser.add_argument("--check-answer-span", action="append", metavar="SPAN",
+                        help="Check the full set of supplied spans against each extractive annotation; repeat per span")
     parser.add_argument("--extractive-answers", nargs=2, metavar=("PAPER", "QUESTION"),
                         help="Show each eligible annotation's verbatim answer spans for one paper and question")
     parser.add_argument("--normalized-questions", action="store_true", help="Compare answerability after case folding and collapsing whitespace; retain punctuation")
@@ -2243,6 +2245,11 @@ if __name__ == "__main__":
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
+    if args.check_answer_span is not None:
+        if args.extractive_answers is None:
+            parser.error("--check-answer-span requires --extractive-answers")
+        if any(not span.strip() for span in args.check_answer_span):
+            parser.error("--check-answer-span requires a nonblank span")
     modes = [args.extractive_answers is not None, args.abbreviation is not None, args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if args.exclude_bm25_top is not None and (args.rank_range is None or args.exclude_bm25_top < 0):
@@ -2331,6 +2338,12 @@ if __name__ == "__main__":
                 alternatives.append({"annotationId": annotation["annotation_id"], "spans": spans})
         result = {"paper": paper_id, "questionId": question_id, "question": question["question"],
                   "annotations": len(question["answers"]), "extractiveAnswers": alternatives}
+        if args.check_answer_span is not None:
+            candidate = {s.strip().casefold() for s in args.check_answer_span}
+            matches = [a["annotationId"] for a in alternatives
+                       if candidate == {s.strip().casefold() for s in a["spans"]}]
+            status = "match" if matches else "mismatch" if alternatives else "no_extractive_reference"
+            result["answerCheck"] = {"status": status, "matchingAnnotationIds": matches}
     elif args.retrieval_cache_keys:
         result = retrieval_cache_keys(papers)
     elif args.repeated_citations:
@@ -2519,6 +2532,8 @@ if __name__ == "__main__":
     if result is None:
         parser.error("unknown Qasper question ID")
     print(json.dumps(result, indent=2))
+    if args.check_answer_span is not None and result["answerCheck"]["status"] != "match":
+        sys.exit(3)
     if args.require_unique_paragraph:
         count = result["matchingParagraphCount"] if args.quote_summary else len(result["matchingParagraphs"])
         if count != 1:
