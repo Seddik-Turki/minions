@@ -16443,15 +16443,16 @@ for width in (16, 32, 64, 128):
 
 #### Does the printed table number identify its archive caption index?
 
-Only 366 of 1,382 caption rows beginning with a literal `Table N:` had the same printed number and archive index. The other 1,016 differed. For `Figure N:`, 535 of 925 differed. Even within one paper, seven table labels and three figure labels each identified multiple rows. These counts cover the case-sensitive English labels with positive decimal numbers and a colon matched in the replay.
+The lookup covers all **2,878 nonblank captions** in the pinned Qasper test archive. Grouping by paper, figure or table, and printed numeral gives 2,866 labels. Of these, 2,854 identify one archive row and 12 identify two. A successful label match can therefore still leave the worker with two images to inspect.
 
-The CLI also recognizes case variants, Fig. and Fig, and a period followed by whitespace or the end of the caption. These forms locate 163 additional table rows and 272 additional figure rows in the pinned archive, bringing coverage to 2,742 of 2,878 nonblank captions. A period followed by a digit is excluded so a request for Table 1 cannot select Table 1.2.
+| Printed format | Table rows | Figure rows |
+| --- | ---: | ---: |
+| Literal `Table N:` or `Figure N:` | 1,382 | 925 |
+| Other capitalization, abbreviations or period delimiters | 163 | 272 |
+| Roman numerals | 84 | 0 |
+| Remaining whitespace-delimited decimal labels | 24 | 28 |
 
-Uppercase Roman numerals are also accepted as the printed label. They cover 84 additional caption rows, ranging from I through VIII on this archive. For example, `--caption-label 1906.08871 Table IV` returns archive index 9. Use the numeral printed on the paper when issuing the lookup. Decimal and Roman labels are queried separately.
-
-Another 52 rows use a decimal number followed by whitespace, including five captions with a vertical bar after the space. Accepting a whitespace boundary for decimal labels brings lookup coverage to all 2,878 nonblank captions in this archive. A lookup can still return several rows when a paper repeats a label.
-
-For paper 1911.04474, Table 1 is archive index 5. Run `python bench/survey-qasper.py ARCHIVE --caption-label 1911.04474 Table 1` to list every matching caption, filename and paper-qualified index. Supply the selected index to `--check-answer-caption`. For a repeated label, inspect the captions and surrounding text before choosing.
+Even among literal labels, the archive index equalled the printed number for only 366 of the 1,382 table rows and 390 of the 925 figure rows. For paper 1911.04474, Table 1 is archive index 5. Run `python bench/survey-qasper.py ARCHIVE --caption-label 1911.04474 Table 1` to list matching files and paper-qualified indexes. For paper 1906.08871, use the printed Roman numeral: `--caption-label 1906.08871 Table IV` returns index 9. Inspect repeated matches before passing the selected index to `--check-answer-caption`.
 
 ```python
 import json, re, sys, tarfile
@@ -16459,21 +16460,35 @@ from collections import Counter, defaultdict
 
 with tarfile.open(sys.argv[1]) as archive:
     papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
-counts = Counter()
+labels = defaultdict(list)
+formats = Counter()
+literal_counts = Counter()
 for pid, paper in papers.items():
-    labels = defaultdict(list)
     for index, row in enumerate(paper["figures_and_tables"], 1):
-        match = re.match(r"^(Table|Figure)\s+([1-9][0-9]*)\s*:", row["caption"])
-        if match:
-            kind, number = match[1], int(match[2])
-            labels[kind, number].append(index)
-            counts[kind, "rows"] += 1
-            counts[kind, "different index"] += index != number
-    for (kind, number), indexes in labels.items():
-        counts[kind, "ambiguous labels"] += len(indexes) > 1
-    if pid == "1911.04474":
-        print(pid, "Table 1", labels["Table", 1])
-print(sorted(counts.items()))
+        caption = row["caption"]
+        if not caption.strip():
+            continue
+        match = re.match(r"^(Table|Figure|Fig\.?)\s+([1-9][0-9]*|[IVXLCDM]+)(?=\s|:|\.(?:\s|$)|$)", caption, re.I)
+        if not match:
+            raise ValueError(f"Unrecognized label at {pid}/{index}")
+        kind = "Table" if match[1].lower() == "table" else "Figure"
+        number = match[2].upper()
+        labels[pid, kind, number].append(index)
+        if re.match(r"^(Table|Figure)\s+[1-9][0-9]*\s*:", caption):
+            category = "literal"
+            literal_counts[kind, "same index"] += int(number) == index
+        elif not number.isdecimal():
+            category = "Roman"
+        elif re.match(r"\s*(?::|\.(?:\s|$))", caption[match.end():]):
+            category = "abbreviation, case or punctuation"
+        else:
+            category = "whitespace"
+        formats[category, kind] += 1
+sizes = Counter(map(len, labels.values()))
+print("rows", sum(formats.values()), "keys", len(labels), "rows per key", sorted(sizes.items()))
+print(sorted(formats.items()), sorted(literal_counts.items()))
+print("Table 1 in 1911.04474", labels["1911.04474", "Table", "1"])
+print("Table IV in 1906.08871", labels["1906.08871", "Table", "IV"])
 ```
 
 #### Can reviewers share evidence text while keeping question assignments separate?
