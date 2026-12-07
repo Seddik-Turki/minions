@@ -20625,6 +20625,33 @@ for (const packet of fs.readFileSync(0, "utf8").trimEnd().split(/\r?\n/)) {
 }
 ```
 
+#### Can the worker answer both strict and inclusive depth queries from one packet?
+
+A researcher may ask for the events deeper than 39 km and then include events at exactly 39 km. To support both queries at any integer threshold, encode each depth as twice its floor, adding one if the depth has a fractional part. Exactly 39 km gets code 78. The recorded 39.683 km gets code 79. The worker compares the code to 78 using the operator in the question. These codes are comparison keys and carry no unit of measurement.
+
+On the same 6,397-event export, the packet took **62,032 tokens**, 220 more than sending floors and 6,235 fewer than sending the original depth strings. All 1,312 queries (two operators at each integer from 0 through 655 km) returned the same ordered event IDs as the original measurements. A fractional cutoff such as 39.5 km still requires finer evidence. The comparison measures serialized inputs only.
+
+Save as `depth-comparisons.py` and pipe its output to the preceding `count-floor.cjs` counter. The packet is 130,200 UTF-8 bytes before its line terminator.
+
+```python
+import csv, json, math, sys
+from decimal import Decimal
+
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as src:
+    rows = [(r["id"], Decimal(r["depth"])) for r in csv.DictReader(src)]
+encoded = []
+for event, depth in rows:
+    lower = math.floor(depth)
+    code = 2 * lower + int(depth != lower)
+    encoded.append((event, code))
+for k in range(656):
+    for strict in (False, True):
+        expected = [i for i, d in rows if (d > k if strict else d >= k)]
+        actual = [i for i, c in encoded if (c > 2*k if strict else c >= 2*k)]
+        assert actual == expected
+print(json.dumps([(i, str(c)) for i, c in encoded], separators=(",", ":")))
+```
+
 #### Can monthly workers preserve depth-cutoff rankings for a whole earthquake catalog?
 
 A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc) contained 6,397 events. Applying the preceding tie-preserving rule independently to 12 UTC calendar months produced 83 candidate rows. Applying it again to those rows yielded the same six IDs, magnitudes and depths as scanning the whole export. Each event discarded in a month already had a strictly stronger eligible witness in that month. Pooling other months cannot make the discarded event a winner.
