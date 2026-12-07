@@ -1278,7 +1278,7 @@ FROM thresholds LEFT JOIN gaps ON duration >= h GROUP BY h ORDER BY h;
 
 #### Can daily workers' missing-hour reports be added together?
 
-With one worker per observed UTC date, the two records bounding a missing-hour interval can belong to different assignments. On the bundled BGL export, summing 215 daily reports found 577 internal gaps and put the longest at 17 hours. The global maximum was 48 hours. For an alert after three consecutive empty hours, the daily sum missed 28 of 174 notifications and 120 of the 400 hours remaining after notification.
+With one worker per observed UTC date, the two records bounding a missing-hour interval can belong to different assignments. The bundled BGL export spans 216 calendar dates. Of those, 215 have observations and August 1, 2005 has none. Summing the 215 nonempty reports found 577 internal gaps and put the longest at 17 hours. The global maximum was 48 hours. For an alert after three consecutive empty hours, the daily sum missed 28 of 174 notifications and 120 of the 400 hours remaining after notification.
 
 | Source of intervals | Gaps | Missing hours | Three-hour notifications | Hours remaining after notification |
 | --- | ---: | ---: | ---: | ---: |
