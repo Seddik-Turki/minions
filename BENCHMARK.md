@@ -18996,6 +18996,8 @@ print(sorted(counts.items()))
 
 In the saved two-paper research demo, one separate answer cites `S8P1` for PDTB 2.0. That coordinate points to a nonblank paragraph in 361 of the 416 papers in the pinned Qasper test archive. For the intended paper, `1603.03876`, 83 of those paragraphs begin with “We”, five begin with “We used”, and only one begins with “We used the largest”. A reviewer who retains the original assignment can verify the paper directly. If that assignment is lost, the coordinate and a quoted opening give a way to search for candidates. The saved answer itself omitted that opening.
 
+To check a quote against a reported coordinate, run `python bench/survey-qasper.py ARCHIVE --locate-quote "We used the largest" --at-coordinate S8P1 --quote-summary --require-unique-paragraph`. This checks 416 papers and returns `1603.03876/S8P1`. The lookup accepts the phrase anywhere in the paragraph. The opening-word study below checks prefixes only.
+
 Across all 19,817 nonblank body paragraph locations, the archive contained 959 distinct coordinates. A bare coordinate identified exactly one location for 442 paragraphs. The table counts paragraph locations, so each member of an ambiguous group counts once. Matching starts at the first word and preserves case and punctuation. Whitespace is collapsed and short paragraphs use their entire available opening.
 
 | Opening supplied alongside coordinate | Unique location | Ambiguous location |

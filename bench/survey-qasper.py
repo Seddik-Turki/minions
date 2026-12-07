@@ -1315,11 +1315,12 @@ def evidence_folds(papers, group_wording=False):
     return {"components": len(components), "folds": folds}
 
 
-def body_passages(paper):
+def body_passages(paper, coordinate=None):
     for s, section in enumerate(paper["full_text"], 1):
         for p, text in enumerate(section["paragraphs"], 1):
-            if text.strip():
-                yield f"S{s}P{p}", text
+            position = f"S{s}P{p}"
+            if (coordinate is None or coordinate == position) and text.strip():
+                yield position, text
 
 
 def abbreviation_definitions(papers, short):
@@ -1333,9 +1334,9 @@ def abbreviation_definitions(papers, short):
     return {"abbreviation": short, "papersChecked": len(papers), "matches": matches}
 
 
-def quote_body(paper):
+def quote_body(paper, coordinate=None):
     # Boundary spaces keep punctuation literal and prevent partial-word matches.
-    return {position: " " + " ".join(text.split()) + " " for position, text in body_passages(paper)}
+    return {position: " " + " ".join(text.split()) + " " for position, text in body_passages(paper, coordinate)}
 
 
 def quote_locations(body, words, also_words=None, *, ordered=False, max_gap_words=None):
@@ -2171,6 +2172,8 @@ if __name__ == "__main__":
                         help="with --locate-quote, match the complete body paragraph including whitespace")
     parser.add_argument("--require-unique-paragraph", action="store_true",
                         help="with a quote lookup, print its usual result and exit 3 unless exactly one paragraph matches in scope")
+    parser.add_argument("--at-coordinate", metavar="SnPm",
+                        help="with --locate-quote, search only this one-based body coordinate in each selected paper")
     parser.add_argument("--quote-summary", action="store_true",
                         help="with --locate-quote, report match counts and uniquely identified locations")
     parser.add_argument("--max-gap-words", type=int, metavar="N",
@@ -2241,6 +2244,9 @@ if __name__ == "__main__":
         parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
     if args.require_unique_paragraph and args.locate_quote is None:
         parser.error("--require-unique-paragraph requires --locate-quote or --locate-quote-file")
+    if args.at_coordinate is not None and (args.locate_quote is None or
+            not re.fullmatch(r"S[1-9][0-9]*P[1-9][0-9]*", args.at_coordinate)):
+        parser.error("--at-coordinate requires quote lookup and a coordinate such as S8P1")
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or args.followed_by or "").split()
@@ -2531,12 +2537,14 @@ if __name__ == "__main__":
         scope = dict.fromkeys(selected) if selected else papers
         if args.exact_paragraph:
             matches = (f"{pid}/{position}" for pid in scope
-                       for position, text in body_passages(papers[pid]) if text == quote)
+                       for position, text in body_passages(papers[pid], args.at_coordinate) if text == quote)
         else:
             matches = (f"{pid}/{position}" for pid in scope
-                       for position in quote_locations(quote_body(papers[pid]), words, second_words, ordered=args.followed_by is not None,
+                       for position in quote_locations(quote_body(papers[pid], args.at_coordinate), words, second_words, ordered=args.followed_by is not None,
                                                        max_gap_words=args.max_gap_words))
         result = {"papersChecked": len(scope)}
+        if args.at_coordinate is not None:
+            result["coordinate"] = args.at_coordinate
         result.update(quote_match_summary(matches) if args.quote_summary else {"matchingParagraphs": list(matches)})
     elif args.neighbor_prefix is not None:
         pid, position = args.neighbor_prefix

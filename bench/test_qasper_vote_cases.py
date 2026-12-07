@@ -548,6 +548,12 @@ class QuoteScopeTest(unittest.TestCase):
             def lookup(*args):
                 return json.loads(subprocess.check_output(cmd + list(args)))
             self.assertEqual(lookup()["matchingParagraphs"], ["a/S1P2", "a/S1P3", "a/S1P4", "b/S1P1"])
+            self.assertEqual(lookup("--at-coordinate", "S1P3")["matchingParagraphs"], ["a/S1P3"])
+            self.assertEqual(lookup("--at-coordinate", "S1P3", "--exact-paragraph")["matchingParagraphs"], [])
+            self.assertEqual(lookup("--at-coordinate", "S1P1", "--quote-summary")["uniquePaper"], "b")
+            for coordinate in ("S0P1", "S1P01", "a/S1P2"):
+                invalid = subprocess.run(cmd + ["--at-coordinate", coordinate], capture_output=True)
+                self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
             self.assertEqual(lookup("--exact-paragraph")["matchingParagraphs"], ["a/S1P2", "b/S1P1"])
             self.assertEqual(lookup("a", "--exact-paragraph", "--quote-summary")["uniqueParagraph"], "a/S1P2")
             source = Path(folder) / "quoted passage.txt"
