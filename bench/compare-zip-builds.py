@@ -50,7 +50,7 @@ def same_size_changed_members(old, new):
     return [key for key in old if key in new and old[key][0] != new[key][0] and old[key][6] == new[key][6]]
 
 
-def compare(before, after, same_size_examples=None):
+def compare(before, after, same_size_examples=None, *, order_example=False):
     old_sha, old, old_comment = archive_evidence(before)
     new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
@@ -71,6 +71,21 @@ def compare(before, after, same_size_examples=None):
             "changedMemberComments": sum(old[key][5] != new[key][5] for key in shared),
             "changedCreatorSystems": sum(old[key][4] != new[key][4] for key in shared)}
 
+    if order_example:
+        previous = None
+        report["orderExample"] = None
+        for i, key in enumerate(old, 1):
+            if key not in shared:
+                continue
+            if previous is not None and new_positions[previous] > new_positions[key]:
+                report["orderExample"] = [
+                    {"member": entry[0], "occurrence": entry[1], "beforePosition": position,
+                     "afterPosition": new_positions[entry] + 1}
+                    for entry, position in ((previous, previous_position), (key, i))
+                ]
+                break
+            previous, previous_position = key, i
+
     if same_size_examples is not None:
         if same_size_examples < 0:
             raise ValueError("example limit must be nonnegative")
@@ -86,14 +101,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compare ZIP members by exact name and occurrence, or replay the built-in fixture.")
     parser.add_argument("archives", nargs="*", metavar="ZIP")
     parser.add_argument("--same-size-examples", type=int, metavar="N", help="show up to N changed members whose compressed size stayed equal")
+    parser.add_argument("--order-example", action="store_true", help="show one reversed pair with one-based archive positions")
     args = parser.parse_args()
+    if args.order_example and len(args.archives) != 2:
+        parser.error("--order-example requires two archives")
     if args.same_size_examples is not None and (len(args.archives) != 2 or args.same_size_examples < 0):
         parser.error("--same-size-examples requires two archives and a nonnegative limit")
     if args.archives:
         if len(args.archives) != 2:
             parser.error("supply a before ZIP and an after ZIP")
         try:
-            print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples), indent=2))
+            print(json.dumps(compare(*args.archives, same_size_examples=args.same_size_examples, order_example=args.order_example), indent=2))
         except (OSError, BadZipFile, RuntimeError) as error:
             parser.exit(1, f"Cannot compare archives: {error}\n")
         raise SystemExit

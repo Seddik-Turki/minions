@@ -30,6 +30,12 @@ class ZipComparisonTest(unittest.TestCase):
         self.assertFalse(report["sharedOrderChanged"])
         moved = archive([("x", "old"), ("x", "same"), ("y", "")], ZIP_STORED)
         self.assertTrue(compare(old, moved)["sharedOrderChanged"])
+        self.assertNotIn("orderExample", report)
+        self.assertIsNone(compare(old, new, order_example=True)["orderExample"])
+        self.assertEqual(compare(old, moved, order_example=True)["orderExample"], [
+            {"member": "y", "occurrence": 1, "beforePosition": 3, "afterPosition": 3},
+            {"member": "x", "occurrence": 2, "beforePosition": 4, "afterPosition": 2},
+        ])
 
     def test_comments_are_compared_as_bytes_without_exposing_them(self):
         def make(global_comment, member_comment):
