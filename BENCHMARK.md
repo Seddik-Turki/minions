@@ -27110,3 +27110,43 @@ for day, groups in sorted(packets.items()):
 print(len(rows), sum(len(g) for groups in packets.values() for g in groups), len(days))
 print(dict(loss), dict(false_clear))
 ```
+
+### How many source rows explain the unresolved first departures?
+
+Suppose a reviewer wants one verifiable flight ID for each observed delay category on the 32 unresolved airport-days. Fetching every flight tied at the global minimum retrieves 166 rows from 142 carrier and airport-day combinations. The first-round summaries already identify which carriers can supply each category. Choosing the smallest set of carriers covering the reported categories and assigning each category once retrieves **58 rows from 55 carrier and airport-day combinations**. These counts treat each day separately. A host can batch several days into one worker request.
+
+At LaGuardia on August 4, eight flights across seven carriers shared the first scheduled minute. Three rows explain all three categories: row 282691 departed seven minutes early, 282733 departed 44 minutes late and 283612 has no recorded delay. The rows illustrate the categories. The complete first-round summaries establish that every eligible carrier and delay category was considered.
+
+Append this to the preceding `carrier_first.py` replay. It selects the follow-ups from the reported flags and checks each returned ID and category against the full airport-day cohort.
+
+```python
+from itertools import combinations
+
+totals = Counter()
+for day, groups in sorted(packets.items()):
+    clock = min(group[0][0] for group in groups)
+    eligible = [group for group in groups if group[0][0] == clock]
+    flags = [{row[2] for row in group} for group in eligible]
+    wanted = set.union(*flags)
+    if wanted in ({"within"}, {"late"}):
+        continue
+    # Select carriers using only their reported labels.
+    options = (ids for size in range(1, len(flags) + 1)
+               for ids in combinations(range(len(flags)), size))
+    selected = next(ids for ids in options if set.union(*(flags[i] for i in ids)) == wanted)
+    requests = defaultdict(list)
+    for label in sorted(wanted):
+        owner = next(i for i in selected if label in flags[i])
+        requests[owner].append(label)
+    examples = {label: next(row[1] for row in eligible[i] if row[2] == label)
+                for i, labels in requests.items() for label in labels}
+    assert set(requests) == set(selected)
+    truth = earliest(days[day])
+    assert set(examples) == {row[2] for row in truth}
+    assert all((clock, identifier, label) in truth for label, identifier in examples.items())
+    totals.update(days=1, flights=len(truth), witnesses=len(examples),
+                  eligible_carriers=len(eligible), requested_carriers=len(selected))
+    if day == ("LGA", 8, 4):
+        print(day, len(truth), len(eligible), len(selected), sorted(examples.items()))
+print(dict(totals))
+```
