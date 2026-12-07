@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
 
@@ -18,24 +19,56 @@ def finite_decimal(value):
     return number
 
 
-def qualifying_events(text, minimum_magnitude=7):
-    events = {}
-    reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
+def catalog_rows(stream, fields):
+    reader = csv.DictReader(stream, strict=True)
     header = reader.fieldnames or []
-    for field in ("id", "mag", "depth"):
+    for field in fields:
         if header.count(field) != 1:
             raise ValueError(f"Expected exactly one {field!r} column")
     for row in reader:
         if None in row or None in row.values():
             raise ValueError(f"Row width differs from header at line {reader.line_num}")
+        yield reader.line_num, row
+
+
+def qualifying_events(text, minimum_magnitude=7):
+    events = {}
+    for line, row in catalog_rows(io.StringIO(text, newline=""), ("id", "mag", "depth")):
         magnitude = finite_decimal(row["mag"])
         if minimum_magnitude is not None and magnitude < minimum_magnitude:
             continue
         event_id = row["id"]
         if not event_id or not event_id.strip() or event_id in events:
-            raise ValueError(f"Missing or duplicate qualifying event ID at line {reader.line_num}: {event_id!r}")
+            raise ValueError(f"Missing or duplicate qualifying event ID at line {line}: {event_id!r}")
         events[event_id] = magnitude, finite_decimal(row["depth"])
     return events
+
+
+def depth_review(stream, cutoff):
+    seen = set()
+    crossing, missing = [], []
+    always = never = 0
+    for line, row in catalog_rows(stream, ("id", "depth", "depthError")):
+        key = row["id"]
+        if not key.strip() or key in seen:
+            raise ValueError(f"Missing or duplicate event ID at line {line}: {key!r}")
+        seen.add(key)
+        depth = Fraction(finite_decimal(row["depth"]))
+        item = [line, key, row["depth"], row["depthError"]]
+        if not row["depthError"]:
+            missing.append(item)
+            continue
+        error = Fraction(finite_decimal(row["depthError"]))
+        if error < 0:
+            raise ValueError(f"Negative depthError at line {line}")
+        if depth - error >= cutoff:
+            always += 1
+        elif depth + error < cutoff:
+            never += 1
+        else:
+            crossing.append(item)
+    return {"minimumDepthKm": str(cutoff), "columns": ["endingCsvLine", "id", "depth", "depthError"],
+            "always": always, "never": never, "rows": crossing, "missingErrorRows": missing}
 
 
 def depth_summaries(events, cutoffs):
@@ -83,7 +116,19 @@ def main():
                         help="count and rank all rows in --catalog at each inclusive minimum depth")
     mode.add_argument("--all-depths", action="store_true",
                       help="count and rank at every distinct depth in --catalog, deepest first")
+    mode.add_argument("--depth-review", type=finite_decimal, metavar="KM",
+                      help="export events whose depth plus or minus depthError crosses an inclusive cutoff")
     args = parser.parse_args()
+    if args.depth_review is not None:
+        if args.catalog is None:
+            parser.error("--depth-review requires --catalog")
+        try:
+            with args.catalog.open(encoding="utf-8-sig", newline="") as stream:
+                packet = depth_review(stream, args.depth_review)
+        except (OSError, ValueError, csv.Error) as error:
+            parser.exit(1, f"Cannot read event catalog: {error}\n")
+        print(json.dumps(packet, separators=(",", ":")))
+        return
     if args.depth_summary is not None or args.all_depths:
         if args.catalog is None:
             parser.error("depth summaries require --catalog")

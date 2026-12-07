@@ -1,3 +1,4 @@
+import io
 import runpy
 import unittest
 from decimal import Decimal
@@ -31,3 +32,15 @@ class DepthCandidateTest(unittest.TestCase):
         for extra in ("a,3,99", "d,NaN,5", "d,5,Infinity", "d,5,", "d,4,40,extra", "d,4"):
             with self.assertRaises(ValueError):
                 api["qualifying_events"](text + extra, minimum_magnitude=None)
+
+    def test_review_preserves_edge_cases_and_citations(self):
+        header = "id,depth,depthError,place\n"
+        body = 'a,41,1,x\nb,39,1,"two\nlines"\nc,39,0,x\nd,40,,x\n'
+        review = api["depth_review"]
+        packet = review(io.StringIO(header + body), Decimal(40))
+        self.assertEqual((packet["always"], packet["never"]), (1, 1))
+        self.assertEqual(packet["rows"], [[4, "b", "39", "1"]])
+        self.assertEqual(packet["missingErrorRows"], [[6, "d", "40", ""]])
+        for bad in ("e,40,-1,x", "a,40,1,x", "e,40,NaN,x", "e,40,1"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                review(io.StringIO(header + body + bad), Decimal(40))
