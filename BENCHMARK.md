@@ -26427,3 +26427,59 @@ else:
         "papersWithoutCaptions": len(papers) - len(files),
     }))
 ```
+
+## Can a worker reconstruct another trip by shifting every timetable clock?
+
+In the pinned MBTA feed, route 77 has 1,043 trip definitions. Group them by service ID, direction and the ordered list of stops and pickup/drop-off permissions. Within each of the 14 groups, sort trips by first departure with trip ID breaking ties. For each consecutive pair, try reconstructing the later timetable by adding the first-departure difference to every arrival and departure in the earlier timetable.
+
+The shift reconstructs all clocks for **752 of 1,029 pairs**. The other **277** need at least one correction. For trips `78477836` and `78477844`, the initial shift is 13 minutes. It works through the first 30 visits, then predicts arrival at visit 31 at 06:31. The scheduled arrival is 06:32. For a timetable comparison handoff, compute the shift locally and compare every clock before sending a representative trip and an offset. For the remaining pairs, retain the differing visit positions and clocks. This checks scheduled values across trip definitions within one static feed. The study counts pairs, and measures neither worker accuracy nor service reliability.
+
+Replay with Python 3.11 or later and the pinned MBTA ZIP path. Clocks use service-day seconds so a trip can run past midnight.
+
+```python
+import csv, hashlib, io, sys, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+with path.open("rb") as source:
+    assert hashlib.file_digest(source, "sha256").hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+
+def rows(archive, name):
+    with io.TextIOWrapper(archive.open(name), encoding="utf-8-sig", newline="") as source:
+        yield from csv.DictReader(source)
+
+def seconds(clock):
+    h, m, s = map(int, clock.split(":"))
+    return h * 3600 + m * 60 + s
+
+with zipfile.ZipFile(path) as archive:
+    trips = {r["trip_id"]: (r["service_id"], r["direction_id"])
+            for r in rows(archive, "trips.txt") if r["route_id"] == "77"}
+    visits = defaultdict(list)
+    for r in rows(archive, "stop_times.txt"):
+        if r["trip_id"] in trips:
+            visits[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"],
+                r["pickup_type"] or "0", r["drop_off_type"] or "0",
+                seconds(r["arrival_time"]), seconds(r["departure_time"])))
+assert visits.keys() == trips.keys()
+groups = defaultdict(list)
+for trip, records in visits.items():
+    records.sort()
+    assert len({r[0] for r in records}) == len(records)
+    pattern = tuple(r[1:4] for r in records)
+    clocks = tuple(t for r in records for t in r[4:])
+    groups[(*trips[trip], pattern)].append((clocks[1], trip, clocks))
+counts = Counter()
+first = None
+for entries in groups.values():
+    entries.sort()
+    for (start, a, left), (later, b, right) in zip(entries, entries[1:]):
+        shift = later - start
+        mismatch = next((i for i, (x, y) in enumerate(zip(left, right, strict=True)) if x + shift != y), None)
+        counts["uniform" if mismatch is None else "different"] += 1
+        if mismatch is not None and first is None:
+            first = (a, b, shift, mismatch // 2 + 1, ("arrival", "departure")[mismatch % 2],
+                     left[mismatch] + shift, right[mismatch])
+print(len(trips), len(groups), dict(counts), first)
+```
