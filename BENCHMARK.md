@@ -21886,7 +21886,7 @@ A [fresh first-turn comparison](bench/receipts/junit-timing-first-turn.json) gav
 
 In the Jenkins `junit/testcase3/input.xml` fixture, the longest individual case took 34.795 seconds in `FiltersTest: internet explorer`. Its three cases summed to 72.422 seconds. Ten cases labelled `FiltersTest::testFilterByNull` summed to 141.597 seconds, although none exceeded 33.122 seconds. To investigate accumulated test work, sum the recorded case seconds locally and give the worker the leading group's cases. To investigate a single slow occurrence, give it the individual maximum. Elapsed CI time needs separate evidence about scheduling and timing scope.
 
-The replay compares the entire set of tied leaders within each fully timed report, pooling occurrences by the exact label fields below. Reports enter a row only when all its labels are nonblank. Suite labels refer to the direct containing suite. Skipped cases with recorded times are included.
+Run `python bench/survey-junit-timings.py --report results.xml --cumulative-by suite` to find the leading suite names. Use `class` to group by classname or `test` to group by classname and test name. Missing labels or incomplete timings give an unknown ranking. The replay compares the entire set of tied leaders within each fully timed report, pooling occurrences by the exact label fields below. Reports enter a row only when all its labels are nonblank. Suite labels refer to the direct containing suite. Skipped cases with recorded times are included.
 
 | Group fields | Eligible reports | Identical leaders by peak and sum | Overlapping but different | Disjoint |
 | --- | ---: | ---: | ---: | ---: |

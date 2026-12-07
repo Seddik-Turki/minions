@@ -9,6 +9,23 @@ slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_cumulative_ties_and_incomplete_groups(self):
+        root = ElementTree.fromstring('<testsuites><testsuite name="A"><testcase time=".1"/><testcase time=".2"/>'
+                                      '</testsuite><testsuite name="B"><testcase time=".3"/></testsuite></testsuites>')
+        rank = survey["cumulative_leaders"]
+        result = rank(root, "suite")
+        self.assertEqual((result["overallRanking"], result["maximumSeconds"]), ("tied", "0.3"))
+        self.assertEqual(result["leaders"], [{"label": ("A",), "cases": 2}, {"label": ("B",), "cases": 1}])
+        self.assertEqual(rank(root, "test")["missingLabels"], 3)
+        root[0][0].set("time", "1e-30")
+        self.assertEqual(rank(root, "suite")["overallRanking"], "unique")
+        root[0][1].set("time", ".3")
+        self.assertEqual(rank(root, "suite")["maximumSeconds"], "0.300000000000000000000000000001")
+        case = ElementTree.SubElement(root[1], "testcase")
+        self.assertEqual(rank(root, "suite")["leaders"], [])
+        ElementTree.SubElement(case, "skipped")
+        self.assertEqual(rank(root, "suite", True)["leaders"], [{"label": ("A",), "cases": 2}])
+
     def test_failure_time_coverage_counts_each_matching_occurrence_once(self):
         root = ElementTree.fromstring('<testsuites><testsuite><testcase time="0"><failure/><error/></testcase>'
                                       '<testcase><error/></testcase><testcase time=""><failure/></testcase>'

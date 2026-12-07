@@ -1,7 +1,7 @@
 """Find slowest timed JUnit testcases or replay the pinned public fixture study."""
 import argparse
-from collections import Counter
-from decimal import Decimal, InvalidOperation
+from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation, MAX_EMAX, MIN_EMIN, localcontext
 from fractions import Fraction
 import hashlib
 import json
@@ -27,19 +27,22 @@ def seconds(value):
     return None
 
 
-def slowest(root, exclude_skipped=False, summary=False):
+def suites_in_order(root):
     if root.tag not in {"testsuite", "testsuites"}:
         raise ValueError("expected an unqualified JUnit testsuite or testsuites root")
     suites = [root] if root.tag == "testsuite" else list(reversed(root.findall("testsuite")))
+    while suites:
+        suite = suites.pop()
+        suites.extend(reversed(suite.findall("testsuite")))
+        yield suite
+
+
+def slowest(root, exclude_skipped=False, summary=False):
     timed = missing = invalid = excluded = 0
     maximum = None
     winners = []
     winner_count = 0
-    suite_index = 0
-    while suites:
-        suite = suites.pop()
-        suite_index += 1
-        suites.extend(reversed(suite.findall("testsuite")))
+    for suite_index, suite in enumerate(suites_in_order(root), 1):
         for case_index, case in enumerate(suite.findall("testcase"), 1):
             if exclude_skipped and case.find("skipped") is not None:
                 excluded += 1
@@ -82,6 +85,53 @@ def slowest(root, exclude_skipped=False, summary=False):
         result["slowest"] = winners
     if exclude_skipped:
         result["excludedSkipped"] = excluded
+    return result
+
+
+def cumulative_leaders(root, group_by, exclude_skipped=False):
+    coverage = slowest(root, exclude_skipped=exclude_skipped, summary=True)
+    result = {field: coverage[field] for field in ("timed", "missing", "invalid", "outsideSuiteLayout")}
+    if exclude_skipped:
+        result["excludedSkipped"] = coverage["excludedSkipped"]
+    result.update(groupBy=group_by, missingLabels=0, overallRanking="unknown", maximumSeconds=None, leaders=[])
+    if coverage["overallRanking"] == "no_cases":
+        result["overallRanking"] = "no_cases"
+        return result
+
+    groups = defaultdict(list)
+    for suite in suites_in_order(root):
+        for case in suite.findall("testcase"):
+            if exclude_skipped and case.find("skipped") is not None:
+                continue
+            if group_by == "suite":
+                key = (suite.get("name"),)
+            elif group_by == "class":
+                key = (case.get("classname"),)
+            else:
+                key = (case.get("classname"), case.get("name"))
+            if not all(value and value.strip() for value in key):
+                result["missingLabels"] += 1
+            elif coverage["overallRanking"] != "unknown":
+                groups[key].append(seconds(case.get("time")))
+    if result["missingLabels"] or coverage["overallRanking"] == "unknown":
+        return result
+
+    totals = {}
+    with localcontext() as context:
+        context.Emax, context.Emin = MAX_EMAX, MIN_EMIN
+        for key, values in groups.items():
+            nonzero = [v for v in values if v]
+            if not nonzero:
+                totals[key] = Decimal(0)
+                continue
+            # Include every input decimal place plus enough digits for carries across all terms.
+            context.prec = (max(v.adjusted() for v in nonzero) - min(v.as_tuple().exponent for v in nonzero)
+                            + 1 + len(str(len(nonzero))))
+            totals[key] = sum(nonzero[1:], nonzero[0])
+    maximum = max(totals.values())
+    winners = sorted(key for key in totals if totals[key] == maximum)
+    result.update(overallRanking="unique" if len(winners) == 1 else "tied", maximumSeconds=str(maximum),
+                  leaders=[{"label": key, "cases": len(groups[key])} for key in winners])
     return result
 
 
@@ -216,7 +266,11 @@ if __name__ == "__main__":
                         help="count positive, zero, missing and invalid times on cases with direct failure/error elements")
     parser.add_argument("--suite-totals", action="store_true",
                         help="compare leaf suite times with direct case sums and individual case durations")
+    parser.add_argument("--cumulative-by", choices=("suite", "class", "test"),
+                        help="rank sums of recorded case seconds by suite name, classname, or classname and test name")
     args = parser.parse_args()
+    if args.cumulative_by and (args.report is None or args.summary or args.failure_times or args.suite_totals):
+        parser.error("--cumulative-by requires --report and cannot be combined with another projection")
     if args.suite_totals and (args.report is None or args.summary or args.exclude_skipped or args.failure_times):
         parser.error("--suite-totals requires --report and cannot be combined with other projections")
     if args.failure_times and (args.report is None or args.summary or args.exclude_skipped):
@@ -228,7 +282,9 @@ if __name__ == "__main__":
     if args.report is not None and not args.archives:
         try:
             root = ET.parse(args.report).getroot()
-            if args.suite_totals:
+            if args.cumulative_by:
+                result = cumulative_leaders(root, args.cumulative_by, args.exclude_skipped)
+            elif args.suite_totals:
                 result = Counter()
                 count_leaf_suite_totals(root, result)
             else:
