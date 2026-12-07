@@ -565,7 +565,7 @@ test('scouting reuses recent observations and retains independent search evidenc
       evidence:['sambanova',routerOnly?'fixture-new':'fixture-before'].map(provider=>({provider,modelId:'exact/id',
         ...(routerOnly && {summary:'The directory describes a daily pool.'}),
         checkedAt:'2026-12-01',claim:routerOnly?'recurring-quota':'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
-        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n');
+        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer',limitations:'Credits expire after the trial.'})}))})+'\r\n');
     if(url==='https://console.groq.com/docs/deprecations.md') return new Response([
       '| Model ID | Shutdown Date | Recommended Replacement Model ID |','| --- | --- | --- |',
       ...(groqChange==='moved' ? ['| older | 2/6/25 | — |'] : []),
@@ -885,7 +885,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(ledger.listing,'listed');
   const wire='  '+JSON.stringify({schemaVersion:1,evidence:['sambanova','fixture-before'].map(provider=>({
     provider,modelId:'exact/id',checkedAt:'2026-12-01',claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',
-        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})}))})+'\r\n';
+        ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer',limitations:'Credits expire after the trial.'})}))})+'\r\n';
   assert.equal(ledger.ledgerFile.sha256,createHash('sha256').update(wire).digest('hex'));
   assert.deepEqual(ledger.ledgerFile,fresh.omniRouteEvidence.ledgerFile);
   assert.equal(cold.omniRouteEvidence.ledgerFile,null);
@@ -898,7 +898,7 @@ test('scouting reuses recent observations and retains independent search evidenc
   assert.equal(ledger.claims[0].summary,null);
   assert.deepEqual(ledger.claims.map(({providerTerms,summary,...claim})=>claim),['sambanova','fixture-before'].map(provider=>({provider,model:'exact/id',
     claim:'signup-credit',sourceUrl:'https://example.test/plans?tab=free',checkedAt:'2026-12-01',
-    ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer'})})));
+    ...(provider==='sambanova' && {sourceType:'public-page',verifiedBy:'upstream reviewer',limitations:'Credits expire after the trial.'})})));
   const absentLedger=(await findModelLeads('Exact/id')).omniRouteEvidence;
   assert.deepEqual(absentLedger.claims,[]);
   assert.equal(absentLedger.listing,'absent_from_snapshot');

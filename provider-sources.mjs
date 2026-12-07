@@ -289,6 +289,9 @@ function omniEvidenceProviders(document) {
     if(!providers.has(row.provider)) providers.set(row.provider,{id:row.provider,claims:[]});
     if(row.summary!=null && typeof row.summary!=='string') throw Error('Invalid OmniRoute summary at /evidence/'+index+'/summary');
     const claim={model:row.modelId,claim:row.claim,sourceUrl:url.href,checkedAt:row.checkedAt,summary:row.summary?.trim() || null};
+    if(row.limitations!=null && typeof row.limitations!=='string')
+      throw Error('Invalid OmniRoute limitations at /evidence/'+index+'/limitations');
+    if(row.limitations?.trim()) claim.limitations=row.limitations;
     for(const field of ['sourceType','verifiedBy']) {
       if(row[field]==null) continue;
       if(typeof row[field]!=='string' || !row[field].trim())
