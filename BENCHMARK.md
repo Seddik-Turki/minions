@@ -1079,6 +1079,53 @@ for body in sorted(untagged):
 print("first cross-label example:", witness)
 ```
 
+#### Would explanations from earlier alerts cover the next half of the log?
+
+A host preparing for the next shift might ask workers to explain the most frequent alert messages in advance. To measure the opportunity, freeze the list after archive line 2,373,981 and test it on the remaining 2,373,982 records. Use the exact message body and consider only rows the source already tags as alerts. The early half contains 229,848 tagged rows with 6,207 bodies. The later half contains 118,612 tagged rows with 42,818 bodies.
+
+| Prior bodies retained, ranked by early frequency | Later tagged rows with a match | Distinct retained bodies used later |
+| ---: | ---: | ---: |
+| 1 | 74 | 1 |
+| 10 | 2,286 | 6 |
+| 100 | 2,852 | 18 |
+| 1,000 | 2,852 | 18 |
+| All 6,207 | 2,919 | 24 |
+
+Even a complete early library covered only **2,919 of 118,612 later alerts (2.5%)**. Preparing the top 1,000 instead of the top 100 added 900 reviews and covered zero additional rows. Yet there was substantial repetition *within* the later half. Its 42,794 previously unseen bodies accounted for 115,693 rows. With the full early library available, reviewing each new body on first use and retaining its explanation would add 42,794 reviews. The other 75,818 later rows could reuse either an early explanation (2,919 rows) or one created during the later shift (72,899 rows).
+
+This replay assumes the task asks what the message wording means and that one explanation per exact body suffices. Keep the occurrence's original header for questions about the affected node or event. The counts measure exact matches on one file-order split. No explanations were generated or scored in this replay.
+
+```python
+import sys, zipfile
+from collections import Counter
+
+cutoff = 2_373_981
+early, late = Counter(), Counter()
+with zipfile.ZipFile(sys.argv[1]) as archive, archive.open("BGL.log") as stream:
+    for line, raw in enumerate(stream, 1):
+        raw = raw.rstrip(b"\r\n")
+        fields = raw.split(None, 9)
+        if fields[0] == b"-":
+            continue
+        if fields[5:7] == [b"RAS", b"KERNEL"]:
+            fields = raw.split(None, 8)
+            body = fields[8] if len(fields) > 8 else b""
+        else:
+            body = fields[9] if len(fields) > 9 else b""
+        (early if line <= cutoff else late)[body] += 1
+
+# Ties use the first occurrence in the early prefix (Counter insertion order).
+ranked = [body for body, count in early.most_common()]
+print("rows", line, "early and late tagged", early.total(), late.total())
+print("distinct bodies", len(early), len(late), "new in suffix", len(late.keys() - early.keys()))
+for budget in (1, 10, 100, 1000, len(early)):
+    stored = ranked[:budget]
+    print(budget, sum(late[body] for body in stored), sum(body in late for body in stored))
+new = late.keys() - early.keys()
+print("first-time reviews", len(new), "rows with new wording", sum(late[b] for b in new))
+assert len(early.keys() | late.keys()) == 49_001 and early.total() + late.total() == 348_460
+```
+
 #### Should workers send the log text now or wait for the parent to choose?
 
 On five million-record slices of the pinned BGL log (the final slice is shorter), each worker returned one candidate per alert tag using the rule above. The parent needed the original text of just 41 of the 96 candidates. Sending every candidate with its line number, local tag count and full text took **7,832 tokens**. Sending an index first, then requesting and returning the selected lines, took **5,608 tokens across both rounds**, 28.4% fewer. Both paths selected the same 41 archive lines in the same order. Each path also carried the local counts needed to account for all 348,460 tagged records.
