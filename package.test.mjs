@@ -819,6 +819,26 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const list=readBenchmark(suggestion.uri.replace('/topics/','/topic-receipts/')).result.contents[0];
       assert.equal(suggestion.receiptCount,JSON.parse(list.text).length);
     }
+    const severityQuestion='Which application log severity labels does the capture hook recognize?';
+    const severity=JSON.parse(benchmarkCli('suggest',severityQuestion)).find(row=>row.title===severityQuestion);
+    assert.ok(severity?.overview);
+    const overview=readBenchmark(severity.overview.uri).result.contents[0];
+    assert.equal(overview.mimeType,'text/markdown');
+    assert.equal(Buffer.byteLength(overview.text),severity.overview.resourceBytes);
+    assert.ok(severity.overview.resourceBytes<severity.resourceBytes);
+    const directLinks=new Set([...overview.text.matchAll(/\]\((sidekick:\/\/benchmarks\/[^)]+)\)/g)].map(match=>match[1]));
+    for (const [kind, count] of [['receipts',severity.overview.receiptCount],['replays',severity.overview.replayCount]]) {
+      const linked=[...directLinks].filter(uri=>uri.startsWith('sidekick://benchmarks/'+kind+'/'));
+      assert.ok(linked.length>0);
+      assert.equal(linked.length,count);
+      assert.equal(readBenchmark(linked[0]).result.contents[0].uri,linked[0]);
+    }
+    const severityChild=[...directLinks].find(uri=>uri.startsWith(severity.uri+'/'));
+    assert.ok(severityChild);
+    const severityChildText=readBenchmark(severityChild).result.contents[0].text;
+    assert.ok(severityChildText.trim());
+    assert.ok(!overview.text.includes(severityChildText));
+    assert.ok(benchmarkCli('read',severity.uri,'--overview').includes(']('+severityChild+')'));
     assert.deepEqual(JSON.parse(benchmarkCli('suggest','why did it')),[]);
     assert.equal(readBenchmark('sidekick://benchmarks/suggest/%ZZ').error.code,-32602);
     const literalPage=JSON.parse(benchmarkCli('find','--page','2','--','worker'));
