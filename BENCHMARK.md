@@ -121,6 +121,20 @@ The [three-arm receipt](retry-delay-pilot.json) includes the answers, tool calls
 
 Each arm ran once on the same two files. All three identified the 25,000 ms argument and cited both source lines. Applying their proposed edits to temporary copies restored the 25 ms scheduler argument in each case. Direct and Sidekick changed the caller and preserved the exported helper's 25,000 microsecond result. The native answer changed the helper to return 25, breaking its existing conversion. The native trace included two child reads and a later duplicate-response acknowledgement (25,428 additional reported tokens). The table compares usage through the first substantive result across arms.
 
+Including worker usage, Minions used 51,200 reported tokens through the first answer, 28.9% fewer than the direct read and 47.5% fewer than the native child. The direct read delivered its answer 6.7 seconds sooner than Minions and also preserved the helper. These are observations from one run per approach. To reproduce the comparison from the checkout, run the following JavaScript with Node. Each row gives the transcript name, host tokens, worker tokens, combined tokens and elapsed milliseconds.
+
+```javascript
+const transcripts = require('./retry-delay-pilot.json');
+for (const {run, results: [first]} of transcripts) {
+  const attempts = first.calls.flatMap(call =>
+    (call.workerReceipts ?? []).flatMap(receipt => receipt.attempts));
+  if (attempts.some(a => !a.usageComplete)) throw Error('Incomplete worker usage');
+  const host = first.inputTokens + first.outputTokens;
+  const worker = attempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0);
+  console.log(run.split(/[/\\]/).pop(), host, worker, host + worker, first.durationMs);
+}
+```
+
 - The `retry-delay` case follows an import between [retry.cjs](demo/retry.cjs) and [units.cjs](demo/units.cjs). A local recording timer confirmed the argument was 25,000 ms for a 25 ms request. In the free arm, the preferred OVH route hit a rate limit. NVIDIA Nemotron 3 Ultra made two reads, cited retry.cjs line 4 and units.cjs line 2, and proposed passing `delayMs` directly to the scheduler. The worker used 2,062 input and 714 output tokens. This run assessed diagnosis and a proposed correction. Run the same case with `-Case retry-delay` in any benchmark arm.
 
 - A matched replay tested whether a parent could recover from the timestamp error above. Both requests supplied the same recorded worker answer in a compact receipt and asked when package-web was skipped. Groq GPT-OSS 120B repeated the incorrect 09:41:10 with the answer alone (289 input tokens). Adding the harness-generated source excerpts brought the request to 348 input tokens, and the parent quoted the correct 09:41:08 record. Neither reply gave the numeric line reference. This pair tested the parent response to a fixed worker error.
