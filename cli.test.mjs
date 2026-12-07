@@ -3338,6 +3338,15 @@ test('demo verifies structured finding values and citation assignment',async t=>
     assert.equal(result.stdout,'');
     assert.match(result.stderr,/compact: false.*full receipt.*cite each finding as <terminal>:N/);
   }
+  const partial=trial.sourceLines.filter(row=>![4,10].includes(row.line));
+  await writeFile(saved,JSON.stringify({...trial,sourceLines:partial}));
+  for(const mode of ['--verify','--verify-findings']) {
+    const result=spawnSync(process.execPath,[bin,'demo',mode,saved],{encoding:'utf8'});
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.ok(result.stderr.includes('cacheRetryOutcome (<terminal>:4), skippedDownstreamStage (<terminal>:10)'));
+    assert.ok(!result.stderr.includes('missingInputPath'));
+  }
   for(const answer of ['The cache recovered.', JSON.stringify(trial.answer), '['+trial.answer+']', 'null',
     '```json\n'+trial.answer+'\n```','  ~~~json\n'+trial.answer+'\n~~~']) {
     await writeFile(saved,JSON.stringify({...trial,answer}));
