@@ -798,6 +798,7 @@ function citedSourceLines(answer,{items,lineStarts},showUnknownMarkers=false) {
   const outOfRangeCitations=[];
   let outOfRangeCitationsTruncated=false;
   let unknownNumberedSourceCitations=0;
+  let invalidTerminalLineRanges=0;
   const unknownMarkerExamples=[];
   let outOfRangeColumnCitations=0;
   function addStart(file,line,last,offset,column,ambiguousExcerpt=false) {
@@ -980,7 +981,10 @@ function citedSourceLines(answer,{items,lineStarts},showUnknownMarkers=false) {
           continue;
         }
         const last=Number((match.groups ? match.groups.last : match.at(-1)) ?? first);
-        if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) continue;
+        if(!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last<first) {
+          invalidTerminalLineRanges++;
+          continue;
+        }
         addStart('<terminal>',first,last,match.index);
         if(last-first<6) {
           for(let line=first+1;line<=last;line++) references.push({file:'<terminal>',line,offset:match.index,expanded:true});
@@ -1074,6 +1078,7 @@ function citedSourceLines(answer,{items,lineStarts},showUnknownMarkers=false) {
     ...(sourceLinesTruncated?{sourceLinesTruncated:true,sourceRowsOmitted:matchedRows.size}:{}),
     ...(sourceLinesTruncated && matchedRows.size?{firstOmittedSourceRow:JSON.parse(matchedRows.values().next().value)}:{}),
     ...(outOfRangeColumnCitations?{outOfRangeColumnCitations}:{}),
+    ...(invalidTerminalLineRanges?{invalidTerminalLineRanges}:{}),
     ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
     ...(unknownMarkerExamples.length?{unknownMarkerExamples}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),

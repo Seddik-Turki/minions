@@ -3410,7 +3410,8 @@ test('review row exports flag partial citation coverage on stderr',async t=>{
   const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
   const terminalOutput=Array.from({length:10},(_,i)=>String(i+1)).join('\n');
   for(const [answer,partial] of [['terminal:1-3',false],['terminal:1-8',true],
-      ['terminal:1-12',true],['terminal:1 and terminal:20',true],['terminal:1 and \u30102\u2020L2\u3011',true]]) {
+      ['terminal:1-2 and terminal:1-6',false], ['terminal:1-8 and terminal:1-2',true],
+      ['terminal:1 and terminal:3-1',true], ['terminal:1-12',true],['terminal:1 and terminal:20',true],['terminal:1 and \u30102\u2020L2\u3011',true]]) {
     await writeFile(saved,JSON.stringify({answer,terminalOutput}));
     const result=spawnSync(process.execPath,[script,'--review-rows',saved],{encoding:'utf8'});
     assert.equal(result.status,0,result.stderr);
