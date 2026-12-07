@@ -2169,6 +2169,16 @@ test('recorded terminal answers resolve escaped source names and numbered ranges
       return {file:'<terminal>',line,text:text.slice(0,300),...(text.length>300?{truncated:true}:{})};
     }),filename);
   }
+  const roster=JSON.parse(await readFile(new URL('./bench/receipts/dated-boarding-roster.json',import.meta.url),'utf8'));
+  for(const [run,numbers,unknown] of [[roster,[1],6],[roster.withCitationExample,[3,1,4,2,5],0]]) {
+    fixture=run;
+    const result=await delegate({task:run.task,terminalOutput:roster.terminalOutput,onlyRoute:'groq'});
+    assert.equal(result.answer,run.answer);
+    assert.equal(result.unknownNumberedSourceCitations ?? 0,unknown);
+    assert.deepEqual(result.sourceLines,numbers.map(line=>({
+      file:'<terminal>',line,text:roster.terminalOutput.split('\n')[line-1]
+    })));
+  }
   fixture={answer:'I opened terminal 3 and switched to terminal 4.'};
   const prose=await delegate({task:'Describe the session',terminalOutput:'one\ntwo\nthree\nfour',onlyRoute:'groq'});
   assert.equal(prose.answer,fixture.answer);
