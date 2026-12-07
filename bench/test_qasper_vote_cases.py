@@ -28,6 +28,10 @@ class RankedHandoffTest(unittest.TestCase):
         self.assertEqual(ids("shared title a", "Target"), [])
         self.assertEqual(ids("shared title b", "target"), [])
         self.assertEqual(ids("shared title b", "Tar"), [])
+        for ending, quote, expected in [("TITLE  B", "Target", ["b/S1P1"]), ("A", "Target", []),
+                                        ("tle B", "Target", []), ("Title", None, [])]:
+            rows = lookup(papers, "shared", "S1P1", title_ending=ending, passage_opening=quote)["matches"]
+            self.assertEqual([row["passageId"] for row in rows], expected)
 
     def test_abbreviations_preserve_text_and_paper_coordinates(self):
         papers = {"a": {"full_text": [{"paragraphs": ["", "Alpha  Beta (AB); alpha beta (ab)."]}]},

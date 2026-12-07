@@ -19438,6 +19438,8 @@ If a worker remembers the first title word and the coordinate, which word should
 
 The host can choose the follow-up *before* seeing the answer. Group candidates by coordinate and first title word. Within each group, count how many papers would give a unique second word and how many would give a unique final word. Ask for the word position with more unique answers; either position works in a tie. This resolves **19,783 of 19,817** locations with at most one additional title word, leaving 34 ambiguous. Seventeen of those could be resolved by neither word position. These counts assume accurately copied clues and give each source location equal weight.
 
+To verify a returned ending, run `python bench/survey-qasper.py ARCHIVE --locate-title-opening "Reducing Gender Bias in" --at-coordinate S1P1 --with-title-ending "Language Detection" --require-unique-paragraph`. It resolves `1808.07231/S1P1`. Title openings and endings match complete case-folded words.
+
 Continue the title replay above:
 
 ```python
