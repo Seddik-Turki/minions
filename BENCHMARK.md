@@ -12756,6 +12756,64 @@ SELECT carrier, scheduled, timed, round(60.0 * timed_miles / timed_minutes,2) AS
 FROM carrier_totals ORDER BY carrier;
 ```
 
+#### Which delayed flights should represent different routes in an airport review?
+
+An airport manager asks for the worst arrival delay on each of five distinct routes each month. A worker returning its five most delayed flights can spend two slots on the same destination. Across the 36 airport-months in the pinned 2013 flights CSV, that happened in 15 queues. A reviewer would miss 18 of the requested 180 route witnesses. At Newark in January, Chicago O'Hare occupied slots one and five (1,109 and 348 minutes). Grand Rapids belonged in the route review at 340 minutes, source flight ID 20861.
+
+| Distinct routes requested per airport-month | Airport-month queues missing a route if truncated first (of 36) | Omitted route witnesses |
+| ---: | ---: | ---: |
+| 5 | 15 | 18 |
+| 10 | 31 | 64 |
+| 25 | 36 | 278 |
+
+Give each airport worker the month, the route key (origin and destination), and a shared tie rule (larger recorded arrival delay first, then smaller source row ID). Have it keep the first flight on each route before taking the requested number. The same packets also recover the citywide top routes for each month: every route omitted locally ranks behind at least that many distinct routes at its own airport. In this archive even the raw flight shortlists happened to recover the citywide winners at all three depths. Checking only that pooled outcome would miss the incomplete airport reviews.
+
+Replay with the pinned `flights.csv` as the first argument. The scan includes the 327,346 flights with a recorded arrival delay.
+
+```python
+import csv, sys
+from collections import defaultdict
+
+def top_routes(rows, k):
+    seen = set()
+    selected = []
+    for row in sorted(rows):
+        route = row[2:]
+        if route not in seen:
+            seen.add(route)
+            selected.append(row)
+            if len(selected) == k:
+                break
+    return selected
+
+months = defaultdict(list)
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as src:
+    for flight in csv.DictReader(src):
+        if flight["arr_delay"]:
+            months[int(flight["month"])].append((
+                -int(flight["arr_delay"]), int(flight["rownames"]),
+                flight["origin"], flight["dest"]))
+for k in (5, 10, 25):
+    gaps = []
+    for month, rows in sorted(months.items()):
+        airports = defaultdict(list)
+        for row in rows:
+            airports[row[2]].append(row)
+        packets, raw_packets = [], []
+        for origin, group in sorted(airports.items()):
+            raw = sorted(group)[:k]
+            chosen = top_routes(group, k)
+            missing = [r for r in chosen if r not in raw]
+            if missing:
+                gaps.append((month, origin, len(missing), missing[0]))
+            packets.extend(chosen)
+            raw_packets.extend(raw)
+        truth = top_routes(rows, k)
+        assert top_routes(packets, k) == truth
+        assert top_routes(raw_packets, k) == truth  # observed on this archive
+    print(k, len(gaps), sum(g[2] for g in gaps), gaps[:1])
+```
+
 #### Does Delta still lead American when both get the same route weights?
 
 A reviewer comparing carrier rates can ask two separate questions. First, restrict the comparison to origin–destination pairs flown by both carriers with recorded airborne minutes. Then give each shared route the same weight for both carriers. On the pinned 2013 NYC flights, 15 shared routes account for 16,482 eligible AA flights and 17,960 eligible DL flights.
