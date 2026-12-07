@@ -5902,6 +5902,52 @@ for key, runs in sorted(patterns.items()):
     print(key,sum(k==key for k in keys.values()),len(runs),len(naive),len(valid),len(same_trip-valid),len(naive-same_trip),min(naive-same_trip,default=None))
 ```
 
+#### Can a compact trip-pattern handoff recover scheduled trip counts?
+
+On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results.
+
+For example, all four patterns on route 66 direction 0 allow boarding at stop `64000` and alighting at `964`. The scheduled count was 127 trips. Check it with `python bench/survey-gtfs-departures.py MBTA.zip --route-ride 66 0 64000 964 --service-date 2026-12-07`. The CLI also returns a witness, trip `78172213`, sequences 1 and 23. The compact packet answers how many trips offer the ride on that service date. Finding the next departure requires departure clocks.
+
+Append this block to the direct-ride replay above. Packet sizes use one compact JSON array with a final LF and `js-tiktoken` 1.0.21 (`o200k_base`). Each trip counts at most once per pair, including on routes that revisit a stop.
+
+```python
+import json, subprocess
+packet = []
+for group in sorted(patterns):
+    multiplicity = Counter()
+    direct = Counter()
+    for trip in keys:
+        if keys[trip] != group:
+            continue
+        rows = sorted(visits[trip])
+        signature = tuple((s,p,d) for _,s,p,d in rows)
+        multiplicity[signature] += 1
+        direct.update({(s,t) for a,s,p,_ in rows if p for b,t,_,d in rows if d and a<b and s!=t})
+    weighted, once = Counter(), Counter()
+    for sig,n in sorted(multiplicity.items()):
+        earlier, reachable = set(), set()
+        for stop,pick,drop in sig:
+            if drop:
+                reachable.update((s,stop) for s in earlier if s!=stop)
+            if pick:
+                earlier.add(stop)
+        for pair in reachable:
+            once[pair] += 1
+            weighted[pair] += n
+        packet.append([*group,[[s,int(p),int(d)] for s,p,d in sig],n])
+    assert weighted == direct
+    missed = sum(once[k]!=n for k,n in direct.items())
+    worst = max(direct,key=lambda k:(direct[k]-once[k],k))
+    print(group, len(direct), missed, sum(direct.values()), sum(once.values()),worst,direct[worst],once[worst])
+counter = """
+const p=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+const size=x=>enc.encode(JSON.stringify(x)+'\\n').length;
+console.log(size(p.map(row=>row.slice(0,-1))),size(p));
+"""
+subprocess.run(['node','-e',counter],input=json.dumps(packet).encode(),check=True)
+```
+
 #### How many witness trips does a reviewer need for the direct-ride lookup?
 
 Seven scheduled trips suffice to demonstrate all 2,061 valid route/direction/stop-pair combinations in the preceding 462-trip study. The parent enumerated every subset of the distinct visit patterns within each route and direction, smallest subsets first. Each valid pair was then checked against actual stop sequences on at least one retained trip. Seven is the minimum across the four groups because each trip belongs to just one group.
@@ -5913,7 +5959,7 @@ Seven scheduled trips suffice to demonstrate all 2,061 valid route/direction/sto
 | 66, direction 0 | 801 | 528 | 3 |
 | 66, direction 1 | 708 | 630 | 2 |
 
-Choosing just the highest-coverage trip in each group would miss 351 valid pairs. For instance, the highest-coverage route 66 direction 0 trip misses `1111` to `2168`. Trip `78182802` witnesses regular boarding at sequence 24 and regular alighting at sequence 31. Run `python bench/survey-gtfs-departures.py MBTA.zip --direct-ride 78182802 1111 2168` to retrieve both sequence numbers. Add `--service-date 2026-12-07` to verify the calendar and retrieve the same witness. On December 6 the trip returns `scheduled: false` and a null witness. A scheduled trip without an eligible ordered pair returns `scheduled: true` and a null witness. This selection answers whether the ride exists on the specified service date. Questions about frequency or the next departure need the remaining scheduled trips.
+Choosing just the highest-coverage trip in each group would miss 351 valid pairs. For instance, the highest-coverage route 66 direction 0 trip misses `1111` to `2168`. Trip `78182802` witnesses regular boarding at sequence 24 and regular alighting at sequence 31. Run `python bench/survey-gtfs-departures.py MBTA.zip --direct-ride 78182802 1111 2168` to retrieve both sequence numbers. Add `--service-date 2026-12-07` to verify the calendar and retrieve the same witness. On December 6 the trip returns `scheduled: false` and a null witness. A scheduled trip without an eligible ordered pair returns `scheduled: true` and a null witness. This selection answers whether the ride exists on the specified service date. Counting trips requires the pattern multiplicities above. Finding the next departure requires the scheduled clocks.
 
 Append to the preceding direct-ride replay. The lexicographically earliest trip ID represents each identical visit pattern. The search covers at most four distinct patterns per group in this example.
 
