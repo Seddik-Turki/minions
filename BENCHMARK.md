@@ -22718,6 +22718,8 @@ Of 131 discrepancies across the 277 fully timed leaf suites, 96 survive even the
 
 For example, `pytest_error.xml` reports 0.039 seconds for a suite whose only case reports 0.001. Even at their closest, the intervals are 0.037 seconds apart. In Jenkins’ phpunit/testcase3 result, the suite reports 0.092 and the three cases report 0.035, 0.029 and 0.029. A shared total of 0.092 seconds fits both sets of bounds. For the first report, ask for timing scope or runner evidence. For the second, ask for the reporter’s precision before interpreting the difference.
 
+In one live handoff, Groq’s `openai/gpt-oss-120b` read four synthetic timing rows and cited each one accurately. It classified one of four correctly (the incomplete suite). It called both endpoint contacts and a disjoint pair positive-width overlaps. For suite A, the suite interval ends at 0.105 seconds, exactly where the summed case interval starts. For D, the worker correctly left the cause unknown despite misclassifying the intervals. Let the local checker compare bounds before asking a worker to explain discrepancies. This run used two requests, 887 input tokens and 954 output tokens. [Task, answer and checked excerpts](bench/receipts/junit-rounding-review.json)
+
 Replay from the repository root with the pinned junitparser and xunit-plugin ZIPs as the first and second arguments. Archive fixtures count separately, including input and result files.
 
 ```python
