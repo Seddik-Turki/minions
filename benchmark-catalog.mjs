@@ -138,9 +138,9 @@ export function nestedTopicUri(sections, target) {
   return matches.length === 1 ? matches[0].uri : null;
 }
 
-export function benchmarkOverview(topic) {
-  if (!topic.navigation) return topic.markdown;
-  return markdownSections(topic.markdown, 4)[0].markdown + topic.navigation;
+export function benchmarkOverview(topic, markdown = topic.markdown) {
+  if (!topic.navigation) return markdown;
+  return markdownSections(markdown, 4)[0].markdown + topic.navigation;
 }
 
 export async function readBenchmarkTopic(target) {
