@@ -16236,6 +16236,39 @@ The replay above exports the three original fields separately for each release. 
 
 The project notice itself had five distinct raw SHA-256 values across the same 27 wheels. Four first lines differed in the copyright end year or the word `present`. The 20.3 and 21.0 notices had the same first-line text, but 21.0 used CRLF for all 20 line endings. After replacing CRLF with LF and removing just the first line, the remaining bytes were identical across all 27 wheels. To investigate a digest change, inspect `projectNotices` in the same replay for the archived path, raw digest, first line, newline counts and digest of the remaining text. This comparison covers pip's own notice.
 
+#### Which license headers should a worker receive for a project inventory?
+
+A release inventory requesting one declared project license can accidentally collect every notice path as well. Across the 27 pinned pip wheels, a case-insensitive header-name prefix of `license` returned 166 rows. Just 27 were the project declaration (`License` or `License-Expression`, one per wheel); the other 139 were `License-File` paths. In 21 wheels the prefix returned several values. Keeping the last match would fill the inventory's project-license column with a path in all 21. For pip 26.2 it would return `src/pip/_vendor/urllib3/LICENSE.txt` from 23 matching rows despite the explicit project declaration `License-Expression: MIT`.
+
+For a worker reviewing project declarations, select the complete field name and preserve the original name, value and release ID. For a notice-file audit, collect every `License-File` occurrence separately. The first prefix match happened to be the declaration in all these wheels; querying the exact headers also works if a producer changes their order.
+
+```python
+import runpy, sys
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+counts = Counter()
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    with ZipFile(survey["pinned_wheel"](Path(sys.argv[1]), version)) as wheel:
+        metadata = wheel.read(f"pip-{version}.dist-info/METADATA")
+    headers = BytesParser().parsebytes(metadata)
+    hits = [(name, value) for name, value in headers.items() if name.lower().startswith("license")]
+    exact = [(k, v) for k, v in hits if k.lower() in ("license", "license-expression")]
+    assert len(exact) == 1 and exact[0][1] == "MIT"
+    counts["rows"] += len(hits)
+    counts["paths"] += sum(k.lower() == "license-file" for k, _ in hits)
+    counts["multiple"] += len(hits) > 1
+    counts["lastIsPath"] += hits[-1][0].lower() == "license-file"
+    counts["firstIsPath"] += hits[0][0].lower() == "license-file"
+    if version == "26.2":
+        print(filename, len(hits), hits[0], hits[-1])
+print(counts)
+```
+
 ### Why is a package homepage missing from wheel metadata?
 
 A package homepage can move between fields across releases. All 16 sampled releases through 23.3 set `Home-page` to `https://pip.pypa.io/`. All 11 from 24.0 onward carry that URL under the `Homepage` label in a repeated `Project-URL` header. Picking the first such header works from 24.0 through 25.2. From 25.3 through 26.2 it returns the changelog. An inventory can preserve the legacy header and select the newer value by label. Replay with `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-project-urls`.
