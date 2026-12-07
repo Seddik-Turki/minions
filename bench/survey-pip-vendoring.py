@@ -226,6 +226,39 @@ def compare_member_paths(wheels, budget, include_paths=False):
     return {"relativePathBudget": budget, "releases": rows}
 
 
+def compare_move_candidates(wheels, scope):
+    previous = {}
+    previous_release = None
+    transitions = []
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            current = {}
+            for member in archive.infolist():
+                name = member.filename
+                if member.is_dir() or not name.startswith("pip/") or (scope == "python" and not name.endswith(".py")):
+                    continue
+                if name in current:
+                    raise ValueError(f"Repeated member in {wheel.name}: {name}")
+                current[name] = archive.read(member)
+        release = wheel.name.split("-")[1]
+        if previous_release is not None:
+            removed = {}
+            added = {}
+            lost = previous.keys() - current.keys()
+            gained = current.keys() - previous.keys()
+            for path in sorted(lost):
+                removed.setdefault(previous[path], []).append(path)
+            for path in sorted(gained):
+                added.setdefault(current[path], []).append(path)
+            matches = [{"bytes": len(payload), "removedPaths": paths, "addedPaths": added[payload]}
+                       for payload, paths in removed.items() if payload in added]
+            transitions.append({"before": previous_release, "after": release, "removed": len(lost),
+                                "added": len(gained), "matches": matches})
+        previous, previous_release = current, release
+    return {"scope": scope, "removed": sum(row["removed"] for row in transitions),
+            "added": sum(row["added"] for row in transitions), "transitions": transitions}
+
+
 def compare_review_reuse(wheels):
     previous = {}
     seen_paths = set()
@@ -2149,6 +2182,8 @@ if __name__ == "__main__":
                              help="count file paths exceeding the supplied relative UTF-16 path budget")
     comparisons.add_argument("--compare-subcommand-help", metavar="COMMAND",
                              help="compare a static pip command declaration, its top-level listing and command-specific help")
+    comparisons.add_argument("--move-candidates", choices=("python", "all"),
+                             help="group removed and added pip/ paths with identical bytes at adjacent releases")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote type-ignore directive lines in one Python member of two pinned wheels")
@@ -2185,6 +2220,9 @@ if __name__ == "__main__":
             parser.error("--compare-subcommand-help expects a lowercase command name")
         from functools import partial
         args.compare = partial(compare_subcommand_help, command=command)
+    if args.move_candidates is not None:
+        from functools import partial
+        args.compare = partial(compare_move_candidates, scope=args.move_candidates)
     if args.compare_module_imports is not None:
         module = args.compare_module_imports
         if not module.isascii() or not all(part.isidentifier() for part in module.split(".")):

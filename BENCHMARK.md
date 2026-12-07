@@ -3145,7 +3145,7 @@ In the 26 adjacent pinned pip upgrades, 285 file paths under `pip/` disappeared 
 
 The four empty-file matches show why even a unique candidate needs review. One removed initializer in 20.0 matched three newly added initializers in 20.1. In 25.0 → 25.1 the only empty removed path was `pip/_vendor/resolvelib/compat/__init__.py` and the only empty added path was `pip/_vendor/dependency_groups/py.typed`. Their contents and candidate counts agree, yet the filenames serve different roles. Give the worker both paths, the payload length, and all alternatives before asking it to trace a move. To establish history, check the source change or its callers. The wheel comparison covers byte-preserving candidates only.
 
-Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--all-files`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
+Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--move-candidates all`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
 
 ### Why are there extra unhashed files after installing a wheel?
 
@@ -16181,46 +16181,7 @@ Across 26 consecutive comparisons of the 27 pinned pip wheels, 278 Python paths 
 
 One more content match had three possible destinations. The empty `distributions/source/__init__.py` removed in 20.1 matched all three added initializers under `pip/_internal/resolution/`. A worker reviewing the import failure can follow the unique source body to `sdist.py` and report all three candidates for the empty initializer. The wheel contents establish byte equality. Inferring a historical rename or a change in runtime behavior takes additional evidence.
 
-Run this replay from the repository root with the pinned wheel directory as its first argument. By default it compares Python files. Add `--all-files` to include every file under `pip/`, including type markers. Each release pair prints removed and added counts followed by matching lengths and paths. The final line gives totals across all upgrades.
-
-```python
-import runpy
-import argparse
-from collections import defaultdict
-from pathlib import Path
-from zipfile import ZipFile
-
-survey = runpy.run_path("bench/survey-pip-vendoring.py")
-parser = argparse.ArgumentParser()
-parser.add_argument("directory", type=Path)
-parser.add_argument("--all-files", action="store_true")
-args = parser.parse_args()
-previous = {}
-total_removed = total_added = 0
-for filename in survey["PUBLISHED"]:
-    version = filename.split("-")[1]
-    wheel = survey["pinned_wheel"](args.directory, version)
-    with ZipFile(wheel) as archive:
-        files = [i for i in archive.infolist() if i.filename.startswith("pip/") and not i.is_dir()
-                 and (args.all_files or i.filename.endswith(".py"))]
-        current = {i.filename: archive.read(i) for i in files}
-        assert len(current) == len(files)
-    if previous:
-        removed, added = defaultdict(list), defaultdict(list)
-        for path in sorted(previous.keys() - current.keys()):
-            removed[previous[path]].append(path)
-        for path in sorted(current.keys() - previous.keys()):
-            added[current[path]].append(path)
-        lost, gained = sum(map(len, removed.values())), sum(map(len, added.values()))
-        total_removed += lost
-        total_added += gained
-        print(last, version, lost, gained)
-        for body, paths in removed.items():
-            if body in added:
-                print(" ", len(body), paths, added[body])
-    previous, last = current, version
-print("total removed and added:", total_removed, total_added)
-```
+Run `python bench/survey-pip-vendoring.py DIRECTORY --move-candidates python` from the Minions installation. For every file under `pip/`, including type markers, use `--move-candidates all`. The [packaged replay](bench/survey-pip-vendoring.py) checks the wheel pins and reports each transition's removed and added counts. Each matching group gives its payload length and every removed and added path with those bytes.
 
 #### Which callers followed a module to its new path?
 
