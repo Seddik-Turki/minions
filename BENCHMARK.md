@@ -13625,6 +13625,40 @@ for pair, intervals in sorted(bands.items()):
     print(pair, intervals)
 ```
 
+#### How many thresholds does a reviewer need to exhibit every reversing pair?
+
+Once the reversal intervals are known, a parent can choose one example threshold per finding and combine all the examples in a single worker packet. On this archive four distinct thresholds are necessary: OO/UA reverses only at 1, 9E/UA only at 2, 9E/EV at 70–178, and AA/UA at 366–1,094. Those four intervals are disjoint.
+
+| Threshold budget | Most distinct reversing pairs shown | Fewest eligible pair comparisons at that coverage | One choice of thresholds |
+| ---: | ---: | ---: | --- |
+| 1 | 6 | 56 | 2 |
+| 2 | 7 | 74 | 2, 1075 |
+| 3 | 8 | 118 | 2, 133, 1075 |
+| 4 | 9 | 176 | 1, 2, 133, 1075 |
+
+The original grid of 1, 10, 30 and 100 covers seven pairs in 203 eligible pair comparisons. Replaying `--reversal-packet 1 2 133 1075` shows all nine in 176 (58 + 56 + 44 + 18). The cost unit counts each eligible pair at each selected threshold once. The compact packet prints only the reversing pairs and the eligible totals. This is a retrospective choice of examples from an exhaustive scan. Four examples alone cannot establish that the scan found every reversal.
+
+Append the following to the interval replay above. For each distinct set of findings it keeps the cheapest threshold and enumerates combinations of those sets. Ties use the smaller threshold list in lexicographic order.
+
+```python
+maxima = [max(min(counts[a][r], counts[b][r]) for r in common)
+          for a, b in combinations(sorted(counts), 2)
+          if (common := counts[a].keys() & counts[b].keys())]
+# For identical reversal sets keep the threshold with the fewest eligible comparisons.
+options = {}
+for k in range(1, 1 + max(hi for intervals in bands.values() for _, hi in intervals)):
+    covered = frozenset(pair for pair, intervals in bands.items()
+                        if any(lo <= k <= hi for lo, hi in intervals))
+    if covered:
+        candidate = (sum(limit >= k for limit in maxima), k)
+        options[covered] = min(candidate, options.get(covered, candidate))
+for budget in range(1, 5):
+    best = min((-len(frozenset.union(*sets)),
+                sum(options[s][0] for s in sets), sorted(options[s][1] for s in sets))
+               for sets in combinations(options, budget))
+    print(budget, -best[0], best[1], best[2])
+```
+
 #### Can pairwise route comparisons form a leaderboard?
 
 Among the 560 triples of carriers, 113 have a shared-route comparison for every pair. Of those, **21 form a cycle**. For example, AA leads MQ across their two shared routes, MQ leads B6 across three, and B6 leads AA across thirteen. Each comparison uses the same airborne-minute weights for the two participants, but the route set and weights change with the opponent. A dashboard that sorts the three carriers into a single order must contradict at least one of these results.
