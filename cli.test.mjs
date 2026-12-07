@@ -3468,6 +3468,27 @@ test('review row byte cap measures the full UTF-8 JSONL before exporting',async 
   assert.equal(run('--max-review-bytes',String(size)).status,1);
 });
 
+test('review row groups split at the serialized preview limit without splitting a source row',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-preview-groups-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const id='\u{1F680}';
+  const first='x'.repeat(300-JSON.stringify([id,[[1,''],[2,'"']]]).length);
+  const text=[first,'"', 'y'.repeat(320),'end'];
+  await writeFile(saved,JSON.stringify({answer:'terminal:1-4',terminalOutput:text.join('\n')}));
+  const read=(...flags)=>spawnSync(process.execPath,[script,'--review-rows','--source-id',id,...flags,saved],{encoding:'utf8'});
+  const args=['--group-by-source','--split-at-preview'];
+  const result=read(...args);
+  assert.equal(result.status,0,result.stderr);
+  const lines=result.stdout.trimEnd().split('\n');
+  assert.equal(lines[0].length,300);
+  assert.deepEqual(lines.map(line=>JSON.parse(line)),[[id,[[1,first],[2,'"']]],[id,[[3,text[2]]]],[id,[[4,'end']]]]);
+  const over=read(...args,'--max-review-bytes',String(Buffer.byteLength(result.stdout)-1));
+  assert.equal(over.status,1);
+  assert.equal(over.stdout,'');
+  assert.equal(read('--split-at-preview').status,1);
+});
+
 test('review row exports flag partial citation coverage on stderr',async t=>{
   const {dir}=await ownedTempDir(t,'minions-partial-review-');
   const saved=path.join(dir,'receipt.json');

@@ -6088,7 +6088,7 @@ On the same 38 receipt exports, keep each source's rows in order. Before adding 
 | One group per receipt | 38 | 97 | 3,773 |
 | Groups split at the preview limit | 52 | 116 | 3,980 |
 
-Splitting cost 207 tokens compared with one group per receipt and restored all 19 rows that grouping had hidden. It used 654 fewer tokens than the flat layout. Two individual rows exceeded the preview limit even on their own. The replay checks each packet line in isolation; a live answer citing many packet lines also faces the receipt's excerpt-count limit.
+Splitting cost 207 tokens compared with one group per receipt and restored all 19 rows that grouping had hidden. It used 654 fewer tokens than the flat layout. Two individual rows exceeded the preview limit even on their own. Generate these groups with `--review-rows --source-id ID --group-by-source --split-at-preview`. The total byte cap applies after splitting. The replay checks each packet line in isolation; a live answer citing many packet lines also faces the receipt's excerpt-count limit.
 
 Append to the strict-budget replay with the same tokenizer. The split uses JavaScript string length for the preview limit and tokenizes the entire outgoing JSONL separately.
 

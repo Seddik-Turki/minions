@@ -731,8 +731,9 @@ function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
 const citationSegments=new Intl.Segmenter('en',{granularity:'grapheme'});
+export const citationPreviewLimit=300;
 function citationPreview(record,column) {
-  const limit=300;
+  const limit=citationPreviewLimit;
   if(record.length<=limit) return {text:record};
   // Include the code point at the cutoff without passing a potentially huge line to ICU.
   const prefix=record.slice(0,limit+2);

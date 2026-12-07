@@ -2,18 +2,19 @@ import {readFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
 import {decodeText} from '../decode-text.mjs';
 import {readSavedDelegation} from '../saved-delegation.mjs';
-import {replayTerminalCitations} from '../worker.mjs';
+import {citationPreviewLimit, replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}, 'max-review-bytes':{type:'string'}, 'source-id':{type:'string'}, 'group-by-source':{type:'boolean'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}, 'max-review-bytes':{type:'string'}, 'source-id':{type:'string'}, 'group-by-source':{type:'boolean'}, 'split-at-preview':{type:'boolean'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows] [--max-review-bytes N] [--source-id ID [--group-by-source]]] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows] [--max-review-bytes N] [--source-id ID [--group-by-source [--split-at-preview]]]] RECEIPT.json [original-log.txt]');
   const reviewRows = values['review-rows'];
   const sourceId = values['source-id'];
   if (sourceId !== undefined && (!reviewRows || !sourceId.trim()))
     throw Error('--source-id requires --review-rows and a nonblank identifier.');
   if (values['group-by-source'] && sourceId === undefined) throw Error('--group-by-source requires --source-id.');
+  if (values['split-at-preview'] && !values['group-by-source']) throw Error('--split-at-preview requires --group-by-source.');
   const byteLimit = values['max-review-bytes'];
   if (byteLimit !== undefined && (!reviewRows || !/^(0|[1-9][0-9]*)$/.test(byteLimit) || !Number.isSafeInteger(Number(byteLimit))))
     throw Error('--max-review-bytes requires --review-rows and a nonnegative safe integer.');
@@ -67,8 +68,21 @@ try {
       console.error(message);
     }
     const pairs = [...rowsByLine];
-    const records = values['group-by-source'] ? [[sourceId, pairs]]
-      : pairs.map(pair => sourceId === undefined ? pair : [sourceId, ...pair]);
+    let records;
+    if (values['group-by-source']) {
+      records = [];
+      let group = [];
+      for (const pair of pairs) {
+        if (values['split-at-preview'] && group.length && JSON.stringify([sourceId, [...group, pair]]).length > citationPreviewLimit) {
+          records.push([sourceId, group]);
+          group = [];
+        }
+        group.push(pair);
+      }
+      records.push([sourceId, group]);
+    } else {
+      records = pairs.map(pair => sourceId === undefined ? pair : [sourceId, ...pair]);
+    }
     if (byteLimit !== undefined) {
       let bytes = 0;
       for (const record of records) bytes += Buffer.byteLength(JSON.stringify(record)) + 1;
