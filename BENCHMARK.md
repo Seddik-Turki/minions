@@ -18992,6 +18992,53 @@ for pid, first, last in citations:
 print(sorted(counts.items()))
 ```
 
+#### Can the opening words recover a missing paper ID from a passage citation?
+
+In the saved two-paper research demo, one separate answer cites `S8P1` for PDTB 2.0. That coordinate points to a nonblank paragraph in 361 of the 416 papers in the pinned Qasper test archive. For the intended paper, `1603.03876`, 83 of those paragraphs begin with “We”, five begin with “We used”, and only one begins with “We used the largest”. A reviewer who retains the original assignment can verify the paper directly. If that assignment is lost, the coordinate and a quoted opening give a way to search for candidates. The saved answer itself omitted that opening.
+
+Across all 19,817 nonblank body paragraph locations, the archive contained 959 distinct coordinates. A bare coordinate identified exactly one location for 442 paragraphs. The table counts paragraph locations, so each member of an ambiguous group counts once. Matching starts at the first word and preserves case and punctuation. Whitespace is collapsed and short paragraphs use their entire available opening.
+
+| Opening supplied alongside coordinate | Unique location | Ambiguous location |
+|---|---:|---:|
+| None | 442 | 19,375 |
+| 1 word | 8,984 | 10,833 |
+| 2 words | 16,331 | 3,486 |
+| 4 words | 19,002 | 815 |
+| 8 words | 19,765 | 52 |
+| Full paragraph | 19,793 | 24 |
+
+Even the full normalized paragraph and coordinate leave 24 locations ambiguous across papers. Keep the paper-qualified ID on each returned finding. If recovering a citation from an opening, record the searched collection and report how many locations matched.
+
+Run the following with the pinned test archive as its argument.
+
+```python
+from collections import Counter, defaultdict
+import hashlib, json, sys, tarfile
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == '72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72'
+with tarfile.open(archive) as source:
+    papers = json.load(source.extractfile('qasper-test-v0.3.json'))
+slots = defaultdict(dict)
+for pid,paper in papers.items():
+    for s,section in enumerate(paper['full_text'],1):
+        for p,text in enumerate(section['paragraphs'],1):
+            if text.strip():
+                slots[f'S{s}P{p}'][pid] = tuple(text.split())
+for width in (0,1,2,4,8,None):
+    unique = ambiguous = 0
+    for rows in slots.values():
+        counts = Counter(words[:width] for words in rows.values())
+        unique += sum(n == 1 for n in counts.values())
+        ambiguous += sum(n for n in counts.values() if n > 1)
+    print(width,unique,ambiguous)
+rows = slots['S8P1']
+words = rows['1603.03876']
+print('S8P1',len(rows),[(n,sum(w[:n]==words[:n] for w in rows.values())) for n in (1,2,4,8)])
+print(len(papers),len(slots),sum(map(len,slots.values())))
+```
+
 #### Does a literal match establish the spelling of a quoted identifier?
 
 In Qasper paper `2003.07568`, an extractive answer gives `ACUTE-EVA`. Its cited body paragraph contains `ACUTE-EVAL`. A literal substring check passes. A reviewer reproducing the identifier would still omit the final letter.
