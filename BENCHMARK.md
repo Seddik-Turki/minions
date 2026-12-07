@@ -9960,6 +9960,46 @@ subprocess.run(["node","-e",counter], cwd=sys.argv[2], check=True,
                input=json.dumps([packets, slots]).encode())
 ```
 
+#### Can a complete slot reply belong to the wrong flight lookup?
+
+Across the preceding 49 batch exchanges, there were 224 ordered ways to replace a reply with another from a different exchange having the same number of slots. Every replacement passed the slot-coverage check. Of those, 150 changed at least one answer and 18 changed an answer even though both requests went to the same month. These are deliberate substitutions, not observed routing failures.
+
+For example, January's request for N370AA and N387AA returned flight 22407 for slot 0 and an empty list for slot 1. Another January request for N7715E and N928DN returned two empty lists. Accepting that reply for the first request would hide a recorded flight while still covering both slots.
+
+Keep each reply associated with its originating tool call. When saving or reordering replies outside that call, have the dispatcher retain the request identity with the result and verify it before resolving slots. In this replay a SHA-256 digest of the month and ordered aircraft list distinguished all 224 substitutions. This check covers accidental exchanges of intact request/reply records. An incorrect answer produced for the correct request still needs source verification. Token counts in the preceding comparison omit this optional saved metadata.
+
+Append this check to the batch replay. The expected digest is computed locally from the pending request, and the saved digest comes from the request that produced the replacement reply.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from itertools import permutations
+
+def request_digest(request):
+    wire = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return sha256(wire).hexdigest()
+
+exchanges = list(zip(slots[::2], slots[1::2]))
+counts = Counter()
+example = None
+for (request, reply), (other, swapped) in permutations(exchanges, 2):
+    if len(request[1]) != len(other[1]):
+        continue
+    observed = checked_reply(range(len(request[1])), swapped)
+    expected_slots = dict(reply)
+    counts["slotCheckPass"] += 1
+    if request_digest(request) != request_digest(other):
+        counts["digestMismatch"] += 1
+    if observed != expected_slots:
+        counts["wrongAnswer"] += 1
+        if request[0] == other[0]:
+            counts["wrongDespiteSameMonth"] += 1
+            if example is None:
+                example = request, other, reply, swapped
+print(len(exchanges), sorted(counts.items()))
+print(example)
+```
+
 #### Does a tail number and scheduled minute uniquely identify the previous flight?
 
 A worker looking up the most recent **strictly earlier scheduled minute** for an aircraft can find more than one row at that minute. The pinned flights CSV contains **31 tied tail-minute groups with 62 rows**. Each group precedes one further row for the same tail, so 31 subsequent records have two candidates at their latest earlier scheduled minute. In 25 tied groups only one row has a recorded departure clock. In the other six both do.
