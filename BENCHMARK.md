@@ -6037,6 +6037,47 @@ for layout in (flat,grouped):
 print('groups,rows',len(grouped),len(flat))
 ```
 
+#### How much grouped evidence is visible in a saved citation preview?
+
+Grouping saved 861 input tokens in the preceding 118-row comparison, but made some evidence harder to inspect from a receipt alone. With a citation to each packet line, the default previews showed 116 complete rows in the flat layout and 97 in the grouped layout. Twelve of 38 grouped lines were truncated. Nineteen rows that fit in individual previews extended beyond the grouped preview. Two rows exceeded the preview in both layouts.
+
+The test requires the entire serialized row, including its original line number and text, to appear in the preview. A truncated group can still show its early rows. Replaying with the original packet and `--full-lines` reproduced every complete packet line in both layouts. Keep that packet when later reviewers will need to verify evidence beyond the preview.
+
+Append this block to the strict-budget replay. It tests the actual terminal citation parser on each serialized packet line with a synthetic citation.
+
+```python
+script = r"""
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {replayTerminalCitations} from './worker.mjs';
+const groups = JSON.parse(fs.readFileSync(0,'utf8'));
+let flatVisible=0, groupedVisible=0, truncatedGroups=0, hiddenOnlyInGroup=0, hiddenOnlyInFlat=0;
+for(const [id,rows] of groups) {
+  const wire=JSON.stringify([id,rows]);
+  const [preview]=replayTerminalCitations('terminal:1',wire,undefined,{fullLines:true}).sourceLines;
+  assert.equal(preview.fullText ?? preview.text,wire);
+  truncatedGroups+=Number(Boolean(preview.truncated));
+  let prefix='['+JSON.stringify(id)+',[';
+  for(const [i,row] of rows.entries()) {
+    prefix+=(i ? ',' : '')+JSON.stringify(row);
+    assert.ok(wire.startsWith(prefix));
+    const visible=preview.text.startsWith(prefix);
+    const flat=JSON.stringify([id,...row]);
+    const [single]=replayTerminalCitations('terminal:1',flat,undefined,{fullLines:true}).sourceLines;
+    assert.equal(single.fullText ?? single.text,flat);
+    const separate=!single.truncated;
+    flatVisible+=Number(separate);
+    groupedVisible+=Number(visible);
+    hiddenOnlyInGroup+=Number(separate && !visible);
+    hiddenOnlyInFlat+=Number(!separate && visible);
+  }
+}
+console.log({flatVisible,groupedVisible,truncatedGroups,hiddenOnlyInGroup,hiddenOnlyInFlat});
+"""
+subprocess.run(['node','--input-type=module','-e',script],
+               input=json.dumps(list(exports.items())).encode(),check=True)
+```
+
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
 
 On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results. Sending the same route, direction, stops and eligibility flags once per scheduled trip took 106,416 tokens. The weighted packet saved 104,353 serialized input tokens (98.1%) for these count queries. Both packets omit clocks and trip IDs.
