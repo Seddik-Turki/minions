@@ -42,7 +42,10 @@ async function checkReceipt(path, verifyFindings) {
         if(error instanceof SyntaxError) throw Error(formatHint);
         throw error;
       }
-      if(finding?.value!==value) throw Error('Incorrect or missing value for '+field+'.');
+      if(finding===undefined) throw Error('Missing top-level finding '+field+'. '+formatHint);
+      if(finding===null || typeof finding!=='object' || !Object.hasOwn(finding,'value'))
+        throw Error('Expected '+field+' to be an object with value and citation fields.');
+      if(finding.value!==value) throw Error('Incorrect value for '+field+'.');
       if(!['terminal:'+line,'<terminal>:'+line].includes(finding.citation))
         throw Error('Expected '+field+' to cite terminal:'+line+'.');
     }

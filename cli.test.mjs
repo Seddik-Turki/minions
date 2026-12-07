@@ -3344,6 +3344,17 @@ test('demo verifies structured finding values and citation assignment',async t=>
     assert.match(result.stderr,/raw JSON object with cacheRetryOutcome, missingInputPath, failedStage and skippedDownstreamStage/);
     if(/^(?:```|~~~)/.test(answer.trimStart())) assert.match(result.stderr,/starts with a Markdown fence/);
   }
+  const fields=JSON.parse(trial.answer);
+  for(const [payload,message] of [
+    [{findings:fields},/Missing top-level finding cacheRetryOutcome/],
+    [{...fields,failedStage:'asset-manifest'},/Expected failedStage to be an object with value and citation/]
+  ]) {
+    await writeFile(saved,JSON.stringify({...trial,answer:JSON.stringify(payload)}));
+    const result=verify();
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,message);
+  }
   for(const [key,value,message] of [['citation','terminal:7',/failedStage to cite terminal:8/],
     ['value','package-web',/value for failedStage/]]) {
     const answer=JSON.parse(trial.answer);
