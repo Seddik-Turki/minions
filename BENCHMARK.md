@@ -1188,6 +1188,38 @@ WHERE total > 0 AND 2 * (covered - alerts) < total
 ORDER BY review_order;
 ```
 
+#### What does one review hour per observed month cost in alert coverage?
+
+A worker asked to inspect seven hours cannot cover every observed UTC month in the [BGL hourly export](demo/bgl-hourly-counts.csv). Its 3,619 hourly rows span eight months, June 2005 through January 2006, including the partial months at both ends. At eight slots, the choice of sampling rule changes what the worker sees:
+
+| Selection rule | Hours | UTC months represented | Tagged records covered (of 348,460) | All records in selected hours |
+| --- | ---: | ---: | ---: | ---: |
+| Eight hours with the most tagged records | 8 | 1 | 193,553 (55.5%) | 260,803 |
+| Busiest alert hour in each observed month | 8 | 8 | 52,781 (15.1%) | 125,145 |
+
+All eight unrestricted picks fell on June 12 or June 14. Requiring every month cost 140,772 tagged records at the same hour budget. With exactly one slot per month, taking each month's maximum gives the greatest possible total under that constraint. A monthly sample can support a review of activity across the archive, though each selected hour emphasizes its month's busiest alert period. The record counts also show why eight hours need not cost the same amount of worker input.
+
+Replay in SQLite using the `hours` table above. Earliest hour breaks alert-count ties.
+
+```sql
+WITH ranked AS (
+  SELECT hourStart, alerts, records,
+         strftime('%Y-%m', hourStart, 'unixepoch') AS month,
+         ROW_NUMBER() OVER (ORDER BY alerts DESC, hourStart) AS global_rank,
+         ROW_NUMBER() OVER (PARTITION BY strftime('%Y-%m', hourStart, 'unixepoch')
+                            ORDER BY alerts DESC, hourStart) AS month_rank
+  FROM hours
+), picks AS (
+  SELECT 'global' AS rule, * FROM ranked
+  WHERE global_rank <= (SELECT COUNT(DISTINCT month) FROM ranked)
+  UNION ALL
+  SELECT 'monthly', * FROM ranked WHERE month_rank = 1
+)
+SELECT rule, COUNT(*) AS hours, COUNT(DISTINCT month) AS months,
+       SUM(alerts) AS alerts, SUM(records) AS records
+FROM picks GROUP BY rule ORDER BY rule;
+```
+
 ### Which alert categories would a volume-based log review miss?
 
 The seven busiest BGL hours cover 177,169 alerts but contain only three of the archive's 41 recorded alert tags: 136,208 `KERNDTLB`, 40,960 `KERNSTOR`, and one `KERNMC`. All 49,651 `APPSEV` alerts fall outside the selection. A worker asked to describe failure categories from those seven hours alone would have no examples for 38 tags.
