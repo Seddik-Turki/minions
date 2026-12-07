@@ -5902,6 +5902,47 @@ for key, runs in sorted(patterns.items()):
     print(key,sum(k==key for k in keys.values()),len(runs),len(naive),len(valid),len(same_trip-valid),len(naive-same_trip),min(naive-same_trip,default=None))
 ```
 
+#### How often does a quoted terminal line coexist with unresolved numbered citations?
+
+At commit `1222246c`, 61 of 263 JSON files under `bench/receipts` had a top-level saved answer and terminal capture and passed the status filter below. Replaying those 61 answers produced the following counts. A quoted line is a parser result; a reviewer still has to read it to decide whether it supports the claim.
+
+| Replay result | Receipts |
+| --- | ---: |
+| At least one quoted line, zero unknown numbered markers | 41 |
+| At least one quoted line and at least one unknown numbered marker | 3 |
+| Zero quoted lines and at least one unknown numbered marker | 1 |
+| Zero quoted lines, zero unknown numbered markers | 16 |
+
+Four receipts contained 20 unresolved marker occurrences. The boarding roster had six alongside one quoted line, the sensor review had seven alongside three lines, and the SQLite check had three alongside one line. The Qasper caption comparison had four and yielded zero quoted lines. A host checking only whether `sourceLines` is nonempty would miss the unresolved references in three of those four cases. Inspect `unknownNumberedSourceCitations` even when excerpts exist. With `--show-origin`, the offline replay displays up to six examples to investigate.
+
+Run this module from the checkout root with `node --input-type=module` on standard input. The unit is one top-level answer per saved file, excluding nested trials and receipts requiring an external log. These selected fixtures measure replay behavior; they do not estimate a provider's citation error rate.
+
+```js
+import {execFileSync} from 'node:child_process';
+import {replayTerminalCitations} from './worker.mjs';
+const rev = '1222246c';
+const git = (...args) => execFileSync('git', args, {encoding:'utf8',maxBuffer:32*1024*1024});
+const files = git('ls-tree','-r','--name-only',rev,'bench/receipts').trim().split('\n').filter(p=>p.endsWith('.json'));
+let eligible=0, markers=0, both=0, onlyUnknown=0, resolvedOnly=0, neither=0;
+const affected=[];
+for (const path of files) {
+  const r=JSON.parse(git('show',rev+':'+path));
+  if (typeof r?.answer!=='string' || typeof r.terminalOutput!=='string' ||
+      (r.status!==undefined && r.status!=='completed')) continue;
+  const evidence=replayTerminalCitations(r.answer,r.terminalOutput,r.sourceLines);
+  eligible++;
+  const unknown=evidence.unknownNumberedSourceCitations??0;
+  const quoted=evidence.sourceLines?.length??0;
+  markers+=unknown;
+  if (unknown) {
+    affected.push([path,unknown,quoted]);
+    if (quoted) both++; else onlyUnknown++;
+  } else if (quoted) resolvedOnly++; else neither++;
+}
+console.log({files:files.length,eligible,resolvedOnly,both,onlyUnknown,neither,markers});
+console.log(affected);
+```
+
 #### Can a compact trip-pattern handoff recover scheduled trip counts?
 
 On December 7, 2026, 462 scheduled MBTA trips on routes 1 and 66 used nine distinct patterns across the four route and direction groups. Each pattern records its ordered stops and the regular pickup and drop-off flags at each visit. Sending one copy of each pattern cost 2,054 tokens. Adding the number of trips following each pattern raised that to 2,063 tokens and recovered the exact trip count for all 2,061 reachable stop pairs counted separately by route and direction. Counting each pattern once understated 2,000 of those results. Sending the same route, direction, stops and eligibility flags once per scheduled trip took 106,416 tokens. The weighted packet saved 104,353 serialized input tokens (98.1%) for these count queries. Both packets omit clocks and trip IDs.
