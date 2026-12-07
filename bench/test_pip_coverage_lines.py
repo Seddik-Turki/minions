@@ -40,6 +40,27 @@ class CoverageLinesTest(unittest.TestCase):
                     {"line": 5, "endLine": 5, "sourceLines": ["        'caf\u00e9'"]},
                     {"line": 6, "endLine": 6, "sourceLines": ["    def f(self): 'again'"]}])
 
+    def test_doctest_examples_preserve_order_and_inline_flags(self):
+        from hashlib import sha256
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from zipfile import ZipFile
+
+        source = b'"""\n>>> state = []\n>>> print(state)  # doctest: +ELLIPSIS, -SKIP\n[...]\n"""'
+        with TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / "pip-1-test.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("example.py", source)
+            with patch.dict(survey["PUBLISHED"], {wheel.name: sha256(wheel.read_bytes()).hexdigest()}):
+                result = survey["docstring_lines"](wheel.parent, "1", "example.py", "<module>", examples=True)
+        match, = result["matches"]
+        first, second = match["examples"]
+        self.assertEqual((match["line"], match["endLine"]), (1, 5))
+        self.assertEqual(first, {"source": "state = []\n", "expectedOutput": "", "expectedException": None,
+                                 "inlineOptions": {}})
+        self.assertEqual(second["expectedOutput"], "[...]\n")
+        self.assertEqual(second["inlineOptions"], {"ELLIPSIS": True, "SKIP": False})
+
     def test_directives_follow_physical_lines_and_keep_original_text(self):
         lines = [b"# coding: latin-1", b'label = "# pragma: no cover"',
                  b"if label:  # pragma: no cover caf\xe9  ", b"    pass"]

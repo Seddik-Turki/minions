@@ -1,6 +1,7 @@
 """Inspect pinned pip wheel contents and replay installation reports offline."""
 import argparse
 import ast
+import doctest
 import base64
 import csv
 from collections import Counter
@@ -151,7 +152,7 @@ def source_lines_and_ignores(source, member):
         return stream.read().split("\n"), tree.type_ignores
 
 
-def docstring_lines(directory, version, member, owner):
+def docstring_lines(directory, version, member, owner, *, examples=False):
     if not member.endswith(".py"):
         raise ValueError("expected a .py archive member")
     wheel = pinned_wheel(directory, version)
@@ -170,8 +171,19 @@ def docstring_lines(directory, version, member, owner):
             name = ".".join(scope) or "<module>"
             if name == owner and ast.get_docstring(node, clean=False) is not None:
                 expr = node.body[0]
-                matches.append({"line": expr.lineno, "endLine": expr.end_lineno,
-                                "sourceLines": lines[expr.lineno - 1:expr.end_lineno]})
+                row = {"line": expr.lineno, "endLine": expr.end_lineno}
+                if examples:
+                    label = f"{wheel.name}/{member}:{expr.lineno} ({name})"
+                    parsed = doctest.DocTestParser().get_examples(ast.get_docstring(node, clean=False), label)
+                    row["examples"] = [
+                        {"source": ex.source, "expectedOutput": ex.want, "expectedException": ex.exc_msg,
+                         "inlineOptions": {option: ex.options[flag] for option, flag in doctest.OPTIONFLAGS_BY_NAME.items()
+                                           if flag in ex.options}}
+                        for ex in parsed
+                    ]
+                else:
+                    row["sourceLines"] = lines[expr.lineno - 1:expr.end_lineno]
+                matches.append(row)
         for child in ast.iter_child_nodes(node):
             visit(child, scope)
 
@@ -2301,6 +2313,8 @@ if __name__ == "__main__":
                              help="include named class and function AST spans containing each marked line")
     comparisons.add_argument("--coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote comment lines matching pragma: no cover in one Python member of two pinned wheels")
+    comparisons.add_argument("--doctest-examples", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
+                             help="parse an owner's ordered examples, expected outputs and inline flags without running them")
     comparisons.add_argument("--docstring-lines", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
                              help="show every docstring source range for an exact dotted owner or <module>")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
@@ -2404,9 +2418,10 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
-    elif args.docstring_lines:
+    elif args.docstring_lines or args.doctest_examples:
         try:
-            result = docstring_lines(args.directory, *args.docstring_lines)
+            result = docstring_lines(args.directory, *(args.docstring_lines or args.doctest_examples),
+                                     examples=args.doctest_examples is not None)
         except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
             parser.error(str(error))
     elif args.python_declarations:
