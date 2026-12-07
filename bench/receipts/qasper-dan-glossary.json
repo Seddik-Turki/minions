@@ -1,0 +1,62 @@
+{
+  "task": "What does DAN stand for in each paper? Give the expansion exactly as written, the full paper-qualified passage ID, and its terminal:N citation on one line per paper.",
+  "archiveSha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+  "inputFormat": "Two rows in the order below, each passage ID followed by one space and the full paragraph or expansion. Rows joined by LF without a trailing newline.",
+  "entries": [
+    {
+      "passageId": "1911.10401/S6P1",
+      "expansion": "Deep Average Network"
+    },
+    {
+      "passageId": "1911.03977/S16P2",
+      "expansion": "dual attention network"
+    }
+  ],
+  "runs": [
+    {
+      "packet": "paragraphs",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "- 1911.10401/S6P1 – Deep Average Network – terminal:1【1†L1】\n- 1911.03977/S16P2 – dual attention network – terminal:2【1†L2】",
+      "usage": {
+        "requests": 2,
+        "inputTokens": 1387,
+        "outputTokens": 372,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ]
+      },
+      "explicitTerminalLines": [
+        1,
+        2
+      ],
+      "review": "accepted",
+      "inputSha256": "e1e80e47fd603c8164326f5e7aa5a97a3e899266a24d3bc5609e93e2035320ba"
+    },
+    {
+      "packet": "expansions",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "answer": "Deep Average Network 1911.10401/S6P1 1911.10401  \ndual attention network 1911.03977/S16P2 1911.03977",
+      "usage": {
+        "requests": 4,
+        "inputTokens": 2552,
+        "outputTokens": 595,
+        "usageComplete": true,
+        "tools": [
+          "read_file",
+          "search_text",
+          "search_text"
+        ]
+      },
+      "explicitTerminalLines": [],
+      "review": "incorrect",
+      "inputSha256": "38d5950d0c0dc0b338a20b2d62cac5fd38be46ea2de67d5036150f8eff063ca7"
+    }
+  ]
+}

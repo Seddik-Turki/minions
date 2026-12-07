@@ -16746,6 +16746,8 @@ Across the 416-paper Qasper archive, 1,078 paper–abbreviation lookups produced
 
 All 1,078 extracted packets were smaller, using 88.6% fewer serialized tokens overall. For a worker asked to reproduce the wording, send the extracted entries first. For a question about how the authors use the term, the parent can retrieve the cited paragraph. This replay covers the glossary portion of the handoff. It measures neither billed usage nor answer quality.
 
+A live Groq `openai/gpt-oss-120b` trial used two papers in which DAN means “Deep Average Network” and “dual attention network”. Each fresh delegation received the same question and paper-qualified passage IDs. Both answers returned the right expansions and passage IDs. With the full paragraphs the worker cited terminal lines 1 and 2 correctly (checked against the supplied rows). With just the expansions it omitted both requested terminal line citations. Neither receipt included extracted source lines. The full-paragraph run used 1,387 input and 372 output tokens in two requests. The shorter input led to a read and two searches in that run, consuming 2,552 input and 595 output tokens across four requests. The offline packet sizes therefore cannot predict total worker usage for an individual task. Each arm ran once. [Saved answers, source coordinates and usage](bench/receipts/qasper-dan-glossary.json)
+
 Save the two blocks as `pack-glossary.py` and `count-glossary.cjs`. From the repository root, run `python pack-glossary.py ARCHIVE | node count-glossary.cjs js-tiktoken` with js-tiktoken 1.0.21 available to the counter. Each lookup is tokenized separately as compact JSON using o200k_base.
 
 ```python
