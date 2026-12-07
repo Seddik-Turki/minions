@@ -19384,6 +19384,53 @@ print('S8P1',len(rows),[(n,sum(w[:n]==words[:n] for w in rows.values())) for n i
 print(len(papers),len(slots),sum(map(len,slots.values())))
 ```
 
+#### Can words from a worker's answer recover an omitted paper ID?
+
+The separate research-demo answer actually says `PDTB 2.0 (or PDTB), S8P1`. Searching for its phrase `PDTB 2.0` at its coordinate `S8P1` recovered `1603.03876/S8P1` uniquely, both within the two assigned papers and across all 416. Searching the whole archive for the phrase without the coordinate matched two papers. Reproduce the scoped search with `--locate-quote "PDTB 2.0" 2004.02363 1603.03876 --at-coordinate S8P1 --quote-summary`. This is a parent-side recovery. The saved answer still omitted the requested paper ID.
+
+To check how well that shortcut transfers, we paired each answerable annotation's extractive spans with every body coordinate whose raw text exactly matched one of that same annotation's evidence selections. Counting each distinct (originating paper, coordinate, whitespace-normalized span) once gave 7,381 lookups. Each search checked the stated coordinate across all papers for a case-sensitive, whitespace-delimited span. Of 1,541 unique hits, **1,413 identified the originating paper and 128 identified a different paper**. Another 222 searches included the originating paper among several hits, 179 matched several other papers only, and 5,439 had no hit. An evidence paragraph can support an answer without repeating its words. Preserve the worker's original assignment or request a verbatim source excerpt before attributing a recovered citation to another paper.
+
+Run with the same pinned Qasper archive. The unit is a distinct lookup, and these counts describe reference annotations rather than a worker error rate.
+
+```python
+from collections import defaultdict, Counter
+import json, sys, tarfile
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile('qasper-test-v0.3.json'))
+positions = defaultdict(dict)
+tickets = set()
+for pid,paper in papers.items():
+    exact = defaultdict(list)
+    for i,section in enumerate(paper['full_text'],1):
+        for j,text in enumerate(section['paragraphs'],1):
+            if text.strip():
+                coordinate = f'S{i}P{j}'
+                positions[coordinate][pid] = ' '+' '.join(text.split())+' '
+                exact[text].append(coordinate)
+    for q in paper['qas']:
+        for ann in q['answers']:
+            answer = ann['answer']
+            if answer['unanswerable']:
+                continue
+            for evidence in set(answer['evidence']):
+                for coordinate in exact.get(evidence,()):
+                    for span in answer['extractive_spans']:
+                        phrase = ' '.join(span.split())
+                        if phrase:
+                            tickets.add((pid,coordinate,phrase))
+results = Counter()
+for pid,coordinate,phrase in sorted(tickets):
+    hits = {p for p,text in positions[coordinate].items() if ' '+phrase+' ' in text}
+    if not hits:
+        outcome = 'no match'
+    elif pid not in hits:
+        outcome = 'unique wrong' if len(hits)==1 else 'multiple wrong'
+    else:
+        outcome = 'unique correct' if len(hits)==1 else 'ambiguous including correct'
+    results[outcome] += 1
+print(len(tickets),dict(sorted(results.items())))
+```
+
 #### Does a literal match establish the spelling of a quoted identifier?
 
 In Qasper paper `2003.07568`, an extractive answer gives `ACUTE-EVA`. Its cited body paragraph contains `ACUTE-EVAL`. A literal substring check passes. A reviewer reproducing the identifier would still omit the final letter.
