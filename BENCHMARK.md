@@ -26797,7 +26797,8 @@ def inventory(data):
     if digest not in cache:
         tree = ast.parse(data, type_comments=True)
         marks = Counter()
-        for token in tokenize.tokenize(io.BytesIO(data).readline):
+        physical_lines = io.BytesIO(data.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+        for token in tokenize.tokenize(physical_lines.readline):
             if token.type == tokenize.COMMENT and pattern.search(token.string):
                 marks[token.line[:token.start[1]].strip()] += 1
         cache[digest] = hashlib.sha256(ast.dump(tree).encode()).digest(), marks

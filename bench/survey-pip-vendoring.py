@@ -203,8 +203,9 @@ def type_ignore_directives(source, member):
 
 def coverage_directives(source, member):
     pattern = re.compile(r"\bpragma:\s*no\s+cover\b", re.I)
-    return [{"line": token.start[0], "source": token.line.rstrip("\r\n")}
-            for token in tokenize(BytesIO(source).readline)
+    physical_lines = BytesIO(source.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+    return [{"line": token.start[0], "source": token.line.removesuffix("\n")}
+            for token in tokenize(physical_lines.readline)
             if token.type == COMMENT and pattern.search(token.string)]
 
 
