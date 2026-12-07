@@ -2308,6 +2308,15 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   assert.deepEqual(quota.sourceLines,[{file:'<terminal>',line:3,text:quotaRows[2]}]);
   answer=String.raw`Ignore 【\<terminal>:2】 and 【<terminal\>:1】.`;
   assert.equal((await delegate(args)).sourceLines,undefined);
+  const prompts=JSON.parse(await readFile(new URL('./bench/receipts/doctest-repeated-prompt.json',import.meta.url),'utf8'));
+  for (const [trial, lines] of [[prompts,[3,4,6,7]],[prompts.templateRun,[4,7]]]) {
+    answer=trial.answer;
+    const routed=await delegate({task:trial.task,terminalOutput:trial.terminalOutput,onlyRoute:'groq'});
+    assert.equal(routed.status,'completed');
+    assert.deepEqual(routed.sourceLines,lines.map(line=>({
+      file:'<terminal>',line,text:trial.terminalOutput.split('\n')[line-1]
+    })));
+  }
   const passageTrial=JSON.parse(await readFile(new URL('./bench/receipts/shared-passage-attribution.json',import.meta.url),'utf8'));
   const passageArgs={...args,terminalOutput:passageTrial.terminalOutput};
   answer=passageTrial.runs[0].answer;
