@@ -11944,6 +11944,30 @@ print(db.execute(f"""SELECT carrier, origin, dest, month, day, count(*) AS n
     FROM flights GROUP BY {key} ORDER BY n DESC, min(CAST(rownames AS INTEGER)) LIMIT 1""").fetchone())
 ```
 
+For a carrier-level completeness review, suppose the parent flags a carrier when **more than 2%** of its departure clocks are missing. Seven of the 16 carriers cross this illustrative threshold on the original rows. Deduplicating the outcome projection clears two of them: FL goes from 73/3,260 missing to 61/3,248, and US from 663/20,536 to 366/20,239. The other five remain flagged.
+
+A monthly worker can return one signed integer per observed carrier for this fixed decision: `50 × missing − rows`. Sum the integers from disjoint, complete months and flag a carrier when its sum is positive. This reproduces all 16 annual decisions. Counting months that voted to flag loses information. FL and AA each exceed the threshold in six of twelve months, yet FL exceeds the annual threshold and AA stays below it. A strict majority of observed months also misses OO, which exceeded the threshold in one of its five observed months. Return both counts when the parent also needs the rate or might change the threshold.
+
+Continue the preceding replay for the carrier sets:
+
+```python
+groups = f"SELECT carrier, dep_time, count(*) AS n FROM flights GROUP BY {key}"
+original, distinct_rows = {}, {}
+for carrier, n, missing, distinct_n, distinct_missing in db.execute(f"""
+    SELECT carrier, sum(n), sum(n*(dep_time='')), count(*), sum(dep_time='')
+    FROM ({groups}) GROUP BY carrier"""):
+    original[carrier] = 50*missing - n
+    distinct_rows[carrier] = 50*distinct_missing - distinct_n
+monthly = db.execute("""SELECT carrier, month, 50*sum(dep_time='') - count(*)
+    FROM flights GROUP BY carrier,month""").fetchall()
+margins = {c: [v for carrier, month, v in monthly if carrier == c] for c in original}
+assert all(sum(margins[c]) == original[c] for c in original)
+flagged = lambda scores: {c for c,v in scores.items() if v > 0}
+print(sorted(flagged(original)), sorted(flagged(original) - flagged(distinct_rows)))
+majority = {c for c,values in margins.items() if 2*sum(v>0 for v in values)>len(values)}
+print(sorted(flagged(original) - majority), sorted(majority - flagged(original)))
+```
+
 ### Can a retry be removed by flight number and date?
 
 Two simulated worker batches read rows 1–101,000 and 100,001–336,776 of the pinned flights CSV. The parent received 337,776 row occurrences, including 1,000 redeliveries. Deduplicating on date, carrier and flight number returned 336,752 distinct keys. It merged 24 additional pairs of original records. For example, on June 8, WN 2269 appears at source row ID 228756 (LGA to STL, scheduled 06:00) and 229231 (EWR to DEN, scheduled 15:40).
