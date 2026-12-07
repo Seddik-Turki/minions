@@ -2144,7 +2144,7 @@ if __name__ == "__main__":
                         help="Find a Table, Figure or Fig. caption by its printed decimal or uppercase Roman numeral")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
     parser.add_argument("--with-passage-opening", metavar="WORDS", help="Require the cited paragraph to start with these case-sensitive words in title lookup")
-    parser.add_argument("--locate-title-opening", metavar="WORDS", help="Find papers by opening title words and --at-coordinate")
+    parser.add_argument("--locate-title-opening", nargs="+", metavar="ARG", help="Find papers by opening title words and --at-coordinate: WORDS [PAPER ...]")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
@@ -2271,7 +2271,7 @@ if __name__ == "__main__":
         parser.error("--require-unique-paragraph requires --locate-quote or --locate-quote-file")
     if args.with_passage_opening is not None and (args.locate_title_opening is None or not args.with_passage_opening.strip()):
         parser.error("--with-passage-opening requires --locate-title-opening and nonblank paragraph words")
-    if args.locate_title_opening is not None and (not args.locate_title_opening.strip() or args.at_coordinate is None):
+    if args.locate_title_opening is not None and (not args.locate_title_opening[0].strip() or args.at_coordinate is None):
         parser.error("--locate-title-opening requires nonblank title words and --at-coordinate")
     if args.at_coordinate is not None and ((args.locate_quote is None and args.locate_title_opening is None) or
             not re.fullmatch(r"S[1-9][0-9]*P[1-9][0-9]*", args.at_coordinate)):
@@ -2440,7 +2440,12 @@ if __name__ == "__main__":
     elif args.repeated_citations:
         result = repeated_citations(papers)
     elif args.locate_title_opening is not None:
-        result = locate_title_opening(papers, args.locate_title_opening, args.at_coordinate,
+        opening, *selected = args.locate_title_opening
+        unknown = next((pid for pid in selected if pid not in papers), None)
+        if unknown is not None:
+            parser.error(f"unknown paper in --locate-title-opening: {unknown}")
+        scope = {pid: papers[pid] for pid in selected} if selected else papers
+        result = locate_title_opening(scope, opening, args.at_coordinate,
                                       passage_opening=args.with_passage_opening)
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
