@@ -21882,6 +21882,69 @@ In a [two-turn synthetic worker trial](bench/receipts/junit-timing-coverage.json
 
 A [fresh first-turn comparison](bench/receipts/junit-timing-first-turn.json) gave two independent workers on the same Groq model identical synthetic evidence. Four occurrences had timings, two tied at 7.2 seconds, and a fifth had an invalid duration. Both workers mapped the tied occurrences to their correct diagnostics. The ordinary prompt produced a claim of a tie overall (819 input, 561 output tokens). An explicit coverage question elicited the possibility that the unranked case was slower, but the same answer still asserted an overall tie and omitted the zero outside-layout count (856 input, 664 output tokens). Both answers failed the overall-ranking check. This one pair motivates deriving the ranking scope locally and checking the worker's diagnostic explanation separately.
 
+#### Should a CI reviewer investigate the slowest case or the suite with the most recorded case time?
+
+In the Jenkins `junit/testcase3/input.xml` fixture, the longest individual case took 34.795 seconds in `FiltersTest: internet explorer`. Its three cases summed to 72.422 seconds. Ten cases labelled `FiltersTest::testFilterByNull` summed to 141.597 seconds, although none exceeded 33.122 seconds. To investigate accumulated test work, sum the recorded case seconds locally and give the worker the leading group's cases. To investigate a single slow occurrence, give it the individual maximum. Elapsed CI time needs separate evidence about scheduling and timing scope.
+
+The replay compares the entire set of tied leaders within each fully timed report, pooling occurrences by the exact label fields below. Reports enter a row only when all its labels are nonblank. Suite labels refer to the direct containing suite. Skipped cases with recorded times are included.
+
+| Group fields | Eligible reports | Identical leaders by peak and sum | Overlapping but different | Disjoint |
+| --- | ---: | ---: | ---: | ---: |
+| Class and testcase name | 134 | 134 | 0 | 0 |
+| Class | 134 | 133 | 1 | 0 |
+| Suite name | 150 | 148 | 0 | 2 |
+
+Both disjoint reports are the input and expected result for the same fixture. The class exception is `unittest++/testcase1/result.xml`: SuiteTwo has one six-second case, while SuiteOne's two cases also total six. Reporting just the class of the slowest case drops a tied leader.
+
+Run with the pinned junitparser and Jenkins ZIPs, in that order.
+
+```python
+from collections import Counter, defaultdict
+from fractions import Fraction
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+import hashlib, runpy, sys
+
+api = runpy.run_path("bench/survey-junit-timings.py")
+counts = Counter()
+for filename, prefix, digest in zip(sys.argv[1:], ("tests/data/", "src/test/resources/"),
+        ("c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205",
+         "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"), strict=True):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == digest
+    with ZipFile(filename) as archive:
+        for path in sorted(archive.namelist()):
+            if prefix not in path or not path.endswith(".xml"):
+                continue
+            try:
+                root = ET.fromstring(archive.read(path))
+            except ET.ParseError:
+                continue
+            if root.tag not in {"testsuite", "testsuites"}:
+                continue
+            if api["slowest"](root, summary=True)["overallRanking"] not in {"unique", "tied"}:
+                continue
+            cases = [(suite, case) for suite in root.iter("testsuite") for case in suite.findall("testcase")]
+            for fields in (("classname", "name"), ("classname",), ("suite",)):
+                durations = defaultdict(list)
+                for suite, case in cases:
+                    key = tuple((suite.get("name", "") if f == "suite" else case.get(f, "")) for f in fields)
+                    if not all(k.strip() for k in key):
+                        break
+                    durations[key].append(Fraction(api["seconds"](case.get("time"))))
+                else:
+                    peaks = {k: max(v) for k,v in durations.items()}
+                    sums = {k: sum(v) for k,v in durations.items()}
+                    max_peak, max_sum = max(peaks.values()), max(sums.values())
+                    highest = {k for k, v in peaks.items() if v == max_peak}
+                    busiest = {k for k, v in sums.items() if v == max_sum}
+                    result = "same" if highest == busiest else "overlap" if highest & busiest else "disjoint"
+                    if result != "same":
+                        print(path, fields, [(k, peaks[k], sums[k], len(durations[k])) for k in sorted(highest | busiest)])
+                    counts[fields,result] += 1
+print(dict(counts))
+```
+
 #### Can testcase durations reconstruct the suite total?
 
 To check a local report, run `python bench/survey-junit-timings.py --report FILE --suite-totals`. A single recorded case longer than its enclosing suite is a stronger discrepancy than the sum alone. Across the pinned archives, 19 fully timed leaf suites reported less than their direct case sum. In nine, an individual case already exceeded the suite time. In the other ten, every individual duration fit within the reported total. For example, the customTool/testcase2 result reports 0.000 seconds for a suite containing a 0.028-second case. Even concurrent cases inside one elapsed interval cannot individually last longer than that interval if their timing scopes and units agree. Check those assumptions before inferring a reporting error. The individual-case count overlaps the existing suite categories and can also detect a discrepancy when another case is untimed.
