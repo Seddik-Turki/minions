@@ -16162,6 +16162,28 @@ for rows in groups.values():
 print("cross-paper pairs, shared reference", pairs, shared)
 ```
 
+Could checking one answer span still accept a result copied from another paper? Two of the 120 pairs shared at least one complete span after the same normalization. The language lists in 1906.01502 and 1909.13466 shared English and German, but differed on every remaining language. The metrics pair illustrates an asymmetric error: `BLEU` was a complete reference for 1906.05685. In 2002.09616 it appeared in a reference containing both `accuracy score` and `BLEU`. A worker repeating only BLEU could pass an “any matching span” check in the second paper while omitting accuracy. This was the only direction out of 240 in which a complete source annotation's set of spans was a proper subset of a target annotation’s set. For list-valued answers, check completeness against one annotation from the target paper and report partial overlap separately.
+
+Append this block to the preceding replay to list shared spans and count directional subset matches. Each subset check compares two individual annotations.
+
+```python
+overlap_pairs = subset_directions = directions = 0
+for question, rows in groups.items():
+    for (p, _, left), (q, _, right) in combinations(rows, 2):
+        if p == q:
+            continue
+        left_spans = {s for answer in left for s in answer}
+        right_spans = {s for answer in right for s in answer}
+        common = left_spans & right_spans
+        if common:
+            print(question, p, q, sorted(common))
+            overlap_pairs += 1
+        for src, dst in ((left, right), (right, left)):
+            directions += 1
+            subset_directions += any(set(a) < set(b) for a in src for b in dst)
+print("pairs sharing a span, proper-subset directions, directions", overlap_pairs, subset_directions, directions)
+```
+
 #### Can reviewers share evidence text while keeping question assignments separate?
 
 In the pinned Qasper test archive, 1,352 questions across 414 papers have at least one nonblank evidence string from an answerable annotation. Deduplicating exact text within each question leaves 3,726 question-to-passage assignments. Keeping one copy of each distinct passage per paper reduces that to 3,229 stored strings. References from the questions restore all 3,726 assignments in order.
