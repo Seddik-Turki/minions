@@ -24,6 +24,12 @@ The CI and earthquake studies measured serialized inputs offline. Across 99 JUni
 
 In a separate live four-case test, Groq's `openai/gpt-oss-120b` correctly distinguished the two cases needed to cover half the recorded time from the four returned when retaining ties. It used two requests, 830 input tokens and 841 output tokens. Replaying that answer also exposed a citation parser issue. Minions now retains the full short range in citations such as `【read_file line 2-5】`. [Trial receipt](../bench/receipts/junit-half-time-ties.json)
 
+## Research citations and package verification
+
+A worker reviewing several papers can cite a paragraph that exists in the wrong paper. In the Qasper test archive, 149 of 209 deliberately swapped citations opened a real paragraph in the second paper. Six of those coordinates were also recorded single-paragraph references for its question. The packet checker now accepts `--require-paper-id` alongside the quote check so the parent can enforce attribution before evaluating the answer. [Study and replay](../BENCHMARK.md#would-a-paragraph-number-check-catch-a-citation-copied-from-another-paper)
+
+On Windows at development commit `7be5df16`, Node 24.19.0 passed 426 tests with two skipped. All three package tests passed, including starting MCP from a fresh tarball install. Python 3.12.16 passed 265 discovered benchmark tests and 15 flight-weather scoring tests. An additional four-case replay used the Python checker extracted from that tarball. It accepted the assigned paper and quote (exit 0), rejected missing and incorrect paper IDs (exit 2), and reported a quotation absent from the cited passage (exit 3).
+
 ## Launch readiness
 
 The offline build-log demo gives a visitor something to verify before configuring a provider. The open onboarding check is an attended run in each supported host, starting with a clean project and the repository link and ending with a real tool-backed answer and verified citations. Record the first point where a tester needs help. That result will say more about readiness for a public launch than the commit count.
