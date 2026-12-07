@@ -54,10 +54,12 @@ def compare(before, after, same_size_examples=None):
     old_sha, old, old_comment = archive_evidence(before)
     new_sha, new, new_comment = archive_evidence(after)
     shared = old.keys() & new.keys()
+    new_positions = {key: i for i, key in enumerate(new)}
     same_size_changes = same_size_changed_members(old, new)
     report = {"beforeSha256": old_sha, "afterSha256": new_sha,
             "beforeEntries": len(old), "afterEntries": len(new), "pairedByNameAndOccurrence": len(shared),
             "removedEntries": len(old) - len(shared), "addedEntries": len(new) - len(shared),
+            "sharedEntriesAtDifferentPositions": sum(i != new_positions[key] for i, key in enumerate(old) if key in shared),
             "sharedOrderChanged": [key for key in old if key in shared] != [key for key in new if key in shared],
             "changedPayloads": sum(old[key][0] != new[key][0] for key in shared),
             "changedTimestamps": sum(old[key][1] != new[key][1] for key in shared),
