@@ -17740,6 +17740,42 @@ for (pid, qid, options), costs in zip(alternatives, sizes, strict=True):
 print(len(alternatives), extra, shortest_total, cheapest_total, saved, example_loss, dict(fits))
 ```
 
+### Can two questions share a smaller packet by choosing their evidence together?
+
+Across the 974 unordered same-paper pairs formed from the 921 eligible questions above, choosing the first shortest complete reference for each question and deduplicating their paragraphs used 2,399 paragraph slots. Choosing both references jointly reduced that to 2,346 and improved 53 pairs. Most of the gain was available by choosing ties carefully: allowing the best combination of individually shortest references took 2,352 slots. For six pairs, obtaining the smallest union required a longer reference for at least one question.
+
+In paper `1909.09070`, question `b8a3ab21` has a complete six-paragraph reference spanning S7P1 through S7P6. Question `42a4ab46` has a one-paragraph alternative outside that set. Its two-paragraph alternative, S7P2 and S7P3, is already in the first reference. Choosing the longer alternative therefore fits both questions in six slots instead of seven. Send the six paragraphs once and retain a separate list of supporting IDs for each question so a worker can attribute its answers.
+
+Append this block to the annotation replay. Each pair is an independent hypothetical assignment. The totals count distinct paragraph IDs once per pair and allow the same paragraph to count again in another assignment. Token and billing costs depend on the final packet.
+
+```python
+from collections import defaultdict
+from itertools import combinations, product
+
+by_paper = defaultdict(list)
+for pid, qid, options in alternatives:
+    sets = [frozenset(key for key, text in rows) for rows in options]
+    by_paper[pid].append((qid, sets))
+
+pair_counts = Counter()
+witness = None
+for pid, questions in by_paper.items():
+    for (qa, a), (qb, b) in combinations(questions, 2):
+        na, nb = min(map(len,a)), min(map(len,b))
+        short_a = [s for s in a if len(s) == na]
+        short_b = [s for s in b if len(s) == nb]
+        first = len(short_a[0] | short_b[0])
+        best_short = min(len(x|y) for x,y in product(short_a, short_b))
+        best_x, best_y = min(product(a,b), key=lambda xy: len(xy[0] | xy[1]))
+        joint = len(best_x | best_y)
+        assert joint <= best_short <= first
+        pair_counts.update(pairs=1, firstRows=first, bestShortRows=best_short, jointRows=joint,
+                           improveFirst=int(joint<first), improveBestShort=int(joint<best_short))
+        if joint < best_short and witness is None:
+            witness = pid, qa, qb, (na,nb), best_short, joint, sorted(best_x), sorted(best_y)
+print(dict(pair_counts), witness)
+```
+
 ### Does opening every cited section recover the annotation's other paragraphs?
 
 Across 416 Qasper papers, 108 answerable annotations selected text matching a section heading verbatim. Of these, 103 also cited at least one other distinct excerpt matching a body paragraph. Reading every section with a cited heading recovered all those companion paragraphs for 56 annotations, some for 43 and none for four. A section-only handoff would therefore omit cited body text for **47 of the 103**. Five further annotations had no exact body companion to score. Match within the same paper, include every occurrence of a repeated heading, and count a companion text as recovered if any copy occurs in the selected sections. The check excludes marked visual evidence and unmatched text.
