@@ -5694,6 +5694,53 @@ with ZipFile(path) as feed:
     print(len(multi),counts)
 ```
 
+#### Can a boarding stop distinguish routes with the same displayed name?
+
+A rider gives a route label, service date and exact boarding stop ID. Start with the 45 label/date combinations above where at least two routes had scheduled trips. For each combination, try each stop that offered regular pickup on any candidate route somewhere in the feed. These 5,066 queries cover stop IDs and both directions. They count each distinct label/date/stop combination once.
+
+| Routes offering regular pickup at that stop on that service date | Queries |
+| --- | ---: |
+| Exactly one | 4,812 |
+| Several | 184 |
+| None | 70 |
+
+All 70 empty results would appear to have exactly one candidate if a worker checked route activity on the date but looked up stops across all dates. For “Harvard Square - Nubian Station” at stop `1301` (7 Winship St), route 66 had nine scheduled regular-pickup visits on November 25 and zero on November 26. Route 1 had zero there on both dates. Knowing that route 66 operated somewhere on November 26 would give the rider the wrong answer about boarding at this stop.
+
+Append this to the preceding route-name and calendar replay. Bind the pickup row to a trip whose service is active on the requested date. Blank and zero pickup codes count as regular pickup. Arrival time, direction, conditional boarding and other stops outside the tested candidate set are outside this comparison.
+
+```python
+boardable = defaultdict(set)
+with ZipFile(path) as feed:
+    trips_by_id = {r['trip_id']:(r['service_id'],r['route_id']) for r in records('trips.txt')}
+    for row in records('stop_times.txt'):
+        if row.get('pickup_type','') in ('','0'):
+            boardable[trips_by_id[row['trip_id']]].add(row['stop_id'])
+    ever = defaultdict(set)
+    for (_,route),stops in boardable.items():
+        ever[route].update(stops)
+    totals = Counter()
+    examples = {}
+    for offset in range(19):
+        day = date(2026,11,24) + timedelta(days=offset)
+        active = api['active_services'](feed,day)
+        scheduled = set().union(*(by_service[s] for s in active))
+        for label,ids in multi.items():
+            candidates = ids & scheduled
+            if len(candidates) < 2:
+                continue
+            totals['labelDates'] += 1
+            today = {r:set().union(*(boardable.get((s,r),set()) for s in active)) for r in candidates}
+            for stop in sorted(set.union(*(ever[r] for r in candidates))):
+                exact = sorted(r for r in candidates if stop in today[r])
+                shortcut = sorted(r for r in candidates if stop in ever[r])
+                totals['unique' if len(exact)==1 else 'several' if exact else 'none'] += 1
+                if exact != shortcut:
+                    totals['changed'] += 1
+                    examples.setdefault((len(exact),len(shortcut)),(str(day),label,stop,exact,shortcut))
+    print(dict(totals))
+    print(examples)
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
