@@ -229,7 +229,8 @@ def gravity_sign_changes(data, split):
         if names.count(name) != 1:
             raise ValueError(f"Expected exactly one feature named {name}")
         columns.append(names.index(name))
-    people = defaultdict(lambda: defaultdict(list))
+    # Count, axis sums (X, Y, Z), and paired products (XY, XZ, YZ).
+    people = defaultdict(lambda: defaultdict(lambda: (0,)*7))
     base = f"UCI HAR Dataset/{split}"
     with ExitStack() as stack:
         streams = [stack.enter_context(data.open(f"{base}/{stem}_{split}.txt"))
@@ -238,19 +239,21 @@ def gravity_sign_changes(data, split):
             fields = line.split()
             if len(fields) != len(names):
                 raise ValueError(f"Feature count differs from dictionary at {split} row {number}")
-            values = [Fraction(finite_decimal(fields[i].decode("ascii"))) for i in columns]
-            people[int(person)][int(activity)].append(values)
+            x, y, z = (Fraction(finite_decimal(fields[i].decode("ascii"))) for i in columns)
+            activities = people[int(person)]
+            key = int(activity)
+            update = (1, x, y, z, x*y, x*z, y*z)
+            activities[key] = tuple(old + new for old, new in zip(activities[key], update))
 
-    def cross(rows, i, j):
-        return (sum(row[i] * row[j] for row in rows)
-                - sum(row[i] for row in rows) * sum(row[j] for row in rows) / len(rows))
+    def cross(totals, i, j, product):
+        return totals[product] - totals[i] * totals[j] / totals[0]
 
     pairs = {}
-    for pair, i, j in (("XY", 0, 1), ("XZ", 0, 2), ("YZ", 1, 2)):
+    for pair, i, j, product in (("XY", 1, 2, 4), ("XZ", 1, 3, 5), ("YZ", 2, 3, 6)):
         before, after, excluded = set(), set(), []
         for person, activities in sorted(people.items()):
-            pooled = cross([row for group in activities.values() for row in group], i, j)
-            adjusted = sum(cross(group, i, j) for group in activities.values())
+            pooled = cross(tuple(map(sum, zip(*activities.values()))), i, j, product)
+            adjusted = sum(cross(group, i, j, product) for group in activities.values())
             if not pooled or not adjusted:
                 excluded.append(person)
                 continue
