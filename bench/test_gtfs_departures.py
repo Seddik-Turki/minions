@@ -20,6 +20,21 @@ class ScheduledTripMatchTest(unittest.TestCase):
                                     {"routeId": "B", "shortName": "Town", "longName": "Town"}])
             self.assertEqual(json.loads(subprocess.check_output(cmd + ["TOWN"]))["routes"], [])
 
+    def test_route_name_applies_service_exceptions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("routes.txt", "route_id,route_short_name\nA,Bus\nB,Bus\n")
+                feed.writestr("trips.txt", "route_id,service_id\nA,BASE\nB,EXTRA\n")
+                feed.writestr("calendar.txt", "service_id,start_date,end_date,monday,tuesday\nBASE,20261201,20261210,1,0\n")
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nBASE,20261207,2\nEXTRA,20261207,1\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--route-name", "Bus", "--service-date"]
+            for day, ids in [("2026-12-07", ["B"]), ("2026-12-08", [])]:
+                result = json.loads(subprocess.check_output(cmd + [day]))
+                self.assertEqual((result["serviceDate"], result["unfilteredRoutes"]), (day, 2))
+                self.assertEqual([row["routeId"] for row in result["routes"]], ids)
+
     def test_accessibility_shortlist_counts_active_regular_rows_and_inherits_flags(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

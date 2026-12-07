@@ -393,7 +393,7 @@ def trip_matches(path, route, direction, stop, clock, service_date, *, arrivals=
     return result
 
 
-def route_names(path, name):
+def route_names(path, name, *, service_date=None):
     if not name.strip():
         raise ValueError("supply a nonblank route name")
     matches = []
@@ -410,7 +410,17 @@ def route_names(path, name):
                 raise ValueError(f"routes.txt: no short or long name for route {route!r}")
             if name in (short, long):
                 matches.append({"routeId": route, "shortName": short, "longName": long})
-    return {"name": name, "routes": sorted(matches, key=lambda r: r["routeId"])}
+        result = {"name": name}
+        if service_date is not None:
+            if declared_coverage(archive, service_date, service_date)["status"] == "outside":
+                raise ValueError("Service date is outside the declared feed coverage")
+            active = active_services(archive, service_date)
+            scheduled = {row["route_id"] for row in records(archive, "trips.txt", ("route_id", "service_id"))
+                         if row["service_id"] in active}
+            result.update(serviceDate=service_date.isoformat(), unfilteredRoutes=len(matches))
+            matches = [row for row in matches if row["routeId"] in scheduled]
+    result["routes"] = sorted(matches, key=lambda r: r["routeId"])
+    return result
 
 
 def route_stops(path, route, direction, name, *, drop_off_examples=False, service_date=None):
@@ -638,8 +648,8 @@ if __name__ == "__main__":
         parser.error("--trip-matches requires --service-date")
     if args.accessibility_shortlist is not None and (args.accessibility_shortlist < 1 or not args.service_date):
         parser.error("--accessibility-shortlist requires a positive N and --service-date")
-    if args.service_date and not (args.route_stops or args.trip_matches or args.accessibility_shortlist):
-        parser.error("--service-date requires --route-stops, --trip-matches or --accessibility-shortlist")
+    if args.service_date and not (args.route_name is not None or args.route_stops or args.trip_matches or args.accessibility_shortlist):
+        parser.error("--service-date requires --route-name, --route-stops, --trip-matches or --accessibility-shortlist")
     if args.drop_off_examples and not args.route_stops:
         parser.error("--drop-off-examples requires --route-stops")
     if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or args.route_stops or args.trip_transfers or args.trip_matches or args.compare_trip_visits:
@@ -649,7 +659,7 @@ if __name__ == "__main__":
                 result = accessibility_shortlist(args.archive, args.service_date, args.accessibility_shortlist)
             elif args.route_name is not None:
                 label = "route names"
-                result = route_names(args.archive, args.route_name)
+                result = route_names(args.archive, args.route_name, service_date=args.service_date)
             elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)

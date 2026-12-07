@@ -5663,6 +5663,37 @@ for scope, inventory in [('all',routes),('has trips',[r for r in routes if trips
             print([(label,ids) for label,ids in names.items() if len(ids)>1])
 ```
 
+#### When does the service date distinguish routes with the same name?
+
+The pinned feed contains 26 ambiguous labels when a rider's text may match either name field. Across the 19 service dates, 18 of the 494 label/date queries had exactly one scheduled candidate, 45 had several and 431 had none. For example, `Green Line D Shuttle` matched 23 route IDs across the feed. On December 7 only `Shuttle-BackBayBrooklineHills` had a trip on an active service. Run `python bench/survey-gtfs-departures.py MBTA.zip --route-name "Green Line D Shuttle" --service-date 2026-12-07`. The report includes the pre-filter candidate count so a known label with no scheduled trip can be distinguished from an unknown name.
+
+Append this to the preceding route-name replay. Each label and service date is counted once, independent of trip frequency. Overnight departures belong to their scheduled service date.
+
+```python
+from datetime import date, timedelta
+import runpy
+api = runpy.run_path('bench/survey-gtfs-departures.py')
+labels = defaultdict(set)
+for r in routes:
+    for label in {r['route_short_name'], r['route_long_name']} - {''}:
+        labels[label].add(r['route_id'])
+multi = {k: v for k,v in labels.items() if len(v) > 1}
+by_service = defaultdict(set)
+with ZipFile(path) as feed:
+    for row in records('trips.txt'):
+        by_service[row['service_id']].add(row['route_id'])
+    counts = Counter()
+    for offset in range(19):
+        day = date(2026,11,24) + timedelta(days=offset)
+        active = set().union(*(by_service[s] for s in api['active_services'](feed, day)))
+        for label, ids in multi.items():
+            remaining = ids & active
+            counts[min(2,len(remaining))] += 1
+            if offset==13 and len(remaining)==1:
+                print(label, len(ids), sorted(remaining))
+    print(len(multi),counts)
+```
+
 #### How long is the gap between yesterday's last service and today's first at the same stop?
 
 On Monday, December 7, 2026, the pinned MBTA schedule had **4,435** route, direction and stop combinations with regular pickup carried over from Sunday's service. Monday's own service offered regular pickup at 11,181 combinations that civil day. For the **4,379** present on both sides, the last Sunday-service departure always preceded the first Monday-service departure. The shortest gap was **45 minutes**, tied at three combinations. One was route 28, direction 1, stop 385, from 02:23 to 03:08. The longest was **19 hours 47 minutes** at route 93, direction 1, stop 191, from 00:09 to 19:56.
