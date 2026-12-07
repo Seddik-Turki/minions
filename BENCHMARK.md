@@ -19402,6 +19402,8 @@ A worker returns a passage coordinate and the first few words of the paper title
 | Four words | 414 | 19,751 |
 | Full title | 416 | 19,817 |
 
+Run `python bench/survey-qasper.py ARCHIVE --locate-title-opening "Reducing Gender Bias in" --at-coordinate S1P1` to list the candidate passage IDs and their full titles. An empty list means the supplied words and coordinate matched no paper in this archive.
+
 The four-word opening “Reducing Gender Bias in” matches papers `1808.07231` and `2004.04498`. They share 33 nonblank coordinates, so 66 source locations remain ambiguous. Ask for the next title word (“Abusive” or “Neural”) or the original paper ID before attaching the citation. This replay assumes a correctly copied opening and coordinate. It case-folds and splits on whitespace, preserving punctuation within words.
 
 ```python

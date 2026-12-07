@@ -1323,6 +1323,16 @@ def body_passages(paper, coordinate=None):
                 yield position, text
 
 
+def locate_title_opening(papers, opening, coordinate):
+    words = opening.casefold().split()
+    matches = []
+    for paper_id, paper in papers.items():
+        title = paper["title"]
+        if title.casefold().split()[:len(words)] == words and any(body_passages(paper, coordinate)):
+            matches.append({"passageId": f"{paper_id}/{coordinate}", "title": title})
+    return {"papersChecked": len(papers), "coordinate": coordinate, "matches": matches}
+
+
 def abbreviation_definitions(papers, short):
     words = r"\s+".join(c + "[a-z]*" for c in short)
     pattern = re.compile(r"(?<![\w-])((?i:" + words + r"))\s*\(" + re.escape(short) + r"\)", re.ASCII)
@@ -2129,6 +2139,7 @@ if __name__ == "__main__":
     parser.add_argument("--caption-label", nargs=3, metavar=("PAPER", "KIND", "NUMBER"),
                         help="Find a Table, Figure or Fig. caption by its printed decimal or uppercase Roman numeral")
     parser.add_argument("--caption-search", metavar="QUESTION_ID", help="Find up to three candidate image filenames by caption")
+    parser.add_argument("--locate-title-opening", metavar="WORDS", help="Find papers by opening title words and --at-coordinate")
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
@@ -2253,9 +2264,11 @@ if __name__ == "__main__":
         parser.error("--exact-paragraph requires --locate-quote with a single excerpt")
     if args.require_unique_paragraph and args.locate_quote is None:
         parser.error("--require-unique-paragraph requires --locate-quote or --locate-quote-file")
-    if args.at_coordinate is not None and (args.locate_quote is None or
+    if args.locate_title_opening is not None and (not args.locate_title_opening.strip() or args.at_coordinate is None):
+        parser.error("--locate-title-opening requires nonblank title words and --at-coordinate")
+    if args.at_coordinate is not None and ((args.locate_quote is None and args.locate_title_opening is None) or
             not re.fullmatch(r"S[1-9][0-9]*P[1-9][0-9]*", args.at_coordinate)):
-        parser.error("--at-coordinate requires quote lookup and a coordinate such as S8P1")
+        parser.error("--at-coordinate requires a quote or title lookup and a coordinate such as S8P1")
     if args.quote_summary and args.locate_quote is None:
         parser.error("--quote-summary requires --locate-quote")
     second_words = (args.also_contains or args.followed_by or "").split()
@@ -2290,7 +2303,7 @@ if __name__ == "__main__":
             parser.error("--check-answer-span requires --extractive-answers")
         if any(not span.strip() for span in args.check_answer_span):
             parser.error("--check-answer-span requires a nonblank span")
-    modes = [args.caption_file is not None, args.caption_label is not None, args.extractive_answers is not None, args.abbreviation is not None, args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
+    modes = [args.caption_file is not None, args.caption_label is not None, args.extractive_answers is not None, args.abbreviation is not None, args.paper_coverage is not None, args.evidence_folds, args.batch_json_byte_limit is not None, args.batch_packet is not None, args.batch_byte_limit is not None, args.locate_quote is not None, args.citation_prefix is not None, args.extend_quote is not None, args.neighbor_prefix is not None, args.quote_locations is not None, args.quote_prefix_words is not None, args.caption_packet is not None, args.writer_review_changes, args.annotation_attribution, args.repeated_evidence_locations, args.review_input_budget is not None, args.cited_passage is not None, args.formula_marker_coverage, args.review_passage_packet is not None, args.shared_review_passages, args.review_body_budget is not None, args.review_body_tokens, args.review_by_paper, args.vote_cases is not None, args.retrieval_cache_keys, args.repeated_citations, args.locate_title_opening is not None, args.title_prefix is not None, args.reference_packet is not None, args.reference_packet_tokens, args.reference_packet_sizes, args.caption_retrieval, args.caption_search is not None, args.visual_evidence, args.shortlist_budgets, args.batch_sizes, args.compare_papers is not None, args.combine is not None, args.paired_overlap, args.paired_index, args.normalized_questions, args.repeated_questions, args.abstract_coverage, args.polarity_agreement, args.abstention_votes, args.answerability, args.evidence_agreement,
              args.evidence_locations, args.capture_windows, args.preview_coverage, args.question_id is not None, args.neighbors, args.pilot or args.evidence_present]
     if args.exclude_bm25_top is not None and (args.rank_range is None or args.exclude_bm25_top < 0):
         parser.error("--exclude-bm25-top requires --rank-range and a nonnegative count")
@@ -2419,6 +2432,8 @@ if __name__ == "__main__":
         result = retrieval_cache_keys(papers)
     elif args.repeated_citations:
         result = repeated_citations(papers)
+    elif args.locate_title_opening is not None:
+        result = locate_title_opening(papers, args.locate_title_opening, args.at_coordinate)
     elif args.title_prefix is not None:
         result = title_prefixes(papers, args.title_prefix)
     elif args.caption_packet:
