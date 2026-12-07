@@ -936,14 +936,24 @@ test('suggestion overview counts describe the evidence links in the shorter MCP 
     await import('./benchmark-catalog.mjs');
   const sections = await benchmarkSections();
   const parent = sections.find(section => section.navigation && section.receiptCount > 0 &&
-    linkedUris(benchmarkOverview(section, section.text), receiptFiles).length === 0);
+    linkedUris(benchmarkOverview(section, true), receiptFiles).length === 0);
   assert.ok(parent, 'fixture needs a parent whose receipt links occur outside its overview');
   const suggestion = suggestBenchmarks(sections, parent.title).find(row => row.uri === parent.uri);
   assert.ok(suggestion?.receiptCount > 0);
   assert.equal(suggestion.overview.receiptCount, 0);
   for (const section of sections.filter(row => row.navigation)) {
-    const body = benchmarkOverview(section, section.text);
+    const body = benchmarkOverview(section, true);
     assert.equal(section.overview.receiptCount, linkedUris(body, receiptFiles).length, section.uri);
     assert.equal(section.overview.replayCount, linkedUris(body, replayFiles).length, section.uri);
   }
+});
+
+test('MCP overview adds each packaged replay mentioned in the introduction once', async () => {
+  const {benchmarkOverview, replayFiles} = await import('./benchmark-catalog.mjs');
+  const uriFor = name => [...replayFiles].find(([, file]) => file === 'bench/'+name)[0];
+  const intro = '## Parent\nRun python bench/survey-loghub-levels.py FILE twice.\nRun python bench/survey-loghub-levels.py FILE again.';
+  const topic = {navigation:'\n\nSubtopics\n\n- Child', text:intro+'\n#### Child\nRun python bench/rank-hourly-alerts.py FILE.'};
+  const body = benchmarkOverview(topic, true);
+  assert.equal(body.split(uriFor('survey-loghub-levels.py')).length, 2);
+  assert.ok(!body.includes(uriFor('rank-hourly-alerts.py')));
 });

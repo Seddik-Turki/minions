@@ -96,6 +96,15 @@ async function benchmarkSnapshot() {
 async function benchmarkSections() {
   return (await benchmarkSnapshot()).sections;
 }
+function mentionedArtifactLinks(markdown, text) {
+  const artifactLinks=new Set();
+  for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt|xml))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
+    const file=match[1], artifact=artifactUris.get(file);
+    if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
+  }
+  return artifactLinks.size ? '\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n') : '';
+}
+
 async function loadBenchmarkSnapshot() {
   const document=await readFile(benchmarkPath,'utf8').catch(catalogReadError);
   const topics=markdownSections(document).flatMap(parent=>{
@@ -115,16 +124,10 @@ async function loadBenchmarkSnapshot() {
       .replace(/\]\(README\.md#([a-z0-9-]+)\)/g,(_,id)=>']('+readmePrefix+id+')')
       .replace(/\]\(#([\w-]+)\)/g,(link,id)=>fragments.has(id)?']('+fragments.get(id)+')':link)
       .replace(/\]\(([\w./-]+)\)/g,(link,file)=>artifactUris.has(file)?']('+artifactUris.get(file)+')':link);
-    const artifactLinks=new Set();
-    for(const match of markdown.matchAll(/(?:^|[\s`"'(\[])((?:bench\/(?:receipts\/|fixtures\/)?|scripts\/)[\w.-]+\.(?:mjs|py|ps1|sql|json|txt|xml))(?=$|[\s`"',;:)\]]|\.(?=\s|$))/gm)) {
-      const file=match[1], artifact=artifactUris.get(file);
-      if(artifact && !text.includes(']('+artifact+')')) artifactLinks.add('['+file.split('/').pop()+']('+artifact+')');
-    }
     const links=subtopics.map(child=>'- ['+child.title+']('+child.uri+')');
     const navigation=links.length ? '\n\nSubtopics\n\n'+links.join('\n') : '';
-    text+=navigation;
-    if(artifactLinks.size) text+='\n\n'+[...artifactLinks].map(link=>'- '+link).join('\n');
-    const overviewText = navigation ? benchmarkOverview({navigation}, text) : undefined;
+    text+=navigation+mentionedArtifactLinks(markdown, text);
+    const overviewText = navigation ? benchmarkOverview({navigation, text}, true) : undefined;
     const overview = navigation ? {
       uri: uri.replace('/topics/', '/topic-overview/'),
       resourceBytes: Buffer.byteLength(overviewText),
@@ -145,9 +148,11 @@ export function nestedTopicUri(sections, target) {
   return matches.length === 1 ? matches[0].uri : null;
 }
 
-export function benchmarkOverview(topic, markdown = topic.markdown) {
+export function benchmarkOverview(topic, resource = false) {
+  const markdown = resource ? topic.text : topic.markdown;
   if (!topic.navigation) return markdown;
-  return markdownSections(markdown, 4)[0].markdown + topic.navigation;
+  const intro = markdownSections(markdown, 4)[0].markdown;
+  return intro + topic.navigation + (resource ? mentionedArtifactLinks(intro, intro) : '');
 }
 
 export async function readBenchmarkTopic(target) {

@@ -440,7 +440,7 @@ async function respond(msg){
               text=JSON.stringify(linkedUris(topic.text,view[1]==='receipts' ? receiptFiles : replayFiles));
             } else {
               mimeType='text/markdown';
-              text=view ? benchmarkOverview(topic,topic.text) : topic.text;
+              text=view ? benchmarkOverview(topic,true) : topic.text;
             }
           }
         }
