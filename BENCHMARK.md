@@ -22764,6 +22764,16 @@ A data-quality reviewer wants one reproducible source coordinate for the largest
 
 At four decimal places, test window 3 has a rounded maximum of 1.0000 at column 17, whose original magnitude is 0.99995394. The first column actually attaining the maximum is 64, with magnitude 1.0000000. Have the worker select from the recorded decimals and return the window ID, numbered column and original reading. Round display values after the selection. If only rounded readings survive, report the tied candidates and request original readings for those columns before applying the tie rule. Magnitude here is a property of the normalized data; the replay makes no claim about feature importance for activity recognition.
 
+If the parent already holds the rounded matrix and needs only the winning column ID, it can close a window immediately when just one column has the rounded maximum. For a tie, request the original readings at all tied columns and compare them at their recorded precision. Rounding to a fixed number of places preserves order, so a column below the rounded maximum cannot win. This recovered the original winning ID for all 2,947 windows at each precision.
+
+| Decimal places already available | Windows requiring a follow-up | Original readings requested | Largest single-window request |
+| ---: | ---: | ---: | ---: |
+| 2 | 2,937 | 293,189 | 326 |
+| 3 | 2,758 | 191,457 | 185 |
+| 4 | 2,637 | 62,484 | 129 |
+
+At four places this fetches 3.8% of the 1,653,267 original readings, yet still touches 2,637 windows. Group requests by source shard if each request incurs overhead. These counts exclude the rounded matrix already held, the coordinates in the request and message envelopes. If the report also requires the exact winning value, fetch it for the 310 single-candidate windows too.
+
 Replay with the pinned UCI HAR download as the first argument. Decimal half-even rounding is applied to the absolute magnitude. The table counts windows, so multiple new ties in one window count once.
 
 ```python
@@ -22789,6 +22799,14 @@ with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(
                 peak = max(reduced)
                 candidates = {i for i,v in enumerate(reduced, 1) if v == peak}
                 assert winners <= candidates
+                if len(candidates) > 1:
+                    counts[p, "queries"] += 1
+                    counts[p, "values"] += len(candidates)
+                    counts[p, "widest"] = max(counts[p, "widest"], len(candidates))
+                    selected = min(candidates, key=lambda i: (-values[i-1], i))
+                else:
+                    selected = next(iter(candidates))
+                assert selected == min(winners)
                 counts[p, "extra"] += winners != candidates
                 counts[p, "changed"] += min(winners) != min(candidates)
                 if min(winners) != min(candidates) and p not in first:
@@ -22797,6 +22815,7 @@ with zipfile.ZipFile(sys.argv[1]) as outer, zipfile.ZipFile(io.BytesIO(
 print(counts["windows"], counts["exact_ties"])
 for p in places:
     print(p, counts[p,"extra"], counts[p,"changed"], first.get(p))
+    print("follow-up", p, counts[p,"queries"], counts[p,"values"], counts[p,"widest"])
 ```
 
 #### Which held-out sensor measurements fall outside the training range?
