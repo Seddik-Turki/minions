@@ -26221,3 +26221,9 @@ Gemini 3.5 Flash Lite chose the combined search in **3/3** runs. Each receipt co
 On the pinned Blue Gene/L archive, 708 of 4,747,963 rows contained lowercase `memory` and 427,963 contained lowercase `error`. The two markers shared 141 rows, beginning at BGL.log line 190,377. Adding the separate counts gives 428,671. Counting distinct matching rows gives **428,530**, independently reproduced by streaming the archive through ripgrep with both fixed strings. Reproduce the counts with `python bench/survey-loghub-levels.py BGL.zip --bgl-full --marker-overlap memory error`. These are literal matches anywhere on the raw row, including headers and messages. Interpreting them as severity or incident counts would require additional evidence.
 
 For large captures with known literals, count the union directly in one local pass. With ripgrep, `rg --no-heading -F -c -e ALPHA -e BETA capture.log` counts matching lines once. Compute separate marker counts only if the question asks for them. For multiple files, preserve the per-file scope when combining counts.
+
+### Recovering a caption ID from a worker's filename
+
+In the reversed two-caption trial, the worker returned the correct filename and an incorrect caption ID. The parent can resolve the filename locally when it knows the paper. Across the pinned Qasper test archive, all 2,878 nonblank captions had unique (paper, filename) pairs. There were only 393 distinct filenames across papers. Of those, 212 occurred more than once and accounted for 2,697 captions. The trial filename occurred in 11 papers.
+
+Run `python bench/survey-qasper.py ARCHIVE --caption-file 2004.01970 7-Table1-1.png` to recover `2004.01970/8`. The lookup returns every exact match in archive order. Use a single match as a candidate, then check that the caption supports the claim. The worker's original ID still scores incorrect.
