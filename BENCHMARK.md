@@ -22710,6 +22710,10 @@ A documentation reviewer can ask a worker to check example commands and the outp
 
 For a review of documented error behavior, select examples whose parsed `exc_msg` is present. Of the 3,299 examples with nonempty expected output, **193 expect an exception** and 3,106 have other expected output. In pip 20.0's `pip/_vendor/pkg_resources/__init__.py`, the prompt at line 1520 is followed by an expected traceback at line 1521 and a wrapped `ValueError` message at lines 1523–1524. Those lines show what the manual expects for the path in that prompt. A claim that the release failed this check would require an observed execution result. On this corpus, no other parsed expected output contained the case-sensitive word `Traceback`.
 
+When a documented output contains `...`, what comparison rule should the worker use? Of the 3,299 examples with expected output, 276 contained three consecutive periods. Of those, 174 were expected tracebacks. The other 102 were ordinary output, and none set or cleared `ELLIPSIS` inline. One example in pip 20.0's `pip/_vendor/requests/__init__.py` shows `print(r.text)` with a form object between two lines of dots.
+
+For each of those 102 ordinary outputs, replacing every `...` with the fixed text `REVIEW_PLACEHOLDER` gave a controlled candidate output. Python's doctest output checker accepted zero candidates with flags set to zero and all 102 with `ELLIPSIS` enabled. Include the runner's effective flags when asking a worker whether an observed output satisfies the example. The candidate strings were synthetic; the corpus does not establish which flags a release runner used.
+
 An output-only review queue would omit 51 example occurrences with an explicit top-level `assert`. For instance, pip 20.0's `pip/_vendor/webencodings/__init__.py` documents `assert keyword.lower() == u'background'` with no expected output. Give the worker the assertion and the setup that defines `keyword` when asking what behavior the example promises.
 
 Of the 2,163 examples with empty expected output, 1,182 were assignments, 445 were imports, 435 were expression statements, 51 had a top-level assertion, and 49 were class or function definitions, `with` statements or `try` statements. One additional prompt was incomplete as standalone Python: `with requests.Session() as s:` in pip 20.0's `pip/_vendor/requests/sessions.py`. The doctest parser extracted the prompt, while parsing its source as Python 3.12 raised a syntax error. These counts classify source syntax only and include repeated releases.
@@ -22791,6 +22795,22 @@ def inspect_examples(source):
             elif "Traceback" in ex.want:
                 counts["other output mentioning Traceback"] += 1
                 first.setdefault("other output mentioning Traceback", (node.body[0].lineno, ex.source.strip(), ex.want))
+        for ex in examples:
+            if "..." not in ex.want:
+                continue
+            counts["output with dots"] += 1
+            if ex.exc_msg is not None:
+                counts["dotted traceback"] += 1
+                continue
+            counts["dotted ordinary output"] += 1
+            flag = ex.options.get(doctest.ELLIPSIS)
+            counts["ellipsis option " + str(flag)] += 1
+            probe = ex.want.replace("...", "REVIEW_PLACEHOLDER")
+            checker = doctest.OutputChecker()
+            for mode in (0, doctest.ELLIPSIS):
+                counts["probe matches " + str(mode)] += checker.check_output(ex.want, probe, mode)
+            if flag is None:
+                first.setdefault("implicit option", (node.body[0].lineno, ex.source.strip(), ex.want[:150]))
         counts["with expected output"] += sum(bool(ex.want) for ex in examples)
         counts["explicit skip"] += sum(ex.options.get(doctest.SKIP, False) for ex in examples)
     return counts, first, sessions
