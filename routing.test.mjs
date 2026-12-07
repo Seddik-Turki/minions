@@ -2306,6 +2306,17 @@ test('parenthesized terminal shorthand quotes only the sole capture',async t=>{
   const passages=await delegate(passageArgs);
   const passageTable=passageTrial.terminalOutput.split('\n');
   assert.deepEqual(passages.sourceLines,[2,3,4,5].map(line=>({file:'<terminal>',line,text:passageTable[line-1]})));
+  const glossary=JSON.parse(await readFile(new URL('./bench/receipts/qasper-dan-glossary.json',import.meta.url),'utf8'));
+  const glossaryRows=glossary.entries.map(entry=>entry.passageId+' '+entry.expansion);
+  const glossaryArgs={...args,terminalOutput:glossaryRows.join('\n')};
+  answer=glossary.runs[0].answer;
+  assert.deepEqual((await delegate(glossaryArgs)).sourceLines,glossaryRows.map((text,i)=>({file:'<terminal>',line:i+1,text})));
+  answer=glossary.runs[1].answer;
+  assert.equal((await delegate(glossaryArgs)).sourceLines,undefined);
+  answer='See terminal:2【2†L1】.';
+  const adjacent=await delegate(glossaryArgs);
+  assert.deepEqual(adjacent.sourceLines,[{file:'<terminal>',line:2,text:glossaryRows[1]}]);
+  assert.equal(adjacent.unknownNumberedSourceCitations,1);
   const longCapture='first\n'+'a'.repeat(350)+'checkpoint';
   answer='See **terminal:2:351**.';
   const column=await delegate({...args,terminalOutput:longCapture});
