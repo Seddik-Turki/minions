@@ -420,6 +420,12 @@ Read the transfer row's restrictions on trips and routes. When both trip IDs are
 
 Filter the feed locally. Give the worker a small table containing the candidate trips, stops, times, applicable rules and any missing fields. Ask it to cite the rule and the candidate row for each conclusion. For an audit of the whole schedule, count missed and extra rule-and-date pairs separately so replacements remain visible.
 
+### Resolving a rider's stop name or code
+
+When the rider gives an approximate stop name, keep their route, direction and service date in the lookup. For example, run `python bench/survey-gtfs-departures.py ARCHIVE --route-stops 211 1 "harvard st holbrook rd" --normalize-stop-name --service-date 2026-12-07`. Examine the original spelling and `stopId` on every returned row. A positive `pickupTypeCounts["0"]` establishes at least one regular pickup in that result. If several stops qualify, ask for a landmark or the intended trip before selecting a boarding location.
+
+For a rider-facing stop code, look up the exact `stop_code` in `stops.txt` and use its `stop_id` for the schedule join. Keep stops with blank codes when inventorying service. In the pinned MBTA feed, 572 locations with regular pickup had a blank code, including Kenmore - 512 Commonwealth Ave (ID `9070150`).
+
 ### Finding a pickup after midnight
 
 For a rider asking for the next pickup, keep the route, direction, exact stop ID, pickup eligibility and requested civil date together. Say whether a departure exactly at the requested clock counts. If the rider just missed a departure, skip every visit at that same clock.
