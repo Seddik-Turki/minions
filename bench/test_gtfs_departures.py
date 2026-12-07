@@ -168,6 +168,13 @@ class ScheduledTripMatchTest(unittest.TestCase):
                    "--trip-matches", "R", "0", "A", "08:00", "--service-date", "2026-12-07", "--drop-off-stop", "D"]
             result = json.loads(subprocess.check_output(cmd))
             self.assertEqual(result["unfilteredVisits"], 2)
+            cancelled = json.loads(subprocess.check_output(cmd + ["--exclude-trip", "T"]))
+            self.assertEqual((cancelled["unfilteredVisits"], cancelled["distinctTrips"], cancelled["visits"]),
+                             (2, 0, []))
+            self.assertEqual(cancelled["excludedTripId"], "T")
+            unrelated = json.loads(subprocess.check_output(cmd + ["--exclude-trip", "t"]))
+            self.assertEqual(unrelated["visits"], result["visits"])
+
             visit, = result["visits"]
             self.assertEqual((visit["stopSequence"], visit["lastRegularDropOffSequence"]), (2, 10))
             self.assertEqual(visit["firstRegularDropOff"], {"stopSequence": 10, "arrivalTime": None})
