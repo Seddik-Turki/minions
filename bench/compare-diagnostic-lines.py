@@ -54,12 +54,20 @@ def locate_line(args):
     previous, quote, following = source
     hits = []
     contextual = []
+    exact_count = context_count = 0
     for number, (left, text, right) in enumerate(windows(read_lines(args.after, args.after_encoding)), 1):
         if text == quote:
-            hits.append(number)
+            exact_count += 1
+            if args.limit is None or len(hits) < args.limit:
+                hits.append(number)
             if (previous is None or left == previous) and (following is None or right == following):
-                contextual.append(number)
-    return {"beforeLine": args.locate_line, "exactLines": hits, "contextLines": contextual}
+                context_count += 1
+                if args.limit is None or len(contextual) < args.limit:
+                    contextual.append(number)
+    report = {"beforeLine": args.locate_line, "exactLines": hits, "contextLines": contextual}
+    if args.limit is not None:
+        report.update(exactCount=exact_count, contextCount=context_count)
+    return report
 
 
 def sample(text, count, max_chars):
@@ -75,7 +83,7 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("--locate-line", type=int, metavar="N",
                         help="list exact target lines for before line N and those matching its available neighbors")
-    parser.add_argument("--limit", type=int, help="show up to this many distinct lines per side, in first-seen order")
+    parser.add_argument("--limit", type=int, help="show up to this many entries per list, in first-seen order; lookup counts include all matches")
     parser.add_argument("--max-chars", type=int, help="limit the displayed prefix of each changed line in Unicode code points")
     parser.add_argument("--fail-on-added", action="store_true",
                         help="exit 3 after reporting if any complete line gained occurrences")
@@ -90,7 +98,7 @@ if __name__ == "__main__":
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
     if args.locate_line is not None:
-        if args.locate_line < 1 or args.limit is not None or args.max_chars is not None or args.fail_on_added:
+        if args.locate_line < 1 or args.max_chars is not None or args.fail_on_added:
             parser.error("--locate-line needs a positive line number and cannot be combined with difference options")
         try:
             print(json.dumps(locate_line(args)))

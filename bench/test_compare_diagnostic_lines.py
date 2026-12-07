@@ -66,6 +66,11 @@ class CitationLookupTest(unittest.TestCase):
             for number, exact, contextual in [(1, [1, 4], [1, 4]), (2, [2, 5], [2]), (3, [3], [3])]:
                 report = json.loads(subprocess.check_output(command + [str(number)]))
                 self.assertEqual(report, {"beforeLine": number, "exactLines": exact, "contextLines": contextual})
+            after.write_bytes(b"other\n\nwrong\na\n\nb\na\n\nb")
+            for limit, exact, context in [(0, [], []), (1, [2], [5]), (5, [2, 5, 8], [5, 8])]:
+                result = subprocess.check_output(command + ["2", "--limit", str(limit)])
+                self.assertEqual(json.loads(result), {"beforeLine": 2, "exactLines": exact,
+                                 "contextLines": context, "exactCount": 3, "contextCount": 2})
             invalid = subprocess.run(command + ["4"], capture_output=True)
             self.assertEqual((invalid.returncode, invalid.stdout), (1, b""))
             after.write_bytes(b"x\n")
