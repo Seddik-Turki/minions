@@ -27639,3 +27639,53 @@ with tempfile.TemporaryDirectory() as temp:
     assert hashlib.sha256(artifact.read_bytes()).hexdigest() == survey["PUBLISHED"][artifact.name]
     print("verified", artifact.name)
 ```
+
+### Can a repeated pip lookup see a wheel added after the first scan?
+
+In a local mirror, first download pip 23.1, then add the pinned pip 23.2 wheel to the same directory and request that exact version. With the pip 23.3 implementation, a second call to pip's internal CLI entry point in the same Python process downloaded the new wheel. With pip 24.0 the second call returned status 1 and listed only 23.1 as available. A fresh Python process using the same pip 24.0 wheel and mirror immediately downloaded 23.2. All successful downloads matched the pinned artifacts byte for byte.
+
+The pip 24.0 flat-directory source stores its path inventory on the class. Both calls used `--no-cache-dir`, isolated configuration, a local-only index search and separate output directories. For a worker triaging a missing artifact, supply the mirror update order, exact interpreter and pip version, and whether the repeated lookup shared a process. A fresh-process control distinguishes this case from a wheel absent on disk. This experiment uses repeated calls to pip's internal entry point. Ordinary shell invocations start separate processes.
+
+Save the replay as `mirror_review.py` and run it from the checkout root with `python -I mirror_review.py WHEEL_DIRECTORY 23.3` and again with `24.0`. The expected failed middle lookup prints the resolver error.
+
+```python
+import os, runpy, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+pinned = runpy.run_path("bench/survey-pip-vendoring.py")["pinned_wheel"]
+directory, version = Path(sys.argv[1]).resolve(), sys.argv[2]
+implementation = pinned(directory, version).resolve()
+sys.path.insert(0, str(implementation))
+from pip._internal.cli.main import main
+from pip._internal.index import sources
+assert Path(sources.__file__).is_relative_to(implementation)
+os.environ["PIP_CONFIG_FILE"] = os.devnull
+
+def download(root, requested, stage):
+    dest = root / stage
+    code = main(["--isolated", "--disable-pip-version-check", "download", "--no-index",
+                 "--no-cache-dir", "--no-deps", "--only-binary=:all:", "--find-links",
+                 str(root / "mirror"), "--dest", str(dest), "pip==" + requested])
+    if code == 0:
+        artifact, = dest.iterdir()
+        expected = pinned(directory, requested)
+        assert artifact.name == expected.name and artifact.read_bytes() == expected.read_bytes()
+    else:
+        assert not list(dest.glob("*.whl"))
+    return code
+
+if len(sys.argv) == 4:
+    assert download(Path(sys.argv[3]), "23.2", "fresh") == 0
+else:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        mirror = root / "mirror"
+        mirror.mkdir()
+        shutil.copy(pinned(directory, "23.1"), mirror)
+        assert download(root, "23.1", "initial") == 0
+        shutil.copy(pinned(directory, "23.2"), mirror)
+        code = download(root, "23.2", "repeat")
+        print("same-process status", version, code)
+        assert code == (1 if version == "24.0" else 0)
+        subprocess.run([sys.executable, "-I", "-B", __file__, str(directory), version, str(root)], check=True)
+```
