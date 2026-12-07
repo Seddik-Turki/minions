@@ -7230,6 +7230,41 @@ for threshold in (100, 250, 500):
     print(threshold, decisions)
 ```
 
+For a distributed handoff, suppose each worker holds the distinct trip IDs for one stop and the parent needs the threshold verdict for each group. Sending every list once took 270,862 bytes. At a threshold of 250 trips, sending counts first cost 8,850 bytes. Only one group needed its lists: the requests took 96 bytes and the replies 4,808 bytes, for 13,754 bytes in total. At 500 trips, five groups needed lists and the total rose to 42,432 bytes. The benefit depends on which sets the threshold leaves unresolved.
+
+| Minimum trips | All ID lists | Initial counts | Follow-up requests | ID replies | Count-first total |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 270,862 | 8,850 | 1,690 | 38,554 | 49,094 |
+| 250 | 270,862 | 8,850 | 96 | 4,808 | 13,754 |
+| 500 | 270,862 | 8,850 | 358 | 33,224 | 42,432 |
+
+Each row carries the route, direction, exact stop name and stop ID in compact UTF-8 JSON followed by LF. The replay includes requests for each unresolved stop's list. Both workflows assume the same initial assignment and omit the final verdict message, model prompts and transport envelopes. These are serialized bytes from an offline replay. A worker holding every stop in a group could compute the union locally and return its verdict directly.
+
+```python
+import json
+def packet_bytes(row):
+    return len((json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+
+for threshold in (100, 250, 500):
+    full = counts = asks = replies = 0
+    for group, members in sorted(by_group.items()):
+        sizes = [len(ids) for ids in members.values()]
+        lookup = max(sizes) < threshold <= sum(sizes)
+        recovered = set()
+        for stop, ids in sorted(members.items()):
+            key = [*group, stop]
+            packet = [*key, sorted(ids)]
+            full += packet_bytes(packet)
+            counts += packet_bytes([*key, len(ids)])
+            if lookup:
+                asks += packet_bytes(key)
+                replies += packet_bytes(packet)
+                recovered.update(packet[-1])
+        decision = len(recovered) >= threshold if lookup else max(sizes) >= threshold
+        assert decision == (len(set.union(*members.values())) >= threshold)
+    print(threshold, full, counts, asks, replies, counts + asks + replies)
+```
+
 #### Can punctuation-insensitive stop lookup send a rider to the opposite direction?
 
 Among 7,756 MBTA stop and platform IDs in the pinned feed, there were 6,457 distinct exact names. Case-folding and retaining only alphanumeric characters produced 6,455 lookup keys. Two keys each merged two distinct spellings, with one stop ID per spelling. The period in `Harvard St @ Holbrook Rd.` distinguishes stop 3117 from 3175. The space in `Bay Side` distinguishes stop 138 from 51111 at the Mt Vernon Street Expo Center stops.
