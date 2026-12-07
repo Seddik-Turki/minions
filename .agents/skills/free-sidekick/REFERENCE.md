@@ -302,6 +302,12 @@ When comparing two versions of a resolver, exercise three operations separately 
 
 In the pinned pip replay, the first existence check read three index candidates in 20.3 and one in 21.0. Repeating the check read zero in both releases, but iterating afterward read all three again. Record the installed-candidate preference alongside these counts because it can let the resolver answer before reading the index. [Resolver truth-check replay](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/does-checking-for-any-resolver-candidate-read-the-whole-source)
 
+### Reviewing repeated diffs across releases
+
+When several tickets ask what changed in the same file, group them by full path and the ordered before-and-after contents. Give each distinct comparison a job ID. For a source-only question, send the ID, path and diff, and keep the affected release tickets with the parent. Include the release and caller context when the question asks which versions exhibit a behavior.
+
+As replies arrive, use the job ID to recover the comparison, check the finding against its diff, then attach it to the associated tickets. Keep tickets open for missing or unverified replies. A path can identify several comparisons: in the pip replay, keeping the last reply per path attached the wrong diff to seven of 32 tickets. [Release ticket replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/how-many-tokens-does-grouping-repeated-wheel-diffs-save)
+
 ### Counting migration regressions
 
 Join the baseline and target runs locally by case or release ID. Check for duplicate IDs and list cases seen in only one run. Count new failures among previously passing pairs, grouping them by the first failing stage. Keep already-failing cases visible when the failure moves to an earlier stage. Give a worker the grouped IDs and the relevant diagnostics when you need an explanation. Check its examples against the original pair. [Python migration replay](sidekick://benchmarks/topics/does-an-eligible-wheel-actually-start-on-the-target-interpreter)
