@@ -75,5 +75,55 @@
       "elapsedMs": 1611
     }
   ],
-  "turn": 1
+  "turn": 1,
+  "groupedRun": {
+    "task": "Read the JSONL evidence. Each row is [source ID, [[original log line, text], ...]]. For each build give its final outcome and the cause of failure if established. Cite each supporting original row as source ID plus line, and cite its position in this supplied packet as terminal:N. Keep the answer under 80 words.",
+    "terminalOutput": "[\"west\",[[17,\"package failed: missing logo.svg\"],[42,\"build stopped: package failed\"]]]\n[\"east\",[[42,\"package succeeded after retry\"],[17,\"package failed: missing logo.svg\"]]]",
+    "delegationId": "c0209795-668a-481b-99e6-bbfb7b3039ad",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "- west → failed; cause = missing logo.svg [west:17, terminal:1] – build stopped at line 42 [west:42, terminal:1]  \n- east → succeeded after retry; initial failure was missing logo.svg [east:17, terminal:2] – later succeeded [ east:42, terminal:2]",
+    "attempts": [
+      {
+        "delegationId": "c0209795-668a-481b-99e6-bbfb7b3039ad",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "groq",
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 829,
+        "outputTokens": 332,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "rateLimits": {
+          "observedAt": "2026-12-07T13:33:53.858Z",
+          "requestsPerDay": {
+            "limit": 1000,
+            "remaining": 998,
+            "resetAt": "2026-12-07T13:36:46.658Z"
+          },
+          "tokensPerMinute": {
+            "limit": 8000,
+            "remaining": 6906,
+            "resetAt": "2026-12-07T13:34:02.063Z"
+          }
+        },
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 1626
+      }
+    ],
+    "turn": 1
+  }
 }

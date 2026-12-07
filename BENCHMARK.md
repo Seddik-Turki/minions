@@ -6016,6 +6016,8 @@ print(len(exports), scoped, len(by_line), len(distinct_pairs), len(conflicting),
 
 For the 38 complete receipt exports above, a flat JSONL packet repeated the full receipt path on each of 118 rows. It used 14,539 UTF-8 bytes and 4,634 tokens. Sending one JSONL record per receipt, containing its path and ordered list of rows, used 11,054 bytes and 3,773 tokens. Expanding the grouped packet recovered all 118 original source, line and text triples in order. Grouping saved 861 tokens (18.6%) for this pooled handoff. Flat rows can travel independently; a row split from a group needs its enclosing source ID. Generate the grouped record with `node bench/replay-terminal-citations.mjs --review-rows --source-id A --group-by-source RECEIPT.json`. The optional byte cap applies to the whole serialized group, including its final LF.
 
+The [two-build receipt](bench/receipts/qualified-build-review-rows.json) also contains a grouped trial. Grouping preserved all four original rows and their order within each build. Groq served `openai/gpt-oss-120b` in both trials. Both answers identified the final outcomes and attributed all four original lines correctly. In the grouped answer, both west references pointed to packet line 1 and both east references to line 2. These two excerpts are recoverable offline with `--run-key groupedRun --show-origin`. Both runs used two requests. Recorded input/output tokens were 834/464 for the flat run and 829/332 for the grouped run. Each layout ran once with its own schema description.
+
 Append this block to the strict-budget replay with `js-tiktoken` 1.0.21 available to Node. Each layout is counted as one packet with one LF per record. The input measure excludes task instructions, tool framing and worker replies.
 
 ```python
