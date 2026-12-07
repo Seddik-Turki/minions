@@ -5919,6 +5919,7 @@ Append to the preceding direct-ride replay. The lexicographically earliest trip 
 
 ```python
 from itertools import combinations
+chosen = []
 for key in sorted(patterns):
     representatives = {}
     for trip in sorted(t for t in keys if keys[t] == key):
@@ -5933,6 +5934,7 @@ for key in sorted(patterns):
     ids = sorted(pairs)
     cover = next(c for n in range(1,len(ids)+1) for c in combinations(ids,n)
                  if set.union(*(pairs[t] for t in c)) == target)
+    chosen.extend(cover)
     print(key,len(target),best,len(pairs[best]),cover)
     for trip in cover:
         exclusive = pairs[trip] - set().union(*(pairs[t] for t in cover if t != trip))
@@ -5945,6 +5947,57 @@ for key in sorted(patterns):
         witnesses = [(t,a,b) for t in cover for a,s,p,_ in visits[t] if p and s == start
                      for b,e,_,d in visits[t] if d and e == end and a < b]
         print(start,end,min(witnesses))
+```
+
+#### Can a worker cite visit positions as GTFS stop sequences?
+
+For the seven witness trips above, the first visit really had sequence 1, the second had sequence 2, and so on for all 208 visits. That shortcut fails elsewhere in the same feed on the same service date. Across all 17,922 active trips on December 7, a one-based position gave the wrong sequence for 42,048 of 438,074 visits on 3,656 trips. Trip `77871021` starts with sequences 50, 60, 70, 80, 90, 110. An answer citing its sixth visit as sequence 6 would direct a reviewer to a nonexistent row on that trip.
+
+The seven-trip packet used 1,862 tokens with an explicit sequence on each visit, or 1,647 when only visit order was retained. A lossless alternative used 1,654: send the ordered visits plus a list of `[position, originalSequence]` exceptions for each trip. All seven exception lists were empty here, which the parent verified against the source. The measured packet includes trip IDs, stop IDs and regular pickup/drop-off flags. The host must already know the layout. Pricing and worker accuracy were outside this replay.
+
+Append to the minimum-witness replay, using the same tokenizer. The final scan checks every active trip in the pinned feed independently of witness selection.
+
+```python
+import json, subprocess
+packets = [[],[],[]]
+for trip in chosen:
+    data = sorted(visits[trip])
+    body = [[s,int(p),int(d)] for _,s,p,d in data]
+    ids = [n for n,_,_,_ in data]
+    exceptions = [[i,n] for i,n in enumerate(ids,1) if i != n]
+    overrides = dict(exceptions)
+    assert [overrides.get(i,i) for i in range(1,len(ids)+1)] == ids
+    packets[0].append([trip,body])
+    packets[1].append([trip,[[n,*row] for n,row in zip(ids,body,strict=True)]])
+    packets[2].append([trip,body,exceptions])
+    print(trip,len(ids),len(exceptions),exceptions[:2])
+counter = """
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+const packets=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(packets.map(p=>enc.encode(JSON.stringify(p)+'\\n').length));
+"""
+subprocess.run(['node','-e',counter],input=json.dumps(packets).encode(),check=True)
+
+from collections import Counter, defaultdict
+with ZipFile(path) as feed:
+    active_ids = {r['trip_id'] for r in records('trips.txt') if r['service_id'] in active}
+    seqs = defaultdict(list)
+    for r in records('stop_times.txt'):
+        if r['trip_id'] in active_ids:
+            seqs[r['trip_id']].append(int(r['stop_sequence']))
+totals = Counter()
+for trip, values in sorted(seqs.items()):
+    ns = sorted(values)
+    assert len(ns) == len(set(ns))
+    wrong = sum(i != n for i,n in enumerate(ns,1))
+    totals['visits'] += len(ns)
+    totals['wrong coordinates'] += wrong
+    totals['trips'] += 1
+    totals['affected trips'] += bool(wrong)
+    if wrong and totals['affected trips']==1:
+        print(trip,ns[:6])
+assert active_ids == seqs.keys()
+print(dict(totals))
 ```
 
 #### How long is the gap between yesterday's last service and today's first at the same stop?
