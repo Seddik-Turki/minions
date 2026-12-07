@@ -15206,6 +15206,63 @@ print(dict(totals))
 print(example)
 ```
 
+#### Can changing the case or punctuation of a worker quote change its paragraph?
+
+A host verifying a paper citation may be tempted to accept a near match. In paper `1911.10742`, the eight words `we propose a hierarchical intent annotation scheme that` locate only `S1P2`. Capitalizing the initial `We` instead locates only `S2P2`. In paper `1611.06322`, the excerpt `et. al (2015) and Yang et. al (2012)` locates only `S10P1`. Appending a comma locates only `S11P1`. A transcription change can therefore yield a unique exact match in the wrong paragraph. Keep the worker's quoted text and claimed coordinate together and compare both to the source.
+
+Across the 211,459 cited excerpt starts described above, 210,085 uniquely located their paragraph under the exact word-matching rule. We applied each relaxed rule to both the source and the quote and counted locations across the same paper.
+
+| Matching rule | Previously unique windows acquiring another paragraph | Already ambiguous windows acquiring another paragraph |
+| --- | ---: | ---: |
+| Unicode case folding | 14 | 4 |
+| Remove trailing ASCII punctuation from each word | 95 | 13 |
+| Both transformations | 118 | 17 |
+
+The punctuation rule strips trailing periods, commas, semicolons, colons, exclamation marks and question marks, preserving word slots. Each relaxed candidate set contains all of its exact matches. These counts measure changes in candidate locations. Worker transcription error rates and answer accuracy were unmeasured. Use a relaxed match as a retrieval hint, then read the original wording and verify the paragraph before citing it.
+
+```python
+import json, sys, tarfile
+from collections import Counter, defaultdict
+
+def compare(papers, fold, strip):
+    def key(words):
+        if fold:
+            words = [word.casefold() for word in words]
+        if strip:
+            words = [word.rstrip(".,;:!?") for word in words]
+        return tuple(words)
+
+    changes = Counter()
+    for paper in papers.values():
+        rows = [tuple(p.split()) for sec in paper["full_text"] for p in sec["paragraphs"] if p.strip()]
+        cited = {tuple(e.split()) for q in paper["qas"] for a in q["answers"]
+                 if not a["answer"]["unanswerable"] for e in a["answer"]["evidence"]} & set(rows)
+        for width in {min(8, len(row)) for row in cited}:
+            exact, relaxed = defaultdict(set), defaultdict(set)
+            for position, row in enumerate(rows):
+                for i in range(len(row) - width + 1):
+                    quote = row[i:i + width]
+                    exact[quote].add(position)
+                    relaxed[key(quote)].add(position)
+            for row in cited:
+                if min(8, len(row)) != width:
+                    continue
+                for i in range(len(row) - width + 1):
+                    quote = row[i:i + width]
+                    before, after = exact[quote], relaxed[key(quote)]
+                    assert before <= after
+                    changes["windows"] += 1
+                    changes["exactUnique"] += len(before) == 1
+                    changes["lostUnique"] += len(before) == 1 and len(after) > 1
+                    changes["expandedAmbiguous"] += len(before) > 1 and before != after
+    return changes
+
+with tarfile.open(sys.argv[1]) as archive:
+    papers = json.load(archive.extractfile("qasper-test-v0.3.json"))
+for fold, strip in [(True, False), (False, True), (True, True)]:
+    print(fold, strip, dict(compare(papers, fold, strip)))
+```
+
 #### How much surrounding text resolves an ambiguous eight-word citation?
 
 For each of the 1,374 ambiguous window starts in the preceding Qasper replay, expand the quote inside its original paragraph. Ask for up to the specified number of words on each requested side, stopping at paragraph boundaries. Keep the paper fixed and test whether the expanded contiguous quote occurs in exactly one paragraph. Repeated matches within that paragraph count as one location.
