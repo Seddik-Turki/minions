@@ -3298,6 +3298,13 @@ test('demo verifies structured finding values and citation assignment',async t=>
   const verify=()=>spawnSync(process.execPath,[bin,'demo','--verify-findings',saved],{encoding:'utf8'});
   await writeFile(saved,JSON.stringify(trial));
   assert.equal(verify().status,0);
+  for(const sourceLines of [undefined, []]) {
+    await writeFile(saved,JSON.stringify({...trial,sourceLines}));
+    const result=verify();
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/compact: false.*full receipt.*cite each finding as <terminal>:N/);
+  }
   for(const answer of ['The cache recovered.', JSON.stringify(trial.answer), '['+trial.answer+']', 'null',
     '```json\n'+trial.answer+'\n```','  ~~~json\n'+trial.answer+'\n~~~']) {
     await writeFile(saved,JSON.stringify({...trial,answer}));

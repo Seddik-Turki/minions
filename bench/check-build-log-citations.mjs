@@ -8,7 +8,8 @@ async function checkReceipt(path, verifyFindings) {
   if(receipt?.replay===true)
     throw Error('This is an offline demo replay. Run the build-log demo in your connected project chat and save the full delegation receipt with compact: false.');
   if(receipt?.status!=='completed') throw Error('Expected a completed delegation receipt.');
-  if(!Array.isArray(receipt.sourceLines)) throw Error('Missing sourceLines. Save the full receipt with compact: false.');
+  if(!Array.isArray(receipt.sourceLines) || receipt.sourceLines.length===0)
+    throw Error('No quoted lines in sourceLines. Save the full receipt with compact: false. If this is the full receipt, ask the worker to cite each finding as <terminal>:N and verify the new receipt.');
   const log=await readFile(new URL('../demo/asset-build.log',import.meta.url),'utf8');
   const lines=log.split(/\r\n|\r|\n/);
   if(lines.at(-1)==='') lines.pop();
