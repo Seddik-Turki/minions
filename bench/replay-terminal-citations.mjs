@@ -50,16 +50,16 @@ try {
   }
   if (reviewRows) {
     if (!evidence.sourceLines?.length) throw Error('No terminal citation resolved to a review row.');
-    const exported = new Set(evidence.sourceLines.map(row => row.line));
+    const rowsByLine = new Map(evidence.sourceLines.map(row => [row.line, row.fullText ?? row.text]));
     const incompleteRange = evidence.sourceLines.some(({line, citedEndLine, partialRange}) =>
-      partialRange || (citedEndLine && [...exported].filter(n => n >= line && n <= citedEndLine).length < citedEndLine - line + 1));
+      partialRange || (citedEndLine && [...rowsByLine.keys()].filter(n => n >= line && n <= citedEndLine).length < citedEndLine - line + 1));
     if (incompleteRange || evidence.invalidTerminalLineRanges || evidence.sourceLinesTruncated || evidence.outOfRangeCitations?.length ||
         evidence.outOfRangeColumnCitations || evidence.unknownNumberedSourceCitations) {
       const message = 'Partial citation coverage. Run the JSON report for citation details.';
       if (values['require-complete-rows']) throw Error(message);
       console.error(message);
     }
-    for (const row of evidence.sourceLines) console.log(JSON.stringify([row.line, row.fullText ?? row.text]));
+    for (const pair of rowsByLine) console.log(JSON.stringify(pair));
   } else {
     console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
   }

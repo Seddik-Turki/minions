@@ -3404,6 +3404,20 @@ test('offline replay exports complete numbered rows for a reviewer',async t=>{
   }
 });
 
+test('review rows export one full row per line across distinct column citations',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-column-rows-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const text='x'.repeat(1200);
+  await writeFile(saved,JSON.stringify({answer:'terminal:2:401 then terminal:1:701 then terminal:2:901',
+    terminalOutput:[text,text].join('\n')}));
+  const run=(...flags)=>execFileSync(process.execPath,[script,...flags,saved],{encoding:'utf8'});
+  assert.deepEqual(JSON.parse(run()).sourceLines.map(row=>[row.line,row.column]),[[2,401],[1,701],[2,901]]);
+  const expected=[JSON.stringify([2,text]),JSON.stringify([1,text]),''].join('\n');
+  assert.equal(run('--review-rows'),expected);
+  assert.equal(run('--review-rows','--require-complete-rows'),expected);
+});
+
 test('review row exports flag partial citation coverage on stderr',async t=>{
   const {dir}=await ownedTempDir(t,'minions-partial-review-');
   const saved=path.join(dir,'receipt.json');
