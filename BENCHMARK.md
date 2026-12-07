@@ -22308,6 +22308,44 @@ Generate the review queue for one release pair with `python bench/compare-zip-bu
 
 For full path coverage, pass `--unpaired-members "pip/*.py"` alongside `--changed-members "pip/*.py"`. Across the same comparisons this adds 311 new paths and 278 removed paths to the 3,448 edits. Both additions and removals occurred in 21 of the 26 transitions. Three transitions kept the same file count despite replacing paths: 22.2 to 22.3 added and removed one each, 24.3 to 25.0 two each, and 25.0 to 25.1 sixteen each. Each unmatched occurrence is a review item on its own side. Use the separate move-candidate check if the question concerns identical payloads under different names.
 
+How often can a release reviewer give a worker both versions of an edited file? With a 64 KiB allowance for uncompressed source bytes per handoff, 3,109 of the 3,448 paired Python edits fit in one message. Another 245 fit only when each version gets its own message. For the remaining 94, at least one version needs excerpts or a larger allowance. For example, `pip/_internal/index/package_finder.py` occupied 37,542 bytes in pip 20.0 and 37,676 in 20.1. A worker asked to compare both bodies needs access to 75,218 source bytes. Sending them separately can satisfy a transport limit while still exceeding a worker's cumulative context allowance.
+
+| Source bytes per message | Both versions together | Each fits separately only | At least one version exceeds cap |
+| ---: | ---: | ---: | ---: |
+| 16,384 | 1,947 | 567 | 934 |
+| 65,536 | 3,109 | 245 | 94 |
+| 262,144 | 3,429 | 16 | 3 |
+
+Replay with the pinned wheel directory as the first argument. These counts cover raw source bytes. Reserve additional room for paths, prompts and message encoding when planning an actual handoff.
+
+```python
+from pathlib import Path
+from hashlib import sha256
+from zipfile import ZipFile
+import runpy, sys
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = {}
+pairs = []
+for filename, digest in pins.items():
+    wheel = Path(sys.argv[1]) / filename
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    with ZipFile(wheel) as archive:
+        names = [p for p in archive.namelist() if p.startswith("pip/") and p.endswith(".py")]
+        assert len(names) == len(set(names))
+        current = {p: archive.read(p) for p in names}
+    for path in sorted(previous.keys() & current.keys()):
+        if previous[path] != current[path]:
+            pairs.append((len(previous[path]), len(current[path]), filename.split("-")[1], path))
+    previous = current
+
+for cap in (16384, 65536, 262144):
+    together = sum(a + b <= cap for a, b, *_ in pairs)
+    apart = sum(max(a, b) <= cap < a + b for a, b, *_ in pairs)
+    print(cap, together, apart, len(pairs) - together - apart)
+print(next(row for row in pairs if max(row[:2]) <= 65536 < sum(row[:2])))
+```
+
 When a release adds a path, can a reviewer reuse a previous file inspection? Of the 311 Python path additions, 305 appeared for the first time in this 27-wheel sample. Six returned after an absence. Five files under `pip/_vendor/distlib/_backport/` returned in 22.1 with exactly their 21.3 bytes after disappearing in 22.0. The sixth, `pip/_vendor/packaging/__about__.py`, was last seen in 20.2 and returned in 21.0 with different bytes. For a returning path, give the worker the last release containing it and compare the payloads. A matching digest can support reuse of a file-content inspection; the effect of reintroducing the file still depends on the receiving release.
 
 Searching by payload across paths gives a second way to assign review work. Of the 311 added Python paths, seven had a byte-identical payload in the immediately preceding wheel. Two matched a single prior path and five matched several. Six more matched only older wheels, each at one distinct historical path. The remaining 298 had no earlier match among the sampled Python files. For example, the payload added at `pip/_vendor/pep517/in_process/_in_process.py` in 21.1 matched an older `pip/_vendor/pep517/_in_process.py`, even though the 21.0 version of that path differed. A worker comparing only adjacent releases would miss that reusable content check. Preserve release and path in the ticket when reporting the match.
