@@ -26234,7 +26234,7 @@ A parent preparing a Qasper citation audit can ask workers to check one paper an
 
 Covering every eligible paper and every filename takes **586 tickets**. Treat each observed pair as an edge between a paper and a filename. A maximum matching covers 215 disjoint pairs. Adding one edge for each remaining vertex gives a minimum edge cover of 408 + 393 − 215 = 586. The replay checks an equally sized vertex cover as an independent certificate of the matching size. Coverage here means exercising each paper and each filename at least once. An erroneous mapping specific to an unselected pair can still escape this audit.
 
-Save the following as `caption-audit.py` and run `python caption-audit.py ARCHIVE` with Python 3.11 or later. Pass `--tickets` after the archive to print the 586 paper-qualified lookup requests in stable order.
+Save the following as `caption-audit.py` and run `python caption-audit.py ARCHIVE` with Python 3.11 or later. Pass `--tickets` after the archive to emit one JSON object per line in stable order. Redirect stdout to a JSONL file to queue all 586 paper-qualified requests. Running without the flag prints a single summary object.
 
 ```python
 import collections, hashlib, json, sys, tarfile
@@ -26281,9 +26281,17 @@ for p, names in files.items():
             sample.add((p, f))
             owner[f] = p
 assert {p for p, f in sample} == set(files) and {f for p, f in sample} == set(freq)
-print(len(files), len(freq), len(covered), len(sample), len({n[0] for n in files.values()}))
-print(sum(all(freq[f] == 1 for f in names) for names in files.values()), len(papers)-len(files))
 if "--tickets" in sys.argv[2:]:
     for paper, filename in sorted(sample):
         print(json.dumps({"paper": paper, "filename": filename}))
+else:
+    print(json.dumps({
+        "papersWithCaptions": len(files),
+        "distinctFilenames": len(freq),
+        "matchedPairs": len(covered),
+        "auditTickets": len(sample),
+        "distinctFirstFilenames": len({names[0] for names in files.values()}),
+        "papersWithOnlyUniqueFilenames": sum(all(freq[f] == 1 for f in names) for names in files.values()),
+        "papersWithoutCaptions": len(papers) - len(files),
+    }))
 ```
