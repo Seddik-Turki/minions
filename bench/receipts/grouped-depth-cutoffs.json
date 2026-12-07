@@ -1,0 +1,79 @@
+{
+  "terminalOutput": "event low high requestedCutoffs\nA 68 70 68,69,70,71\nB 70 70 69,70,71\nC ? ? 70",
+  "expected": [
+    [
+      "A",
+      68,
+      "always",
+      "terminal:2"
+    ],
+    [
+      "A",
+      69,
+      "uncertain",
+      "terminal:2"
+    ],
+    [
+      "A",
+      70,
+      "uncertain",
+      "terminal:2"
+    ],
+    [
+      "A",
+      71,
+      "never",
+      "terminal:2"
+    ],
+    [
+      "B",
+      69,
+      "always",
+      "terminal:3"
+    ],
+    [
+      "B",
+      70,
+      "always",
+      "terminal:3"
+    ],
+    [
+      "B",
+      71,
+      "never",
+      "terminal:3"
+    ],
+    [
+      "C",
+      70,
+      "unknown",
+      "terminal:4"
+    ]
+  ],
+  "runs": [
+    {
+      "task": "Read the synthetic queue. For every requested event/cutoff return one row [event,cutoff,label,\"terminal:N\"]. Use always if every possible depth qualifies (depth >= cutoff), never if none qualifies, uncertain if both are possible within the closed interval, unknown if bounds missing. Return the rows as one raw JSON array.",
+      "answer": "[[\"A\",68,\"always\",\"terminal:N\"],[\"A\",69,\"uncertain\",\"terminal:N\"],[\"A\",70,\"uncertain\",\"terminal:N\"],[\"A\",71,\"never\",\"terminal:N\"],[\"B\",69,\"always\",\"terminal:N\"],[\"B\",70,\"always\",\"terminal:N\"],[\"B\",71,\"never\",\"terminal:N\"],[\"C\",70,\"unknown\",\"terminal:N\"]]",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 828,
+      "outputTokens": 610,
+      "rawJson": true,
+      "correctLabels": 8,
+      "correctCitations": 0
+    },
+    {
+      "task": "Read the synthetic queue. For every requested event/cutoff return one row [event,cutoff,label,\"terminal:N\"]. Use always if every possible depth qualifies (depth >= cutoff), never if none qualifies, uncertain if both are possible within the closed interval, unknown if bounds missing. Return the rows as one raw JSON array. Replace N with the actual one-based input line number, counting the header as line 1.",
+      "answer": "[[\\\"A\\\",68,\\\"always\\\",\\\"terminal:2\\\"],[\\\"A\\\",69,\\\"uncertain\\\",\\\"terminal:2\\\"],[\\\"A\\\",70,\\\"uncertain\\\",\\\"terminal:2\\\"],[\\\"A\\\",71,\\\"never\\\",\\\"terminal:2\\\"],[\\\"B\\\",69,\\\"always\\\",\\\"terminal:3\\\"],[\\\"B\\\",70,\\\"always\\\",\\\"terminal:3\\\"],[\\\"B\\\",71,\\\"never\\\",\\\"terminal:3\\\"],[\\\"C\\\",70,\\\"unknown\\\",\\\"terminal:4\\\"]]",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 858,
+      "outputTokens": 938,
+      "rawJson": false,
+      "correctLabels": 8,
+      "correctCitations": 8
+    }
+  ]
+}

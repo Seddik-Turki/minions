@@ -21335,6 +21335,8 @@ How much worker input does grouping save? In archive order, encode each review r
 
 Grouping nearby cutoffs saves 13,491 serialized input tokens (65.7%). For widely spaced cutoffs, the nested arrays add 7,146 bytes and save just 62 tokens. These totals use one compact JSON array per layout and exclude instructions, API framing, responses and any additional overhead from splitting a queue across workers.
 
+A [synthetic worker trial](bench/receipts/grouped-depth-cutoffs.json) requested eight decisions on three event rows, including a zero-width interval and a missing interval. Both Groq openai/gpt-oss-120b replies contained all eight pairs and the correct labels. The first returned valid JSON with the literal placeholder `terminal:N` for all eight citations (828 input and 610 output tokens). A fresh run explicitly asked for the one-based line number. All eight references then pointed to the correct row, but the answer escaped every quotation mark and failed raw JSON parsing (858 input and 938 output tokens). Each run used two requests and read the supplied capture. Neither reply met the full contract. Each prompt was tried once.
+
 Run the following with the pinned CSV, the path to `js-tiktoken` 1.0.21, and the five cutoff values. Output columns are rows, UTF-8 bytes and `o200k_base` tokens, flat layout first.
 
 ```python

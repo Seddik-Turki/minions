@@ -255,6 +255,7 @@
     "bench/audit-receipt-evidence.py",
     "bench/receipts/shared-passage-attribution.json",
     "bench/receipts/qasper-repeated-table-label.json",
+    "bench/receipts/grouped-depth-cutoffs.json",
     "bench/receipts/har-participant-means.json",
     "bench/receipts/junit-rounding-review.json",
     "bench/receipts/junit-half-time-ties.json",
