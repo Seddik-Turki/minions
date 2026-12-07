@@ -1,0 +1,64 @@
+{
+  "task": "For each of iris, iris-mini and iris-pro give the applicable account allowance and its renewal or expiry. Cite terminal:LINE for each. Does this evidence establish that iris-pro renews?",
+  "terminalOutput": "Synthetic saved directory groups, Example Labs, same source https://example.org/pricing, checked 2026-12-01\n{\"claim\":\"recurring-quota\",\"limitations\":\"100 requests per account per UTC day, shared across these models\",\"models\":[\"iris\",\"iris-mini\"]}\n{\"claim\":\"signup-credit\",\"limitations\":\"40 requests on signup, expiring after 7 days\",\"models\":[\"iris-pro\"]}",
+  "answer": "- **iris** – Account allowance: 100 requests per account per UTC day (shared with iris‑mini). Renewal: the quota resets each UTC day. 【terminal:2】\n\n- **iris‑mini** – Same allowance as iris: 100 requests per account per UTC day (shared). Renewal: the quota resets each UTC day. 【terminal:2】\n\n- **iris‑pro** – Account allowance: 40 requests granted on signup. Expiry: the credit expires 7 days after signup. 【terminal:3】\n\n**Does the evidence show that iris‑pro renews?**  \nNo. The only information provided for iris‑pro is a one‑time signup credit that expires after 7 days; there is no mention of any renewal.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": {
+    "requests": 2,
+    "inputTokens": 804,
+    "outputTokens": 477,
+    "usageComplete": true,
+    "tools": [
+      "read_file"
+    ]
+  },
+  "replayedSourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "{\"claim\":\"recurring-quota\",\"limitations\":\"100 requests per account per UTC day, shared across these models\",\"models\":[\"iris\",\"iris-mini\"]}"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "{\"claim\":\"signup-credit\",\"limitations\":\"40 requests on signup, expiring after 7 days\",\"models\":[\"iris-pro\"]}"
+    }
+  ],
+  "flat": {
+    "terminalOutput": "Synthetic saved directory rows, Example Labs, same source https://example.org/pricing, checked 2026-12-01\n{\"claim\":\"recurring-quota\",\"limitations\":\"100 requests per account per UTC day, shared across iris and iris-mini\",\"model\":\"iris\"}\n{\"claim\":\"recurring-quota\",\"limitations\":\"100 requests per account per UTC day, shared across iris and iris-mini\",\"model\":\"iris-mini\"}\n{\"claim\":\"signup-credit\",\"limitations\":\"40 requests on signup, expiring after 7 days\",\"model\":\"iris-pro\"}",
+    "answer": "**iris** – account allowance: 100 requests per account per UTC day (shared with iris‑mini). This is a **recurring‑quota** that renews each UTC day. 【terminal:2】\n\n**iris‑mini** – account allowance: 100 requests per account per UTC day (shared with iris). This is a **recurring‑quota** that renews each UTC day. 【terminal:3】\n\n**iris‑pro** – account allowance: 40 requests granted on signup, which **expire after 7 days**. This is a **signup‑credit** with a one‑time grant that does **not** renew. 【terminal:4】\n\n**Does the evidence establish that iris‑pro renews?**  \nNo. The line for iris‑pro explicitly states the credit “expiring after 7 days,” indicating a finite, non‑renewing allowance.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "usage": {
+      "requests": 2,
+      "inputTokens": 835,
+      "outputTokens": 401,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    },
+    "replayedSourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "{\"claim\":\"recurring-quota\",\"limitations\":\"100 requests per account per UTC day, shared across iris and iris-mini\",\"model\":\"iris\"}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "{\"claim\":\"recurring-quota\",\"limitations\":\"100 requests per account per UTC day, shared across iris and iris-mini\",\"model\":\"iris-mini\"}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 4,
+        "text": "{\"claim\":\"signup-credit\",\"limitations\":\"40 requests on signup, expiring after 7 days\",\"model\":\"iris-pro\"}"
+      }
+    ]
+  }
+}

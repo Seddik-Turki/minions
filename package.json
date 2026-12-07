@@ -441,6 +441,7 @@
     "bench/receipts/numpy-shared-paths-paired.json",
     "bench/receipts/unicode-join-fanout.json",
     "bench/receipts/openrouter-endpoint-limits.json",
+    "bench/receipts/grouped-offer-conditions.json",
     "bench/receipts/omniroute-nvidia-listing-check.json",
     "bench/receipts/openrouter-tool-choice.json",
     "bench/receipts/flint-terminal-probe.json",

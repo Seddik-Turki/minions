@@ -17434,6 +17434,10 @@ subprocess.run(["node", "-e", tokenizer], check=True,
                input=compact([compact(flat).decode(), compact(packet).decode()]))
 ```
 
+#### Can a worker keep two offers on the same pricing page separate?
+
+In a [synthetic three-model review](bench/receipts/grouped-offer-conditions.json), two models shared 100 requests per account per UTC day. A third received 40 signup requests expiring after seven days. A Groq worker serving `openai/gpt-oss-120b` assigned the allowances correctly and found no evidence that the signup credit renewed. Its citations resolved to lines 2 and 3 when replayed against the input. The answer rendered the hyphenated model names with nonbreaking hyphens, so consumers joining exact IDs should use the structured model lists. This single grouped run used two requests, 804 input tokens and 477 output tokens. One follow-up trial on the same route used the same question and one row per model, spelling out the shared pool on both rows. It used two requests, 835 input tokens and 401 output tokens. It cited all three rows correctly but asserted that the signup grant does not renew. The row establishes expiry and leaves future renewal unspecified. Grouping used 31 fewer input tokens and 45 more total worker tokens in this pair. Layout and the shared-pool wording both changed.
+
 ### Can a second directory corroborate a fallback provider?
 
 In the pinned catalogs, 56 exact model IDs had at least two distinct providers listed together in one directory. For seven of those IDs, at least two providers each had a listing for that model in a second directory. For 18 IDs, only one provider had a second listing. For the other 31, every provider listing came from a single directory. For example, both mnfst and free-llm-com list `nvidia/nemotron-3.5-lightning:free` at Kilo Gateway and OpenRouter. These rows give a host two places to investigate. The directories may share upstream sources, and the fixtures contain no live failover test.
