@@ -3367,6 +3367,23 @@ test('offline replay labels each exact saved excerpt separately',async t=>{
   assert.equal(annotated[1].fullText,long);
 });
 
+test('offline replay shows bounded unresolved markers only with origin details',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-unknown-markers-');
+  const saved=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const marker='\u30102\u2020L2-L2\u3011';
+  const long='\u30103:'+ '9'.repeat(120)+'\u3011';
+  await writeFile(saved,JSON.stringify({answer:['terminal:1',long,...Array(7).fill(marker)].join(' '),
+    terminalOutput:'first\nsecond'}));
+  const read=(...flags)=>JSON.parse(execFileSync(process.execPath,[script,...flags,saved]));
+  const plain=read();
+  const detail=read('--show-origin');
+  assert.equal(plain.unknownNumberedSourceCitations,8);
+  assert.equal(plain.unknownMarkerExamples,undefined);
+  assert.deepEqual(detail.unknownMarkerExamples,[long.slice(0,99)+'\u2026',...Array(5).fill(marker)]);
+  assert.deepEqual(detail.sourceLines.map(row=>row.line),[1]);
+});
+
 test('offline replay exports complete numbered rows for a reviewer',async t=>{
   const {dir}=await ownedTempDir(t,'minions-review-rows-');
   const saved=path.join(dir,'receipt.json');

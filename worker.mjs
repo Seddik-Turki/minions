@@ -763,7 +763,7 @@ function publicDocumentAliases(filenames) {
   }
   return publicAliases;
 }
-export function replayTerminalCitations(answer, terminalOutput, savedSourceLines, {fullLines=false}={}) {
+export function replayTerminalCitations(answer, terminalOutput, savedSourceLines, {fullLines=false, showUnknownMarkers=false}={}) {
   const capture=terminalRecords(terminalOutput);
   const lines=Array.isArray(savedSourceLines) || fullLines ? sourceRecords(capture) : undefined;
   if (Array.isArray(savedSourceLines)) {
@@ -781,7 +781,7 @@ export function replayTerminalCitations(answer, terminalOutput, savedSourceLines
   }
   const evidence=citedSourceLines(answer, {
     items:new Map([['<terminal>',capture]]), lineStarts:new Map()
-  });
+  }, showUnknownMarkers);
   if (fullLines) {
     for (const row of evidence.sourceLines ?? []) {
       if (row.truncated) row.fullText=lines[row.line-1];
@@ -789,7 +789,7 @@ export function replayTerminalCitations(answer, terminalOutput, savedSourceLines
   }
   return evidence;
 }
-function citedSourceLines(answer,{items,lineStarts}) {
+function citedSourceLines(answer,{items,lineStarts},showUnknownMarkers=false) {
   const files=[...items.keys()];
   const references=[];
   const rangeEnds=new Map();
@@ -798,6 +798,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const outOfRangeCitations=[];
   let outOfRangeCitationsTruncated=false;
   let unknownNumberedSourceCitations=0;
+  const unknownMarkerExamples=[];
   let outOfRangeColumnCitations=0;
   function addStart(file,line,last,offset,column,ambiguousExcerpt=false) {
     if(!Number.isSafeInteger(line) || line<1) return;
@@ -948,7 +949,12 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
     // Count occurrences separately from line-range errors: only source 1 maps to this capture.
     for(const match of answer.matchAll(/【([1-9]\d*)(?:†L[1-9]\d*(?:[-\u2010\u2011\u2013]L[1-9]\d*)?|:[1-9]\d*†L[1-9]\d*|:[1-9]\d*(?:[-\u2010\u2011\u2013][1-9]\d*)?)】/g)) {
-      if(match[1]!=='1') unknownNumberedSourceCitations++;
+      if(match[1]==='1') continue;
+      unknownNumberedSourceCitations++;
+      if(showUnknownMarkers && unknownMarkerExamples.length<6) {
+        const marker=match[0];
+        unknownMarkerExamples.push(marker.length<=100 ? marker : marker.slice(0,99)+'\u2026');
+      }
     }
     // With one capture, source 1 and a standalone "(lines 1-2)" citation are unambiguous.
     const ranges=[
@@ -1069,6 +1075,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     ...(sourceLinesTruncated && matchedRows.size?{firstOmittedSourceRow:JSON.parse(matchedRows.values().next().value)}:{}),
     ...(outOfRangeColumnCitations?{outOfRangeColumnCitations}:{}),
     ...(unknownNumberedSourceCitations?{unknownNumberedSourceCitations}:{}),
+    ...(unknownMarkerExamples.length?{unknownMarkerExamples}:{}),
     ...(outOfRangeCitations.length?{outOfRangeCitations}:{}),
     ...(outOfRangeCitationsTruncated?{outOfRangeCitationsTruncated:true}:{})};
 }

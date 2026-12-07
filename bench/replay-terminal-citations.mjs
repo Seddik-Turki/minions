@@ -37,7 +37,7 @@ try {
   if (typeof terminalOutput !== 'string') throw Error('Supply the original log file or a saved terminalOutput string.');
   if (logPath && typeof savedOutput === 'string' && savedOutput !== terminalOutput)
     throw Error('The supplied log differs from the saved terminalOutput.');
-  const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines, {fullLines:reviewRows || values['full-lines']});
+  const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines, {fullLines:reviewRows || values['full-lines'], showUnknownMarkers:values['show-origin']});
   if (values['show-origin']) {
     const savedRows = Array.isArray(trial.sourceLines) ? trial.sourceLines : [];
     for (const row of evidence.sourceLines ?? []) {
