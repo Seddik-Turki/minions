@@ -121,7 +121,8 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--locate-line", type=int, metavar="N",
-                        help="list exact target lines for before line N and those matching its available neighbors")
+                        help="list exact target lines for before line N and those matching its available neighbors. "
+                             "Lines start at 1. LF, CRLF and lone CR each end a line.")
     parser.add_argument("--python-definition", action="store_true",
                         help="restrict lookup to hits under the same chain of Python class and function names")
     parser.add_argument("--limit", type=int, help="show up to this many entries per list, in first-seen order; lookup counts include all matches")
