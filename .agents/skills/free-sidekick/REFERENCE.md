@@ -819,6 +819,12 @@ When a report uses a ranking to identify a labeled record, check the label direc
 
 For a paginated source, compare the ordered IDs against an unpaged result from the same snapshot if available. Exercise a tie across a page boundary using the actual sort directions. If scores can change between reads, check whether the source provides a fixed snapshot. A scan can return the expected number of rows while repeating one ID and omitting another. For a disputed continuation query, give the worker the sort keys, last cursor and a few adjacent rows. Execute its proposed predicate and verify the next IDs. [Tied cursor replay](sidekick://benchmarks/topics/auditing-a-ranked-api-cursor-for-missing-records) · [Changing-source replay](sidekick://benchmarks/topics/auditing-a-cursor-while-the-source-changes)
 
+### Checking a leaderboard from pairwise results
+
+Give each reported comparison one CSV row with a winner and loser. Run `python bench/check-pairwise-ranking.py pairs.csv` from the Minions installation. On exit 3, check the cited rows in order and show how the last loser leads back to the first winner. On exit 0, read `uniqueOrder` before describing the order as forced. If it is false, swapping the two names in `swappableNeighbors` gives a second valid order. The result covers only names present in the CSV. Leave tied or unobserved comparisons open.
+
+When a cycle needs interpretation, give the worker its rows and the rule used to select and weight observations for each pair. Ask what population each comparison covers. A new ranking on a common population answers a separate question. Verify any claim that it preserves the original comparisons against every edge of the cycle. [Carrier leaderboard example and reviewed worker reply](sidekick://benchmarks/topics/do-the-miles-and-airborne-minutes-cover-the-same-flights/can-pairwise-route-comparisons-form-a-leaderboard)
+
 ## Triaging browser text-contrast findings
 
 Check simple threshold comparisons locally. For a batch with disputed exceptions, give the worker stable row IDs, the exact rule being tested, measured contrast ratios, computed font size and weight, visibility, and the control's enabled state. For backgrounds that vary behind the text, include the measurement coverage. A single passing pixel leaves the rest unresolved.
