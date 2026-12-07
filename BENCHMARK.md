@@ -19956,6 +19956,40 @@ With a 40 km cutoff, both magnitude-7.4 IDs win. Raising the cutoff to 41 km lea
 
 Scan equal-depth groups together, deepest first. Retain every row tied for its group's highest magnitude whenever that magnitude meets or exceeds the best already seen at greater depth. Each retained row wins at the cutoff equal to its own depth. Every discarded row has a strictly stronger event at the same or a greater depth, so it cannot win for any cutoff that admits it. This reduces the handoff for these follow-ups from ten rows to four. Counts of all eligible events still require the full inventory.
 
+#### Can monthly workers preserve depth-cutoff rankings for a whole earthquake catalog?
+
+A December 7 export of the [2024 USGS magnitude-4.5 query](https://earthquake.usgs.gov/fdsnws/event/1/query?format=csv&starttime=2024-01-01&endtime=2025-01-01&minmagnitude=4.5&eventtype=earthquake&orderby=time-asc) contained 6,397 events. Applying the preceding tie-preserving rule independently to 12 UTC calendar months produced 83 candidate rows. Applying it again to those rows yielded the same six IDs, magnitudes and depths as scanning the whole export. Each event discarded in a month already had a strictly stronger eligible witness in that month. Pooling other months cannot make the discarded event a winner.
+
+The two extra rows beyond the magnitude-7 shortlist matter at deep cutoffs. At a minimum depth of 640 km the strongest qualifying event was us6000phnc (magnitude 4.6, depth 642.98 km). At 643 km it was us6000ngkc (4.5, 653.779 km). At 654 km no event qualified. A separate exhaustive comparison of the six rows against the full export returned identical winning ID sets at all 3,294 distinct recorded depths. The result supports ranking questions across this supplied catalog; it gives no estimate of worker tokens or billing.
+
+Run the following from the checkout with the broader CSV as the first argument. The original file SHA-256 was `88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b`. The replay verifies a separate digest over the four fields used in the analysis so an update confined to unrelated metadata can still reproduce the result.
+
+```python
+import csv, hashlib, io, json, runpy, sys
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+print("archive sha256", hashlib.sha256(raw).hexdigest())
+select = runpy.run_path("bench/replay-usgs-extrema.py")["depth_candidates"]
+events, months = {}, defaultdict(dict)
+for row in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
+    key = row["id"]
+    pair = Decimal(row["mag"]), Decimal(row["depth"])
+    assert key and key not in events and pair[0] >= Decimal("4.5")
+    events[key] = months[row["time"][:7]][key] = pair
+projection = sorted((key, month, str(mag.normalize()), str(depth.normalize()))
+                    for month, group in months.items() for key, (mag, depth) in group.items())
+assert hashlib.sha256(json.dumps(projection, separators=(",", ":")).encode()).hexdigest() == (
+    "5aad2bfd042b4971d2515da846c86528b54cbd4f2e14fbd34cab27bb0bcdd3b1")
+direct = list(select(events))
+forwarded = {r["id"]: events[r["id"]] for month in months.values() for r in select(month)}
+assert list(select(forwarded)) == direct
+print(len(events), len(months), len(forwarded), len(direct))
+print([(r["id"], r["mag"], r["depthKm"]) for r in direct])
+```
+
 #### Reviewing a claim about the whole year
 
 Three independent Groq GPT-OSS 120B calls reviewed a sentence calling us7000myfa the deepest earthquake worldwide in 2024. The first accepted the sentence while correctly describing the magnitude cutoff. The second also accepted it after an explicit request to compare the sentence with the query criteria. The broader magnitude-4.5 export contained two deeper events among 6,397 rows, including us6000ngkc at 653.779 km. Given that counterexample, the third call rejected the original claim but suggested “one of the deepest” without a defined comparison group and cited the comparison query one line above the evidence. All three answers failed review. The supported claim is that us7000myfa was the deepest of the ten magnitude-7-or-greater earthquakes in the supplied export. These three trials on one model measure neither a general error rate nor host-token savings. [Prompts, answers, citations and usage](bench/receipts/usgs-claim-scope.json)
