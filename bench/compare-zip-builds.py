@@ -120,7 +120,7 @@ if __name__ == "__main__":
     parser.add_argument("archives", nargs="*", metavar="ZIP")
     parser.add_argument("--same-size-examples", type=int, metavar="N", help="show up to N changed members whose compressed size stayed equal")
     parser.add_argument("--order-example", action="store_true", help="show one reversed pair with one-based archive positions")
-    parser.add_argument("--move-candidates", action="store_true", help="group unpaired files with matching uncompressed SHA-256 and size")
+    parser.add_argument("--move-candidates", action="store_true", help="pair exact names by archive occurrence first, then group remaining files by uncompressed SHA-256 and size")
     args = parser.parse_args()
     if args.move_candidates and len(args.archives) != 2:
         parser.error("--move-candidates requires two archives")

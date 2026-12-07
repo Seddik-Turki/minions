@@ -3277,6 +3277,8 @@ The four empty-file matches show why even a unique candidate needs review. One r
 
 For two local artifacts, run `python bench/compare-zip-builds.py BEFORE.zip AFTER.zip --move-candidates`. The [ZIP checker](bench/compare-zip-builds.py) pairs entries by name and occurrence first, then groups remaining files by uncompressed SHA-256 and size across the whole archive. Each group lists all removed and added occurrences. Directory entries are excluded. Check zero-byte groups before interpreting a match as a move.
 
+An empty `moveCandidates` means the unpaired files share no matching payload across the two archives. For example, if `a` held `X` before and the new archive contains `a:Y` and `b:X`, the checker pairs the two `a` entries and records a changed payload. With duplicate names, archive order determines which occurrence remains available. For an old archive containing `d:P, d:Q` and a new one containing `d:Q, e:P`, the output is empty. Reversing both archives leaves the old second `d` holding `P`, which matches `e`.
+
 Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--move-candidates all`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
 
 ### Why are there extra unhashed files after installing a wheel?

@@ -94,6 +94,22 @@ class ZipComparisonTest(unittest.TestCase):
         ])
         self.assertEqual(compare(old, old, move_candidates=True)["moveCandidates"], [])
 
+    def test_duplicate_name_order_changes_which_payload_is_unpaired(self):
+        old = [("d", "P"), ("d", "Q")]
+        new = [("d", "Q"), ("e", "P")]
+        forward = compare(archive(old, ZIP_STORED), archive(new, ZIP_STORED), move_candidates=True)
+        self.assertEqual(forward["changedPayloads"], 1)
+        self.assertEqual(forward["moveCandidates"], [])
+
+        backward = compare(archive(reversed(old), ZIP_STORED), archive(reversed(new), ZIP_STORED),
+                           move_candidates=True)
+        self.assertEqual(backward["changedPayloads"], 0)
+        self.assertEqual(backward["moveCandidates"], [
+            {"sha256": sha256(b"P").hexdigest(), "bytes": 1,
+             "removed": [{"member": "d", "occurrence": 2}],
+             "added": [{"member": "e", "occurrence": 1}]}
+        ])
+
     def test_bounded_same_size_evidence_preserves_occurrence_and_archive_order(self):
         old = archive([("z", "same"), ("z", "old"), ("a", "yes")], ZIP_STORED)
         new = archive([("a", "new"), ("z", "same"), ("z", "now")], ZIP_STORED)
