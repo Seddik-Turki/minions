@@ -6055,7 +6055,7 @@ for (route, stops), weight in weights.items():
 assert loops == direct
 both = {(r,a,b) for r,a,b in legs if (r,b,a) in legs}
 print(len(trips),len(weights),len(legs),len(both),len(loops),len(both - loops.keys()),len(loops.keys() - both))
-print(sorted(both - loops.keys())[:1], loops.most_common(1), sorted(loops.keys() - both)[:1])
+print(sorted(both - loops.keys())[:1], loops['238', '4023', '4019'], sorted(loops.keys() - both)[:1])
 ```
 
 #### How many witness trips does a reviewer need for the direct-ride lookup?
