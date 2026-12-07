@@ -180,19 +180,23 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const pilotPath=path.join(installed,'build-log-pilot.json');
     const savedPilot=await readFile(pilotPath);
     try {
-      for (const [damage,reason] of [
-        [r=>{r.arms.free.workerAttempts[0].usageComplete=false;}, /free worker attempt 1/],
-        [r=>{r.arms.free.workerAttempts[1].inputTokens=null;}, /free worker attempt 2/],
-        [r=>{r.arms.native.hostOutputTokens='648';}, /Invalid host token counts/],
-        [r=>{r.arms.native.hostInputTokens=r.arms.native.hostOutputTokens=0;}, /baseline must be positive/]
-      ]) {
-        const altered=structuredClone(pilotReceipt);
-        damage(altered);
-        await writeFile(pilotPath,JSON.stringify(altered));
-        const rejected=spawnSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],{env:isolated,cwd:dir,encoding:'utf8'});
-        assert.equal(rejected.status,1);
-        assert.equal(rejected.stdout,'');
-        assert.match(rejected.stderr,reason);
+      const mutations = [
+        receipt => { receipt.arms.free.workerAttempts = []; },
+        receipt => { receipt.arms.free.workerAttempts.splice(1, 1); },
+        receipt => { receipt.arms.free.hostInputTokens = 0; },
+        receipt => { receipt.arms.free.workerAttempts[0].usageComplete = false; }
+      ];
+      for (const mutate of mutations) {
+        const altered = structuredClone(pilotReceipt);
+        mutate(altered);
+        await writeFile(pilotPath, JSON.stringify(altered));
+        for (const flags of [[], ['--json']]) {
+          const rejected = spawnSync(process.execPath, [cli, 'demo', '--build-log-pilot', ...flags],
+            {env: isolated, cwd: dir, encoding: 'utf8'});
+          assert.equal(rejected.status, 1);
+          assert.equal(rejected.stdout, '');
+          assert.match(rejected.stderr, /bundled build-log pilot receipt differs from the pinned comparison/);
+        }
       }
     } finally {
       await writeFile(pilotPath,savedPilot);
