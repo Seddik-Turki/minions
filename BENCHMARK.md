@@ -5711,6 +5711,33 @@ print("early spill, equal, later spill",sum(d>0 for d in delays.values()),
 print("largest difference", worst, spill[worst], first_new[worst], delays[worst])
 ```
 
+When can a worker skip the prior service date for a Saturday **at-or-after** lookup? For each route, direction and stop, the last eligible Friday-service clock on Saturday gives a cutoff. If the rider arrives later than that clock, the previous service date has no remaining candidate in that group. Equality still admits the departure. In this feed the service ranges for shared groups were disjoint, so each remaining Friday candidate also changes the answer to a Saturday-service-only search.
+
+| Saturday arrival | Groups where Saturday service alone gives a later clock | Groups where Saturday service alone misses the pickup entirely |
+| --- | ---: | ---: |
+| 00:00 | 5,114 | 72 |
+| 00:30 | 4,642 | 60 |
+| 01:00 | 3,342 | 55 |
+| 01:30 | 1,352 | 12 |
+| 02:00 | 602 | 3 |
+| 02:30 | 124 | 1 |
+| 02:55:00 | 1 | 0 |
+| 02:55:01 | 0 | 0 |
+
+The last affected group was route 16, direction 1, stop 12940. A rider asking for a departure at or after 02:55:00 could still board its Friday-service trip on the schedule. A rider asking for a strictly later trip at the same clock could skip that entire service date. Compute these cutoffs from eligible pickups on the actual service date. For overlapping ranges, a prior-date candidate still requires comparison with the next date's candidate. Append this block to the Friday spillover replay above.
+
+```python
+# On this date every shared group's Saturday service starts after its Friday service ends.
+assert not overlap
+last_spill = {k:max(t for t in daily[k] if 86400 <= t < 172800) for k in spill}
+for elapsed in (0, 1800, 3600, 5400, 7200, 9000, 10500, 10501, 10800):
+    cutoff = 86400 + elapsed
+    remaining = {k for k,t in last_spill.items() if t >= cutoff}
+    print(elapsed, len(remaining & shared), len(remaining - shared),
+          sum(last_spill[k] == cutoff for k in remaining))
+print("last Friday-service pickup", sorted(k for k,t in last_spill.items() if t==max(last_spill.values())))
+```
+
 Among the 33,924 groups with at least four distinct departure times, 4,133 contained a gap longer than 15 minutes between consecutive departures within that hour. Another 10,205 had a largest interior gap of exactly 15 minutes. The longest gap, 51 minutes, occurred on route 238, direction 0, at stop 4023. Its four departures were 13:00, 13:04, 13:55 and 13:59. A reviewer can disprove a 15-minute maximum with the middle two times alone. To establish that maximum for the whole hour, also check the wait at its boundaries, including the first eligible departure afterward.
 
 Continue the replay with the same service date and pickup filter. Each counter key in `times` is a distinct second within the service-day hour.
