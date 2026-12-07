@@ -3575,7 +3575,7 @@ for (declared, installed), n in sorted(counts.items()):
 
 #### Can a pip launcher inside the requested prefix report the host release?
 
-Yes. On Windows x64 with CPython 3.12.16 and host pip 26.2.2, we installed each of two pinned wheels twice. Each destination contained the requested release’s `.dist-info` directory. We invoked its `Scripts/pip.exe` by absolute path from a temporary working directory with `PYTHONHOME` and `PYTHONPATH` unset.
+If a newly installed pip launcher appears to show the wrong version, check the package directory printed by the exact executable. On Windows x64 with CPython 3.12.16 and host pip 26.2.2, we installed each of two pinned wheels twice. Each destination contained the requested release’s `.dist-info` directory. We invoked its `Scripts/pip.exe` by absolute path from a temporary working directory with `PYTHONHOME` and `PYTHONPATH` unset.
 
 | Requested wheel | Fresh `--prefix` launcher reported | Fresh virtual environment launcher reported |
 | --- | --- | --- |
@@ -3585,6 +3585,8 @@ Yes. On Windows x64 with CPython 3.12.16 and host pip 26.2.2, we installed each 
 All four commands exited successfully. When verifying a release, compare the requested version and destination with both fields in `pip --version`: the version and the directory following `from`. In this trial, checking only the exit status and the launcher’s absolute path would have accepted both prefix installations as running the requested release.
 
 In one synthetic support trial, a Groq worker read four launcher reports and correctly classified all four. Every command exited successfully. Row C even reported the requested version, but its import path pointed to the host. The worker flagged both failing rows and cited all four original lines. The single delegation used two requests, 841 input tokens and 635 output tokens. These four structured rows also permit a direct local check. [Prompt, rows, answer and usage](bench/receipts/pip-launcher-provenance.json)
+
+To find the saved diagnosis from the installed CLI, run `free-sidekick benchmarks suggest "Why does pip show the wrong version?" --receipts` and open the matching launcher topic.
 
 Windows replay from the checkout root, with the pinned wheel directory as its first argument:
 
