@@ -30,7 +30,7 @@ def records(path, fields):
         return result
 
 
-def compare(manifest, first, second):
+def compare(manifest, first, second, *, changed_ids_for=None):
     expected = records(manifest, ("id", "group", "truth"))
     runs = []
     for path in (first, second):
@@ -41,6 +41,7 @@ def compare(manifest, first, second):
                 raise ValueError(f"{path}: {len(ids)} {description} IDs, including {min(ids)!r}")
         runs.append(predictions)
     groups = {}
+    changed = {"firstOnly": [], "secondOnly": []}
     cells = ("neither", "secondOnly", "firstOnly", "both")
     for identifier, (group, truth) in expected.items():
         if group not in groups:
@@ -52,6 +53,12 @@ def compare(manifest, first, second):
         else:
             outcome = "secondOnly" if second_correct else "neither"
         groups[group][outcome] += 1
+        if group == changed_ids_for and outcome in changed:
+            changed[outcome].append(identifier)
+    if changed_ids_for is not None:
+        if changed_ids_for not in groups:
+            raise ValueError(f"unknown group {changed_ids_for!r}")
+        return {"group": changed_ids_for, "counts": groups[changed_ids_for], "changedIds": changed}
     return {"examples": len(expected), "groups": groups}
 
 
@@ -60,9 +67,11 @@ if __name__ == "__main__":
     parser.add_argument("manifest", type=Path, help="CSV with id, group and truth columns")
     parser.add_argument("first", type=Path, help="first run CSV with id and prediction columns")
     parser.add_argument("second", type=Path, help="second run with the same schema")
+    parser.add_argument("--changed-ids-for", metavar="GROUP",
+                        help="return this group's counts and IDs correct under exactly one run, in manifest order")
     args = parser.parse_args()
     try:
-        report = compare(args.manifest, args.first, args.second)
+        report = compare(args.manifest, args.first, args.second, changed_ids_for=args.changed_ids_for)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not compare predictions: {error}\n")
     print(json.dumps(report, ensure_ascii=True, sort_keys=True))
