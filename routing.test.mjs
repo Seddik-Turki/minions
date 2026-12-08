@@ -879,6 +879,11 @@ test('saved JSON terminal citations resolve to the captured records', async t =>
   ]);
   answer='terminal:3-999999999999999999999 terminal:5-3 terminal:5-9 terminal:0-3 terminal:3-4oops';
   assert.deepEqual((await run()).sourceLines ?? [],[]);
+  answer='terminal:2 terminal:3 terminal:4';
+  for (const ending of ['\n','\r\n','\r']) {
+    const result=await delegate({task:'Check blank records',terminalOutput:['first','','last',''].join(ending),onlyRoute:'groq'});
+    assert.deepEqual(result.sourceLines.map(({line,text})=>[line,text]),[[2,''],[3,'last']]);
+  }
   answer='other/terminal:1 preterminal:2 terminal:99 terminal:4oops';
   assert.deepEqual((await run()).sourceLines ?? [],[]);
 });

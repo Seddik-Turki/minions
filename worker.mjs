@@ -624,6 +624,12 @@ async function addPublicDocuments(input,docs,signal) {
 function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
+function sourceLinesFor(file, content) {
+  const lines=content.split(/\r?\n/);
+  // A final terminator closes the last log record. Earlier empty records retain their line numbers.
+  if((file==='<terminal>' || isLog(file)) && lines.at(-1)==='') lines.pop();
+  return lines;
+}
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const multipleLogs=files.length>1 && files.every(isLog);
@@ -659,7 +665,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   }
   const excerpts=[];
   function linesFor(file) {
-    if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
+    if(!records.has(file)) records.set(file,sourceLinesFor(file,items.get(file)));
     return records.get(file);
   }
   if(multipleLogs) {
@@ -702,7 +708,7 @@ async function tool(name,args,items,lineStarts) {
     for (const [file,content] of items) {
       if(args.file!==undefined && file!==args.file) continue;
       const first=lineStarts.get(file)??1;
-      const lines=content.split(/\r?\n/);
+      const lines=sourceLinesFor(file,content);
       const start=args.line!==undefined?args.line-first:args.reverse?lines.length-1:0;
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
@@ -719,11 +725,11 @@ async function tool(name,args,items,lineStarts) {
   const content=items.get(args.file);
   const first=lineStarts.get(args.file)??1;
   if (name === 'overview') {
-    const lines=content.split(/\r?\n/);
+    const lines=sourceLinesFor(args.file,content);
     const stride=Math.max(1,Math.ceil(lines.length/18));
     const samples=[];
     for(let i=0;i<lines.length;i+=stride) samples.push((first+i)+': '+lines[i].slice(0,160));
-    if((lines.length-1)%stride) samples.push((first+lines.length-1)+': '+lines.at(-1).slice(0,160));
+    if(lines.length && (lines.length-1)%stride) samples.push((first+lines.length-1)+': '+lines.at(-1).slice(0,160));
     const landmark=/\b(?:error|exception|failed|fatal|export|class|function|def|interface)\b/i;
     const count=lines.reduce((n,line)=>n+Number(landmark.test(line)),0);
     const selected=[];
@@ -738,7 +744,7 @@ async function tool(name,args,items,lineStarts) {
   if (name === 'read_file') {
     const start = args.line ?? first;
     if (!Number.isSafeInteger(start) || start < first) throw Error('Invalid starting line');
-    const lines=content.split(/\r?\n/);
+    const lines=sourceLinesFor(args.file,content);
     if(args.column!==undefined) {
       const column=args.column;
       if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
