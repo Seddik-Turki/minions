@@ -1285,3 +1285,48 @@ assert [(oversized[c], files[c], len(releases[c])) for c in caps] == [
     (229, 29, 27), (133, 19, 19), (57, 19, 19)
 ]
 ```
+
+### Which offset lets a reviewer reopen an exact source excerpt?
+
+In pip 20.0, line 6826 of `pip/_vendor/pyparsing.py` contains the ASCII name `pyparsing_unicode` at zero-based character index 43. Its first byte is at offset 50 within the original line. Opening offset 43 as a byte position gives a different excerpt.
+
+To exercise this case across the pinned wheels, select the first ASCII identifier-shaped run following the first non-ASCII character on each UTF-8 line that has one. This is a reproducible text selection rule covering comments and strings as well as code. It produces 18,227 citations, counting repeated lines across releases. All 18,227 byte ranges reopen the selected text. Using the character index as the byte offset returns different bytes in every case. The sample deliberately selects lines on which the coordinates diverge.
+
+Run after the wheel-manifest check above. Offsets start at the first byte after the preceding LF, or at byte zero on the first line.
+
+```python
+import re
+from collections import Counter
+
+counts = Counter()
+word_pattern = re.compile(r"[a-zA-Z_][a-zA-Z_0-9]*")
+example = None
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for entry in archive.infolist():
+            if not (entry.filename.startswith("pip/") and entry.filename.endswith(".py")):
+                continue
+            for number, raw in enumerate(archive.read(entry).split(b"\n"), 1):
+                if raw.isascii():
+                    continue
+                try:
+                    line = raw.decode("utf-8")
+                except UnicodeDecodeError:
+                    counts["undecodable"] += 1
+                    continue
+                first = re.search(r"[^\x00-\x7f]", line)
+                match = word_pattern.search(line, first.end())
+                if match is None:
+                    continue
+                word = match[0].encode("ascii")
+                column = match.start()
+                offset = len(line[:column].encode("utf-8"))
+                assert raw[offset:offset + len(word)] == word and column < offset
+                counts["citations"] += 1
+                if raw[column:column + len(word)] == word:
+                    counts["same_text_at_wrong_offset"] += 1
+                elif example is None and len(word) > 3:
+                    example = (wheel.name, entry.filename, number, word.decode(), column, offset)
+print(dict(counts), example)
+assert counts == {"citations": 18227}
+```
