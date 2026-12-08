@@ -1226,3 +1226,12 @@ for wheel in wheels:
 print(occurrences, len(path_seen), len(seen))
 print(raw_bytes, path_bytes, shared_bytes)
 ```
+
+**When should the host do this audit locally?** On these 27 wheels, zero of the 3,911 distinct Python payloads contain a line beginning with a literal tab. That gives zero affected files across all 11,548 occurrences. The host already has the wheel bytes and can finish this exact check locally with zero worker requests and zero source bytes sent. The 52,563,186 bytes above describe what a content-deduplicated dispatch would send. A host can reserve delegation for a follow-up that needs interpretation, such as reviewing a flagged line in context.
+
+Append this check to the replay above. The byte boundary is the start of the payload or the byte immediately following LF. Tabs later in a line are outside this audit.
+
+```python
+positive_payloads = sum(bool(line_numbers) for line_numbers in seen.values())
+assert (len(wheels), occurrences, len(seen), positive_payloads) == (27, 11548, 3911, 0)
+```
