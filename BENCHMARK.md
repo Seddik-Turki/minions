@@ -789,3 +789,21 @@ console.log({upfront, saved, better, equal, worse, breakEven: 3 * upfront / save
 """
 subprocess.run(["node", "-e", cost], input=json.dumps(cases), text=True, check=True)
 ```
+
+### Can a free worker produce the compact hourly reply?
+
+In one [synthetic worker trial](bench/receipts/airport-hour-mask.json), Groq's `openai/gpt-oss-120b` read six unordered hourly counts. Request 65794 selects hours 1, 8 and 16. Their counts are 7, 0 and 104, so the required JSON string is `"007000104"`. The worker returned it exactly. The receipt records one tool-backed turn, two requests, 845 input tokens and 430 output tokens. The 1,275 worker tokens cover the whole interaction. The earlier exchange tables count only the serialized request and reply bodies. This single trial measures format compliance on one mask and has no paired baseline.
+
+From the checkout, verify the saved answer against the original rows:
+
+```python
+import csv, json
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/airport-hour-mask.json").read_bytes())
+table = {int(row["hour"]): int(row["count"])
+         for row in csv.DictReader(receipt["terminalOutput"].splitlines())}
+hours = [h for h in range(24) if receipt["requestMask"] & (1 << h)]
+assert hours == receipt["review"]["hours"]
+assert receipt["answer"] == json.dumps("".join(f"{table.get(h, 0):03d}" for h in hours))
+```

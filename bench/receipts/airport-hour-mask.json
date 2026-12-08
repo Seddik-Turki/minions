@@ -1,0 +1,28 @@
+{
+  "task": "Read the synthetic hourly-count table. Request mask 65794 has bit h set when hour h is requested, with bit 0 meaning midnight. Return only a JSON string whose contents concatenate the requested counts, in ascending hour order, exactly three ASCII decimal digits per count. An hour absent from the table has count zero. No prose or citations in the machine-readable answer.",
+  "terminalOutput": "hour,count\n16,104\n9,71\n8,0\n2,31\n1,7\n0,53",
+  "requestMask": 65794,
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "\"007000104\"",
+  "usage": {
+    "requests": 2,
+    "httpAttempts": 2,
+    "inputTokens": 845,
+    "outputTokens": 430,
+    "usageComplete": true
+  },
+  "tools": [
+    "read_file"
+  ],
+  "review": {
+    "verdict": "accepted",
+    "hours": [
+      1,
+      8,
+      16
+    ]
+  }
+}
