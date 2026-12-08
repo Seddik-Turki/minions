@@ -905,7 +905,7 @@ function groqRateLimits(headers) {
   }
   if(Object.keys(windows).length) return {observedAt:new Date(now).toISOString(),...windows};
 }
-async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits) {
+async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits,beforeChatRequest) {
   const {items,pictures}=input;
   const visionOnly=pictures.length>0 && !items.size;
   const selfContained=!pictures.length && !items.size;
@@ -976,6 +976,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       if(!round && filenames.length===1 && !large && !hasJson) prompt.push('First call the read_file function with '+JSON.stringify({file:filenames[0]})+' to get the data.');
       messages[1]={role:'user',content:prompt.join('\n')};
     }
+    beforeChatRequest?.();
     receipt.httpAttempts=round+1;
     const r=await fetch(direct ? directUrl(direct) : new URL('/v1/chat/completions',gateway),{method:'POST',redirect:'error',signal:AbortSignal.any([AbortSignal.timeout(50000),...(signal?[signal]:[])]),
       headers:{'Content-Type':'application/json',...(direct?.anonymous?{}:{'Authorization':'Bearer '+(direct?process.env[direct.key]:process.env.SIDEKICK_KEY)}),'X-FreeLLM-Cache':'off'},
@@ -1186,7 +1187,7 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,preferProbe,preferProbeSince,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,preferProbe,preferProbeSince,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,beforeChatRequest,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1416,7 +1417,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform});
       answer=currentRoute.transport==='cli'
         ? await workCli(currentRoute,task,items,receipt,routeSignal,context,onUsage)
-        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits);
+        : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits,beforeChatRequest);
     }
     catch(e){
       if(receipt.httpAttempts > receipt.requests) receipt.usageComplete=false;

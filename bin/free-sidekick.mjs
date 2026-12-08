@@ -1367,19 +1367,22 @@ else switch (command) {
     const autoCheck = check === 'auto';
     const seed = options['fixture-seed'];
     const cap = options['max-checks'];
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks','summary'].includes(key)) ||
+    const requestCap = options['max-requests'];
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks','max-requests','summary'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage','sample','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
         (options.summary !== undefined && (options.summary !== true || cap === undefined)) ||
+        (requestCap !== undefined && (cap === undefined || typeof requestCap !== 'string' ||
+          !/^(0|[1-9][0-9]*)$/.test(requestCap) || !Number.isSafeInteger(Number(requestCap)))) ||
         (cap !== undefined && (!select || !check || options.preview || options.plan ||
           typeof cap !== 'string' || !/^[1-9][0-9]*$/.test(cap) || !Number.isSafeInteger(Number(cap)))) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.plan !== undefined && (options.plan !== true || !select || !check)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan | --max-checks N [--summary] with --check] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan | --max-checks N [--max-requests N] [--summary] with --check] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {openRouterProbePlan} = await import('./probe-plan.mjs');
@@ -1390,13 +1393,20 @@ else switch (command) {
       }
       if (cap !== undefined) {
         const runs = [];
-        if (plan.models.length) {
+        let requestsUsed = 0;
+        const beforeChatRequest = requestCap === undefined ? undefined : () => {
+          if (requestsUsed >= Number(requestCap)) {
+            throw Object.assign(Error('Probe batch request budget reached'), {reason:'request_budget_reached'});
+          }
+          requestsUsed++;
+        };
+        if (plan.models.length && requestCap !== '0') {
           await prepareEnvironment(options, {openCodeOnly:false});
           const {runProbe} = await import('./run-probe.mjs');
           batch: for (const {model,checks} of plan.models) {
             for (const name of checks) {
               try {
-                const receipt = await runProbe(model,name,seed);
+                const receipt = await runProbe(model,name,seed,beforeChatRequest);
                 runs.push({model,check:name,receipt});
                 if (!receipt.verified) process.exitCode=1;
                 if (receipt.status !== 'completed') break batch;
@@ -1405,7 +1415,7 @@ else switch (command) {
                 process.exitCode=1;
                 break batch;
               }
-              if (runs.length === Number(cap)) break batch;
+              if (runs.length === Number(cap) || requestsUsed === Number(requestCap)) break batch;
             }
           }
         }
@@ -1429,7 +1439,8 @@ else switch (command) {
             workerTokens,httpAttempts,reasonCode,attemptReason,retryAt,retryAtBasis};
         }) : runs;
         const selection = {check,fixtureSeed:plan.fixtureSeed,since:plan.since ?? null,maxChecks:Number(cap)};
-        console.log(JSON.stringify({selection,pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
+        if (requestCap !== undefined) selection.maxRequests = Number(requestCap);
+        console.log(JSON.stringify({selection,...(requestCap !== undefined ? {requestsUsed} : {}),pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
           pendingChecksInPlan:plan.pendingChecks-reviewedChecks,runs:outputRuns,lookupErrors:plan.lookupErrors}, null, 2));
         break;
       }

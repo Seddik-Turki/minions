@@ -188,6 +188,8 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
       if (url !== 'https://openrouter.ai/api/v1/chat/completions') throw Error('Unexpected URL '+url);
       const body = JSON.parse(opts.body);
       if (body.model !== model) throw Error('Unexpected model');
+      if (process.env.TEST_REQUEST_COUNT_FILE)
+        (await import('node:fs')).appendFileSync(process.env.TEST_REQUEST_COUNT_FILE,'x');
       if (process.env.TEST_HTTP_FAILURE)
         return Response.json({error:{message:'mock private response text'}},{status:Number(process.env.TEST_HTTP_FAILURE)});
       if (process.env.TEST_OUTAGE === 'coverage' && JSON.stringify(body.messages).includes('Read the search reports.'))
@@ -270,6 +272,20 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   await writeFile(memory,'');
   env.TEST_ANSWER = 'wrong';
   const batch = (...limit) => cmd('--unreviewed-openrouter',...auto,'--max-checks',...limit);
+  env.TEST_REQUEST_COUNT_FILE = path.join(dir,'chat-calls');
+  for (const limit of [0,1,2]) {
+    await writeFile(env.TEST_REQUEST_COUNT_FILE,'');
+    const capped = batch('3','--max-requests',String(limit));
+    const data = JSON.parse(capped.stdout);
+    assert.equal((await readFile(env.TEST_REQUEST_COUNT_FILE,'utf8')).length,limit);
+    assert.equal(data.requestsUsed,limit);
+    assert.equal(data.selection.maxRequests,limit);
+    assert.equal(data.runs.length,limit === 0 ? 0 : 1);
+    assert.equal(data.reviewedChecks,limit === 2 ? 1 : 0);
+    if (limit === 1) assert.equal(data.runs[0].receipt.attemptReason,'request_budget_reached');
+    await writeFile(memory,'');
+  }
+  delete env.TEST_REQUEST_COUNT_FILE;
   const partial = batch('2');
   assert.equal(partial.status,1,partial.stderr);
   const report = JSON.parse(partial.stdout);
