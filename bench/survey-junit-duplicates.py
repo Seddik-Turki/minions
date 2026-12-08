@@ -387,7 +387,12 @@ if __name__ == "__main__":
                         help="with --case, emit its Nth selected diagnostic in XML order (one-based)")
     parser.add_argument("--expect-body-sha256", metavar="HEX",
                         help="with --diagnostic, verify the selected body against a saved --body-digests hash")
+    parser.add_argument("--expect-report-sha256", metavar="HEX",
+                        help="verify the original --report XML bytes before reading any diagnostic")
     args = parser.parse_args()
+    if args.expect_report_sha256 is not None:
+        if args.report is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_report_sha256):
+            parser.error("--expect-report-sha256 requires --report and a 64-digit hexadecimal digest")
     if args.expect_body_sha256 is not None:
         if args.diagnostic is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_body_sha256):
             parser.error("--expect-body-sha256 requires --diagnostic and a 64-digit hexadecimal digest")
@@ -411,12 +416,20 @@ if __name__ == "__main__":
         if args.junitparser_zip or args.xunit_plugin_zip or args.failure_rows is not None:
             parser.error("--report takes a local XML file and no archive arguments")
         try:
-            def report_rows(path):
-                return failure_rows(ElementTree.parse(path).getroot(), args.include_retries,
+            def report_rows(path, expected=None):
+                if expected is None:
+                    root = ElementTree.parse(path).getroot()
+                else:
+                    raw = path.read_bytes()
+                    actual = hashlib.sha256(raw).hexdigest()
+                    if actual != expected.lower():
+                        raise ValueError(f"report SHA-256 differs: got {actual}")
+                    root = ElementTree.fromstring(raw)
+                return failure_rows(root, args.include_retries,
                                     skipped_only=args.skipped_only, warn_unvisited=True,
                                     require_complete=args.require_complete)
 
-            rows = report_rows(args.report)
+            rows = report_rows(args.report, args.expect_report_sha256)
             if args.compare_bodies is not None:
                 sys.stdout.buffer.write(json_line(compare_bodies(rows, report_rows(args.compare_bodies), by_case=args.by_case)))
             else:

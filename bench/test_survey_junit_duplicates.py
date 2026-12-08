@@ -29,6 +29,22 @@ def run(*args, report):
 
 
 class SharedBodiesTest(unittest.TestCase):
+    def test_report_digest_guards_case_coordinates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "report.xml")
+            raw = REPORT.encode()
+            digest = hashlib.sha256(raw).hexdigest()
+            path.write_bytes(raw)
+            args = ["--case", "1", "2", "--diagnostic", "1"]
+            self.assertEqual(run(*args, report=path), run(*args, "--expect-report-sha256", digest.upper(), report=path))
+            path.write_bytes(raw + b"\n")
+            for expected in (digest, "invalid"):
+                result = subprocess.run([sys.executable, SCRIPT, "--report", path, *args,
+                                         "--expect-report-sha256", expected], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"SHA-256 differs" if expected == digest else b"64-digit", result.stderr)
+
     def test_compare_bodies_uses_content_and_multiplicity_across_reports(self):
         with tempfile.TemporaryDirectory() as folder:
             before, after = (Path(folder) / name for name in ("before.xml", "after.xml"))

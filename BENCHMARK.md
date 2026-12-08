@@ -27821,7 +27821,7 @@ Across the same pinned archives, 84 reports contained 193 direct testcase occurr
 | Suite name, classname and case name | 189 | 0 | 4 |
 | Suite occurrence and case occurrence within it | 193 | 0 | 0 |
 
-In the Jenkins Boost.Test `testcase12/result.xml` fixture, suite 2 contains three cases named `TestBERIntegerConstraintsWithValue`, all with the same classname. Only case 3 has a failure or error element. A host checking a worker's diagnosis can give it the report revision and the one-based suite and case positions alongside human-readable names. The positions identify a case within that exact report and can change across builds.
+In the Jenkins Boost.Test `testcase12/result.xml` fixture, suite 2 contains three cases named `TestBERIntegerConstraintsWithValue`, all with the same classname. Only case 3 has a failure or error element. A host checking a worker's diagnosis can give it the report revision and the one-based suite and case positions alongside human-readable names. The positions identify a case within that exact report and can change across builds. A coordinator can pin the raw XML bytes when fetching the evidence with `python bench/survey-junit-duplicates.py --report result.xml --case 2 3 --expect-report-sha256 HEX`. Supply the SHA-256 recorded when assigning that report. A digest mismatch exits before any diagnostic is emitted.
 
 Run the following with the same two archive arguments as the failure-rank replay. Suite positions follow document order. Case positions count direct testcase children within a suite.
 
