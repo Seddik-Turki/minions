@@ -2025,3 +2025,71 @@ for (const body of [runs, shared, summary]) {
   console.log(Buffer.byteLength(text), enc.encode(text).length);
 }
 ```
+
+### Can 30 random flight reviews find missing arrival delays at every airport?
+
+A coordinator assigns 30 distinct flight rows to reviewers. Each reviewer can report whether its row has a blank arrival delay. Finding one example anywhere and finding one at each airport lead to different assignments. In this retrospective replay the coordinator can use the full export's rates to evaluate the assignments. A new export would need its own evidence about those rates.
+
+| Assignment | Chance of a blank anywhere | Chance of a blank at all three airports |
+|---|---:|---:|
+| Uniform sample of 30 across the export | 57.35% | 1.26% |
+| Uniform sample of 10 per airport | 57.42% | 1.41% |
+| Uniform sample of 30 at LGA | 64.19% | 0% |
+
+Among all 496 fixed airport allocations totaling 30, ten reviews per airport maximized the chance of covering all three. Its chance still fell below 2%. For an equal-quota plan, 161 reviews per airport gave 94.9764% coverage and 162 gave 95.0872% (486 reviews total). This calculation assumes sampling without replacement and accurate inspection of every sampled row. For this CSV the blank is machine-readable, so a coordinator with the complete export can count it exactly. Sampling is relevant when the review budget limits access to individual records.
+
+Run beside the pinned nycflights13 export saved as `flights.csv`. The replay checks the pooled three-airport probability by two exact calculations, inclusion-exclusion and conditioning on the allocation of the 30 reviews.
+
+```python
+from collections import Counter
+from fractions import Fraction
+from itertools import combinations
+from math import comb, prod
+from pathlib import Path
+import csv, hashlib
+
+path = Path("flights.csv")
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+rows, blanks = Counter(), Counter()
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        origin = row["origin"]
+        rows[origin] += 1
+        blanks[origin] += row["arr_delay"] == ""
+airports = sorted(rows)
+assert airports == ["EWR", "JFK", "LGA"]
+budget = 30
+def miss(n, positives, k):
+    return Fraction(comb(n - positives, k), comb(n, k))
+
+# In a pooled draw, exclude unions of the events "airport a has no sampled blank".
+n = sum(rows.values())
+pooled_all = sum((-1)**size * miss(n, sum(blanks[a] for a in group), budget)
+                 for size in range(4) for group in combinations(airports, size))
+pooled_any = 1 - miss(n, sum(blanks.values()), budget)
+rates = {a: [miss(rows[a], blanks[a], k) for k in range(budget+1)] for a in airports}
+def fixed(counts):
+    misses = [rates[a][k] for a, k in zip(airports, counts)]
+    return 1 - prod(misses), prod(1 - m for m in misses)
+allocations = [(i, j, budget-i-j) for i in range(budget+1) for j in range(budget-i+1)]
+best = max(allocations, key=lambda counts: fixed(counts)[1])
+best_any = max(allocations, key=lambda counts: fixed(counts)[0])
+# Independently condition on how many pooled draws landed at each airport.
+weighted = sum(prod(comb(rows[a], k) for a, k in zip(airports, counts)) * fixed(counts)[1]
+               for counts in allocations)
+assert weighted / comb(n, budget) == pooled_all
+assert best == (10, 10, 10)
+print([(a, rows[a], blanks[a]) for a in airports])
+for label, values in [("pooled", (pooled_any, pooled_all)),
+
+                      (best, fixed(best)), (best_any, fixed(best_any))]:
+    print(label, *(round(float(p)*100, 4) for p in values))
+
+# Use the same quota at all three airports and find the first 95% coverage point.
+def all_equal(k):
+    return prod(1 - miss(rows[a], blanks[a], k) for a in airports)
+k = 1
+while all_equal(k) < Fraction(95, 100):
+    k += 1
+print(k, *(round(float(all_equal(i))*100, 4) for i in (k-1, k)))
+```
