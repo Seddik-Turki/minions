@@ -36,6 +36,7 @@
     "demo/units.cjs",
     "retry-delay-pilot.json",
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
+    "bench/replay-flight-dispatch.py",
     "bench/LONG-SESSION.md",
     "bench/SUMMARY.md",
     "bench/longbench/SUMMARY.md"
