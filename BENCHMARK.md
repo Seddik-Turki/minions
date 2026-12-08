@@ -742,3 +742,50 @@ console.log(stats);
 """
 subprocess.run(["node", "-e", measure], input=json.dumps(exchanges), text=True, check=True)
 ```
+
+### When does sending a cap before every airport reply pay off?
+
+A worker can send its highest hourly count as a separate JSON number before sending its histogram. If the histogram is lost but the cap survives, the parent can discard any hour whose known count plus the cap falls below the current leader. Across all 1,095 single-airport holdouts, that cap-only test requested exactly the same hours as the preceding total-plus-cap test. This equivalence was observed on this archive.
+
+Sending all three caps every day costs 2,190 body tokens across 365 days, or six per day. If exactly one histogram is lost, the selective exchange saves more than the three caps cost in 1,093 of the 1,095 date/airport cases and breaks even in the other two. If every histogram arrives, the parent still pays the six tokens and gains nothing from the caps.
+
+Suppose each date has the same probability of losing exactly one histogram, each of its three airports is equally likely to be the one affected, and otherwise all histograms arrive. The average gross saving per interrupted day is 9,626 / 1,095 tokens. **The expected body-token saving turns positive only above a 68.25% daily interruption probability** (exact break-even 6,570 / 9,626). Under that model, occasional lost replies favor simply requesting the whole histogram on failure. This compares proactive caps with full retries. The calculation excludes tool envelopes, initial histogram traffic common to both strategies, and outages that also lose the cap.
+
+Append to the preceding retry exchange replay:
+
+```python
+cases = []
+for date, parts in sorted(counts.items()):
+    for airport, hist in sorted(parts.items()):
+        cap = max(hist.values())
+        known = [sum(h[t] for k, h in parts.items() if k != airport) for t in range(24)]
+        hours = [t for t in range(24) if known[t] + cap >= max(known)]
+        mask = sum(1 << t for t in hours)
+        cases.append([body(cap), body(mask), body("".join(f"{hist[t]:03d}" for t in hours))])
+        reference = exchanges[len(cases)-1]
+        assert reference[2] == cases[-1][1:]  # Matches the total-plus-cap rule.
+        cases[-1].extend(reference[0])  # Full retry request and reply.
+
+cost = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+let upfront = 0, saved = 0, better = 0, equal = 0, worse = 0;
+for (let i = 0; i < rows.length; i += 3) {
+  const day = rows.slice(i, i + 3);
+  const overhead = day.reduce((n, r) => n + enc.encode(r[0]).length, 0);
+  upfront += overhead;
+  for (const [,request,reply,fullRequest,fullReply] of day) {
+    const fullCost = enc.encode(fullRequest).length + enc.encode(fullReply).length;
+    const gain = fullCost - enc.encode(request).length - enc.encode(reply).length;
+    saved += gain;
+    const net = gain - overhead;
+    if (net > 0) better++;
+    else if (net === 0) equal++;
+    else worse++;
+  }
+}
+console.log({upfront, saved, better, equal, worse, breakEven: 3 * upfront / saved});
+"""
+subprocess.run(["node", "-e", cost], input=json.dumps(cases), text=True, check=True)
+```
