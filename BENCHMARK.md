@@ -32,6 +32,8 @@ The native trace showed a child Read and two additional parent Read calls. The S
 
 Including worker attempts, the Sidekick arm used **50,118 reported tokens** against **169,836** for the native arm, a 70.5% reduction. Groq used 440 tokens before its follow-up request was rejected. NVIDIA used 1,587 tokens to finish the task. The DeepSeek and Cohere attempts recorded zero tokens. The [build-log receipt](build-log-pilot.json) includes both final answers, host usage, tool calls and usage by worker route. These totals sum the counts reported by each provider, whose tokenizers can differ. All four build-log final events explicitly reported zero cache-creation and zero cache-read input tokens. Adding those host fields leaves both the native-subagent and separate direct-read comparisons unchanged. The receipt records what the gateway reported. Its upstream cache behavior was unobserved.
 
+The same four Claude Code result events also contain a per-model usage breakdown. In the native-child run, `modelUsage["auto:claude-free"]` reports 173,060 input and 1,161 output tokens (174,221 total), 4,385 above the final `usage` total. The two fields agree in the other three runs (48,091, 48,067 and 48,182 host tokens). Using the per-model field throughout gives a 71.2% reduction for the pilot pair, calculated as 1 − 50,118 / 174,221. The published 70.5% uses the final `usage` field throughout. Both calculations include the same 2,027 worker tokens.
+
 ## Other live checks
 
 ### UTF-8 quota repair
