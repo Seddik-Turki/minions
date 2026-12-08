@@ -1368,6 +1368,11 @@ else switch (command) {
     const seed = options['fixture-seed'];
     const cap = options['max-checks'];
     const requestCap = options['max-requests'];
+    for (const flag of ['--max-checks','--max-requests']) {
+      if (rest.filter(arg => arg === flag || arg.startsWith(flag+'=')).length > 1) {
+        fail('Repeated '+flag+'; supply one batch limit');
+      }
+    }
     if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks','max-requests','summary'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||

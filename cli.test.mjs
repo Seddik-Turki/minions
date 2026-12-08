@@ -19,6 +19,21 @@ test('probe rejects unsupported selectors before preparing a live route', () => 
     assert.match(run.stderr, /Usage: free-sidekick probe/);
   }
 });
+test('probe rejects repeated budgets before accessing the catalog', () => {
+  const offline = 'data:text/javascript,globalThis.fetch=()=>{console.error("unexpected fetch");throw Error("offline")}';
+  for (const [name, first, second] of [
+    ['max-requests','0','10'], ['max-requests','10','0'], ['max-checks','1','2'], ['max-checks','2','1']
+  ]) {
+    const other = name === 'max-requests' ? '--max-checks=2' : '--max-requests=0';
+    const args = ['--import',offline,bin,'probe','--unreviewed-openrouter','--check','log',other,
+      '--'+name, first, '--'+name+'='+second];
+    const result = spawnSync(process.execPath,args,{encoding:'utf8'});
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,new RegExp('Repeated --'+name));
+    assert.doesNotMatch(result.stderr,/unexpected fetch/);
+  }
+});
 test('unreviewed OpenRouter probe selects by exact terminal history', async t => {
   const {dir} = await ownedTempDir(t, 'minions-probe-selection-');
   const mock = path.join(dir, 'catalog.mjs');
