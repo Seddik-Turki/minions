@@ -27810,6 +27810,75 @@ for filename, (prefix, sha) in zip(sys.argv[1:], sources, strict=True):
 print(counts, worst)
 ```
 
+#### Can a worker identify a failed testcase by name?
+
+Across the same pinned archives, 84 reports contained 193 direct testcase occurrences with a direct `failure` or `error` child. For each such occurrence, we looked up its label among **all** direct testcase children of unqualified suites in the same report. Missing attributes were represented by a shared null value. A mixed match means the citation could resolve to either a failing case or one with neither outcome element. The counts below are failing occurrences, including those in converted fixture copies.
+
+| Fields in the citation | Unique occurrence | Several, all failing | Several, mixed outcomes |
+|---|---:|---:|---:|
+| Case name | 153 | 4 | 36 |
+| Suite name and case name | 157 | 0 | 36 |
+| Suite name, classname and case name | 189 | 0 | 4 |
+| Suite occurrence and case occurrence within it | 193 | 0 | 0 |
+
+In the Jenkins Boost.Test `testcase12/result.xml` fixture, suite 2 contains three cases named `TestBERIntegerConstraintsWithValue`, all with the same classname. Only case 3 has a failure or error element. A host checking a worker's diagnosis can give it the report revision and the one-based suite and case positions alongside human-readable names. The positions identify a case within that exact report and can change across builds.
+
+Run the following with the same two archive arguments as the failure-rank replay. Suite positions follow document order. Case positions count direct testcase children within a suite.
+
+```python
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+import sys
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+pins = [("/tests/data/", "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"),
+        ("/src/test/resources/", "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3")]
+totals = defaultdict(Counter)
+reports = failures = 0
+example = None
+for filename, (prefix, digest) in zip(sys.argv[1:], pins, strict=True):
+    assert sha256(Path(filename).read_bytes()).hexdigest() == digest
+    with ZipFile(filename) as archive:
+        for member in sorted(archive.namelist()):
+            if prefix not in member or not member.endswith(".xml"):
+                continue
+            try:
+                root = ET.fromstring(archive.read(member))
+            except ET.ParseError:
+                continue
+            if root.tag not in {"testsuite", "testsuites"}:
+                continue
+            rows = []
+            for i, suite in enumerate(root.iter("testsuite"), 1):
+                for j, case in enumerate(suite.findall("testcase"), 1):
+                    failed = any(child.tag in {"failure", "error"} for child in case)
+                    rows.append((suite.get("name"), case.get("classname"), case.get("name"), i, j, failed))
+            if not any(row[-1] for row in rows):
+                continue
+            reports += 1
+            failures += sum(row[-1] for row in rows)
+            for label, fields in [("name", (2,)), ("suite+name", (0, 2)),
+                                  ("suite+class+name", (0, 1, 2)), ("position", (3, 4))]:
+                groups = defaultdict(list)
+                for row in rows:
+                    groups[tuple(row[k] for k in fields)].append(row)
+                for key, group in groups.items():
+                    n = sum(row[-1] for row in group)
+                    if not n:
+                        continue
+                    category = "unique" if len(group) == 1 else "all_failed" if len(group) == n else "mixed"
+                    totals[label][category] += n
+                    if example is None and label == "suite+class+name" and category == "mixed":
+                        example = member.split(prefix, 1)[1], key, [(r[3], r[4], r[-1]) for r in group]
+print(reports, failures)
+for label, counts in totals.items():
+    assert sum(counts.values()) == failures
+    print(label, *(counts[c] for c in ("unique", "all_failed", "mixed")))
+print(example)
+```
+
 ### How much of a tester download comes from Git history?
 
 At Minions commit `b6448c0f`, the installable npm tarball was 1,559,108 bytes and contained 471 release files. The cloneable development-branch bundle was 7,997,235 bytes. Those downloads differ in both contents and format. To isolate the contribution of history, we cloned the bundle into a temporary bare repository, created one parentless commit with the same root tree, and bundled that snapshot with the same Git executable and one packing thread. The snapshot bundle was 2,802,365 bytes. The two Git bundles differed by about 5.19 MB while delivering exactly the same 574 checkout paths (root tree `1e36cd3f6ceaf032367dfedd4dec2ca03a071350`). Compressed sizes can vary with the Git pack and snapshot commit metadata.
