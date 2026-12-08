@@ -40,6 +40,7 @@
     "demo/units.cjs",
     "retry-delay-pilot.json",
     "bench/receipts/airport-hour-mask.json",
+    "bench/receipts/airport-missing-worker-review.json",
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
     "bench/replay-flight-dispatch.py",
     "bench/median-worker.py",
