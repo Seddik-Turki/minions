@@ -88,31 +88,44 @@ def slowest(root, exclude_skipped=False, summary=False):
     return result
 
 
-def first_failure_rank(root, exclude_skipped=False):
+def first_failure_rank(root, exclude_skipped=False, bound_missing=False):
     report = slowest(root, exclude_skipped=exclude_skipped, summary=True)
     ranking = report.pop("overallRanking")
     del report["timedMaximum"], report["casesAtMaximum"]
     report.update(status=ranking, earliestRank=None, latestRank=None)
-    if ranking in {"unknown", "no_cases"}:
+    if ranking == "no_cases" or report["outsideSuiteLayout"] or report["invalid"]:
+        return report
+    if report["missing"] and not bound_missing:
         return report
 
     passing_times = []
     slowest_failure = None
+    missing_failures = missing_passes = 0
     for suite in suites_in_order(root):
         for case in suite.findall("testcase"):
             if exclude_skipped and case.find("skipped") is not None:
                 continue
+            failed = case.find("failure") is not None or case.find("error") is not None
+            if case.get("time") is None:
+                if failed:
+                    missing_failures += 1
+                else:
+                    missing_passes += 1
+                continue
             duration = seconds(case.get("time"))
-            if case.find("failure") is None and case.find("error") is None:
+            if not failed:
                 passing_times.append(duration)
             elif slowest_failure is None or slowest_failure < duration:
                 slowest_failure = duration
-    if slowest_failure is None:
+    if slowest_failure is None and not missing_failures:
         report["status"] = "no_failure"
     else:
-        report.update(status="complete",
-                      earliestRank=1 + sum(t > slowest_failure for t in passing_times),
-                      latestRank=1 + sum(t >= slowest_failure for t in passing_times))
+        # An untimed failure can rank first. For the opposite extreme, assign
+        # untimed failures zero and place every untimed non-failure ahead.
+        floor = slowest_failure if slowest_failure is not None else Decimal(0)
+        report.update(status="bounded" if report["missing"] else "complete",
+                      earliestRank=1 if missing_failures else 1 + sum(t > floor for t in passing_times),
+                      latestRank=1 + missing_passes + sum(t >= floor for t in passing_times))
     return report
 
 
@@ -370,7 +383,11 @@ if __name__ == "__main__":
                         help="list the longest cases covering half the summed case time, including cutoff ties")
     parser.add_argument("--first-failure-rank", action="store_true",
                         help="bound the first failure/error rank when cases are ordered by decreasing duration")
+    parser.add_argument("--bound-missing-times", action="store_true",
+                        help="bound first-failure ranks over all nonnegative completions of absent time attributes")
     args = parser.parse_args()
+    if args.bound_missing_times and not args.first_failure_rank:
+        parser.error("--bound-missing-times requires --first-failure-rank")
     if args.first_failure_rank and (args.report is None or args.half_time_cases or args.cumulative_by
                                     or args.summary or args.failure_times or args.suite_totals):
         parser.error("--first-failure-rank requires --report and cannot be combined with another projection")
@@ -392,7 +409,7 @@ if __name__ == "__main__":
         try:
             root = ET.parse(args.report).getroot()
             if args.first_failure_rank:
-                result = first_failure_rank(root, args.exclude_skipped)
+                result = first_failure_rank(root, args.exclude_skipped, args.bound_missing_times)
             elif args.half_time_cases:
                 result = half_time_cases(root, args.exclude_skipped)
             elif args.cumulative_by:

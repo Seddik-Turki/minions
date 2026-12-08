@@ -9,6 +9,19 @@ slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_untimed_failure_rank_bounds(self):
+        rank = survey["first_failure_rank"]
+        for cases, expected in [
+            ('<testcase time="0"/><testcase><error/></testcase>', ("bounded", 1, 2)),
+            ('<testcase time="2"/><testcase time="1"><failure/></testcase><testcase/>', ("bounded", 2, 3)),
+            ('<testcase/><testcase><failure/></testcase>', ("bounded", 1, 2)),
+            ('<testcase/>', ("no_failure", None, None)),
+            ('<testcase time="NaN"><error/></testcase>', ("unknown", None, None)),
+        ]:
+            root = ElementTree.fromstring("<testsuite>" + cases + "</testsuite>")
+            result = rank(root, bound_missing=True)
+            self.assertEqual((result["status"], result["earliestRank"], result["latestRank"]), expected)
+
     def test_first_failure_rank_counts_ties_and_skips(self):
         root = ElementTree.fromstring('<testsuite><testcase time="3"/><testcase time=".20"/>'
                                       '<testcase time="2e-1"><error/></testcase><testcase time=".2"><failure/></testcase>'

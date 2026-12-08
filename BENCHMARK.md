@@ -27743,7 +27743,7 @@ print(sorted(examples.items()))
 
 ### Will the slowest tests show the worker a failure?
 
-Run `python bench/survey-junit-timings.py --report results.xml --first-failure-rank`. For a complete ranking, a budget below `earliestRank` misses all failures, while a budget at or above `latestRank` always includes one. Between those bounds the answer depends on tie order. Missing times or cases outside the supported suite layout return `unknown`.
+Run `python bench/survey-junit-timings.py --report results.xml --first-failure-rank`. For a complete ranking, a budget below `earliestRank` misses all failures, while a budget at or above `latestRank` always includes one. Between those bounds the answer depends on tie order. By default, missing times or cases outside the supported suite layout return `unknown`. Add `--bound-missing-times` to consider every nonnegative duration for a missing time attribute, preserving ties. Invalid time values and unsupported layouts still return `unknown`. Among the six failing fixtures with incomplete timing, a five-case packet guarantees a hit in five. The remaining NUnit3 testcase3 result allows a first failure anywhere from rank 1 to 16. The Valgrind testcase1 result guarantees a failure at rank 1 even with one missing time.
 
 A CI coordinator has a failing JUnit report and room to send only a few testcase occurrences. We replayed a policy that forwards cases in descending duration. A hit means the packet includes at least one testcase with a direct `failure` or `error` child. The analysis counts unqualified XML tags and includes skipped cases in the ranking when timed. It measures recorded outcomes, not the cause of a CI job failure.
 
