@@ -1389,6 +1389,14 @@ On the 336,776-row export, 9,430 rows qualify. The three workers returned 60 can
 
 The three ID-array replies occupy **414 bytes** combined, versus **63,770 bytes** for all eligible IDs in source order. Both sizes include one LF per compact JSON array. The worker assignments, seed, pinned export, message framing and any subsequent retrieval of the 20 rows are outside those totals. This selects examples for inspection. Estimating an airport-specific rate would require an appropriate sampling design.
 
+To apply the method to your own CSV, use the packaged Python 3 utility. For the pinned export:
+
+```sh
+python bench/sample-csv-ids.py flights.csv --id rownames --where-blank arr_delay --seed minions-flight-audit-v1 --count 20
+```
+
+Each worker can run the same command on its disjoint shard and save stdout as JSON. On the host, replace the CSV path with the packet filenames and add `--merge`, keeping all settings identical. Eligible IDs must be unique across the input and are preserved as text, including leading zeroes. Duplicate validation holds the seen IDs in memory. The host checks packet settings and duplicate returned IDs. It relies on the caller to assign every shard exactly once and on each worker to scan its complete input. Packet metadata adds bytes beyond the ID-only figures above.
+
 Pass the path to the same digest-pinned flights CSV used above:
 
 ```python
