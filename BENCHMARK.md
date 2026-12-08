@@ -1983,3 +1983,45 @@ One live Groq GPT-OSS-120B trial used a seven-line synthetic capture. Run B expe
 The worker correctly withheld publication, selected Newark for a retry, and identified LaGuardia as complete. Its three cited excerpts matched the capture. The task required `terminal:N` citations and the answer used prose line references, so it failed that formatting requirement. One tool-backed attempt made two requests and used 815 input and 388 output tokens. This measures one worker answer. The trial had no paired host baseline. [Inspect the prompt, capture, answer, excerpts and receipt](bench/receipts/airport-missing-worker-review.json).
 
 A second fresh Groq GPT-OSS-120B delegation used the identical capture and asked for six named JSON fields. The reply parsed as raw JSON and correctly supplied the publish decision, both airports and the two airport-specific citations. The roster citation was an empty string; the expected roster is on line 1. A schema check that only requires a string would accept the empty value. Checking each citation against its expected source line catches the omission. The receipt carried no extracted source lines, so the two literal citations were checked directly against the capture. This attempt used three requests, 1,855 input tokens and 623 output tokens. Each prompt was tried once. [Inspect the structured reply and expected fields](bench/receipts/airport-structured-worker-review.json).
+
+### How much probe evidence does a coordinator need to choose a model?
+
+Two workers received the same search-coverage fixture with seed 7. Both mentioned the expected request ID. Groq enclosed it in quotation marks and received an incorrect verdict under the exact-answer rule. NVIDIA returned the bare ID and passed. A coordinator choosing on this fixture can distinguish the outcomes from six fields per worker. A coordinator checking the grading independently also needs the original answers and fixture.
+
+| Reply body for both workers | UTF-8 bytes | o200k_base tokens |
+|---|---:|---:|
+| Both complete run objects | 2,136 | 799 |
+| One shared fixture plus both remaining run objects | 1,881 | 683 |
+| Provider, model, verdict, expected ID mentioned, requests and tokens | 265 | 80 |
+
+The middle packet reconstructs every original field. The six-field summary carries the saved verdict and usage, and drops the quotation evidence. These are serialized coordinator-input sizes for one saved pair. Worker inference consumed 1,624 and 2,232 tokens respectively. Request framing and host reasoning are outside the table.
+
+Run the following CommonJS block from the checkout with `js-tiktoken@1.0.21` available.
+
+```js
+const assert = require('node:assert/strict');
+const {runs} = require('./bench/receipts/matched-coverage-probe-seed-7.json');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const shared = {
+  checkInput: runs[0].checkInput,
+  runs: runs.map(({checkInput, ...rest}) => rest)
+};
+assert.deepEqual(shared.runs.map(run => ({...run, checkInput: shared.checkInput})), runs);
+const summary = runs.map(({served, review, attempts, coverageAnswer}) => ({
+  provider: served.provider,
+  model: served.model,
+  verdict: review.verdict,
+  mentionedExpected: coverageAnswer.mentionedIds.includes(coverageAnswer.expectedId),
+  requests: attempts.reduce((n, a) => n + a.requests, 0),
+  tokens: attempts.every(a => a.usageComplete)
+    ? attempts.reduce((n, a) => n + a.inputTokens + a.outputTokens, 0) : null
+}));
+for (const [i, run] of runs.entries()) {
+  const bareId = run.answer === run.coverageAnswer.expectedId;
+  assert.equal(summary[i].verdict, bareId ? 'accepted' : 'incorrect');
+}
+for (const body of [runs, shared, summary]) {
+  const text = JSON.stringify(body) + '\n';
+  console.log(Buffer.byteLength(text), enc.encode(text).length);
+}
+```
