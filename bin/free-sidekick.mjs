@@ -736,7 +736,12 @@ async function doctor(options) {
   const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   const report = await capabilityReport({view: 'summary'});
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
-  else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
+  else if (openCode === 'missing') {
+    const scope = options.workspace ? ' --workspace ' + shellArgument(workspace) : '';
+    line(null, 'OpenCode CLI not found. After installing it, run ' + launcher + ' connect opencode' + scope);
+    if (!process.env.SIDEKICK_OPENROUTER_FREE_KEY)
+      line(null, 'For setup with OpenRouter browser sign-in, run ' + launcher + ' connect openrouter' + scope);
+  }
   else {
     const openCodeRoutes = report.providers.find(p => p.provider === 'opencode')?.models ?? [];
     if (!openCodeRoutes.length) {

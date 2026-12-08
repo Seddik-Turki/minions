@@ -1958,7 +1958,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     for(const registration of ['.mcp.json','.codex/config.toml','.sidekick/fallback-policy'])
       await assert.rejects(readFile(path.join(home,registration)),{code:'ENOENT'});
     const doctorMissing=cli(base,'doctor');
-    assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
+    assert.match(doctorMissing.stdout,/OpenCode CLI not found.*node .*free-sidekick\.mjs'? connect opencode/);
+    assert.match(doctorMissing.stdout,/OpenRouter browser sign-in.*node .*free-sidekick\.mjs'? connect openrouter/);
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
     const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
     const keyLine=id=>doctorMissing.stdout.split('\n').find(l=>l.includes(providers.find(p=>p.id===id).label+':'))??'';
