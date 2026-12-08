@@ -631,7 +631,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const location=file.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'#L(?=\\d+\\b(?![:-])))'
-      : literal+':';
+      : file==='<terminal>' && !items.has('terminal') ? '(?:<terminal>|terminal):' : literal+':';
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
     for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
   }
