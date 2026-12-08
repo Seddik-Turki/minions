@@ -52,6 +52,6 @@ After the first verified worker, or when asked to expand coverage, run `free-sid
 
 If `connect opencode` reports that the CLI is missing or disabled, or no route passes, report that to the user. Do not switch to OpenRouter or any other sign-in without their agreement. Browser consent belongs to the user. Report the model and verified tool result. Existing installations can delegate directly.
 
-For a newly listed OpenRouter model, read `sidekick://providers/openrouter/probe-plan/7` to see which checks still need a verdict on fixture seed 7. Follow **Choosing models** in REFERENCE.md to run a check and use the results.
+For a newly listed OpenRouter model, read `sidekick://providers/openrouter/probe-plan/7` to see which checks still need a verdict on fixture seed 7. When testing a batch under a provider request allowance, pass that allowance with `--max-requests` alongside `--max-checks`. Follow **Choosing models** in REFERENCE.md for the command and how to use the results.
 
 When the user asks to discover a provider or adapt to a change, lead the investigation. Use your host's web search as well as the shared catalog. A request to research covers public lookups. Use the scope of consent already given for account access, probes and routing. Follow **Provider research and integration** in REFERENCE.md for the inspection command, evidence to collect, and how to handle a provider the catalog has never seen.
