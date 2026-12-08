@@ -14,6 +14,8 @@ let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
 const probePlanUri='sidekick://providers/openrouter/probe-plan';
 const resources=[
+  {uri:'sidekick://guides/worker-recovery',name:'Worker outage recovery: assignments, workload history and retryable replies',mimeType:'text/markdown'},
+  {uri:'sidekick://replays/aircraft-recovery.py',name:'Aircraft worker recovery benchmark replay (Python source)',mimeType:'text/plain'},
   {uri:probePlanUri,name:'Missing OpenRouter model capability checks',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
@@ -187,6 +189,8 @@ async function respond(msg){
         : resource.uri==='sidekick://providers/free/vision' ? JSON.stringify(await providerSummary({vision:true}))
         : resource.uri==='sidekick://providers/free' ? JSON.stringify(await providerSummary())
         : resource.uri==='sidekick://providers/changes' ? JSON.stringify(await savedChangesResource())
+        : resource.uri==='sidekick://guides/worker-recovery' ? await readFile(new URL('./skills/free-sidekick/WORKER-RECOVERY.md',import.meta.url),'utf8')
+        : resource.uri==='sidekick://replays/aircraft-recovery.py' ? await readFile(new URL('./bench/replay-aircraft-recovery.py',import.meta.url),'utf8')
         : resource.uri==='skill://sidekick-usage/SKILL.md' ? await readFile(new URL('./codex/skills/sidekick-usage/SKILL.md',import.meta.url),'utf8')
         : await readFile(new URL('./skills/free-sidekick/'+resource.uri.split('/').pop(),import.meta.url),'utf8');
       result={contents:[{uri:resource.uri,mimeType:resource.mimeType,text}]};
