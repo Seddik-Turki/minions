@@ -119,6 +119,10 @@ test('provider coverage separates local credentials, trials and catalog routes w
   assert.equal(row('cloudflare').state,'account_id_missing');
   assert.match(row('cerebras').terms,/trial/i);
   assert.match(row('cerebras').setup,/keys set cerebras/);
+  assert.deepEqual(row('cerebras').localInvocation,{command:process.execPath,args:[bin,'keys','set','cerebras']});
+  assert.deepEqual(row('cloudflare').localInvocation,{command:process.execPath,args:[bin,'keys','set-account','cloudflare','--account','<id>']});
+  assert.equal(row('groq').localInvocation,undefined);
+  assert.equal(row('opencode').localInvocation,undefined);
 });
 
 test('the rpc test helper rejects promptly when the server exits before replying, and cleans up', async t => {

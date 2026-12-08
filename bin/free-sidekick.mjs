@@ -1009,7 +1009,11 @@ else switch (command) {
           state='account_id_missing';
           setup='free-sidekick keys set-account '+p.id+' --account <id>';
         }
-        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup};
+        // Catalog setup commands use fixed tokens, including the account ID placeholder.
+        const localInvocation = setup?.startsWith('free-sidekick ')
+          ? {command:process.execPath,args:[binPath,...setup.split(' ').slice(1)]}
+          : undefined;
+        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup,localInvocation};
       });
       console.log(JSON.stringify({scope:'Catalogued direct providers and keyless OpenCode on this machine. Configuration alone does not verify current access or remaining quota.',providers:rows},null,2));
       break;
