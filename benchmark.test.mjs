@@ -445,6 +445,13 @@ test('usage compare reads raw Claude and Codex transcripts with the paired-summa
     const raw=compare(...files,'--worker-history',history);
     assert.equal(raw,compare(pair));
     assert.equal(JSON.parse(raw).baselineMinusMinionsReportedTokens,40);
+    for (const [index, file] of files.entries()) {
+      const source = (await readFile(file, 'utf8')).replaceAll('\n', '\r\n');
+      const bytes = Buffer.from('\ufeff' + source, 'utf16le');
+      await writeFile(file, index ? bytes.swap16() : bytes);
+    }
+    await writeFile(history, Buffer.from('\ufeff{"kind":"review"}', 'utf16le'));
+    assert.equal(compare(...files, '--worker-history', history), raw);
     if(host==='claude') assert.equal(compare(...files,'--require-prompt-match'),raw);
     else assert.throws(()=>compare(...files,'--require-prompt-match'),/Prompt match requires/);
   }
