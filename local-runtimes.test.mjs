@@ -266,6 +266,13 @@ test('connect local --runtime verifies a real delegation and saves the selection
     const receipt = JSON.parse(run.stdout.slice(run.stdout.indexOf('{')));
     assert.equal(receipt.verified, true);
     assert.deepEqual([receipt.worker.provider, receipt.worker.model], [id, 'tool-model']);
+    assert.equal(receipt.registered, true);
+    assert.deepEqual([...receipt.registeredHosts].sort(), ['claude', 'codex']);
+    const claude = JSON.parse(await readFile(path.join(home, '.mcp.json'), 'utf8'));
+    assert.equal(claude.mcpServers['free-sidekick'].command, process.execPath);
+    const codex = await readFile(path.join(home, '.codex', 'config.toml'), 'utf8');
+    assert.match(codex, /\[mcp_servers\.free-sidekick\]/);
+    assert.equal(await readFile(path.join(home, '.sidekick', 'fallback-policy'), 'utf8'), 'FreeOnly');
     const settings = JSON.parse(await readFile(path.join(home, '.free-sidekick', 'settings.json'), 'utf8'));
     assert.deepEqual(settings, {['SIDEKICK_' + prefix + '_MODEL']: 'tool-model', ['SIDEKICK_' + prefix + '_URL']: fixture.url});
     // The embedding model is skipped, and the probe plus the worker run reached only the fixture.
@@ -280,6 +287,9 @@ test('connect local reports each failing runtime and saves nothing', async t => 
   const run = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio'], {SIDEKICK_LMSTUDIO_URL: fixture.url});
   assert.equal(run.status, 1, run.stderr + run.stdout);
   assert.match(run.stderr, /No local runtime passed.*did not make the requested tool call/s);
+  for (const file of ['.mcp.json', '.codex/config.toml', '.sidekick/fallback-policy']) {
+    await assert.rejects(readFile(path.join(home, file)), {code: 'ENOENT'});
+  }
   await assert.rejects(readFile(path.join(home, '.free-sidekick', 'settings.json')), {code: 'ENOENT'});
   const wrong = await runCli(home, ['connect', '--runtime', 'lmstudio']);
   assert.match(wrong.stderr, /Usage: free-sidekick connect local --runtime/);
