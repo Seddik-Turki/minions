@@ -10,7 +10,9 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 test('probe rejects unsupported selectors before preparing a live route', () => {
-  for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], ['']]) {
+  for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''],
+    ['--check','log'], ['groq','--check','unknown'], ['groq','--fixture-seed','0'],
+    ['groq','--check','log','--fixture-seed','-1']]) {
     const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
     assert.equal(run.status, 1);
     assert.equal(run.stdout, '');
@@ -28,9 +30,12 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       if (target.startsWith(url+'/') && target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
       if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
         const {messages,model} = JSON.parse(options.body);
-        if (model !== 'test/c:free') throw Error('Unexpected route '+model);
+        if (model !== (process.env.TEST_LOG_MODEL || 'test/c:free')) throw Error('Unexpected route '+model);
         const output = messages.find(m=>m.role==='tool');
-        const message = output ? {role:'assistant',content:output.content} : {role:'assistant',tool_calls:[
+        const failed = Array.from(output?.content.matchAll(/job ([a-f0-9-]+) failed/g) ?? [], m=>m[1]);
+        const expected = failed.find(id=>!output.content.includes('job '+id+' retry succeeded'));
+        const answer = process.env.TEST_ECHO_LOG ? output?.content : (expected ?? output?.content);
+        const message = output ? {role:'assistant',content:answer} : {role:'assistant',tool_calls:[
           {id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'<terminal>'})}}]};
         return Response.json({model,choices:[{message}],usage:{prompt_tokens:50,completion_tokens:10}});
       }
@@ -55,6 +60,26 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   rows.push(reviewed('test/c:free','accepted'),reviewed('test/b:free','incorrect'));
   await writeFile(memory, rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
   assert.deepEqual(run(), {status:'no_unreviewed_model',model:null,lookupErrors:[]});
+  const log = (...args) => spawnSync(process.execPath, ['--import',pathToFileURL(mock).href,bin,'probe',
+    '--workspace',dir,'--check','log','--fixture-seed','7',...args], {encoding:'utf8',env:{...process.env,
+    SIDEKICK_MEMORY:memory,SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',ALLOW_TEST_PROBE:'1',
+    TEST_LOG_MODEL:'test/a:free',TEST_ECHO_LOG:args.includes('test/a:free') ? '1' : ''}});
+  const first = log('--unreviewed-openrouter');
+  assert.equal(first.status,0,first.stderr);
+  const receipt = JSON.parse(first.stdout);
+  assert.equal(receipt.verified,true);
+  assert.equal(receipt.answer.trim(),'64a4201b-8b09-afa5-ff59-fe4db861c6d3');
+  assert.deepEqual(receipt.probe,{check:'unrecovered_job',fixtureSeed:'7'});
+  const next = log('--unreviewed-openrouter','--preview');
+  assert.equal(JSON.parse(next.stdout).model,'test/c:free');
+  const echo = log('test/a:free');
+  assert.equal(echo.status,1,echo.stderr);
+  const rejected = JSON.parse(echo.stdout);
+  assert.equal(rejected.checkInput,receipt.checkInput);
+  assert.equal(rejected.verified,false);
+  assert.equal(rejected.review.verdict,'incorrect');
+  assert.equal(run('--preview','--check','log','--fixture-seed','0').model,'test/c:free');
+
 });
 
 test('exact OpenRouter discovery inspects only the requested model', async () => {

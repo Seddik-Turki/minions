@@ -1336,12 +1336,15 @@ else switch (command) {
   case 'probe': {
     let target = options._[0];
     const select = options['unreviewed-openrouter'];
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview'].includes(key)) ||
+    const seed = options['fixture-seed'];
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','check','fixture-seed'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
+        (options.check !== undefined && (options.check !== 'log' || (!target && !select))) ||
+        (seed !== undefined && (options.check !== 'log' || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview]] [--check log [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {discoverOpenRouter} = await import('../discovery.mjs');
@@ -1353,7 +1356,9 @@ else switch (command) {
         // Earlier dynamic-model reviews stored the exact model ID as their route without a platform.
         const dynamicReview = row.kind === 'answer_review' && row.platform === undefined && row.route === row.model;
         if ((row.platform !== 'openrouter' && !dynamicReview) || row.taskKind !== 'terminal') continue;
-        if (row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
+        const matchesCheck = !options.check || (row.probe?.check === 'unrecovered_job' &&
+          (seed === undefined || row.probe.fixtureSeed === seed));
+        if (matchesCheck && row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
         if (!row.kind) lastAttempt.set(row.model, index);
       }
       const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
@@ -1369,7 +1374,8 @@ else switch (command) {
     }
     await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(target)});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
-      ...(target?.endsWith(':free') ? ['--probe-openrouter', target] : ['--probe', ...(target ? [target] : [])])];
+      ...(target?.endsWith(':free') ? ['--probe-openrouter', target] : ['--probe', ...(target ? [target] : [])]),
+      ...(options.check ? ['--log-check', ...(seed === undefined ? [] : [seed])] : [])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   }

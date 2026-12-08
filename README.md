@@ -37,6 +37,8 @@ For an unpinned task, Minions checks which connected models have the required ca
 
 Run `node bin/free-sidekick.mjs probe --unreviewed-openrouter --preview` to see the next eligible OpenRouter model outside the curated routes with no accepted or incorrect terminal-task review in your selected history. The preview reads public metadata and local history without an inference call. Remove `--preview` to run one synthetic tool-use check pinned to that model with your connected key. Repeating the command prioritizes untried models over inconclusive attempts. This check tests whether the model retrieves a verification code from a terminal capture.
 
+For a log-triage check, run `node bin/free-sidekick.mjs probe --unreviewed-openrouter --check log --fixture-seed 7`. The worker reads a synthetic log with two failed jobs and one successful retry. It passes by returning exactly the ID of the job that never recovered. The receipt includes the log and verdict. Reuse the seed with an exact model ID to compare workers on identical input. An earlier verification-code review does not skip this check.
+
 To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the free key and restart the host. Eligible requests refresh the catalog on demand. Adding an entirely new provider involves checking its terms and connecting a supported route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
 
 ## Quickstart
