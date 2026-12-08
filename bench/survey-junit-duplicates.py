@@ -389,7 +389,12 @@ if __name__ == "__main__":
                         help="with --diagnostic, verify the selected body against a saved --body-digests hash")
     parser.add_argument("--expect-report-sha256", metavar="HEX",
                         help="verify the original --report XML bytes before reading any diagnostic")
+    parser.add_argument("--expect-after-sha256", metavar="HEX",
+                        help="verify the --compare-bodies AFTER_XML bytes against the assigned digest")
     args = parser.parse_args()
+    if args.expect_after_sha256 is not None:
+        if args.compare_bodies is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_after_sha256):
+            parser.error("--expect-after-sha256 requires --compare-bodies and a 64-digit hexadecimal digest")
     if args.expect_report_sha256 is not None:
         if args.report is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_report_sha256):
             parser.error("--expect-report-sha256 requires --report and a 64-digit hexadecimal digest")
@@ -423,7 +428,7 @@ if __name__ == "__main__":
                     raw = path.read_bytes()
                     actual = hashlib.sha256(raw).hexdigest()
                     if actual != expected.lower():
-                        raise ValueError(f"report SHA-256 differs: got {actual}")
+                        raise ValueError(f"{path}: report SHA-256 differs: got {actual}")
                     root = ElementTree.fromstring(raw)
                 return failure_rows(root, args.include_retries,
                                     skipped_only=args.skipped_only, warn_unvisited=True,
@@ -431,7 +436,8 @@ if __name__ == "__main__":
 
             rows = report_rows(args.report, args.expect_report_sha256)
             if args.compare_bodies is not None:
-                sys.stdout.buffer.write(json_line(compare_bodies(rows, report_rows(args.compare_bodies), by_case=args.by_case)))
+                after_rows = report_rows(args.compare_bodies, args.expect_after_sha256)
+                sys.stdout.buffer.write(json_line(compare_bodies(rows, after_rows, by_case=args.by_case)))
             else:
                 emit_rows(list(rows) if args.require_complete else rows, args)
         except IncompleteCoverage as error:

@@ -29,6 +29,24 @@ def run(*args, report):
 
 
 class SharedBodiesTest(unittest.TestCase):
+    def test_both_report_digests_guard_comparison(self):
+        with tempfile.TemporaryDirectory() as folder:
+            before, after = Path(folder, "before.xml"), Path(folder, "after.xml")
+            before.write_bytes(REPORT.encode())
+            after.write_bytes(REPORT.replace("boom", "timeout").encode())
+            pin = hashlib.sha256(before.read_bytes()).hexdigest()
+            other = hashlib.sha256(after.read_bytes()).hexdigest()
+            args = ["--compare-bodies", str(after), "--by-case"]
+            self.assertEqual(run(*args, report=before), run(*args, "--expect-report-sha256", pin,
+                             "--expect-after-sha256", other.upper(), report=before))
+            for target, pins in [(before, [other, other]), (after, [pin, pin])]:
+                result = subprocess.run([sys.executable, SCRIPT, "--report", before, *args,
+                                         "--expect-report-sha256", pins[0], "--expect-after-sha256", pins[1]],
+                                        capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(target.name.encode(), result.stderr)
+
     def test_report_digest_guards_case_coordinates(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "report.xml")

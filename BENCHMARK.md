@@ -27891,7 +27891,7 @@ In the pinned Jenkins xUnit archive, 129 fixture directories had both `input.xml
 | Diagnostic attributes or concatenated descendant text differed | 5 |
 | All checked fields matched | 3 |
 
-For `customTool/testcase2`, suite 5, case 1 has the same three labels in both files. The source has two failure elements, while the converted report has one. Quoting “the first failure” from the other file therefore requires checking the actual diagnostic. Preserve the report identity when handing a citation to another worker. If that worker needs the original, resolve its location and check the evidence there.
+For `customTool/testcase2`, suite 5, case 1 has the same three labels in both files. The source has two failure elements, while the converted report has one. Quoting “the first failure” from the other file therefore requires checking the actual diagnostic. Preserve the report identity when handing a citation to another worker. If that worker needs the original, resolve its location and check the evidence there. To compare diagnostic bodies from two assigned files, use `python bench/survey-junit-duplicates.py --report input.xml --expect-report-sha256 INPUT_HEX --compare-bodies result.xml --expect-after-sha256 RESULT_HEX`. Each digest covers its own file's raw bytes. A mismatch identifies the file and stops the comparison before it emits results.
 
 This comparison uses exact parsed labels, diagnostic order, sorted attribute pairs and descendant text, including whitespace. A body difference can be formatting alone. A match does not establish byte identity or preserve nested XML structure. The denominator covers paired fixtures with the indicated roots and outcomes.
 
