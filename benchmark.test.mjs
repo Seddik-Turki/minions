@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -558,5 +558,27 @@ test('recorded audit sample answers identify the only shard below the global cut
     assert.deepEqual(run.served, {provider:attempt.platform,model:attempt.model});
     assert.deepEqual(attempt.tools, ['read_file']);
     assert.equal(attempt.usageComplete,true);
+  }
+});
+
+test('recovery delivery counter rejects invalid later witnesses before reporting costs',()=>{
+  const script=fileURLToPath(new URL('./bench/count-recovery-deliveries.cjs',import.meta.url));
+  const good={month:'2005.10',missingWorker:3,movedNodes:1,capacityWitness:{moves:{alpha:0}}};
+  const cases=[
+    [{capacityWitness:{moves:{alpha:3}}},/invalid assignment "alpha" to worker 3/],
+    [{capacityWitness:{moves:{alpha:8}}},/invalid assignment/],
+    [{capacityWitness:{moves:{alpha:'2'}}},/invalid assignment/],
+    [{movedNodes:2},/movedNodes differs/],
+    [{missingWorker:8},/missingWorker must/],
+    [{capacityWitness:null},/expected a capacity witness/]
+  ];
+  for(const flags of [[],['--roster-setup']]) for(const [change,diagnostic] of cases){
+    const result=spawnSync(process.execPath,[script,...flags],{
+      input:JSON.stringify([good,{...good,...change}]),encoding:'utf8'
+    });
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/Recovery plan 2/);
+    assert.match(result.stderr,diagnostic);
   }
 });

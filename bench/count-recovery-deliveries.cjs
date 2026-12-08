@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const enc = require('js-tiktoken').getEncoding('o200k_base');
 const {deflateRawSync, inflateRawSync} = require('node:zlib');
 const args = process.argv.slice(2);
 const rosterSetup = args.length === 1 && args[0] === '--roster-setup';
@@ -7,7 +6,41 @@ if (args.length && !rosterSetup) {
   console.error('Usage: node count-recovery-deliveries.cjs [--roster-setup]');
   process.exit(2);
 }
-const plans = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+function readPlans(input) {
+  const plans = JSON.parse(input);
+  if (!Array.isArray(plans)) throw new Error('Expected an array of recovery plans');
+  for (const [i, plan] of plans.entries()) {
+    const label = `Recovery plan ${i + 1}`;
+    if (typeof plan?.month !== 'string' || !plan.month.trim()) throw new Error(`${label}: missing month`);
+    const lost = plan.missingWorker;
+    if (!Number.isInteger(lost) || lost < 0 || lost >= 8) {
+      throw new Error(`${label}: missingWorker must be an integer from 0 through 7`);
+    }
+    const moves = plan.capacityWitness?.moves;
+    if (!moves || typeof moves !== 'object' || Array.isArray(moves)) {
+      throw new Error(`${label}: expected a capacity witness with a node-to-worker map`);
+    }
+    const assignments = Object.entries(moves);
+    if (Object.hasOwn(plan, 'movedNodes') && plan.movedNodes !== assignments.length) {
+      throw new Error(`${label}: movedNodes differs from the number of assignments`);
+    }
+    for (const [node, owner] of assignments) {
+      if (!node.trim() || !Number.isInteger(owner) || owner < 0 || owner >= 8 || owner === lost) {
+        throw new Error(`${label}: invalid assignment ${JSON.stringify(node)} to worker ${JSON.stringify(owner)}`);
+      }
+    }
+  }
+  return plans;
+}
+
+let plans;
+try {
+  plans = readPlans(require('node:fs').readFileSync(0, 'utf8'));
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+const enc = require('js-tiktoken').getEncoding('o200k_base');
 const packet = (...fields) => JSON.stringify(fields) + '\n';
 const tokens = body => enc.encode(body).length;
 
