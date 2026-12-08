@@ -2892,3 +2892,45 @@ choices = [(max(sum(fixture[k] for k in team), 8-sum(fixture[k] for k in team)),
 assert min(value for value, size in choices) == 4
 assert min(value for value, size in choices if size in (2, 3)) == 5
 ```
+
+### How often would a monthly rebalance hand an aircraft to a different worker?
+
+Consider a continuing review where each worker retains case notes for its aircraft. Initialize both policies in January from the same sorted tail roster with unit weights. From February onward, the first policy recomputes owners from last month's flight counts. The second keeps every previously assigned tail with its owner, including aircraft returning after an absence. It estimates the load already held by each worker using last month's counts (one row for a returning tail absent last month), then assigns each never-seen tail to the currently lightest worker. Neither policy uses current-month row counts to assign work. Both know the current list of tail numbers.
+
+| Workers | Reassigned aircraft-months under monthly rebalance | Current rows belonging to those reassignments | Sum of monthly peak rows, rebalance | Sum of monthly peak rows, keep owners |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 16,952 | 152,783 | 154,531 | 155,511 |
+| 4 | 25,438 | 228,920 | 78,778 | 79,612 |
+| 8 | 29,712 | 267,306 | 40,309 | 41,118 |
+| 16 | 31,795 | 285,155 | 20,763 | 22,003 |
+
+All four comparisons have 33,933 aircraft-months with a previously known owner. With eight workers, the monthly rebalance moved 87.6% of them. Keeping owners avoided those transfers and increased the sum of monthly peaks by 809 rows (2.0%). The 267,306 rows measure the work attached to reassigned cases. They are neither a count of messages nor a measurement of the cost of transferring case notes. This result assumes the same workers remain available throughout the year.
+
+Reuse `months`, `weighted` and `peak` from the flight-count replay above:
+
+```python
+for workers in (2, 4, 8, 16):
+    initial = weighted(months[0], {}, workers)
+    permanent, last_owner = initial.copy(), initial.copy()
+    common = moved = moved_rows = peak_fresh = peak_kept = 0
+    for m in range(1, 12):
+        rows, prior = months[m], months[m-1]
+        fresh = weighted(rows, prior, workers)
+        loads = [0] * workers
+        for tail in rows.keys() & permanent.keys():
+            loads[permanent[tail]] += prior.get(tail, 1)
+        for tail in sorted(rows.keys() - permanent.keys()):
+            worker = min(range(workers), key=loads.__getitem__)
+            permanent[tail] = worker
+            loads[worker] += 1
+        kept = {tail:permanent[tail] for tail in rows}
+        returning = rows.keys() & last_owner.keys()
+        transfers = {tail for tail in returning if fresh[tail] != last_owner[tail]}
+        common += len(returning)
+        moved += len(transfers)
+        moved_rows += sum(rows[tail] for tail in transfers)
+        peak_fresh += peak(rows, fresh, workers)
+        peak_kept += peak(rows, kept, workers)
+        last_owner.update(fresh)
+    print(workers, common, moved, moved_rows, peak_fresh, peak_kept)
+```
