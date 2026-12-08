@@ -2635,3 +2635,56 @@ for (const line of fs.readFileSync('trip-refs.jsonl', 'utf8').trimEnd().split(/\
 }
 console.log({rows, daily, global, literal, more, equal, fewer});
 ```
+
+### How should a worker return a whole day's active trips?
+
+The coordinator wants the complete set of active trip IDs for one service date. Both sides already hold the same feed-wide roster. Send one compact JSON value per day. Compare ascending one-based positions, positive differences from the previous position (starting at zero), inclusive consecutive ranges, and a base64 bitmap with one bit per roster entry. Position one uses the low bit of the first byte.
+
+| Reply format | o200k_base tokens across 19 daily replies | Days with lowest token count |
+| --- | ---: | ---: |
+| Positions | 866,052 | 0 |
+| Differences | 578,962 | 0 |
+| Inclusive ranges | 15,704 | 19 |
+| Base64 bitmap | 35,963 | 0 |
+
+Ranges used 56.3% fewer body tokens than the bitmap across these dates. Long stretches of adjacent positions share a service date in this roster order. Every reply decoded to the exact ordered list for that date, covering 289,322 trip occurrences in total. The comparison assumes the date, roster and encoding are already agreed. It measures the serialized bodies plus their final LF.
+
+Run this Node replay beside the preceding study's `trip-refs.jsonl` using js-tiktoken 1.0.21.
+
+```javascript
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const days = [];
+for (const row of fs.readFileSync('trip-refs.jsonl', 'utf8').trimEnd().split(/\r?\n/)) {
+  const [daily, global] = JSON.parse(row);
+  if (daily === 1) days.push([]);
+  const day = days.at(-1);
+  assert.equal(daily, day.length + 1);
+  assert(global > (day.at(-1) ?? 0) && global <= 97969);
+  day.push(global);
+}
+const totals = [0, 0, 0, 0], wins = [0, 0, 0, 0];
+for (const day of days) {
+  const ranges = [], bitmap = Buffer.alloc(Math.ceil(97969 / 8));
+  for (const id of day) {
+    const last = ranges.at(-1);
+    if (last && last[1] + 1 === id) last[1] = id;
+    else ranges.push([id, id]);
+    bitmap[(id - 1) >> 3] |= 1 << ((id - 1) % 8);
+  }
+  const deltas = day.map((id, i) => id - (day[i - 1] ?? 0));
+  const bodies = [day, deltas, ranges, bitmap.toString('base64')].map(x => JSON.stringify(x) + '\n');
+  const [absolute, gaps, intervals, base64] = bodies.map(s => JSON.parse(s));
+  let cursor = 0;
+  assert.deepEqual(absolute, day);
+  assert.deepEqual(gaps.map(gap => cursor += gap), day);
+  assert.deepEqual(intervals.flatMap(([a,b]) => Array.from({length:b-a+1}, (_,i) => a+i)), day);
+  const bytes = Buffer.from(base64, 'base64'), decoded = [];
+  for (let i = 0; i < bytes.length * 8; i++) if (bytes[i >> 3] & (1 << (i % 8))) decoded.push(i+1);
+  assert.deepEqual(decoded, day);
+  const costs = bodies.map(s => enc.encode(s).length);
+  costs.forEach((n,i) => { totals[i] += n; if (n === Math.min(...costs)) wins[i]++; });
+}
+console.log(days.length, days.reduce((n,day) => n+day.length, 0), totals, wins);
+```
