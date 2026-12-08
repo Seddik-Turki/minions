@@ -1498,3 +1498,31 @@ for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
             print(label, depth, reply_bytes(packets))
             break
 ```
+
+### What can the reviewer use if one airport follow-up times out?
+
+Suppose every airport has sent its first seven IDs, the host has issued its cutoff requests, and one requested reply is missing. Keep the last rank the missing worker actually reported. Its remaining IDs must rank strictly later. Merge the available replies and take the first 20. Every ID in that provisional sample ranked at or before the missing worker's last reported rank is safe to hand to a reviewer immediately, in order. The other workers' completed replies already cover every ID that could enter the original top 20.
+
+For the annual sample, losing JFK's confirmation leaves the first **16** flights certain. Losing LaGuardia's leaves **19** certain. The full scan shows that both provisional lists happened to contain all 20 correct IDs. A host with only the replies has less evidence. In March, losing Newark's reply leaves **11** certain and the provisional list actually misses four selected flights. Losing LaGuardia's reply in the same month still certifies all 20 once Newark responds. Recompute the cutoff after each received reply before retrying a timed-out worker.
+
+This replay withholds each requested second-round reply in turn. It assumes intact first replies, a common ranking rule and a complete input scan at each worker. The final column uses the full data for evaluation.
+
+```python
+outages = Counter()
+for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
+    reference, first, requests, replies = adaptive(shards)
+    exact = sorted((item for ids in shards.values() for item in ids), key=rank)[:20]
+    assert reference == exact
+    for missing in sorted(requests):
+        available = [item for ids in first.values() for item in ids]
+        available.extend(item for origin, ids in replies.items() if origin != missing for item in ids)
+        provisional = heapq.nsmallest(20, available, key=rank)
+        boundary = rank(first[missing][-1])
+        certain = [item for item in provisional if rank(item) <= boundary]
+        assert certain == exact[:len(certain)]
+        outages["tested"] += 1
+        outages["certified"] += len(certain) == 20
+        outages["provisional_correct"] += provisional == exact
+        print(label, missing, len(certain), len(set(exact) - set(provisional)))
+print(outages)
+```
