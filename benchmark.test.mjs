@@ -425,7 +425,7 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   t.after(() => rm(dir, {recursive:true, force:true}));
   const file = join(dir, 'pair.json');
   const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
-  const read = () => JSON.parse(execFileSync(process.execPath, [bin,'usage','compare',file], {encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+  const read = (...flags) => JSON.parse(execFileSync(process.execPath, [bin,'usage','compare',file,...flags], {encoding:'utf8',stdio:['ignore','pipe','pipe']}));
   const report = (inputTokens, calls, workerUsage) => ({
     initialUserTextSha256:'a'.repeat(64), workerUsage,
     results:[{status:'success',inputTokens,outputTokens:2,calls,
@@ -447,6 +447,7 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
     assert.deepEqual(read(), pair);
   }
   assert.equal(pair.initialUserTextMatch,true);
+  assert.deepEqual(read('--require-prompt-match'), pair);
   assert.deepEqual([pair.baseline.combinedReportedTokens,pair.minions.combinedReportedTokens,pair.baselineMinusMinionsReportedTokens],[12,16,-4]);
   assert.equal(pair.baselineMinusMinionsCacheInclusiveTokens,null);
   assert.equal(pair.baselineMinusMinionsReportedPercent,100 * -4 / 12);
@@ -489,8 +490,10 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   await writeFile(file, JSON.stringify([baseline,minions]));
   assert.equal(read().baselineMinusMinionsReportedTokens,null);
   assert.equal(read().initialUserTextMatch,null);
+  assert.throws(() => read('--require-prompt-match'), /initial user text digest in both summaries/);
   assert.equal(read().minions.workerTokenBreakdown,null);
   minions.initialUserTextSha256='b'.repeat(64);
   await writeFile(file, JSON.stringify([baseline,minions]));
   assert.throws(read,/Initial user text differs/);
+  assert.throws(() => read('--require-prompt-match'), /Initial user text differs/);
 });

@@ -818,7 +818,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
-  usage compare PAIRED-SUMMARIES.json  Compare tokens across two runs, baseline first
+  usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -951,17 +951,21 @@ else switch (command) {
     break;
   case 'usage': {
     if (options._[0] === 'compare') {
-      if (options._.length !== 2 || Object.keys(options).some(key => key !== '_'))
-        fail('Use usage compare PAIRED-SUMMARIES.json (baseline first)');
+      const args = rest.filter(arg => arg !== '--require-prompt-match');
+      const requirePromptMatch = args.length < rest.length;
+      if (args.length !== 2 || args[0] !== 'compare' || args[1].startsWith('--'))
+        fail('Use usage compare PAIRED-SUMMARIES.json [--require-prompt-match] (baseline first)');
       try {
         const {decodeText} = await import('../decode-text.mjs');
-        const reports = JSON.parse(decodeText(readFileSync(options._[1])));
+        const reports = JSON.parse(decodeText(readFileSync(args[1])));
         if (!Array.isArray(reports) || reports.length !== 2 ||
             reports.some(report => !Array.isArray(report?.results) || !report.results.length ||
               report.results.some(turn => !turn || (!turn.parentToolTraffic && !turn.codexItemTraffic))))
           throw Error('Expected two transcript summaries in one array, baseline first');
         const {compareCapture} = await import('../bench/compare-capture.mjs');
         const {baseline, capture, baselineMinusCapture, initialUserTextMatch} = compareCapture(reports);
+        if (requirePromptMatch && initialUserTextMatch !== true)
+          throw Error('Prompt match requires the initial user text digest in both summaries');
         const usage = arm => ({
           completed: arm.completed, reportedInputTokens: arm.reportedInputTokens,
           reportedOutputTokens: arm.reportedOutputTokens, cacheReadTokens: arm.cacheReadTokens,
