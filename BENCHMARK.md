@@ -881,3 +881,61 @@ for m in range(1, 13):
             flipped += 1
 print(len(exact), comparisons, flipped)
 ```
+
+### Can workers merge airport medians the same way as means?
+
+For the same 117 airline-months, the median of the reporting airports' median delays agreed with the median flight delay in **44 groups** and differed in **73**. For 9E in January, the airport medians were −1, −4 and 0 minutes. Their middle value was −1 minute. The median across individual flights was −4 minutes.
+
+Even a worker's row count alongside its median can leave the answer ambiguous. Consider one airport with delays [0,10,100] and another with [20,30,40]. Their medians are 10 and 30, and each has three flights. Changing 100 to 11 preserves both workers' summaries but moves the pooled median from 25 to 15.5.
+
+An exact alternative for integer-minute delays is to return one [delay, frequency] pair per distinct observed delay in each group. Add frequencies for equal delays across airports, then find the two central ranks in cumulative-count order and average their values. Across **320,988 recorded delays**, workers sent **44,732 frequency pairs**. The replay decoded each packet and matched all 117 medians computed directly from raw CSV rows. Those figures count observations and pairs; serialized token costs depend on their encoding.
+
+Append this block to the preceding airline ranking replay:
+
+```python
+from collections import Counter
+from statistics import median
+
+by_airport = defaultdict(dict)
+for m, c, a, d, n in db.execute("""select month,carrier,airport,delay,count(*)
+    from flights where delay is not null group by month,carrier,airport,delay"""):
+    if (m, c) in exact:
+        by_airport[m, c].setdefault(a, Counter())[d] = n
+
+def middle(freq):
+    n = sum(freq.values())
+    ranks = ((n - 1) // 2, n // 2)
+    seen = result = 0
+    for value, count in sorted(freq.items()):
+        result += value * sum(seen <= rank < seen + count for rank in ranks)
+        seen += count
+    return Fraction(result, 2)
+
+raw = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        key = int(row["month"]), row["carrier"]
+        if key in exact and row["arr_delay"]:
+            raw[key].append(int(row["arr_delay"]))
+first_mismatch = None
+equal = bins = observations = 0
+for key in sorted(exact):
+    merged = Counter()
+    locals_ = []
+    for freq in by_airport[key].values():
+        packet = json.dumps(sorted(freq.items()), separators=(",", ":"))
+        decoded = Counter(dict(json.loads(packet)))
+        merged.update(decoded)
+        locals_.append(middle(decoded))
+        bins += len(decoded)
+    observations += len(raw[key])
+    truth = Fraction(median(raw[key]))
+    assert middle(merged) == truth
+    shortcut = median(locals_)
+    if shortcut == truth:
+        equal += 1
+    elif first_mismatch is None:
+        first_mismatch = key
+        print(key, locals_, shortcut, truth)
+print(len(exact), equal, observations, bins)
+```
