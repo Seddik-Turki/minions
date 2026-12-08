@@ -29,3 +29,23 @@ class MergeSampleTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 1)
                     self.assertEqual(result.stdout, b"")
                     self.assertIn(diagnostic, result.stderr.decode())
+
+    def test_expected_shard_roster(self):
+        script = Path(__file__).with_name("sample-csv-ids.py")
+        cmd = [sys.executable, str(script), "--id", "id", "--seed", "test"]
+        with tempfile.TemporaryDirectory() as tmp:
+            packets = []
+            for label, rows in (("A", "01\n"), ("B", "")):
+                source = Path(tmp, label + ".csv")
+                source.write_text("id\n" + rows)
+                packet = source.with_suffix(".json")
+                packet.write_bytes(subprocess.check_output(cmd + ["--shard-id", label, str(source)]))
+                packets.append(packet)
+            merge = cmd + ["--merge", "--expect-shard", "A", "--expect-shard", "B"]
+            result = subprocess.check_output(merge + list(reversed(packets)))
+            self.assertEqual(result, subprocess.check_output(cmd + ["--merge"] + packets))
+            for inputs, message in [([packets[0]], "Missing shard IDs"), (packets + [packets[1]], "repeated")]:
+                result = subprocess.run(merge + inputs, capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(message, result.stderr.decode())

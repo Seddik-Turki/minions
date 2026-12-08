@@ -1395,6 +1395,8 @@ To apply the method to your own CSV, use the packaged Python 3 utility. For the 
 python bench/sample-csv-ids.py flights.csv --id rownames --where-blank arr_delay --seed minions-flight-audit-v1 --count 20
 ```
 
+For a distributed audit, have each worker add its assigned label (for example `--shard-id EWR`). When merging the packets, add `--expect-shard EWR --expect-shard JFK --expect-shard LGA` to the same sampling options and `--merge`. The merge requires one packet per named airport, including a labelled empty packet when an airport has no eligible rows. These labels establish roster coverage; workers remain responsible for scanning their entire assigned input.
+
 Each worker can run the same command on its disjoint shard and save stdout as JSON. On the host, replace the CSV path with the packet filenames and add `--merge`, keeping all settings identical. Eligible IDs must be unique across the input and are preserved as text, including leading zeroes. Duplicate validation holds the seen IDs in memory. The host checks packet settings and duplicate returned IDs. It relies on the caller to assign every shard exactly once and on each worker to scan its complete input. Packet metadata adds bytes beyond the ID-only figures above.
 
 Pass the path to the same digest-pinned flights CSV used above:

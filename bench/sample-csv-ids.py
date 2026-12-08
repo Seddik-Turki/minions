@@ -38,7 +38,7 @@ def sample(ids, seed, count):
     return [value for _, value in heapq.nsmallest(count, ranked())]
 
 
-def read_sample(path, spec):
+def read_sample(path, spec, pending=None):
     def unique_fields(pairs):
         fields = {}
         for name, value in pairs:
@@ -57,6 +57,11 @@ def read_sample(path, spec):
     ids = packet.get("ids")
     if not isinstance(ids, list) or len(ids) > spec["count"]:
         raise ValueError(f"Invalid sample list in {path}")
+    if pending is not None:
+        shard = packet.get("shardId")
+        if not isinstance(shard, str) or shard not in pending:
+            raise ValueError(f"{path}: unexpected, repeated or missing shard ID: {shard!r}")
+        pending.remove(shard)
     return ids
 
 
@@ -68,7 +73,17 @@ def main():
     parser.add_argument("--seed", required=True)
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--merge", action="store_true", help="Read JSON samples from disjoint shards")
+    parser.add_argument("--shard-id", help="Label this CSV worker's output with its assigned shard ID")
+    parser.add_argument("--expect-shard", action="append", metavar="ID",
+                        help="Require exactly one packet for this shard during merge (repeat per shard)")
     args = parser.parse_args()
+    if args.shard_id is not None and (args.merge or not args.shard_id.strip()):
+        parser.error("--shard-id requires a nonblank ID and CSV input")
+    if args.expect_shard and not args.merge:
+        parser.error("--expect-shard requires --merge")
+    pending = set(args.expect_shard) if args.expect_shard else None
+    if pending is not None and (len(pending) != len(args.expect_shard) or any(not s.strip() for s in pending)):
+        parser.error("expected shard IDs must be distinct and nonblank")
     if args.count < 1:
         parser.error("--count must be positive")
     spec = dict(idColumn=args.id, blankColumn=args.where_blank, seed=args.seed, count=args.count)
@@ -77,12 +92,17 @@ def main():
             if not args.merge:
                 yield from collect_ids(path, args.id, args.where_blank)
                 continue
-            yield from read_sample(path, spec)
+            yield from read_sample(path, spec, pending)
+        if pending:
+            raise ValueError(f"Missing shard IDs: {sorted(pending)!r}")
     try:
         chosen = sample(candidates(), args.seed, args.count)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
-    print(json.dumps({"spec": spec, "ids": chosen}, ensure_ascii=True, separators=(",", ":")))
+    packet = {"spec": spec, "ids": chosen}
+    if args.shard_id is not None:
+        packet["shardId"] = args.shard_id
+    print(json.dumps(packet, ensure_ascii=True, separators=(",", ":")))
 
 
 if __name__ == "__main__":
