@@ -536,3 +536,27 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   assert.throws(read,/Initial user text differs/);
   assert.throws(() => read('--require-prompt-match'), /Initial user text differs/);
 });
+
+test('recorded audit sample answers identify the only shard below the global cutoff', async () => {
+  const {sampleProbeFixture} = await import('./probe-fixture.mjs');
+  const receipt = JSON.parse(await readFile(new URL('./bench/receipts/sample-cutoff-groq.json',import.meta.url),'utf8'));
+  assert.deepEqual(receipt.runs.map(run => run.fixtureSeed), ['0','5']);
+  for (const run of receipt.runs) {
+    const fixture = sampleProbeFixture(run.fixtureSeed);
+    assert.equal(receipt.task, fixture.task);
+    assert.equal(run.terminalOutput, fixture.terminalOutput);
+    const shards = run.terminalOutput.split('\n').map(line => JSON.parse(line));
+    const ordered = shards.flatMap(shard => shard.ranks).sort((a,b) => a-b);
+    const unresolved = shards.filter(shard =>
+      shard.ranks.length === shard.requested && Math.max(...shard.ranks) < ordered[3]);
+    assert.equal(run.cutoff, ordered[3]);
+    assert.deepEqual(unresolved.map(shard => shard.shardId), [run.expectedShardId]);
+    assert.equal(run.answer.trim(), run.expectedShardId);
+    assert.equal(run.verdict, 'accepted');
+    assert.equal(run.attempts.length, 1);
+    const [attempt] = run.attempts;
+    assert.deepEqual(run.served, {provider:attempt.platform,model:attempt.model});
+    assert.deepEqual(attempt.tools, ['read_file']);
+    assert.equal(attempt.usageComplete,true);
+  }
+});

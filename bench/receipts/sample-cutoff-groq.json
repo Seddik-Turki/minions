@@ -1,0 +1,55 @@
+{
+  "task": "Read the three shard replies. We need the four smallest ranks globally. Ranks are unique integers. Each shard returned its smallest ranks up to its requested count. A shorter reply exhausted that shard. Which single shard must send more evidence to certify the sample? Return only its shardId.",
+  "runs": [
+    {
+      "fixtureSeed": "0",
+      "terminalOutput": "{\"shardId\":\"5bb2649b-eb33-ea13-b213-105d143d7e5c\",\"requested\":2,\"ranks\":[40096,40098]}\n{\"shardId\":\"cef7d138-c0e1-e204-da78-6d20f124571d\",\"requested\":3,\"ranks\":[40091]}\n{\"shardId\":\"db880100-a725-f393-034a-6c592e2eb8ff\",\"requested\":2,\"ranks\":[40092,40094]}",
+      "expectedShardId": "db880100-a725-f393-034a-6c592e2eb8ff",
+      "cutoff": 40096,
+      "answer": "db880100-a725-f393-034a-6c592e2eb8ff",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "platform": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 883,
+          "outputTokens": 832,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "accepted"
+    },
+    {
+      "fixtureSeed": "5",
+      "terminalOutput": "{\"shardId\":\"248b40b2-a834-9428-7111-42543e961537\",\"requested\":2,\"ranks\":[58335,58337]}\n{\"shardId\":\"4bb13cd8-6c6f-3e62-6ce9-de30115f2cde\",\"requested\":3,\"ranks\":[58334]}\n{\"shardId\":\"ece74fd5-707c-fdf0-24d7-4c5b17ad92d4\",\"requested\":2,\"ranks\":[58339,58341]}",
+      "expectedShardId": "248b40b2-a834-9428-7111-42543e961537",
+      "cutoff": 58339,
+      "answer": "248b40b2-a834-9428-7111-42543e961537",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "platform": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1044,
+          "outputTokens": 1406,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "accepted"
+    }
+  ]
+}
