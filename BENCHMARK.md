@@ -1442,6 +1442,56 @@ for offline in ("EWR", "JFK", "LGA"):
     print(offline, found, safe_zero, retry, false_zero, cleared, retry - cleared, example)
 ```
 
+### What does complete carrier-day coverage cost before an airport outage?
+
+A coordinator that already holds the complete schedule can cache one bit per scheduled carrier-day at each airport. A set bit means at least one flight has a blank arrival delay. During an outage the coordinator combines the cached flags with matches from the responding workers. A second encoding starts with the preceding 46-byte airport-day summary and sends carrier bits only for dates whose summary bit is set. This lets the receiver use the first message on its own or cache both for complete coverage.
+
+| Airport | Scheduled carrier-days | Carrier-days on dates with a match | Direct bitmap bytes | Additional bytes after daily summary | Total two-part bytes |
+|---|---:|---:|---:|---:|---:|
+| Newark | 3,900 | 3,492 | 488 | 437 | 483 |
+| JFK | 3,627 | 3,033 | 454 | 380 | 426 |
+| LaGuardia | 4,337 | 3,990 | 543 | 499 | 545 |
+
+Both encodings reproduced all 5,432 citywide carrier-day answers under each of three single-airport outages. The direct bitmaps cost 1,485 bytes in total. The two-part encoding cost 1,454 bytes. At JFK it saved 28 bytes because dates with zero matches eliminated 594 carrier-day flags. At LaGuardia it eliminated 347 flags, saving 44 packed bytes but adding the 46-byte daily summary. If the daily packet is already cached, only the additional column needs transferring. All sizes are raw binary payloads. The parent and worker must agree on the export, airport, sorted carrier/month/day roster, year and bit order. A same-length packet from a different roster can pass the length check.
+
+Append this replay to the preceding study. The two-part decoder uses the daily packet to reconstruct the order of the remaining carrier-day flags.
+
+```python
+def pack_bits(flags):
+    body = bytearray((len(flags) + 7) // 8)
+    for i, flag in enumerate(flags):
+        if flag:
+            body[i // 8] |= 1 << (i % 8)
+    return bytes(body)
+
+def unpack_bits(body, n):
+    if len(body) != (n + 7) // 8 or int.from_bytes(body, "little") >> n:
+        raise ValueError("Invalid bitmap length or padding")
+    return [bool(body[i // 8] & (1 << (i % 8))) for i in range(n)]
+
+for airport in sorted(packets):
+    roster = sorted(key for key, origins in scheduled.items() if airport in origins)
+    local = {key for key in roster if airport in flagged[key]}
+    flat = pack_bits([key in local for key in roster])
+    # Worker sends the remaining flags only for dates with at least one local match.
+    daily = packets[airport]
+    active_dates = {key[1:] for key in local}
+    residual = pack_bits([key in local for key in roster if key[1:] in active_dates])
+
+    # Coordinator derives the reduced roster from the first packet and its schedule.
+    day_flags = unpack_bits(daily, 365)
+    flagged_dates = {date.fromordinal(date(2013, 1, 1).toordinal() + i)
+                     for i, bit in enumerate(day_flags) if bit}
+    reduced = [key for key in roster if date(2013, key[1], key[2]) in flagged_dates]
+    recovered = {key for key, bit in zip(reduced, unpack_bits(residual, len(reduced))) if bit}
+    direct = {key for key, bit in zip(roster, unpack_bits(flat, len(roster))) if bit}
+    assert direct == recovered == local
+    visible = {key for key in scheduled if flagged[key] - {airport}}
+    exact = {key for key in scheduled if flagged[key]}
+    assert visible | recovered == exact
+    print(airport, len(roster), len(reduced), len(flat), len(residual), len(daily + residual))
+```
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
