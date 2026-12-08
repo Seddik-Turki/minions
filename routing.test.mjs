@@ -1539,7 +1539,7 @@ test('a follow-up retains scope, accepts a retry once and isolates stale cancell
   const initial={task:'Read the return value',files:['demo/units.cjs'],nativeFallback:false};
   const first=await jobs.delegate(initial);
   const next={delegationId:first.delegationId,afterTurn:first.turn,task:'Which input unit?'};
-  for(const change of [{onlyRoute:'ollama'},{confidential:true},{nativeFallback:true},{excludeModels:['old']}])
+  for(const change of [{onlyRoute:'ollama'},{confidential:true},{nativeFallback:true},{excludeModels:['old']},{preferProbe:'search_coverage'}])
     assert.throws(()=>jobs.follow_up({...next,...change}),/Start a new delegation/);
   assert.equal(calls.length,1);
   const pending=jobs.follow_up(next);
@@ -1685,6 +1685,39 @@ test('automatic delegation favors the control after a repeated fixture starts fa
     const result=await worker.delegate({task:'Summarize the supplied log',terminalOutput:'sample log'});
     assert.equal(result.served?.model,control.model,JSON.stringify(result));
   }
+});
+
+test('terminal assignments use the requested probe when candidate quality differs by check',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  const originalFetch=globalThis.fetch;
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;globalThis.fetch=originalFetch;});
+  process.env.SIDEKICK_MEMORY=path.join(root,'probe-preference-history');
+  const worker=await import('./worker.mjs?fixture=probe-preference');
+  const template=worker.routes.find(r=>r.id==='groq');
+  const candidates=['triage','coverage'].map(id=>({...template,id,profile:id,model:id}));
+  const history=candidates.flatMap(route=>['unrecovered_job','search_coverage'].map((check,i)=>JSON.stringify({
+    route:route.id,model:route.model,kind:'answer_review',taskKind:'terminal',delegationId:route.id+i,
+    probe:{check,fixtureSeed:'7'},verdict:route===candidates[i]?'accepted':'incorrect'
+  }))).join('\n')+'\n';
+  globalThis.fetch=async(url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.some(m=>m.role==='tool') ? {content:'sample log'}
+      : {tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  };
+  const task={task:'Review this capture',terminalOutput:'sample log'};
+  for(const order of [candidates,[...candidates].reverse()]) {
+    worker.routes.splice(0,worker.routes.length,...order);
+    for(const [options,expected] of [
+      [{preferProbe:'unrecovered_job'},'triage'],[{preferProbe:'search_coverage'},'coverage'],
+      [{},order[0].id],[{preferProbe:'search_coverage',onlyRoute:'triage'},'triage']
+    ]) {
+      await writeFile(process.env.SIDEKICK_MEMORY,history);
+      const result=await worker.delegate({...task,...options});
+      assert.equal(result.served?.model,expected,JSON.stringify(result));
+    }
+  }
+  await assert.rejects(worker.delegate({...task,preferProbe:'other'}),/Unknown preferProbe/);
 });
 
 test('checked answers influence task-specific selection and revisions count once',async t=>{

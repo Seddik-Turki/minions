@@ -1163,7 +1163,7 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,preferProbe,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1175,6 +1175,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(onlyRoute && prefer && onlyRoute!==prefer) throw Error('prefer and onlyRoute select different routes');
   if(!Array.isArray(excludeModels) || excludeModels.some(model=>typeof model!=='string' || !model.trim()))
     throw Error('Supply excludeModels as an array of served model IDs');
+  if (preferProbe !== undefined && !terminalProbeChecks.has(preferProbe)) throw Error('Unknown preferProbe check');
   const excluded=new Set(excludeModels);
   if((catalogModel && excluded.has(onlyRoute)) || routes.some(r=>(r.id===prefer || r.id===onlyRoute) && excluded.has(r.model))) throw Error('Selected route uses an excluded model');
   if(typeof task!=='string'||!task.trim()||task.length>6000||!Array.isArray(files)||files.length>20||!Array.isArray(requires)||requires.some(c=>typeof c!=='string')||typeof nativeFallback!=='boolean'||typeof name!=='string'||!/^[a-zA-Z0-9_-]{1,48}$/.test(name)) throw Error('Invalid delegation arguments');
@@ -1204,7 +1205,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   function score(r) {
     const p=r.performance[taskKind];
     // Center at zero without reviews and shrink small samples toward neutral.
-    const quality=4*(2*p.accepted-p.reviewed)/(p.reviewed+4);
+    const evidence=preferProbe && taskKind==='terminal' ? p.probeChecks?.[preferProbe] : p;
+    const quality=evidence ? 4*(2*evidence.accepted-evidence.reviewed)/(evidence.reviewed+4) : 0;
     return (r.fits?.includes(taskKind)?2:0)+4*(p.completed+1)/(p.attempts+2)+quality-3*(activeRoutes.get(r.id)||0);
   }
   let routeList=routes;

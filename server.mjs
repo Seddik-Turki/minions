@@ -57,9 +57,10 @@ const resourceTemplates=[
     description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
-const initialWait={type:'integer',minimum:0,maximum:60000,description:'Milliseconds to wait for an initial result. If still running, collect the same worker with wait_many. Omit to wait for completion; background returns immediately.'};
+const initialWait={type:'integer',minimum:0,maximum:60000,description:'Wait up to this many milliseconds. Collect a running worker with wait_many. Omit to await completion; background returns immediately.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
-const onlyRoute={type:'string',description:'Require exactly this route ID from the model list (for example oc-nemotron, groq, or ollama for local inference) or an explicit OpenRouter publisher/model:free. Use it when the user names a model, provider or keyless route. Disables worker failover and native fallback. The ID local means any connected local runtime (ollama, lmstudio, llamacpp): the work never reaches a hosted provider, and failover stays among local routes.'};
+const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. Disables worker and native fallback. Use local to allow failover only among connected local runtimes (ollama, lmstudio, llamacpp).'};
+const preferProbe={type:'string',enum:['unrecovered_job','search_coverage'],description:'Rank terminal workers by this check.'};
 const tools=[
   {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
     compact,timeoutMs:initialWait,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
@@ -69,6 +70,7 @@ const tools=[
     requires:{type:'array',items:{type:'string'},description:'Omit for publicDocs, source, screenshots and logs. The harness fetches publicDocs and supplies their text to the worker. Use web only when the task requires open-ended web discovery.'},
     proposeEdit:{type:'boolean',description:'Request one source-line replacement in the authorized files. In task, state the desired behavior and what must still work. Returns proposedEdit with file, line, before and after for parent review.'},
     editFile:{type:'string',description:'Optional single edit target for proposeEdit. Use a path listed in files. Other supplied files remain available for inspection.'},
+    preferProbe,
     excludeModels:{type:'array',items:{type:'string'},description:'For a second opinion, exclude exact served.model IDs from earlier answers.'},
     prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute,nativeFallback,confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
   },additionalProperties:false}},
@@ -100,7 +102,7 @@ const leanTools=[
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
     background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
-    prefer:{type:'string',description:'Route ID to try first; other providers may take over.'},onlyRoute,nativeFallback,
+    prefer:{type:'string',description:'Route ID to try first; other providers may take over.'},onlyRoute,nativeFallback,preferProbe,
     confidential:{type:'boolean',description:'Private code: only providers that do not train on inputs.'},
     proposeEdit:{type:'boolean',description:'Ask for one source-line replacement.'},editFile:{type:'string'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Unique per assignment; replay safely.'}}}},
