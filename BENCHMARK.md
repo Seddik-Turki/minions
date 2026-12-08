@@ -1083,3 +1083,45 @@ for key, (low, high) in sorted(bounds.items()):
 assert bounds.keys() == exact.keys()
 print(sorted(verdicts.items()), examples)
 ```
+
+### How precisely can workers report the 95th-percentile delay when outcomes are missing?
+
+Across the same 117 airline-months, the records fixed the all-row nearest-rank 95th percentile exactly in **5** groups. Another **86** had two distinct finite endpoints. The remaining **26** had a finite lower endpoint and no finite upper endpoint under the study's assumption that each missing row may take any integer delay. These are bounds on hypothetical completed records, not predictions for cancelled flights.
+
+For January AA the percentile could range from 59 to 95 minutes. For December US it could range from 59 to 147 minutes. The widest interval with two finite endpoints was March WN: 84 to 334 minutes with 49 missing outcomes. This distinction matters to the parent: a 60-minute threshold can have a definite answer even when the percentile is uncertain.
+
+Workers can supply observed delay frequencies plus the missing count. With N total flights and U unknowns, the parent uses rank r = ceil(0.95 × N), counting from 1. Placing all unknowns before the observations gives observed rank r − U as the lower endpoint if r > U. Placing them all after the observations gives observed rank r as the upper endpoint if that many observations exist. Otherwise the corresponding endpoint is open. Moving any one missing value upward can only maintain or increase the selected rank value, so the extreme placements give sharp bounds.
+
+Append to the preceding replay. It checks both endpoints using explicit completions beyond the observed extremes and checks the implied 60-minute verdict against every worker-margin result.
+
+```python
+def percentile_bounds(observed, missing):
+    ordered = sorted(observed)
+    rank = (95 * (len(ordered) + missing) + 99) // 100
+    low = ordered[rank - missing - 1] if rank > missing else None
+    high = ordered[rank - 1] if rank <= len(ordered) else None
+    return low, high
+
+classes = Counter()
+widest = None
+for key, values in sorted(rows.items()):
+    observed = [v for v in values if v is not None]
+    missing = len(values) - len(observed)
+    low, high = percentile_bounds(observed, missing)
+    assert low is not None  # All 117 cohorts have enough observations for a finite lower endpoint.
+    rank = (95 * len(values) + 99) // 100
+    for extreme, bound in [(min(observed)-1, low), (max(observed)+1, high)]:
+        actual = sorted(observed + [extreme]*missing)[rank-1]
+        assert actual == (extreme if bound is None else bound)
+    label = ("open" if low is None or high is None else
+             "exact" if low == high else "finite interval")
+    classes[label] += 1
+    if label == "finite interval":
+        widest = max(widest or (-1,), (high-low, key, low, high, missing))
+    lo_margin, hi_margin = bounds[key]
+    assert (high is not None and high <= 60) == (lo_margin >= 0)
+    assert (low is not None and low > 60) == (hi_margin < 0)
+    if key in [(1, "AA"), (12, "US")]:
+        print(key, low, high)
+print(classes, widest)
+```
