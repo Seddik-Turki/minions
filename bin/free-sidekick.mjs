@@ -918,11 +918,12 @@ else switch (command) {
       }
       break;
     }
-    const pilot = JSON.parse(readPinnedPilotText(receiptFile, '713ec5c7371bc861783420be43bbbbfbd48c7d69168a6523c955063ed6873a2a'));
+    const pilot = JSON.parse(readPinnedPilotText(receiptFile, '102e6c3d9271d5f23a1b99259fa8ad95518e565b5bc6ec0ff71505b2ddd29de7'));
     const log = readPinnedPilotText('demo/asset-build.log', '5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8').split('\n');
     const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
     const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
       arm, run:run.run, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
+      hostCacheCreationTokens: run.hostCacheCreationTokens, hostCacheReadTokens: run.hostCacheReadTokens,
       hostTokens: run.hostInputTokens + run.hostOutputTokens,
       freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
       answer: run.answer
