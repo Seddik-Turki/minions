@@ -67,6 +67,22 @@ def two_outage_bounds(rosters, survivor, surviving_packet, parity_packet):
     return certain, possible
 
 
+def aligned_bounds(city_roster, scheduled, survivor, surviving_packet, parity_packet):
+    """Decode parity on common carrier-day coordinates and a compact surviving reply."""
+    survivor_roster = [key for key in city_roster if survivor in scheduled[key]]
+    local = {key for key, bit in zip(survivor_roster, unpack_bits(surviving_packet, len(survivor_roster))) if bit}
+    certain = set(local)
+    possible = set(local)
+    for key, odd in zip(city_roster, unpack_bits(parity_packet, len(city_roster))):
+        if odd:
+            certain.add(key)
+            possible.add(key)
+        elif len(scheduled[key] - {survivor}) == 2:
+            # With no observed match, two missing flags can both be zero or both be one.
+            possible.add(key)
+    return certain, possible
+
+
 def parity_study(bitmaps, scheduled, flagged):
     # Little-endian conversion pads the high end of shorter airport packets with zeros.
     width = max(map(len, bitmaps.values()))
@@ -98,6 +114,18 @@ def parity_study(bitmaps, scheduled, flagged):
         if restored != bitmaps[offline] or known_matches != truth:
             raise ValueError(f"Parity recovery failed for {offline}")
     rosters = {airport: [key for key in city_roster if airport in scheduled[key]] for airport in bitmaps}
+    aligned_packet = pack_bits([len(flagged[key]) % 2 for key in city_roster])
+    aligned_flags = unpack_bits(aligned_packet, len(city_roster))
+    for offline in bitmaps:
+        missing_flags = dict(zip(city_roster, aligned_flags))
+        for peer, body in bitmaps.items():
+            if peer != offline:
+                for key, bit in zip(rosters[peer], unpack_bits(body, len(rosters[peer]))):
+                    missing_flags[key] ^= bit
+        restored = pack_bits([missing_flags[key] for key in rosters[offline]])
+        if restored != bitmaps[offline]:
+            raise ValueError(f"Aligned parity recovery failed for {offline}")
+    aligned_outages = {}
     double_outages = {}
     for survivor, body in bitmaps.items():
         certain, possible = two_outage_bounds(rosters, survivor, body, parity_packet)
@@ -106,8 +134,17 @@ def parity_study(bitmaps, scheduled, flagged):
         unknown = possible - certain
         double_outages[survivor] = {"confirmedMatch": len(certain), "confirmedZero": len(city_roster) - len(possible),
                                     "unresolved": len(unknown), "firstUnresolved": min(unknown, default=None)}
+        aligned_certain, aligned_possible = aligned_bounds(city_roster, scheduled, survivor, body, aligned_packet)
+        if not aligned_certain <= truth <= aligned_possible:
+            raise ValueError(f"Aligned parity bounds exclude the full scan with {survivor} available")
+        aligned_unknown = aligned_possible - aligned_certain
+        aligned_outages[survivor] = {
+            "confirmedMatch": len(aligned_certain), "confirmedZero": len(city_roster) - len(aligned_possible),
+            "unresolved": len(aligned_unknown), "newlySettled": len(unknown - aligned_unknown),
+            "newlyUnresolved": len(aligned_unknown - unknown)}
     return {"flatCacheBytes": sum(map(len, bitmaps.values())), "parityCacheBytes": len(parity_packet),
-            "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes, "twoOfflineBySurvivingAirport": double_outages}
+            "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes, "twoOfflineBySurvivingAirport": double_outages,
+            "alignedParityCacheBytes": len(aligned_packet), "alignedTwoOfflineBySurvivingAirport": aligned_outages}
 
 
 def replay(path, tokens, parity=False):

@@ -27,3 +27,18 @@ class TwoOutageTests(unittest.TestCase):
             for (body, parity_packet), consistent in worlds.items():
                 result = replay["two_outage_bounds"](rosters, survivor, body, parity_packet)
                 self.assertEqual(result, (set.intersection(*consistent), set.union(*consistent)))
+
+    def test_aligned_parity_with_all_schedule_and_flag_combinations(self):
+        airports = {"A", "B", "C"}
+        for count in (1, 2, 3):
+            for serving in itertools.combinations(sorted(airports), count):
+                for survivor in airports:
+                    worlds = {}
+                    for flags in itertools.product((0, 1), repeat=count):
+                        observed = bytes([flags[serving.index(survivor)]]) if survivor in serving else b""
+                        parity = bytes([sum(flags) % 2])
+                        worlds.setdefault((observed, parity), []).append(any(flags))
+                    for (packet, parity), truth in worlds.items():
+                        certain, possible = replay["aligned_bounds"](
+                            ["day"], {"day": set(serving)}, survivor, packet, parity)
+                        self.assertEqual(("day" in certain, "day" in possible), (all(truth), any(truth)))

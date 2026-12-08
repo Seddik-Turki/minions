@@ -1458,6 +1458,21 @@ XOR the survivor's packet out of the cache. A position beyond one offline roster
 
 For example, with Newark online, slot zero of each missing packet belongs to a different carrier-day: JFK's is 9E on January 1, LaGuardia's is 9E on January 2. Both bits are one in the pinned export. Changing both to zero gives the same parity and Newark reply. Newark and LaGuardia have no January 1 entry for 9E, so these two completions give opposite citywide answers for January 1. A coordinator needing a definite answer for every carrier-day can use the 679-byte citywide cache described above.
 
+### Does a common carrier-day order improve recovery?
+
+Give each of the 5,432 citywide carrier-days its own parity bit. For each key, XOR the airport flags, using zero for any airport without scheduled service. The cache grows from 543 to **679 bytes**. Surviving airports still send their compact local replies. With one airport offline, the coordinator recovers that airport's complete flag bitmap by XORing out the two peers at their scheduled keys. The replay checks all three reconstructed bitmaps against the originals.
+
+With two airports offline, an observed match or odd citywide parity proves a match. If the survivor has no match and parity is even, the schedule settles the answer unless both missing airports served that carrier-day. In that last case both missing bits can be zero or both can be one. Run the same `--parity` replay to compare these answers with the compact parity cache above.
+
+| Surviving airport | Confirmed match | Confirmed zero | Unresolved | Previously unresolved, now settled | Previously settled, now unresolved |
+|---|---:|---:|---:|---:|---:|
+| EWR | 1,788 | 2,301 | 1,343 | 2,179 | 0 |
+| JFK | 1,622 | 2,036 | 1,774 | 2,174 | 5 |
+| LGA | 1,865 | 2,055 | 1,512 | 1,492 | 0 |
+
+One of the five lost answers is Southwest (WN) on September 12. EWR and LGA both had a missing arrival delay. In compact parity, the LGA bit sits at position 3,911 (one-based), beyond EWR's 3,900-entry roster. Subtracting JFK's contribution reveals that LGA bit directly. In aligned parity the two positive bits cancel, giving the same observation as two zeroes. For a coordinator interested only in the citywide yes/no answers, the 679-byte direct citywide cache answers every query. Aligned parity at the same size also supports airport-level recovery when exactly one worker is missing.
+
+
 
 ### How can three airport workers return one reproducible sample for review?
 
