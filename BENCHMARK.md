@@ -2516,3 +2516,67 @@ To reproduce, insert the following inside the preceding `audit_ids.py` table loo
             assert all(index[key[:width]] == key for key in ids)
             print(table, "first lossless width", width)
 ```
+
+### What if the coordinator opens a trip number on yesterday's roster?
+
+A worker and a coordinator can share a feed ZIP yet build different trip lists by selecting different service dates. For each of the 19 dates in the pinned MBTA release, apply the weekly calendar and its dated exceptions, then sort active trip IDs in ascending string order. The worker returns a one-based position on today's list. Open that position on the previous service date's list and compare the two exact trip IDs.
+
+Across 18 adjacent date pairs there were 272,693 current-day positions. Of these, **98,537** reopened the intended trip, **154,382** silently opened a different valid trip, and **19,774** exceeded the stale roster length. These are occurrences across dates; a recurring trip can contribute more than once. Three adjacent pairs had identical rosters.
+
+Checking the row count still misses one changed roster. November 24 and 25 both have 16,629 trips. The first mismatch comes at position 15,851: the November 25 worker means `Boat-F1-0600-Hingham-F1-A-AM-Weekday-ThanksgivingEve-Fall-26`, but the previous roster opens `Boat-F1-0600-Hingham-F1-A-AM-Weekday-Fall-26`. Seventy-nine positions changed on that date. A positional handoff needs agreement on the service date and ordering as well as the feed snapshot. A digest of the ordered ID list can verify the resulting roster directly.
+
+Pass the pinned feed ZIP to this Python 3.11+ replay. Each output row gives the current date, the previous and current roster sizes, and the counts of correct, wrong and out-of-range lookups.
+
+```python
+import csv
+import hashlib
+import io
+import sys
+import zipfile
+from collections import Counter
+from datetime import date, timedelta
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with zipfile.ZipFile(archive) as feed:
+    def rows(name):
+        with feed.open(name + ".txt") as raw:
+            yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+    calendar, exceptions = list(rows("calendar")), list(rows("calendar_dates"))
+    trips = sorted((r["trip_id"], r["service_id"]) for r in rows("trips"))
+    info, = rows("feed_info")
+
+weekdays = "monday tuesday wednesday thursday friday saturday sunday".split()
+day = date.fromisoformat(info["feed_start_date"])
+end = date.fromisoformat(info["feed_end_date"])
+previous = None
+total = Counter()
+while day <= end:
+    key = day.strftime("%Y%m%d")
+    services = {r["service_id"] for r in calendar if r["start_date"] <= key <= r["end_date"]
+                and r[weekdays[day.weekday()]] == "1"}
+    for r in exceptions:
+        if r["date"] == key:
+            if r["exception_type"] == "1":
+                services.add(r["service_id"])
+            elif r["exception_type"] == "2":
+                services.discard(r["service_id"])
+            else:
+                raise ValueError(r)
+    current = [trip for trip, service in trips if service in services]
+    if previous is not None:
+        same = sum(a == b for a, b in zip(previous, current))
+        wrong = min(len(previous), len(current)) - same
+        outside = max(0, len(current) - len(previous))
+        assert same + wrong + outside == len(current)
+        total.update(same=same, wrong=wrong, outside=outside, dates=1,
+                     identical=int(previous == current), equal_size_changed=int(len(previous) == len(current) and wrong > 0))
+        if key == "20261125":
+            i = next(i for i, (a, b) in enumerate(zip(previous, current)) if a != b)
+            print("first mismatch", i + 1, previous[i], current[i])
+        print(key, len(previous), len(current), same, wrong, outside)
+    previous = current
+    day += timedelta(days=1)
+print(dict(total))
+```
