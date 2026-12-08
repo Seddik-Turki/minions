@@ -3111,4 +3111,17 @@ The maximum of these bounds is a certificate whenever a feasible assignment reac
 | All known-node rows | 28/40 | 37/40 | 40/40 |
 | Tagged known-node rows | 14/40 | 36/40 | 36/40 |
 
-For December's full log, losing worker 0 left one survivor already holding 81,235 rows, well above the 60,217-row average bound. Losing worker 6 in the same month left a different bottleneck: the first two bounds gave 60,217, but placing the largest displaced node required at least 80,302 rows on one worker. The scheduler achieved exactly 80,302. Four tagged-row scenarios remain uncertified: October's losses of workers 3, 4 and 7 missed the combined bound by one row each, and December's loss of worker 2 missed by four. Those gaps bound any possible improvement over the observed assignment.
+For December's full log, losing worker 0 left one survivor already holding 81,235 rows, well above the 60,217-row average bound. Losing worker 6 in the same month left a different bottleneck: the first two bounds gave 60,217, but placing the largest displaced node required at least 80,302 rows on one worker. The scheduler achieved exactly 80,302. The least-loaded placement leaves four tagged-row scenarios uncertified: October's losses of workers 3, 4 and 7 missed the combined bound by one row each, and December's loss of worker 2 missed by four. Those gaps bound any possible improvement over the observed assignment.
+
+### Can the four remaining tagged workloads fit at the lower bound?
+
+Run `python bench/replay-bgl-recovery.py BGL.zip --capacity-witnesses`. For each outage where the least-loaded placement missed the bound, take displaced nodes from largest to smallest (node ID breaks ties). Assign each to the lowest-numbered survivor with enough remaining room under the cap. The JSON lists each displaced node and its replacement worker, together with the final row counts. A null witness means this placement failed to find a fit. It does not prove infeasibility.
+
+| Tagged workload | Missing worker | Nodes moved | Least-loaded placement peak | First-fit peak at the lower bound |
+| --- | ---: | ---: | ---: | ---: |
+| October | 3 | 259 | 1,199 | 1,198 |
+| October | 4 | 255 | 1,199 | 1,198 |
+| October | 7 | 287 | 1,199 | 1,198 |
+| December | 2 | 157 | 2,545 | 2,541 |
+
+For all four, the peak equals the total rows divided by seven and rounded up. Together with the previous 76 certificates, this establishes the optimum peak for all 80 simulated outages under the rule that surviving owners keep their nodes. The four new plans use actual monthly node sizes. A coordinator choosing a plan before those sizes are known still faces the forecast errors measured above.

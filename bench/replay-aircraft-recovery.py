@@ -64,7 +64,7 @@ def history_packets(counts, prior):
     }
 
 
-def replay(counts, prior_weights=None, *, include_displaced_bound=False):
+def replay(counts, prior_weights=None, *, include_displaced_bound=False, capacity_witnesses=False):
     hashes = {tail: hash_value(tail) for tail in counts}
     rankings = {
         tail: sorted(WORKERS, key=lambda w: hash_value(f"{tail}/{w}"), reverse=True)
@@ -104,9 +104,23 @@ def replay(counts, prior_weights=None, *, include_displaced_bound=False):
             "loadAware": summarize(counts, rendezvous, balanced, lost, live),
             "loadAwareLowerBound": lower_bound,
         }
-        if include_displaced_bound:
+        if include_displaced_bound or capacity_witnesses:
             largest = max((counts[t] for t, owner in rendezvous.items() if owner == lost), default=0)
             result["displacedCaseLowerBound"] = largest + min(fixed_rows[w] for w in live)
+            cap = max(lower_bound, result["displacedCaseLowerBound"])
+            if capacity_witnesses and result["loadAware"]["peakRows"] > cap:
+                loads = {w: fixed_rows[w] for w in live}
+                moves = {}
+                displaced = (t for t, owner in rendezvous.items() if owner == lost)
+                for case in sorted(displaced, key=lambda t: (-counts[t], t)):
+                    destination = next((w for w in live if loads[w] + counts[case] <= cap), None)
+                    if destination is None:
+                        result["capacityWitness"] = None
+                        break
+                    moves[case] = destination
+                    loads[destination] += counts[case]
+                else:
+                    result["capacityWitness"] = {"cap": cap, "moves": moves, "workerRows": loads}
         for key, weights in forecasts.items():
             assignment = recover(rendezvous, weights, lost, live)
             result[key] = summarize(counts, rendezvous, assignment, lost, live)["peakRows"]

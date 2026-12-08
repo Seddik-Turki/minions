@@ -52,6 +52,8 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--recovery-limits", action="store_true",
                        help="compare the known-count plan with the capacity required by surviving assignments")
+    modes.add_argument("--capacity-witnesses", action="store_true",
+                       help="try first-fit at the lower bound for outages still uncertified by the known-count plan")
     modes.add_argument("--previous-winner", action="store_true",
                         help="score the preceding month's best rule for the same workload and missing worker")
     args = parser.parse_args()
@@ -75,7 +77,11 @@ def main():
             counts = months[month]
             prior = months[f"2005.{number-1:02}"]
             weights = {node: prior.get(node, 1) for node in counts}
-            for outage in replay(counts, weights, include_displaced_bound=args.recovery_limits)["outages"]:
+            report = replay(counts, weights, include_displaced_bound=args.recovery_limits,
+                            capacity_witnesses=args.capacity_witnesses)
+            for outage in report["outages"]:
+                if args.capacity_witnesses and "capacityWitness" not in outage:
+                    continue
                 row = {
                     "workload": label,
                     "month": month,
@@ -87,7 +93,9 @@ def main():
                     "priorMonthPeakRows": outage["priorMonthPeakRows"],
                     "rosterOnlyPeakRows": outage["rosterOnlyPeakRows"],
                 }
-                if args.recovery_limits:
+                if args.capacity_witnesses:
+                    row["capacityWitness"] = outage["capacityWitness"]
+                if args.recovery_limits or args.capacity_witnesses:
                     survivors = len(outage["loadAware"]["workerRows"])
                     row["averageLowerBound"] = (row["rows"] + survivors - 1) // survivors
                     row["recoveryLowerBound"] = outage["loadAwareLowerBound"]
