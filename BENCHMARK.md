@@ -1030,3 +1030,56 @@ for key, airports in sorted(by_airport.items()):
         example = key, sorted(zip(airports, margins)), delays[rank - 1]
 print(sorted(outcomes.items()), example)
 ```
+
+### Which delay verdicts survive missing arrival outcomes?
+
+Keep the same 117 airline-months but ask a different question: could at least 95% of **all scheduled rows** satisfy the 60-minute delay limit? Treat each blank as an unknown binary outcome. This is a sensitivity analysis. A policy that treats a cancelled flight as a failure can supply that classification explicitly.
+
+| Verdict using recorded delays | Guaranteed pass | Guaranteed fail | Unresolved |
+| --- | ---: | ---: | ---: |
+| Pass | 14 | 0 | 17 |
+| Fail | 0 | 85 | 1 |
+
+For January AA, the recorded delays passed the test. With all 2,794 scheduled rows included, at least 63 of the 70 unknown outcomes would need to satisfy the limit. December US shows the reverse: the recorded delays failed, yet 64 successes among 66 unknown outcomes would suffice across its 1,605 scheduled rows. The data determine **99 of 117** all-row verdicts under this policy.
+
+Each airport sends a pair of integer margins. For N scheduled flights, L observed delays over 60 minutes and U missing delays, the worst margin is N − 20(L + U) and the best is N − 20L. Sum like endpoints across workers. A nonnegative lower endpoint guarantees a pass; a negative upper endpoint guarantees a failure. Otherwise both outcomes remain possible. The replay independently checks the bounds against the number of qualifying flights needed in the original CSV. Append it to the airline mean-ranking setup.
+
+```python
+from collections import Counter
+
+bounds = defaultdict(lambda: [0, 0])
+for m, c, a, total, late, missing in db.execute("""
+    select month,carrier,airport,count(*),sum(case when delay > 60 then 1 else 0 end),
+           count(*)-count(delay) from flights group by month,carrier,airport"""):
+    if (m, c) in exact:
+        reply = json.dumps([total - 20 * (late + missing), total - 20 * late])
+        low, high = json.loads(reply)
+        bounds[m, c][0] += low
+        bounds[m, c][1] += high
+
+rows = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for r in csv.DictReader(source):
+        key = int(r["month"]), r["carrier"]
+        if key in exact:
+            rows[key].append(int(r["arr_delay"]) if r["arr_delay"] else None)
+
+verdicts = Counter()
+examples = {}
+for key, (low, high) in sorted(bounds.items()):
+    values = rows[key]
+    n = len(values)
+    missing = values.count(None)
+    required = (95*n + 99)//100
+    known_good = sum(v is not None and v <= 60 for v in values)
+    verdict = "pass" if low >= 0 else "fail" if high < 0 else "unresolved"
+    check = ("pass" if known_good >= required else
+             "fail" if known_good + missing < required else "unresolved")
+    assert verdict == check
+    observed_pass = 100 * known_good >= 95 * (n - missing)
+    verdicts[observed_pass, verdict] += 1
+    if verdict == "unresolved":
+        examples.setdefault(observed_pass, (key, n, missing, required-known_good))
+assert bounds.keys() == exact.keys()
+print(sorted(verdicts.items()), examples)
+```
