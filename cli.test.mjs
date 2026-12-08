@@ -150,6 +150,7 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   const trial = JSON.parse(await readFile(new URL('./bench/receipts/matched-coverage-probe-seed-7.json',import.meta.url),'utf8'));
   await writeFile(mock,`const base = 'https://openrouter.ai/api/v1/models';
     const model = 'fixture/coverage:free';
+    if (process.env.TEST_NOW) Date.now = () => Number(process.env.TEST_NOW);
     const free = {supported_parameters:['tools'], pricing:{prompt:'0',completion:'0'}};
     globalThis.fetch = async (url,opts) => {
       if (url === base) return Response.json({data:[{...free,id:model}]});
@@ -157,6 +158,8 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
       if (url !== 'https://openrouter.ai/api/v1/chat/completions') throw Error('Unexpected URL '+url);
       const body = JSON.parse(opts.body);
       if (body.model !== model) throw Error('Unexpected model');
+      if (process.env.TEST_OUTAGE === 'coverage' && JSON.stringify(body.messages).includes('Read the search reports.'))
+        return Response.json({error:{message:'temporary outage'}},{status:503});
       const message = body.messages.some(m=>m.role==='tool') ? {role:'assistant',content:process.env.TEST_ANSWER}
         : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'<terminal>'})}}]};
       return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:5}});
@@ -246,6 +249,31 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.equal(remaining.status,0,remaining.stderr);
   assert.deepEqual(JSON.parse(remaining.stdout).runs.map(r=>r.check),['sample']);
   assert.deepEqual(JSON.parse(batch('2').stdout).runs,[]);
+  await writeFile(memory,'');
+  env.TEST_OUTAGE = 'coverage';
+  const interrupted = batch('3');
+  assert.equal(interrupted.status,1,interrupted.stderr);
+  const stopped = JSON.parse(interrupted.stdout);
+  assert.deepEqual(stopped.runs.map(run=>[run.check,run.receipt.status]),[['log','completed'],['coverage','unavailable']]);
+  assert.equal(stopped.reviewedChecks,1);
+  assert.equal(stopped.pendingChecksInPlan,2);
+  assert.equal(preview(...auto).check,'coverage');
+  delete env.TEST_OUTAGE;
+  const cooling = batch('3');
+  assert.equal(cooling.status,1);
+  const waiting = JSON.parse(cooling.stdout);
+  assert.equal(waiting.reviewedChecks,0);
+  assert.equal(waiting.pendingChecksInPlan,2);
+  assert.equal(waiting.runs.length,1);
+  assert.equal(waiting.runs[0].receipt.reasonCode,'retry_after_reset');
+  env.TEST_NOW = String(Date.parse(waiting.runs[0].receipt.retryAt)+1000);
+  env.TEST_ANSWER = trial.runs.find(row=>row.verified).answer;
+  const retry = batch('1');
+  assert.equal(retry.status,0,retry.stderr || retry.stdout);
+  const resumed = JSON.parse(retry.stdout);
+  assert.deepEqual(resumed.runs.map(run=>run.check),['coverage']);
+  assert.equal(resumed.pendingChecksAtStart,2);
+  assert.equal(resumed.pendingChecksInPlan,1);
   for (const invalid of ['0','-1','1.5','9007199254740992']) {
     assert.match(batch(invalid).stderr,/Usage:/);
   }

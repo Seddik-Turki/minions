@@ -1407,7 +1407,10 @@ else switch (command) {
           }
         }
         if (plan.lookupErrors.length) process.exitCode=1;
-        console.log(JSON.stringify({pendingChecksAtStart:plan.pendingChecks,runs,lookupErrors:plan.lookupErrors}, null, 2));
+        const reviewedChecks = runs.filter(run => run.receipt?.review?.verdict === 'accepted' ||
+          run.receipt?.review?.verdict === 'incorrect').length;
+        console.log(JSON.stringify({pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
+          pendingChecksInPlan:plan.pendingChecks-reviewedChecks,runs,lookupErrors:plan.lookupErrors}, null, 2));
         break;
       }
       target = plan.models[0]?.model;
