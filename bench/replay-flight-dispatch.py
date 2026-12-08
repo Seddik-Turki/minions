@@ -17,15 +17,27 @@ INSTRUCTION = ("For each [day,destination] in this request, check the complete l
 TOKENIZER = """
 const fs = require('node:fs');
 const enc = require('js-tiktoken').getEncoding('o200k_base');
-const [instruction, packets] = JSON.parse(fs.readFileSync(0, 'utf8'));
+const [instruction, packets, limit] = JSON.parse(fs.readFileSync(0, 'utf8'));
 let requests = 0, replies = 0, withInstructions = 0;
+let overLimit = 0, peak = null;
 for (const [request, reply] of packets) {
   requests += enc.encode(request).length;
   const responseTokens = enc.encode(reply).length;
   replies += responseTokens;
-  withInstructions += enc.encode(instruction + request).length + responseTokens;
+  const inputTokens = enc.encode(instruction + request).length;
+  const exchangeTokens = inputTokens + responseTokens;
+  withInstructions += exchangeTokens;
+  if (limit !== null) {
+    if (exchangeTokens > limit) overLimit++;
+    if (!peak || exchangeTokens > peak.exchangeTokens) {
+      const [airport, year, month, keys] = JSON.parse(request);
+      peak = {airport, year, month, keys: keys.length, inputTokens, responseTokens, exchangeTokens};
+    }
+  }
 }
-console.log(JSON.stringify({requests, replies, withInstructions}));
+const totals = {requests, replies, withInstructions};
+if (limit !== null) totals.exchangeBudget = {limit, overLimit, peak};
+console.log(JSON.stringify(totals));
 """
 
 
@@ -33,7 +45,7 @@ def compact(value):
     return json.dumps(value, separators=(",", ":")) + "\n"
 
 
-def replay(path):
+def replay(path, max_exchange_tokens=None):
     with path.open("rb") as stream:
         if hashlib.sha256(stream.read()).hexdigest() != PIN:
             raise ValueError("Expected the pinned nycflights13 flights.csv")
@@ -88,7 +100,7 @@ def replay(path):
             if pending != keys.difference(*witnesses.values()):
                 raise ValueError("Dispatch verdict differs from complete airport tables")
             gaps += len(pending)
-        run = subprocess.run(["node", "-e", TOKENIZER], input=json.dumps([INSTRUCTION, packets]),
+        run = subprocess.run(["node", "-e", TOKENIZER], input=json.dumps([INSTRUCTION, packets, max_exchange_tokens]),
                              text=True, stdout=subprocess.PIPE, check=True)
         results[name] = dict(assignments=len(packets), lookups=checks, gaps=gaps, tokens=json.loads(run.stdout))
     return results
@@ -97,8 +109,12 @@ def replay(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
+    parser.add_argument("--max-exchange-tokens", type=int,
+                        help="count assignments whose instruction, request and reply exceed this token budget")
     args = parser.parse_args()
+    if args.max_exchange_tokens is not None and not 0 <= args.max_exchange_tokens <= 2**53 - 1:
+        parser.error("--max-exchange-tokens must be a nonnegative JavaScript safe integer")
     try:
-        print(json.dumps(replay(args.csv), indent=2))
+        print(json.dumps(replay(args.csv, args.max_exchange_tokens), indent=2))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Replay failed: {exc}\n")
