@@ -575,3 +575,47 @@ for date, airports in sorted(counts.items()):
         partial += 1
 print(len(counts), complete, partial, absent)
 ```
+
+### What does an exact airport-hour reply cost in tokens?
+
+For the same 1,095 airport-day assignments, a worker can send one scheduled-hour value per flight, a 24-count histogram, or a JSON string of 24 three-digit counts in hour order. Each representation recovered every local histogram, so all three give the same citywide peaks and ties.
+
+| Worker reply body | Total o200k_base tokens | Tokens per airport-day |
+| --- | ---: | ---: |
+| Sorted hour per flight, compact JSON array | 674,647 | 616.1 on average |
+| 24 counts, compact JSON array | 53,655 | 49 |
+| 24 zero-padded counts, one JSON string | 28,470 | 26 |
+
+The fixed-width reply used **46.9% fewer body tokens** than the compact count array. Both assume the parent already knows the date, airport and hour order from the assignment. The string format also requires each count to fit three digits. A count of 1,000 requires a different encoding or a wider agreed field. These totals include one final LF per reply and exclude prompts, envelopes and model reasoning. They measure offline serialization only.
+
+Append this block to the preceding Python replay and run it from the scratch directory with `js-tiktoken@1.0.21` installed.
+
+```python
+import subprocess
+
+packets = []
+for airports in counts.values():
+    for histogram in airports.values():
+        vector = [histogram[h] for h in range(24)]
+        assert max(vector) < 1000
+        hours = [h for h, n in enumerate(vector) for _ in range(n)]
+        packed = "".join(f"{n:03d}" for n in vector)
+        for payload in (hours, vector, packed):
+            packets.append(json.dumps(payload, separators=(",", ":")) + "\n")
+        decoded_hours, decoded_counts, digits = map(json.loads, packets[-3:])
+        assert len(digits) == 72 and digits.isascii() and digits.isdigit()
+        recounted = Counter(decoded_hours)
+        assert [recounted[h] for h in range(24)] == decoded_counts
+        assert [int(digits[i:i+3]) for i in range(0, 72, 3)] == decoded_counts
+
+tokenize = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = [0, 0, 0];
+JSON.parse(fs.readFileSync(0, 'utf8')).forEach((body, i) => {
+  totals[i % 3] += enc.encode(body).length;
+});
+console.log(totals.join(' '));
+"""
+subprocess.run(["node", "-e", tokenize], input=json.dumps(packets), text=True, check=True)
+```
