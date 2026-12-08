@@ -23,6 +23,18 @@ import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const binPath = fileURLToPath(import.meta.url);
+function setupLauncher() {
+  let script = path.relative(process.cwd(), binPath).split(path.sep).join('/');
+  if (script.startsWith('-')) script = './' + script;
+  return 'node ' + shellArgument(script);
+}
+
+function shellArgument(script) {
+  if (/^[a-z0-9_./:-]+$/i.test(script)) return script;
+  // Windows instructions target PowerShell. POSIX shells require closing the single-quoted argument to insert an apostrophe.
+  const literal = isWindows ? script.replace(/['\u2018\u2019\u201a\u201b]/g, ch => "'" + ch) : script.replaceAll("'", "'\\''");
+  return "'" + literal + "'";
+}
 const providerCatalog = JSON.parse(readFileSync(path.join(packageRoot, 'providers.json'), 'utf8'));
 const keyed = providerCatalog.filter(p => p.keyEnv);
 // File names for saved keys; the first three match the earlier PowerShell installer.
@@ -1162,7 +1174,7 @@ else switch (command) {
         : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
         : 'For keyless hosted models, run connect opencode with the same workspace option. ';
       fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
-        '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with free-sidekick keys set groq (from a checkout: node bin/free-sidekick.mjs keys set groq).'+
+        '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with '+setupLauncher()+' keys set groq.'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
     }
     if(!receipt) fail('No worker passed the read test ('+tried[0].reason+'). Run doctor for provider details.');

@@ -77,7 +77,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
     assert.match(firstRun.stderr,/No free worker is configured/);
-    assert.match(firstRun.stderr,/free-sidekick keys set groq/);
+    const groqLauncher = firstRun.stderr.match(/enter the key privately in a terminal with node ([^\r\n]+) keys set groq\./);
+    assert.ok(groqLauncher, firstRun.stderr);
+    assert.equal(groqLauncher[1], 'node_modules/free-sidekick/bin/free-sidekick.mjs');
+    assert.match(execFileSync(process.execPath, [groqLauncher[1], 'help'],
+      {cwd:dir,env:isolated,encoding:'utf8'}), /keys set/);
     await assert.rejects(access(path.join(dir,'.codex','config.toml')),{code:'ENOENT'});
     const codexHome=path.join(dir,'user-codex');
     const install=(...args)=>execFileSync(process.execPath,[cli,'install',...args],
