@@ -6,6 +6,8 @@ Use this guide when each case belongs to one worker and the coordinator must red
 - **The coordinator has per-case estimates.** Freeze surviving assignments, count the estimated load already on each survivor, then place displaced cases from heaviest to lightest on the least-loaded survivor. In 88 monthly outages, previous-month counts lowered the busiest survivor's actual row count in 85 cases compared with the next hash choice. They increased it in three.
 - **A worker reply has a hard size limit.** Give each block a month and starting position in a shared ordered roster. The recipient can request a missing block and restore replies in any order. With 256 aircraft per compressed block, the largest of 142 reply bodies cost 181 tokens with o200k_base. Reserve additional space for any tool or message framing.
 
+Workload choice matters. In the Blue Gene/L log replay, using the previous month's counts beat the next hash choice in 40 of 40 tagged-row outages and 21 of 40 all-row outages. Counting nodes alone beat previous-month counts in 24 of the 40 all-row outages. Reproduce both workloads with `python bench/replay-bgl-recovery.py BGL.zip` from the package.
+
 ## Run the study
 
 Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)

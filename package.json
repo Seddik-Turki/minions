@@ -53,6 +53,7 @@
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
     "bench/replay-flight-dispatch.py",
     "bench/replay-aircraft-recovery.py",
+    "bench/replay-bgl-recovery.py",
     "bench/replay-airport-outages.py",
     "bench/median-worker.py",
     "bench/sample-csv-ids.py",

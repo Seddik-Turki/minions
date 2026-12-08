@@ -3073,3 +3073,14 @@ for (const width of [4096, 1024, 256, 64]) {
   console.log(width, replies, bytes, tokens, largest, overflowTokens);
 }
 ```
+
+### Does previous-month balancing carry over to supercomputer logs?
+
+Run `python bench/replay-bgl-recovery.py BGL.zip` with the Blue Gene/L archive from [Zenodo record 8196385](https://zenodo.org/records/8196385). The replay checks SHA-256 `d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8`. Each exact node ID is a case. The work is either all rows with that node ID or just its tagged rows (first field other than a dash). Both workloads exclude missing node IDs marked `-` or `NULL`. August through December 2005 each have a complete preceding calendar month within the archive. For each workload and month the coordinator knows the current roster, estimates a newly appearing node at one row, and keeps all surviving owners fixed.
+
+| Workload across five scored months | Observed rows | Prior counts beat next hash choice | Prior counts beat counting nodes |
+| --- | ---: | ---: | ---: |
+| All known-node rows | 1,746,812 | 21/40 | 16/40 |
+| Tagged known-node rows | 115,933 | 40/40 | 29/40 |
+
+Each comparison scores the actual busiest survivor after one of eight workers goes offline. There were no ties. For example, when worker 1 went offline in October, 715 node cases moved in the all-row workload. The busiest survivor got 38,799 rows using September's counts, 35,379 using the next hash choice and 34,588 by counting nodes. On September's tagged workload, losing worker 6 moved 294 cases and the corresponding peaks were 5,135, 5,849 and 5,347. A host assigning alert triage and a host assigning full-log inspection can therefore reach different policy choices from the same source file. Each month's eight outages share its roster; the counts describe these scenarios.
