@@ -1467,3 +1467,34 @@ for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
     one_round = reply_bytes({k: heapq.nsmallest(20, v, key=rank) for k, v in shards.items()})
     print(label, len(requests), sum(map(len, replies.values())), cost, one_round)
 ```
+
+### When do the first airport replies prove the sample is complete?
+
+Have each worker send its first *d* IDs in agreed rank order. Once the host has 20 candidates, compare the twentieth rank with the last ID in each full reply. If every such reply ends at or beyond the cutoff, all unseen IDs rank later. Short replies establish that their shards are exhausted. At depth 20 the per-shard top-20 rule from the original study also applies.
+
+On the annual export, depth seven returned the right 20 but required two confirmations. **Depth eight certified the same 20 immediately.** Sending 24 IDs in three replies took 170 body bytes, exactly the same as the seven-ID strategy including its follow-up messages. Depth eight avoided the second round. This is an observed property of the annual sample: across the 12 monthly partitions, only May certified at eight. The first certifying depths from January to December were **10, 9, 12, 10, 8, 11, 9, 10, 11, 10, 11, 10**. Twelve therefore sufficed for every observed month. A host using that depth on another export still needs to check the reply bounds and request more evidence when they do not settle the sample.
+
+Append to the preceding replay. The host's check reads only the packets, their agreed depth and the ranking rule. The full scan independently checks the certified result.
+
+```python
+def certified_prefix(packets, depth):
+    candidates = heapq.nsmallest(20, (f for ids in packets.values() for f in ids), key=rank)
+    if depth >= 20 or all(len(ids) < depth for ids in packets.values()):
+        return candidates
+    if len(candidates) < 20:
+        return None
+    cutoff = rank(candidates[-1])
+    if any(len(ids) == depth and rank(ids[-1]) < cutoff for ids in packets.values()):
+        return None
+    return candidates
+
+for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
+    reference = sorted((f for ids in shards.values() for f in ids), key=rank)[:20]
+    for depth in range(1, 21):
+        packets = {o: heapq.nsmallest(depth, ids, key=rank) for o, ids in shards.items()}
+        answer = certified_prefix(packets, depth)
+        if answer is not None:
+            assert answer == reference
+            print(label, depth, reply_bytes(packets))
+            break
+```
