@@ -1333,17 +1333,46 @@ else switch (command) {
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;
   }
-  case 'probe':
-    if (rest.some(arg => arg.startsWith('--') && arg.split('=', 1)[0] !== '--workspace') ||
+  case 'probe': {
+    let target = options._[0];
+    const select = options['unreviewed-openrouter'];
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
+        (select !== undefined && (select !== true || target !== undefined)) ||
+        (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview]] [--workspace DIR]');
     }
-    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0])});
+    if (select) {
+      const {discoverOpenRouter} = await import('../discovery.mjs');
+      const {observations} = await import('./history.mjs');
+      const history = await observations(historyPath(workspaceFrom(options)), {strict:true});
+      const reviewed = new Set();
+      const lastAttempt = new Map();
+      for (const [index, row] of history.entries()) {
+        // Earlier dynamic-model reviews stored the exact model ID as their route without a platform.
+        const dynamicReview = row.kind === 'answer_review' && row.platform === undefined && row.route === row.model;
+        if ((row.platform !== 'openrouter' && !dynamicReview) || row.taskKind !== 'terminal') continue;
+        if (row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
+        if (!row.kind) lastAttempt.set(row.model, index);
+      }
+      const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
+      const candidates = inventory.models.filter(row => !row.route && !reviewed.has(row.model));
+      candidates.sort((a,b) => (lastAttempt.get(a.model) ?? -1) - (lastAttempt.get(b.model) ?? -1));
+      target = candidates[0]?.model;
+      if (!target && inventory.lookupErrors.length) fail('OpenRouter discovery was incomplete: ' + JSON.stringify(inventory.lookupErrors));
+      if (!target || options.preview) {
+        console.log(JSON.stringify({status:target ? 'preview' : 'no_unreviewed_model', model:target ?? null,
+          lookupErrors:inventory.lookupErrors}, null, 2));
+        break;
+      }
+    }
+    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(target)});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
-      ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
+      ...(target?.endsWith(':free') ? ['--probe-openrouter', target] : ['--probe', ...(target ? [target] : [])])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  }
   case 'install': await install(options); break;
   case 'reset': {
     // Clear a route's recorded cooldown, e.g. after granting a provider consent or adding credit.

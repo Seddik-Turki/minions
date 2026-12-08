@@ -17,6 +17,46 @@ test('probe rejects unsupported selectors before preparing a live route', () => 
     assert.match(run.stderr, /Usage: free-sidekick probe/);
   }
 });
+test('unreviewed OpenRouter probe selects by exact terminal history', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-probe-selection-');
+  const mock = path.join(dir, 'catalog.mjs');
+  const memory = path.join(dir, 'history.ndjson');
+  await writeFile(mock, `const free = {supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
+    const url = 'https://openrouter.ai/api/v1/models';
+    globalThis.fetch = async (target, options) => {
+      if (target === url) return Response.json({data:['a','b','c'].map(x => ({...free,id:'test/'+x+':free'}))});
+      if (target.startsWith(url+'/') && target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
+      if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
+        const {messages,model} = JSON.parse(options.body);
+        if (model !== 'test/c:free') throw Error('Unexpected route '+model);
+        const output = messages.find(m=>m.role==='tool');
+        const message = output ? {role:'assistant',content:output.content} : {role:'assistant',tool_calls:[
+          {id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'<terminal>'})}}]};
+        return Response.json({model,choices:[{message}],usage:{prompt_tokens:50,completion_tokens:10}});
+      }
+      throw Error('Unexpected inference or metadata call: '+target);
+    };`);
+  const run = (...flags) => JSON.parse(execFileSync(process.execPath, ['--import',pathToFileURL(mock).href,
+    bin,'probe','--unreviewed-openrouter','--workspace',dir,...flags], {
+    encoding:'utf8', env:{...process.env,SIDEKICK_MEMORY:memory, SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',
+      ALLOW_TEST_PROBE:flags.includes('--preview') ? '' : '1'}
+  }));
+  const reviewed = (model,verdict) => ({kind:'answer_review',route:model,model,taskKind:'terminal',verdict});
+  const rows = [reviewed('test/a:free','incorrect'),
+    {platform:'openrouter',model:'test/b:free',taskKind:'terminal',error:'timeout'},
+    {...reviewed('test/c:free','accepted'),taskKind:'source'}];
+  await writeFile(memory, rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  assert.deepEqual(run('--preview'), {status:'preview',model:'test/c:free',lookupErrors:[]});
+  const result = run();
+  assert.equal(result.verified,true);
+  assert.equal(result.served.model,'test/c:free');
+  assert.equal(result.review.verdict,'accepted');
+  assert.equal(run('--preview').model,'test/b:free');
+  rows.push(reviewed('test/c:free','accepted'),reviewed('test/b:free','incorrect'));
+  await writeFile(memory, rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  assert.deepEqual(run(), {status:'no_unreviewed_model',model:null,lookupErrors:[]});
+});
+
 test('exact OpenRouter discovery inspects only the requested model', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'minions-model-lookup-'));
   try {
