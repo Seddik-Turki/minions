@@ -9,6 +9,14 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+test('probe rejects unsupported selectors before preparing a live route', () => {
+  for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], ['']]) {
+    const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
+    assert.equal(run.status, 1);
+    assert.equal(run.stdout, '');
+    assert.match(run.stderr, /Usage: free-sidekick probe/);
+  }
+});
 test('trace study pairs strict passes separately for each baseline', () => {
   const args = [bin, 'demo', '--trace-study'];
   const report = JSON.parse(execFileSync(process.execPath, [...args, '--json'], {encoding:'utf8'}));

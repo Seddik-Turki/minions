@@ -1325,6 +1325,11 @@ else switch (command) {
     break;
   }
   case 'probe':
+    if (rest.some(arg => arg.startsWith('--') && arg.split('=', 1)[0] !== '--workspace') ||
+        options._.length > 1 || options._.some(route => !route.trim()) ||
+        (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
+      fail('Usage: free-sidekick probe [ROUTE] [--workspace DIR]');
+    }
     await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0])});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
