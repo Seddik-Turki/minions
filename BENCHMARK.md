@@ -2183,3 +2183,55 @@ for total in (239, lo, hi):
     print(total, split, round(100*float(probability), 5))
 assert hi == lo+1 and best_split(lo)[1] < Fraction(95,100) <= best_split(hi)[1]
 ```
+
+### Does a review budget calibrated on earlier flights still cover the next six months?
+
+Fit the 95% fixed-quota plan using January through June 2013, freeze the three quotas, then evaluate them against July through December. The coordinator would issue **377 reviews** (113 EWR, 153 JFK, 111 LGA). Its modeled chance of finding at least one blank arrival delay at every airport falls from **95.04%** on the calibration period to **81.69%** on the held-out period.
+
+| Airport | January–June blank / scheduled | July–December blank / scheduled |
+|---|---:|---:|
+| EWR | 2,242 / 60,718 | 1,466 / 60,117 |
+| JFK | 1,366 / 55,366 | 834 / 55,913 |
+| LGA | 1,872 / 50,074 | 1,650 / 54,588 |
+
+All three blank rates fell. Using the later counts in hindsight, the smallest fixed budget meeting 95% becomes **562 reviews** (170 EWR, 248 JFK, 144 LGA). That budget uses information available only after inspecting the held-out export. A host estimating future coverage from worker history should label the calibration period alongside the estimate. These probabilities apply to uniform draws without replacement inside each airport. They describe the recorded halves of one year.
+
+Continue the fixed-quota replay with the following block. It fits the early quotas before reading the later counts. The final assertion checks the allocation rule against the full-year enumeration above.
+
+```python
+def period_counts(first, last):
+    n, b = Counter(), Counter()
+    with path.open(encoding="utf-8", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if first <= int(row["month"]) <= last:
+                o = row["origin"]
+                n[o] += 1
+                b[o] += row["arr_delay"] == ""
+    return n, b
+
+def minimum_plan(n, b):
+    # Assign one draw to each airport, then maximize the gain in log coverage.
+    # The first-hit probability mass decreases with k, while cumulative hits increase,
+    # so each airport's successive multiplicative gains decrease.
+    ks = [1] * len(airports)
+    hits = [1 - miss(n[o], b[o], 1) for o in airports]
+    next_hits = [1 - miss(n[o], b[o], 2) for o in airports]
+    while prod(hits) < Fraction(95, 100):
+        i = max(range(len(ks)), key=lambda j: next_hits[j]/hits[j])
+        ks[i] += 1
+        hits[i] = next_hits[i]
+        o = airports[i]
+        next_hits[i] = 1 - miss(n[o], b[o], ks[i]+1)
+    return tuple(ks), prod(hits)
+
+early_n, early_b = period_counts(1, 6)
+quota, fitted = minimum_plan(early_n, early_b)
+late_n, late_b = period_counts(7, 12)
+held_out = prod(1-miss(late_n[o], late_b[o], k) for o,k in zip(airports, quota))
+hindsight, ceiling = minimum_plan(late_n, late_b)
+for o in airports:
+    print(o, early_b[o], early_n[o], late_b[o], late_n[o])
+print(quota, sum(quota), round(float(fitted)*100, 5), round(float(held_out)*100, 5))
+print(hindsight, sum(hindsight), round(float(ceiling)*100, 5))
+assert minimum_plan(rows, blanks)[0] == (135, 190, 126)
+```
