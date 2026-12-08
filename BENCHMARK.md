@@ -27741,6 +27741,71 @@ print(sorted(counts.items()))
 print(sorted(examples.items()))
 ```
 
+### Will the slowest tests show the worker a failure?
+
+A CI coordinator has a failing JUnit report and room to send only a few testcase occurrences. We replayed a policy that forwards cases in descending duration. A hit means the packet includes at least one testcase with a direct `failure` or `error` child. The analysis counts unqualified XML tags and includes skipped cases in the ranking when timed. It measures recorded outcomes, not the cause of a CI job failure.
+
+Across the pinned junitparser and Jenkins xUnit fixture archives, 84 reports contained a failure or error by this definition. Of these, 78 had finite, nonnegative durations for every testcase. The other six could not be ranked completely. For each budget, the two columns give the number of fully timed reports with a hit under the least and most favorable ordering of equal durations.
+
+| Maximum occurrences sent | Guaranteed hit | Possible hit |
+|---:|---:|---:|
+| 1 | 31 of 78 | 58 of 78 |
+| 3 | 53 of 78 | 67 of 78 |
+| 5 | 64 of 78 | 71 of 78 |
+
+In the Jenkins `unittest++/testcase3/result.xml` fixture, four of 106 cases had a failure or error. The slowest of those four took 0.035 seconds and ranked 74th under either tie order. For failure triage, select a recorded failure first and include timing as context. Ranking all cases by duration answers a different question about runtime. The units above are fixture reports, including source and converted copies, which limits generalization to production CI.
+
+To reproduce, save the block as `failure-ranks.py` and pass the pinned junitparser ZIP first and the Jenkins xUnit ZIP second. Each report's first possible failure rank is one plus the number of strictly slower cases. Each equally slow non-failing case can precede it in the least favorable ordering.
+
+```python
+import hashlib, sys
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+from pathlib import Path
+
+sources = [
+    ("/tests/data/", "c31e7c9e3f3bc185cb4f90edd0fa110068bcf65c786f1f623865982776422205"),
+    ("/src/test/resources/", "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"),
+]
+counts = Counter()
+worst = (0, "")
+for filename, (prefix, sha) in zip(sys.argv[1:], sources, strict=True):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == sha
+    with ZipFile(filename) as archive:
+        for member in archive.namelist():
+            if prefix not in member or not member.endswith(".xml"):
+                continue
+            try:
+                root = ET.fromstring(archive.read(member))
+            except ET.ParseError:
+                continue
+            if root.tag not in {"testsuite", "testsuites"}:
+                continue
+            cases = list(root.iter("testcase"))
+            failed = [any(child.tag in {"failure", "error"} for child in case) for case in cases]
+            if not any(failed):
+                continue
+            counts["with_failure"] += 1
+            try:
+                times = [Decimal(case.get("time", "")) for case in cases]
+            except InvalidOperation:
+                continue
+            if not all(t.is_finite() and t >= 0 for t in times):
+                continue
+            counts["fully_timed"] += 1
+            first_bad_time = max(t for t, bad in zip(times, failed) if bad)
+            earliest = 1 + sum(t > first_bad_time for t in times)
+            latest = earliest + sum(t == first_bad_time and not bad for t, bad in zip(times, failed))
+            for budget in (1, 3, 5):
+                counts["guaranteed", budget] += latest <= budget
+                counts["possible", budget] += earliest <= budget
+            if earliest > worst[0]:
+                worst = earliest, member
+print(counts, worst)
+```
+
 ### How much of a tester download comes from Git history?
 
 At Minions commit `b6448c0f`, the installable npm tarball was 1,559,108 bytes and contained 471 release files. The cloneable development-branch bundle was 7,997,235 bytes. Those downloads differ in both contents and format. To isolate the contribution of history, we cloned the bundle into a temporary bare repository, created one parentless commit with the same root tree, and bundled that snapshot with the same Git executable and one packing thread. The snapshot bundle was 2,802,365 bytes. The two Git bundles differed by about 5.19 MB while delivering exactly the same 574 checkout paths (root tree `1e36cd3f6ceaf032367dfedd4dec2ca03a071350`). Compressed sizes can vary with the Git pack and snapshot commit metadata.
