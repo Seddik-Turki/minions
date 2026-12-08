@@ -2961,3 +2961,14 @@ Replay both tables with `python bench/replay-aircraft-recovery.py flights.csv`. 
 A coordinator may know this month's aircraft IDs before it knows how many flight records belong to each. Run `python bench/replay-aircraft-recovery.py flights.csv --prior-month` to simulate each of eight workers going offline in each month from February through December. The coordinator estimates each current aircraft's work from its previous calendar month's rows and assigns a weight of one to each aircraft absent that month. It uses those estimates for both the work staying with survivors and the displaced cases. The replay scores the finished assignments using actual current-month rows.
 
 The previous month's counts reduced the busiest survivor's load in **85 of 88 outages** compared with taking the next rendezvous hash score. They increased it in three. Both policies moved exactly the aircraft owned by the missing worker. In July, losing worker 7 displaced 405 aircraft and the peak fell from 4,668 to 4,279 rows. In September, losing worker 2 displaced 383 aircraft and the peak rose from 4,062 to 4,084. With current counts available, the coordinator attained the lower bound in every scenario, including 4,164 rows for the July case and 3,919 for September. These comparisons measure assigned flight rows under simulated outages.
+
+### How much does the coordinator gain from keeping workload history?
+
+The same `--prior-month` report includes `rosterOnlyPeakRows`. This coordinator knows which aircraft are active and where their cases live. It visits displaced aircraft in tail-number order, assigning each to the survivor holding the fewest aircraft, with ties going to the lowest worker ID. Every aircraft carries unit weight during planning. The comparison scores each plan by the actual number of flight rows on its busiest survivor.
+
+| Recovery rule | Comparison rule | Lower peak | Equal peak | Higher peak |
+| --- | --- | ---: | ---: | ---: |
+| Count aircraft | Next rendezvous hash score | 49 | 1 | 38 |
+| Use previous month's rows | Count aircraft | 82 | 0 | 6 |
+
+In September, losing worker 3 displaced 398 aircraft. Counting aircraft produced a peak of 4,450 rows, and using August's counts brought it down to 4,068. The largest reversal occurred in October when worker 5 went offline. Counting aircraft gave a peak of 4,261 rows and using September's counts raised it to 4,334. The 88 comparisons reuse the same eleven monthly rosters across eight outages each.

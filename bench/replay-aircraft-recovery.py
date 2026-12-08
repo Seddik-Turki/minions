@@ -29,8 +29,19 @@ def summarize(counts, original, recovered, lost, live):
     }
 
 
-def replay(counts, estimates=None):
-    weights = counts if estimates is None else estimates
+def recover(original, weights, lost, live):
+    assigned = {tail: w for tail, w in original.items() if w != lost}
+    loads = dict.fromkeys(live, 0)
+    for tail, worker in assigned.items():
+        loads[worker] += weights[tail]
+    for tail in sorted(original.keys() - assigned.keys(), key=lambda t: (-weights[t], t)):
+        worker = min(live, key=loads.__getitem__)
+        assigned[tail] = worker
+        loads[worker] += weights[tail]
+    return assigned
+
+
+def replay(counts, prior_weights=None):
     hashes = {tail: hash_value(tail) for tail in counts}
     rankings = {
         tail: sorted(WORKERS, key=lambda w: hash_value(f"{tail}/{w}"), reverse=True)
@@ -38,6 +49,7 @@ def replay(counts, estimates=None):
     }
     modulo = {tail: WORKERS[h % len(WORKERS)] for tail, h in hashes.items()}
     rendezvous = {tail: order[0] for tail, order in rankings.items()}
+    unit_weights = dict.fromkeys(counts, 1) if prior_weights is not None else None
     outages = []
     for lost in WORKERS:
         live = tuple(w for w in WORKERS if w != lost)
@@ -46,25 +58,24 @@ def replay(counts, estimates=None):
             tail: order[1] if order[0] == lost else order[0]
             for tail, order in rankings.items()
         }
-        balanced = {t: w for t, w in rendezvous.items() if w != lost}
-        loads = dict.fromkeys(live, 0)
+        balanced = recover(rendezvous, counts, lost, live)
         fixed_rows = Counter()
-        for tail, worker in balanced.items():
-            fixed_rows[worker] += counts[tail]
-            loads[worker] += weights[tail]
+        for tail, worker in rendezvous.items():
+            if worker != lost:
+                fixed_rows[worker] += counts[tail]
         lower_bound = max(max(fixed_rows.values(), default=0), (sum(counts.values()) + len(live) - 1) // len(live))
-        displaced = sorted(counts.keys() - balanced.keys(), key=lambda t: (-weights[t], t))
-        for tail in displaced:
-            worker = min(live, key=loads.__getitem__)
-            balanced[tail] = worker
-            loads[worker] += weights[tail]
-        outages.append({
+        result = {
             "missingWorker": lost,
             "modulo": summarize(counts, modulo, mod_after, lost, live),
             "rendezvous": summarize(counts, rendezvous, hash_after, lost, live),
             "loadAware": summarize(counts, rendezvous, balanced, lost, live),
             "loadAwareLowerBound": lower_bound,
-        })
+        }
+        if prior_weights is not None:
+            for key, weights in (("priorMonthPeakRows", prior_weights), ("rosterOnlyPeakRows", unit_weights)):
+                assignment = recover(rendezvous, weights, lost, live)
+                result[key] = summarize(counts, rendezvous, assignment, lost, live)["peakRows"]
+        outages.append(result)
     return {"aircraft": len(counts), "flightRows": sum(counts.values()), "outages": outages}
 
 
@@ -91,16 +102,15 @@ def main():
             counts = months[index]
             prior = months[index - 1]
             weights = {tail: prior.get(tail, 1) for tail in counts}
-            actual = replay(counts)
-            forecast = replay(counts, weights)
-            for exact, estimated in zip(actual["outages"], forecast["outages"]):
+            for exact in replay(counts, weights)["outages"]:
                 results.append({
                     "month": index + 1,
                     "missingWorker": exact["missingWorker"],
                     "newToPriorMonth": len(counts.keys() - prior.keys()),
                     "movedAircraft": exact["rendezvous"]["movedAircraft"],
                     "hashPeakRows": exact["rendezvous"]["peakRows"],
-                    "priorMonthPeakRows": estimated["loadAware"]["peakRows"],
+                    "priorMonthPeakRows": exact["priorMonthPeakRows"],
+                    "rosterOnlyPeakRows": exact["rosterOnlyPeakRows"],
                     "knownCountsPeakRows": exact["loadAware"]["peakRows"],
                     "lowerBound": exact["loadAwareLowerBound"],
                 })
