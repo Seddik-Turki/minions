@@ -337,7 +337,7 @@ export async function catalog(routeList=routes,entries,probeCutoff) {
       history.findLast(e => e.reason === 'paid_usage_reported' && Date.parse(e.time) > resetAt)?.time;
     const performance={};
     for (const kind of ['text','source','terminal','image','edit']) {
-      const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
+      const recent=attempts.filter(e=>e.taskKind===kind && e.reason!=='request_budget_reached').slice(-20);
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
       const probeRows=new Map();

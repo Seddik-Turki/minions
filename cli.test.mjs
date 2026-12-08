@@ -282,7 +282,18 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
     assert.equal(data.selection.maxRequests,limit);
     assert.equal(data.runs.length,limit === 0 ? 0 : 1);
     assert.equal(data.reviewedChecks,limit === 2 ? 1 : 0);
-    if (limit === 1) assert.equal(data.runs[0].receipt.attemptReason,'request_budget_reached');
+    if (limit === 1) {
+      assert.equal(data.runs[0].receipt.attemptReason,'request_budget_reached');
+      const history = (await readFile(memory,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+      const {catalog} = await import('./worker.mjs');
+      const route = {id:model,profile:model,model,platform:'openrouter',transport:'direct',capabilities:[]};
+      const [row] = await catalog([route],history);
+      assert.equal(row.lastAttempt.reason,'request_budget_reached');
+      assert.equal(row.lastAttempt.httpAttempts,1);
+      assert.equal(row.lastAttempt.inputTokens + row.lastAttempt.outputTokens,15);
+      assert.equal(row.performance.terminal.reviewed,0);
+      assert.equal(row.performance.terminal.attempts,0);
+    }
     await writeFile(memory,'');
   }
   delete env.TEST_REQUEST_COUNT_FILE;
