@@ -10200,6 +10200,175 @@ Download the [pinned CSV](https://raw.githubusercontent.com/vincentarelbundock/R
 
 The observed-delay result depends on which rows count toward the target. As a sensitivity check, suppose every row must be scored and each missing delay could fall on either side of 60 minutes. November still passes even when all 233 missing rows miss the target. Nine months still fail even when every missing row meets it. September needs at least 404 of its 452 missing rows to meet the target, and October needs 136 of 236. Both verdicts are therefore undetermined under this policy. The replay prints each month's missing count, required rank and bounded verdict. These bounds assign no delay to a canceled flight and estimate no missing value.
 
+### When can an airport worker skip a daily delay count?
+
+Suppose the coordinator already has the count of observed departure delays at each airport for each day. It needs to decide whether the daily nearest-rank 95th percentile exceeded 60 minutes. An airport worker can answer with one integer, the number of observed departures delayed by more than 60 minutes. For a day with N observations, up to floor(N/20) such delays are allowed. Stop as soon as the reported late count exceeds that allowance, or the reported late count plus every outstanding observation fits within it. A departure delayed by exactly 60 minutes meets the target. Flights with missing departure delays are excluded.
+
+On the pinned NYC export, requesting all three airport counts on each of 365 days would take 1,095 replies. Asking in alphabetical airport order took 877. Asking the largest airport for that day first and proceeding in descending observed-count order took 870. This settled 79 days after one reply, 67 after two and 219 after three. All 365 verdicts matched the full counts. Early stopping saved 225 count replies (20.5%) under the size-based order. Choosing that order contributed seven of the 225. The comparison assumes sequential requests and a shared roster of observed counts. It measures replies, with latency and model-token usage unmeasured.
+
+Run `python bench/survey-flight-percentiles.py flights.csv --airport-schedules` with the pinned export linked above to reproduce both daily tables. Use `--target MINUTES` to repeat the comparison at another delay threshold.
+
+#### How many airport counts should the coordinator request together?
+
+Using the same daily rosters, issue requests in descending observed-count order and check the stopping rule after every batch. Each row below counts a full batch once dispatched. A round ends when all workers in that batch have replied.
+
+| Airport counts requested per round | Replies over 365 days | Rounds summed over days |
+|---|---:|---:|
+| One, then one, then one | 870 | 870 |
+| One, then both remaining | 937 | 651 |
+| Two, then the remaining one | 949 | 584 |
+| All three together | 1,095 | 365 |
+
+If each day must finish in at most two rounds, starting with two airports spent 12 extra replies across the year and saved 67 daily rounds compared with starting with one. The reason is visible in the sequential replay: 79 days settled after the first airport, while another 67 settled after the second. Asking two first spends an extra reply on each of the first 79 days and saves a third reply on each of the next 67. Days can run concurrently, so the rounds column cannot predict elapsed time for the entire export.
+
+#### Does skipping airport counts reduce monthly handoff tokens?
+
+A coordinator that processes a whole month together can ask each of its three airport workers for every daily count in one message. We replayed the same 365 decisions under four schedules. Both sides already knew the month, airport, ascending calendar-day roster and counting rule. A request body was JSON `null` for the entire roster or an ascending list of selected day numbers. The reply listed counts in request order. Each body ended in one LF. We charged each request and reply separately using js-tiktoken 1.0.21 with o200k_base.
+
+| Airports per daily round | Count values returned | Message bodies | UTF-8 bytes | Tokens |
+|---|---:|---:|---:|---:|
+| 3 | 1,095 | 72 | 3,198 | 2,298 |
+| 2 then 1 | 949 | 98 | 4,091 | 2,995 |
+| 1 then 2 | 937 | 126 | 5,175 | 3,815 |
+| 1 then 1 then 1 | 870 | 148 | 4,928 | 3,628 |
+
+Skipping 225 counts using the sequential schedule cost 1,330 extra body tokens. With full monthly replies, every airport can omit dates because both sides already know the roster. Selective requests spend tokens naming subsets, and later rounds add messages. The full monthly exchange was the cheapest of these four encodings. This comparison excludes routing metadata, prompts, shared-roster setup and worker inference. Other subset encodings can change the result.
+
+Run the following as `python monthly-airport-packets.py flights.csv` with Node and js-tiktoken 1.0.21 available to `require` from the current directory.
+
+```python
+import csv, hashlib, json, subprocess, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+sizes, late = defaultdict(Counter), defaultdict(Counter)
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["dep_delay"]:
+            key = (int(row["month"]), int(row["day"]))
+            sizes[key][row["origin"]] += 1
+            late[key][row["origin"]] += int(row["dep_delay"]) > 60
+
+def body(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+tokenizer = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(bodies.reduce((n, s) => n + enc.encode(s).length, 0));"""
+for waves in ((3,), (2, 1), (1, 2), (1, 1, 1)):
+    messages = []
+    values = 0
+    for month in range(1, 13):
+        days = sorted(day for m, day in sizes if m == month)
+        remaining = {d: sum(sizes[month, d].values()) for d in days}
+        allowance = {d: remaining[d] // 20 for d in days}
+        seen = Counter()
+        pending = set(days)
+        offset = 0
+        for width in waves:
+            requests = defaultdict(list)
+            for day in sorted(pending):
+                counts = sizes[month, day]
+                order = sorted(counts, key=lambda a: (-counts[a], a))
+                for airport in order[offset:offset + width]:
+                    requests[airport].append(day)
+            for airport, selected in requests.items():
+                request = body(None if selected == days else selected)
+                requested = json.loads(request)
+                roster = days if requested is None else requested
+                reply = body([late[month, d][airport] for d in roster])
+                messages.extend((request, reply))
+                values += len(selected)
+                for d, count in zip(selected, json.loads(reply), strict=True):
+                    seen[d] += count
+                    remaining[d] -= sizes[month, d][airport]
+            offset += width
+            pending = {d for d in pending if seen[d] <= allowance[d] < seen[d] + remaining[d]}
+        assert not pending
+        assert all((seen[d] <= allowance[d]) == (sum(late[month, d].values()) <= allowance[d]) for d in days)
+    tokens = subprocess.check_output(["node", "-e", tokenizer], input=json.dumps(messages), text=True)
+    print(waves, values, len(messages), sum(len(s.encode()) for s in messages), tokens.strip())
+```
+
+#### Can a delayed monthly reply pass the length check?
+
+Suppose all three airport workers return counts in calendar-day order. If the coordinator swaps two whole airport replies for the same month, the pooled daily sum is invariant. All 36 such swaps preserved every daily verdict. Airport-specific attribution can still be wrong. A delayed reply from another month is more consequential: a day-count check accepts March's 31 entries when January's are expected.
+
+We tested all 81 swaps between two equal-length months for the same airport, keeping the other airports' counts and the coordinator's original observation totals. Every swap changed at least one verdict; there were 1,083 changed verdicts counted across scenarios. On January 2, substituting Newark's March 2 count reduced the pooled late count from 80 to 36. The allowance of 46 then turned a failing day into a pass.
+
+For a transport that can misdeliver an intact body, returning `[month,airport,counts]` lets the coordinator compare both labels to its assignment. Across the 36 replies the tags cost 180 o200k_base tokens, bringing the full exchange from 2,298 to 2,478. The replay checks every correctly delivered reply and rejects each intact tagged reply offered to a different assignment of the same length. This assumes the shared 2013 export and a worker that labels its result correctly. With several exports in flight, the assignment also needs a revision identifier.
+
+Append to `monthly-airport-packets.py`:
+
+```python
+from itertools import combinations
+
+rosters = {m: sorted(d for month, d in sizes if month == m) for m in range(1, 13)}
+origins = sorted(sizes[1, 1])
+truth = {day: sum(late[day].values()) <= sum(counts.values()) // 20
+         for day, counts in sizes.items()}
+within = 0
+for month, days in rosters.items():
+    for a, b in combinations(origins, 2):
+        for d in days:
+            day = (month, d)
+            swapped = [late[day][b if o == a else a if o == b else o] for o in origins]
+            assert (sum(swapped) <= sum(sizes[day].values()) // 20) == truth[day]
+        within += 1
+
+tested = affected = flips = 0
+first = None
+for m, n in combinations(rosters, 2):
+    if rosters[m] != rosters[n]:
+        continue
+    for airport in origins:
+        tested += 1
+        changed = 0
+        for dst, src in ((m, n), (n, m)):
+            for d in rosters[dst]:
+                day = dst, d
+                mixed = sum(late[day].values()) - late[day][airport] + late[src, d][airport]
+                allowance = sum(sizes[day].values()) // 20
+                if (mixed <= allowance) != truth[day]:
+                    changed += 1
+                    if first is None:
+                        first = dst, src, d, airport, sum(late[day].values()), mixed, allowance
+        affected += changed > 0
+        flips += changed
+print("within-month swaps", within, "equal-length cross-month swaps", tested, affected, flips)
+print("first changed verdict", first)
+plain, tagged = [], []
+for m, days in rosters.items():
+    for a in origins:
+        counts = [late[m, d][a] for d in days]
+        plain.append(body(counts))
+        tagged.append(body([m, a, counts]))
+for replies in (plain, tagged):
+    print("reply tokens", subprocess.check_output(["node", "-e", tokenizer],
+          input=json.dumps(replies), text=True).strip())
+
+def read_counts(payload, month, airport):
+    m, a, counts = json.loads(payload)
+    if (m, a) != (month, airport) or len(counts) != len(rosters[month]):
+        raise ValueError("reply does not match the assigned month and airport")
+    return counts
+
+assignments = [(m, a) for m in rosters for a in origins]
+for (m, a), payload in zip(assignments, tagged, strict=True):
+    assert read_counts(payload, m, a) == [late[m, d][a] for d in rosters[m]]
+    for other, b in assignments:
+        if (m, a) == (other, b) or rosters[m] != rosters[other]:
+            continue
+        try:
+            read_counts(payload, other, b)
+        except ValueError:
+            continue
+        raise AssertionError("misdelivered reply accepted")
+```
+
 ### Can the first 50 rows per month estimate late departures?
 
 Suppose twelve workers each receive one month of the pinned NYC flights export and return 50 example rows. The parent wants the share of recorded departure delays of at least 15 minutes. Selecting the first 50 by source row ID in each month yields **36 of 600 (6.0%)**. The full export gives **72,914 of 328,521 (22.2%)**. The monthly prefixes span only 12 service dates, although all twelve months are represented.
