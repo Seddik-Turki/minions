@@ -20,17 +20,34 @@ def histogram(rows, *, allow_empty=False):
     return counts
 
 
+def values_at_ranks(counts, ranks):
+    # Ranks are one-based. An out-of-range position has no observed value.
+    values = [None] * len(ranks)
+    seen = 0
+    for value, count in sorted(counts.items()):
+        for i, rank in enumerate(ranks):
+            if seen < rank <= seen + count:
+                values[i] = value
+        seen += count
+        if seen >= max(ranks):
+            break
+    return values
+
+
 def central_values(counts):
     total = counts.total()
-    ranks = ((total - 1) // 2, total // 2)
-    seen = 0
-    middle = []
-    for value, count in sorted(counts.items()):
-        middle.extend(value for rank in ranks if seen <= rank < seen + count)
-        seen += count
-        if len(middle) == 2:
-            break
-    return middle
+    return values_at_ranks(counts, ((total + 1) // 2, total // 2 + 1))
+
+
+def percentile_bounds(counts, percent, missing):
+    if not 1 <= percent <= 100 or missing < 0:
+        raise ValueError("expected a percentile from 1 to 100 and a nonnegative missing count")
+    total = counts.total() + missing
+    if not total:
+        raise ValueError("at least one observed or missing value is required")
+    rank = (percent * total + 99) // 100
+    low, high = values_at_ranks(counts, (rank - missing, rank))
+    return {"rank": rank, "lower": low, "upper": high}
 
 
 def window_reply(counts, low, high):
@@ -72,6 +89,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", help="UTF-8 JSON frequency table or array of replies; use - for stdin")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--percentile-bounds", nargs=2, type=int, metavar=("PERCENT", "MISSING"),
+                       help="bound the nearest-rank percentile with unknown observations")
     modes.add_argument("--merge-window", nargs=2, type=int, metavar=("LOW", "HIGH"),
                        help="merge replies for this window and return both pooled central values")
     modes.add_argument("--window", nargs=2, type=int, metavar=("LOW", "HIGH"),
@@ -80,7 +99,9 @@ def main():
     try:
         data = (sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes())
         payload = json.loads(data.decode("utf-8-sig"))
-        if args.merge_window is not None:
+        if args.percentile_bounds is not None:
+            reply = percentile_bounds(histogram(payload, allow_empty=True), *args.percentile_bounds)
+        elif args.merge_window is not None:
             reply = merge_replies(payload, *args.merge_window)
         else:
             counts = histogram(payload)

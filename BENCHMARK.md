@@ -1125,3 +1125,5 @@ for key, values in sorted(rows.items()):
         print(key, low, high)
 print(classes, widest)
 ```
+
+For a pooled integer frequency table, run `python bench/median-worker.py histogram.json --percentile-bounds 95 MISSING`, replacing MISSING with the total number of unknown observations. It returns the one-based nearest rank and both endpoints; a JSON null denotes an open endpoint. An empty observed table with a positive missing count has two open endpoints. With zero missing, both endpoints equal the observed percentile.
