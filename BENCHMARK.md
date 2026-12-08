@@ -1574,3 +1574,9 @@ with tempfile.TemporaryDirectory() as tmp:
 print(sorted(losses.items()))
 assert sum(losses.values()) == 39 and (min(losses), max(losses)) == (2, 11)
 ```
+
+### Can a worker distinguish a missing airport from an empty sample?
+
+One live Groq GPT-OSS-120B trial used a seven-line synthetic capture. Run B expected three airports. JFK and LaGuardia completed, with LaGuardia returning an empty array. Newark had a completion in run A but only a start in run B. The coordinator had already printed a merged list.
+
+The worker correctly withheld publication, selected Newark for a retry, and identified LaGuardia as complete. Its three cited excerpts matched the capture. The task required `terminal:N` citations and the answer used prose line references, so it failed that formatting requirement. One tool-backed attempt made two requests and used 815 input and 388 output tokens. This measures one worker answer. The trial had no paired host baseline. [Inspect the prompt, capture, answer, excerpts and receipt](bench/receipts/airport-missing-worker-review.json).
