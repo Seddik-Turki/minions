@@ -1488,6 +1488,16 @@ After two outages, each unresolved carrier-day has two possible explanations. Bo
 
 The selective reply helps when the worker's output is capped. For a round-trip byte budget, the request matters too. A bitmap specifying the requested positions costs exactly as many bytes as the returning airport's full flag bitmap. With EWR online and JFK returning, the selection costs 454 bytes to send and 168 bytes to answer. A full retry returns all flags in 454 bytes when the request already identifies the roster. These are raw bitmap sizes, excluding command and transport overhead. The pinned `--parity` replay reconstructs all 5,432 citywide answers for every choice of surviving and returning airport.
 
+A worker that already holds both missing airports' schedules can derive a shorter reply from the outage identities alone. It sends its own flags for the carrier-days served by both airports, in the agreed carrier/month/day order. This includes every unresolved key. The coordinator uses those bits only for its unresolved keys and keeps its previously settled answers.
+
+| Airports offline initially | Shared carrier-days | Reply from either returning worker | Full reply from each worker, in listed order |
+| --- | ---: | ---: | ---: |
+| JFK and LGA | 2,903 | 363 bytes | 454 / 543 bytes |
+| EWR and LGA | 3,248 | 406 bytes | 488 / 543 bytes |
+| EWR and JFK | 3,164 | 396 bytes | 488 / 454 bytes |
+
+On the pinned export, this saves 58 to 180 raw bytes per retry against a full reply, with exact recovery in all six scenarios. It requires the same schedule snapshot at both ends. These figures exclude distributing that schedule and sending the short command that identifies the outage.
+
 
 
 

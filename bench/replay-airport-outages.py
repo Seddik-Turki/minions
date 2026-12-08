@@ -168,8 +168,17 @@ def parity_study(bitmaps, scheduled, flagged):
             result = aligned_certain.union(key for key, bit in zip(requested, unpack_bits(reply, len(requested))) if bit)
             if result != truth:
                 raise ValueError(f"Selective retry failed with {returning} returning to {survivor}")
+            # Both workers can derive this reply order before any flags arrive.
+            missing_peer, = rosters.keys() - {survivor, returning}
+            shared = [key for key in roster if missing_peer in scheduled[key]]
+            shared_reply = pack_bits([local_flags[key] for key in shared])
+            decoded = dict(zip(shared, unpack_bits(shared_reply, len(shared))))
+            recovered = aligned_certain.union(key for key in aligned_unknown if decoded[key])
+            if recovered != truth:
+                raise ValueError(f"Shared-schedule retry failed with {returning} returning to {survivor}")
             retries[returning] = {"requestBitmapBytes": len(request), "replyBitmapBytes": len(reply),
-                                  "fullReplyBytes": len(bitmaps[returning])}
+                                  "fullReplyBytes": len(bitmaps[returning]), "sharedRosterKeys": len(shared),
+                                  "sharedRosterReplyBytes": len(shared_reply)}
         aligned_outages[survivor] = {
             "confirmedMatch": len(aligned_certain), "confirmedZero": len(city_roster) - len(aligned_possible),
             "unresolved": len(aligned_unknown), "newlySettled": len(unknown - aligned_unknown),
