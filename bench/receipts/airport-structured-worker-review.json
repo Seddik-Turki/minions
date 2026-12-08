@@ -1,0 +1,65 @@
+{
+  "task": "Read the complete event log and decide whether the coordinator may publish the complete sample for run B. Return only a raw JSON object with these fields: publish (boolean), retryAirport, emptyAirport, rosterCitation, retryCitation, emptyCitation. Use an airport code for each airport and a literal string of the form terminal:N for each citation, where N is the supporting line number.",
+  "terminalOutput": "run B expected=EWR,JFK,LGA\nrun A EWR complete ids=[41]\nrun B LGA complete ids=[]\nrun B JFK complete ids=[17,29]\nrun B EWR started\nrun B coordinator merged ids=[17,29]\nend of run B event log",
+  "delegationId": "9d746c9d-bc94-43eb-85b4-676e48cfb0c7",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "{\n  \"publish\": false,\n  \"retryAirport\": \"EWR\",\n  \"emptyAirport\": \"LGA\",\n  \"rosterCitation\": \"\",\n  \"retryCitation\": \"terminal:5\",\n  \"emptyCitation\": \"terminal:3\"\n}",
+  "attempts": [
+    {
+      "delegationId": "9d746c9d-bc94-43eb-85b4-676e48cfb0c7",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 3,
+      "inputTokens": 1855,
+      "outputTokens": 623,
+      "usageComplete": true,
+      "tools": [
+        "read_file",
+        "search_text"
+      ],
+      "httpAttempts": 3,
+      "rateLimits": {
+        "observedAt": "2026-12-08T19:00:51.219Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 996,
+          "resetAt": "2026-12-08T19:06:36.819Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 5597,
+          "resetAt": "2026-12-08T19:01:09.241Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 2363
+    }
+  ],
+  "turn": 1,
+  "expected": {
+    "publish": false,
+    "retryAirport": "EWR",
+    "emptyAirport": "LGA",
+    "rosterCitation": "terminal:1",
+    "retryCitation": "terminal:5",
+    "emptyCitation": "terminal:3"
+  },
+  "review": {
+    "verdict": "incorrect",
+    "differingFields": [
+      "rosterCitation"
+    ]
+  }
+}
