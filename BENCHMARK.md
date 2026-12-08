@@ -996,3 +996,37 @@ The packaged Python 3.10+ helper accepts a UTF-8 JSON array of integer [value, p
 For example, `[[-9,1],[2,3],[8,3],[20,1]]` yields `[2,8]`. Asking the same worker for window 2 through 8 yields `[1,[[2,3],[8,3]],1]`.
 
 Collect one reply per participating worker into a JSON array and run `python bench/median-worker.py replies.json --merge-window LOW HIGH` with the same endpoints used by every worker. It returns the two central values of the combined observations. If either rank falls into a tail, it exits with a request for a wider window. The parent tracks worker identity and completeness separately because these compact replies contain counts only.
+
+### Can airport workers answer a 95th-percentile threshold with one integer each?
+
+Suppose the parent asks whether at least 95% of an airline's recorded arrival delays in a month were **60 minutes or less**. Early arrivals count as successes, exactly 60 minutes qualifies, and a blank delay is excluded. Use the same 117 qualifying airline-months as the median study.
+
+A local yes/no vote settles the pooled question when every participating airport agrees. That happened in 82 groups (15 unanimous passes and 67 unanimous failures). The remaining 35 split both ways citywide: 16 passed and 19 failed. In January, AA passed citywide even though two of its three airports failed. Its observed citywide nearest-rank 95th percentile was 59 minutes.
+
+For this fixed question each airport can return a single signed integer: its number of recorded delays minus 20 times its number over 60 minutes. The parent sums these integers. A nonnegative sum means at most one flight in twenty exceeded 60 minutes, including equality at the limit. For January AA the three replies were −134 (EWR), −50 (JFK), and +268 (LGA). Their sum, +84, settles the question. This reply is specific to the chosen threshold and percentage; computing the percentile value itself requires more information.
+
+Append to the airline median replay. The check independently sorts each group's original flight delays and looks up rank ceil(0.95 × count).
+
+```python
+from collections import Counter
+
+outcomes = Counter()
+example = None
+for key, airports in sorted(by_airport.items()):
+    margins = []
+    for hist in airports.values():
+        n = sum(hist.values())
+        late = sum(count for delay, count in hist.items() if delay > 60)
+        margins.append(n - 20 * late)
+    local_passes = sum(m >= 0 for m in margins)
+    state = ("all pass" if local_passes == len(margins) else
+             "all fail" if local_passes == 0 else "mixed")
+    passed = sum(json.loads(json.dumps(m)) for m in margins) >= 0
+    delays = sorted(raw[key])
+    rank = (95 * len(delays) + 99) // 100
+    assert passed == (delays[rank - 1] <= 60)
+    outcomes[state, passed] += 1
+    if state == "mixed" and passed and example is None:
+        example = key, sorted(zip(airports, margins)), delays[rank - 1]
+print(sorted(outcomes.items()), example)
+```
