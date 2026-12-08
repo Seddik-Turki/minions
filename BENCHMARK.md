@@ -1533,6 +1533,71 @@ for offline, peer in permutations(sorted(airports), 2):
 print(dict(total), sum(total.values()))
 ```
 
+### Can a coordinator repair one damaged airport reply without fetching it again?
+
+For the preceding bitmap study, **five extra bytes** of trusted cache suffice to locate and fix one flipped payload bit per responding airport. At cache creation, XOR the one-based positions of all set bits in each airport's packet and save one additional bit for its overall parity. EWR and JFK each need 12 position bits plus one parity bit. LGA needs 13 plus one. Packing all three checks together uses exactly 40 bits. The city-aligned cache therefore grows from 679 to **684 bytes**, assuming the coordinator already has the schedules and roster order.
+
+On receipt, the XOR difference gives the damaged position, and a change in overall parity indicates an odd number of flips. The replay restored the original packet for all **11,864 distinct one-bit faults** across the three airport packets. Each packet can serve in either of two single-airport outages, covering the 23,728 cases above. No additional worker reply is needed under this fault model.
+
+Apply the usual packet length and zero-padding checks first. Two distinct flipped bits always preserve overall parity and give a nonzero position difference, so the decoder rejects them. Three flips can mimic one: flipping positions 1, 2 and 4 makes the decoder flip position 7 as well. A host that must handle arbitrary corruption or roster changes needs an independent integrity check before accepting the repaired result.
+
+Continue the preceding replay. The decoder reads its trusted check for each airport back from the serialized five-byte cache. The original packet is used to create test faults and grade each result.
+
+```python
+def checkword(packet, width):
+    positions = packet
+    parity = xor_index = 0
+    while positions:
+        low = positions & -positions
+        xor_index ^= low.bit_length()  # one-based bit position
+        parity ^= 1
+        positions ^= low
+    return (parity << width) | xor_index
+
+def repair(packet, size, trusted):
+    width = size.bit_length()
+    difference = checkword(packet, width) ^ trusted
+    if difference == 0:
+        return packet
+    position = difference & ((1 << width) - 1)
+    if difference >> width != 1 or not 1 <= position <= size:
+        raise ValueError("Inconsistent with a single flipped payload bit")
+    return packet ^ (1 << (position-1))
+
+sizes, packets = {}, {}
+cache = offset = 0
+for airport in sorted(airports):
+    roster = sorted(k for k, serving in scheduled.items() if airport in serving)
+    size = sizes[airport] = len(roster)
+    packet = packets[airport] = sum(1 << i for i,k in enumerate(roster) if airport in blank[k])
+    width = size.bit_length() + 1
+    cache |= checkword(packet, width-1) << offset
+    offset += width
+header = cache.to_bytes((offset+7)//8, "little")
+assert len(header) == 5
+
+offset = checked = 0
+for airport, size in sizes.items():
+    width = size.bit_length() + 1
+    trusted = (int.from_bytes(header, "little") >> offset) & ((1 << width)-1)
+    offset += width
+    original = packets[airport]
+    assert repair(original, size, trusted) == original
+    for i in range(size):
+        assert repair(original ^ (1 << i), size, trusted) == original
+    checked += size
+    try:
+        repair(original ^ 3, size, trusted)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Two-bit corruption was accepted")
+    triple = original ^ 0b1011  # positions 1, 2 and 4 have XOR 7
+    result = repair(triple, size, trusted)
+    assert result == (triple ^ (1 << 6)) and result != original
+print(offset, len(header), checked)
+```
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
