@@ -1381,6 +1381,67 @@ print(dict(counts), example)
 assert counts == {"citations": 18227}
 ```
 
+### Can a cached airport-day summary settle a search after a worker goes offline?
+
+An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
+
+| Offline airport | Match found | Zero from roster | Unresolved | Would be false zeros | Cleared by cached summary | Still need carrier-specific evidence |
+|---|---:|---:|---:|---:|---:|---:|
+| Newark | 1,602 | 1,409 | 2,421 | 333 | 308 | 2,113 |
+| JFK | 1,628 | 1,607 | 2,197 | 307 | 439 | 1,758 |
+| LaGuardia | 1,375 | 1,060 | 2,997 | 560 | 276 | 2,721 |
+
+Before the outage, each airport can send 365 bits indicating which dates had **any** blank arrival delay across all carriers. A clear bit proves zero for every carrier on that date. A set bit leaves the carrier's identity open. Across the three simulated outages, the summaries settled 1,023 of 7,615 unresolved carrier-day queries. The unit here is a query under a particular outage; the same carrier-day can appear in multiple scenarios. Each binary payload takes 46 bytes with January 1 at bit zero. The coordinator already knows the airport, year, export revision, and bit order. A missing or stale payload provides no clearance.
+
+Run the following with the pinned flights CSV as the first argument. The search receives carrier-specific flags only from the responding airports. The full scan independently scores how many unresolved queries would have been wrong if reported as zero.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict
+from pathlib import Path
+from datetime import date
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+scheduled, flagged = defaultdict(set), defaultdict(set)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        key = (row["carrier"], int(row["month"]), int(row["day"]))
+        scheduled[key].add(row["origin"])
+        if row["arr_delay"] == "":
+            flagged[key].add(row["origin"])
+
+def day_bit(month, day):
+    return 1 << (date(2013, month, day) - date(2013, 1, 1)).days
+
+masks = {origin: 0 for origin in ("EWR", "JFK", "LGA")}
+for (_, month, day), origins in flagged.items():
+    for origin in origins:
+        masks[origin] |= day_bit(month, day)
+packets = {origin: mask.to_bytes(46, "little") for origin, mask in masks.items()}
+print("carrier-days", len(scheduled), "with a missing delay", sum(bool(flagged[k]) for k in scheduled))
+for offline in ("EWR", "JFK", "LGA"):
+    offline_mask = int.from_bytes(packets[offline], "little")
+    found = safe_zero = retry = false_zero = cleared = 0
+    example = None
+    for key in sorted(scheduled):
+        if flagged[key] - {offline}:
+            found += 1
+        elif offline not in scheduled[key]:
+            safe_zero += 1
+        else:
+            retry += 1
+            if not (offline_mask & day_bit(key[1], key[2])):
+                cleared += 1
+                assert offline not in flagged[key]
+            if offline in flagged[key]:  # Full-scan truth, consulted only after classifying.
+                false_zero += 1
+                if example is None:
+                    example = key
+    assert found + safe_zero + retry == len(scheduled)
+    print(offline, found, safe_zero, retry, false_zero, cleared, retry - cleared, example)
+```
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
