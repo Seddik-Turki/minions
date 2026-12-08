@@ -3140,3 +3140,18 @@ The four capacity witnesses above each assign displaced nodes to seven survivors
 All entries count `o200k_base` tokens. Sending the full plans once cost 349 tokens at the sender. Feeding a copy into each of seven independent worker contexts cost 2,443 tokens across the four outages. Choosing the shorter targeted reply for each recipient used 768 tokens across those same 28 deliveries. The index list won or tied for three recipients. These totals include the JSON envelope and one LF per delivered body. Roster setup, prompts and provider cache behavior are outside the measurement. A worker given literal node IDs can act without the displaced roster.
 
 With `js-tiktoken@1.0.21` available to Node, run `python bench/replay-bgl-recovery.py BGL.zip --capacity-witnesses | node bench/count-recovery-deliveries.cjs`. Each output row gives the month, missing worker, the six table columns and the number of recipients assigned the list format. The counter verifies the packed owner vector and decodes every targeted list and mask back to node IDs.
+
+### When does it pay to give each recovering worker the displaced roster?
+
+A cold worker can receive its assigned node IDs directly, either as a literal JSON list or as raw-DEFLATE level 9 bytes encoded in base64. Measure both and choose the cheaper body for each recipient. The indexed alternative sends each worker the entire ordered roster once, using the cheaper of those same two representations, then sends the targeted index list or mask. All seven workers start cold. The previous section's warm-worker comparison starts after this setup.
+
+| Missing worker | Roster setup per recipient | Standalone IDs, all recipients | First indexed delivery including setup | Each further indexed delivery | First cheaper team round |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| October 3 | 757 | 1,149 | 5,492 | 193 | 6 |
+| October 4 | 768 | 1,178 | 5,577 | 201 | 6 |
+| October 7 | 822 | 1,207 | 5,944 | 190 | 6 |
+| December 2 | 476 | 879 | 3,516 | 184 | 5 |
+
+For one delivery, standalone IDs cost less for every one of the 28 recipients. For reuse, assume the roster stays fixed in each worker's context and subsequent deliveries have the same token costs as the measured assignment. In the October worker-7 outage the team recovers setup cost on round six, but survivor 2 needs 26 rounds because its small assignment saves only 32 tokens per round against 822 setup tokens. A host that knows which workers already have the roster can make the choice per recipient.
+
+Append `--roster-setup` to the Node counter in the preceding pipeline. It reports both setup encodings, the worker-specific body sizes and the first integer round with strictly lower indexed cost. A null threshold means indexing cannot recover setup at those sizes. The repeated rounds are a cost projection. No repeated worker sessions or provider cache discounts were measured.
