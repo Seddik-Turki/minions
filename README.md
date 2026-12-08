@@ -39,6 +39,8 @@ Run `node bin/free-sidekick.mjs probe --unreviewed-openrouter --preview` to see 
 
 For a log-triage check, run `node bin/free-sidekick.mjs probe --unreviewed-openrouter --check log --fixture-seed 7`. The worker reads a synthetic log with two failed jobs and one successful retry. It passes by returning exactly the ID of the job that never recovered. The receipt includes the log and verdict. Reuse the seed with an exact model ID to compare workers on identical input. An earlier verification-code review does not skip this check.
 
+Replay two saved log-triage trials per model offline with `node bench/replay-log-probes.mjs --summary`. Groq GPT-OSS-120B and NVIDIA Nemotron both found the unresolved job on seeds 0 and 7, with the correct job first in one log and second in the other. Across those two tasks each worker made four requests. Groq recorded 2,938 input and output tokens combined and NVIDIA recorded 4,387. These trials measure one small task on two logs.
+
 To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the free key and restart the host. Eligible requests refresh the catalog on demand. Adding an entirely new provider involves checking its terms and connecting a supported route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
 
 ## Quickstart
