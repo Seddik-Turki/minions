@@ -827,7 +827,7 @@ else switch (command) {
         fail(`Bundled pilot file differs from the pinned comparison: ${file}`);
       return text;
     }
-    const pilot = JSON.parse(readPinnedPilotText(receiptFile, 'bb554ba884305f4d95aea41ed3e2f17dfd8006ac956428f98d0ac4f5467158ca'));
+    const pilot = JSON.parse(readPinnedPilotText(receiptFile, 'd443353b99cb8897130b364a8ebef06a76b4b0b70281090dd6bb178148f569c5'));
     const log = readPinnedPilotText('demo/asset-build.log', '5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8').split('\n');
     const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
     const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
@@ -838,6 +838,13 @@ else switch (command) {
     }));
     const native = arms.find(row => row.arm === 'native');
     const free = arms.find(row => row.arm === 'free');
+    const directReadComparison = Object.fromEntries(Object.entries(pilot.directReadComparison).map(([arm, row]) => {
+      const totalTokens = row.hostInputTokens + row.hostOutputTokens + row.workerInputTokens + row.workerOutputTokens;
+      return [arm, {...row, totalTokens}];
+    }));
+    const {direct: directRead, free: secondFree} = directReadComparison;
+    const additionalTokens = secondFree.totalTokens - directRead.totalTokens;
+    const directReadDelta = {additionalTokens, percentIncrease: Math.round(1000 * additionalTokens / directRead.totalTokens) / 10};
     const nativeTotal = native.hostTokens + native.freeWorkerTokens;
     const freeTotal = free.hostTokens + free.freeWorkerTokens;
     const combinedTokensSaved = nativeTotal - freeTotal;
@@ -846,15 +853,17 @@ else switch (command) {
     const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
     if (rest.includes('--json')) {
       console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
-        arms, evidence, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
+        arms, directReadComparison, directReadDelta, evidence, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
     } else {
-      console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
+      console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach shown in the native comparison`);
       for (const row of arms) {
         const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
         console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
       }
       console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
       console.log(`Including reported worker tokens, Minions used ${freeTotal.toLocaleString('en-US')} tokens versus ${nativeTotal.toLocaleString('en-US')} for the native run (${combinedPercentReduction}% fewer).`);
+
+      console.log(`Separate build-log comparison: direct read used ${directRead.totalTokens.toLocaleString('en-US')} tokens; a second Minions run used ${secondFree.totalTokens.toLocaleString('en-US')} including its worker (${directReadDelta.percentIncrease}% more). The second Minions answer omitted the stage exit and misquoted line 10.`);
       console.log('Both approaches used a free gateway. The native run included one child Read and two parent Reads.');
       console.log('Host counts come from each Claude Code final result event. Billing and plan credits were unmeasured.');
       console.log('Check the failed stage, missing file and skipped stage against the saved answers:');

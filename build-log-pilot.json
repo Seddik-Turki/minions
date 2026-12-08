@@ -1,4 +1,20 @@
 {
+  "directReadComparison": {
+    "direct": {
+      "run": "20261120T184903Z-build-log-direct-12b574a36efe4be89844f3cc28c60d5f",
+      "hostInputTokens": 47519,
+      "hostOutputTokens": 548,
+      "workerInputTokens": 0,
+      "workerOutputTokens": 0
+    },
+    "free": {
+      "run": "20261120T184929Z-build-log-free-fccd1f61a469471b8988f87b982e3728",
+      "hostInputTokens": 47902,
+      "hostOutputTokens": 280,
+      "workerInputTokens": 793,
+      "workerOutputTokens": 305
+    }
+  },
   "fixture": "demo/asset-build.log",
   "date": "2026-11-20",
   "arms": {

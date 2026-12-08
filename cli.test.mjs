@@ -20,6 +20,10 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.equal(report.billingMeasured,false);
   assert.match(text,/47,718 input \+ 373 output/);
   assert.match(text,/Billing and plan credits were unmeasured/);
+  assert.equal(report.directReadComparison.direct.totalTokens,48067);
+  assert.equal(report.directReadComparison.free.totalTokens,49280);
+  assert.deepEqual(report.directReadDelta,{additionalTokens:1213,percentIncrease:2.5});
+  assert.match(text,/direct read used 48,067 tokens.*second Minions run used 49,280/);
   assert.equal(report.hostTokensSaved,121745);
   assert.equal(report.hostPercentReduction,72);
   assert.equal(report.combinedTokensSaved,119718);
