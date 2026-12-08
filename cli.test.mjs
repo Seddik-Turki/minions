@@ -99,11 +99,20 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       input:JSON.stringify({jsonrpc:'2.0',id:1,method,params})+'\n'
     }));
   assert.ok(rpc('resources/list',{}).result.resources.some(r=>r.uri===planUri));
-  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'{/seed}{?since}'));
+  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'{/seed}{?since,check}'));
   assert.equal(rpc('resources/read',{uri:planUri+'/007'}).error.code,-32602);
   const readPlan = suffix => rpc('resources/read',{uri:planUri+suffix}).result.contents[0].text;
   assert.equal(readPlan(''), JSON.stringify(run('--check','auto','--plan'),null,2));
   const before = await readFile(memory);
+  for (const check of ['auto','log','coverage','sample']) {
+    const flags=['--check',check,'--fixture-seed','7','--plan'];
+    assert.equal(readPlan('/7?check='+check),JSON.stringify(run(...flags),null,2));
+    const since='2020-01-01T00:00:00Z';
+    assert.equal(readPlan('/7?check='+check+'&since='+since),JSON.stringify(run(...flags,'--since',since),null,2));
+  }
+  for (const query of ['check=', 'check=other','check=constructor','check=log&check=log']) {
+    assert.equal(rpc('resources/read',{uri:planUri+'?'+query}).error.code,-32602);
+  }
   const plan = run(...planFlags);
   assert.deepEqual(plan,{status:'plan',fixtureSeed:'7',eligibleModels:3,pendingChecks:4,
     models:[{model:'test/b:free',checks:['coverage']},{model:'test/c:free',checks:['log','coverage','sample']}],lookupErrors:[]});

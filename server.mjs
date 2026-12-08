@@ -51,7 +51,7 @@ async function savedChangesResource() {
 }
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
-  {uriTemplate:probePlanUri+'{/seed}{?since}',name:'openrouter-probe-plan',title:'Missing model checks by fixture seed and review date',
+  {uriTemplate:probePlanUri+'{/seed}{?since,check}',name:'openrouter-probe-plan',title:'Missing model checks by fixture seed and review date',
     description:'Reads live public catalog metadata and local review history. Runs no model probes.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
@@ -142,12 +142,15 @@ async function respond(msg){
         if(!match) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected an optional fixture seed from 0 to 999999999 and optional ?since=UTC'}};
         const [,seed,query]=match;
         const params=new URLSearchParams(query);
-        if([...params.keys()].some(key=>key!=='since') || params.getAll('since').length>1)
-          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected at most one since parameter'}};
+        const check=params.get('check') ?? 'auto';
+        if([...params.keys()].some(key=>!['since','check'].includes(key) || params.getAll(key).length>1))
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected at most one since and one check parameter'}};
+        if(check!=='auto' && !Object.hasOwn(probeNames,check))
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected check=auto, log, coverage or sample'}};
         const {openRouterProbePlan}=await import('./bin/probe-plan.mjs');
         const workspace=process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
         try {
-          const report=await openRouterProbePlan(workspace,'auto',seed,params.get('since') ?? undefined);
+          const report=await openRouterProbePlan(workspace,check,seed,params.get('since') ?? undefined);
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report,null,2)}]};
         } catch(error) {
           if(!(error instanceof InvalidProbeCutoff)) throw error;
