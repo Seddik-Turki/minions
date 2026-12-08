@@ -282,6 +282,56 @@ Four fresh sessions read identical copies of the fixture. Claude Code ran direct
 
 The original scorer requires line 8 and permits line 9 as supporting evidence. In peer review, Claude pointed out that line 7 identifies the call to the authentication service immediately before its timeout. A sensitivity check allowing line 7 in addition gives the direct Claude response a pass, for three passes overall. Line 4 only marks the start of the request. The table preserves the original scoring rule. One run per cell with uncontrolled cache state supports neither a general ranking nor a billing estimate.
 
+### When all three approaches answered correctly, which used less time and fewer tokens?
+
+The saved request-trace comparison has 18 matched fixture/repeat groups across 54 Claude Code sessions. All three approaches passed the strict answer and citation checks in 15 groups. Within each of those groups, keep an approach if no other correct approach uses both at most as many combined tokens and at most as much elapsed time, with at least one strict improvement. Several approaches can qualify in the same group.
+
+| Fixture | Groups with three strict passes | Direct inspection qualifies | Host chooses tools qualifies | Explicit delegation qualifies |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 5 | 3 | 4 | 0 |
+| Large | 6 | 0 | 6 | 0 |
+| Late evidence | 4 | 0 | 4 | 0 |
+
+The baseline matters. On the third large-fixture repeat, explicit delegation used 115,381 tokens in 10.922 seconds. Direct inspection used 147,249 in 7.256 seconds. Comparing just those two suggests a tradeoff. The host choosing its own tools answered correctly using 68,278 tokens in 3.064 seconds. On these known-ID lookups, every forced delegation had a correct alternative that used fewer tokens and less time. The table conditions on all three answers passing and excludes three groups with a strict grading failure. It measures these saved sessions, including host cache tokens and reported worker usage.
+
+Run from the checkout root:
+
+```python
+import json
+from collections import defaultdict
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/matched-direct-vs-minions-2026-11-29.json").read_bytes())
+groups = defaultdict(dict)
+for run in receipt["runs"]:
+    worker = run["worker"]
+    assert worker["incompleteUsageTurns"] == 0 and worker["turns"] == run["workerCalls"]
+    key = (run["size"], run["repeat"])
+    assert run["arm"] not in groups[key]
+    groups[key][run["arm"]] = (
+        run["strict"]["passed"],
+        run["tokens"]["total"] + worker["inputTokens"] + worker["outputTokens"],
+        run["durationMs"],
+    )
+
+def dominates(a, b):
+    return a != b and all(x <= y for x, y in zip(a, b))
+
+arms = ["direct", "neutral", "explicit"]
+assert len(groups) == 18 and all(set(group) == set(arms) for group in groups.values())
+for size in ("small", "large", "late"):
+    kept = 0
+    frontier = dict.fromkeys(arms, 0)
+    for (fixture, repeat), group in sorted(groups.items()):
+        if fixture != size or not all(passed for passed, _, _ in group.values()):
+            continue
+        kept += 1
+        for arm, (_, tokens, ms) in group.items():
+            if not any(dominates(value[1:], (tokens, ms)) for value in group.values()):
+                frontier[arm] += 1
+    print(size, kept, frontier)
+```
+
 ## Claude Code Bash capture with one follow-up
 
 Two matched pairs used fresh Sonnet 5.5 sessions. Each pair received the same synthetic log with 1,000 status lines and a fresh incident ID. Every session had the same Bash and Minions tools and prompt. The prompt required one `cat sample.log` and asked for one delegation if a capture receipt appeared. The opt-in Bash capture hook was enabled in one session per pair. Direct ran first in pair 1 and capture ran first in pair 2. Each original session was then resumed with the same tool-free request for the first eight characters of its incident ID.
