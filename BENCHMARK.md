@@ -2739,3 +2739,39 @@ for (const [offset, day] of days.entries()) {
 }
 console.log(policies);
 ```
+
+### Can a coordinator detect a stale base after applying the update?
+
+Keep the seven-day policy's chosen base and ranges. Append a SHA-256 hex digest of the target roster to each reply. Hash the compact JSON array of ascending feed-wide positions, including one final LF. For each reply that uses a cached day, substitute every *other* day available in that window under the chosen cache entry and apply the received ranges. This exercises a cache containing the wrong roster under an expected day label.
+
+Of 79 substitutions, **71 produced the wrong trip set**. Checking the expected count would catch 70. On day seven (November 30), replacing the day-one base with day two still produces 16,623 positions, but the membership differs. The other eight substitutions give the correct set because those days share the same roster. Checking the target digest agreed with exact set equality in all 79 cases.
+
+Including the digest raised total reply bodies from 3,651 to **4,365 tokens** over 19 dates, with the original base choices held fixed. The check assumes the sender's digest is intact and both sides use the same position-to-trip mapping. A separate feed revision or roster identity is needed to detect disagreement about what each number means.
+
+To replay the substitutions, retain `ranges` alongside `base` and `tokens` in each preceding `costs.push` entry. Initialize `checkedTokens`, `identical`, `wrongSameSize` and `wrongOtherSize` to zero before the date loop. Insert the following before appending the current day to the cache, then print those four totals after the loop.
+
+```javascript
+  const chosen = costs.find(c => c.tokens === best);
+  const toggle = (set, id) => { if (!set.delete(id)) set.add(id); };
+  const hash = values => require('node:crypto').createHash('sha256')
+    .update(JSON.stringify([...values].sort((a,b) => a-b)) + '\n').digest('hex');
+  const expected = hash(current);
+  const body = JSON.stringify([chosen.base,chosen.ranges,expected]) + '\n';
+  const [, receivedRanges, receivedHash] = JSON.parse(body);
+  checkedTokens += enc.encode(body).length;
+  if (chosen.base !== 0) {
+    for (let alt = Math.max(1,today-7); alt < today; alt++) {
+      if (alt === chosen.base) continue;
+      const result = new Set(cache[alt]);
+      for (const [a,b] of receivedRanges) for (let id = a; id <= b; id++) toggle(result,id);
+      const correct = result.size === current.size && [...result].every(id => current.has(id));
+      assert.equal(hash(result) === receivedHash,correct);
+      if (correct) identical++;
+      else if (result.size === current.size) {
+        wrongSameSize++;
+        console.log('wrong at equal size',today,chosen.base,alt,result.size);
+      }
+      else wrongOtherSize++;
+    }
+  }
+```
