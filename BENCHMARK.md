@@ -807,3 +807,17 @@ hours = [h for h in range(24) if receipt["requestMask"] & (1 << h)]
 assert hours == receipt["review"]["hours"]
 assert receipt["answer"] == json.dumps("".join(f"{table.get(h, 0):03d}" for h in hours))
 ```
+
+A second run on the same Groq model supplied the literal list `[1,8,16]` in place of the mask and its decoding instruction. The table and requested reply format were identical. Both workers read the table and returned the exact same nine digits. The list run used 821 input and 305 output tokens (1,126 total), compared with 845 input and 430 output tokens for the mask (1,275 total). Each run made two requests. One pair establishes that both formats worked on this example. The 149-token difference includes variation in model output usage; a repeated comparison would be needed to estimate the typical cost difference.
+
+The [same receipt](bench/receipts/airport-hour-mask.json) stores the comparison under `hourListRun`. Append to the verification block above:
+
+```python
+listed = receipt["hourListRun"]
+assert listed["requestedHours"] == hours and listed["answer"] == receipt["answer"]
+assert listed["served"] == receipt["served"]
+for run, total in [(receipt, 1275), (listed, 1126)]:
+    u = run["usage"]
+    assert u["usageComplete"] and u["requests"] == 2 and "read_file" in run["tools"]
+    assert u["inputTokens"] + u["outputTokens"] == total
+```
