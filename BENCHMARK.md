@@ -528,3 +528,50 @@ To reproduce, save the [pinned flights CSV](https://raw.githubusercontent.com/vi
 Add `--max-exchange-tokens 4096` to count assignments above a single-exchange budget. Six of 33 global-order assignments and five of 61 destination-specific assignments exceed 4,096 tokens including their replies. The largest global assignment is Newark in June: 598 tickets, 3,516 input tokens and 2,691 reply tokens (6,207 total). The destination-specific peak is also Newark in June at 5,742. At a 6,000-token allowance every destination-specific assignment fits while the global schedule needs at least one split. The replay knows the exact evidence replies after the fact; live dispatch requires an output allowance before the worker answers.
 
 To split work before seeing replies, add `--max-tickets 384` alongside `--max-exchange-tokens 4096`. Across the held-out months this brought both schedules below the 4,096-token exchange budget. The global schedule grew from 33 to 39 assignments and from 54,056 to 54,512 total tokens; its largest exchange fell to 4,092. Destination-specific routing grew from 61 to 66 assignments and from 55,794 to 56,174 tokens, with a peak of 4,085. A cap of 400 yielded the same assignment counts and total tokens but exceeded the budget five and four times respectively. The 384-ticket result is empirical for these serialized packets. Live replies may use more tokens.
+
+### Can airport workers send only their busiest departure hours?
+
+Suppose each airport worker reads its own schedule and the parent needs every busiest scheduled departure hour across New York for each day. On the pinned 336,776-flight export above, collecting **all tied local winners** gave the parent a candidate list containing every citywide winner on 335 of 365 days. Two days lost part of a citywide tie. On 28 days the list missed every citywide winner. Even complete candidate coverage leaves the parent needing pooled counts to rank the candidates.
+
+On February 24 the local peaks were 15:00 at Newark, 08:00 at JFK and 11:00 at LaGuardia. Across the city, 16:00 won outright with 71 scheduled departures. A worker can instead return 24 ordered counts, including zeroes. The parent adds the three replies by hour and keeps every tied maximum. That recovered the full winner set on all 365 days using 72 counts per day. This measures the information needed for the answer. Runtime, model accuracy and token usage require separate measurements.
+
+Replay with Python 3.10+ and the pinned CSV as the first argument. Each input row counts once, including a scheduled flight with a missing actual departure time.
+
+```python
+from collections import Counter, defaultdict
+import csv, hashlib, json, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+counts = defaultdict(lambda: defaultdict(Counter))
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        date = tuple(int(row[k]) for k in ("year", "month", "day"))
+        counts[date][row["origin"]][int(row["hour"])] += 1
+
+def leaders(histogram):
+    return {h for h, n in histogram.items() if n == max(histogram.values())}
+
+absent = partial = complete = 0
+for date, airports in sorted(counts.items()):
+    assert set(airports) == {"EWR", "JFK", "LGA"}
+    pooled = sum(airports.values(), Counter())
+    winners = leaders(pooled)
+    # Each reply has counts for local scheduled hours 0 through 23 in order.
+    replies = [json.dumps([hist[h] for h in range(24)]) for hist in airports.values()]
+    totals = list(map(sum, zip(*(json.loads(reply) for reply in replies), strict=True)))
+    assert {h for h, n in enumerate(totals) if n == max(totals)} == winners
+    assert sum(totals) == sum(pooled.values())
+    candidates = set.union(*(leaders(h) for h in airports.values()))
+    if winners.isdisjoint(candidates):
+        if absent == 0:
+            print(date, sorted(winners), max(pooled.values()),
+                  {k: sorted(leaders(v)) for k, v in sorted(airports.items())})
+        absent += 1
+    elif winners <= candidates:
+        complete += 1
+    else:
+        partial += 1
+print(len(counts), complete, partial, absent)
+```
