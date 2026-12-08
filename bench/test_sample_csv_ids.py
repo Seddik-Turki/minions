@@ -49,3 +49,27 @@ class MergeSampleTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, b"")
                 self.assertIn(message, result.stderr.decode())
+
+    def test_stale_sample_from_same_shard(self):
+        script = Path(__file__).with_name("sample-csv-ids.py")
+        cmd = [sys.executable, str(script), "--id", "id", "--seed", "audit"]
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp, "data.csv")
+            packet = Path(tmp, "packet.json")
+            merge = cmd + ["--merge", "--expect-shard", "EWR", str(packet)]
+            for revision, value in [("old", "obsolete"), ("new", "current")]:
+                source.write_text("id\n" + value + "\n")
+                packet.write_bytes(subprocess.check_output(cmd + [str(source), "--shard-id", "EWR"]))
+                self.assertEqual(json.loads(subprocess.check_output(merge))["ids"], [value])
+                for stamped in (False, True):
+                    if stamped:
+                        packet.write_bytes(subprocess.check_output(
+                            cmd + [str(source), "--shard-id", "EWR", "--source-revision", revision]))
+                    result = subprocess.run(merge + ["--source-revision", "new"], capture_output=True)
+                    if stamped and revision == "new":
+                        self.assertEqual(result.returncode, 0)
+                        self.assertEqual(json.loads(result.stdout)["spec"]["sourceRevision"], "new")
+                        self.assertEqual(json.loads(result.stdout)["ids"], ["current"])
+                    else:
+                        self.assertEqual(result.returncode, 1)
+                        self.assertEqual(result.stdout, b"")

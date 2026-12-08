@@ -71,6 +71,7 @@ def main():
     parser.add_argument("--id", required=True, help="Exact source ID column name")
     parser.add_argument("--where-blank", help="Keep rows whose specified column is empty")
     parser.add_argument("--seed", required=True)
+    parser.add_argument("--source-revision", help="Shared export revision or digest assigned to every shard")
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--merge", action="store_true", help="Read JSON samples from disjoint shards")
     parser.add_argument("--shard-id", help="Label this CSV worker's output with its assigned shard ID")
@@ -87,6 +88,10 @@ def main():
     if args.count < 1:
         parser.error("--count must be positive")
     spec = dict(idColumn=args.id, blankColumn=args.where_blank, seed=args.seed, count=args.count)
+    if args.source_revision is not None:
+        if not args.source_revision.strip():
+            parser.error("--source-revision must be nonblank")
+        spec["sourceRevision"] = args.source_revision
     def candidates():
         for path in args.files:
             if not args.merge:
