@@ -2972,3 +2972,11 @@ The same `--prior-month` report includes `rosterOnlyPeakRows`. This coordinator 
 | Use previous month's rows | Count aircraft | 82 | 0 | 6 |
 
 In September, losing worker 3 displaced 398 aircraft. Counting aircraft produced a peak of 4,450 rows, and using August's counts brought it down to 4,068. The largest reversal occurred in October when worker 5 went offline. Counting aircraft gave a peak of 4,261 rows and using September's counts raised it to 4,334. The 88 comparisons reuse the same eleven monthly rosters across eight outages each.
+
+### How well do four bits of workload history per aircraft guide recovery?
+
+Suppose the coordinator and the sender already hold the same current-month aircraft roster in ascending tail-number order. A sender can transmit two previous-month workload estimates per byte by capping each count at 15. An aircraft absent last month gets weight one. The first aircraft occupies the low four bits and an odd final aircraft leaves the high four bits clear. For example, weights 1, 17 and 3 produce the two bytes `f1 03` and decode to 1, 15 and 3.
+
+The eleven February–December rosters required **17,417 payload bytes** in total. One byte per exact estimate required 34,828 bytes and held the largest observed estimate of 80. These totals count one packet per monthly roster shared across its eight outage scenarios. They exclude the roster, its version and message framing.
+
+The `--prior-month` replay decodes the packet before making assignments and reports `cappedHistoryPeakRows`. Across 88 outages, four-bit estimates gave a lower actual peak than counting aircraft alone in 80 cases and a higher peak in eight. Against the exact previous-month counts, the capped estimates gave a lower peak in 45, the same peak in three and a higher peak in 40. In May, losing worker 6 raised the peak from 4,392 with exact history to 4,614 with capped history. In June, losing the same worker lowered it from 4,352 to 4,202. Last month's exact counts are themselves estimates of the coming workload.

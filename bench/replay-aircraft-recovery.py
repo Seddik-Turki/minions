@@ -41,6 +41,13 @@ def recover(original, weights, lost, live):
     return assigned
 
 
+def pack_capped_history(roster, weights):
+    body = bytearray((len(roster) + 1) // 2)
+    for index, tail in enumerate(roster):
+        body[index // 2] |= min(weights[tail], 15) << (4 * (index % 2))
+    return bytes(body)
+
+
 def replay(counts, prior_weights=None):
     hashes = {tail: hash_value(tail) for tail in counts}
     rankings = {
@@ -49,7 +56,17 @@ def replay(counts, prior_weights=None):
     }
     modulo = {tail: WORKERS[h % len(WORKERS)] for tail, h in hashes.items()}
     rendezvous = {tail: order[0] for tail, order in rankings.items()}
-    unit_weights = dict.fromkeys(counts, 1) if prior_weights is not None else None
+    forecasts = {}
+    if prior_weights is not None:
+        roster = sorted(counts)
+        body = pack_capped_history(roster, prior_weights)
+        forecasts = {
+            "priorMonthPeakRows": prior_weights,
+            "rosterOnlyPeakRows": dict.fromkeys(roster, 1),
+            "cappedHistoryPeakRows": {
+                tail: (body[i // 2] >> (4 * (i % 2))) & 15 for i, tail in enumerate(roster)
+            },
+        }
     outages = []
     for lost in WORKERS:
         live = tuple(w for w in WORKERS if w != lost)
@@ -71,10 +88,9 @@ def replay(counts, prior_weights=None):
             "loadAware": summarize(counts, rendezvous, balanced, lost, live),
             "loadAwareLowerBound": lower_bound,
         }
-        if prior_weights is not None:
-            for key, weights in (("priorMonthPeakRows", prior_weights), ("rosterOnlyPeakRows", unit_weights)):
-                assignment = recover(rendezvous, weights, lost, live)
-                result[key] = summarize(counts, rendezvous, assignment, lost, live)["peakRows"]
+        for key, weights in forecasts.items():
+            assignment = recover(rendezvous, weights, lost, live)
+            result[key] = summarize(counts, rendezvous, assignment, lost, live)["peakRows"]
         outages.append(result)
     return {"aircraft": len(counts), "flightRows": sum(counts.values()), "outages": outages}
 
@@ -111,6 +127,7 @@ def main():
                     "hashPeakRows": exact["rendezvous"]["peakRows"],
                     "priorMonthPeakRows": exact["priorMonthPeakRows"],
                     "rosterOnlyPeakRows": exact["rosterOnlyPeakRows"],
+                    "cappedHistoryPeakRows": exact["cappedHistoryPeakRows"],
                     "knownCountsPeakRows": exact["loadAware"]["peakRows"],
                     "lowerBound": exact["loadAwareLowerBound"],
                 })
