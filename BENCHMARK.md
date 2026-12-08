@@ -27891,6 +27891,8 @@ In the pinned Jenkins xUnit archive, 129 fixture directories had both `input.xml
 | Diagnostic attributes or concatenated descendant text differed | 5 |
 | All checked fields matched | 3 |
 
+All three matching citations came from byte-identical report pairs. Of the 16 pairs whose XML bytes changed, six contained a failing output case. None of their 11 failing case positions retained every checked field. Five retained the labels and diagnostic kinds; in all five, at least one diagnostic attribute changed and a text difference remained after trimming leading and trailing whitespace. These six fixture pairs establish specific ways a citation can drift. They do not estimate a production conversion failure rate.
+
 For `customTool/testcase2`, suite 5, case 1 has the same three labels in both files. The source has two failure elements, while the converted report has one. Quoting “the first failure” from the other file therefore requires checking the actual diagnostic. Preserve the report identity when handing a citation to another worker. If that worker needs the original, resolve its location and check the evidence there. To compare diagnostic bodies from two assigned files, use `python bench/survey-junit-duplicates.py --report input.xml --expect-report-sha256 INPUT_HEX --compare-bodies result.xml --expect-after-sha256 RESULT_HEX`. Each digest covers its own file's raw bytes. A mismatch identifies the file and stops the comparison before it emits results.
 
 This comparison uses exact parsed labels, diagnostic order, sorted attribute pairs and descendant text, including whitespace. A body difference can be formatting alone. A match does not establish byte identity or preserve nested XML structure. The denominator covers paired fixtures with the indicated roots and outcomes.
@@ -27921,6 +27923,7 @@ path = Path(sys.argv[1])
 assert hashlib.sha256(path.read_bytes()).hexdigest() == "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"
 totals, locations = Counter(), Counter()
 examples = {}
+by_identity = {"identical": Counter(), "changed": Counter()}
 with ZipFile(path) as archive:
     names = set(archive.namelist())
     for output in sorted(names):
@@ -27931,12 +27934,16 @@ with ZipFile(path) as archive:
             continue
         totals["pairs"] += 1
         try:
-            before, after = cases(archive.read(source)), cases(archive.read(output))
+            raw_before, raw_after = archive.read(source), archive.read(output)
+            before, after = cases(raw_before), cases(raw_after)
         except ET.ParseError:
             continue
         if before is None or after is None:
             continue
         totals["junit_pairs"] += 1
+        stratum = by_identity["identical" if raw_before == raw_after else "changed"]
+        stratum["pairs"] += 1
+        stratum["pairs_with_failure"] += any(kinds for _, kinds, _ in after.values())
         totals["with_output_failure"] += any(kinds for _, kinds, _ in after.values())
         for coord, (labels, kinds, bodies) in after.items():
             if not kinds:
@@ -27951,9 +27958,17 @@ with ZipFile(path) as archive:
                     status = "different_diagnostics"
                 else:
                     status = "same_projected_evidence" if old_bodies == bodies else "different_bodies"
+            if status == "different_bodies":
+                if any(a != b for (a, _), (b, _) in zip(old_bodies, bodies, strict=True)):
+                    totals["body_differences_with_changed_attributes"] += 1
+                if any(a.strip() != b.strip() for (_, a), (_, b) in zip(old_bodies, bodies, strict=True)):
+                    totals["body_differences_after_trimming"] += 1
             locations[status] += 1
+            stratum[status] += 1
             examples.setdefault(status, (source.split("/types/")[-1], coord, before[coord][:2] if coord in before else None, (labels, kinds)))
 print(dict(totals), dict(locations))
+for identity, counts in by_identity.items():
+    print(identity, dict(counts))
 for status in sorted(examples):
     print(status, examples[status])
 ```
