@@ -1515,6 +1515,8 @@ Suppose every airport has sent its first seven IDs, the host has issued its cuto
 
 For the annual sample, losing JFK's confirmation leaves the first **16** flights certain. Losing LaGuardia's leaves **19** certain. The full scan shows that both provisional lists happened to contain all 20 correct IDs. A host with only the replies has less evidence. In March, losing Newark's reply leaves **11** certain and the provisional list actually misses four selected flights. Losing LaGuardia's reply in the same month still certifies all 20 once Newark responds. Recompute the cutoff after each received reply before retrying a timed-out worker.
 
+If a timeout leaves a partial JSON array, discard the entire follow-up and keep the boundary from that airport's intact first reply. For example, the bytes `[2` could be the start of `[23361,...]`. Treating the fragment as flight ID 2 can certify the wrong sample. On retry, replace the missing follow-up with one complete, validated reply for the same assignment.
+
 This replay withholds each requested second-round reply in turn. It assumes intact first replies, a common ranking rule and a complete input scan at each worker. The final column uses the full data for evaluation.
 
 ```python
