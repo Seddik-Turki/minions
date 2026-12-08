@@ -2840,3 +2840,55 @@ for workers in (2, 4, 8, 16):
             print(month+1, len(roster), len(rows.keys() - prior.keys()), *loads)
     print("workers", workers, totals, "prior wins/ties", wins, ties)
 ```
+
+### Does equal aircraft ownership cost worker capacity?
+
+Suppose every worker has two duties: opening one case per aircraft and reading its flight rows. Keep the numbers of aircraft per worker within one, then ask how small the largest row assignment can be. Sort aircraft by decreasing weight. In each round, give at most one aircraft to each worker, assigning the heaviest remaining aircraft to the currently lightest worker. A final partial round goes to the lightest workers.
+
+On the pinned export, the exact-count round planner met the row-load lower bound in all 44 month/team combinations. The unconstrained exact-count planner from the preceding replay already met the aircraft-count constraint in all 44 as well. With prior-month estimates, enforcing even ownership changed the aggregate busiest-worker load only in the 16-worker case: 20,817 rows across the monthly peaks, up from 20,763. It still improved on alphabetical round-robin in nine of those eleven months.
+
+The two constraints can conflict on another workload. With five aircraft carrying 4, 1, 1, 1 and 1 rows and two workers, the smallest peak is four rows if one worker takes the heavy aircraft alone. Even ownership requires that worker to take at least one other aircraft, giving a minimum peak of five. Thus this feed's simultaneous optimum is an empirical result.
+
+Reuse the preceding replay through the definition of `peak`, then run:
+
+```python
+def rounds(rows, weights, workers):
+    order = sorted(rows, key=lambda tail: (-weights.get(tail, 1), tail))
+    owners, loads = {}, [0] * workers
+    for start in range(0, len(order), workers):
+        available = sorted(range(workers), key=loads.__getitem__)
+        for tail, worker in zip(order[start:start+workers], available):
+            owners[tail] = worker
+            loads[worker] += weights.get(tail, 1)
+    counts = Counter(owners.values())
+    assert max(counts.values()) - min(counts[w] for w in range(workers)) <= 1
+    return owners
+
+for workers in (2, 4, 8, 16):
+    exact = plain_balanced = prior_wins = 0
+    predicted_sum = bound_sum = actual_sum = 0
+    for month in range(1, 12):
+        rows, prior = months[month], months[month-1]
+        simple = weighted(rows, rows, workers)
+        counts = Counter(simple.values())
+        plain_balanced += max(counts.values()) - min(counts.values()) <= 1
+        base = {tail:i % workers for i, tail in enumerate(sorted(rows))}
+        predicted = peak(rows, rounds(rows, prior, workers), workers)
+        actual = peak(rows, rounds(rows, rows, workers), workers)
+        bound = max(max(rows.values()), (sum(rows.values())+workers-1)//workers)
+        prior_wins += predicted < peak(rows, base, workers)
+        predicted_sum += predicted
+        actual_sum += actual
+        bound_sum += bound
+        exact += actual == bound
+        if actual != bound:
+            print("above bound", month+1, workers, actual, bound)
+    print(workers, plain_balanced, exact, predicted_sum, actual_sum, bound_sum, prior_wins)
+
+from itertools import combinations
+fixture = dict(zip("abcde", (4, 1, 1, 1, 1)))
+choices = [(max(sum(fixture[k] for k in team), 8-sum(fixture[k] for k in team)), len(team))
+           for size in range(6) for team in combinations(fixture, size)]
+assert min(value for value, size in choices) == 4
+assert min(value for value, size in choices if size in (2, 3)) == 5
+```
