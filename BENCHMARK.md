@@ -2580,3 +2580,58 @@ while day <= end:
     day += timedelta(days=1)
 print(dict(total))
 ```
+
+### What does a date-independent trip reference cost?
+
+Number the 97,969 distinct trip IDs once in ascending string order across the pinned feed. A worker can then send the same integer for a trip on every date it runs. Both sides need the same feed and ordering. Resolving the integer identifies the trip; a service-date question still requires the calendar check.
+
+For each of the 289,322 active trip occurrences over all 19 dates, serialize three alternative one-reference replies: the one-based daily position, the one-based feed-wide position, and the exact trip ID as a JSON string. Count each scalar with its final LF separately using js-tiktoken 1.0.21 and o200k_base. The feed-wide position decoded to the intended trip for every occurrence.
+
+| Reply | Total body tokens |
+| --- | ---: |
+| Daily position | 848,985 |
+| Feed-wide position | 866,033 |
+| Literal trip ID | 1,650,430 |
+
+Date-independent numbering cost one extra token on 17,048 replies and tied on the other 272,274. Across this workload it cost 2.0% more than daily positions and 47.5% less than literal IDs. These are single-reference body totals with the shared feed already available. Batching references changes the serialization.
+
+To reproduce in a scratch directory, add the following before the preceding replay's date loop:
+
+```python
+import json
+master = [trip for trip, service in trips]
+position = {trip: i for i, trip in enumerate(master, 1)}
+assert len(position) == len(master)
+Path("trip-refs.jsonl").write_bytes(b"")
+```
+
+After building `current` inside the loop, emit the alternatives:
+
+```python
+    with open("trip-refs.jsonl", "a", encoding="utf-8") as replies:
+        for i, trip in enumerate(current, 1):
+            j = position[trip]
+            assert master[j - 1] == current[i - 1] == trip
+            print(json.dumps([i, j, trip]), file=replies)
+```
+
+Then run this Node script in that directory with the tokenizer installed:
+
+```javascript
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const cache = new Map();
+function cost(x) {
+  const body = JSON.stringify(x) + '\n';
+  if (!cache.has(body)) cache.set(body, enc.encode(body).length);
+  return cache.get(body);
+}
+let rows = 0, daily = 0, global = 0, literal = 0, more = 0, equal = 0, fewer = 0;
+for (const line of fs.readFileSync('trip-refs.jsonl', 'utf8').trimEnd().split(/\r?\n/)) {
+  const [d, g, id] = JSON.parse(line);
+  const a = cost(d), b = cost(g);
+  rows++; daily += a; global += b; literal += cost(id);
+  if (b > a) more++; else if (b === a) equal++; else fewer++;
+}
+console.log({rows, daily, global, literal, more, equal, fewer});
+```
