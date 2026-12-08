@@ -65,7 +65,7 @@ const compact={type:'boolean',description:'Set false for full attempts, tool use
 const preferProbeSince={type:'string',description:'With preferProbe, score reviews dated at or after this UTC timestamp.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Wait up to this many milliseconds. Collect a running worker with wait_many. Omit to await completion; background returns immediately.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
-const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. Disables worker and native fallback. Use local to allow failover only among connected local runtimes (ollama, lmstudio, llamacpp).'};
+const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. Disables native fallback. ID local means any connected local runtime and never reaches a hosted provider.'};
 const preferProbe={type:'string',enum:Object.values(probeNames),description:'Rank terminal workers by this check.'};
 const tools=[
   {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
@@ -99,12 +99,12 @@ tools.push(
 // Hosts resend every tool definition on every model request, so the default surface is small:
 // four tools with short schemas (~1K tokens instead of ~4K). SIDEKICK_TOOLS=full exposes all 13.
 // Hidden tools still work when called by name.
-const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspace-relative paths the worker should read (logs, source).'};
+const files={type:'array',items:{type:'string'},maxItems:20,description:'Workspace-relative input paths.'};
 const id={type:'string'};
 const leanTools=[
   {name:'delegate',inputSchema:{type:'object',required:['task'],additionalProperties:false,properties:{
     task:{type:'string',maxLength:6000,description:'A bounded, verifiable question.'},files,compact,timeoutMs:initialWait,
-    terminalOutput:{type:'string',maxLength:250000,description:'Short raw capture; save long output to a file and pass it in files.'},
+    terminalOutput:{type:'string',maxLength:250000,description:'Short capture. Pass long output via files.'},
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
     background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
