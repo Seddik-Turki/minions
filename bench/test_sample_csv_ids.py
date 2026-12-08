@@ -102,7 +102,7 @@ class MergeSampleTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, "")
                 self.assertEqual(result.stderr.splitlines(),
-                                 [f"{path}: sample depth cannot certify the requested count" for path in order])
+                                 [f"{path}: sample depth cannot certify the requested count" for path in (deep, shallow)])
             packet("deep", [ids[0], ids[3], ids[4]], 4)
             packet("shallow", [], 1)
             self.assertEqual(json.loads(subprocess.check_output(merge + ["5"]))["ids"],

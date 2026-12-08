@@ -111,14 +111,14 @@ def main():
             ids, depth = read_sample(path, spec, pending, args.reuse_samples)
             yield from ids
             if depth < args.count and len(ids) == depth:
-                shallow_limits.append((path, max(rank(value, args.seed) for value in ids)))
+                shallow_limits.append((max(rank(value, args.seed) for value in ids), path))
         if pending:
             raise ValueError(f"Missing shard IDs: {sorted(pending)!r}")
     try:
         chosen = sample(candidates(), args.seed, args.count)
         cutoff = rank(chosen[-1], args.seed) if len(chosen) == args.count else None
         unresolved = [f"{path}: sample depth cannot certify the requested count"
-                      for path, limit in shallow_limits if cutoff is None or limit < cutoff]
+                      for limit, path in sorted(shallow_limits) if cutoff is None or limit < cutoff]
         if unresolved:
             raise ValueError("\n".join(unresolved))
     except (OSError, ValueError, csv.Error) as error:

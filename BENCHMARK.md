@@ -1739,6 +1739,74 @@ assert totals == {"parallel": (19, 12), "EWR first": (15, 15)}
 print(totals)
 ```
 
+### Which worker should get the first serial retry?
+
+For a coordinator that can retry one shard at a time, `--merge --reuse-samples` lists unresolved packets by the rank of their last returned ID, earliest first. Retry that first packet at the target depth and recompute the cutoff. This choice uses only the saved replies.
+
+Why does the earliest boundary matter? Suppose the target is 12 and the first unresolved packet ends at ID B. Fewer than 12 known IDs rank at or before B. Every other unresolved worker's unseen IDs rank after its own boundary, hence after B. Exhausted workers have already sent every ID. Workers that already sent 12 or more cannot contribute an unseen ID to the global first 12. Even after every other reply arrives, the coordinator will still need evidence from the worker at B. Repeating this argument gives a minimum number of full-depth retries when shards are disjoint, local samples are correct, and the only follow-up available is a full-depth refresh from a single shard.
+
+On the pinned flights export, vary the seed across 100 values for each of the 12 months. Retrying the earliest boundary first took **1,311 replies** across 1,200 audits. Fixed Newark-first took **1,323** and fixed JFK-first took **1,468**. Earliest-first matched the cheaper of the two fixed orders in every audit. It saved one reply against Newark-first in 12 audits and one against JFK-first in 157. All three policies recovered the exact ordered sample every time. These counts measure worker replies for this assignment; they do not measure elapsed time or model tokens.
+
+Replay with `FLIGHTS_CSV` set to the pinned export:
+
+```python
+import csv, hashlib, os
+from collections import Counter, defaultdict
+from pathlib import Path
+
+source = Path(os.environ["FLIGHTS_CSV"])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(lambda: defaultdict(list))
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"] == "":
+            groups[int(row["month"])][row["origin"]].append(row["rownames"])
+
+def run(parts, order):
+    packets = {a: ids[:depth] for a, (ids, depth) in parts.items()}
+    depths = {a: depth for a, (_, depth) in parts.items()}
+    retries = []
+    while True:
+        chosen = sorted(x for packet in packets.values() for x in packet)[:12]
+        need = [a for a, depth in depths.items()
+                if len(packets[a]) == depth < 12 and
+                (len(chosen) < 12 or packets[a][-1] < chosen[-1])]
+        if not need:
+            return chosen, retries
+        if order == "boundary":
+            first = min(need, key=lambda a: packets[a][-1])
+        else:
+            first = min(need, key=order.index)
+        packets[first] = parts[first][0][:12]
+        # A completed retry can exhaust a shard at exactly its former depth.
+        depths[first] = 12
+        retries.append(first)
+
+totals = Counter()
+difference = Counter()
+for trial in range(100):
+    seed = f"minions-flight-audit-v1/{trial}"
+    for month, shards in groups.items():
+        parts = {}
+        for airport, depth in [("EWR", 3), ("JFK", 4), ("LGA", 20)]:
+            ranks = sorted((hashlib.sha256(f"{seed}/{v}".encode()).digest(), v)
+                           for v in shards[airport])
+            parts[airport] = ranks, depth
+        truth = sorted(x for ranks, _ in parts.values() for x in ranks)[:12]
+        costs = []
+        for order in [("EWR", "JFK", "LGA"), ("JFK", "EWR", "LGA"), "boundary"]:
+            chosen, retries = run(parts, order)
+            assert chosen == truth
+            costs.append(len(retries))
+        assert costs[2] == min(costs[:2])
+        for label, cost in zip(("EWR first", "JFK first", "boundary first"), costs):
+            totals[label] += cost
+        difference[costs[0] - costs[2], costs[1] - costs[2]] += 1
+assert list(totals.values()) == [1323, 1468, 1311]
+assert difference == {(0, 0): 1031, (0, 1): 157, (1, 0): 12}
+print(totals, difference)
+```
+
 ### Does receiving 20 sampled IDs prove every airport replied?
 
 Run the CSV sampler on the annual selection and each of its 12 monthly subsets. Withhold one entire airport packet per run, keeping the other two. Across **39 omissions**, every merge returned 20 distinct IDs and every sample differed from the complete export. Each omitted packet displaced **2 to 11** of the correct IDs. On the annual export, omitting Newark displaced six, omitting JFK displaced seven and omitting LaGuardia displaced seven. In this experiment the missing worker sent no first reply, so the host has no rank boundary for that partition.
