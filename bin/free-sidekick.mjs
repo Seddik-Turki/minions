@@ -1337,18 +1337,22 @@ else switch (command) {
     let target = options._[0];
     const select = options['unreviewed-openrouter'];
     const seed = options['fixture-seed'];
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','check','fixture-seed'].includes(key)) ||
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','check','fixture-seed','since'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage'].includes(options.check) || (!target && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
+        (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview]] [--check log|coverage [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--since UTC]] [--check log|coverage [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {discoverOpenRouter} = await import('../discovery.mjs');
-      const {observations} = await import('./history.mjs');
+      const {observations,utcTimestamp} = await import('./history.mjs');
+      const cutoff = options.since === undefined ? undefined : utcTimestamp(options.since);
+      if (cutoff !== undefined && !Number.isFinite(cutoff)) fail('--since expects UTC YYYY-MM-DDTHH:mm:ss[.sss]Z');
+      if (cutoff > Date.now()) fail('--since must be at or before the current time');
       const history = await observations(historyPath(workspaceFrom(options)), {strict:true});
       const reviewed = new Set();
       const lastAttempt = new Map();
@@ -1358,7 +1362,8 @@ else switch (command) {
         if ((row.platform !== 'openrouter' && !dynamicReview) || row.taskKind !== 'terminal') continue;
         const matchesCheck = !options.check || (row.probe?.check === (options.check === 'coverage' ? 'search_coverage' : 'unrecovered_job') &&
           (seed === undefined || row.probe.fixtureSeed === seed));
-        if (matchesCheck && row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
+        const fresh = cutoff === undefined || utcTimestamp(row.time) >= cutoff;
+        if (fresh && matchesCheck && row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
         if (!row.kind) lastAttempt.set(row.model, index);
       }
       const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
@@ -1368,7 +1373,7 @@ else switch (command) {
       if (!target && inventory.lookupErrors.length) fail('OpenRouter discovery was incomplete: ' + JSON.stringify(inventory.lookupErrors));
       if (!target || options.preview) {
         console.log(JSON.stringify({status:target ? 'preview' : 'no_unreviewed_model', model:target ?? null,
-          lookupErrors:inventory.lookupErrors}, null, 2));
+          ...(cutoff === undefined ? {} : {since:options.since}), lookupErrors:inventory.lookupErrors}, null, 2));
         break;
       }
     }

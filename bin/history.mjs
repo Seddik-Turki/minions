@@ -1,5 +1,11 @@
 import {readFile} from 'node:fs/promises';
 
+export function utcTimestamp(value) {
+  const time=typeof value==='string' ? Date.parse(value) : NaN;
+  const iso=Number.isFinite(time) ? new Date(time).toISOString() : '';
+  return iso.length===24 && (value===iso || value===iso.replace('.000Z','Z')) ? time : NaN;
+}
+
 export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
 
 // Read-time freshness for a stored rate-limit observation: each window with a valid resetAt

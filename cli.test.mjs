@@ -12,7 +12,7 @@ const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 test('probe rejects unsupported selectors before preparing a live route', () => {
   for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''],
     ['--check','log'], ['groq','--check','unknown'], ['groq','--fixture-seed','0'],
-    ['groq','--check','log','--fixture-seed','-1']]) {
+    ['groq','--check','log','--fixture-seed','-1'], ['groq','--since','2020-01-01T00:00:00Z']]) {
     const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
     assert.equal(run.status, 1);
     assert.equal(run.stdout, '');
@@ -118,6 +118,32 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.equal(preview(...flags).status,'no_unreviewed_model');
   assert.equal(preview('--check','log','--fixture-seed','7').model,model);
   assert.equal(preview('--check','coverage','--fixture-seed','0').model,model);
+  const cutoff = '2020-01-01T00:00:00Z';
+  const memory = env.SIDEKICK_MEMORY;
+  const rows = (await readFile(memory,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+  const review = rows.find(row=>row.kind==='answer_review');
+  for (const [time,expected] of [
+    [undefined,model], ['2019-12-31T23:59:59.999Z',model],
+    ['2020-01-01T00:00:00.000Z',null], ['2020-01-01T00:00:00.001Z',null]
+  ]) {
+    await writeFile(memory,JSON.stringify({...review,time})+'\n');
+    const report = preview(...flags,'--since',cutoff);
+    assert.equal(report.model,expected);
+    assert.equal(report.since,cutoff);
+    assert.equal(preview(...flags).model,null);
+  }
+  for (const invalid of ['2020-02-30T00:00:00Z','2020-01-01','2999-01-01T00:00:00Z']) {
+    const bad = cmd('--unreviewed-openrouter','--preview','--since',invalid);
+    assert.equal(bad.status,1);
+    assert.equal(bad.stdout,'');
+    assert.match(bad.stderr,/--since/);
+  }
+  await writeFile(memory,JSON.stringify({...review,time:'2019-01-01T00:00:00Z'})+'\n');
+  env.TEST_ANSWER = trial.runs.find(row=>row.verified).answer;
+  const refreshed = cmd('--unreviewed-openrouter',...flags,'--since',cutoff);
+  assert.equal(refreshed.status,0,refreshed.stderr);
+  assert.equal(JSON.parse(refreshed.stdout).verified,true);
+  assert.equal(preview(...flags,'--since',cutoff).model,null);
 });
 
 test('exact OpenRouter discovery inspects only the requested model', async () => {
