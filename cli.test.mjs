@@ -330,6 +330,7 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.ok(summary.runs[0].delegationId);
   assert.equal(summary.runs[0].verdict,'accepted');
   assert.equal(summary.runs[0].workerTokens,30);
+  assert.equal(summary.runs[0].httpAttempts,2);
   assert.ok(!compact.stdout.includes('checkInput') && !compact.stdout.includes(sample.code));
   assert.equal(summary.runs[0].attemptReason,undefined);
   for (const [status,cause] of [[401,'credentials_rejected'],[400,'request_rejected']]) {
@@ -340,6 +341,7 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
     const result = JSON.parse(failed.stdout);
     assert.equal(result.reviewedChecks,0);
     assert.equal(result.runs[0].attemptReason,cause);
+    assert.equal(result.runs[0].httpAttempts,1);
     assert.ok(!failed.stdout.includes('mock private response text'));
   }
   delete env.TEST_HTTP_FAILURE;
