@@ -860,6 +860,15 @@ else switch (command) {
         if (!groups.has(key)) groups.set(key, new Map());
         groups.get(key).set(run.arm, run);
       }
+      const labels = {direct:'Direct inspection', neutral:'Host chooses tools', explicit:'Explicit delegation'};
+      const quality = Object.keys(labels).map(arm => {
+        const runs = study.runs.filter(run => run.arm === arm);
+        return {
+          arm, sessions:runs.length,
+          strictPasses:runs.filter(run => run.strict.passed).length,
+          lenientPasses:runs.filter(run => run.lenient.passed).length
+        };
+      });
       const combined = run => run.tokens.total + run.worker.inputTokens + run.worker.outputTokens;
       const comparisons = ['direct', 'neutral'].map(baseline => {
         let pairs = 0, fewerTokens = 0, slower = 0, baselineTokens = 0, delegatedTokens = 0;
@@ -876,11 +885,14 @@ else switch (command) {
         return {baseline, pairs, fewerTokens, slower, baselineTokens, delegatedTokens};
       });
       if (rest.includes('--json')) {
-        console.log(JSON.stringify({receiptFile, sessions:study.runs.length, comparisons}, null, 2));
+        console.log(JSON.stringify({receiptFile, sessions:study.runs.length, quality, comparisons}, null, 2));
       } else {
-        console.log(`Claude Code request-trace study, ${study.runs.length} saved sessions. Each comparison includes pairs where both answers passed strict grading.`);
+        console.log(`Claude Code request-trace study, ${study.runs.length} saved sessions. Recorded answer and citation grades across all sessions:`);
+        for (const row of quality)
+          console.log(`${labels[row.arm]}: ${row.strictPasses}/${row.sessions} strict passes, ${row.lenientPasses}/${row.sessions} lenient passes.`);
+        console.log('Token and time comparisons include pairs where both answers passed strict grading.');
         for (const row of comparisons) {
-          const label = row.baseline === 'direct' ? 'Direct inspection' : 'Host chooses tools';
+          const label = labels[row.baseline];
           console.log(`${label}: delegation used fewer tokens in ${row.fewerTokens}/${row.pairs} pairs and took longer in ${row.slower}/${row.pairs}. Combined tokens: ${row.delegatedTokens} delegated vs ${row.baselineTokens} baseline.`);
         }
         console.log('Totals include host cache usage and reported worker tokens.');

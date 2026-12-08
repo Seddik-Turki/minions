@@ -13,6 +13,11 @@ test('trace study pairs strict passes separately for each baseline', () => {
   const args = [bin, 'demo', '--trace-study'];
   const report = JSON.parse(execFileSync(process.execPath, [...args, '--json'], {encoding:'utf8'}));
   assert.equal(report.sessions, 54);
+  assert.deepEqual(report.quality, [
+    {arm:'direct', sessions:18, strictPasses:17, lenientPasses:18},
+    {arm:'neutral', sessions:18, strictPasses:17, lenientPasses:17},
+    {arm:'explicit', sessions:18, strictPasses:17, lenientPasses:17}
+  ]);
   assert.deepEqual(report.comparisons.map(row => [row.baseline, row.pairs, row.fewerTokens, row.baselineTokens, row.delegatedTokens]), [
     ['direct', 16, 6, 1965965, 2245562], ['neutral', 16, 1, 1121652, 2157602]
   ]);
