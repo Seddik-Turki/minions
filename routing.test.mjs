@@ -1728,6 +1728,18 @@ test('terminal assignments use the requested probe when candidate quality differ
   for(let i=0;i<8;i++) add('sample','accepted',i%2 ? undefined : '2019-12-31T23:59:59.999Z');
   add('sample','incorrect',cutoff);
   add('coverage','accepted',cutoff);
+  // Regrading an old or undated probe does not renew its evidence.
+  for (const id of ['0','1','8']) {
+    const correction = {kind:'answer_review', taskKind:'terminal', route:'sample', model:'sample',
+      delegationId:id, time:'2020-02-01T00:00:00Z', verdict:'accepted'};
+    const original = JSON.parse(reviews[Number(id)]);
+    for (const rows of [[original, correction], [correction, original]]) {
+      const [sample] = await worker.catalog([candidates.find(route => route.id==='sample')], rows, Date.parse(cutoff));
+      assert.equal(sample.performance.terminal.accepted, 1);
+      assert.deepEqual(sample.performance.terminal.probeChecks?.sample_cutoff,
+        id==='8' ? {accepted:1, reviewed:1} : undefined);
+    }
+  }
   for(const [options,expected] of [[{},'sample'],[{preferProbeSince:cutoff},'coverage']]) {
     await writeFile(process.env.SIDEKICK_MEMORY,reviews.join('\n')+'\n');
     const result=await worker.delegate({...task,preferProbe:'sample_cutoff',...options});

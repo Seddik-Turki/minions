@@ -338,19 +338,21 @@ export async function catalog(routeList=routes,entries,probeCutoff) {
       const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
+      const probeRows=new Map();
       for(const review of reviewHistory) {
         if(review.taskKind!==kind) continue;
         const key=turnKey(review);
         const previous = latestReviews.get(key);
-        if (!supersedesReview(review, previous)) {
-          if (!previous.probe && review.probe) latestReviews.set(key, {...previous,probe:review.probe});
-          continue;
-        }
-        const probe = review.probe ?? previous?.probe;
+        if (review.probe && supersedesReview(review, probeRows.get(key))) probeRows.set(key, review);
+        if (!supersedesReview(review, previous)) continue;
         latestReviews.delete(key);
-        latestReviews.set(key,probe && !review.probe ? {...review,probe} : review);
+        latestReviews.set(key, review);
       }
-      const turns=[...latestReviews.values()];
+      // A corrected verdict still describes the original probe run.
+      const turns=[...latestReviews.entries()].map(([key, review]) => {
+        const source = probeRows.get(key);
+        return source ? {...review, probe:source.probe, probeTime:source.time} : review;
+      });
       const reviews=(kind==='terminal' ? independentTerminalReviews(turns) : turns).slice(-20);
       performance[kind]={attempts:recent.length, completed:completed.length,
         reviewed:reviews.length,accepted:reviews.filter(review=>review.verdict==='accepted').length,
@@ -358,7 +360,7 @@ export async function catalog(routeList=routes,entries,probeCutoff) {
       if (kind==='terminal') {
         const probeChecks = {};
         const probeReviews = probeCutoff === undefined ? reviews : independentTerminalReviews(
-          turns.filter(review => utcTimestamp(review.time) >= probeCutoff)).slice(-20);
+          turns.filter(review => utcTimestamp(review.probe ? review.probeTime : review.time) >= probeCutoff)).slice(-20);
         for (const review of probeReviews) {
           const check = review.probe?.check;
           if (!terminalProbeChecks.has(check)) continue;
