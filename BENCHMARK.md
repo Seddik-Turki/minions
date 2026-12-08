@@ -1640,6 +1640,58 @@ print("byte boundaries checked", cuts, "longer certified prefix", improved)
 ```
 
 
+### Can the coordinator reuse samples from workers assigned different depths?
+
+Suppose a reviewer asks for the first 12 missing-delay flights each month. The saved Newark, JFK and LaGuardia packets contain their first 4, 8 and 20 eligible IDs respectively, ranked with the same seed. On the pinned flights export, the coordinator can certify May, September and October directly. In December the tentative 12 happen to equal the full scan, but Newark's packet leaves open the possibility of an earlier omitted ID. In the eight other months the tentative list misses one to three flights.
+
+Use `--merge --reuse-samples --count 12` with the expected shard roster and shared source revision. A short packet (fewer IDs than its assigned depth) exhausts that shard. For a full packet shallower than 12, its last-ranked ID bounds every omitted ID. If the combined twelfth ID ranks at or before every such boundary, the selection is exact. An unresolved boundary makes the command exit 1 with the packet path and empty stdout. This relies on each worker returning its true local sample. Default merges continue to require matching counts.
+
+Replay from the checkout root with `FLIGHTS_CSV` pointing to the pinned CSV. Each worker input below contains one airport's prefiltered eligible IDs.
+
+```python
+import csv, hashlib, json, os, subprocess, sys, tempfile
+from collections import defaultdict
+from pathlib import Path
+
+source = Path(os.environ["FLIGHTS_CSV"])
+revision = hashlib.sha256(source.read_bytes()).hexdigest()
+assert revision == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(lambda: defaultdict(list))
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"] == "":
+            groups[int(row["month"])][row["origin"]].append(row["rownames"])
+seed = "minions-flight-audit-v1"
+def key(value):
+    return hashlib.sha256((seed + "/" + value).encode()).digest(), value
+
+cmd = [sys.executable, "bench/sample-csv-ids.py", "--id", "rownames", "--seed", seed,
+       "--source-revision", revision]
+with tempfile.TemporaryDirectory() as tmp:
+    for month, shards in sorted(groups.items()):
+        merge = cmd + ["--merge", "--reuse-samples", "--count", "12"]
+        candidates = []
+        paths = []
+        for airport, depth in [("EWR", 4), ("JFK", 8), ("LGA", 20)]:
+            path = Path(tmp, airport + ".csv")
+            path.write_text("rownames\n" + "\n".join(shards[airport]), encoding="utf-8")
+            packet = path.with_suffix(".json")
+            packet.write_bytes(subprocess.check_output(cmd + [str(path), "--count", str(depth),
+                                                               "--shard-id", airport]))
+            candidates.extend(json.loads(packet.read_bytes())["ids"])
+            merge.extend(["--expect-shard", airport])
+            paths.append(str(packet))
+        truth = sorted((v for values in shards.values() for v in values), key=key)[:12]
+        result = subprocess.run(merge + paths, capture_output=True)
+        if month in (5, 9, 10):
+            result.check_returncode()
+            assert json.loads(result.stdout)["ids"] == truth
+        else:
+            assert result.returncode == 1 and not result.stdout
+            assert b"cannot certify" in result.stderr
+        print(month, result.returncode, len(set(truth) - set(sorted(candidates, key=key)[:12])))
+```
+
 ### Does receiving 20 sampled IDs prove every airport replied?
 
 Run the CSV sampler on the annual selection and each of its 12 monthly subsets. Withhold one entire airport packet per run, keeping the other two. Across **39 omissions**, every merge returned 20 distinct IDs and every sample differed from the complete export. Each omitted packet displaced **2 to 11** of the correct IDs. On the annual export, omitting Newark displaced six, omitting JFK displaced seven and omitting LaGuardia displaced seven. In this experiment the missing worker sent no first reply, so the host has no rank boundary for that partition.

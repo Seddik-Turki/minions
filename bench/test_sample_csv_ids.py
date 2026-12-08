@@ -73,3 +73,28 @@ class MergeSampleTests(unittest.TestCase):
                     else:
                         self.assertEqual(result.returncode, 1)
                         self.assertEqual(result.stdout, b"")
+
+    def test_reuse_samples_certifies_shallow_cutoff(self):
+        import hashlib
+        ids = sorted("abcdef", key=lambda s: hashlib.sha256(("audit/" + s).encode()).digest())
+        cmd = [sys.executable, str(Path(__file__).with_name("sample-csv-ids.py")),
+               "--seed", "audit", "--id", "id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            def packet(name, values, depth):
+                source = Path(tmp, name + ".csv")
+                source.write_text("id\n" + "".join(v + "\n" for v in values))
+                target = source.with_suffix(".json")
+                target.write_bytes(subprocess.check_output(cmd + [str(source), "--count", str(depth)]))
+                return str(target)
+
+            deep = packet("deep", [ids[0], ids[3], ids[4]], 4)
+            shallow = packet("shallow", [ids[1], ids[2]], 1)
+            merge = cmd + ["--merge", deep, shallow, "--reuse-samples", "--count"]
+            self.assertEqual(json.loads(subprocess.check_output(merge + ["2"]))["ids"], ids[:2])
+            for args in [merge + ["3"], merge + ["5"], cmd + ["--merge", deep, shallow, "--count", "2"]]:
+                result = subprocess.run(args, capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+            packet("shallow", [], 1)
+            self.assertEqual(json.loads(subprocess.check_output(merge + ["5"]))["ids"],
+                             [ids[0], ids[3], ids[4]])

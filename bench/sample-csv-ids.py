@@ -26,6 +26,10 @@ def collect_ids(path, id_column, blank_column):
                 yield row[id_index]
 
 
+def rank(value, seed):
+    return hashlib.sha256((seed + "/" + value).encode("utf-8")).digest(), value
+
+
 def sample(ids, seed, count):
     seen = set()
     def ranked():
@@ -33,12 +37,11 @@ def sample(ids, seed, count):
             if not isinstance(value, str) or not value or value in seen:
                 raise ValueError(f"Empty or repeated sample ID: {value!r}")
             seen.add(value)
-            digest = hashlib.sha256((seed + "/" + value).encode("utf-8")).digest()
-            yield digest, value
+            yield rank(value, seed)
     return [value for _, value in heapq.nsmallest(count, ranked())]
 
 
-def read_sample(path, spec, pending=None):
+def read_sample(path, spec, pending, reuse):
     def unique_fields(pairs):
         fields = {}
         for name, value in pairs:
@@ -52,17 +55,19 @@ def read_sample(path, spec, pending=None):
     except ValueError as error:
         raise ValueError(f"{path}: {error}") from error
     settings = packet.get("spec") if isinstance(packet, dict) else None
-    if settings != spec or type(settings["count"]) is not int:
+    depth = settings.get("count") if isinstance(settings, dict) else None
+    expected = {**spec, "count": depth} if reuse else spec
+    if settings != expected or type(depth) is not int or depth < 1:
         raise ValueError(f"Sample settings differ in {path}")
     ids = packet.get("ids")
-    if not isinstance(ids, list) or len(ids) > spec["count"]:
+    if not isinstance(ids, list) or len(ids) > depth:
         raise ValueError(f"Invalid sample list in {path}")
     if pending is not None:
         shard = packet.get("shardId")
         if not isinstance(shard, str) or shard not in pending:
             raise ValueError(f"{path}: unexpected, repeated or missing shard ID: {shard!r}")
         pending.remove(shard)
-    return ids
+    return ids, depth
 
 
 def main():
@@ -77,7 +82,11 @@ def main():
     parser.add_argument("--shard-id", help="Label this CSV worker's output with its assigned shard ID")
     parser.add_argument("--expect-shard", action="append", metavar="ID",
                         help="Require exactly one packet for this shard during merge (repeat per shard)")
+    parser.add_argument("--reuse-samples", action="store_true",
+                        help="Merge packets of different depths when their IDs prove the requested sample")
     args = parser.parse_args()
+    if args.reuse_samples and not args.merge:
+        parser.error("--reuse-samples requires --merge")
     if args.shard_id is not None and (args.merge or not args.shard_id.strip()):
         parser.error("--shard-id requires a nonblank ID and CSV input")
     if args.expect_shard and not args.merge:
@@ -92,16 +101,25 @@ def main():
         if not args.source_revision.strip():
             parser.error("--source-revision must be nonblank")
         spec["sourceRevision"] = args.source_revision
+    shallow_limits = []
+
     def candidates():
         for path in args.files:
             if not args.merge:
                 yield from collect_ids(path, args.id, args.where_blank)
                 continue
-            yield from read_sample(path, spec, pending)
+            ids, depth = read_sample(path, spec, pending, args.reuse_samples)
+            yield from ids
+            if depth < args.count and len(ids) == depth:
+                shallow_limits.append((path, max(rank(value, args.seed) for value in ids)))
         if pending:
             raise ValueError(f"Missing shard IDs: {sorted(pending)!r}")
     try:
         chosen = sample(candidates(), args.seed, args.count)
+        cutoff = rank(chosen[-1], args.seed) if len(chosen) == args.count else None
+        for path, limit in shallow_limits:
+            if cutoff is None or limit < cutoff:
+                raise ValueError(f"{path}: sample depth cannot certify the requested count")
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     packet = {"spec": spec, "ids": chosen}
