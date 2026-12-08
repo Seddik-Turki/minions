@@ -1722,6 +1722,38 @@ with tempfile.TemporaryDirectory() as tmp:
         print(month, result.returncode, len(set(truth) - set(sorted(candidates, key=key)[:12])))
 ```
 
+### Can a worker certify a sample from shard positions alone?
+
+Once the coordinator has sorted the returned IDs, it can send a reviewer the last **visible position** for each shard. A full depth-four reply ending at position 12 is sufficient for a global sample of 12: any later ID from that shard must rank after the cutoff. A full reply ending at position seven leaves room for an omitted ID. Positions refer to the merged replies, so a gap between two positions says nothing about how many unreturned records rank between them.
+
+On the pinned export, Newark's last reply entry fell at position 13 in May, 12 in September and seven in December. JFK and LaGuardia ended beyond the cutoff in all three months. Only December required a Newark follow-up, even though all three provisional samples agreed with the full scan. The worker input contains nine short rows and no individual flight IDs.
+
+Two tool-backed attempts to interpret the same table produced no scoreable answer. Groq GPT-OSS-120B made two requests and read the capture; the delegate reported no tool-backed answer. NVIDIA Nemotron timed out and reported incomplete usage. These runs provide availability evidence only. [Inspect the task, table, expected decisions and attempts](bench/receipts/monthly-sample-certification.json).
+
+Append to the preceding mixed-depth replay to reconstruct the exact worker input and grading key from the CSV.
+
+```python
+receipt = json.loads(Path("bench/receipts/monthly-sample-certification.json").read_text(encoding="utf-8"))
+lines = ["month airport requested returned last_position"]
+expected = {}
+for month in (5, 9, 12):
+    shards = groups[month]
+    depths = {"EWR": 4, "JFK": 8, "LGA": 20}
+    packets = {a: sorted(shards[a], key=key)[:n] for a, n in depths.items()}
+    visible = sorted((v for packet in packets.values() for v in packet), key=key)
+    retry = []
+    for airport, packet in packets.items():
+        position = visible.index(packet[-1]) + 1
+        lines.append(f"{month} {airport} {depths[airport]} {len(packet)} {position}")
+        if len(packet) == depths[airport] and position < 12:
+            retry.append(airport)
+    expected[str(month)] = retry
+    truth = sorted((v for values in shards.values() for v in values), key=key)[:12]
+    assert visible[:12] == truth
+assert "\n".join(lines) == receipt["terminalOutput"]
+assert expected == receipt["expected"] == {"5": [], "9": [], "12": ["EWR"]}
+```
+
 ### Should the coordinator retry all shallow samples at once?
 
 For the same 12-flight monthly audit, start with depths **3 at EWR, 4 at JFK and 20 at LGA**. The merge diagnostic lists every packet whose remaining IDs could change the answer. EWR appeared in all 12 monthly diagnostics, JFK in seven, and LGA in none. Refreshing every listed packet at depth 12 took **19 worker replies in 12 follow-up rounds**. Refreshing EWR first and checking the cutoff again took **15 replies in 15 rounds**. The EWR reply settled JFK's boundary in January, March, June and November. May, July and December still needed JFK. Both policies reproduced the ordered full-scan sample in all 12 months. Rounds count dependent requests within each month, summed across months. Worker latency and token usage were unmeasured.

@@ -1,0 +1,55 @@
+{
+  "sourceSha256": "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42",
+  "seed": "minions-flight-audit-v1",
+  "task": "Read the table. For each month we need the first 12 IDs globally. Each disjoint airport sends its lowest-ranked IDs up to its requested count. last_position is the one-based position of that airport's last returned ID in the sorted list of returned IDs for that month. All ranks are distinct. Can the coordinator certify its provisional first 12 from the replies alone? Return only a JSON object keyed by month, with an array of the airport codes needing a deeper reply, or [] if certified.",
+  "terminalOutput": "month airport requested returned last_position\n5 EWR 4 4 13\n5 JFK 8 8 20\n5 LGA 20 20 32\n9 EWR 4 4 12\n9 JFK 8 8 30\n9 LGA 20 20 32\n12 EWR 4 4 7\n12 JFK 8 8 21\n12 LGA 20 20 32",
+  "expected": {
+    "5": [],
+    "9": [],
+    "12": [
+      "EWR"
+    ]
+  },
+  "runs": [
+    {
+      "onlyRoute": "groq",
+      "status": "unavailable",
+      "answer": null,
+      "reason": "Pinned route groq failed: Worker returned no tool-backed answer",
+      "attempts": [
+        {
+          "platform": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 964,
+          "outputTokens": 2535,
+          "usageComplete": true,
+          "reason": "worker_error",
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "onlyRoute": "nemotron",
+      "status": "unavailable",
+      "answer": null,
+      "reason": "Pinned route nemotron failed: The operation was aborted due to timeout",
+      "attempts": [
+        {
+          "platform": "nvidia",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 1,
+          "inputTokens": 443,
+          "outputTokens": 43,
+          "usageComplete": false,
+          "reason": "timeout",
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ]
+}
