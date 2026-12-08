@@ -1474,6 +1474,65 @@ One of the five lost answers is Southwest (WN) on September 12. EWR and LGA both
 
 
 
+
+### Which corrupted airport replies change the citywide answer?
+
+With one airport offline, flip one meaningful bit in one surviving reply and keep the cached city-aligned parity intact. The pinned export has **23,728** such cases over the six ordered airport pairs. The schedule check catches **5,098 (21.5%)**. Among the **18,630** consistent-looking replies, **8,198** create a false citywide match, **1,060** hide a real one, and **9,372** preserve the citywide answer while assigning the wrong flag to both the responding and missing airports.
+
+| Missing | Damaged reply | Rejected by schedule | False citywide yes | False citywide no | Citywide answer preserved |
+|---|---|---:|---:|---:|---:|
+| EWR | JFK | 463 | 1,442 | 70 | 1,652 |
+| EWR | LGA | 1,089 | 1,461 | 313 | 1,474 |
+| JFK | EWR | 736 | 1,442 | 70 | 1,652 |
+| JFK | LGA | 1,434 | 1,196 | 147 | 1,560 |
+| LGA | EWR | 652 | 1,461 | 313 | 1,474 |
+| LGA | JFK | 724 | 1,196 | 147 | 1,560 |
+
+On a shared key, changing a peer bit also toggles the inferred missing bit. A third airport with a real match can therefore mask damage to both airport flags. The counts weight each possible bit position once per missing airport. They measure detection coverage for this fault model and export. Estimating operational risk also requires knowing how often and where corruption occurs.
+
+Run beside the pinned export. Each aligned coordinate decodes independently, so only the changed carrier-day needs to be evaluated for each fault.
+
+```python
+from collections import defaultdict, Counter
+from itertools import permutations
+from pathlib import Path
+import csv, hashlib
+
+path = Path("flights.csv")
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+scheduled, blank = defaultdict(set), defaultdict(set)
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        key = row["carrier"], int(row["month"]), int(row["day"])
+        scheduled[key].add(row["origin"])
+        if not row["arr_delay"]:
+            blank[key].add(row["origin"])
+airports = {"EWR", "JFK", "LGA"}
+total = Counter()
+for offline, peer in permutations(sorted(airports), 2):
+    other, = airports - {offline, peer}
+    counts = Counter()
+    for key, serving in scheduled.items():
+        if peer not in serving:
+            continue
+        flags = blank[key]
+        flipped = peer not in flags
+        restored = (len(flags) % 2) ^ flipped ^ (other in flags)
+        if offline not in serving:
+            assert restored
+            counts["caught"] += 1
+            continue
+        assert restored != (offline in flags)
+        city = bool(restored or flipped or other in flags)
+        counts["false yes"] += city and not bool(flags)
+        counts["false no"] += not city and bool(flags)
+        counts["same city"] += city == bool(flags)
+    assert sum(counts.values()) == sum(peer in s for s in scheduled.values())
+    total.update(counts)
+    print(offline, peer, *(counts[k] for k in ("caught", "false yes", "false no", "same city")))
+print(dict(total), sum(total.values()))
+```
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
