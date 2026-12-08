@@ -1367,15 +1367,16 @@ else switch (command) {
     let check = options.check;
     const autoCheck = check === 'auto';
     const seed = options['fixture-seed'];
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','check','fixture-seed','since'].includes(key)) ||
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
+        (options.plan !== undefined && (options.plan !== true || !autoCheck)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--since UTC]] [--check log|coverage|auto [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan with --check auto] [--since UTC]] [--check log|coverage|auto [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {discoverOpenRouter} = await import('../discovery.mjs');
@@ -1403,10 +1404,24 @@ else switch (command) {
         if (!row.kind) lastAttempt.set(row.model, index);
       }
       const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
-      const candidates = inventory.models.filter(row => !row.route && checks.some(name => !reviewed.get(name).has(row.model)));
+      const eligible = new Set(inventory.models.filter(row => !row.route).map(row => row.model));
+      const candidates = [];
+      for (const model of eligible) {
+        const missing = checks.filter(name => !reviewed.get(name).has(model));
+        if (missing.length) candidates.push({model, checks:missing});
+      }
       candidates.sort((a,b) => (lastAttempt.get(a.model) ?? -1) - (lastAttempt.get(b.model) ?? -1));
+      if (options.plan) {
+        console.log(JSON.stringify({
+          status:inventory.lookupErrors.length ? 'partial_inventory' : 'plan',
+          fixtureSeed:seed ?? null, ...(cutoff === undefined ? {} : {since:options.since}),
+          eligibleModels:eligible.size, pendingChecks:candidates.reduce((sum,row) => sum + row.checks.length, 0),
+          models:candidates, lookupErrors:inventory.lookupErrors
+        }, null, 2));
+        break;
+      }
       target = candidates[0]?.model;
-      if (autoCheck) check = target && checks.find(name => !reviewed.get(name).has(target));
+      if (autoCheck) check = candidates[0]?.checks[0];
       if (!target && inventory.lookupErrors.length) fail('OpenRouter discovery was incomplete: ' + JSON.stringify(inventory.lookupErrors));
       if (!target || options.preview) {
         console.log(JSON.stringify({status:target ? 'preview' : 'no_unreviewed_model', model:target ?? null,

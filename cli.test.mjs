@@ -11,7 +11,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 test('probe rejects unsupported selectors before preparing a live route', () => {
   for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''],
-    ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['groq','--fixture-seed','0'],
+    ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['--plan'], ['--unreviewed-openrouter','--plan','--check','log'], ['groq','--fixture-seed','0'],
     ['groq','--check','log','--fixture-seed','-1'], ['groq','--since','2020-01-01T00:00:00Z']]) {
     const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
     assert.equal(run.status, 1);
@@ -27,6 +27,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     const url = 'https://openrouter.ai/api/v1/models';
     globalThis.fetch = async (target, options) => {
       if (target === url) return Response.json({data:['a','b','c'].map(x => ({...free,id:'test/'+x+':free'}))});
+      if (target === url+'/test/c:free/endpoints' && process.env.TEST_PARTIAL_PLAN) return new Response('',{status:503});
       if (target.startsWith(url+'/') && target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
       if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
         const {messages,model} = JSON.parse(options.body);
@@ -41,10 +42,11 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       }
       throw Error('Unexpected inference or metadata call: '+target);
     };`);
+  let partialPlan = '';
   const run = (...flags) => JSON.parse(execFileSync(process.execPath, ['--import',pathToFileURL(mock).href,
     bin,'probe','--unreviewed-openrouter','--workspace',dir,...flags], {
     encoding:'utf8', env:{...process.env,SIDEKICK_MEMORY:memory, SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',
-      ALLOW_TEST_PROBE:flags.includes('--preview') ? '' : '1'}
+      TEST_PARTIAL_PLAN:partialPlan, ALLOW_TEST_PROBE:flags.some(f=>f==='--preview' || f==='--plan') ? '' : '1'}
   }));
   const reviewed = (model,verdict) => ({kind:'answer_review',route:model,model,taskKind:'terminal',verdict});
   const rows = [reviewed('test/a:free','incorrect'),
@@ -86,10 +88,23 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
   assert.deepEqual(run('--preview','--check','auto','--fixture-seed','7'),
     {status:'preview',model:'test/b:free',check:'coverage',lookupErrors:[]});
+  const planFlags = ['--plan','--check','auto','--fixture-seed','7'];
+  const before = await readFile(memory);
+  const plan = run(...planFlags);
+  assert.deepEqual(plan,{status:'plan',fixtureSeed:'7',eligibleModels:3,pendingChecks:3,
+    models:[{model:'test/b:free',checks:['coverage']},{model:'test/c:free',checks:['log','coverage']}],lookupErrors:[]});
+  assert.deepEqual(await readFile(memory),before);
   history.push(evidence('test/b:free','search_coverage'));
   await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
   assert.deepEqual(run('--preview','--check','auto','--fixture-seed','7'),
     {status:'preview',model:'test/c:free',check:'log',lookupErrors:[]});
+  partialPlan = '1';
+  const partial = run(...planFlags);
+  assert.equal(partial.status,'partial_inventory');
+  assert.equal(partial.pendingChecks,0);
+  assert.equal(partial.eligibleModels,2);
+  assert.deepEqual(partial.models,[]);
+  assert.equal(partial.lookupErrors[0].model,'test/c:free');
 
 });
 
