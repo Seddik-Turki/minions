@@ -1492,6 +1492,54 @@ for airport in sorted(packets):
     print(airport, len(roster), len(reduced), len(flat), len(residual), len(daily + residual))
 ```
 
+### Does the smaller airport bitmap cost fewer worker tokens?
+
+For this export, the 1,485-byte direct bitmap cost **1,079 tokens** across three labelled JSON replies. Joining the daily and residual bitmaps reduced the binary payload to 1,454 bytes but raised the cost to **1,092 tokens**. Sending the daily and residual as separate messages cost **1,131 tokens**. If all three daily messages are already cached, the additional residual replies cost 999 tokens.
+
+| Airport | Direct | Daily only | Residual only | Joined in one reply | Daily and residual in separate replies |
+|---|---:|---:|---:|---:|---:|
+| EWR | 353 | 45 | 324 | 359 | 369 |
+| JFK | 311 | 47 | 272 | 314 | 319 |
+| LGA | 415 | 40 | 403 | 419 | 443 |
+| Total | 1,079 | 132 | 999 | 1,092 | 1,131 |
+
+Each reply is a compact JSON array containing the airport, encoding label and standard Base64 payload, followed by one LF. The joined form encodes the 46 daily bytes immediately followed by the residual bytes. The parent already holds the shared roster, export identity and decoding rules from the preceding study. Counts use js-tiktoken 1.0.21 with o200k_base on each message separately. Prompts, tool envelopes, provider usage and billing are outside this measurement.
+
+Append to the preceding two replays and run from a directory with the study tokenizer installed.
+
+```python
+import base64, json, subprocess
+
+def message(airport, kind, raw):
+    encoded = base64.b64encode(raw).decode("ascii")
+    body = json.dumps([airport, kind, encoded], separators=(",", ":")) + "\n"
+    owner, label, payload = json.loads(body)
+    assert (owner, label) == (airport, kind)
+    assert base64.b64decode(payload, validate=True) == raw
+    return body
+
+bodies = []
+for airport in sorted(packets):
+    roster = sorted(key for key in scheduled if airport in scheduled[key])
+    flags = [airport in flagged[key] for key in roster]
+    mask = int.from_bytes(packets[airport], "little")
+    kept = [bit for key, bit in zip(roster, flags) if mask & day_bit(*key[1:])]
+    flat, daily, residual = pack_bits(flags), packets[airport], pack_bits(kept)
+    bodies.append([message(airport, "flat", flat), message(airport, "daily", daily),
+                   message(airport, "residual", residual), message(airport, "both", daily + residual)])
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(fs.readFileSync(0, 'utf8'));
+for (const row of packets) {
+  const counts = row.map(body => enc.encode(body).length);
+  console.log(JSON.parse(row[0])[0], ...counts, counts[1] + counts[2]);
+}
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
+```
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
