@@ -2093,3 +2093,45 @@ while all_equal(k) < Fraction(95, 100):
     k += 1
 print(k, *(round(float(all_equal(i))*100, 4) for i in (k-1, k)))
 ```
+
+### What if a reviewer stops at the first blank in each airport?
+
+Give each airport an independent, uniformly shuffled roster. Inspect flights one at a time. As soon as one airport produces a blank arrival delay, move its unused review budget to the next airport. Stop after finding a blank at all three or exhausting the shared budget. A worker with its roster locally can scan until the first hit or its remaining allowance, then reply with the witness row and number inspected.
+
+On the same 336,776 flights, 30 inspections cover all three airports with probability **4.7319%**, compared with **1.4051%** for the best fixed split of 30. A shared budget of **239 inspections** first reaches 95% (94.9383% at 238, 95.0309% at 239). The equal-quota benchmark above needs 486 allocated inspections for that coverage. With no cap, the expected number inspected to obtain all three witnesses is **112.85**. The calculation measures inspected records. Parallel workers may finish sooner in elapsed time even if they inspect more rows.
+
+Continue the preceding Python replay. For each airport, the probability of a first hit on draw `k` is the probability of reaching that draw without a hit times the fraction of remaining rows that are blank. The sum of the three independent first-hit positions gives the number of inspections required. The replay checks the distribution against every arrangement of blanks in a small fixture and repeats the export calculation at two decimal precisions.
+
+```python
+from decimal import Decimal, localcontext
+from itertools import accumulate, combinations, product
+
+def coverage_cdf(populations, limit):
+    total = [Decimal(1)] + [Decimal(0)] * limit
+    for n, b in populations:
+        waiting = [Decimal(0)] * (limit + 1)
+        unseen = Decimal(1)
+        for k in range(1, min(limit, n - b + 1) + 1):
+            waiting[k] = unseen * b / (n - k + 1)
+            unseen -= waiting[k]
+        total = [sum((total[t-k] * waiting[k] for k in range(1, t+1)), Decimal(0))
+                 for t in range(limit+1)]
+    return list(accumulate(total))
+
+# Enumerate the actual blank positions in three small independently shuffled rosters.
+toy = [(4, 2), (3, 1), (5, 2)]
+positions = [list(combinations(range(1, n+1), b)) for n, b in toy]
+finish = [sum(min(group) for group in draw) for draw in product(*positions)]
+toy_cdf = coverage_cdf(toy, max(finish))
+assert all(abs(p - Decimal(sum(t <= k for t in finish))/len(finish)) < Decimal("1e-24")
+           for k, p in enumerate(toy_cdf))
+
+populations = [(rows[a], blanks[a]) for a in airports]
+for precision in (32, 60):
+    with localcontext() as ctx:
+        ctx.prec = precision
+        cdf = coverage_cdf(populations, 486)
+        cutoff = next(k for k, p in enumerate(cdf) if p >= Decimal("0.95"))
+        print(cutoff, *(round(100*cdf[k], 4) for k in (30, cutoff-1, cutoff)))
+print(round(sum((n+1)/(b+1) for n,b in populations), 2))
+```
