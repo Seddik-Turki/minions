@@ -45,7 +45,7 @@ def compact(value):
     return json.dumps(value, separators=(",", ":")) + "\n"
 
 
-def replay(path, max_exchange_tokens=None):
+def replay(path, max_exchange_tokens=None, max_tickets=None):
     with path.open("rb") as stream:
         if hashlib.sha256(stream.read()).hexdigest() != PIN:
             raise ValueError("Expected the pinned nycflights13 flights.csv")
@@ -90,13 +90,16 @@ def replay(path, max_exchange_tokens=None):
                 for k in sorted(pending):
                     order = policy.get(k[2], global_order) if name == "byDestination" else global_order
                     batches[order[step]].append(k)
-                for airport, batch in batches.items():
-                    request = [airport, 2013, month, [[int(k[1]), k[2]] for k in batch]]
-                    reply = [[i, witnesses[airport][k]] for i, k in enumerate(batch) if k in witnesses[airport]]
-                    packets.append([compact(request), compact(reply)])
-                    checks += len(batch)
-                    for index, _ in reply:
-                        pending.remove(batch[index])
+                for airport, airport_keys in batches.items():
+                    width = max_tickets or len(airport_keys)
+                    for start in range(0, len(airport_keys), width):
+                        batch = airport_keys[start:start + width]
+                        request = [airport, 2013, month, [[int(k[1]), k[2]] for k in batch]]
+                        reply = [[i, witnesses[airport][k]] for i, k in enumerate(batch) if k in witnesses[airport]]
+                        packets.append([compact(request), compact(reply)])
+                        checks += len(batch)
+                        for index, _ in reply:
+                            pending.remove(batch[index])
             if pending != keys.difference(*witnesses.values()):
                 raise ValueError("Dispatch verdict differs from complete airport tables")
             gaps += len(pending)
@@ -111,10 +114,13 @@ if __name__ == "__main__":
     parser.add_argument("csv", type=Path)
     parser.add_argument("--max-exchange-tokens", type=int,
                         help="count assignments whose instruction, request and reply exceed this token budget")
+    parser.add_argument("--max-tickets", type=int, help="maximum tickets per worker assignment")
     args = parser.parse_args()
+    if args.max_tickets is not None and args.max_tickets < 1:
+        parser.error("--max-tickets must be positive")
     if args.max_exchange_tokens is not None and not 0 <= args.max_exchange_tokens <= 2**53 - 1:
         parser.error("--max-exchange-tokens must be a nonnegative JavaScript safe integer")
     try:
-        print(json.dumps(replay(args.csv, args.max_exchange_tokens), indent=2))
+        print(json.dumps(replay(args.csv, args.max_exchange_tokens, args.max_tickets), indent=2))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Replay failed: {exc}\n")
