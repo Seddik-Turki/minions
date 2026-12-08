@@ -1758,7 +1758,9 @@ assert expected == receipt["expected"] == {"5": [], "9": [], "12": ["EWR"]}
 
 For the same 12-flight monthly audit, start with depths **3 at EWR, 4 at JFK and 20 at LGA**. The merge diagnostic lists every packet whose remaining IDs could change the answer. EWR appeared in all 12 monthly diagnostics, JFK in seven, and LGA in none. Refreshing every listed packet at depth 12 took **19 worker replies in 12 follow-up rounds**. Refreshing EWR first and checking the cutoff again took **15 replies in 15 rounds**. The EWR reply settled JFK's boundary in January, March, June and November. May, July and December still needed JFK. Both policies reproduced the ordered full-scan sample in all 12 months. Rounds count dependent requests within each month, summed across months. Worker latency and token usage were unmeasured.
 
-Append this block to the mixed-depth replay above. Each retry replaces that airport's entire saved packet. The coordinator chooses retries from the current merge diagnostic. Only the final assertion uses the full-data answer.
+Use `--merge --retry-plan` to consume the decision in code. Exit 0 includes certified IDs and an empty retry list. Exit 3 includes the packet paths to refresh at the requested count, earliest boundary first, and omits tentative IDs. Invalid packets or a missing expected shard exit 1 with empty stdout. Supply `--expect-shard` for each worker to verify roster completeness; otherwise certification covers the supplied packets only.
+
+Append this block to the mixed-depth replay above. Each retry replaces that airport's entire saved packet. The coordinator chooses retries from the current JSON plan. Only the final assertion uses the full-data answer.
 
 ```python
 totals = {}
@@ -1766,7 +1768,7 @@ for policy in ("parallel", "EWR first"):
     replies = rounds = 0
     with tempfile.TemporaryDirectory() as tmp:
         for month, shards in sorted(groups.items()):
-            merge = cmd + ["--merge", "--reuse-samples", "--count", "12"]
+            merge = cmd + ["--merge", "--retry-plan", "--count", "12"]
             paths = {}
             def refresh(airport, depth):
                 packet = paths[airport]
@@ -1785,10 +1787,11 @@ for policy in ("parallel", "EWR first"):
                     truth = sorted((v for values in shards.values() for v in values), key=key)[:12]
                     assert json.loads(result.stdout)["ids"] == truth
                     break
-                lines = result.stderr.splitlines()
-                need = [a for a, p in paths.items()
-                        if f"{p}: sample depth cannot certify the requested count" in lines]
-                assert result.returncode == 1 and not result.stdout and need and len(need) == len(lines)
+                assert result.returncode == 3 and not result.stderr
+                plan = json.loads(result.stdout)
+                assert plan["rosterVerified"] and not plan["certified"] and "ids" not in plan
+                need = [a for a, path in paths.items() if str(path) in plan["retryPackets"]]
+                assert need and len(need) == len(plan["retryPackets"])
                 batch = need if policy == "parallel" else need[:1]
                 assert refreshed.isdisjoint(batch)
                 for airport in batch:

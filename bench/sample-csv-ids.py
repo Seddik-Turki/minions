@@ -84,7 +84,11 @@ def main():
                         help="Require exactly one packet for this shard during merge (repeat per shard)")
     parser.add_argument("--reuse-samples", action="store_true",
                         help="Merge packets of different depths when their IDs prove the requested sample")
+    parser.add_argument("--retry-plan", action="store_true",
+                        help="Merge mixed-depth packets and emit a JSON plan (exit 3 when retries are needed)")
     args = parser.parse_args()
+    if args.retry_plan and not args.merge:
+        parser.error("--retry-plan requires --merge")
     if args.reuse_samples and not args.merge:
         parser.error("--reuse-samples requires --merge")
     if args.shard_id is not None and (args.merge or not args.shard_id.strip()):
@@ -108,7 +112,7 @@ def main():
             if not args.merge:
                 yield from collect_ids(path, args.id, args.where_blank)
                 continue
-            ids, depth = read_sample(path, spec, pending, args.reuse_samples)
+            ids, depth = read_sample(path, spec, pending, args.reuse_samples or args.retry_plan)
             yield from ids
             if depth < args.count and len(ids) == depth:
                 shallow_limits.append((max(rank(value, args.seed) for value in ids), path))
@@ -117,16 +121,21 @@ def main():
     try:
         chosen = sample(candidates(), args.seed, args.count)
         cutoff = rank(chosen[-1], args.seed) if len(chosen) == args.count else None
-        unresolved = [f"{path}: sample depth cannot certify the requested count"
-                      for limit, path in sorted(shallow_limits) if cutoff is None or limit < cutoff]
-        if unresolved:
-            raise ValueError("\n".join(unresolved))
+        unresolved = [str(path) for limit, path in sorted(shallow_limits) if cutoff is None or limit < cutoff]
+        if unresolved and not args.retry_plan:
+            raise ValueError("\n".join(f"{path}: sample depth cannot certify the requested count" for path in unresolved))
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
-    packet = {"spec": spec, "ids": chosen}
+    packet = {"spec": spec}
+    if not unresolved:
+        packet["ids"] = chosen
+    if args.retry_plan:
+        packet.update(certified=not unresolved, rosterVerified=pending is not None, retryPackets=unresolved)
     if args.shard_id is not None:
         packet["shardId"] = args.shard_id
     print(json.dumps(packet, ensure_ascii=True, separators=(",", ":")))
+    if unresolved:
+        parser.exit(3)
 
 
 if __name__ == "__main__":

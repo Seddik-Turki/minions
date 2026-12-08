@@ -42,6 +42,14 @@ class MergeSampleTests(unittest.TestCase):
                 packet.write_bytes(subprocess.check_output(cmd + ["--shard-id", label, str(source)]))
                 packets.append(packet)
             merge = cmd + ["--merge", "--expect-shard", "A", "--expect-shard", "B"]
+            certified = json.loads(subprocess.check_output(merge + ["--retry-plan"] + packets))
+            self.assertTrue(certified["certified"])
+            self.assertTrue(certified["rosterVerified"])
+            self.assertEqual(certified["retryPackets"], [])
+            self.assertEqual(certified["ids"], ["01"])
+            missing = subprocess.run(merge + ["--retry-plan", packets[0]], capture_output=True)
+            self.assertEqual(missing.returncode, 1)
+            self.assertEqual(missing.stdout, b"")
             result = subprocess.check_output(merge + list(reversed(packets)))
             self.assertEqual(result, subprocess.check_output(cmd + ["--merge"] + packets))
             for inputs, message in [([packets[0]], "Missing shard IDs"), (packets + [packets[1]], "repeated")]:
@@ -103,6 +111,15 @@ class MergeSampleTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertEqual(result.stderr.splitlines(),
                                  [f"{path}: sample depth cannot certify the requested count" for path in (deep, shallow)])
+                plan = subprocess.run(cmd + ["--merge", "--retry-plan", "--count", "3", *order],
+                                      capture_output=True, text=True)
+                self.assertEqual(plan.returncode, 3)
+                self.assertEqual(plan.stderr, "")
+                report = json.loads(plan.stdout)
+                self.assertFalse(report["certified"])
+                self.assertFalse(report["rosterVerified"])
+                self.assertEqual(report["retryPackets"], [deep, shallow])
+                self.assertNotIn("ids", report)
             packet("deep", [ids[0], ids[3], ids[4]], 4)
             packet("shallow", [], 1)
             self.assertEqual(json.loads(subprocess.check_output(merge + ["5"]))["ids"],
