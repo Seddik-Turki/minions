@@ -939,3 +939,54 @@ for key in sorted(exact):
         print(key, locals_, shortcut, truth)
 print(len(exact), equal, observations, bins)
 ```
+
+### How much detail does the parent need for an exact pooled median?
+
+Ask each airport for its two central observed delays in sorted order. An odd-sized group returns its middle value twice. The parent takes the smallest lower value and the largest upper value across the airports. Fewer than half of each airport's observations fall below that interval and fewer than half fall above it, so both central observations of the combined flights must lie inside.
+
+In a second round each airport returns frequencies within the interval and two tail counts. The parent can put the lower tail at the lower endpoint and the upper tail at the upper endpoint without changing either central observation. For an even-sized group, preserving both observations matters: their mean can lie between two observed delays.
+
+Across 330 airport assignments for the same 117 airline-months, this reduced the number of delay-frequency pairs in the replies from 44,732 to 2,167. Both pooled central values matched the raw rows for every group. A full-table request and response cost 194,097 tokens across the assignments. The two-round exchange cost **16,359 tokens (91.6% fewer)** including each worker's initial request, central values, follow-up interval and final reply. This trades a second worker round for shorter bodies. The offline count uses compact JSON with one final LF per body and `js-tiktoken@1.0.21` with o200k_base. Workers and parent already share the group identifiers and protocol. Tool framing, reasoning and live latency are outside the measurement.
+
+Append this block to the preceding median replay and run from the tokenizer scratch directory.
+
+```python
+import subprocess
+
+def wire(obj):
+    return json.dumps(obj, separators=(",", ":")) + "\n"
+
+def central_values(freq):
+    ordered = sorted(freq.elements())
+    return [ordered[(len(ordered)-1)//2], ordered[len(ordered)//2]]
+
+streams = [[], []]
+retained = workers = 0
+for key, airports in by_airport.items():
+    first = [wire(central_values(hist)) for hist in airports.values()]
+    lows, highs = zip(*(json.loads(reply) for reply in first))
+    window = wire([min(lows), max(highs)])
+    pooled = Counter()
+    for hist, initial in zip(airports.values(), first):
+        streams[0].extend([wire("full"), wire(sorted(hist.items()))])
+        lo, hi = json.loads(window)
+        inside = sorted((v, n) for v, n in hist.items() if lo <= v <= hi)
+        reply = wire([sum(n for v, n in hist.items() if v < lo), inside,
+                      sum(n for v, n in hist.items() if v > hi)])
+        streams[1].extend([wire("middle"), initial, window, reply])
+        below, pairs, above = json.loads(reply)
+        pooled.update(dict(pairs))
+        pooled[lo] += below
+        pooled[hi] += above
+        retained += len(pairs)
+        workers += 1
+    assert central_values(pooled) == central_values(Counter(raw[key]))
+print(workers, retained)
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+for (const bodies of JSON.parse(fs.readFileSync(0, 'utf8')))
+  console.log(bodies.reduce((n, s) => n + enc.encode(s).length, 0));
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(streams), text=True, check=True)
+```
