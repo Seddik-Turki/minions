@@ -8,21 +8,24 @@ import sys
 from pathlib import Path
 
 
-def collect_ids(path, id_column, blank_column):
+def collect_ids(path, id_column, blank_column, equals=()):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = next(reader, [])
-        for column in [id_column] + ([blank_column] if blank_column is not None else []):
+        conditions = list(equals)
+        if blank_column is not None:
+            conditions.append((blank_column, ""))
+        for column in [id_column] + [name for name, _ in conditions]:
             if header.count(column) != 1:
                 raise ValueError(f"Expected one column named {column!r}")
         id_index = header.index(id_column)
-        blank_index = None if blank_column is None else header.index(blank_column)
+        filters = [(header.index(name), target) for name, target in conditions]
         for row in reader:
             if not row:
                 continue
             if len(row) != len(header):
                 raise ValueError(f"Row width differs at line {reader.line_num}")
-            if blank_index is None or row[blank_index] == "":
+            if all(row[index] == target for index, target in filters):
                 yield row[id_index]
 
 
@@ -75,6 +78,8 @@ def main():
     parser.add_argument("files", type=Path, nargs="+")
     parser.add_argument("--id", required=True, help="Exact source ID column name")
     parser.add_argument("--where-blank", help="Keep rows whose specified column is empty")
+    parser.add_argument("--where-equals", nargs=2, action="append", metavar=("COLUMN", "VALUE"),
+                        help="Require an exact column value (repeat to combine conditions)")
     parser.add_argument("--seed", required=True)
     parser.add_argument("--source-revision", help="Shared export revision or digest assigned to every shard")
     parser.add_argument("--count", type=int, default=20)
@@ -101,6 +106,9 @@ def main():
     if args.count < 1:
         parser.error("--count must be positive")
     spec = dict(idColumn=args.id, blankColumn=args.where_blank, seed=args.seed, count=args.count)
+    equals = sorted(set(map(tuple, args.where_equals or [])))
+    if equals:
+        spec["whereEquals"] = [list(pair) for pair in equals]
     if args.source_revision is not None:
         if not args.source_revision.strip():
             parser.error("--source-revision must be nonblank")
@@ -110,7 +118,7 @@ def main():
     def candidates():
         for path in args.files:
             if not args.merge:
-                yield from collect_ids(path, args.id, args.where_blank)
+                yield from collect_ids(path, args.id, args.where_blank, equals)
                 continue
             ids, depth = read_sample(path, spec, pending, args.reuse_samples or args.retry_plan)
             yield from ids

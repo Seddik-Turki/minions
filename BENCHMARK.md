@@ -1670,6 +1670,70 @@ print("byte boundaries checked", cuts, "longer certified prefix", improved)
 ```
 
 
+### How many global candidates cover an audit of twelve flights per month?
+
+On the pinned 336,776-row flights export there are 9,430 rows with missing arrival delay. For a 144-record audit with **12 per calendar month**, taking the first 144 records in the seeded global hash order produced only **121** of the required records. February had 22 entries and November had five. The shortest global prefix containing every monthly selection ended at position **335**, when November supplied its twelfth record.
+
+The assignment matters when workers hold disjoint airports. Each of three workers can send up to 12 candidates per month. In this export the resulting 36 packets contain **432 IDs**; taking the first 12 per month across their replies exactly reproduces the monthly audits. Across 100 additional seeds the shortest prefix of an already merged global stream ranged from **265 to 780 IDs**, median **480**. It exceeded 432 IDs in 64 draws. These are different communication setups: streaming the global prefix presupposes that someone has already merged the airport rankings. The counts exclude IDs or messages spent establishing that merge. They measure neither model tokens nor billing.
+
+Use `python bench/sample-csv-ids.py flights.csv --id rownames --where-blank arr_delay --where-equals month 11 --seed minions-flight-audit-v1 --count 12` for the November audit. Run the same selection on each disjoint airport file to produce worker packets. Repeated `--where-equals COLUMN VALUE` conditions all have to match the original CSV strings. A merge checks those conditions against each worker's recorded settings.
+
+Run this replay with `FLIGHTS_CSV` pointing at the pinned export.
+
+```python
+import csv, hashlib, os
+from collections import Counter, defaultdict
+from pathlib import Path
+from statistics import median
+
+path = Path(os.environ["FLIGHTS_CSV"])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+eligible = []
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"] == "":
+            eligible.append((row["rownames"], int(row["month"]), row["origin"]))
+assert len(eligible) == 9430
+
+def audit(seed):
+    def rank(row):
+        return hashlib.sha256((seed + "/" + row[0]).encode()).digest(), row[0]
+    ordered = sorted(eligible, key=rank)
+    direct = defaultdict(list)
+    for row in ordered:
+        if len(direct[row[1]]) < 12:
+            direct[row[1]].append(row)
+    selected = {row for sample in direct.values() for row in sample}
+    assert len(selected) == 144 and len(direct) == 12
+    last = max(i for i, row in enumerate(ordered) if row in selected)
+    prefix = ordered[:last + 1]
+    # Airport workers each keep just the first 12 IDs per month.
+    local = defaultdict(list)
+    for row in eligible:
+        local[row[1], row[2]].append(row)
+    packets = {group: sorted(rows, key=rank)[:12] for group, rows in local.items()}
+    for month in direct:
+        merged = sorted((row for (m, _), rows in packets.items() if m == month for row in rows), key=rank)
+        assert merged[:12] == direct[month]
+    sent = sum(map(len, packets.values()))
+    assert sent == 432
+    overlap = len(selected.intersection(ordered[:144]))
+    return len(prefix), prefix[-1][1], overlap, Counter(row[1] for row in ordered[:144])
+
+baseline = audit("minions-flight-audit-v1")
+assert baseline[:3] == (335, 11, 121)
+print("reference", baseline[:3], sorted(baseline[3].items()))
+runs = [audit(f"minions-flight-audit-v1/{s}") for s in range(100)]
+depths = [r[0] for r in runs]
+overlaps = [r[2] for r in runs]
+print("prefix min median max", min(depths), median(depths), max(depths))
+print("last month", sorted(Counter(r[1] for r in runs).items()))
+print("overlap min median max", min(overlaps), median(overlaps), max(overlaps))
+assert (min(depths), median(depths), max(depths)) == (265, 480, 780)
+assert (min(overlaps), median(overlaps), max(overlaps)) == (102, 114, 127)
+assert sum(n > 432 for n in depths) == 64
+```
+
 ### Can the coordinator reuse samples from workers assigned different depths?
 
 Suppose a reviewer asks for the first 12 missing-delay flights each month. The saved Newark, JFK and LaGuardia packets contain their first 4, 8 and 20 eligible IDs respectively, ranked with the same seed. On the pinned flights export, the coordinator can certify May, September and October directly. In December the tentative 12 happen to equal the full scan, but Newark's packet leaves open the possibility of an earlier omitted ID. In the eight other months the tentative list misses one to three flights.

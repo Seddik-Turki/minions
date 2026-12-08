@@ -124,3 +124,20 @@ class MergeSampleTests(unittest.TestCase):
             packet("shallow", [], 1)
             self.assertEqual(json.loads(subprocess.check_output(merge + ["5"]))["ids"],
                              [ids[0], ids[3], ids[4]])
+
+    def test_exact_filters_are_part_of_the_packet_contract(self):
+        script = Path(__file__).with_name("sample-csv-ids.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp, "source.csv")
+            source.write_text("id,month,delay,site\na,1,,A\nb,01,,A\nc,1,0,A\nd,1,,B\n")
+            cmd = [sys.executable, str(script), "--id", "id", "--where-blank", "delay", "--seed", "audit"]
+            month = ["--where-equals", "month", "1"]
+            site = ["--where-equals", "site", "A"]
+            packet = Path(tmp, "sample.json")
+            packet.write_bytes(subprocess.check_output(cmd + month + site + [source]))
+            self.assertEqual(json.loads(packet.read_bytes())["ids"], ["a"])
+            self.assertEqual(subprocess.check_output(cmd + site + month + ["--merge", packet]), packet.read_bytes())
+            for flags in ([], month, site + ["--where-equals", "month", "01"]):
+                result = subprocess.run(cmd + flags + ["--merge", packet], capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
