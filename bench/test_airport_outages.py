@@ -28,6 +28,20 @@ class TwoOutageTests(unittest.TestCase):
                 result = replay["two_outage_bounds"](rosters, survivor, body, parity_packet)
                 self.assertEqual(result, (set.intersection(*consistent), set.union(*consistent)))
 
+    def test_corruption_at_an_unserved_key(self):
+        keys = ["peer-only", "shared"]
+        rosters = {"A": ["shared"], "B": keys, "C": []}
+        recover = replay["recover_aligned"]
+        for peer, expected in [(0, 0), (2, 1)]:
+            # A flipped bit at the shared key still permits an alternative A flag.
+            self.assertEqual(recover(keys, rosters, "A", {"B": bytes([peer]), "C": b""}, bytes([0])),
+                             bytes([expected]))
+            with self.assertRaisesRegex(ValueError, "peer-only.*outside the A schedule"):
+                recover(keys, rosters, "A", {"B": bytes([peer | 1]), "C": b""}, bytes([0]))
+        for bit in (0, 1):
+            with self.assertRaisesRegex(ValueError, "surviving schedule"):
+                replay["aligned_bounds"](["solo"], {"solo": {"B"}}, "B", bytes([bit]), bytes([1-bit]))
+
     def test_aligned_parity_with_all_schedule_and_flag_combinations(self):
         airports = {"A", "B", "C"}
         for count in (1, 2, 3):

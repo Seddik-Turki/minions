@@ -74,6 +74,8 @@ def aligned_bounds(city_roster, scheduled, survivor, surviving_packet, parity_pa
     certain = set(local)
     possible = set(local)
     for key, odd in zip(city_roster, unpack_bits(parity_packet, len(city_roster))):
+        if scheduled[key] == {survivor} and odd != (key in local):
+            raise ValueError(f"Aligned parity contradicts the surviving schedule at {key!r}")
         if odd:
             certain.add(key)
             possible.add(key)
@@ -81,6 +83,20 @@ def aligned_bounds(city_roster, scheduled, survivor, surviving_packet, parity_pa
             # With no observed match, two missing flags can both be zero or both be one.
             possible.add(key)
     return certain, possible
+
+
+def recover_aligned(city_roster, rosters, offline, peers, parity_packet):
+    if set(peers) != set(rosters) - {offline}:
+        raise ValueError("Aligned recovery requires every surviving airport packet")
+    residual = dict(zip(city_roster, unpack_bits(parity_packet, len(city_roster))))
+    for peer, body in peers.items():
+        for key, bit in zip(rosters[peer], unpack_bits(body, len(rosters[peer]))):
+            residual[key] ^= bit
+    restored = pack_bits([residual.pop(key) for key in rosters[offline]])
+    for key, bit in residual.items():
+        if bit:
+            raise ValueError(f"Aligned parity implies a flag at {key!r} outside the {offline} schedule")
+    return restored
 
 
 def parity_study(bitmaps, scheduled, flagged):
@@ -115,14 +131,9 @@ def parity_study(bitmaps, scheduled, flagged):
             raise ValueError(f"Parity recovery failed for {offline}")
     rosters = {airport: [key for key in city_roster if airport in scheduled[key]] for airport in bitmaps}
     aligned_packet = pack_bits([len(flagged[key]) % 2 for key in city_roster])
-    aligned_flags = unpack_bits(aligned_packet, len(city_roster))
     for offline in bitmaps:
-        missing_flags = dict(zip(city_roster, aligned_flags))
-        for peer, body in bitmaps.items():
-            if peer != offline:
-                for key, bit in zip(rosters[peer], unpack_bits(body, len(rosters[peer]))):
-                    missing_flags[key] ^= bit
-        restored = pack_bits([missing_flags[key] for key in rosters[offline]])
+        peers = {peer: body for peer, body in bitmaps.items() if peer != offline}
+        restored = recover_aligned(city_roster, rosters, offline, peers, aligned_packet)
         if restored != bitmaps[offline]:
             raise ValueError(f"Aligned parity recovery failed for {offline}")
     aligned_outages = {}
