@@ -918,11 +918,11 @@ else switch (command) {
       }
       break;
     }
-    const pilot = JSON.parse(readPinnedPilotText(receiptFile, '238533752cafd1348b8543e7fc2543547a2bbf18845465f167fafea882c06879'));
+    const pilot = JSON.parse(readPinnedPilotText(receiptFile, '713ec5c7371bc861783420be43bbbbfbd48c7d69168a6523c955063ed6873a2a'));
     const log = readPinnedPilotText('demo/asset-build.log', '5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8').split('\n');
     const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
     const arms = Object.entries(pilot.arms).map(([arm, run]) => ({
-      arm, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
+      arm, run:run.run, hostInputTokens: run.hostInputTokens, hostOutputTokens: run.hostOutputTokens,
       hostTokens: run.hostInputTokens + run.hostOutputTokens,
       freeWorkerTokens: run.workerAttempts.reduce((sum, a) => sum + a.inputTokens + a.outputTokens, 0),
       answer: run.answer
@@ -943,10 +943,11 @@ else switch (command) {
     const hostTokensSaved = native.hostTokens - free.hostTokens;
     const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
     if (rest.includes('--json')) {
-      console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
+      console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture, host:pilot.host,
         arms, directReadComparison, directReadDelta, evidence, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
     } else {
       console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach shown in the native comparison`);
+      console.log(`All four sessions recorded the host gateway alias ${pilot.host.gatewayAlias}. The upstream host model was unrecorded.`);
       for (const row of arms) {
         const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
         console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);

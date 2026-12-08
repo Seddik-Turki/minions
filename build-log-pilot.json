@@ -17,10 +17,15 @@
       "workerOutputTokens": 305
     }
   },
+  "host": {
+    "gatewayAlias": "auto:claude-free",
+    "upstreamModel": null
+  },
   "fixture": "demo/asset-build.log",
   "date": "2026-11-20",
   "arms": {
     "native": {
+      "run": "20261120T183206Z-build-log-native-33af1a0041694b2c9780bd244e6576bf",
       "durationMs": 29857,
       "hostInputTokens": 169188,
       "hostOutputTokens": 648,
@@ -58,6 +63,7 @@
       "workerAttempts": []
     },
     "free": {
+      "run": "20261120T183134Z-build-log-free-d3cc438401934443bb413e839f9ea1b2",
       "durationMs": 17038,
       "hostInputTokens": 47718,
       "hostOutputTokens": 373,

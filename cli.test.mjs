@@ -497,6 +497,9 @@ test('build-log pilot replays both recorded answers and separates host and worke
   }
   assert.match(report.directReadComparison.direct.answer,/Line 8: Asset manifest exits with code 2/);
   assert.match(report.directReadComparison.free.answer,/09:41:10/);
+  assert.deepEqual(report.host,{gatewayAlias:'auto:claude-free',upstreamModel:null});
+  assert.match(text,/host gateway alias auto:claude-free/);
+  for (const row of report.arms) assert.equal(row.run,pilot.arms[row.arm].run);
   assert.equal(report.directReadComparison.direct.totalTokens,48067);
   assert.equal(report.directReadComparison.free.totalTokens,49280);
   assert.deepEqual(report.directReadDelta,{additionalTokens:1213,percentIncrease:2.5});
