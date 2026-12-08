@@ -2688,3 +2688,54 @@ for (const day of days) {
 }
 console.log(days.length, days.reduce((n,day) => n+day.length, 0), totals, wins);
 ```
+
+### Which cached day should a returning worker update?
+
+A coordinator asks for the active trips on each of the 19 service dates in order. Both sides hold the same feed-wide trip numbering. For this replay they also agree on the service date at each day number. The worker sends `[baseDay, ranges]` as one compact JSON body with LF. Day zero means start empty. For any other base, recover a copy of that exact cached roster, then toggle membership of every position in the listed inclusive ranges. An empty list of changes reproduces the base.
+
+| Bases available to the worker and coordinator | Total reply tokens |
+| --- | ---: |
+| Empty roster | 15,780 |
+| Empty roster or yesterday | 7,254 |
+| Empty roster or any of the preceding seven dates | 3,651 |
+
+The first row includes the base field even for a full reply. Every policy starts from an empty cache. For each date the worker chooses the smallest encoded reply among the available bases. Day seven illustrates the cost of keeping only yesterday: the November 30 roster took 995 tokens with the empty or previous-day policy, but only 17 tokens using the November 24 roster. Across the 19 dates, the seven-day policy used 49.7% fewer reply tokens than the previous-day policy. The replay decodes every candidate and compares the full ordered positions with that date's roster. This assumes each base was delivered intact and is still available at both ends. Token counts exclude the cost of storing and searching the cache.
+
+Use the preceding Node replay's imports, tokenizer and `days` input loop, then replace the code starting at `const totals` with:
+
+```javascript
+const cache = [new Set()]; // Index zero is the empty roster.
+const policies = {full: 0, yesterday: 0, week: 0};
+for (const [offset, day] of days.entries()) {
+  const current = new Set(day), today = offset + 1;
+  const costs = [];
+  for (const base of new Set([0, ...Array.from({length:Math.min(offset,7)}, (_,i) => today-1-i)])) {
+    const previous = cache[base];
+    const toggles = [...new Set([...previous, ...current])]
+      .filter(id => previous.has(id) !== current.has(id)).sort((a,b) => a-b);
+    const ranges = [];
+    for (const id of toggles) {
+      const last = ranges.at(-1);
+      if (last && last[1]+1 === id) last[1] = id;
+      else ranges.push([id,id]);
+    }
+    const body = JSON.stringify([base,ranges]) + '\n';
+    const [index, spans] = JSON.parse(body), restored = new Set(cache[index]);
+    for (const [a,b] of spans) {
+      for (let id = a; id <= b; id++) {
+        if (restored.has(id)) restored.delete(id);
+        else restored.add(id);
+      }
+    }
+    assert.deepEqual([...restored].sort((a,b) => a-b), day);
+    costs.push({base, tokens:enc.encode(body).length});
+  }
+  const full = costs[0].tokens;
+  const yesterday = Math.min(...costs.filter(c => c.base === 0 || c.base === offset).map(c => c.tokens));
+  const best = Math.min(...costs.map(c => c.tokens));
+  policies.full += full; policies.yesterday += yesterday; policies.week += best;
+  console.log(today, full, yesterday, best, costs.find(c => c.tokens === best).base);
+  cache.push(current);
+}
+console.log(policies);
+```
