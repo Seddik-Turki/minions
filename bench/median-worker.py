@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 
-def histogram(rows):
+def histogram(rows, *, allow_empty=False):
     if not isinstance(rows, list):
         raise ValueError("expected an array of [value, frequency] rows")
     counts = Counter()
@@ -15,7 +15,7 @@ def histogram(rows):
                 or any(type(field) is not int for field in row) or row[1] <= 0):
             raise ValueError(f"row {i}: expected an integer value and positive integer frequency")
         counts[row[0]] += row[1]
-    if not counts:
+    if not counts and not allow_empty:
         raise ValueError("at least one observation is required")
     return counts
 
@@ -41,16 +41,50 @@ def window_reply(counts, low, high):
             sum(n for v, n in counts.items() if v > high)]
 
 
+def merge_replies(replies, low, high):
+    if low > high:
+        raise ValueError("window lower endpoint exceeds upper endpoint")
+    if not isinstance(replies, list) or not replies:
+        raise ValueError("expected a nonempty array of worker replies")
+    pooled = Counter()
+    for i, reply in enumerate(replies, 1):
+        if not isinstance(reply, list) or len(reply) != 3:
+            raise ValueError(f"reply {i}: expected [below, frequencies, above]")
+        below, rows, above = reply
+        if any(type(n) is not int or n < 0 for n in (below, above)):
+            raise ValueError(f"reply {i}: expected nonnegative integer tail counts")
+        inside = histogram(rows, allow_empty=True)
+        if any(v < low or v > high for v in inside):
+            raise ValueError(f"reply {i}: value outside requested window")
+        if not inside and below == above == 0:
+            raise ValueError(f"reply {i}: empty worker population")
+        pooled.update(inside)
+        # Keep out-of-window ranks distinguishable from real endpoint values.
+        pooled[low - 1] += below
+        pooled[high + 1] += above
+    middle = central_values(pooled)
+    if middle[0] < low or middle[1] > high:
+        raise ValueError("window misses a central observation; request a wider window")
+    return middle
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("file", help="UTF-8 JSON frequency table, or - for stdin")
-    parser.add_argument("--window", nargs=2, type=int, metavar=("LOW", "HIGH"),
+    parser.add_argument("file", help="UTF-8 JSON frequency table or array of replies; use - for stdin")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--merge-window", nargs=2, type=int, metavar=("LOW", "HIGH"),
+                       help="merge replies for this window and return both pooled central values")
+    modes.add_argument("--window", nargs=2, type=int, metavar=("LOW", "HIGH"),
                         help="return the two tail counts and inclusive in-window frequencies")
     args = parser.parse_args()
     try:
         data = (sys.stdin.buffer.read() if args.file == "-" else Path(args.file).read_bytes())
-        counts = histogram(json.loads(data.decode("utf-8-sig")))
-        reply = central_values(counts) if args.window is None else window_reply(counts, *args.window)
+        payload = json.loads(data.decode("utf-8-sig"))
+        if args.merge_window is not None:
+            reply = merge_replies(payload, *args.merge_window)
+        else:
+            counts = histogram(payload)
+            reply = central_values(counts) if args.window is None else window_reply(counts, *args.window)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Cannot build median reply: {error}\n")
     print(json.dumps(reply, separators=(",", ":")))

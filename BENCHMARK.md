@@ -994,3 +994,5 @@ subprocess.run(["node", "-e", counter], input=json.dumps(streams), text=True, ch
 The packaged Python 3.10+ helper accepts a UTF-8 JSON array of integer [value, positive frequency] rows. Run `python bench/median-worker.py histogram.json` for the two central values. Once the parent has selected the interval, run `python bench/median-worker.py histogram.json --window LOW HIGH` for [count below, sorted in-window pairs, count above]. Use `-` as the filename to read standard input. The helper adds counts for repeated values and sorts distinct values without expanding their frequencies.
 
 For example, `[[-9,1],[2,3],[8,3],[20,1]]` yields `[2,8]`. Asking the same worker for window 2 through 8 yields `[1,[[2,3],[8,3]],1]`.
+
+Collect one reply per participating worker into a JSON array and run `python bench/median-worker.py replies.json --merge-window LOW HIGH` with the same endpoints used by every worker. It returns the two central values of the combined observations. If either rank falls into a tail, it exits with a request for a wider window. The parent tracks worker identity and completeness separately because these compact replies contain counts only.
