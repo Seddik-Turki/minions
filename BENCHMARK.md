@@ -3095,3 +3095,20 @@ Run `python bench/replay-bgl-recovery.py BGL.zip --previous-winner`. For each wo
 | Tagged known-node rows | 17/32 | 105,765 | 114,008 | 107,644 | 105,143 |
 
 A peak is the current number of log rows assigned to the busiest survivor. The table sums peaks across separate outages. In the all-row workload, following the previous winner added 32,740 rows to that sum compared with always using prior row estimates. In November, for example, October's result for missing worker 1 selected counting nodes. Its peak reached 102,196 rows. Prior row estimates gave 96,496 rows for the same failure. These are four month-to-month transitions for each of eight possible failures, so the 32 observations share months and node rosters.
+
+### When does the existing work on surviving workers set a hard capacity limit?
+
+Run `python bench/replay-bgl-recovery.py BGL.zip --recovery-limits`. The coordinator keeps every surviving assignment and moves each displaced node as a single case. The report gives three lower bounds on the busiest worker's final load:
+
+- `averageLowerBound` divides the total current rows by seven and rounds up.
+- `recoveryLowerBound` also accounts for the busiest survivor's existing rows. That survivor must finish at least its current work.
+- `displacedCaseLowerBound` adds the largest displaced node to the lightest survivor's existing load. Even the lightest possible destination must absorb that entire case.
+
+The maximum of these bounds is a certificate whenever a feasible assignment reaches it. The replay constructs an assignment using actual row counts in descending order and reports its peak as `knownCountsPeakRows`. This is a retrospective check on the scheduler.
+
+| Workload | Existing survivor load exceeds average | Known-count plan reaches first two bounds combined | Known-count plan reaches all three combined |
+| --- | ---: | ---: | ---: |
+| All known-node rows | 28/40 | 37/40 | 40/40 |
+| Tagged known-node rows | 14/40 | 36/40 | 36/40 |
+
+For December's full log, losing worker 0 left one survivor already holding 81,235 rows, well above the 60,217-row average bound. Losing worker 6 in the same month left a different bottleneck: the first two bounds gave 60,217, but placing the largest displaced node required at least 80,302 rows on one worker. The scheduler achieved exactly 80,302. Four tagged-row scenarios remain uncertified: October's losses of workers 3, 4 and 7 missed the combined bound by one row each, and December's loss of worker 2 missed by four. Those gaps bound any possible improvement over the observed assignment.

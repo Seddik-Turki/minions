@@ -64,7 +64,7 @@ def history_packets(counts, prior):
     }
 
 
-def replay(counts, prior_weights=None):
+def replay(counts, prior_weights=None, *, include_displaced_bound=False):
     hashes = {tail: hash_value(tail) for tail in counts}
     rankings = {
         tail: sorted(WORKERS, key=lambda w: hash_value(f"{tail}/{w}"), reverse=True)
@@ -104,6 +104,9 @@ def replay(counts, prior_weights=None):
             "loadAware": summarize(counts, rendezvous, balanced, lost, live),
             "loadAwareLowerBound": lower_bound,
         }
+        if include_displaced_bound:
+            largest = max((counts[t] for t, owner in rendezvous.items() if owner == lost), default=0)
+            result["displacedCaseLowerBound"] = largest + min(fixed_rows[w] for w in live)
         for key, weights in forecasts.items():
             assignment = recover(rendezvous, weights, lost, live)
             result[key] = summarize(counts, rendezvous, assignment, lost, live)["peakRows"]

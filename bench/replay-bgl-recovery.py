@@ -49,7 +49,10 @@ def previous_month_choices(results):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
-    parser.add_argument("--previous-winner", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--recovery-limits", action="store_true",
+                       help="compare the known-count plan with the capacity required by surviving assignments")
+    modes.add_argument("--previous-winner", action="store_true",
                         help="score the preceding month's best rule for the same workload and missing worker")
     args = parser.parse_args()
     replay = runpy.run_path(str(Path(__file__).with_name("replay-aircraft-recovery.py")))["replay"]
@@ -72,8 +75,8 @@ def main():
             counts = months[month]
             prior = months[f"2005.{number-1:02}"]
             weights = {node: prior.get(node, 1) for node in counts}
-            for outage in replay(counts, weights)["outages"]:
-                results.append({
+            for outage in replay(counts, weights, include_displaced_bound=args.recovery_limits)["outages"]:
+                row = {
                     "workload": label,
                     "month": month,
                     "missingWorker": outage["missingWorker"],
@@ -83,7 +86,14 @@ def main():
                     "hashPeakRows": outage["rendezvous"]["peakRows"],
                     "priorMonthPeakRows": outage["priorMonthPeakRows"],
                     "rosterOnlyPeakRows": outage["rosterOnlyPeakRows"],
-                })
+                }
+                if args.recovery_limits:
+                    survivors = len(outage["loadAware"]["workerRows"])
+                    row["averageLowerBound"] = (row["rows"] + survivors - 1) // survivors
+                    row["recoveryLowerBound"] = outage["loadAwareLowerBound"]
+                    row["displacedCaseLowerBound"] = outage["displacedCaseLowerBound"]
+                    row["knownCountsPeakRows"] = outage["loadAware"]["peakRows"]
+                results.append(row)
     print(json.dumps(previous_month_choices(results) if args.previous_winner else results, indent=2))
 
 
