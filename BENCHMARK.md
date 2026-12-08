@@ -3155,3 +3155,79 @@ A cold worker can receive its assigned node IDs directly, either as a literal JS
 For one delivery, standalone IDs cost less for every one of the 28 recipients. For reuse, assume the roster stays fixed in each worker's context and subsequent deliveries have the same token costs as the measured assignment. In the October worker-7 outage the team recovers setup cost on round six, but survivor 2 needs 26 rounds because its small assignment saves only 32 tokens per round against 822 setup tokens. A host that knows which workers already have the roster can make the choice per recipient.
 
 Append `--roster-setup` to the Node counter in the preceding pipeline. It reports both setup encodings, the worker-specific body sizes and the first integer round with strictly lower indexed cost. A null threshold means indexing cannot recover setup at those sizes. The repeated rounds are a cost projection. No repeated worker sessions or provider cache discounts were measured.
+
+### Can daily workers identify the most frequent monthly alert tag?
+
+A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
+
+| Month in 2005 | Tagged rows | Monthly leader | Leader rows | Winner(s) by daily votes |
+| --- | ---: | --- | ---: | --- |
+| July | 6,729 | KERNTERM | 4,751 | KERNMC and KERNTERM |
+| August | 27,113 | KERNTERM | 11,349 | APPSEV |
+| September | 34,742 | KERNMNTF | 23,641 | KERNMNTF |
+| October | 8,434 | APPSEV | 4,511 | KERNMC |
+| November | 28,019 | APPSEV | 12,996 | APPSEV |
+| December | 17,797 | APPSEV | 14,952 | APPSEV |
+
+**One counted tag per nonempty day plus the daily omission cap certified the leader in all six months.** Across 184 calendar dates this sent 166 named tag counts and 184 caps. Full daily histograms held 522 named counts. These are entry counts. Message sizes depend on serialization. Daily plurality voting gave two different winners and one extra tied winner. The exact leader-row totals in the table come from the full archive. The short replies certify membership and may leave the leader's exact count open.
+
+For each observed tag, sum its reported counts for a lower bound. On each day it was omitted, add that day's cap to form the upper bound. A tag absent from every reply can reach at most the sum of the caps. Certify a single leader when its lower bound exceeds every rival ceiling. Certify tied leaders when their counts are exact, equal and above every other ceiling. An unresolved result can prompt workers for deeper lists. The replay checks increasing uniform depths against the full histograms and prints the first depth that settles each month.
+
+Run the following with Python 3.11 or newer and the pinned BGL ZIP as its first argument.
+
+```python
+import hashlib, sys, zipfile
+from collections import Counter
+from calendar import monthrange
+
+pin = "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+with open(sys.argv[1], "rb") as source:
+    if hashlib.file_digest(source, "sha256").hexdigest() != pin:
+        raise SystemExit("BGL archive differs from the pinned SHA-256")
+    source.seek(0)
+    daily = {}
+    with zipfile.ZipFile(source) as archive, archive.open("BGL.log") as log:
+        for line in log:
+            tag, _, date, _ = line.split(None, 3)
+            if tag != b"-" and b"2005.07" <= date[:7] <= b"2005.12":
+                daily.setdefault(date.decode(), Counter())[tag.decode()] += 1
+
+def certify(packets):
+    seen = set().union(*(counts for counts, cap in packets))
+    lower = {tag: sum(counts.get(tag, 0) for counts, cap in packets) for tag in seen}
+    upper = {tag: sum(counts.get(tag, cap) for counts, cap in packets) for tag in seen}
+    unseen = sum(cap for counts, cap in packets)
+    if not seen:
+        return []
+    best = max(lower.values())
+    leaders = sorted(t for t in seen if lower[t] == best)
+    rival_ceiling = max([unseen] + [upper[t] for t in seen if lower[t] < best])
+    if best <= rival_ceiling or (len(leaders) > 1 and any(upper[t] != best for t in leaders)):
+        return []
+    return leaders
+
+assert certify([({"A": 4}, 0), ({"B": 4}, 0)]) == ["A", "B"]
+assert certify([({"A": 5}, 4), ({"B": 5}, 4)]) == []
+assert certify([({"A": 4}, 4)]) == []
+assert certify([({}, 0)]) == []
+
+for month in range(7, 13):
+    dates = [f"2005.{month:02}.{d:02}" for d in range(1, monthrange(2005, month)[1] + 1)]
+    days = [daily.get(date, Counter()) for date in dates]
+    ordered = [sorted(day.items(), key=lambda item: (-item[1], item[0])) for day in days]
+    actual = sum(days, Counter())
+    truth = sorted(tag for tag in actual if actual[tag] == max(actual.values()))
+    votes = Counter(items[0][0] for items in ordered if items)
+    vote_leaders = sorted(tag for tag in votes if votes[tag] == max(votes.values()))
+    for depth in range(1, 1 + max(map(len, ordered))):
+        packets = [(dict(items[:depth]), items[depth][1] if len(items) > depth else 0)
+                   for items in ordered]
+        winners = certify(packets)
+        if winners:
+            assert winners == truth
+            print(month, sum(actual.values()), truth, actual[truth[0]], vote_leaders,
+                  depth, sum(len(counts) for counts, cap in packets), sum(map(len, days)))
+            break
+    else:
+        raise AssertionError((month, "full counts failed to certify", truth))
+```
