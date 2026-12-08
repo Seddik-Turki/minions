@@ -11,7 +11,9 @@ import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
 const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const probePlanUri='sidekick://providers/openrouter/probe-plan';
 const resources=[
+  {uri:probePlanUri,name:'Missing OpenRouter model capability checks',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
@@ -48,6 +50,8 @@ async function savedChangesResource() {
 }
 const usagePanelPrefix='sidekick://usage/panel/';
 const resourceTemplates=[
+  {uriTemplate:probePlanUri+'/{seed}',name:'openrouter-probe-plan',title:'Missing model checks for a fixture seed',
+    description:'Reads live public catalog metadata and local review history. Runs no model probes.',mimeType:'application/json'},
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
@@ -131,6 +135,16 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(uri===probePlanUri || (typeof uri==='string' && uri.startsWith(probePlanUri+'/'))) {
+        const seed=uri===probePlanUri ? undefined : uri.slice(probePlanUri.length+1);
+        if(seed!==undefined && !/^(0|[1-9][0-9]{0,8})$/.test(seed))
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a fixture seed from 0 to 999999999'}};
+        const {openRouterProbePlan}=await import('./bin/probe-plan.mjs');
+        const workspace=process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+        const report=await openRouterProbePlan(workspace,'auto',seed);
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report,null,2)}]};
+        break;
+      }
       if(typeof uri==='string' && uri.startsWith(usagePanelPrefix)) {
         const since=uri.slice(usagePanelPrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};

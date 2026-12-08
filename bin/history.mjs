@@ -1,4 +1,13 @@
+import {existsSync} from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
 import {readFile} from 'node:fs/promises';
+
+export function historyPath(workspace) {
+  if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
+  const local=path.join(workspace,'.sidekick','observations.ndjson');
+  return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
+}
 
 export function utcTimestamp(value) {
   const time=typeof value==='string' ? Date.parse(value) : NaN;

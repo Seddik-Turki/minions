@@ -89,10 +89,23 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.deepEqual(run('--preview','--check','auto','--fixture-seed','7'),
     {status:'preview',model:'test/b:free',check:'coverage',lookupErrors:[]});
   const planFlags = ['--plan','--check','auto','--fixture-seed','7'];
+  const planUri = 'sidekick://providers/openrouter/probe-plan';
+  const rpc = (method, params) => JSON.parse(execFileSync(process.execPath,
+    ['--import',pathToFileURL(mock).href,fileURLToPath(new URL('./server.mjs',import.meta.url))], {
+      encoding:'utf8',env:{...process.env,SIDEKICK_ROOT:dir,SIDEKICK_MEMORY:memory,
+        TEST_PARTIAL_PLAN:partialPlan,ALLOW_TEST_PROBE:''},
+      input:JSON.stringify({jsonrpc:'2.0',id:1,method,params})+'\n'
+    }));
+  assert.ok(rpc('resources/list',{}).result.resources.some(r=>r.uri===planUri));
+  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'/{seed}'));
+  assert.equal(rpc('resources/read',{uri:planUri+'/007'}).error.code,-32602);
+  const readPlan = suffix => rpc('resources/read',{uri:planUri+suffix}).result.contents[0].text;
+  assert.equal(readPlan(''), JSON.stringify(run('--check','auto','--plan'),null,2));
   const before = await readFile(memory);
   const plan = run(...planFlags);
   assert.deepEqual(plan,{status:'plan',fixtureSeed:'7',eligibleModels:3,pendingChecks:3,
     models:[{model:'test/b:free',checks:['coverage']},{model:'test/c:free',checks:['log','coverage']}],lookupErrors:[]});
+  assert.equal(readPlan('/7'), JSON.stringify(plan,null,2));
   assert.deepEqual(await readFile(memory),before);
   history.push(evidence('test/b:free','search_coverage'));
   await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
@@ -100,6 +113,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     {status:'preview',model:'test/c:free',check:'log',lookupErrors:[]});
   partialPlan = '1';
   const partial = run(...planFlags);
+  assert.equal(readPlan('/7'), JSON.stringify(partial,null,2));
   assert.equal(partial.status,'partial_inventory');
   assert.equal(partial.pendingChecks,0);
   assert.equal(partial.eligibleModels,2);
