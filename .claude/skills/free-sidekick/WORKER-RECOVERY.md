@@ -8,6 +8,8 @@ Use this guide when each case belongs to one worker and the coordinator must red
 
 Workload choice matters. In the Blue Gene/L log replay, using the previous month's counts beat the next hash choice in 40 of 40 tagged-row outages and 21 of 40 all-row outages. Counting nodes alone beat previous-month counts in 24 of the 40 all-row outages. Reproduce both workloads with `python bench/replay-bgl-recovery.py BGL.zip` from the package.
 
+Before switching rules after one outage replay, score that choice on a later month. In the BGL all-row workload, the previous month's winning rule gave the lowest peak in only 3 of 32 subsequent outages. Add `--previous-winner` to the BGL replay to inspect the decisions.
+
 ## Run the study
 
 Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)

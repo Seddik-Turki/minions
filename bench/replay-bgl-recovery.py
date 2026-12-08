@@ -26,9 +26,31 @@ def workloads(archive):
     return months
 
 
+def previous_month_choices(results):
+    policies = ("hashPeakRows", "rosterOnlyPeakRows", "priorMonthPeakRows")
+    previous = {}
+    choices = []
+    for row in results:
+        key = row["workload"], row["missingWorker"]
+        prior = previous.get(key)
+        if prior is not None:
+            chosen = min(policies, key=prior.__getitem__)
+            choices.append({
+                **row,
+                "selectionMonth": prior["month"],
+                "selectedPolicy": chosen,
+                "selectedPeakRows": row[chosen],
+                "bestObservedPeakRows": min(row[p] for p in policies),
+            })
+        previous[key] = row
+    return choices
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--previous-winner", action="store_true",
+                        help="score the preceding month's best rule for the same workload and missing worker")
     args = parser.parse_args()
     replay = runpy.run_path(str(Path(__file__).with_name("replay-aircraft-recovery.py")))["replay"]
     try:
@@ -62,7 +84,7 @@ def main():
                     "priorMonthPeakRows": outage["priorMonthPeakRows"],
                     "rosterOnlyPeakRows": outage["rosterOnlyPeakRows"],
                 })
-    print(json.dumps(results, indent=2))
+    print(json.dumps(previous_month_choices(results) if args.previous_winner else results, indent=2))
 
 
 if __name__ == "__main__":

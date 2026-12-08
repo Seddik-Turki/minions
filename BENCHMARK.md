@@ -3084,3 +3084,14 @@ Run `python bench/replay-bgl-recovery.py BGL.zip` with the Blue Gene/L archive f
 | Tagged known-node rows | 115,933 | 40/40 | 29/40 |
 
 Each comparison scores the actual busiest survivor after one of eight workers goes offline. There were no ties. For example, when worker 1 went offline in October, 715 node cases moved in the all-row workload. The busiest survivor got 38,799 rows using September's counts, 35,379 using the next hash choice and 34,588 by counting nodes. On September's tagged workload, losing worker 6 moved 294 cases and the corresponding peaks were 5,135, 5,849 and 5,347. A host assigning alert triage and a host assigning full-log inspection can therefore reach different policy choices from the same source file. Each month's eight outages share its roster; the counts describe these scenarios.
+
+### Should a coordinator reuse the recovery rule that won last month?
+
+Run `python bench/replay-bgl-recovery.py BGL.zip --previous-winner`. For each workload and missing worker, use the previous month's actual peak loads to select among the next hash choice, balancing node counts and balancing previous-month row estimates. A tie favors those rules in that order. August supplies the first decision evidence. September through December supply 32 scored outages per workload. Every policy keeps surviving owners fixed.
+
+| Workload | Last month's winner attains current minimum | Sum of peaks using last month's winner | Always use hash | Always count nodes | Always use prior row estimates |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All known-node rows | 3/32 | 2,030,396 | 2,034,905 | 2,001,104 | 1,997,656 |
+| Tagged known-node rows | 17/32 | 105,765 | 114,008 | 107,644 | 105,143 |
+
+A peak is the current number of log rows assigned to the busiest survivor. The table sums peaks across separate outages. In the all-row workload, following the previous winner added 32,740 rows to that sum compared with always using prior row estimates. In November, for example, October's result for missing worker 1 selected counting nodes. Its peak reached 102,196 rows. Prior row estimates gave 96,496 rows for the same failure. These are four month-to-month transitions for each of eight possible failures, so the 32 observations share months and node rosters.
