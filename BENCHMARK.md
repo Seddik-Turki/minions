@@ -2948,66 +2948,10 @@ Use the annual roster of 4,043 nonblank tail numbers (334,264 flight rows) and e
 
 Rendezvous hashing preserves the order of the surviving workers' scores for each aircraft. Only cases owned by the missing worker need a handoff. For example, when worker 1 disappears, 517 cases move under rendezvous hashing and 3,571 under modulo hashing. In that outage the largest surviving worker has 52,314 rows with rendezvous hashing versus 51,454 with modulo hashing. The modulo peak is constant because each seven-worker partition has the same seven buckets with different worker names. The row counts measure assigned records; case-note sizes and transfer time are unmeasured.
 
-Reuse `months`, `hashlib` and `Counter` from the aircraft replay above. The outputs give the policy, missing worker, total moved aircraft, moved aircraft whose original worker survives, moved rows and largest surviving load.
-
-```python
-annual = sum(months, Counter())
-workers = tuple(range(8))
-def digest(text):
-    return int.from_bytes(hashlib.sha256(text.encode("ascii")).digest(), "big")
-
-for policy in ("modulo", "rendezvous"):
-    hashes = {tail:digest(tail) for tail in annual}
-    scores = {tail:[digest(f"{tail}/{w}") for w in workers] for tail in annual}
-    def assign(tail, available):
-        if policy == "modulo":
-            return available[hashes[tail] % len(available)]
-        return max(available, key=scores[tail].__getitem__)
-    normal = {tail:assign(tail, workers) for tail in annual}
-    for lost in workers:
-        live = tuple(w for w in workers if w != lost)
-        after = {tail:assign(tail, live) for tail in annual}
-        moved = {tail for tail in annual if normal[tail] != after[tail]}
-        forced = {tail for tail in annual if normal[tail] == lost}
-        assert forced <= moved and set(after.values()) <= set(live)
-        if policy == "rendezvous":
-            assert moved == forced
-        loads = Counter()
-        for tail, rows in annual.items():
-            loads[after[tail]] += rows
-        assert sum(loads.values()) == sum(annual.values())
-        print(policy, lost, len(moved), len(moved-forced), sum(annual[t] for t in moved), max(loads.values()))
-print(len(annual),sum(annual.values()))
-```
-
 ### Can the coordinator keep surviving assignments and still balance recovery work?
 
 Start from the eight-worker rendezvous assignment above. Freeze every aircraft case whose worker is available. If the coordinator knows each aircraft's row count, it can assign the displaced aircraft from heaviest to lightest, each time choosing the survivor with the smallest accumulated row count. Ties go to the lowest worker ID.
 
 In all eight single-worker outages, this procedure moved exactly the 451–532 aircraft owned by the missing worker and gave **each survivor exactly 47,752 rows**. That attains the lower bound of 334,264 / 7 while preserving every surviving assignment. For worker 1's outage, the usual next-highest hash score gave one survivor 52,314 rows. Assigning the same 517 displaced cases by row count lowered that peak by 4,562 rows. The deterministic hash fallback can operate with the aircraft ID and live roster alone. The load-aware result assumes synchronized row counts and a coordinator that can issue the replacement assignments. The replay establishes optimality for these eight outages.
 
-Continue the preceding replay after the rendezvous policy has produced `normal` and `scores`. Each row reports the missing worker, number of displaced cases, peak using the next hash score, peak using row counts and the lower bound.
-
-```python
-for lost in workers:
-    live = [w for w in workers if w != lost]
-    displaced = sorted((t for t in annual if normal[t] == lost), key=lambda t: (-annual[t], t))
-    new_owner = {t:w for t,w in normal.items() if w != lost}
-    loads = {w:0 for w in live}
-    for tail, worker in new_owner.items():
-        loads[worker] += annual[tail]
-    bound = max(max(loads.values()), (sum(annual.values()) + len(live)-1) // len(live))
-    hash_loads = loads.copy()
-    for tail in displaced:
-        hash_loads[max(live, key=scores[tail].__getitem__)] += annual[tail]
-        worker = min(live, key=loads.__getitem__)
-        new_owner[tail] = worker
-        loads[worker] += annual[tail]
-    assert new_owner.keys() == annual.keys()
-    assert {t for t in annual if new_owner[t] != normal[t]} == set(displaced)
-    check = Counter()
-    for tail, worker in new_owner.items():
-        check[worker] += annual[tail]
-    assert check == loads
-    print(lost, len(displaced), max(hash_loads.values()), max(loads.values()), bound)
-```
+Replay both tables with `python bench/replay-aircraft-recovery.py flights.csv`. The command verifies the pinned CSV digest and reports moved aircraft, moved rows and each surviving worker's row count for every policy and outage. The load-aware lower bound includes the rows already committed to each surviving worker.
