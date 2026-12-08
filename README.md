@@ -14,7 +14,7 @@ With Node.js 22 or newer, run this from the checkout to compare both saved answe
 node bin/free-sidekick.mjs demo --build-log-pilot
 ```
 
-The replay runs offline and requires no provider key. The original pilot ran once per approach through a free gateway. In the native-subagent run, the child read the log and the parent made two additional Read calls.
+The replay runs offline and requires no provider key. It shows one saved run per approach through the same free gateway. In the native-subagent run, the child read the log and the parent read it twice. In a separate comparison on this 11-line log, reading it directly used 48,067 tokens. A second Minions run used 48,182 host and 1,098 worker tokens, or 49,280 combined (2.5% more). [Direct-read evidence](BENCHMARK.md#direct-parent-read-versus-free-delegation)
 
 If you would use this on your next failed build, star Minions to find it again. To try it on your own log, follow the setup below.
 
