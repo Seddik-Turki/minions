@@ -270,6 +270,7 @@ export const validProviderId=id=>typeof id==='string' && /^[a-z0-9][a-z0-9._-]{0
 const dossierModelLimit=25;
 // The step the user would take to enable a curated provider; shown, never run.
 function enableStep(p) {
+  if(p?.access==='legacy_free_key') return p.freeTier+' Requires '+p.optInEnv+'=1 and '+p.keyEnv+'.';
   if(p.cli) return 'free-sidekick connect '+p.id;
   if(p.anonymous) return p.optInEnv?'Set '+p.optInEnv+'=1 to opt in (keyless).':null;
   if(p.keyEnv) return p.keySetupCommand ?? ('free-sidekick keys set '+p.id+(p.accountEnv?' --account <id>':''));

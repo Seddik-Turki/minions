@@ -109,6 +109,9 @@
   },
   {
     "id": "mistral",
+    "access": "legacy_free_key",
+    "optInEnv": "SIDEKICK_MISTRAL_LEGACY_FREE",
+    "termsSource": "https://docs.mistral.ai/admin/billing-usage/usage-limits",
     "label": "Mistral La Plateforme",
     "url": "https://api.mistral.ai/v1/chat/completions",
     "keyEnv": "SIDEKICK_MISTRAL_FREE_KEY",
@@ -116,7 +119,7 @@
       "MISTRAL_API_KEY"
     ],
     "signup": "https://console.mistral.ai/api-keys",
-    "freeTier": "Free (Experiment) plan: only Codestral had a non-zero rate limit on 2026-11-21; Devstral, Small and Medium returned limit 0. Inputs may be used for training.",
+    "freeTier": "New Free mode excludes API calls (HTTP 402, code 2314). Only opt in with a verified legacy free API entitlement and billing disabled. Codestral retires December 31, 2026.",
     "trainsOnData": true
   },
   {

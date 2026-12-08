@@ -102,7 +102,8 @@ function directAvailable(platform) {
   if (isLocalRuntime(platform)) return Boolean(endpoints[platform]);
   const endpoint=endpoints[platform];
   if(!endpoint) return false;
-  if(endpoint.anonymous) return process.env[endpoint.optInEnv]==='1';
+  if(endpoint.optInEnv && process.env[endpoint.optInEnv]!=='1') return false;
+  if(endpoint.anonymous) return true;
   return Boolean(process.env[endpoint.key]) && (!endpoint.accountEnv || /^[\w-]+$/.test(process.env[endpoint.accountEnv]??''));
 }
 // A provider may report the served model with an owner prefix or without the :free suffix.
@@ -918,13 +919,20 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       receipt.failedRound=round+1;
       if(direct && r.status!==429 && r.status<500) {
         // Messages and generated tool arguments can echo input. Keep only a provider code.
-        const code=(await r.json().catch(()=>null))?.error?.code;
+        const body=await r.json().catch(()=>null);
+        const code=body?.error?.code;
+        if(route.platform==='mistral' && r.status===402 && [body?.code,code].some(c=>c===2314 || c==='2314'))
+          receipt.providerCode='2314';
         const recognized=route.platform==='groq' && r.status===400
           ? ['tool_use_failed','context_length_exceeded','invalid_request_error'].includes(code)
           : typeof code==='string' && /^[a-z_]{3,40}$/.test(code);
         if(recognized) receipt.providerCode=code;
       }
       error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
+      if(receipt.providerCode==='2314') {
+        error.reason='plan_required';
+        error.message='Mistral reports that this account has no API entitlement. Choose another free worker.';
+      }
       if(receipt.providerCode==='context_length_exceeded') error.reason='context_too_large';
       if(receipt.providerCode==='consent_required') {
         // The account owner must approve this model's upstream providers once; retrying sooner cannot help.
@@ -1185,6 +1193,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       reason=agentCliState('opencode')==='disabled'
         ? 'The OpenCode worker is turned off by SIDEKICK_OPENCODE_CLI=0. Remove that setting to use route '+onlyRoute+'.'
         : 'OpenCode CLI not found. Install it, or set SIDEKICK_OPENCODE_BIN to its path, to use route '+onlyRoute+'.';
+    else if(endpoint?.access==='legacy_free_key')
+      reason=endpoint.freeTier+' Requires '+endpoint.optInEnv+'=1 and '+endpoint.key+'.';
     else if(selected.transport==='direct' && endpoint?.optInEnv)
       reason='Set '+endpoint.optInEnv+'=1 to opt in to keyless route '+onlyRoute+'.';
     else if(selected.transport==='direct')

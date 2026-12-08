@@ -58,6 +58,7 @@ function loadEnvFile() {
   if (values.SIDEKICK_ANTIGRAVITY_FREE==='1' && !process.env.SIDEKICK_ANTIGRAVITY_FREE) process.env.SIDEKICK_ANTIGRAVITY_FREE='1';
   for (const name of localEnvNames) if (values[name] && !process.env[name]) process.env[name] = values[name].trim();
   for (const p of providerCatalog) {
+    if (p.access==='legacy_free_key' && values[p.optInEnv]==='1' && !process.env[p.optInEnv]) process.env[p.optInEnv]='1';
     for (const name of [p.keyEnv, ...(p.aliasEnv ?? [])].filter(Boolean)) {
       if (values[name] && !process.env[p.keyEnv]) process.env[p.keyEnv] = values[name].trim();
     }
@@ -207,8 +208,12 @@ async function setKey(id, options = {}, issuedKey) {
   }
   if (!issuedKey && providerById[id].signup) {
     const provider=providerById[id];
-    if(provider.access==='free_trial_key') console.log(provider.freeTier);
-    console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
+    if(provider.access==='legacy_free_key') {
+      console.log(provider.freeTier+' Set '+provider.optInEnv+'=1 only after verifying your account.');
+    } else {
+      if(provider.access==='free_trial_key') console.log(provider.freeTier);
+      console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
+    }
   }
   if (isWindows) {
     const file = path.join(windowsKeyDir(), providers[id] + '.dpapi');
@@ -635,7 +640,7 @@ async function install(options) {
 // Generated from routes.json + providers.json so the parent's guide never drifts from the router.
 function modelsMarkdown() {
   const routes = JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'));
-  const access = p => p.cli ? 'local CLI (no API key)' : p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.access==='free_trial_key'?'trial key':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
+  const access = p => p.cli ? 'local CLI (no API key)' : p.anonymous ? `no key (opt in: ${p.optInEnv}=1)` : `${p.access==='free_trial_key'?'trial key':p.access==='legacy_free_key'?'legacy key (opt in: '+p.optInEnv+'=1)':'free key'} \`${p.keyEnv}\`${p.accountEnv ? ` + \`${p.accountEnv}\`` : ''}`;
   const training = p => p.trainsOnData === false ? 'no' : p.trainsOnData ? '**yes**' : 'unknown';
   const rows = routes.map(r => {
     const p = providerById[r.platform] ?? {label: r.platform};
@@ -658,7 +663,7 @@ ${rows.join('\n')}
 |---|---|---|
 | Huge log or terminal capture | \`cerebras-gptoss\`, \`groq\`, \`uno-gptoss\`, \`cf-gptoss\` | Fastest models; one reverse search usually finds the last error. |
 | Cross-file bug, unfamiliar code | \`nemotron\`, \`oc-deepseek\`, \`cerebras-qwen\`, \`cf-glm\` | Stronger models follow imports and cite both files. |
-| One-line fix (\`proposeEdit\`) | \`codestral\`, \`nemotron\`, \`laguna\` | Coding models with reliable structured edits; verify before applying. |
+| One-line fix (\`proposeEdit\`) | \`nemotron\`, \`laguna\` | Coding models with reliable structured edits; verify before applying. |
 | Screenshot or UI | \`groq-vision\`, \`gemini-lite\`, \`glm-vision\` | Vision-capable; the router picks one automatically when \`images\` is set. |
 | Private or proprietary input | set \`confidential: true\` | Restricts to providers documented not to train on inputs (fewer models). |
 | Important answer | two \`spawn\`s on different models, or \`excludeModels\` for a second opinion | Free models can misquote numbers or timestamps. |
@@ -687,6 +692,10 @@ async function doctor(options) {
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
   const launcher = setupLauncher();
   for (const p of keyed) {
+    if(p.access==='legacy_free_key' && process.env[p.optInEnv]!=='1') {
+      line(null, p.label+': '+p.freeTier);
+      continue;
+    }
     const hasKey = Boolean(process.env[p.keyEnv]);
     const needsAccount = p.accountEnv && !process.env[p.accountEnv];
     const ready = hasKey && !needsAccount;
@@ -1033,6 +1042,7 @@ else switch (command) {
         let state='configured';
         let setup;
         if(p.cli && openCode!=='found') state='cli_'+openCode;
+        else if(p.access==='legacy_free_key' && process.env[p.optInEnv]!=='1') state='legacy_only';
         else if(p.anonymous && process.env[p.optInEnv]!=='1') state='opt_in_required';
         else if(p.keyEnv && !process.env[p.keyEnv]) {
           state='key_missing';

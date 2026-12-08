@@ -276,6 +276,36 @@ test('account-scoped providers need their account ID and build the request URL f
   assert.equal(urls[0].url, 'https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1/chat/completions');
   assert.equal(urls[0].auth, 'Bearer synthetic-cf');
 });
+test('Codestral requires legacy opt-in and distinguishes plan denial from exhausted quota', async t => {
+  const key = 'SIDEKICK_MISTRAL_FREE_KEY', opt = 'SIDEKICK_MISTRAL_LEGACY_FREE';
+  const prior = [process.env[key], process.env[opt]];
+  t.after(() => [key, opt].forEach((name, i) => {
+    if (prior[i] === undefined) delete process.env[name];
+    else process.env[name] = prior[i];
+  }));
+  process.env[key] = 'synthetic-mistral';
+  delete process.env[opt];
+  const request = {task:'Read the error', files:['build.log'], onlyRoute:'codestral'};
+  let body = {code:2314}, calls = 0;
+  withFetch(t, async () => { calls++; return Response.json(body, {status:402}); });
+  const cold = await freshWorker('mistral-no-opt');
+  const disabled = await cold.delegate(request);
+  assert.equal(disabled.reasonCode, 'route_disabled');
+  assert.match(disabled.reason, /legacy/i);
+  assert.equal(calls, 0);
+  process.env[opt] = '1';
+  for (const [index, [payload, reason]] of [
+    [{code:2314}, 'plan_required'], [{error:{code:'2314'}}, 'plan_required'],
+    [{error:{code:'quota_exhausted'}}, 'quota_exhausted']
+  ].entries()) {
+    body = payload;
+    const worker = await freshWorker('mistral-' + index);
+    const result = await worker.delegate(request);
+    assert.equal(result.attempts[0].reason, reason);
+    if (reason === 'plan_required') assert.equal(result.attempts[0].providerCode, '2314');
+  }
+});
+
 test('a consent-gated free model is reported clearly and not retried for hours; a renamed model still passes', async t => {
   const worker = await freshWorker('consent');
   process.env.SIDEKICK_UNOROUTER_FREE_KEY = 'synthetic-uno';
