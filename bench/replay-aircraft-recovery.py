@@ -1,5 +1,6 @@
 """Replay eight single-worker outages using the pinned nycflights13 export."""
 import argparse
+import base64
 import csv
 import hashlib
 import io
@@ -46,6 +47,21 @@ def pack_capped_history(roster, weights):
     for index, tail in enumerate(roster):
         body[index // 2] |= min(weights[tail], 15) << (4 * (index % 2))
     return bytes(body)
+
+
+def history_packets(counts, prior):
+    roster = sorted(counts)
+    weights = {tail: prior.get(tail, 1) for tail in roster}
+    values = list(weights.values())
+    capped = pack_capped_history(roster, weights)
+    overflow = bytes(value - 15 for value in values if value >= 15)
+    return {
+        "monthRosterSize": len(roster),
+        "exactList": values,
+        "exactBase64": base64.b64encode(bytes(values)).decode("ascii"),
+        "cappedBase64": base64.b64encode(capped).decode("ascii"),
+        "exactOverflowBase64": base64.b64encode(capped + overflow).decode("ascii"),
+    }
 
 
 def replay(counts, prior_weights=None):
@@ -98,7 +114,10 @@ def replay(counts, prior_weights=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("flights_csv", type=Path)
-    parser.add_argument("--prior-month", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--history-packets", action="store_true",
+                       help="export four payload encodings for each prior-month forecast")
+    modes.add_argument("--prior-month", action="store_true",
                         help="plan February through December outages using prior-month row counts")
     args = parser.parse_args()
     try:
@@ -112,7 +131,12 @@ def main():
                     months[int(row["month"]) - 1][row["tailnum"]] += 1
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
-    if args.prior_month:
+    if args.history_packets:
+        report = {"months": [
+            {"month": i + 1, **history_packets(months[i], months[i - 1])}
+            for i in range(1, len(months))
+        ]}
+    elif args.prior_month:
         results = []
         for index in range(1, len(months)):
             counts = months[index]

@@ -2980,3 +2980,34 @@ Suppose the coordinator and the sender already hold the same current-month aircr
 The eleven February–December rosters required **17,417 payload bytes** in total. One byte per exact estimate required 34,828 bytes and held the largest observed estimate of 80. These totals count one packet per monthly roster shared across its eight outage scenarios. They exclude the roster, its version and message framing.
 
 The `--prior-month` replay decodes the packet before making assignments and reports `cappedHistoryPeakRows`. Across 88 outages, four-bit estimates gave a lower actual peak than counting aircraft alone in 80 cases and a higher peak in eight. Against the exact previous-month counts, the capped estimates gave a lower peak in 45, the same peak in three and a higher peak in 40. In May, losing worker 6 raised the peak from 4,392 with exact history to 4,614 with capped history. In June, losing the same worker lowered it from 4,352 to 4,202. Last month's exact counts are themselves estimates of the coming workload.
+
+### What does an exact workload history cost in a worker message?
+
+When the recipient already has the ordered monthly roster, the sender can preserve large counts by extending the capped packet. Write one four-bit value per aircraft, then append one byte containing `count - 15` for each nibble equal to 15, in roster order. An exact count of 15 gets an overflow byte of zero. The receiver knows where the overflow bytes start from the roster length. Across the eleven monthly packets, 6,460 of the 34,828 estimates needed an overflow byte. Decoding the packets recovered every original estimate, so a coordinator can use the same exact-history assignments.
+
+| One JSON value per monthly reply | UTF-8 bytes over 11 replies | o200k_base tokens |
+| --- | ---: | ---: |
+| Exact counts as a decimal array | 80,706 | 69,667 |
+| Exact counts as base64, one byte per aircraft | 46,485 | 27,735 |
+| Capped counts as base64, four bits per aircraft | 23,269 | 15,859 |
+| Exact counts as base64, four bits plus overflow | 31,885 | 20,976 |
+
+The overflow encoding saved 6,759 tokens (24.4%) against the exact one-byte base64 encoding. Keeping counts above 15 cost 5,117 tokens across the eleven replies compared with the capped encoding. The measurement includes the JSON quotes or array punctuation and a final LF per body. It assumes a shared roster and excludes prompts, tool framing and model output beyond those bodies.
+
+With `js-tiktoken@1.0.21` installed, save the counter below as `count-history.cjs` and run `python bench/replay-aircraft-recovery.py flights.csv --history-packets | node count-history.cjs`. The export groups all four alternatives for inspection. The counter serializes and measures each alternative independently.
+
+```js
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const {months} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const kinds = ['exactList','exactBase64','cappedBase64','exactOverflowBase64'];
+const totals = Object.fromEntries(kinds.map(k => [k, [0,0]]));
+for (const m of months) {
+  for (const k of kinds) {
+    const body = JSON.stringify(m[k]) + '\n';
+    totals[k][0] += Buffer.byteLength(body);
+    totals[k][1] += enc.encode(body).length;
+  }
+}
+console.log(totals);
+```
