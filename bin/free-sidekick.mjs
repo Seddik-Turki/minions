@@ -1420,7 +1420,8 @@ else switch (command) {
           return {model,check,delegationId,status,served,verdict:receipt.review?.verdict ?? null,
             workerTokens,reasonCode,retryAt,retryAtBasis};
         }) : runs;
-        console.log(JSON.stringify({pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
+        const selection = {check,fixtureSeed:plan.fixtureSeed,since:plan.since ?? null,maxChecks:Number(cap)};
+        console.log(JSON.stringify({selection,pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
           pendingChecksInPlan:plan.pendingChecks-reviewedChecks,runs:outputRuns,lookupErrors:plan.lookupErrors}, null, 2));
         break;
       }

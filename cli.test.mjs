@@ -157,6 +157,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   const candidates = run(...named,'--plan').models.map(row=>row.model);
   assert.equal(candidates.length,3);
   const firstBatch = run(...named,'--max-checks','2');
+  assert.deepEqual(firstBatch.selection,{check:'log',fixtureSeed:'7',since:null,maxChecks:2});
   assert.equal(firstBatch.reviewedChecks,2);
   assert.equal(firstBatch.pendingChecksInPlan,1);
   assert.deepEqual(firstBatch.runs.map(r=>r.receipt.served.model),candidates.slice(0,2));
@@ -277,7 +278,12 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   const remaining = batch('2');
   assert.equal(remaining.status,0,remaining.stderr);
   assert.deepEqual(JSON.parse(remaining.stdout).runs.map(r=>r.check),['sample']);
-  assert.deepEqual(JSON.parse(batch('2').stdout).runs,[]);
+  const exhausted = JSON.parse(batch('2').stdout);
+  assert.deepEqual(exhausted.runs,[]);
+  assert.deepEqual(exhausted.selection,{check:'auto',fixtureSeed:'7',since:cutoff,maxChecks:2});
+  const unseeded = cmd('--unreviewed-openrouter','--check','auto','--max-checks','1','--summary');
+  assert.equal(unseeded.status,0,unseeded.stderr);
+  assert.deepEqual(JSON.parse(unseeded.stdout).selection,{check:'auto',fixtureSeed:null,since:null,maxChecks:1});
   await writeFile(memory,'');
   env.TEST_OUTAGE = 'coverage';
   const interrupted = batch('3');
@@ -314,6 +320,7 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   const compact = batch('1','--summary');
   assert.equal(compact.status,0,compact.stderr);
   const summary = JSON.parse(compact.stdout);
+  assert.deepEqual(summary.selection,{check:'auto',fixtureSeed:'7',since:cutoff,maxChecks:1});
   assert.equal(summary.reviewedChecks,1);
   assert.equal(summary.pendingChecksInPlan,0);
   assert.equal(summary.runs[0].check,'sample');
