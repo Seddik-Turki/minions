@@ -38,6 +38,28 @@ def sample(ids, seed, count):
     return [value for _, value in heapq.nsmallest(count, ranked())]
 
 
+def read_sample(path, spec):
+    def unique_fields(pairs):
+        fields = {}
+        for name, value in pairs:
+            if name in fields:
+                raise ValueError(f"Repeated JSON field {name!r}")
+            fields[name] = value
+        return fields
+
+    try:
+        packet = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    except ValueError as error:
+        raise ValueError(f"{path}: {error}") from error
+    settings = packet.get("spec") if isinstance(packet, dict) else None
+    if settings != spec or type(settings["count"]) is not int:
+        raise ValueError(f"Sample settings differ in {path}")
+    ids = packet.get("ids")
+    if not isinstance(ids, list) or len(ids) > spec["count"]:
+        raise ValueError(f"Invalid sample list in {path}")
+    return ids
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", type=Path, nargs="+")
@@ -55,13 +77,7 @@ def main():
             if not args.merge:
                 yield from collect_ids(path, args.id, args.where_blank)
                 continue
-            packet = json.loads(path.read_text(encoding="utf-8-sig"))
-            if not isinstance(packet, dict) or packet.get("spec") != spec:
-                raise ValueError(f"Sample settings differ in {path}")
-            ids = packet.get("ids")
-            if not isinstance(ids, list) or len(ids) > args.count:
-                raise ValueError(f"Invalid sample list in {path}")
-            yield from ids
+            yield from read_sample(path, spec)
     try:
         chosen = sample(candidates(), args.seed, args.count)
     except (OSError, ValueError, csv.Error) as error:
