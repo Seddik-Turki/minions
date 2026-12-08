@@ -1,0 +1,81 @@
+import argparse, hashlib, json, subprocess, zipfile
+from collections import Counter
+from calendar import monthrange
+
+pin = "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+parser = argparse.ArgumentParser(description="Replay BGL monthly alert-tag leaders from daily worker counts.")
+parser.add_argument("archive")
+parser.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
+args = parser.parse_args()
+with open(args.archive, "rb") as source:
+    if hashlib.file_digest(source, "sha256").hexdigest() != pin:
+        raise SystemExit("BGL archive differs from the pinned SHA-256")
+    source.seek(0)
+    daily = {}
+    with zipfile.ZipFile(source) as archive, archive.open("BGL.log") as log:
+        for line in log:
+            tag, _, date, _ = line.split(None, 3)
+            if tag != b"-" and b"2005.07" <= date[:7] <= b"2005.12":
+                daily.setdefault(date.decode(), Counter())[tag.decode()] += 1
+
+def certify(packets):
+    seen = set().union(*(counts for counts, cap in packets))
+    lower = {tag: sum(counts.get(tag, 0) for counts, cap in packets) for tag in seen}
+    upper = {tag: sum(counts.get(tag, cap) for counts, cap in packets) for tag in seen}
+    unseen = sum(cap for counts, cap in packets)
+    if not seen:
+        return []
+    best = max(lower.values())
+    leaders = sorted(t for t in seen if lower[t] == best)
+    rival_ceiling = max([unseen] + [upper[t] for t in seen if lower[t] < best])
+    if best <= rival_ceiling or (len(leaders) > 1 and any(upper[t] != best for t in leaders)):
+        return []
+    return leaders
+
+
+def body(*fields):
+    return json.dumps(fields, separators=(",", ":")) + "\n"
+
+
+results = []
+bodies = []
+for month in range(7, 13):
+    full, short, requests, answers = [], [], [], []
+    for day in range(1, monthrange(2005, month)[1] + 1):
+        date = f"2005.{month:02}.{day:02}"
+        items = sorted(daily.get(date, {}).items(), key=lambda item: (-item[1], item[0]))
+        full.append(body(date, dict(items)))
+        short.append(body(date, dict(items[:1]), items[1][1] if len(items) > 1 else 0))
+    received = [json.loads(message) for message in short]
+    leaders = certify([(counts, cap) for date, counts, cap in received])
+    if len(leaders) != 1:
+        raise ValueError(f"Month {month}: unique winner required for exact-count follow-up")
+    leader = leaders[0]
+    total = 0
+    for date, counts, cap in received:
+        total += counts.get(leader, 0)
+        if leader not in counts and cap:
+            requests.append(body(date, leader))
+    for request in requests:
+        date, tag = json.loads(request)
+        answers.append(body(date, daily[date][tag]))
+    total += sum(json.loads(answer)[1] for answer in answers)
+    truth = Counter()
+    for message in full:
+        truth.update(json.loads(message)[1])
+    assert [leader] == [tag for tag in truth if truth[tag] == max(truth.values())]
+    assert total == truth[leader]
+    results.append({"month": month, "leader": leader, "count": total, "followups": len(requests)})
+    bodies.append([full, short, requests, answers])
+
+if args.tokens:
+    script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const months = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(months.map(groups => groups.map(messages =>
+  messages.reduce((sum, body) => sum + enc.encode(body).length, 0)))));
+"""
+    output = subprocess.check_output(["node", "-e", script], input=json.dumps(bodies), text=True)
+    for result, costs in zip(results, json.loads(output), strict=True):
+        result["tokens"] = dict(zip(("full", "short", "requests", "answers"), costs, strict=True))
+print(json.dumps(results, indent=2))

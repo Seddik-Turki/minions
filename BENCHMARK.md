@@ -3231,3 +3231,18 @@ for month in range(7, 13):
     else:
         raise AssertionError((month, "full counts failed to certify", truth))
 ```
+
+### Does requesting the exact monthly alert count erase the token saving?
+
+Run `python bench/replay-bgl-tag-leaders.py BGL.zip --tokens` with Python 3.11+ and `js-tiktoken@1.0.21` available to Node. Each daily reply includes the date and a tag-count object. The short version keeps one entry and adds the daily omission cap. After certifying the leader, the coordinator knows its exact daily count wherever the tag was reported or the cap was zero. For each remaining date it sends `[date,tag]` and receives `[date,count]`, including zero counts. Each compact JSON body includes a final LF and is measured separately with `o200k_base`.
+
+| Month | Full daily replies | Short daily replies | Daily follow-ups | Request tokens | Answer tokens | Short replies plus exact-count exchange |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| July | 732 | 507 | 15 | 180 | 150 | 837 |
+| August | 971 | 535 | 22 | 264 | 220 | 1,019 |
+| September | 927 | 541 | 17 | 238 | 170 | 949 |
+| October | 740 | 520 | 15 | 180 | 150 | 850 |
+| November | 901 | 515 | 16 | 192 | 161 | 868 |
+| December | 778 | 498 | 5 | 60 | 50 | 608 |
+
+For the tag name alone, the short replies used 3,116 tokens against 5,049 for full daily histograms, a 38.3% reduction. Asking for the exact winning count added 90 requests and 90 answers, bringing the total to 5,131. The full histograms cost 82 fewer tokens over the six months and also carry every other tag count. November and December still favored the two-round exchange. This accounting assumes the initial daily assignments are already in place and excludes prompts, tool framing and billing.
