@@ -1380,3 +1380,49 @@ for wheel in wheels:
 print(dict(counts), example)
 assert counts == {"citations": 18227}
 ```
+
+### How can three airport workers return one reproducible sample for review?
+
+Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
+
+On the 336,776-row export, 9,430 rows qualify. The three workers returned 60 candidate IDs. The merged sample matched a full scan in membership and order, starting with IDs 126051, 286606 and 96061. It contains 6 Newark, 7 JFK and 7 LaGuardia flights. Allocating 7, 7 and 6 slots respectively would miss one selected flight. That allocation answers a different sampling question where each airport has a fixed quota.
+
+The three ID-array replies occupy **414 bytes** combined, versus **63,770 bytes** for all eligible IDs in source order. Both sizes include one LF per compact JSON array. The worker assignments, seed, pinned export, message framing and any subsequent retrieval of the 20 rows are outside those totals. This selects examples for inspection. Estimating an airport-specific rate would require an appropriate sampling design.
+
+Pass the path to the same digest-pinned flights CSV used above:
+
+```python
+import csv, hashlib, heapq, json, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+def rank(flight):
+    seed = ("minions-flight-audit-v1/" + str(flight)).encode("ascii")
+    return hashlib.sha256(seed).digest(), flight
+
+by_origin = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["arr_delay"] == "":
+            by_origin[row["origin"]].append(int(row["rownames"]))
+eligible = [flight for flights in by_origin.values() for flight in flights]
+assert len(set(eligible)) == len(eligible)
+truth = sorted(eligible, key=rank)[:20]
+packets = {origin: heapq.nsmallest(20, flights, key=rank)
+           for origin, flights in by_origin.items()}
+merged = heapq.nsmallest(20, (f for packet in packets.values() for f in packet), key=rank)
+assert merged == truth
+owners = {f: origin for origin, flights in by_origin.items() for f in flights}
+print(len(eligible), Counter(owners[f] for f in merged), merged[:3])
+fixed = set(packets["EWR"][:7] + packets["JFK"][:7] + packets["LGA"][:6])
+print(len(set(truth) - fixed))
+def reply_bytes(replies):
+    return sum(len((json.dumps(ids, separators=(",", ":")) + "\n").encode("ascii"))
+               for ids in replies.values())
+print(reply_bytes(by_origin), reply_bytes(packets))
+assert len(eligible) == 9430 and merged[:3] == [126051, 286606, 96061]
+assert len(set(truth) - fixed) == 1
+assert (reply_bytes(by_origin), reply_bytes(packets)) == (63770, 414)
+```
