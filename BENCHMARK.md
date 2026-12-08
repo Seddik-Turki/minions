@@ -1426,3 +1426,44 @@ assert len(eligible) == 9430 and merged[:3] == [126051, 286606, 96061]
 assert len(set(truth) - fixed) == 1
 assert (reply_bytes(by_origin), reply_bytes(packets)) == (63770, 414)
 ```
+
+### Can the host certify the same audit sample with smaller first replies?
+
+Give each airport the same seed and request its first seven IDs in rank order. With 20 or more candidates in hand, send the current twentieth ID to each full seven-ID shard whose last ID ranks strictly ahead of that cutoff. Ask for up to 13 additional IDs ahead of the cutoff. Later IDs from the other shards cannot enter the sample. Even in a one-airport sweep, its top 20 suffice. If the initial replies contain fewer than 20 candidates, send a JSON null threshold to every shard that filled its first reply. A short reply means the worker exhausted the shard.
+
+On the full year, 21 initial candidates already contained the global top 20, but the host needed **two empty follow-up replies** to establish that. The initial arrays, two cutoff requests and two empty arrays totaled 170 bytes, versus 414 for three one-round replies. The extra round used four additional messages. If each additional message costs 61 bytes of framing, the 244-byte advantage disappears. This compares serialized bodies with the initial assignments supplied in advance. Wall-clock latency and model usage were unmeasured.
+
+Applying the same policy independently to each month reproduced **all 12 ordered samples**. Monthly two-round bodies ranged from 159 to 304 bytes versus 356 to 426 bytes with one round. August needed 19 additional candidate IDs. May needed one follow-up and received an empty list. The receiver must distinguish an empty reply from a missing reply before declaring the sample complete.
+
+Append to the preceding replay. Each message body ends with LF. The connection identifies the airport. The coordinator derives every follow-up from the initial replies alone.
+
+```python
+def adaptive(shards):
+    initial = {name: heapq.nsmallest(7, rows, key=rank) for name, rows in shards.items()}
+    seen = [item for ids in initial.values() for item in ids]
+    first = heapq.nsmallest(20, seen, key=rank)
+    cutoff = first[-1] if len(first) == 20 else None
+    requests = {name: cutoff for name, ids in initial.items()
+                if len(ids) == 7 and (cutoff is None or rank(ids[-1]) < rank(cutoff))}
+    replies = {}
+    for name, threshold in requests.items():
+        known = set(initial[name])
+        remaining = (item for item in shards[name] if item not in known and
+                     (threshold is None or rank(item) < rank(threshold)))
+        replies[name] = heapq.nsmallest(13, remaining, key=rank)
+    candidates = seen + [item for ids in replies.values() for item in ids]
+    return heapq.nsmallest(20, candidates, key=rank), initial, requests, replies
+
+monthly = defaultdict(lambda: defaultdict(list))
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["arr_delay"] == "":
+            monthly[int(row["month"])][row["origin"]].append(int(row["rownames"]))
+for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
+    answer, first, requests, replies = adaptive(shards)
+    reference = sorted((f for ids in shards.values() for f in ids), key=rank)[:20]
+    assert answer == reference
+    cost = reply_bytes(first) + reply_bytes(requests) + reply_bytes(replies)
+    one_round = reply_bytes({k: heapq.nsmallest(20, v, key=rank) for k, v in shards.items()})
+    print(label, len(requests), sum(map(len, replies.values())), cost, one_round)
+```
