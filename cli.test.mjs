@@ -188,6 +188,8 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
       if (url !== 'https://openrouter.ai/api/v1/chat/completions') throw Error('Unexpected URL '+url);
       const body = JSON.parse(opts.body);
       if (body.model !== model) throw Error('Unexpected model');
+      if (process.env.TEST_HTTP_FAILURE)
+        return Response.json({error:{message:'mock private response text'}},{status:Number(process.env.TEST_HTTP_FAILURE)});
       if (process.env.TEST_OUTAGE === 'coverage' && JSON.stringify(body.messages).includes('Read the search reports.'))
         return Response.json({error:{message:'temporary outage'}},{status:503});
       const message = body.messages.some(m=>m.role==='tool') ? {role:'assistant',content:process.env.TEST_ANSWER}
@@ -329,6 +331,18 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.equal(summary.runs[0].verdict,'accepted');
   assert.equal(summary.runs[0].workerTokens,30);
   assert.ok(!compact.stdout.includes('checkInput') && !compact.stdout.includes(sample.code));
+  assert.equal(summary.runs[0].attemptReason,undefined);
+  for (const [status,cause] of [[401,'credentials_rejected'],[400,'request_rejected']]) {
+    env.SIDEKICK_MEMORY = path.join(dir,'failed-'+status+'.ndjson');
+    env.TEST_HTTP_FAILURE = String(status);
+    const failed = batch('1','--summary');
+    assert.equal(failed.status,1,failed.stderr);
+    const result = JSON.parse(failed.stdout);
+    assert.equal(result.reviewedChecks,0);
+    assert.equal(result.runs[0].attemptReason,cause);
+    assert.ok(!failed.stdout.includes('mock private response text'));
+  }
+  delete env.TEST_HTTP_FAILURE;
   for (const invalid of ['0','-1','1.5','9007199254740992']) {
     assert.match(batch(invalid).stderr,/Usage:/);
   }

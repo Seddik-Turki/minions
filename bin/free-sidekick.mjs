@@ -1417,8 +1417,11 @@ else switch (command) {
             Number.isSafeInteger(a.inputTokens) && a.inputTokens >= 0 &&
             Number.isSafeInteger(a.outputTokens) && a.outputTokens >= 0);
           const workerTokens = complete ? attempts.reduce((n,a) => n+a.inputTokens+a.outputTokens,0) : null;
+          const attemptReason = status === 'unavailable'
+            ? receipt.attemptReason ?? attempts?.findLast(attempt => attempt.reason)?.reason
+            : undefined;
           return {model,check,delegationId,status,served,verdict:receipt.review?.verdict ?? null,
-            workerTokens,reasonCode,retryAt,retryAtBasis};
+            workerTokens,reasonCode,attemptReason,retryAt,retryAtBasis};
         }) : runs;
         const selection = {check,fixtureSeed:plan.fixtureSeed,since:plan.since ?? null,maxChecks:Number(cap)};
         console.log(JSON.stringify({selection,pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
