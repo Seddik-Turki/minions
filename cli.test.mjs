@@ -344,7 +344,10 @@ test('CLI and MCP show the same check-specific evidence for a discovered worker'
     ...(check ? {probe:{check,fixtureSeed:seed}} : {})});
   const rows=[attempt,review('old','accepted','search_coverage','3'),
     ...Array.from({length:17},(_,i)=>review('manual'+i,'accepted')),
-    review('a','accepted','unrecovered_job','0'),review('b','incorrect','unrecovered_job','0'),
+    review('a','accepted','unrecovered_job','0'),
+    {...review('b','incorrect'),time:'2026-01-03T00:00:00Z'},
+    review('b','accepted'),
+    {...review('b','accepted','unrecovered_job','0'),time:'2026-01-02T00:00:00Z'},
     review('c','accepted','search_coverage','0'),review('d','accepted','unrecovered_job','7')];
   await writeFile(memory,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
   const opts={encoding:'utf8',env:{...process.env,SIDEKICK_MEMORY:memory}};

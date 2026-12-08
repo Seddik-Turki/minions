@@ -216,6 +216,13 @@ async function savedResetAt(route) {
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
 const terminalProbeChecks = new Set(Object.values(probeNames));
 
+// Dated verdicts take precedence over legacy undated verdicts. For ties, use import order.
+function supersedesReview(review, previous) {
+  const previousTime = Date.parse(previous?.time);
+  const currentTime = Date.parse(review.time);
+  return !Number.isFinite(previousTime) || (Number.isFinite(currentTime) && currentTime >= previousTime);
+}
+
 // Seeded terminal checks replay identical input. Keep the latest result for each
 // check and seed before selecting the twenty observations used for quality.
 function independentTerminalReviews(reviews) {
@@ -228,9 +235,7 @@ function independentTerminalReviews(reviews) {
       continue;
     }
     const key = check + '/' + fixtureSeed;
-    const previousTime = Date.parse(latest.get(key)?.time);
-    const currentTime = Date.parse(review.time);
-    if (Number.isFinite(previousTime) && (!Number.isFinite(currentTime) || currentTime < previousTime)) continue;
+    if (!supersedesReview(review, latest.get(key))) continue;
     latest.delete(key);
     latest.set(key,review);
   }
@@ -336,7 +341,12 @@ export async function catalog(routeList=routes,entries,probeCutoff) {
       for(const review of reviewHistory) {
         if(review.taskKind!==kind) continue;
         const key=turnKey(review);
-        const probe = review.probe ?? latestReviews.get(key)?.probe;
+        const previous = latestReviews.get(key);
+        if (!supersedesReview(review, previous)) {
+          if (!previous.probe && review.probe) latestReviews.set(key, {...previous,probe:review.probe});
+          continue;
+        }
+        const probe = review.probe ?? previous?.probe;
         latestReviews.delete(key);
         latestReviews.set(key,probe && !review.probe ? {...review,probe} : review);
       }
