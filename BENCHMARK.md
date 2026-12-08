@@ -2135,3 +2135,51 @@ for precision in (32, 60):
         print(cutoff, *(round(100*cdf[k], 4) for k in (30, cutoff-1, cutoff)))
 print(round(sum((n+1)/(b+1) for n,b in populations), 2))
 ```
+
+### How many reviews does the best fixed airport split need?
+
+A coordinator that must dispatch all three quotas up front can use a larger JFK quota because blanks are rarer there. Using the pinned export's known rates, the best fixed plan reaches 95% three-airport coverage with **451 inspections**, saving 35 slots against the equal-quota plan. At the adaptive plan's budget of 239, even the best fixed split reaches only 69.58%. Reassigning unused capacity reduces the budget needed for 95% by 212 inspections (47.0%) relative to the optimized fixed plan. The earlier adaptive policy can use the observed hits to decide when to move on, while the fixed policy can dispatch all three workers simultaneously.
+
+| Total inspection budget | EWR | JFK | LGA | Probability of finding a blank at every airport |
+|---:|---:|---:|---:|---:|
+| 239 | 74 | 95 | 70 | 69.58157% |
+| 450 | 135 | 189 | 126 | 94.97477% |
+| 451 | 135 | 190 | 126 | 95.01883% |
+
+Continue the fixed-quota replay above. For each budget examined, the code enumerates every split, checks that the winner's lower probability bound exceeds every competitor's upper bound, and evaluates the winner as an exact fraction. Increasing a quota can only increase coverage, so the adjacent 450 and 451 results establish the minimum budget.
+
+```python
+scale = 10**15
+def hit_table(a, cap):
+    # Each integer brackets a hit probability in [v/scale, (v+1)/scale].
+    n, b = rows[a], blanks[a]
+    unseen = Fraction(1)
+    table = [0]
+    for k in range(1, cap+1):
+        unseen *= Fraction(n-b-k+1, n-k+1)
+        table.append(int(scale * (1-unseen)))
+    return table
+
+a, b, c = [hit_table(airport, 486) for airport in airports]
+def best_split(total):
+    top = max((a[i]*b[j]*c[total-i-j], (i, j, total-i-j))
+              for i in range(total+1) for j in range(total-i+1))
+    lower, split = top
+    upper_other = max((a[i]+1)*(b[j]+1)*(c[total-i-j]+1)
+                      for i in range(total+1) for j in range(total-i+1)
+                      if (i, j, total-i-j) != split)
+    assert lower > upper_other
+    return split, prod(1-miss(rows[o], blanks[o], k) for o,k in zip(airports, split))
+
+lo, hi = 30, 486
+while hi-lo > 1:
+    mid = (lo+hi)//2
+    if best_split(mid)[1] >= Fraction(95, 100):
+        hi = mid
+    else:
+        lo = mid
+for total in (239, lo, hi):
+    split, probability = best_split(total)
+    print(total, split, round(100*float(probability), 5))
+assert hi == lo+1 and best_split(lo)[1] < Fraction(95,100) <= best_split(hi)[1]
+```
