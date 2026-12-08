@@ -77,7 +77,7 @@ Free capacity depends on the provider account you connect. Examples checked Dece
 |---|---|---|
 | [Groq](https://console.groq.com/docs/rate-limits) | GPT-OSS-120B lists 200,000 tokens and 1,000 requests per day, with per-minute limits too. | Across 30 days the daily token ceiling alone gives at most 6 million rate-limited tokens on this model. Other traffic in the organization uses the same allowance. |
 | [OpenRouter](https://openrouter.ai/docs/api/reference/limits) | An account with no credit purchases normally gets 50 free-model requests per day. | Selecting another free model still draws on the account's daily request allowance. |
-| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | 10,000 Neurons per day across the account. | The number of tokens this covers depends on the model and the mix of input and output. |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | 10,000 Neurons per day across the account. | At 1,000 input and 250 output tokens per task, the listed rates imply about 684 GLM-4.7-Flash tasks or 204 GPT-OSS-120B tasks per day if the whole allowance goes to one model. These are estimates for that workload. |
 
 Use the provider dashboard to check your remaining allowance before a large batch.
 
