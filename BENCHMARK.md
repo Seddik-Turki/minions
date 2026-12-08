@@ -619,3 +619,63 @@ console.log(totals.join(' '));
 """
 subprocess.run(["node", "-e", tokenize], input=json.dumps(packets), text=True, check=True)
 ```
+
+### Which hourly counts should the parent request after a partial reply?
+
+An airport worker reports its daily flight total and an upper bound on flights in any one hour, then its 24 hourly counts fail to arrive. The parent already has complete replies from the other two airports. Can it ask for just the missing counts that could affect the citywide peak?
+
+Holding out each airport on each of 365 dates gives 1,095 interruptions. With only the daily total, **all 24 hours remained possible winners every time**. With the actual maximum hourly count supplied as a cap, the parent needed 15,608 of 26,280 hourly counts across the follow-ups, a 40.6% reduction in requested counts. Each follow-up recovered the exact citywide winner set, including ties. No cap alone settled the answer. Across 508 interruptions, choosing only the leaders among the two available airports would have missed at least one winning hour.
+
+| Withheld airport | Possible hour/date pairs with total alone | With total and cap | Days the two-airport leaders missed a winner |
+| --- | ---: | ---: | ---: |
+| EWR | 8,760 | 5,620 | 181 |
+| JFK | 8,760 | 5,337 | 186 |
+| LGA | 8,760 | 4,651 | 141 |
+
+The replay treats the cap as an upper bound. It allows every nonnegative integer allocation with the stated total and cap, even one whose maximum falls below the cap. To test an hour, give it as many missing flights as permitted. It can tie or win exactly when the remaining flights fit into the other hours without any overtaking it. A larger allocation to the tested hour can only help it. The count reduction excludes request IDs and message framing, so it measures follow-up scope rather than token savings.
+
+Append this block to the first airport-hour Python replay above.
+
+```python
+from itertools import product
+
+def possible_hours(known, missing_total, cap):
+    # Maximize this hour first. Remaining flights must fit under its final score.
+    take = min(missing_total, cap)
+    possible = set()
+    for h, observed in enumerate(known):
+        target = observed + take
+        others = [value for i, value in enumerate(known) if i != h]
+        if target >= max(others) and sum(min(cap, target - value) for value in others) >= missing_total - take:
+            possible.add(h)
+    return possible
+
+# Exhaustively check the rule against all compatible small missing histograms.
+for known in product(range(3), repeat=3):
+    for cap in range(3):
+        truth = defaultdict(set)
+        for omitted in product(range(cap + 1), repeat=3):
+            scores = [a + b for a, b in zip(known, omitted)]
+            truth[sum(omitted)].update(i for i, s in enumerate(scores) if s == max(scores))
+        for n, expected in truth.items():
+            assert possible_hours(known, n, cap) == expected
+
+for airport in ("EWR", "JFK", "LGA"):
+    total_only = capped = certified = missed = 0
+    for date, parts in counts.items():
+        withheld = parts[airport]
+        n = sum(withheld.values())
+        cap = max(withheld.values())
+        known = [sum(hist[h] for k, hist in parts.items() if k != airport) for h in range(24)]
+        candidates = possible_hours(known, n, cap)
+        total_only += len(possible_hours(known, n, n))
+        capped += len(candidates)
+        certified += len(candidates) == 1
+        actual = [v + withheld[h] for h, v in enumerate(known)]
+        winners = {h for h, v in enumerate(actual) if v == max(actual)}
+        reply = {h: withheld[h] for h in candidates}
+        resolved = {h: known[h] + count for h, count in reply.items()}
+        assert leaders(resolved) == winners
+        missed += any(known[h] < max(known) for h in winners)
+    print(airport, total_only, capped, certified, missed)
+```
