@@ -2359,3 +2359,53 @@ print(quota, sum(quota), round(float(fitted)*100, 5), round(float(held_out)*100,
 print(hindsight, sum(hindsight), round(float(ceiling)*100, 5))
 assert minimum_plan(rows, blanks)[0] == (135, 190, 126)
 ```
+
+### How large is the MCP tool list before the first delegation?
+
+At revision `f778f115`, the default lean surface advertised four tools. With a synthetic Groq key, its compact JSON `tools/list` result cost **872 o200k_base tokens**, compared with **2,987** for the thirteen-tool full surface. Choosing lean reduced this particular body by 2,115 tokens (70.8%). With no configured worker the difference was 2,062 tokens. A host deciding whether to expose the full tool set can measure this fixed setup cost separately from the cost of running a worker.
+
+| Profile | Surface | Tools | UTF-8 bytes | o200k_base tokens |
+|---|---|---:|---:|---:|
+| Empty | Lean | 4 | 3,763 | 853 |
+| Empty | Full | 13 | 13,314 | 2,915 |
+| Synthetic Groq key | Lean | 4 | 3,820 | 872 |
+| Synthetic Groq key | Full | 13 | 13,522 | 2,987 |
+
+The synthetic key only changes the advertised roster. The replay starts a fresh server per case, disables provider fetches and sends a single local JSON-RPC request. Counts cover the complete JSON result object without a final newline. Host adapters can reformat tool schemas, cache them or expose a subset. Measuring billed input or savings across turns requires a host trace.
+
+Run as CommonJS from the checkout with `js-tiktoken@1.0.21` available.
+
+```js
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {mkdtempSync, rmdirSync} = require('node:fs');
+const {tmpdir} = require('node:os');
+const path = require('node:path');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const server = path.resolve('server.mjs');
+const dir = mkdtempSync(path.join(tmpdir(), 'minions-list-'));
+const rpc = JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})+'\n';
+const offline = 'data:text/javascript,'+encodeURIComponent("globalThis.fetch=()=>{throw Error('offline')}");
+try {
+  for (const keyed of [false,true]) {
+    const names = [];
+    for (const surface of ['lean','full']) {
+      const env = {HOME:dir, USERPROFILE:dir, APPDATA:dir, LOCALAPPDATA:dir, XDG_CONFIG_HOME:dir,
+        SIDEKICK_ROOT:dir, SIDEKICK_MEMORY:path.join(dir,'absent.ndjson'),
+        SIDEKICK_OPENCODE_CLI:'0', SIDEKICK_ROUTES:'groq', SIDEKICK_TOOLS:surface};
+      for (const key of ['SystemRoot','WINDIR','TEMP','TMP','PATH'])
+        if (process.env[key]) env[key]=process.env[key];
+      if (keyed) env.SIDEKICK_GROQ_FREE_KEY = 'fixture';
+      const out = execFileSync(process.execPath,['--import',offline,server],
+        {cwd:dir,env,input:rpc,encoding:'utf8'});
+      const {result} = JSON.parse(out);
+      const delegate = result.tools.find(tool=>tool.name==='delegate');
+      assert.equal(delegate.description.includes(surface==='lean' ? 'groq(fast,terminal)' : 'groq = GPT-OSS'), keyed);
+      names.push(result.tools.map(tool=>tool.name));
+      const body = JSON.stringify(result);
+      console.log(keyed, surface, result.tools.length, Buffer.byteLength(body), enc.encode(body).length);
+    }
+    assert.ok(names[0].every(name=>names[1].includes(name)));
+  }
+} finally { rmdirSync(dir); }
+```
