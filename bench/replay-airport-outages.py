@@ -1,0 +1,133 @@
+"""Replay single-airport outages and bitmap handoffs on the pinned flights export."""
+import argparse
+import base64
+import csv
+import hashlib
+import json
+import subprocess
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+PIN = "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+
+TOKENIZER = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(row => row.map(body => enc.encode(body).length))));
+"""
+
+
+def day_bit(month, day):
+    return 1 << (date(2013, month, day) - date(2013, 1, 1)).days
+
+
+def pack_bits(flags):
+    body = bytearray((len(flags) + 7) // 8)
+    for i, flag in enumerate(flags):
+        if flag:
+            body[i // 8] |= 1 << (i % 8)
+    return bytes(body)
+
+def unpack_bits(body, n):
+    if len(body) != (n + 7) // 8 or int.from_bytes(body, "little") >> n:
+        raise ValueError("Invalid bitmap length or padding")
+    return [bool(body[i // 8] & (1 << (i % 8))) for i in range(n)]
+
+
+def message(airport, kind, raw):
+    encoded = base64.b64encode(raw).decode("ascii")
+    body = json.dumps([airport, kind, encoded], separators=(",", ":")) + "\n"
+    owner, label, payload = json.loads(body)
+    assert (owner, label) == (airport, kind)
+    assert base64.b64decode(payload, validate=True) == raw
+    return body
+
+
+def replay(path, tokens):
+    with path.open("rb") as source:
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != PIN:
+        raise ValueError("Expected the pinned nycflights13 flights.csv (SHA-256 " + PIN + ")")
+    scheduled, flagged = defaultdict(set), defaultdict(set)
+    with path.open(encoding="utf-8", newline="") as source:
+        for row in csv.DictReader(source):
+            key = (row["carrier"], int(row["month"]), int(row["day"]))
+            scheduled[key].add(row["origin"])
+            if row["arr_delay"] == "":
+                flagged[key].add(row["origin"])
+    masks = {origin: 0 for origin in ("EWR", "JFK", "LGA")}
+    for (_, month, day), origins in flagged.items():
+        for origin in origins:
+            masks[origin] |= day_bit(month, day)
+    packets = {origin: mask.to_bytes(46, "little") for origin, mask in masks.items()}
+    report = {"carrierDays": len(scheduled), "withMissingDelay": len(flagged), "airports": {}}
+    bodies = []
+    for airport in sorted(packets):
+        airport_mask = int.from_bytes(packets[airport], "little")
+        found = safe_zero = retry = false_zero = cleared = 0
+        example = None
+        for key in sorted(scheduled):
+            if flagged[key] - {airport}:
+                found += 1
+            elif airport not in scheduled[key]:
+                safe_zero += 1
+            else:
+                retry += 1
+                if not (airport_mask & day_bit(key[1], key[2])):
+                    cleared += 1
+                    assert airport not in flagged[key]
+                if airport in flagged[key]:  # Full-scan truth, consulted only after classifying.
+                    false_zero += 1
+                    if example is None:
+                        example = key
+        assert found + safe_zero + retry == len(scheduled)
+        roster = sorted(key for key, origins in scheduled.items() if airport in origins)
+        local = {key for key in roster if airport in flagged[key]}
+        flat = pack_bits([key in local for key in roster])
+        # Worker sends the remaining flags only for dates with at least one local match.
+        daily = packets[airport]
+        active_dates = {key[1:] for key in local}
+        residual = pack_bits([key in local for key in roster if key[1:] in active_dates])
+
+        # Coordinator derives the reduced roster from the first packet and its schedule.
+        day_flags = unpack_bits(daily, 365)
+        flagged_dates = {date.fromordinal(date(2013, 1, 1).toordinal() + i)
+                         for i, bit in enumerate(day_flags) if bit}
+        reduced = [key for key in roster if date(2013, key[1], key[2]) in flagged_dates]
+        recovered = {key for key, bit in zip(reduced, unpack_bits(residual, len(reduced))) if bit}
+        direct = {key for key, bit in zip(roster, unpack_bits(flat, len(roster))) if bit}
+        assert direct == recovered == local
+        visible = {key for key in scheduled if flagged[key] - {airport}}
+        exact = {key for key in scheduled if flagged[key]}
+        assert visible | recovered == exact
+        report["airports"][airport] = {
+            "found": found, "zeroFromRoster": safe_zero, "unresolved": retry,
+            "falseZeros": false_zero, "clearedBySummary": cleared, "stillUnresolved": retry - cleared,
+            "firstFalseZero": example, "rosterSize": len(roster), "reducedSize": len(reduced),
+            "flatBytes": len(flat), "dailyBytes": len(daily), "residualBytes": len(residual),
+            "joinedBytes": len(daily) + len(residual)
+        }
+        if tokens:
+            bodies.append([message(airport, "flat", flat), message(airport, "daily", daily),
+                           message(airport, "residual", residual), message(airport, "both", daily + residual)])
+    if tokens:
+        output = subprocess.check_output(["node", "-e", TOKENIZER], input=json.dumps(bodies), text=True)
+        for airport, counts in zip(sorted(packets), json.loads(output), strict=True):
+            report["airports"][airport]["tokens"] = dict(zip(["flat","daily","residual","joined"],counts,strict=True))
+            report["airports"][airport]["tokens"]["separate"] = counts[1] + counts[2]
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv", type=Path)
+    parser.add_argument("--tokens", action="store_true", help="Also count each JSON reply with js-tiktoken o200k_base")
+    args = parser.parse_args()
+    try:
+        print(json.dumps(replay(args.csv, args.tokens), indent=2))
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f"{exc}\n")

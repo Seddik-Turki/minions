@@ -1393,54 +1393,7 @@ An auditor asks whether any scheduled flight for a given carrier and date has a 
 
 Before the outage, each airport can send 365 bits indicating which dates had **any** blank arrival delay across all carriers. A clear bit proves zero for every carrier on that date. A set bit leaves the carrier's identity open. Across the three simulated outages, the summaries settled 1,023 of 7,615 unresolved carrier-day queries. The unit here is a query under a particular outage; the same carrier-day can appear in multiple scenarios. Each binary payload takes 46 bytes with January 1 at bit zero. The coordinator already knows the airport, year, export revision, and bit order. A missing or stale payload provides no clearance.
 
-Run the following with the pinned flights CSV as the first argument. The search receives carrier-specific flags only from the responding airports. The full scan independently scores how many unresolved queries would have been wrong if reported as zero.
-
-```python
-import csv, hashlib, sys
-from collections import defaultdict
-from pathlib import Path
-from datetime import date
-
-path = Path(sys.argv[1])
-assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
-scheduled, flagged = defaultdict(set), defaultdict(set)
-with path.open(encoding="utf-8", newline="") as source:
-    for row in csv.DictReader(source):
-        key = (row["carrier"], int(row["month"]), int(row["day"]))
-        scheduled[key].add(row["origin"])
-        if row["arr_delay"] == "":
-            flagged[key].add(row["origin"])
-
-def day_bit(month, day):
-    return 1 << (date(2013, month, day) - date(2013, 1, 1)).days
-
-masks = {origin: 0 for origin in ("EWR", "JFK", "LGA")}
-for (_, month, day), origins in flagged.items():
-    for origin in origins:
-        masks[origin] |= day_bit(month, day)
-packets = {origin: mask.to_bytes(46, "little") for origin, mask in masks.items()}
-print("carrier-days", len(scheduled), "with a missing delay", sum(bool(flagged[k]) for k in scheduled))
-for offline in ("EWR", "JFK", "LGA"):
-    offline_mask = int.from_bytes(packets[offline], "little")
-    found = safe_zero = retry = false_zero = cleared = 0
-    example = None
-    for key in sorted(scheduled):
-        if flagged[key] - {offline}:
-            found += 1
-        elif offline not in scheduled[key]:
-            safe_zero += 1
-        else:
-            retry += 1
-            if not (offline_mask & day_bit(key[1], key[2])):
-                cleared += 1
-                assert offline not in flagged[key]
-            if offline in flagged[key]:  # Full-scan truth, consulted only after classifying.
-                false_zero += 1
-                if example is None:
-                    example = key
-    assert found + safe_zero + retry == len(scheduled)
-    print(offline, found, safe_zero, retry, false_zero, cleared, retry - cleared, example)
-```
+Run `python bench/replay-airport-outages.py flights.csv` from the checkout. The command verifies the pinned export and reports the outcome of each airport outage.
 
 ### What does complete carrier-day coverage cost before an airport outage?
 
@@ -1454,43 +1407,7 @@ A coordinator that already holds the complete schedule can cache one bit per sch
 
 Both encodings reproduced all 5,432 citywide carrier-day answers under each of three single-airport outages. The direct bitmaps cost 1,485 bytes in total. The two-part encoding cost 1,454 bytes. At JFK it saved 28 bytes because dates with zero matches eliminated 594 carrier-day flags. At LaGuardia it eliminated 347 flags, saving 44 packed bytes but adding the 46-byte daily summary. If the daily packet is already cached, only the additional column needs transferring. All sizes are raw binary payloads. The parent and worker must agree on the export, airport, sorted carrier/month/day roster, year and bit order. A same-length packet from a different roster can pass the length check.
 
-Append this replay to the preceding study. The two-part decoder uses the daily packet to reconstruct the order of the remaining carrier-day flags.
-
-```python
-def pack_bits(flags):
-    body = bytearray((len(flags) + 7) // 8)
-    for i, flag in enumerate(flags):
-        if flag:
-            body[i // 8] |= 1 << (i % 8)
-    return bytes(body)
-
-def unpack_bits(body, n):
-    if len(body) != (n + 7) // 8 or int.from_bytes(body, "little") >> n:
-        raise ValueError("Invalid bitmap length or padding")
-    return [bool(body[i // 8] & (1 << (i % 8))) for i in range(n)]
-
-for airport in sorted(packets):
-    roster = sorted(key for key, origins in scheduled.items() if airport in origins)
-    local = {key for key in roster if airport in flagged[key]}
-    flat = pack_bits([key in local for key in roster])
-    # Worker sends the remaining flags only for dates with at least one local match.
-    daily = packets[airport]
-    active_dates = {key[1:] for key in local}
-    residual = pack_bits([key in local for key in roster if key[1:] in active_dates])
-
-    # Coordinator derives the reduced roster from the first packet and its schedule.
-    day_flags = unpack_bits(daily, 365)
-    flagged_dates = {date.fromordinal(date(2013, 1, 1).toordinal() + i)
-                     for i, bit in enumerate(day_flags) if bit}
-    reduced = [key for key in roster if date(2013, key[1], key[2]) in flagged_dates]
-    recovered = {key for key, bit in zip(reduced, unpack_bits(residual, len(reduced))) if bit}
-    direct = {key for key, bit in zip(roster, unpack_bits(flat, len(roster))) if bit}
-    assert direct == recovered == local
-    visible = {key for key in scheduled if flagged[key] - {airport}}
-    exact = {key for key in scheduled if flagged[key]}
-    assert visible | recovered == exact
-    print(airport, len(roster), len(reduced), len(flat), len(residual), len(daily + residual))
-```
+The same command verifies both reconstructed flag sets against the complete table and reports each bitmap size.
 
 ### Does the smaller airport bitmap cost fewer worker tokens?
 
@@ -1505,40 +1422,7 @@ For this export, the 1,485-byte direct bitmap cost **1,079 tokens** across three
 
 Each reply is a compact JSON array containing the airport, encoding label and standard Base64 payload, followed by one LF. The joined form encodes the 46 daily bytes immediately followed by the residual bytes. The parent already holds the shared roster, export identity and decoding rules from the preceding study. Counts use js-tiktoken 1.0.21 with o200k_base on each message separately. Prompts, tool envelopes, provider usage and billing are outside this measurement.
 
-Append to the preceding two replays and run from a directory with the study tokenizer installed.
-
-```python
-import base64, json, subprocess
-
-def message(airport, kind, raw):
-    encoded = base64.b64encode(raw).decode("ascii")
-    body = json.dumps([airport, kind, encoded], separators=(",", ":")) + "\n"
-    owner, label, payload = json.loads(body)
-    assert (owner, label) == (airport, kind)
-    assert base64.b64decode(payload, validate=True) == raw
-    return body
-
-bodies = []
-for airport in sorted(packets):
-    roster = sorted(key for key in scheduled if airport in scheduled[key])
-    flags = [airport in flagged[key] for key in roster]
-    mask = int.from_bytes(packets[airport], "little")
-    kept = [bit for key, bit in zip(roster, flags) if mask & day_bit(*key[1:])]
-    flat, daily, residual = pack_bits(flags), packets[airport], pack_bits(kept)
-    bodies.append([message(airport, "flat", flat), message(airport, "daily", daily),
-                   message(airport, "residual", residual), message(airport, "both", daily + residual)])
-
-counter = """
-const fs = require('node:fs');
-const enc = require('js-tiktoken').getEncoding('o200k_base');
-const packets = JSON.parse(fs.readFileSync(0, 'utf8'));
-for (const row of packets) {
-  const counts = row.map(body => enc.encode(body).length);
-  console.log(JSON.parse(row[0])[0], ...counts, counts[1] + counts[2]);
-}
-"""
-subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
-```
+To reproduce the token columns, install `js-tiktoken@1.0.21` in a scratch directory and run `python <checkout>/bench/replay-airport-outages.py <path-to-flights.csv> --tokens` from there.
 
 ### How can three airport workers return one reproducible sample for review?
 
