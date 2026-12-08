@@ -1365,18 +1365,19 @@ else switch (command) {
     const autoCheck = check === 'auto';
     const seed = options['fixture-seed'];
     const cap = options['max-checks'];
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks'].includes(key)) ||
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks','summary'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage','sample','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
+        (options.summary !== undefined && (options.summary !== true || cap === undefined)) ||
         (cap !== undefined && (!select || !check || options.preview || options.plan ||
           typeof cap !== 'string' || !/^[1-9][0-9]*$/.test(cap) || !Number.isSafeInteger(Number(cap)))) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.plan !== undefined && (options.plan !== true || !select || !check)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan | --max-checks N with --check] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan | --max-checks N [--summary] with --check] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {openRouterProbePlan} = await import('./probe-plan.mjs');
@@ -1409,8 +1410,18 @@ else switch (command) {
         if (plan.lookupErrors.length) process.exitCode=1;
         const reviewedChecks = runs.filter(run => run.receipt?.review?.verdict === 'accepted' ||
           run.receipt?.review?.verdict === 'incorrect').length;
+        const outputRuns = options.summary ? runs.map(({model,check,receipt,error}) => {
+          if (!receipt) return {model,check,error};
+          const {delegationId,status,served,reasonCode,retryAt,retryAtBasis,attempts} = receipt;
+          const complete = attempts?.length && attempts.every(a => a.usageComplete === true &&
+            Number.isSafeInteger(a.inputTokens) && a.inputTokens >= 0 &&
+            Number.isSafeInteger(a.outputTokens) && a.outputTokens >= 0);
+          const workerTokens = complete ? attempts.reduce((n,a) => n+a.inputTokens+a.outputTokens,0) : null;
+          return {model,check,delegationId,status,served,verdict:receipt.review?.verdict ?? null,
+            workerTokens,reasonCode,retryAt,retryAtBasis};
+        }) : runs;
         console.log(JSON.stringify({pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
-          pendingChecksInPlan:plan.pendingChecks-reviewedChecks,runs,lookupErrors:plan.lookupErrors}, null, 2));
+          pendingChecksInPlan:plan.pendingChecks-reviewedChecks,runs:outputRuns,lookupErrors:plan.lookupErrors}, null, 2));
         break;
       }
       target = plan.models[0]?.model;

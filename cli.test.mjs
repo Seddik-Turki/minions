@@ -10,7 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 test('probe rejects unsupported selectors before preparing a live route', () => {
-  for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''],
+  for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''], ['--summary'],
     ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['--plan'], ['groq','--plan','--check','log'], ['--unreviewed-openrouter','--max-checks','2'], ['groq','--fixture-seed','0'],
     ['groq','--check','log','--fixture-seed','-1'], ['groq','--since','2020-01-01T00:00:00Z']]) {
     const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
@@ -295,6 +295,13 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.equal(waiting.pendingChecksInPlan,2);
   assert.equal(waiting.runs.length,1);
   assert.equal(waiting.runs[0].receipt.reasonCode,'retry_after_reset');
+  const briefWait = batch('2','--summary');
+  assert.equal(briefWait.status,1);
+  const blocked = JSON.parse(briefWait.stdout).runs[0];
+  assert.equal(blocked.reasonCode,'retry_after_reset');
+  assert.equal(blocked.retryAt,waiting.runs[0].receipt.retryAt);
+  assert.equal(blocked.workerTokens,null);
+  assert.equal(blocked.verdict,null);
   env.TEST_NOW = String(Date.parse(waiting.runs[0].receipt.retryAt)+1000);
   env.TEST_ANSWER = trial.runs.find(row=>row.verified).answer;
   const retry = batch('1');
@@ -303,6 +310,18 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.deepEqual(resumed.runs.map(run=>run.check),['coverage']);
   assert.equal(resumed.pendingChecksAtStart,2);
   assert.equal(resumed.pendingChecksInPlan,1);
+  env.TEST_ANSWER = sample.code;
+  const compact = batch('1','--summary');
+  assert.equal(compact.status,0,compact.stderr);
+  const summary = JSON.parse(compact.stdout);
+  assert.equal(summary.reviewedChecks,1);
+  assert.equal(summary.pendingChecksInPlan,0);
+  assert.equal(summary.runs[0].check,'sample');
+  assert.equal(summary.runs[0].served.model,model);
+  assert.ok(summary.runs[0].delegationId);
+  assert.equal(summary.runs[0].verdict,'accepted');
+  assert.equal(summary.runs[0].workerTokens,30);
+  assert.ok(!compact.stdout.includes('checkInput') && !compact.stdout.includes(sample.code));
   for (const invalid of ['0','-1','1.5','9007199254740992']) {
     assert.match(batch(invalid).stderr,/Usage:/);
   }
