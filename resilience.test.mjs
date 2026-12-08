@@ -303,7 +303,20 @@ test('Codestral requires legacy opt-in and distinguishes plan denial from exhaus
     const worker = await freshWorker('mistral-' + index);
     const result = await worker.delegate(request);
     assert.equal(result.attempts[0].reason, reason);
-    if (reason === 'plan_required') assert.equal(result.attempts[0].providerCode, '2314');
+    if (reason === 'plan_required') {
+      assert.equal(result.attempts[0].providerCode, '2314');
+      const before = calls;
+      const cached = await worker.delegate(request);
+      assert.equal(calls,before);
+      for (const reply of [result,cached]) {
+        assert.equal(reply.reasonCode,'plan_required');
+        assert.equal(reply.retryAt,undefined);
+        assert.match(reply.reason,/another free worker/);
+      }
+    } else {
+      assert.equal(result.reasonCode,'retry_after_reset');
+      assert.ok(result.retryAt);
+    }
   }
 });
 

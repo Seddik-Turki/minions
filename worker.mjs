@@ -1021,7 +1021,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         error.cooldownBasis='model-recheck';
       } else if (([401,402,403].includes(r.status) && error.reason!=='consent_required') || r.status>=500) {
         error.cooldown=Date.now()+(r.status>=500?30000:120000);
-        error.cooldownBasis='provider-recheck';
+        error.cooldownBasis=error.reason==='plan_required' ? 'plan-required' : 'provider-recheck';
       }
       if(r.status===429 || r.status===503) {
         const now=Date.now();
@@ -1469,7 +1469,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   const resets=resetting.map(a=>a.until || a.cooldown);
   // Name the route behind the earliest retry time and whether the provider sent it or it is a recheck estimate.
   const earliest=resetting.reduce((best,a)=>!best || (a.until || a.cooldown)<(best.until || best.cooldown) ? a : best,null);
-  const retry=canRetryAfterReset ? {retryAt:new Date(Math.min(...resets)).toISOString(),
+  const planRequired=onlyRoute && attempts.some(a=>a.reason==='plan_required' || a.cooldownBasis==='plan-required');
+  const retry=canRetryAfterReset && !planRequired ? {retryAt:new Date(Math.min(...resets)).toISOString(),
     retryAtRoute:attemptRouteIds.get(earliest) ?? earliest.route,retryAtBasis:earliest.cooldownBasis ?? 'unknown'} : {};
   let reasonCode='routes_exhausted',reason='Free routes exhausted';
   if(!candidates.length) {
@@ -1490,6 +1491,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   } else if(sizedOut===attempts.length) {
     reasonCode='context_too_large';
     reason='Input exceeds every eligible route limit. Retry with a shorter task or smaller excerpts.';
+  } else if(planRequired) {
+    reasonCode='plan_required';
+    reason='Mistral reports that this account has no API entitlement. Choose another free worker.';
   } else if(canRetryAfterReset) {
     reasonCode='retry_after_reset';
     reason=`${resets.length} eligible route(s) are cooling down; ${inertIds.size} cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.`;
