@@ -232,6 +232,23 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.deepEqual(sampleReceipt.probe,{check:'sample_cutoff',fixtureSeed:'7'});
   assert.deepEqual(preview(...auto),{status:'no_unreviewed_model',model:null,check:null,since:cutoff,lookupErrors:[]});
   assert.equal(preview('--check','auto','--fixture-seed','8').check,'log');
+  await writeFile(memory,'');
+  env.TEST_ANSWER = 'wrong';
+  const batch = (...limit) => cmd('--unreviewed-openrouter',...auto,'--max-checks',...limit);
+  const partial = batch('2');
+  assert.equal(partial.status,1,partial.stderr);
+  const report = JSON.parse(partial.stdout);
+  assert.equal(report.pendingChecksAtStart,3);
+  assert.deepEqual(report.runs.map(r=>[r.model,r.check,r.receipt.review.verdict]),
+    [[model,'log','incorrect'],[model,'coverage','incorrect']]);
+  env.TEST_ANSWER = sample.code;
+  const remaining = batch('2');
+  assert.equal(remaining.status,0,remaining.stderr);
+  assert.deepEqual(JSON.parse(remaining.stdout).runs.map(r=>r.check),['sample']);
+  assert.deepEqual(JSON.parse(batch('2').stdout).runs,[]);
+  for (const invalid of ['0','-1','1.5','9007199254740992']) {
+    assert.match(batch(invalid).stderr,/Usage:/);
+  }
 });
 
 test('CLI and MCP show the same check-specific evidence for a discovered worker',async t=>{

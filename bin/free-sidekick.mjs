@@ -1364,22 +1364,50 @@ else switch (command) {
     let check = options.check;
     const autoCheck = check === 'auto';
     const seed = options['fixture-seed'];
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since'].includes(key)) ||
+    const cap = options['max-checks'];
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage','sample','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
+        (cap !== undefined && (!select || !autoCheck || options.preview || options.plan ||
+          typeof cap !== 'string' || !/^[1-9][0-9]*$/.test(cap) || !Number.isSafeInteger(Number(cap)))) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.plan !== undefined && (options.plan !== true || !autoCheck)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan with --check auto] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan or --max-checks N with --check auto] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {openRouterProbePlan} = await import('./probe-plan.mjs');
       const plan = await openRouterProbePlan(workspaceFrom(options), check, seed, options.since);
       if (options.plan) {
         console.log(JSON.stringify(plan, null, 2));
+        break;
+      }
+      if (cap !== undefined) {
+        const runs = [];
+        if (plan.models.length) {
+          await prepareEnvironment(options, {openCodeOnly:false});
+          const {runProbe} = await import('./run-probe.mjs');
+          batch: for (const {model,checks} of plan.models) {
+            for (const name of checks) {
+              try {
+                const receipt = await runProbe(model,name,seed);
+                runs.push({model,check:name,receipt});
+                if (!receipt.verified) process.exitCode=1;
+                if (receipt.status !== 'completed') break batch;
+              } catch (error) {
+                runs.push({model,check:name,error:error.message});
+                process.exitCode=1;
+                break batch;
+              }
+              if (runs.length === Number(cap)) break batch;
+            }
+          }
+        }
+        if (plan.lookupErrors.length) process.exitCode=1;
+        console.log(JSON.stringify({pendingChecksAtStart:plan.pendingChecks,runs,lookupErrors:plan.lookupErrors}, null, 2));
         break;
       }
       target = plan.models[0]?.model;

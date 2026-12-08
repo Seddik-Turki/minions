@@ -1,10 +1,10 @@
 import {InvalidProbeCutoff} from './bin/history.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
-import {coverageAnswer,coverageProbeFixture,logProbeFixture,sampleProbeFixture,probeNames} from './probe-fixture.mjs';
-import {randomUUID} from 'node:crypto';
+import {probeNames} from './probe-fixture.mjs';
+import {runProbe} from './bin/run-probe.mjs';
 import {readFile} from 'node:fs/promises';
-import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
+import {delegate,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
@@ -234,31 +234,14 @@ async function respond(msg){
   }
   return {jsonrpc:'2.0',id:msg.id,result};
 }
-async function runProbe(onlyRoute) {
-  const check = process.argv[4];
-  const seed = process.argv[5];
-  const name = check?.slice(2).replace(/-check$/, '');
-  const fixtures = {coverage:coverageProbeFixture, log:logProbeFixture, sample:sampleProbeFixture};
-  const fixture = Object.hasOwn(fixtures, name) ? fixtures[name](seed) : null;
-  const probe = fixture ? {check:probeNames[name],fixtureSeed:seed ?? null} : null;
-  const code = fixture?.code ?? randomUUID();
-  const task = fixture?.task ?? 'Read the terminal capture and return the verification code exactly.';
-  const terminalOutput = fixture?.terminalOutput ?? 'Worker verification code: '+code;
-  const result = await delegate({task,terminalOutput,nativeFallback:false,onlyRoute});
-  const verified = verifiedProbe(result,code) && (!fixture || result.answer.trim() === code);
-  const review=result.status==='completed'
-    ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'},probe)
-    : null;
-  console.log(JSON.stringify({...result,...(probe ? {probe,checkInput:terminalOutput} : {}),
-    ...(fixture?.requestIds ? {coverageAnswer:coverageAnswer(fixture,result.answer)} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
-  if(!verified) process.exitCode=1;
-}
 if(process.argv[2]==='--probe-openrouter' || process.argv[2]==='--probe'){
   const requested=process.argv[3];
   try {
     if(process.argv[2]==='--probe-openrouter' && !requested?.endsWith(':free'))
       throw Error('Supply an exact OpenRouter :free model ID');
-    await runProbe(requested);
+    const receipt = await runProbe(requested,process.argv[4]?.slice(2).replace(/-check$/, ''),process.argv[5]);
+    console.log(JSON.stringify(receipt));
+    if (!receipt.verified) process.exitCode=1;
   } catch(error) {
     console.error(error.message==='Unknown onlyRoute ID'
       ? 'Unknown probe route '+JSON.stringify(requested)+'. Use a configured route ID or an exact OpenRouter model ID ending in :free.'
