@@ -69,6 +69,16 @@ The first successful delegation proves one route works. Ask your agent “show m
 
 For each provider the user chooses, check current free terms and overage controls, guide private sign-in or key entry, and run a synthetic `probe <route-id>`. Report which model answered. The parent can delegate to eligible workers across providers. Its own Codex or Claude Code balance stays separate. Quotas measured in requests, credits and Cloudflare Neurons have no common monthly token total. For a new or changed provider, follow the [integration workflow](skills/free-sidekick/REFERENCE.md#provider-research-and-integration).
 
+Free capacity depends on the provider account you connect. Examples checked December 8, 2026:
+
+| Provider | Published limit | What it means for a handoff |
+|---|---|---|
+| [Groq](https://console.groq.com/docs/rate-limits) | GPT-OSS-120B lists 200,000 tokens and 1,000 requests per day, with per-minute limits too. | Across 30 days the daily token ceiling alone gives at most 6 million rate-limited tokens on this model. Other traffic in the organization uses the same allowance. |
+| [OpenRouter](https://openrouter.ai/docs/api/reference/limits) | An account with no credit purchases normally gets 50 free-model requests per day. | Selecting another free model still draws on the account's daily request allowance. |
+| [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) | 10,000 Neurons per day across the account. | The number of tokens this covers depends on the model and the mix of input and output. |
+
+Use the provider dashboard to check your remaining allowance before a large batch.
+
 ### Claude Code plugin
 
 Run these commands inside Claude Code:
