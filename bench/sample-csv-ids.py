@@ -117,9 +117,10 @@ def main():
     try:
         chosen = sample(candidates(), args.seed, args.count)
         cutoff = rank(chosen[-1], args.seed) if len(chosen) == args.count else None
-        for path, limit in shallow_limits:
-            if cutoff is None or limit < cutoff:
-                raise ValueError(f"{path}: sample depth cannot certify the requested count")
+        unresolved = [f"{path}: sample depth cannot certify the requested count"
+                      for path, limit in shallow_limits if cutoff is None or limit < cutoff]
+        if unresolved:
+            raise ValueError("\n".join(unresolved))
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     packet = {"spec": spec, "ids": chosen}

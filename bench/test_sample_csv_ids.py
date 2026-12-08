@@ -95,6 +95,15 @@ class MergeSampleTests(unittest.TestCase):
                 result = subprocess.run(args, capture_output=True)
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, b"")
+            packet("deep", [ids[0], ids[3]], 1)
+            for order in [(deep, shallow), (shallow, deep)]:
+                result = subprocess.run(cmd + ["--merge", "--reuse-samples", "--count", "3", *order],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr.splitlines(),
+                                 [f"{path}: sample depth cannot certify the requested count" for path in order])
+            packet("deep", [ids[0], ids[3], ids[4]], 4)
             packet("shallow", [], 1)
             self.assertEqual(json.loads(subprocess.check_output(merge + ["5"]))["ids"],
                              [ids[0], ids[3], ids[4]])

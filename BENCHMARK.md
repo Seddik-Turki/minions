@@ -1644,7 +1644,7 @@ print("byte boundaries checked", cuts, "longer certified prefix", improved)
 
 Suppose a reviewer asks for the first 12 missing-delay flights each month. The saved Newark, JFK and LaGuardia packets contain their first 4, 8 and 20 eligible IDs respectively, ranked with the same seed. On the pinned flights export, the coordinator can certify May, September and October directly. In December the tentative 12 happen to equal the full scan, but Newark's packet leaves open the possibility of an earlier omitted ID. In the eight other months the tentative list misses one to three flights.
 
-Use `--merge --reuse-samples --count 12` with the expected shard roster and shared source revision. A short packet (fewer IDs than its assigned depth) exhausts that shard. For a full packet shallower than 12, its last-ranked ID bounds every omitted ID. If the combined twelfth ID ranks at or before every such boundary, the selection is exact. An unresolved boundary makes the command exit 1 with the packet path and empty stdout. This relies on each worker returning its true local sample. Default merges continue to require matching counts.
+Use `--merge --reuse-samples --count 12` with the expected shard roster and shared source revision. A short packet (fewer IDs than its assigned depth) exhausts that shard. For a full packet shallower than 12, its last-ranked ID bounds every omitted ID. If the combined twelfth ID ranks at or before every such boundary, the selection is exact. Unresolved boundaries make the command exit 1 with each affected packet path on stderr and empty stdout. This relies on each worker returning its true local sample. Default merges continue to require matching counts.
 
 Replay from the checkout root with `FLIGHTS_CSV` pointing to the pinned CSV. Each worker input below contains one airport's prefiltered eligible IDs.
 
@@ -1690,6 +1690,53 @@ with tempfile.TemporaryDirectory() as tmp:
             assert result.returncode == 1 and not result.stdout
             assert b"cannot certify" in result.stderr
         print(month, result.returncode, len(set(truth) - set(sorted(candidates, key=key)[:12])))
+```
+
+### Should the coordinator retry all shallow samples at once?
+
+For the same 12-flight monthly audit, start with depths **3 at EWR, 4 at JFK and 20 at LGA**. The merge diagnostic lists every packet whose remaining IDs could change the answer. EWR appeared in all 12 monthly diagnostics, JFK in seven, and LGA in none. Refreshing every listed packet at depth 12 took **19 worker replies in 12 follow-up rounds**. Refreshing EWR first and checking the cutoff again took **15 replies in 15 rounds**. The EWR reply settled JFK's boundary in January, March, June and November. May, July and December still needed JFK. Both policies reproduced the ordered full-scan sample in all 12 months. Rounds count dependent requests within each month, summed across months. Worker latency and token usage were unmeasured.
+
+Append this block to the mixed-depth replay above. Each retry replaces that airport's entire saved packet. The coordinator chooses retries from the current merge diagnostic. Only the final assertion uses the full-data answer.
+
+```python
+totals = {}
+for policy in ("parallel", "EWR first"):
+    replies = rounds = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for month, shards in sorted(groups.items()):
+            merge = cmd + ["--merge", "--reuse-samples", "--count", "12"]
+            paths = {}
+            def refresh(airport, depth):
+                packet = paths[airport]
+                packet.write_bytes(subprocess.check_output(cmd + [str(packet.with_suffix(".csv")),
+                    "--count", str(depth), "--shard-id", airport]))
+            for airport, depth in [("EWR", 3), ("JFK", 4), ("LGA", 20)]:
+                paths[airport] = Path(tmp, airport + ".json")
+                paths[airport].with_suffix(".csv").write_text(
+                    "rownames\n" + "\n".join(shards[airport]), encoding="utf-8")
+                refresh(airport, depth)
+                merge.extend(["--expect-shard", airport])
+            refreshed = set()
+            while True:
+                result = subprocess.run(merge + list(map(str, paths.values())), capture_output=True, text=True)
+                if result.returncode == 0:
+                    truth = sorted((v for values in shards.values() for v in values), key=key)[:12]
+                    assert json.loads(result.stdout)["ids"] == truth
+                    break
+                lines = result.stderr.splitlines()
+                need = [a for a, p in paths.items()
+                        if f"{p}: sample depth cannot certify the requested count" in lines]
+                assert result.returncode == 1 and not result.stdout and need and len(need) == len(lines)
+                batch = need if policy == "parallel" else need[:1]
+                assert refreshed.isdisjoint(batch)
+                for airport in batch:
+                    refresh(airport, 12)
+                refreshed.update(batch)
+                rounds += 1
+                replies += len(batch)
+    totals[policy] = (replies, rounds)
+assert totals == {"parallel": (19, 12), "EWR first": (15, 15)}
+print(totals)
 ```
 
 ### Does receiving 20 sampled IDs prove every airport replied?
