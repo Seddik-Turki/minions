@@ -24,7 +24,12 @@ test('exact OpenRouter discovery inspects only the requested model', async () =>
     await writeFile(preload, `const base = 'https://openrouter.ai/api/v1/models';
       const free = {supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
       globalThis.fetch = async url => {
-        if (url === base) return Response.json({data:['a','b'].map(id=>({...free,id:'fixture/'+id+':free'}))});
+        if (url === base) return Response.json({data:[
+          ...['a','b','paid-endpoint'].map(id=>({...free,id:'fixture/'+id+':free'})),
+          {id:'fixture/no-prices:free', supported_parameters:['tools']}
+        ]});
+        if (url === base+'/fixture/paid-endpoint:free/endpoints')
+          return Response.json({data:{endpoints:[{...free,pricing:{prompt:'0',completion:'0.01'}}]}});
         if (url === base+'/fixture/a:free/endpoints') return Response.json({data:{endpoints:[free]}});
         throw Error('Unexpected lookup '+url);
       };`);
@@ -36,6 +41,20 @@ test('exact OpenRouter discovery inspects only the requested model', async () =>
     assert.deepEqual(report.models.map(row=>row.model), ['fixture/a:free']);
     assert.deepEqual(report.lookupErrors, []);
     assert.equal(report.catalogCandidates, 1);
+    assert.deepEqual(report.exactLookup, {model:'fixture/a:free', status:'eligible_endpoint'});
+    for (const [id, status, exit] of [
+      ['fixture/no-prices:free', 'catalog_requirements_unconfirmed', 0],
+      ['fixture/paid-endpoint:free', 'no_eligible_endpoint', 0],
+      ['fixture/b:free', 'endpoint_lookup_failed', 1],
+      ['fixture/missing:free', 'not_listed', 0]
+    ]) {
+      const result = lookup(id);
+      assert.equal(result.status, exit);
+      assert.deepEqual(JSON.parse(result.stdout).exactLookup, {model:id, status});
+    }
+    const all = spawnSync(process.execPath, args.slice(0,-1), {encoding:'utf8'});
+    assert.equal(all.status, 0);
+    assert.equal(Object.hasOwn(JSON.parse(all.stdout), 'exactLookup'), false);
     const absent = lookup('fixture/missing:free');
     assert.equal(absent.status, 0);
     assert.deepEqual(JSON.parse(absent.stdout).models, []);

@@ -52,7 +52,17 @@ export async function discoverOpenRouter(onlyModel,signal) {
   for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));
   models.sort((a,b)=>a.model.localeCompare(b.model));
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
-  return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
+  const report={observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
+  if(onlyModel!==undefined) {
+    let status;
+    if(models.length) status='eligible_endpoint';
+    else if(lookupErrors.length) status='endpoint_lookup_failed';
+    else if(candidates.length) status='no_eligible_endpoint';
+    else if(inventory.some(row=>plainObject(row) && row.id===onlyModel)) status='catalog_requirements_unconfirmed';
+    else status='not_listed';
+    report.exactLookup={model:onlyModel,status};
+  }
+  return report;
 }
 // Match the product identifier exactly: some vendors offer both paid and free products.
 const subscriptionSources=new Map([
