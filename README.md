@@ -35,9 +35,9 @@ You'll need Node.js 22+ and access to a free inference route. Hosted workers use
 
 ### Ask your coding agent
 
-Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. If you already have the checkout that ran the pilot, include its absolute folder path in the message so your agent uses the same build. Testers specifically invited to the development build can use its [branch-specific instructions](https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator#ask-your-coding-agent).
+Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. If you already have the checkout that ran the pilot, include its absolute folder path in the message so your agent uses the same build. For a fresh copy of this launch demo, use the branch named in the prompt.
 
-> Use Minions in this project: https://github.com/seddik-degla-ai/minions. Use the checkout path I supplied if present. Set it up with free workers and show me one verified delegation. If the link returns 404, look for bin/free-sidekick.mjs in nearby project folders. My checkout may have another name. Ask me for its path if you miss it. If I have no checkout, use Git to clone and guide me through any invitation or private sign-in. Follow the README in that checkout for this host and use FreeOnly.
+> Use Minions in this project: https://github.com/seddik-degla-ai/minions. Use the checkout path I supplied if present. For a fresh clone of this demo, select the codex/launch-build-log-replay branch. Set it up with free workers and show me one verified delegation. If the link returns 404, look for bin/free-sidekick.mjs in nearby project folders. My checkout may have another name. Ask me for its path if you miss it. If I have no checkout, use Git to clone and guide me through any invitation or private sign-in. Follow the README in that checkout for this host and use FreeOnly.
 
 **For the agent handling that request:**
 
@@ -85,7 +85,7 @@ For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path i
 ### Project install for Codex or Claude Code
 
 ```sh
-git clone https://github.com/seddik-degla-ai/minions.git
+git clone --branch codex/launch-build-log-replay --single-branch https://github.com/seddik-degla-ai/minions.git
 cd minions
 node bin/free-sidekick.mjs install --workspace "/path/to/your/project" --fallback FreeOnly
 ```
