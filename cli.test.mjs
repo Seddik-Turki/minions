@@ -1338,8 +1338,8 @@ test('providers inspect gives a public dossier for supported, catalog-only and u
     groq:{id:'groq',doc:'https://console.groq.com/docs',models:{
       a:model('openai/gpt-oss-120b',{limit:{context:131072},modalities:{input:['text']}}),
       b:model('lab/unrouted-mini')}},
-    google:{id:'google',models:{a:model('gemini-3.5-flash')}},
-    'google-vertex':{id:'google-vertex',models:{a:model('gemini-3.5-flash')}},
+    google:{id:'google',models:{a:model('gemini-3.6-flash')}},
+    'google-vertex':{id:'google-vertex',models:{a:model('gemini-3.6-flash')}},
     'cloudflare-workers-ai':{id:'cloudflare-workers-ai',models:{a:model('@cf/openai/gpt-oss-120b')}},
     'cloudflare-ai-gateway':{id:'cloudflare-ai-gateway',models:{a:model('@cf/openai/gpt-oss-120b')}},
     ovhcloud:{id:'ovhcloud',models:{a:model('gpt-oss-120b')}},
@@ -2260,7 +2260,7 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
       globalThis.fetch=async()=>{
         const entries=[['opencode-go','example-free',0],['opencode','example-free',0],['openrouter','lab/a:free',0],['lmstudio','local',0],['other','b',2]];
         // Second phase: the same Gemini model under Google's Developer API (aliased to gemini) and under Vertex AI.
-        if(process.env.TEST_GOOGLE) entries.push(['google','gemini-3.5-flash',0],['google','gemini-unrouted-lite',0],['google-vertex','gemini-3.5-flash',0]);
+        if(process.env.TEST_GOOGLE) entries.push(['google','gemini-3.6-flash',0],['google','gemini-unrouted-lite',0],['google-vertex','gemini-3.6-flash',0]);
         const catalog={};
         for(const [id,model,price] of entries) {
           catalog[id]??={id,models:{}};

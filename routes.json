@@ -209,7 +209,7 @@
     "profile": "sidekick-gemini-flash",
     "platform": "gemini",
     "transport": "direct",
-    "model": "gemini-3.5-flash",
+    "model": "gemini-3.6-flash",
     "tier": "free-account",
     "capabilities": [
       "text",
@@ -223,9 +223,9 @@
     ],
     "source": "https://aistudio.google.com/docs/pricing",
     "card": {
-      "name": "Gemini 3.5 Flash",
+      "name": "Gemini 3.6 Flash",
       "summary": "Strong all-rounder with long context; reads code, logs and screenshots.",
-      "cautions": "Free tier trains on inputs and is often overloaded (503s, 30-45 s replies); 3.6-3.8 Flash were unavailable on 2026-11-21.",
+      "cautions": "Google lists standard input and output as free on eligible projects. Check project quota in AI Studio and probe this model to verify tool access. Free-tier data may be used to improve products.",
       "speed": "slow"
     }
   },
