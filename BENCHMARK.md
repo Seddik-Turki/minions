@@ -1534,3 +1534,43 @@ for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
         print(label, missing, len(certain), len(set(exact) - set(provisional)))
 print(outages)
 ```
+
+### Does receiving 20 sampled IDs prove every airport replied?
+
+Run the CSV sampler on the annual selection and each of its 12 monthly subsets. Withhold one entire airport packet per run, keeping the other two. Across **39 omissions**, every merge returned 20 distinct IDs and every sample differed from the complete export. Each omitted packet displaced **2 to 11** of the correct IDs. On the annual export, omitting Newark displaced six, omitting JFK displaced seven and omitting LaGuardia displaced seven. In this experiment the missing worker sent no first reply, so the host has no rank boundary for that partition.
+
+For a scheduled job, keep the expected packet paths with the worker assignments. Pass all three named paths to `--merge` from a fresh run directory. A missing path produces an error before the merger prints a result. Discovering inputs by listing whichever files arrived silently changes the population. A worker that scanned its full partition and found zero eligible IDs can return a valid packet with an empty ID array. File presence alone cannot establish that the worker read the correct export.
+
+Append this replay to the annual and monthly setup above and run it from the checkout root. Each worker CSV here contains only the prefiltered eligible IDs.
+
+```python
+import subprocess, tempfile
+from itertools import combinations
+
+sampler = Path("bench/sample-csv-ids.py").resolve()
+settings = ["--id", "rownames", "--seed", "minions-flight-audit-v1", "--count", "20"]
+losses = Counter()
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
+        reference = sorted((f for ids in shards.values() for f in ids), key=rank)[:20]
+        packets = {}
+        for airport, ids in shards.items():
+            csv_path = folder / (airport + ".csv")
+            csv_path.write_text("rownames\n" + "".join(f"{f}\n" for f in ids), encoding="ascii")
+            packet = folder / (airport + ".json")
+            packet.write_bytes(subprocess.check_output([sys.executable, sampler, csv_path, *settings]))
+            packets[airport] = packet
+        for keep in combinations(sorted(packets), 2):
+            output = subprocess.check_output([sys.executable, sampler, "--merge", *settings,
+                                              *(packets[o] for o in keep)])
+            selected = list(map(int, json.loads(output)["ids"]))
+            missing, = shards.keys() - set(keep)
+            lost = len(set(reference) - set(selected))
+            assert len(selected) == 20 and lost == len(set(reference) & set(shards[missing]))
+            losses[lost] += 1
+            if label == "annual":
+                print(missing, lost)
+print(sorted(losses.items()))
+assert sum(losses.values()) == 39 and (min(losses), max(losses)) == (2, 11)
+```
