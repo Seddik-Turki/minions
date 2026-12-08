@@ -27879,6 +27879,85 @@ for label, counts in totals.items():
 print(example)
 ```
 
+#### Can a worker reuse a converted report's citation in the source XML?
+
+In the pinned Jenkins xUnit archive, 129 fixture directories had both `input.xml` and `result.xml`. Only 22 pairs parsed with unqualified JUnit roots on both sides. Nine of those converted reports contained failures or errors, covering 14 case occurrences. For each, we opened the original at the converted report's one-based suite and case position.
+
+| First difference at the cited source position | Failing output cases |
+|---|---:|
+| Position absent | 1 |
+| Suite, class or case label differed | 2 |
+| Ordered failure/error element kinds or multiplicities differed | 3 |
+| Diagnostic attributes or concatenated descendant text differed | 5 |
+| All checked fields matched | 3 |
+
+For `customTool/testcase2`, suite 5, case 1 has the same three labels in both files. The source has two failure elements, while the converted report has one. Quoting “the first failure” from the other file therefore requires checking the actual diagnostic. Preserve the report identity when handing a citation to another worker. If that worker needs the original, resolve its location and check the evidence there.
+
+This comparison uses exact parsed labels, diagnostic order, sorted attribute pairs and descendant text, including whitespace. A body difference can be formatting alone. A match does not establish byte identity or preserve nested XML structure. The denominator covers paired fixtures with the indicated roots and outcomes.
+
+Run this replay with the pinned Jenkins xUnit ZIP as its only argument.
+
+```python
+import hashlib, sys
+from collections import Counter
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+def cases(raw):
+    root = ET.fromstring(raw)
+    if root.tag not in {"testsuite", "testsuites"}:
+        return None
+    rows = {}
+    for i, suite in enumerate(root.iter("testsuite"), 1):
+        for j, case in enumerate(suite.findall("testcase"), 1):
+            labels = suite.get("name"), case.get("classname"), case.get("name")
+            kinds = tuple(child.tag for child in case if child.tag in {"failure", "error"})
+            bodies = tuple((tuple(sorted(c.attrib.items())), "".join(c.itertext())) for c in case if c.tag in {"failure", "error"})
+            rows[i, j] = labels, kinds, bodies
+    return rows
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "d346082a58cde5561c06ad23011661b59cf2cc4857e9ed14bf63f72b50f0d8f3"
+totals, locations = Counter(), Counter()
+examples = {}
+with ZipFile(path) as archive:
+    names = set(archive.namelist())
+    for output in sorted(names):
+        if "/src/test/resources/" not in output or not output.endswith("/result.xml"):
+            continue
+        source = output.removesuffix("result.xml") + "input.xml"
+        if source not in names:
+            continue
+        totals["pairs"] += 1
+        try:
+            before, after = cases(archive.read(source)), cases(archive.read(output))
+        except ET.ParseError:
+            continue
+        if before is None or after is None:
+            continue
+        totals["junit_pairs"] += 1
+        totals["with_output_failure"] += any(kinds for _, kinds, _ in after.values())
+        for coord, (labels, kinds, bodies) in after.items():
+            if not kinds:
+                continue
+            if coord not in before:
+                status = "missing_position"
+            else:
+                old_labels, old_kinds, old_bodies = before[coord]
+                if old_labels != labels:
+                    status = "different_labels"
+                elif old_kinds != kinds:
+                    status = "different_diagnostics"
+                else:
+                    status = "same_projected_evidence" if old_bodies == bodies else "different_bodies"
+            locations[status] += 1
+            examples.setdefault(status, (source.split("/types/")[-1], coord, before[coord][:2] if coord in before else None, (labels, kinds)))
+print(dict(totals), dict(locations))
+for status in sorted(examples):
+    print(status, examples[status])
+```
+
 ### How much of a tester download comes from Git history?
 
 At Minions commit `b6448c0f`, the installable npm tarball was 1,559,108 bytes and contained 471 release files. The cloneable development-branch bundle was 7,997,235 bytes. Those downloads differ in both contents and format. To isolate the contribution of history, we cloned the bundle into a temporary bare repository, created one parentless commit with the same root tree, and bundled that snapshot with the same Git executable and one packing thread. The snapshot bundle was 2,802,365 bytes. The two Git bundles differed by about 5.19 MB while delivering exactly the same 574 checkout paths (root tree `1e36cd3f6ceaf032367dfedd4dec2ca03a071350`). Compressed sizes can vary with the Git pack and snapshot commit metadata.
