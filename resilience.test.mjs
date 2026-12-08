@@ -296,6 +296,7 @@ test('Codestral requires legacy opt-in and distinguishes plan denial from exhaus
   process.env[opt] = '1';
   for (const [index, [payload, reason]] of [
     [{code:2314}, 'plan_required'], [{error:{code:'2314'}}, 'plan_required'],
+    [{code:2314, error:{code:'payment_required'}}, 'plan_required'],
     [{error:{code:'quota_exhausted'}}, 'quota_exhausted']
   ].entries()) {
     body = payload;

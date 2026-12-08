@@ -921,12 +921,12 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
         // Messages and generated tool arguments can echo input. Keep only a provider code.
         const body=await r.json().catch(()=>null);
         const code=body?.error?.code;
-        if(route.platform==='mistral' && r.status===402 && [body?.code,code].some(c=>c===2314 || c==='2314'))
-          receipt.providerCode='2314';
         const recognized=route.platform==='groq' && r.status===400
           ? ['tool_use_failed','context_length_exceeded','invalid_request_error'].includes(code)
           : typeof code==='string' && /^[a-z_]{3,40}$/.test(code);
-        if(recognized) receipt.providerCode=code;
+        if(route.platform==='mistral' && r.status===402 && [body?.code,code].some(c=>c===2314 || c==='2314'))
+          receipt.providerCode='2314';
+        else if(recognized) receipt.providerCode=code;
       }
       error.reason=({400:'request_rejected',401:'credentials_rejected',402:'quota_exhausted',403:'access_denied',404:'model_unavailable',413:'context_too_large',429:'rate_limited'})[r.status] || 'upstream_error';
       if(receipt.providerCode==='2314') {
