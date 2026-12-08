@@ -1235,3 +1235,53 @@ Append this check to the replay above. The byte boundary is the start of the pay
 positive_payloads = sum(bool(line_numbers) for line_numbers in seen.values())
 assert (len(wheels), occurrences, len(seen), positive_payloads) == (27, 11548, 3911, 0)
 ```
+
+### Does a one-line source citation fit in a worker reply?
+
+A host reviewing a package upgrade can ask for the changed line as evidence. Even a reply containing just that line can exceed the available bytes. Across the same 27 wheels, the 11,548 Python member occurrences contain 3,955,481 physical lines. The counts below include repeated source across releases. Each line keeps its original terminator, if present. The allowance applies to the raw excerpt alone.
+
+| Excerpt allowance | Lines over allowance | Affected file occurrences | Affected releases |
+| ---: | ---: | ---: | ---: |
+| 1,024 bytes | 229 | 29 | 27 |
+| 4,096 bytes | 133 | 19 | 19 |
+| 8,192 bytes | 57 | 19 | 19 |
+
+For example, line 74 of `pip/_vendor/pygments/unistring.py` in pip 22.0 is 10,458 bytes. For a check about one character range on that line, the worker can return the wheel identity, path, line number, byte offset and matching excerpt. A reviewer who needs the whole declaration can request consecutive byte ranges and reassemble them against the pinned source. Reserve space separately for coordinates and serialization when the cap applies to the whole reply.
+
+Run after the wheel-manifest check above.
+
+```python
+from collections import Counter
+caps = (1024, 4096, 8192)
+line_count = 0
+oversized = Counter()
+files = Counter()
+releases = {cap: set() for cap in caps}
+worst = (0, "", "", 0)
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for entry in archive.infolist():
+            if not (entry.filename.startswith("pip/") and entry.filename.endswith(".py")):
+                continue
+            with archive.open(entry) as source:
+                peak = 0
+                for number, raw in enumerate(source, 1):
+                    width = len(raw)
+                    line_count += 1
+                    peak = max(peak, width)
+                    if width > worst[0]:
+                        worst = (width, wheel.name, entry.filename, number)
+                    for cap in caps:
+                        oversized[cap] += width > cap
+                for cap in caps:
+                    if peak > cap:
+                        files[cap] += 1
+                        releases[cap].add(wheel.name)
+print(line_count, worst)
+for cap in caps:
+    print(cap, oversized[cap], files[cap], len(releases[cap]))
+assert line_count == 3955481 and worst[0] == 10458
+assert [(oversized[c], files[c], len(releases[c])) for c in caps] == [
+    (229, 29, 27), (133, 19, 19), (57, 19, 19)
+]
+```
