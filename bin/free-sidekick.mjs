@@ -1370,13 +1370,13 @@ else switch (command) {
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage','sample','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
-        (cap !== undefined && (!select || !autoCheck || options.preview || options.plan ||
+        (cap !== undefined && (!select || !check || options.preview || options.plan ||
           typeof cap !== 'string' || !/^[1-9][0-9]*$/.test(cap) || !Number.isSafeInteger(Number(cap)))) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
-        (options.plan !== undefined && (options.plan !== true || !autoCheck)) ||
+        (options.plan !== undefined && (options.plan !== true || !select || !check)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan or --max-checks N with --check auto] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--plan | --max-checks N with --check] [--since UTC]] [--check log|coverage|sample|auto [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {openRouterProbePlan} = await import('./probe-plan.mjs');

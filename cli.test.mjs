@@ -11,7 +11,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 test('probe rejects unsupported selectors before preparing a live route', () => {
   for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''],
-    ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['--plan'], ['--unreviewed-openrouter','--plan','--check','log'], ['groq','--fixture-seed','0'],
+    ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['--plan'], ['groq','--plan','--check','log'], ['--unreviewed-openrouter','--max-checks','2'], ['groq','--fixture-seed','0'],
     ['groq','--check','log','--fixture-seed','-1'], ['groq','--since','2020-01-01T00:00:00Z']]) {
     const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
     assert.equal(run.status, 1);
@@ -31,7 +31,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       if (target.startsWith(url+'/') && target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
       if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
         const {messages,model} = JSON.parse(options.body);
-        if (model !== (process.env.TEST_LOG_MODEL || 'test/c:free')) throw Error('Unexpected route '+model);
+        if (!process.env.TEST_COMPARE_MODELS && model !== (process.env.TEST_LOG_MODEL || 'test/c:free')) throw Error('Unexpected route '+model);
         const output = messages.find(m=>m.role==='tool');
         const failed = Array.from(output?.content.matchAll(/job ([a-f0-9-]+) failed/g) ?? [], m=>m[1]);
         const expected = failed.find(id=>!output.content.includes('job '+id+' retry succeeded'));
@@ -43,10 +43,11 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       throw Error('Unexpected inference or metadata call: '+target);
     };`);
   let partialPlan = '';
+  let compareModels = '';
   const run = (...flags) => JSON.parse(execFileSync(process.execPath, ['--import',pathToFileURL(mock).href,
     bin,'probe','--unreviewed-openrouter','--workspace',dir,...flags], {
     encoding:'utf8', env:{...process.env,SIDEKICK_MEMORY:memory, SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',
-      TEST_PARTIAL_PLAN:partialPlan, ALLOW_TEST_PROBE:flags.some(f=>f==='--preview' || f==='--plan') ? '' : '1'}
+      TEST_COMPARE_MODELS:compareModels, TEST_PARTIAL_PLAN:partialPlan, ALLOW_TEST_PROBE:flags.some(f=>f==='--preview' || f==='--plan') ? '' : '1'}
   }));
   const reviewed = (model,verdict) => ({kind:'answer_review',route:model,model,taskKind:'terminal',verdict});
   const rows = [reviewed('test/a:free','incorrect'),
@@ -140,6 +141,25 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     'since='+cutoff+'&since='+cutoff, 'other='+cutoff, 'since='+cutoff+'#ignored']) {
     assert.equal(rpc('resources/read',{uri:planUri+'/7?'+query}).error.code,-32602);
   }
+
+  await writeFile(memory,'');
+  compareModels = '1';
+  const named = ['--check','log','--fixture-seed','7'];
+  const candidates = run(...named,'--plan').models.map(row=>row.model);
+  assert.equal(candidates.length,3);
+  const firstBatch = run(...named,'--max-checks','2');
+  assert.equal(firstBatch.reviewedChecks,2);
+  assert.equal(firstBatch.pendingChecksInPlan,1);
+  assert.deepEqual(firstBatch.runs.map(r=>r.receipt.served.model),candidates.slice(0,2));
+  const lastBatch = run(...named,'--max-checks','2');
+  assert.deepEqual(lastBatch.runs.map(r=>r.receipt.served.model),candidates.slice(2));
+  for (const {receipt} of [...firstBatch.runs,...lastBatch.runs]) {
+    assert.deepEqual(receipt.probe,{check:'unrecovered_job',fixtureSeed:'7'});
+    assert.equal(receipt.checkInput,firstBatch.runs[0].receipt.checkInput);
+    assert.equal(receipt.review.verdict,'accepted');
+  }
+  assert.equal(run(...named,'--plan').pendingChecks,0);
+  assert.equal(run('--check','coverage','--fixture-seed','7','--plan').pendingChecks,3);
 
 });
 
@@ -3060,7 +3080,7 @@ test('Bash output capture preserves separate streams and only replaces recoverab
     cwd:dir, env:{...process.env,CLAUDE_PROJECT_DIR:dir},
     encoding:'utf8', input:JSON.stringify({cwd:dir, session_id:'fixture',
       hook_event_name:'PostToolUse',tool_name:'Bash',tool_response:response,...extra})});
-  const stdout='stage π\r\n'.repeat(2400)+'incident-87311';
+  const stdout='stage Ï€\r\n'.repeat(2400)+'incident-87311';
   const stderr='one diagnostic\n';
   const response={stdout,stderr,interrupted:false,isImage:false};
   assert.equal(capture({...response,stdout:'ok'}).trim(),'');
