@@ -2053,6 +2053,29 @@ test('doctor shows the last observed quota windows from local history, omitting 
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
 });
+test('POSIX key entry preserves existing keys and refuses a damaged store', async t => {
+  const config = await mkdtemp(path.join(tmpdir(), 'minions-posix-keys-'));
+  t.after(() => rm(config, {recursive:true, force:true}));
+  const file = path.join(config, 'free-sidekick', 'keys.json');
+  // Exercise the non-Windows code path even when CI runs on Windows.
+  const preloads = process.platform === 'win32'
+    ? ['--import', 'data:text/javascript,Object.defineProperty(process,"platform",{value:"linux"})'] : [];
+  const save = id => spawnSync(process.execPath, [...preloads, bin, 'keys', 'set', id], {
+    env:{...process.env, XDG_CONFIG_HOME:config}, input:'synthetic-test-value\n', encoding:'utf8'
+  });
+  assert.equal(save('groq').status, 0);
+  assert.equal(save('openrouter').status, 0);
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')), {groq:'synthetic-test-value',openrouter:'synthetic-test-value'});
+  for (const damaged of ['{"groq":"synthetic-old"', '[]', 'null', '{"groq":42}']) {
+    await writeFile(file, damaged);
+    const result = save('groq');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /saved key store is unreadable/);
+    assert.doesNotMatch(result.stdout + result.stderr, /synthetic-/);
+    assert.equal(await readFile(file, 'utf8'), damaged);
+  }
+});
+
 test('keys set-account saves only the Cloudflare account ID, and doctor names the missing half',async t=>{
   const {dir:home}=await ownedTempDir(t,'minions-partial-account-');
   await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{throw Error('offline');};");

@@ -150,10 +150,24 @@ function loadSavedKeys(ids = Object.keys(providers)) {
     catch { console.error('free-sidekick: saved key store is unreadable.'); }
   } else if (existsSync(posixKeyFile())) {
     try {
-      const saved = JSON.parse(readFileSync(posixKeyFile(), 'utf8'));
+      const saved = readPosixKeys(posixKeyFile());
       for (const id of missing) if (saved[id]) process.env[keyVariable(id)] = saved[id];
     } catch { console.error('free-sidekick: saved key store is unreadable.'); }
   }
+}
+
+function readPosixKeys(file) {
+  let text;
+  try { text = readFileSync(file, 'utf8'); }
+  catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+  const keys = JSON.parse(text);
+  if (!keys || typeof keys !== 'object' || Array.isArray(keys) ||
+      Object.values(keys).some(value => typeof value !== 'string'))
+    throw Error('Invalid saved key store');
+  return keys;
 }
 
 async function readHidden(prompt) {
@@ -230,8 +244,9 @@ async function setKey(id, options = {}, issuedKey) {
     const value = issuedKey ?? await readHidden(`Enter your ${providers[id]} free-tier key: `);
     if (!value) fail('No key entered.');
     const file = posixKeyFile();
-    let saved = {};
-    try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+    let saved;
+    try { saved = readPosixKeys(file); }
+    catch { fail('The saved key store is unreadable. Restore it before saving another key.'); }
     saved[id] = value;
     atomicWrite(file, JSON.stringify(saved), 0o600);
     chmodSync(file, 0o600);
