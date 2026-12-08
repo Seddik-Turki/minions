@@ -3011,3 +3011,65 @@ for (const m of months) {
 }
 console.log(totals);
 ```
+
+### How much does a smaller retry cost for a compressed workload handoff?
+
+A coordinator can request a replacement block when a worker reply is lost. To identify blocks that arrive out of order, each compact JSON reply carries the month, the zero-based start index in the shared sorted roster and a base64 string. The worker compresses each block of exact one-byte estimates separately using raw DEFLATE at level 9. Each reply ends in LF. The comparison packs the same block with the exact four-bit-plus-overflow rule and uses the same three-field envelope.
+
+| Maximum aircraft per block | Replies | Compressed reply bytes | Compressed reply tokens | Largest compressed reply (tokens) | Overflow reply tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,096 (one block per month) | 11 | 27,142 | 18,351 | 1,717 | 21,028 |
+| 1,024 | 43 | 28,227 | 19,111 | 609 | 21,258 |
+| 256 | 142 | 31,941 | 21,336 | 181 | 22,080 |
+| 64 | 549 | 46,919 | 30,368 | 72 | 25,282 |
+
+At 1,024 aircraft per block, the initial handoff used 760 additional tokens across eleven months and the largest single replacement reply fell from 1,717 to 609 tokens. For a 200-token reply allowance, 256 was the largest tested block width that fit every compressed reply. At width 64, the overflow format used 5,086 fewer tokens in total. Message framing, retry requests and roster synchronization would add costs. The replay sends every initial block once and verifies all 34,828 recovered estimates after reversing the reply order within each month.
+
+Save the counter below as `count-history-blocks.cjs` and run `python bench/replay-aircraft-recovery.py flights.csv --history-packets | node count-history-blocks.cjs` with `js-tiktoken@1.0.21`. Counts use `o200k_base`, Node 24.19.0 and its bundled zlib `1.3.2.1-motley-3246f1b`. Other compressor versions can emit a different byte stream.
+
+```js
+const assert = require('node:assert/strict');
+const { deflateRawSync, inflateRawSync } = require('node:zlib');
+const { getEncoding } = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const { months } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+
+for (const width of [4096, 1024, 256, 64]) {
+  let replies = 0, tokens = 0, largest = 0, bytes = 0, overflowTokens = 0;
+  for (const month of months) {
+    const bodies = [];
+    for (let start = 0; start < month.exactList.length; start += width) {
+      const raw = Buffer.from(month.exactList.slice(start, start + width));
+      const data = deflateRawSync(raw, { level: 9 }).toString('base64');
+      const body = JSON.stringify([month.month, start, data]) + '\n';
+      const capped = Buffer.alloc(Math.ceil(raw.length / 2));
+      const extras = [];
+      for (const [i, value] of raw.entries()) {
+        capped[i >> 1] |= Math.min(value, 15) << (4 * (i % 2));
+        if (value >= 15) extras.push(value - 15);
+      }
+      const overflow = Buffer.concat([capped, Buffer.from(extras)]).toString('base64');
+      overflowTokens += enc.encode(JSON.stringify([month.month, start, overflow]) + '\n').length;
+      const size = enc.encode(body).length;
+      tokens += size;
+      bytes += Buffer.byteLength(body);
+      largest = Math.max(largest, size);
+      bodies.push(body);
+      replies++;
+    }
+    const restored = new Array(month.monthRosterSize).fill(null);
+    for (const body of bodies.reverse()) {
+      const [id, start, data] = JSON.parse(body);
+      assert.equal(id, month.month);
+      const block = inflateRawSync(Buffer.from(data, 'base64'));
+      assert.equal(block.length, Math.min(width, restored.length - start));
+      for (let i = 0; i < block.length; i++) {
+        assert.equal(restored[start + i], null);
+        restored[start + i] = block[i];
+      }
+    }
+    assert.deepEqual(restored, month.exactList);
+  }
+  console.log(width, replies, bytes, tokens, largest, overflowTokens);
+}
+```
