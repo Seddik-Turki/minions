@@ -3246,3 +3246,20 @@ Run `python bench/replay-bgl-tag-leaders.py BGL.zip --tokens` with Python 3.11+ 
 | December | 778 | 498 | 5 | 60 | 50 | 608 |
 
 For the tag name alone, the short replies used 3,116 tokens against 5,049 for full daily histograms, a 38.3% reduction. Asking for the exact winning count added 90 requests and 90 answers, bringing the total to 5,131. The full histograms cost 82 fewer tokens over the six months and also carry every other tag count. November and December still favored the two-round exchange. This accounting assumes the initial daily assignments are already in place and excludes prompts, tool framing and billing.
+
+### Should workers with small daily histograms send everything?
+
+The worker can count its distinct alert tags before sending the first reply. With `--full-through N`, a worker with at most N tags sends the full date and count object. Other workers send their top tag, its count and the daily omission cap. The coordinator can distinguish the two-field complete reply from the three-field capped reply. It certifies the monthly leader, then requests any missing counts needed for that leader's exact total.
+
+| Full through this many daily tags | Complete replies out of 184 | Follow-ups | First-reply tokens | Request and answer tokens | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 40 | 90 | 3,054 | 2,015 | 5,069 |
+| 2 | 84 | 52 | 3,259 | 1,169 | 4,428 |
+| 3 | 123 | 36 | 3,684 | 811 | 4,495 |
+| 4 | 151 | 17 | 4,162 | 387 | 4,549 |
+| 5 | 172 | 5 | 4,649 | 112 | 4,761 |
+| 6 | 181 | 1 | 4,919 | 22 | 4,941 |
+
+On these six months, sending complete histograms through two tags used the fewest total tokens among the six tested cutoffs. Raising the cutoff from one to two spent 205 extra tokens up front and saved 846 follow-up tokens. Raising it again to three avoided 16 more follow-ups but increased the total by 67 tokens. This matters when the coordinator needs the exact winning count and the additional round of worker calls has its own latency or request limit.
+
+Reproduce a row with `python bench/replay-bgl-tag-leaders.py BGL.zip --full-through 2 --tokens`. The thresholds were compared on the same pinned archive. They establish a trade-off for this workload. A different distribution of daily tags can change which cutoff is cheapest.

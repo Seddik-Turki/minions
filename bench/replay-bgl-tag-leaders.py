@@ -6,7 +6,11 @@ pin = "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
 parser = argparse.ArgumentParser(description="Replay BGL monthly alert-tag leaders from daily worker counts.")
 parser.add_argument("archive")
 parser.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
+parser.add_argument("--full-through", type=int, metavar="N",
+                    help="send complete counts on dates with at most N distinct alert tags")
 args = parser.parse_args()
+if args.full_through is not None and args.full_through < 0:
+    parser.error("--full-through must be nonnegative")
 with open(args.archive, "rb") as source:
     if hashlib.file_digest(source, "sha256").hexdigest() != pin:
         raise SystemExit("BGL archive differs from the pinned SHA-256")
@@ -41,12 +45,20 @@ results = []
 bodies = []
 for month in range(7, 13):
     full, short, requests, answers = [], [], [], []
+    complete_replies = 0
     for day in range(1, monthrange(2005, month)[1] + 1):
         date = f"2005.{month:02}.{day:02}"
         items = sorted(daily.get(date, {}).items(), key=lambda item: (-item[1], item[0]))
         full.append(body(date, dict(items)))
-        short.append(body(date, dict(items[:1]), items[1][1] if len(items) > 1 else 0))
-    received = [json.loads(message) for message in short]
+        if args.full_through is not None and len(items) <= args.full_through:
+            short.append(full[-1])
+            complete_replies += 1
+        else:
+            short.append(body(date, dict(items[:1]), items[1][1] if len(items) > 1 else 0))
+    received = []
+    for message in short:
+        date, counts, *omission = json.loads(message)
+        received.append((date, counts, omission[0] if omission else 0))
     leaders = certify([(counts, cap) for date, counts, cap in received])
     if len(leaders) != 1:
         raise ValueError(f"Month {month}: unique winner required for exact-count follow-up")
@@ -66,6 +78,8 @@ for month in range(7, 13):
     assert [leader] == [tag for tag in truth if truth[tag] == max(truth.values())]
     assert total == truth[leader]
     results.append({"month": month, "leader": leader, "count": total, "followups": len(requests)})
+    if args.full_through is not None:
+        results[-1].update(fullThrough=args.full_through, fullReplies=complete_replies)
     bodies.append([full, short, requests, answers])
 
 if args.tokens:
@@ -77,5 +91,6 @@ console.log(JSON.stringify(months.map(groups => groups.map(messages =>
 """
     output = subprocess.check_output(["node", "-e", script], input=json.dumps(bodies), text=True)
     for result, costs in zip(results, json.loads(output), strict=True):
-        result["tokens"] = dict(zip(("full", "short", "requests", "answers"), costs, strict=True))
+        initial = "short" if args.full_through is None else "mixed"
+        result["tokens"] = dict(zip(("full", initial, "requests", "answers"), costs, strict=True))
 print(json.dumps(results, indent=2))
