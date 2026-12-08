@@ -1498,6 +1498,19 @@ A worker that already holds both missing airports' schedules can derive a shorte
 
 On the pinned export, this saves 58 to 180 raw bytes per retry against a full reply, with exact recovery in all six scenarios. It requires the same schedule snapshot at both ends. These figures exclude distributing that schedule and sending the short command that identifies the outage.
 
+How much does the retry cost when the request also enters model context? Add `--tokens` to the parity replay. Each cell below counts the request and reply as separate compact JSON messages, each ending in LF, using js-tiktoken 1.0.21 and o200k_base. The full request names the returning airport and asks for its flat bitmap. The shared-schedule request also names the peer that remains offline. The selective request supplies a base64 selection bitmap. Each reply includes the airport, reply type and base64 flags.
+
+| Stayed online | Returning | Full request + reply | Shared schedule | Selective bitmap |
+| --- | --- | ---: | ---: | ---: |
+| EWR | JFK | 6 + 311 | 9 + 290 | 348 + 104 |
+| EWR | LGA | 6 + 415 | 9 + 318 | 362 + 104 |
+| JFK | EWR | 6 + 353 | 9 + 313 | 390 + 147 |
+| JFK | LGA | 6 + 415 | 9 + 345 | 405 + 147 |
+| LGA | EWR | 6 + 353 | 9 + 310 | 348 + 90 |
+| LGA | JFK | 6 + 311 | 9 + 289 | 356 + 90 |
+
+The shared schedule saves 18 to 94 tokens per exchange against the full retry. The selective bitmap gives the shortest reply in every case, but specifying the selection makes all six exchanges larger than a full retry. These counts cover the two message bodies. Model prompts, tool envelopes, worker reasoning and initial schedule distribution are outside the measurement.
+
 
 
 

@@ -104,7 +104,12 @@ def recover_aligned(city_roster, rosters, offline, peers, parity_packet):
     return restored
 
 
-def parity_study(bitmaps, scheduled, flagged):
+def token_counts(rows):
+    output = subprocess.check_output(["node", "-e", TOKENIZER], input=json.dumps(rows), text=True)
+    return json.loads(output)
+
+
+def parity_study(bitmaps, scheduled, flagged, tokens=False):
     # Little-endian conversion pads the high end of shorter airport packets with zeros.
     width = max(map(len, bitmaps.values()))
     parity = 0
@@ -141,6 +146,7 @@ def parity_study(bitmaps, scheduled, flagged):
         restored = recover_aligned(city_roster, rosters, offline, peers, aligned_packet)
         if restored != bitmaps[offline]:
             raise ValueError(f"Aligned parity recovery failed for {offline}")
+    retry_bodies = {}
     aligned_outages = {}
     double_outages = {}
     for survivor, body in bitmaps.items():
@@ -179,10 +185,22 @@ def parity_study(bitmaps, scheduled, flagged):
             retries[returning] = {"requestBitmapBytes": len(request), "replyBitmapBytes": len(reply),
                                   "fullReplyBytes": len(bitmaps[returning]), "sharedRosterKeys": len(shared),
                                   "sharedRosterReplyBytes": len(shared_reply)}
+            if tokens:
+                full_request = json.dumps([returning, "flat"], separators=(",", ":")) + "\n"
+                shared_request = json.dumps([returning, "shared", missing_peer], separators=(",", ":")) + "\n"
+                retry_bodies[survivor, returning] = [
+                    full_request, message(returning, "flat", bitmaps[returning]),
+                    shared_request, message(returning, "shared", shared_reply),
+                    message(returning, "select", request), message(returning, "selected", reply)]
         aligned_outages[survivor] = {
             "confirmedMatch": len(aligned_certain), "confirmedZero": len(city_roster) - len(aligned_possible),
             "unresolved": len(aligned_unknown), "newlySettled": len(unknown - aligned_unknown),
             "newlyUnresolved": len(aligned_unknown - unknown), "retryByReturningAirport": retries}
+    if tokens:
+        for (survivor, returning), counts in zip(retry_bodies, token_counts(list(retry_bodies.values())), strict=True):
+            retry = aligned_outages[survivor]["retryByReturningAirport"][returning]
+            retry["tokens"] = {name: {"request": counts[i], "reply": counts[i + 1]}
+                               for name, i in (("full", 0), ("shared", 2), ("selected", 4))}
     return {"flatCacheBytes": sum(map(len, bitmaps.values())), "parityCacheBytes": len(parity_packet),
             "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes, "twoOfflineBySurvivingAirport": double_outages,
             "alignedParityCacheBytes": len(aligned_packet), "alignedTwoOfflineBySurvivingAirport": aligned_outages}
@@ -261,12 +279,11 @@ def replay(path, tokens, parity=False):
             bodies.append([message(airport, "flat", flat), message(airport, "daily", daily),
                            message(airport, "residual", residual), message(airport, "both", daily + residual)])
     if tokens:
-        output = subprocess.check_output(["node", "-e", TOKENIZER], input=json.dumps(bodies), text=True)
-        for airport, counts in zip(sorted(packets), json.loads(output), strict=True):
+        for airport, counts in zip(sorted(packets), token_counts(bodies), strict=True):
             report["airports"][airport]["tokens"] = dict(zip(["flat","daily","residual","joined"],counts,strict=True))
             report["airports"][airport]["tokens"]["separate"] = counts[1] + counts[2]
     if parity:
-        report["parity"] = parity_study(flat_packets, scheduled, flagged)
+        report["parity"] = parity_study(flat_packets, scheduled, flagged, tokens)
     return report
 
 
