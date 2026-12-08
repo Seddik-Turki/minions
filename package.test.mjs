@@ -63,6 +63,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
     const replay=JSON.parse(execFileSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],
       {env:isolated,cwd:dir,encoding:'utf8'}));
+    const nestedDoctor = execFileSync(process.execPath,[cli,'doctor','--workspace',dir],
+      {env:isolated,cwd:installed,encoding:'utf8'});
+    assert.match(nestedDoctor,/node bin\/free-sidekick\.mjs keys set groq/);
+    assert.match(nestedDoctor,/node bin\/free-sidekick\.mjs keys login openrouter/);
     const originalLog=(await readFile(path.join(root,'demo','asset-build.log'),'utf8')).split(/\r\n|\r|\n/);
     assert.deepEqual(replay.evidence,[8,7,10].map(line=>({line,text:originalLog[line-1]})));
     const timerReplay=execFileSync(process.execPath,[path.join(installed,'demo','replay-retry-delay.mjs')],

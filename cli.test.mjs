@@ -1848,9 +1848,9 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
     const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
     const keyLine=id=>doctorMissing.stdout.split('\n').find(l=>l.includes(providers.find(p=>p.id===id).label+':'))??'';
-    assert.match(keyLine('openrouter'),/free-sidekick keys login openrouter/);
+    assert.match(keyLine('openrouter'),/node .*free-sidekick\.mjs'? keys login openrouter/);
     assert.doesNotMatch(keyLine('openrouter'),/key found/);
-    assert.match(keyLine('groq'),/free-sidekick keys set groq/);
+    assert.match(keyLine('groq'),/node .*free-sidekick\.mjs'? keys set groq/);
     assert.doesNotMatch(keyLine('groq'),/keys login/);
 
     const disabled={...base,SIDEKICK_OPENCODE_CLI:'0'};
@@ -2068,7 +2068,7 @@ test('keys set-account saves only the Cloudflare account ID, and doctor names th
 
   // Key only.
   const keyOnly=cli(['doctor','--workspace',home],{[cloudflare.keyEnv]:token});
-  assert.match(keyOnly.stdout,/Cloudflare Workers AI: key found, account ID missing.*free-sidekick keys set-account cloudflare --account <id>/);
+  assert.match(keyOnly.stdout,/Cloudflare Workers AI: key found, account ID missing.*node .*free-sidekick\.mjs'? keys set-account cloudflare --account <id>/);
   quiet(keyOnly,'doctor key only');
 
   // Saving the account ID: no key prompt, no value echoed, key stores unchanged.

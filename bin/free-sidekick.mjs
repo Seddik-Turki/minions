@@ -685,16 +685,17 @@ async function doctor(options) {
   const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
   console.log(`free-sidekick doctor · workspace ${workspace}\n`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
+  const launcher = setupLauncher();
   for (const p of keyed) {
     const hasKey = Boolean(process.env[p.keyEnv]);
     const needsAccount = p.accountEnv && !process.env[p.accountEnv];
     const ready = hasKey && !needsAccount;
     let setup = 'key found';
     if (!ready) {
-      if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
+      if (hasKey) setup = `key found, account ID missing; ${launcher} keys set-account ${p.id} --account <id>`;
       else {
         const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
-        const command = p.keySetupCommand ?? `free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
+        const command = p.keySetupCommand?.replace(/^free-sidekick /, () => launcher + ' ') ?? `${launcher} keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
         setup = `${state}, ${command}  (${p.signup})`;
       }
     }
