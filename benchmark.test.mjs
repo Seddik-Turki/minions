@@ -96,7 +96,7 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
   const input={file:'private-🌱.log'};
   const first=call('a',input);
   const returned=reply('a',[{type:'text',text:'é'},{type:'text',text:'東'}]);
-  const trace=[first,returned,first,returned,
+  const trace=[first,returned,first,returned,call('second',{}),reply('second','ok'),
     {...call('child',{x:42}),parent_tool_use_id:'parent'},
     {...reply('child','child output'),parent_tool_use_id:'parent'},end,
     end,call('b',{}),reply('b',[{type:'image',source:{data:'fake'}}]),end,
@@ -111,11 +111,18 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
   assert.ok(!output.includes(input.file));
   const [{results}]=JSON.parse(output);
   const [measured,empty,...incomplete]=results.map(r=>r.parentToolTraffic);
-  const argumentBytes=Buffer.byteLength(JSON.stringify(input));
-  assert.deepEqual(measured,{argumentBytes,resultTextBytes:5,totalBytes:argumentBytes+5,complete:true});
-  assert.deepEqual(empty,{argumentBytes:0,resultTextBytes:0,totalBytes:0,complete:true});
-  assert.equal(incomplete.length,6);
-  for(const result of incomplete){assert.equal(result.complete,false);assert.equal(result.totalBytes,null);}
+  const argumentBytes=Buffer.byteLength(JSON.stringify(input))+2;
+  assert.deepEqual(measured,{argumentBytes,resultTextBytes:7,maxResultTextBytes:5,totalBytes:argumentBytes+7,complete:true});
+  assert.deepEqual(empty,{argumentBytes:0,resultTextBytes:0,maxResultTextBytes:0,totalBytes:0,complete:true});
+  assert.deepEqual(incomplete.map(result=>result.incompleteReasons),[
+    ['non_text_result'],['call_without_result'],['result_without_call'],
+    ['conflicting_call'],['conflicting_result'],['unfinished_turn']
+  ]);
+  for(const result of incomplete){
+    assert.equal(result.complete,false);
+    assert.equal(result.totalBytes,null);
+    assert.equal(result.maxResultTextBytes,null);
+  }
 });
 
 test('Codex item traffic counts recorded command and MCP fields once per turn',async t=>{
@@ -127,7 +134,7 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
   const done=item=>({type:'item.completed',item}),begin=item=>({type:'item.started',item});
   const records=[start,begin({...cmd,aggregated_output:'',status:'in_progress'}),done(cmd),done(cmd),done(mcp),end,
     start,done({...mcp,result:null,error:{message:'missing'},status:'failed'}),end,
-    start,done({...mcp,result:{content:mcp.result.content,structured_content:{extra:1}}}),end,
+    start,end,start,done({...mcp,result:{content:mcp.result.content,structured_content:{extra:1}}}),end,
     start,begin(cmd),end,start,done({id:'web',type:'web_search',query:'q'}),end,
     start,done(cmd),done({...cmd,aggregated_output:'different'}),end,
     start,done(cmd),{type:'turn.failed'},start,done(cmd)];
@@ -135,14 +142,19 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
   await writeFile(file,records.map(e=>JSON.stringify(e)).join('\n'));
   const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [{results}]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'}));
-  const [both,error,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
+  const [both,error,empty,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
   const mcpBytes=Buffer.byteLength(JSON.stringify(mcp.arguments));
   const args=mcpBytes+Buffer.byteLength(cmd.command);
-  assert.deepEqual(both,{argumentBytes:args,resultTextBytes:5,totalBytes:args+5,complete:true});
-  assert.deepEqual(error,{argumentBytes:mcpBytes,resultTextBytes:7,totalBytes:mcpBytes+7,complete:true});
+  assert.deepEqual(both,{argumentBytes:args,resultTextBytes:5,maxResultTextBytes:3,totalBytes:args+5,complete:true});
+  assert.deepEqual(error,{argumentBytes:mcpBytes,resultTextBytes:7,maxResultTextBytes:7,totalBytes:mcpBytes+7,complete:true});
+  assert.equal(empty.maxResultTextBytes,0);
   assert.equal(structured.resultTextBytes,2);
   assert.equal(unmeasured[0].argumentBytes,Buffer.byteLength(cmd.command));
-  for(const row of [structured,...unmeasured]){assert.equal(row.complete,false);assert.equal(row.totalBytes,null);}
+  for(const row of [structured,...unmeasured]){
+    assert.equal(row.complete,false);
+    assert.equal(row.totalBytes,null);
+    assert.equal(row.maxResultTextBytes,null);
+  }
 });
 
 test('benchmark totals count attempts once across polls, replays and follow-ups',async t=>{
@@ -406,4 +418,79 @@ test('matched-run fixtures keep the evidence where the scorer expects it, and ci
   const positions = {};
   for (let repeat = 0; repeat < 3; repeat++) order(repeat).forEach((arm, position) => { (positions[arm] ??= new Set()).add(position); });
   for (const arm of ['direct', 'neutral', 'explicit']) assert.equal(positions[arm].size, 3, arm);
+});
+
+test('usage compare reports a signed worker-inclusive difference and preserves unknowns', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'minions-usage-pair-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const file = join(dir, 'pair.json');
+  const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+  const read = () => JSON.parse(execFileSync(process.execPath, [bin,'usage','compare',file], {encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+  const report = (inputTokens, calls, workerUsage) => ({
+    initialUserTextSha256:'a'.repeat(64), workerUsage,
+    results:[{status:'success',inputTokens,outputTokens:2,calls,
+      parentToolTraffic:{complete:true,resultTextBytes:0,totalBytes:0}}]
+  });
+  const empty = {observedTurns:0,unmatchedCalls:0,turnsWithIncompleteUsage:0,reportedInputTokens:0,reportedOutputTokens:0};
+  const baseline = report(10, [], empty);
+  const minions = report(8, [{tool:'mcp__free-sidekick__delegate',workerReceipts:[{delegationId:'d',turn:1}]}],
+    {...empty,observedTurns:1,reportedInputTokens:5,reportedOutputTokens:1});
+  Object.assign(baseline.results[0].parentToolTraffic,{resultTextBytes:100,maxResultTextBytes:50,totalBytes:100});
+  Object.assign(minions.results[0].parentToolTraffic,{resultTextBytes:80,maxResultTextBytes:80,totalBytes:80});
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  const pair = read();
+  assert.deepEqual([pair.baseline.toolResultTextBytes,pair.minions.toolResultTextBytes,pair.baselineMinusMinionsToolResultTextBytes],[100,80,20]);
+  assert.deepEqual([pair.baseline.maxToolResultTextBytes,pair.minions.maxToolResultTextBytes,pair.baselineMinusMinionsMaxToolResultTextBytes],[50,80,-30]);
+  const withBom = '\uFEFF' + JSON.stringify([baseline,minions]);
+  for (const bytes of [Buffer.from(withBom), Buffer.from(withBom,'utf16le'), Buffer.from(withBom,'utf16le').swap16()]) {
+    await writeFile(file, bytes);
+    assert.deepEqual(read(), pair);
+  }
+  assert.equal(pair.initialUserTextMatch,true);
+  assert.deepEqual([pair.baseline.combinedReportedTokens,pair.minions.combinedReportedTokens,pair.baselineMinusMinionsReportedTokens],[12,16,-4]);
+  assert.equal(pair.baselineMinusMinionsCacheInclusiveTokens,null);
+  assert.equal(pair.baselineMinusMinionsReportedPercent,100 * -4 / 12);
+  assert.equal(pair.baselineMinusMinionsCacheInclusivePercent,null);
+  assert.deepEqual(pair.baseline.workerTokenBreakdown,{input:0,output:0,total:0});
+  assert.deepEqual(pair.minions.workerTokenBreakdown,{input:5,output:1,total:6});
+  delete minions.results[0].parentToolTraffic.maxResultTextBytes;
+  delete minions.results[0].inputTokens;
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  const missingHost = read();
+  assert.equal(missingHost.baselineMinusMinionsReportedTokens,null);
+  assert.equal(missingHost.baselineMinusMinionsMaxToolResultTextBytes,null);
+  assert.equal(missingHost.baselineMinusMinionsToolResultTextBytes,20);
+  assert.deepEqual(missingHost.minions.workerTokenBreakdown,pair.minions.workerTokenBreakdown);
+  minions.results[0].inputTokens=8;
+  Object.assign(baseline.results[0],{cacheReadTokens:15,cacheCreationTokens:5});
+  Object.assign(minions.results[0],{cacheReadTokens:1,cacheCreationTokens:1});
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  const cached = read();
+  assert.deepEqual([cached.baseline.combinedCacheInclusiveTokens,cached.minions.combinedCacheInclusiveTokens,
+    cached.baselineMinusMinionsCacheInclusiveTokens,cached.baselineMinusMinionsReportedTokens],[32,18,14,-4]);
+  assert.equal(cached.baselineMinusMinionsCacheInclusivePercent,43.75);
+  const zero = report(0,[],empty);
+  Object.assign(zero.results[0],{outputTokens:0,cacheReadTokens:0,cacheCreationTokens:0});
+  await writeFile(file, JSON.stringify([zero,minions]));
+  const zeroPair = read();
+  assert.equal(zeroPair.baselineMinusMinionsCacheInclusiveTokens,-18);
+  assert.equal(zeroPair.baselineMinusMinionsReportedPercent,null);
+  assert.equal(zeroPair.baselineMinusMinionsCacheInclusivePercent,null);
+  for (const arm of [baseline,minions]) {
+    arm.results[0].codexItemTraffic = arm.results[0].parentToolTraffic;
+    delete arm.results[0].parentToolTraffic;
+    arm.results[0].cacheReadTokens = 5;
+    delete arm.results[0].cacheCreationTokens;
+  }
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.equal(read().baselineMinusMinionsCacheInclusiveTokens,-4);
+  delete minions.initialUserTextSha256;
+  minions.workerUsage.turnsWithIncompleteUsage=1;
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.equal(read().baselineMinusMinionsReportedTokens,null);
+  assert.equal(read().initialUserTextMatch,null);
+  assert.equal(read().minions.workerTokenBreakdown,null);
+  minions.initialUserTextSha256='b'.repeat(64);
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.throws(read,/Initial user text differs/);
 });

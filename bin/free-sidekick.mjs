@@ -808,6 +808,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  usage compare PAIRED-SUMMARIES.json  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
@@ -891,6 +892,37 @@ else switch (command) {
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   case 'usage': {
+    if (options._[0] === 'compare') {
+      if (options._.length !== 2 || Object.keys(options).some(key => key !== '_'))
+        fail('Use usage compare PAIRED-SUMMARIES.json (baseline first)');
+      try {
+        const {decodeText} = await import('../decode-text.mjs');
+        const reports = JSON.parse(decodeText(readFileSync(options._[1])));
+        if (!Array.isArray(reports) || reports.length !== 2 ||
+            reports.some(report => !Array.isArray(report?.results) || !report.results.length ||
+              report.results.some(turn => !turn || (!turn.parentToolTraffic && !turn.codexItemTraffic))))
+          throw Error('Expected two transcript summaries in one array, baseline first');
+        const {compareCapture} = await import('../bench/compare-capture.mjs');
+        const {baseline, capture, baselineMinusCapture, initialUserTextMatch} = compareCapture(reports);
+        const usage = arm => ({
+          completed: arm.completed, reportedInputTokens: arm.reportedInputTokens,
+          reportedOutputTokens: arm.reportedOutputTokens, cacheReadTokens: arm.cacheReadTokens,
+          toolResultTextBytes: arm.toolResultTextBytes, maxToolResultTextBytes: arm.maxToolResultTextBytes,
+          cacheCreationTokens: arm.cacheCreationTokens, combinedReportedTokens: arm.combinedReportedTokens,
+          combinedCacheInclusiveTokens: arm.combinedCacheInclusiveTokens, workerTokenBreakdown: arm.workerTokenBreakdown
+        });
+        const percent = metric => baseline[metric] > 0 && baselineMinusCapture[metric] !== null
+          ? 100 * baselineMinusCapture[metric] / baseline[metric] : null;
+        console.log(JSON.stringify({host:baseline.host, initialUserTextMatch, baseline:usage(baseline),
+          minions:usage(capture), baselineMinusMinionsReportedTokens:baselineMinusCapture.combinedReportedTokens,
+          baselineMinusMinionsCacheInclusiveTokens:baselineMinusCapture.combinedCacheInclusiveTokens,
+          baselineMinusMinionsToolResultTextBytes:baselineMinusCapture.toolResultTextBytes,
+          baselineMinusMinionsMaxToolResultTextBytes:baselineMinusCapture.maxToolResultTextBytes,
+          baselineMinusMinionsReportedPercent:percent('combinedReportedTokens'),
+          baselineMinusMinionsCacheInclusivePercent:percent('combinedCacheInclusiveTokens')}));
+      } catch (error) { fail(error.message); }
+      break;
+    }
     if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json'].includes(key)) ||
         options.workspace === true || (options.json !== undefined && options.json !== true)) fail('Invalid usage options');
     const workspace = workspaceFrom(options);

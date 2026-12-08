@@ -55,14 +55,20 @@ async function workerUsage(results,historyPath) {
       if(attempts.length===turn.count || (!turn.attempts.length && attempts.length<turn.count)) turn.attempts=attempts;
     }
   }
+  const validCount = value => Number.isSafeInteger(value) && value >= 0;
+  function addCount(total, value) {
+    if (!validCount(value)) return total;
+    if (total === null || !Number.isSafeInteger(total + value)) return null;
+    return total + value;
+  }
   let reportedInputTokens=0,reportedOutputTokens=0,turnsWithIncompleteUsage=0;
   for(const {attempts,count,finished} of turns.values()) {
     let incomplete=!finished || count!==attempts.length;
     for(const attempt of attempts) {
       if(attempt.reason==='cooldown' && attempt.inputTokens===null && attempt.outputTokens===null) continue;
-      reportedInputTokens+=attempt.inputTokens??0;
-      reportedOutputTokens+=attempt.outputTokens??0;
-      if(attempt.usageComplete!==true || attempt.inputTokens===null || attempt.outputTokens===null) incomplete=true;
+      reportedInputTokens=addCount(reportedInputTokens,attempt.inputTokens);
+      reportedOutputTokens=addCount(reportedOutputTokens,attempt.outputTokens);
+      if(attempt.usageComplete!==true || !validCount(attempt.inputTokens) || !validCount(attempt.outputTokens)) incomplete=true;
     }
     if(incomplete) turnsWithIncompleteUsage++;
   }
@@ -98,18 +104,18 @@ function attachReceipts(call,content,id) {
 // incomplete: a missing or conflicting ID, a missing input or result, non-text result content, or an unmatched half.
 const digest=text=>createHash('sha256').update(text).digest('base64');
 const utf8Bytes=text=>Buffer.byteLength(text,'utf8');
-function newTraffic() {return {uses:new Map(),results:new Map(),incomplete:false};}
+function newTraffic() {return {uses:new Map(),results:new Map(),reasons:new Set()};}
 function recordToolUse(traffic,block) {
-  if(typeof block.id!=='string' || !block.id) {traffic.incomplete=true;return;}
+  if(typeof block.id!=='string' || !block.id) {traffic.reasons.add('missing_call_id');return;}
   let bytes=null,hash=null;
-  if(!block.input || typeof block.input!=='object' || Array.isArray(block.input)) traffic.incomplete=true;
+  if(!block.input || typeof block.input!=='object' || Array.isArray(block.input)) traffic.reasons.add('missing_or_invalid_arguments');
   else {const text=JSON.stringify(block.input);bytes=utf8Bytes(text);hash=digest(text);}
   const seen=traffic.uses.get(block.id);
   if(!seen) traffic.uses.set(block.id,{bytes,hash,name:block.name});
-  else if(seen.hash!==hash || seen.name!==block.name) traffic.incomplete=true; // conflicting invocation
+  else if(seen.hash!==hash || seen.name!==block.name) traffic.reasons.add('conflicting_call');
 }
 function recordToolResult(traffic,block) {
-  if(typeof block.tool_use_id!=='string' || !block.tool_use_id) {traffic.incomplete=true;return;}
+  if(typeof block.tool_use_id!=='string' || !block.tool_use_id) {traffic.reasons.add('missing_result_id');return;}
   const content=block.content;
   let text=null;
   if(typeof content==='string') text=content;
@@ -117,28 +123,34 @@ function recordToolResult(traffic,block) {
     text='';
     for(const part of content) {
       if(part?.type==='text' && typeof part.text==='string') text+=part.text;
-      else traffic.incomplete=true; // images, references and other non-text parts are not counted
+      else traffic.reasons.add('non_text_result');
     }
-  } else traffic.incomplete=true; // no result content
+  } else traffic.reasons.add('missing_result_content');
   const bytes=text===null?null:utf8Bytes(text);
   const hash=text===null?null:digest(JSON.stringify([Boolean(block.is_error),Array.isArray(content),content]));
   const seen=traffic.results.get(block.tool_use_id);
   if(!seen) traffic.results.set(block.tool_use_id,{bytes,hash});
-  else if(seen.hash!==hash) traffic.incomplete=true; // the same ID with a different result
+  else if(seen.hash!==hash) traffic.reasons.add('conflicting_result');
 }
 function trafficReport(traffic,partial) {
-  let incomplete=traffic.incomplete || partial;
-  let argumentBytes=0,resultTextBytes=0;
+  const reasons=new Set(traffic.reasons);
+  if(partial) reasons.add('unfinished_turn');
+  let argumentBytes=0,resultTextBytes=0,maxResultTextBytes=0;
   for(const [id,use] of traffic.uses) {
-    if(!traffic.results.has(id)) incomplete=true;
-    if(use.bytes===null) incomplete=true; else argumentBytes+=use.bytes;
+    if(!traffic.results.has(id)) reasons.add('call_without_result');
+    if(use.bytes!==null) argumentBytes+=use.bytes;
   }
   for(const [id,result] of traffic.results) {
-    if(!traffic.uses.has(id)) incomplete=true;
-    if(result.bytes===null) incomplete=true; else resultTextBytes+=result.bytes;
+    if(!traffic.uses.has(id)) reasons.add('result_without_call');
+    if(result.bytes!==null) {
+      resultTextBytes+=result.bytes;
+      maxResultTextBytes=Math.max(maxResultTextBytes,result.bytes);
+    }
   }
-  const complete=!incomplete;
-  return {argumentBytes,resultTextBytes,totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
+  const complete=reasons.size===0;
+  return {argumentBytes,resultTextBytes,maxResultTextBytes:complete?maxResultTextBytes:null,
+    totalBytes:complete?argumentBytes+resultTextBytes:null,complete,
+    ...(!complete && {incompleteReasons:[...reasons].sort()})};
 }
 
 // Codex item traffic for one turn: visible transcript fields only, not a claim about the model's exact context.
@@ -199,15 +211,19 @@ function recordCodexItem(traffic,eventType,item) {
 }
 function codexTrafficReport(traffic,incompleteTurn) {
   let incomplete=traffic.incomplete || incompleteTurn;
-  let argumentBytes=0,resultTextBytes=0;
+  let argumentBytes=0,resultTextBytes=0,maxResultTextBytes=0;
   for(const {measured,startedBytes} of traffic.items.values()) {
     if(!measured) {incomplete=true;argumentBytes+=startedBytes;continue;} // started without a completion
     if(measured.incomplete) incomplete=true;
     if(measured.argumentBytes!==null) argumentBytes+=measured.argumentBytes;
-    if(measured.resultTextBytes!==null) resultTextBytes+=measured.resultTextBytes;
+    if(measured.resultTextBytes!==null) {
+      resultTextBytes+=measured.resultTextBytes;
+      maxResultTextBytes=Math.max(maxResultTextBytes,measured.resultTextBytes);
+    }
   }
   const complete=!incomplete;
-  return {argumentBytes,resultTextBytes,totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
+  return {argumentBytes,resultTextBytes,maxResultTextBytes:complete?maxResultTextBytes:null,
+    totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
 }
 
 async function summarize(file,allowPartial,historyPath) {
@@ -217,6 +233,7 @@ async function summarize(file,allowPartial,historyPath) {
   let traffic=newTraffic();
   let codexTraffic=newCodexTraffic();
   let codex=false,turnOpen=false,lastMessage=null;
+  let initialMessageSeen=false, initialUserTextSha256=null;
   let line=0;
   const stream=createReadStream(file,{encoding:'utf8'});
   try {
@@ -224,6 +241,17 @@ async function summarize(file,allowPartial,historyPath) {
       line++;
       if(!raw.trim()) continue;
       const event=JSON.parse(raw);
+      if (!initialMessageSeen && ['user','assistant','turn.started','result'].includes(event.type)) {
+        initialMessageSeen=true;
+        if (event.type==='user' && !event.parent_tool_use_id) {
+          const content=event.message?.content;
+          const text=typeof content==='string' ? content :
+            Array.isArray(content) && content.length===1 && content[0]?.type==='text' ? content[0].text : null;
+          if (typeof text==='string' && text.length) {
+            initialUserTextSha256=createHash('sha256').update(text,'utf8').digest('hex');
+          }
+        }
+      }
       if(event.type==='turn.started') {
         codex=true;
         turnOpen=true;
@@ -297,7 +325,7 @@ async function summarize(file,allowPartial,historyPath) {
         cacheReadTokens:null,cacheCreationTokens:null,calls,
         ...(codex?{codexItemTraffic:codexTrafficReport(codexTraffic,true)}:{parentToolTraffic:trafficReport(traffic,true)})});
     } else if(!results.length || calls.length || turnOpen) throw Error('Missing result event after the last recorded work');
-    return {run:join(basename(dirname(file)),basename(file)),results,workerUsage:await workerUsage(results,historyPath)};
+    return {run:join(basename(dirname(file)),basename(file)),...(initialUserTextSha256 && {initialUserTextSha256}),results,workerUsage:await workerUsage(results,historyPath)};
   } catch(error) {
     throw Error(`${file} (line ${line}): ${error.message}`);
   } finally {
