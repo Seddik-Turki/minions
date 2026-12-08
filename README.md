@@ -35,11 +35,13 @@ You'll need Node.js 22+ and access to a free inference route. Hosted workers use
 
 ### Ask your coding agent
 
-Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. If you already have the checkout that ran the pilot, include its absolute folder path in the message so your agent uses the same build. For a fresh copy of this launch demo, use the branch named in the prompt.
+Open your project in Codex or Claude Code and paste this message. If you already have a Minions checkout, append its absolute path.
 
-> Use Minions in this project: https://github.com/seddik-degla-ai/minions. Use the checkout path I supplied if present. For a fresh clone of this demo, select the codex/launch-build-log-replay branch. Set it up with free workers and show me one verified delegation. If the link returns 404, look for bin/free-sidekick.mjs in nearby project folders. My checkout may have another name. Ask me for its path if you miss it. If I have no checkout, use Git to clone and guide me through any invitation or private sign-in. Follow the README in that checkout for this host and use FreeOnly.
+> Use Minions in this project. Follow the setup guide at https://github.com/seddik-degla-ai/minions/tree/codex/launch-build-log-replay or in my local Minions checkout. Set up free workers only and show me one verified delegation.
 
-**For the agent handling that request:**
+If GitHub returns 404 while signed out, use a checkout you already have or sign in with a GitHub account that has repository access. A new reader needs access before this quickstart can work.
+
+**Instructions for the host agent**
 
 1. Keep the absolute path to the user’s project. Check for Node.js 22+. Start with the supplied checkout path. If none was supplied, search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/seddik-degla-ai/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory. Git alone is sufficient. If an HTTPS clone needs authentication, check the effective credential helpers across scopes with `git config --show-scope --get-all credential.helper`. A configured helper can still require a private browser sign-in. On a machine with multiple GitHub accounts, a known GitHub username in `https://USERNAME@github.com/seddik-degla-ai/minions.git` can select the intended account. Keep tokens out of URLs and chat.
 2. From the checkout, run `node bin/free-sidekick.mjs connect --workspace "<project>" --host codex --fallback FreeOnly`. In Claude Code use `--host claude`. Substitute the actual project path. If the user requested a particular provider, use its documented connection mode from the start.
