@@ -679,3 +679,66 @@ for airport in ("EWR", "JFK", "LGA"):
         missed += any(known[h] < max(known) for h in winners)
     print(airport, total_only, capped, certified, missed)
 ```
+
+### Does requesting fewer airport counts also save tokens?
+
+The partial-reply study above eliminated 40.6% of the hourly counts. Across the same 1,095 retries, spelling out the requested hours as a JSON array actually increased total request and reply tokens. Encoding that same set as a single JSON integer saved **9,626 tokens (30.3%)** against fetching all hours. Bit 0 requests midnight, bit 23 requests 23:00, and replies contain one three-digit count per requested hour in ascending order.
+
+| Request to the airport worker | Request tokens | Reply tokens | Exchange tokens | Exchanges cheaper than fetching all |
+| --- | ---: | ---: | ---: | ---: |
+| JSON string `"all"` | 3,285 | 28,470 | 31,755 | baseline |
+| JSON array of hour numbers | 32,311 | 17,798 | 50,109 | 28 of 1,095 |
+| JSON integer encoding the hour set | 4,331 | 17,798 | 22,129 | 1,095 of 1,095 |
+
+Every request was decoded before constructing its reply, and every decoded reply recovered all the citywide peak hours. The comparison starts after receipt of the daily total and hourly cap. The parent and worker already share the date, airport and packet rules. These are o200k_base counts for two separately tokenized JSON bodies with final line feeds. They exclude the initial summary, protocol instructions, tool envelopes, and model reasoning. Append the following to the first and third airport replay blocks, with the same tokenizer installed.
+
+```python
+import subprocess
+
+def body(obj):
+    return json.dumps(obj, separators=(",", ":")) + "\n"
+
+exchanges = []
+for date, parts in sorted(counts.items()):
+    for airport, worker in sorted(parts.items()):
+        known = [sum(hist[h] for k, hist in parts.items() if k != airport) for h in range(24)]
+        hours = sorted(possible_hours(known, sum(worker.values()), max(worker.values())))
+        mask = sum(1 << h for h in hours)
+        full = {h: known[h] + worker[h] for h in range(24)}
+        row = []
+        for request in ["all", hours, mask]:
+            wire = body(request)
+            msg = json.loads(wire)
+            if msg == "all":
+                requested = list(range(24))
+            elif isinstance(msg, list):
+                requested = msg
+            else:
+                requested = [h for h in range(24) if msg & (1 << h)]
+            reply = body("".join(f"{worker[h]:03d}" for h in requested))
+            digits = json.loads(reply)
+            assert len(digits) == 3 * len(requested)
+            recovered = {h: known[h] + int(digits[3*i:3*i+3]) for i, h in enumerate(requested)}
+            assert leaders(recovered) == leaders(full)
+            row.append([wire, reply])
+        exchanges.append(row)
+
+measure = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+const stats = Array.from({length:3}, () => ({request:0, reply:0, wins:0, ties:0}));
+for (const row of rows) {
+  const costs = row.map(pair => pair.map(text => enc.encode(text).length));
+  const baseline = costs[0][0] + costs[0][1];
+  costs.forEach(([request, reply], i) => {
+    stats[i].request += request;
+    stats[i].reply += reply;
+    stats[i].wins += Number(request + reply < baseline);
+    stats[i].ties += Number(request + reply === baseline);
+  });
+}
+console.log(stats);
+"""
+subprocess.run(["node", "-e", measure], input=json.dumps(exchanges), text=True, check=True)
+```
