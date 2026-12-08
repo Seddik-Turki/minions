@@ -31,6 +31,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       if (target.startsWith(url+'/') && target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
       if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
         const {messages,model} = JSON.parse(options.body);
+        if (process.env.TEST_CALL_LOG) (await import('node:fs')).appendFileSync(process.env.TEST_CALL_LOG,model+'\\n');
         if (!process.env.TEST_COMPARE_MODELS && model !== (process.env.TEST_LOG_MODEL || 'test/c:free')) throw Error('Unexpected route '+model);
         const output = messages.find(m=>m.role==='tool');
         const failed = Array.from(output?.content.matchAll(/job ([a-f0-9-]+) failed/g) ?? [], m=>m[1]);
@@ -44,10 +45,11 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     };`);
   let partialPlan = '';
   let compareModels = '';
+  let callLog = '';
   const run = (...flags) => JSON.parse(execFileSync(process.execPath, ['--import',pathToFileURL(mock).href,
     bin,'probe','--unreviewed-openrouter','--workspace',dir,...flags], {
     encoding:'utf8', env:{...process.env,SIDEKICK_MEMORY:memory, SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',
-      TEST_COMPARE_MODELS:compareModels, TEST_PARTIAL_PLAN:partialPlan, ALLOW_TEST_PROBE:flags.some(f=>f==='--preview' || f==='--plan') ? '' : '1'}
+      TEST_CALL_LOG:callLog, TEST_COMPARE_MODELS:compareModels, TEST_PARTIAL_PLAN:partialPlan, ALLOW_TEST_PROBE:flags.some(f=>f==='--preview' || f==='--plan') ? '' : '1'}
   }));
   const reviewed = (model,verdict) => ({kind:'answer_review',route:model,model,taskKind:'terminal',verdict});
   const rows = [reviewed('test/a:free','incorrect'),
@@ -170,6 +172,31 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   }
   assert.equal(run(...named,'--plan').pendingChecks,0);
   assert.equal(run('--check','coverage','--fixture-seed','7','--plan').pendingChecks,3);
+
+  await writeFile(memory,'');
+  callLog = path.join(dir,'chat-models');
+  let interrupted;
+  assert.throws(() => run(...named,'--max-checks','3','--max-requests','3','--summary'), error => {
+    if (error.status !== 1) return false;
+    interrupted = JSON.parse(error.stdout);
+    return true;
+  });
+  assert.equal(interrupted.requestsUsed,3);
+  assert.equal(interrupted.reviewedChecks,1);
+  assert.equal(interrupted.pendingChecksInPlan,2);
+  assert.deepEqual(interrupted.runs.map(r=>[r.model,r.httpAttempts,r.verdict]),[
+    [candidates[0],2,'accepted'], [candidates[1],1,null]]);
+  assert.equal(interrupted.runs[1].attemptReason,'request_budget_reached');
+  assert.deepEqual((await readFile(callLog,'utf8')).trim().split('\n'),[candidates[0],candidates[0],candidates[1]]);
+  const outstanding = run(...named,'--plan').models.map(row=>row.model);
+  assert.deepEqual([...outstanding].sort(),candidates.slice(1).sort());
+  await writeFile(callLog,'');
+  const resumed = run(...named,'--max-checks','3','--max-requests','4','--summary');
+  assert.equal(resumed.requestsUsed,4);
+  assert.equal(resumed.reviewedChecks,2);
+  assert.equal(resumed.pendingChecksInPlan,0);
+  assert.deepEqual((await readFile(callLog,'utf8')).trim().split('\n'),outstanding.flatMap(model=>[model,model]));
+  assert.equal(run(...named,'--plan').pendingChecks,0);
 
 });
 
