@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {createReadStream} from 'node:fs';
+import {createTextReadStream} from '../decode-text.mjs';
 import {basename,dirname,join} from 'node:path';
 import {createInterface} from 'node:readline';
 
@@ -36,7 +36,7 @@ async function workerUsage(results,historyPath) {
     }
   }
   if(historyPath) {
-    const stream=createReadStream(historyPath,{encoding:'utf8'});
+    const stream=createTextReadStream(historyPath);
     const matched=new Map();
     try {
       for await(const raw of createInterface({input:stream,crlfDelay:Infinity})) {
@@ -236,7 +236,7 @@ export async function summarize(file,allowPartial=false,historyPath) {
   let codex=false,turnOpen=false,lastMessage=null;
   let initialMessageSeen=false, initialUserTextSha256=null;
   let line=0;
-  const stream=createReadStream(file,{encoding:'utf8'});
+  const stream=createTextReadStream(file);
   try {
     for await (const raw of createInterface({input:stream,crlfDelay:Infinity})) {
       line++;
