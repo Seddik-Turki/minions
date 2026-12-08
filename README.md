@@ -29,6 +29,14 @@ The orchestrator gives each worker a bounded task and the files it needs. It can
 This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.
 
 
+### How does Minions choose a worker for my task?
+
+For an unpinned task, Minions checks which connected models have the required capabilities, such as image input. It ranks eligible workers using task fit, recent completions, reviewed answers for that kind of task, and current load. A model with good terminal-log reviews can earn preference on later log tasks. Its performance on code edits is tracked separately.
+
+**When a new free model appears on OpenRouter**, run `node bin/free-sidekick.mjs discover openrouter` to see the published candidates. With a connected OpenRouter free key, run `node bin/free-sidekick.mjs probe <exact-model-id>` using a listed ID ending in `:free`. The probe spends provider requests on a synthetic terminal task and records whether the worker retrieved the verification code. For real tasks, the host can check a result and record its verdict with `review_answer`. These reviews give the router evidence about answer quality beyond a successful API response.
+
+To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the free key and restart the host. Eligible requests refresh the catalog on demand. Adding an entirely new provider involves checking its terms and connecting a supported route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
+
 ## Quickstart
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
