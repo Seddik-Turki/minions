@@ -41,6 +41,8 @@ For a log-triage check, run `node bin/free-sidekick.mjs probe --unreviewed-openr
 
 Replay two saved log-triage trials per model offline with `node bench/replay-log-probes.mjs --summary`. Groq GPT-OSS-120B and NVIDIA Nemotron both found the unresolved job on seeds 0 and 7, with the correct job first in one log and second in the other. Across those two tasks each worker made four requests. Groq recorded 2,938 input and output tokens combined and NVIDIA recorded 4,387. These trials measure one small task on two logs.
 
+Use `--check coverage --fixture-seed 7` with the same probe command to test a distributed search. One request returned zero matches from both partitions. Another returned zero from the east partition while the west was unavailable. In the [two saved answers](bench/receipts/matched-coverage-probe-seed-7.json), both workers named the complete request. NVIDIA returned its bare ID. Groq wrapped it in quotation marks and failed the exact-answer check. The probe reports which supplied IDs the answer mentions alongside the strict verdict.
+
 To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the free key and restart the host. Eligible requests refresh the catalog on demand. Adding an entirely new provider involves checking its terms and connecting a supported route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
 
 ## Quickstart

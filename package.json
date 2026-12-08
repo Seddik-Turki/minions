@@ -15,6 +15,7 @@
     "jobs.mjs",
     "probe-fixture.mjs",
     "bench/replay-log-probes.mjs",
+    "bench/receipts/matched-coverage-probe-seed-7.json",
     "bench/receipts/unrecovered-job-first-position.json",
     "bench/receipts/unrecovered-job-matched.json",
     "usage.mjs",

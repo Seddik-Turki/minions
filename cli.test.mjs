@@ -82,6 +82,44 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
 
 });
 
+test('search coverage probe distinguishes a quoted ID from a bare ID', async t => {
+  const {dir} = await ownedTempDir(t,'minions-coverage-');
+  const mock = path.join(dir,'catalog.mjs');
+  const model = 'fixture/coverage:free';
+  const trial = JSON.parse(await readFile(new URL('./bench/receipts/matched-coverage-probe-seed-7.json',import.meta.url),'utf8'));
+  await writeFile(mock,`const base = 'https://openrouter.ai/api/v1/models';
+    const model = 'fixture/coverage:free';
+    const free = {supported_parameters:['tools'], pricing:{prompt:'0',completion:'0'}};
+    globalThis.fetch = async (url,opts) => {
+      if (url === base) return Response.json({data:[{...free,id:model}]});
+      if (url === base+'/'+model+'/endpoints') return Response.json({data:{endpoints:[free]}});
+      if (url !== 'https://openrouter.ai/api/v1/chat/completions') throw Error('Unexpected URL '+url);
+      const body = JSON.parse(opts.body);
+      if (body.model !== model) throw Error('Unexpected model');
+      const message = body.messages.some(m=>m.role==='tool') ? {role:'assistant',content:process.env.TEST_ANSWER}
+        : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:'<terminal>'})}}]};
+      return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:5}});
+    };`);
+  const env = {...process.env,SIDEKICK_MEMORY:path.join(dir,'history.ndjson'),SIDEKICK_OPENROUTER_FREE_KEY:'fixture'};
+  const cmd = (...args) => spawnSync(process.execPath,['--import',pathToFileURL(mock).href,bin,'probe',
+    '--workspace',dir,...args],{env,encoding:'utf8'});
+  const flags = ['--check','coverage','--fixture-seed','7'];
+  for (const saved of trial.runs) {
+    env.TEST_ANSWER = saved.answer;
+    const run = cmd(model,...flags);
+    assert.equal(run.status,saved.verified ? 0 : 1,run.stderr);
+    const receipt = JSON.parse(run.stdout);
+    assert.equal(receipt.checkInput,saved.checkInput);
+    assert.equal(receipt.verified,saved.verified);
+    assert.equal(receipt.review.verdict,saved.review.verdict);
+    assert.deepEqual(receipt.coverageAnswer,saved.coverageAnswer);
+  }
+  const preview = (...flags) => JSON.parse(cmd('--unreviewed-openrouter','--preview',...flags).stdout);
+  assert.equal(preview(...flags).status,'no_unreviewed_model');
+  assert.equal(preview('--check','log','--fixture-seed','7').model,model);
+  assert.equal(preview('--check','coverage','--fixture-seed','0').model,model);
+});
+
 test('exact OpenRouter discovery inspects only the requested model', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'minions-model-lookup-'));
   try {

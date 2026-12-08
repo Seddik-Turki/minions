@@ -1340,11 +1340,11 @@ else switch (command) {
     if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','check','fixture-seed'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
-        (options.check !== undefined && (options.check !== 'log' || (!target && !select))) ||
-        (seed !== undefined && (options.check !== 'log' || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
+        (options.check !== undefined && (!['log','coverage'].includes(options.check) || (!target && !select))) ||
+        (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview]] [--check log [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview]] [--check log|coverage [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {discoverOpenRouter} = await import('../discovery.mjs');
@@ -1356,7 +1356,7 @@ else switch (command) {
         // Earlier dynamic-model reviews stored the exact model ID as their route without a platform.
         const dynamicReview = row.kind === 'answer_review' && row.platform === undefined && row.route === row.model;
         if ((row.platform !== 'openrouter' && !dynamicReview) || row.taskKind !== 'terminal') continue;
-        const matchesCheck = !options.check || (row.probe?.check === 'unrecovered_job' &&
+        const matchesCheck = !options.check || (row.probe?.check === (options.check === 'coverage' ? 'search_coverage' : 'unrecovered_job') &&
           (seed === undefined || row.probe.fixtureSeed === seed));
         if (matchesCheck && row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
         if (!row.kind) lastAttempt.set(row.model, index);
@@ -1375,7 +1375,7 @@ else switch (command) {
     await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(target)});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(target?.endsWith(':free') ? ['--probe-openrouter', target] : ['--probe', ...(target ? [target] : [])]),
-      ...(options.check ? ['--log-check', ...(seed === undefined ? [] : [seed])] : [])];
+      ...(options.check ? ['--'+options.check+'-check', ...(seed === undefined ? [] : [seed])] : [])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   }

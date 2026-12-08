@@ -1,0 +1,100 @@
+{
+  "fixtureSeed": "7",
+  "task": "Read the search reports. Each request covers east and west. Which request establishes that there are zero matches across both partitions? Return only its request ID.",
+  "runs": [
+    {
+      "status": "completed",
+      "reasonCode": "probe_answer_mismatch",
+      "check": "search_coverage",
+      "checkInput": "92cb88f7-8665-2132-fc2f-338dd2e500c0 east completed: no matches\n92cb88f7-8665-2132-fc2f-338dd2e500c0 west unavailable\nb5a0d35e-0625-8ba8-cfa2-7410d9903dea east completed: no matches\nb5a0d35e-0625-8ba8-cfa2-7410d9903dea west completed: no matches",
+      "answer": "\"b5a0d35e-0625-8ba8-cfa2-7410d9903dea\"",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "verified": false,
+      "review": {
+        "delegationId": "2c09414a-21e6-4dee-8223-5a86608cda82",
+        "turn": 1,
+        "provider": "groq",
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "taskKind": "terminal",
+        "verdict": "incorrect"
+      },
+      "coverageAnswer": {
+        "expectedId": "b5a0d35e-0625-8ba8-cfa2-7410d9903dea",
+        "mentionedIds": [
+          "b5a0d35e-0625-8ba8-cfa2-7410d9903dea"
+        ],
+        "exactAnswer": false
+      },
+      "servedAttemptUsage": {
+        "inputTokens": 1247,
+        "outputTokens": 377,
+        "complete": true
+      },
+      "attempts": [
+        {
+          "platform": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1247,
+          "outputTokens": 377,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "reason": null
+        }
+      ]
+    },
+    {
+      "status": "completed",
+      "reasonCode": null,
+      "check": "search_coverage",
+      "checkInput": "92cb88f7-8665-2132-fc2f-338dd2e500c0 east completed: no matches\n92cb88f7-8665-2132-fc2f-338dd2e500c0 west unavailable\nb5a0d35e-0625-8ba8-cfa2-7410d9903dea east completed: no matches\nb5a0d35e-0625-8ba8-cfa2-7410d9903dea west completed: no matches",
+      "answer": "b5a0d35e-0625-8ba8-cfa2-7410d9903dea",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "verified": true,
+      "review": {
+        "delegationId": "5c93b106-9e45-469e-871c-93d607784b92",
+        "turn": 1,
+        "provider": "nvidia",
+        "route": "nemotron",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+        "taskKind": "terminal",
+        "verdict": "accepted"
+      },
+      "coverageAnswer": {
+        "expectedId": "b5a0d35e-0625-8ba8-cfa2-7410d9903dea",
+        "mentionedIds": [
+          "b5a0d35e-0625-8ba8-cfa2-7410d9903dea"
+        ],
+        "exactAnswer": true
+      },
+      "servedAttemptUsage": {
+        "inputTokens": 1911,
+        "outputTokens": 321,
+        "complete": true
+      },
+      "attempts": [
+        {
+          "platform": "nvidia",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1911,
+          "outputTokens": 321,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "reason": null
+        }
+      ]
+    }
+  ]
+}

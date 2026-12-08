@@ -1,6 +1,6 @@
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
-import {logProbeFixture} from './probe-fixture.mjs';
+import {coverageAnswer,coverageProbeFixture,logProbeFixture} from './probe-fixture.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
@@ -209,10 +209,11 @@ async function respond(msg){
   return {jsonrpc:'2.0',id:msg.id,result};
 }
 async function runProbe(onlyRoute) {
-  const logCheck = process.argv[4] === '--log-check';
+  const check = process.argv[4];
   const seed = process.argv[5];
-  const fixture = logCheck ? logProbeFixture(seed) : null;
-  const probe = fixture ? {check:'unrecovered_job',fixtureSeed:seed ?? null} : null;
+  const fixture = check === '--coverage-check' ? coverageProbeFixture(seed)
+    : check === '--log-check' ? logProbeFixture(seed) : null;
+  const probe = fixture ? {check:fixture.requestIds ? 'search_coverage' : 'unrecovered_job',fixtureSeed:seed ?? null} : null;
   const code = fixture?.code ?? randomUUID();
   const task = fixture?.task ?? 'Read the terminal capture and return the verification code exactly.';
   const terminalOutput = fixture?.terminalOutput ?? 'Worker verification code: '+code;
@@ -221,7 +222,8 @@ async function runProbe(onlyRoute) {
   const review=result.status==='completed'
     ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'},probe)
     : null;
-  console.log(JSON.stringify({...result,...(probe ? {probe,checkInput:terminalOutput} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
+  console.log(JSON.stringify({...result,...(probe ? {probe,checkInput:terminalOutput} : {}),
+    ...(fixture?.requestIds ? {coverageAnswer:coverageAnswer(fixture,result.answer)} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
   if(!verified) process.exitCode=1;
 }
 if(process.argv[2]==='--probe-openrouter' || process.argv[2]==='--probe'){
