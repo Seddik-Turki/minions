@@ -2775,3 +2775,68 @@ To replay the substitutions, retain `ranges` alongside `base` and `tokens` in ea
     }
   }
 ```
+
+### Can last month's flight counts balance whole-aircraft worker assignments?
+
+Each month, assign every nonblank tail number to one worker so that worker can review all flights for the aircraft. Assume the coordinator has this month's distinct tail roster and last month's counts. Measure the largest number of flight rows assigned to any worker. For each worker count, the table sums that monthly maximum over February through December 2013.
+
+| Workers | Alphabetical round-robin | Prior-month weights | Current-count benchmark | Months prior weights improved on round-robin |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 155,450 | 154,531 | 153,710 | 5 of 11 |
+| 4 | 79,386 | 78,778 | 76,857 | 7 of 11 |
+| 8 | 40,609 | 40,309 | 38,432 | 6 of 11 |
+| 16 | 21,449 | 20,763 | 19,219 | 9 of 11 |
+
+Round-robin gives workers nearly equal numbers of distinct aircraft. The weighted planner assigns heavier aircraft first to the worker with the smallest predicted load, assigning weight one to aircraft absent the previous month. For eight workers in February, 276 of 3,071 tails had no January count. Prior weights reduced the largest assignment from 3,290 to 3,182 rows. In May the same rule increased it from 3,759 to 3,841. Access to exact current counts produced an optimal largest load in every tested month and worker count: the resulting plan met the lower bound from total rows and the heaviest single aircraft. This comparison measures row counts. It does not measure model tokens, processing time or the cost of obtaining weights.
+
+Pass the pinned flights CSV to this replay:
+
+```python
+import csv
+import hashlib
+import sys
+from collections import Counter
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+months = [Counter() for _ in range(12)]
+with source.open(encoding="utf-8-sig", newline="") as f:
+    for row in csv.DictReader(f):
+        if row["tailnum"]:
+            months[int(row["month"]) - 1][row["tailnum"]] += 1
+
+def weighted(roster, weights, workers):
+    loads = [0] * workers
+    owners = {}
+    for tail in sorted(roster, key=lambda t: (-weights.get(t, 1), t)):
+        worker = min(range(workers), key=loads.__getitem__)
+        owners[tail] = worker
+        loads[worker] += weights.get(tail, 1)
+    return owners
+
+def peak(rows, owners, workers):
+    assert rows.keys() == owners.keys()
+    totals = [0] * workers
+    for tail, weight in rows.items():
+        totals[owners[tail]] += weight
+    assert sum(totals) == sum(rows.values())
+    return max(totals)
+
+for workers in (2, 4, 8, 16):
+    totals = [0, 0, 0, 0]
+    wins = ties = 0
+    for month in range(1, 12):
+        rows, prior = months[month], months[month-1]
+        roster = sorted(rows)
+        equal = {tail:i % workers for i, tail in enumerate(roster)}
+        bound = max(max(rows.values()), (sum(rows.values()) + workers - 1) // workers)
+        loads = [peak(rows, equal, workers), peak(rows, weighted(roster, prior, workers), workers),
+                 peak(rows, weighted(roster, rows, workers), workers), bound]
+        wins += loads[1] < loads[0]
+        ties += loads[1] == loads[0]
+        totals = [a+b for a,b in zip(totals, loads)]
+        if workers == 8:
+            print(month+1, len(roster), len(rows.keys() - prior.keys()), *loads)
+    print("workers", workers, totals, "prior wins/ties", wins, ties)
+```
