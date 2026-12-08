@@ -17,6 +17,31 @@ test('probe rejects unsupported selectors before preparing a live route', () => 
     assert.match(run.stderr, /Usage: free-sidekick probe/);
   }
 });
+test('exact OpenRouter discovery inspects only the requested model', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'minions-model-lookup-'));
+  try {
+    const preload = path.join(root, 'catalog.mjs');
+    await writeFile(preload, `const base = 'https://openrouter.ai/api/v1/models';
+      const free = {supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
+      globalThis.fetch = async url => {
+        if (url === base) return Response.json({data:['a','b'].map(id=>({...free,id:'fixture/'+id+':free'}))});
+        if (url === base+'/fixture/a:free/endpoints') return Response.json({data:{endpoints:[free]}});
+        throw Error('Unexpected lookup '+url);
+      };`);
+    const args = ['--import', pathToFileURL(preload).href, bin, 'discover', 'openrouter', '--model'];
+    const lookup = id => spawnSync(process.execPath, [...args, id], {encoding:'utf8'});
+    const found = lookup('fixture/a:free');
+    assert.equal(found.status, 0, found.stderr);
+    const report = JSON.parse(found.stdout);
+    assert.deepEqual(report.models.map(row=>row.model), ['fixture/a:free']);
+    assert.deepEqual(report.lookupErrors, []);
+    assert.equal(report.catalogCandidates, 1);
+    const absent = lookup('fixture/missing:free');
+    assert.equal(absent.status, 0);
+    assert.deepEqual(JSON.parse(absent.stdout).models, []);
+    assert.equal(lookup('fixture/a').status, 1);
+  } finally { await rm(root, {recursive:true, force:true}); }
+});
 test('probe explains unknown routes and returns an unavailable receipt for an unlisted free model', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'minions-probe-catalog-'));
   try {

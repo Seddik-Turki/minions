@@ -28,6 +28,8 @@ async function metadata(url,signal) {
 // selects it only after a live check; the provider dossier shows the same IDs. No g flag: test() stays stateless.
 export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 export async function discoverOpenRouter(onlyModel,signal) {
+  if(onlyModel!==undefined && (typeof onlyModel!=='string' || !openRouterFreeModelId.test(onlyModel)))
+    throw Error('Expected an exact OpenRouter model ID ending in :free');
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
   // A malformed row is skipped on its own; its healthy siblings stay eligible.
