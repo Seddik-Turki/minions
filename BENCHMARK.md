@@ -1539,6 +1539,44 @@ for label, shards in [("annual", by_origin), *sorted(monthly.items())]:
 print(outages)
 ```
 
+### How much of an interrupted airport reply can the reviewer keep?
+
+For these compact arrays of positive integer flight IDs, a comma or closing bracket terminates the preceding ID. A transport timeout after `[2` could be the beginning of `[23361,`. Keep the last confirmed rank until the delimiter arrives. An empty fragment gives no evidence that the worker exhausted its shard. A receiver that only accepts complete messages can discard the fragment and use the preceding timeout rule.
+
+Across 24 follow-up replies from the annual and monthly samples, all 614 byte boundaries preserved a correct ordered prefix. At 440 boundaries the coordinator could certify more positions than it could with the whole reply withheld. A full retry restored all 20 IDs exactly once in every case.
+
+Append this replay to the airport study. It cuts each second-round body at every byte boundary, including the complete body. It assumes the transport delivers an exact prefix of the assigned worker's rank-ordered reply. The receiver extracts complete IDs from that prefix and merges a retry by ID. The full scan checks the result independently.
+
+```python
+import re
+
+cuts = improved = 0
+for shards in [by_origin, *monthly.values()]:
+    _, first, requests, replies = adaptive(shards)
+    exact = sorted((f for ids in shards.values() for f in ids), key=rank)[:20]
+    for missing in requests:
+        known = {f for ids in first.values() for f in ids}
+        known.update(f for origin, ids in replies.items() if origin != missing for f in ids)
+        old_boundary = rank(first[missing][-1])
+        old_count = sum(rank(f) <= old_boundary for f in heapq.nsmallest(20, known, key=rank))
+        wire = (json.dumps(replies[missing], separators=(",", ":")) + "\n").encode("ascii")
+        for end in range(len(wire) + 1):
+            prefix = wire[:end]
+            received = [int(m[1]) for m in re.finditer(rb"(?:\[|,)([0-9]+)(?=,|\])", prefix)]
+            boundary = rank(received[-1]) if received else old_boundary
+            available = known.union(received)
+            sample = heapq.nsmallest(20, available, key=rank)
+            certain = sample if prefix.endswith((b"]", b"]\n")) else [
+                f for f in sample if rank(f) <= boundary
+            ]
+            assert certain == exact[:len(certain)]
+            assert heapq.nsmallest(20, available.union(replies[missing]), key=rank) == exact
+            cuts += 1
+            improved += len(certain) > old_count
+print("byte boundaries checked", cuts, "longer certified prefix", improved)
+```
+
+
 ### Does receiving 20 sampled IDs prove every airport replied?
 
 Run the CSV sampler on the annual selection and each of its 12 monthly subsets. Withhold one entire airport packet per run, keeping the other two. Across **39 omissions**, every merge returned 20 distinct IDs and every sample differed from the complete export. Each omitted packet displaced **2 to 11** of the correct IDs. On the annual export, omitting Newark displaced six, omitting JFK displaced seven and omitting LaGuardia displaced seven. In this experiment the missing worker sent no first reply, so the host has no rank boundary for that partition.
