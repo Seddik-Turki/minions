@@ -3025,54 +3025,20 @@ A coordinator can request a replacement block when a worker reply is lost. To id
 
 At 1,024 aircraft per block, the initial handoff used 760 additional tokens across eleven months and the largest single replacement reply fell from 1,717 to 609 tokens. For a 200-token reply allowance, 256 was the largest tested block width that fit every compressed reply. At width 64, the overflow format used 5,086 fewer tokens in total. Message framing, retry requests and roster synchronization would add costs. The replay sends every initial block once and verifies all 34,828 recovered estimates after reversing the reply order within each month.
 
-Save the counter below as `count-history-blocks.cjs` and run `python bench/replay-aircraft-recovery.py flights.csv --history-packets | node count-history-blocks.cjs` with `js-tiktoken@1.0.21`. Counts use `o200k_base`, Node 24.19.0 and its bundled zlib `1.3.2.1-motley-3246f1b`. Other compressor versions can emit a different byte stream.
+Run `python bench/replay-aircraft-recovery.py flights.csv --history-packets | node bench/count-history-blocks.cjs` with `js-tiktoken@1.0.21`. Counts use `o200k_base`, Node 24.19.0 and its bundled zlib `1.3.2.1-motley-3246f1b`. Other compressor versions can emit a different byte stream. At width 256, two of the 142 overflow-format bodies exceeded 200 tokens. The maximum DEFLATE body at that width was October's block starting at offset 1,536.
 
-```js
-const assert = require('node:assert/strict');
-const { deflateRawSync, inflateRawSync } = require('node:zlib');
-const { getEncoding } = require('js-tiktoken');
-const enc = getEncoding('o200k_base');
-const { months } = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+### Does selecting a decoder per reply still fit the worker budget?
 
-for (const width of [4096, 1024, 256, 64]) {
-  let replies = 0, tokens = 0, largest = 0, bytes = 0, overflowTokens = 0;
-  for (const month of months) {
-    const bodies = [];
-    for (let start = 0; start < month.exactList.length; start += width) {
-      const raw = Buffer.from(month.exactList.slice(start, start + width));
-      const data = deflateRawSync(raw, { level: 9 }).toString('base64');
-      const body = JSON.stringify([month.month, start, data]) + '\n';
-      const capped = Buffer.alloc(Math.ceil(raw.length / 2));
-      const extras = [];
-      for (const [i, value] of raw.entries()) {
-        capped[i >> 1] |= Math.min(value, 15) << (4 * (i % 2));
-        if (value >= 15) extras.push(value - 15);
-      }
-      const overflow = Buffer.concat([capped, Buffer.from(extras)]).toString('base64');
-      overflowTokens += enc.encode(JSON.stringify([month.month, start, overflow]) + '\n').length;
-      const size = enc.encode(body).length;
-      tokens += size;
-      bytes += Buffer.byteLength(body);
-      largest = Math.max(largest, size);
-      bodies.push(body);
-      replies++;
-    }
-    const restored = new Array(month.monthRosterSize).fill(null);
-    for (const body of bodies.reverse()) {
-      const [id, start, data] = JSON.parse(body);
-      assert.equal(id, month.month);
-      const block = inflateRawSync(Buffer.from(data, 'base64'));
-      assert.equal(block.length, Math.min(width, restored.length - start));
-      for (let i = 0; i < block.length; i++) {
-        assert.equal(restored[start + i], null);
-        restored[start + i] = block[i];
-      }
-    }
-    assert.deepEqual(restored, month.exactList);
-  }
-  console.log(width, replies, bytes, tokens, largest, overflowTokens);
-}
-```
+Append `--select-codec` to `node bench/count-history-blocks.cjs` in the preceding pipeline. For each block the sender measures two complete JSON bodies, `[month,start,"deflate",base64]` and `[month,start,"overflow",base64]`, each followed by LF. It sends whichever has fewer tokens and uses DEFLATE on a tie. The receiver reads the label, reconstructs the block at its supplied offset, and checks the result in reverse delivery order against the original monthly estimates.
+
+| Maximum aircraft per block | DEFLATE chosen | Overflow chosen | Total body tokens | Largest body | Bodies above 200 tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 11 | 0 | 18,384 | 1,720 | 11 |
+| 1,024 | 33 | 10 | 19,132 | 612 | 33 |
+| 256 | 80 | 62 | 21,311 | 184 | 0 |
+| 64 | 17 | 532 | 26,348 | 66 | 0 |
+
+At width 256, including a decoder label still kept all 142 replies under 200 tokens. The sender used 21,311 tokens, only 25 fewer than agreeing on DEFLATE in advance (21,336). At width 64, agreeing on overflow in advance was cheaper by 1,066 tokens, even though 17 individual labeled bodies favored DEFLATE. The fixed-format comparison assumes the coordinator and all workers already agree on the decoder.
 
 ### Does previous-month balancing carry over to supercomputer logs?
 

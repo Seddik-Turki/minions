@@ -56,6 +56,7 @@
     "bench/replay-bgl-recovery.py",
     "bench/replay-bgl-tag-leaders.py",
     "bench/count-recovery-deliveries.cjs",
+    "bench/count-history-blocks.cjs",
     "bench/replay-airport-outages.py",
     "bench/median-worker.py",
     "bench/sample-csv-ids.py",
