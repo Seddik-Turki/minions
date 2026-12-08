@@ -1,0 +1,50 @@
+{
+  "task": "A maintainer is deciding which case to investigate for a failure and which for runtime. Name each case and its suite. Can the report establish the CI job exit code? Cite supporting rows as terminal:N. Keep the answer under 90 words.",
+  "terminalOutput": "suite | case | seconds | outcome | diagnostic\narchive | restore | 42.0 | passed | cache restored\nunit | restore | 0.035 | error | manifest key missing\nunit | write | 0.035 | passed | completed\ncapture contains testcase results only; runner exit code was not captured",
+  "expected": {
+    "failure": {
+      "suite": "unit",
+      "name": "restore",
+      "line": 3
+    },
+    "runtime": {
+      "suite": "archive",
+      "name": "restore",
+      "line": 2
+    },
+    "exitCode": null,
+    "exitCodeEvidenceLine": 5
+  },
+  "answer": "- Failure case to investigate: **suite unit, case restore** (error) — see terminal:3.  \n- Runtime case to investigate: **suite archive, case restore** (took 42.0 s) — see terminal:2.  \n\nThe report cannot determine the CI job’s exit code because the runner exit code was not captured — see terminal:5.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "delegationId": "25352100-19e3-4541-842d-405308dee632",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 811,
+      "outputTokens": 346,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1436
+    }
+  ],
+  "review": {
+    "verdict": "correct",
+    "scope": "One synthetic terminal task; checked suite, case, exit-code uncertainty and all three citation numbers."
+  }
+}

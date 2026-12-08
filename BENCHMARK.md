@@ -27757,6 +27757,8 @@ Across the pinned junitparser and Jenkins xUnit fixture archives, 84 reports con
 
 In the Jenkins `unittest++/testcase3/result.xml` fixture, four of 106 cases had a failure or error. The slowest of those four took 0.035 seconds and ranked 74th under either tie order. For failure triage, select a recorded failure first and include timing as context. Ranking all cases by duration answers a different question about runtime. The units above are fixture reports, including source and converted copies, which limits generalization to production CI.
 
+In a separate five-line synthetic handoff, two suites used the same testcase name, `restore`. Groq GPT-OSS-120B identified the error in `unit/restore` on line 3, the longest case in `archive/restore` on line 2, and the missing runner exit code on line 5. The worker used `read_file` and returned all three requested citations in one attempt over two requests (811 input and 346 output tokens). This single worked example measures worker usage only. [Capture, answer and grading](bench/receipts/junit-failure-runtime.json)
+
 To reproduce, save the block as `failure-ranks.py` and pass the pinned junitparser ZIP first and the Jenkins xUnit ZIP second. Each report's first possible failure rank is one plus the number of strictly slower cases. Each equally slow non-failing case can precede it in the least favorable ordering.
 
 ```python
