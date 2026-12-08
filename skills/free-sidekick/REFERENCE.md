@@ -11,7 +11,7 @@ Read this only when you need a detail the short skill does not cover.
 
 ## Worker outage recovery
 
-Read `sidekick://guides/worker-recovery` for assignment choices, workload estimates and retry sizes. The guide links the packaged replay and pinned input.
+Read [Worker recovery](WORKER-RECOVERY.md) for assignment choices, workload estimates and retry sizes. The same guide is available at `sidekick://guides/worker-recovery`. The guide links the packaged replay and pinned input.
 
 ## Captured command output
 If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.

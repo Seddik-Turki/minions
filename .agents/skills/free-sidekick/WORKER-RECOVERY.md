@@ -1,0 +1,19 @@
+# Reassigning work after a worker goes offline
+
+Use this guide when each case belongs to one worker and the coordinator must redistribute unfinished cases after losing that worker. The replay uses aircraft IDs as cases and flight rows as units of work.
+
+- **Only the roster is available.** Rendezvous hashing ranks the workers for each case. If the owner disappears, hand that case to the next worker in its ranking. Every surviving owner keeps its cases.
+- **The coordinator has per-case estimates.** Freeze surviving assignments, count the estimated load already on each survivor, then place displaced cases from heaviest to lightest on the least-loaded survivor. In 88 monthly outages, previous-month counts lowered the busiest survivor's actual row count in 85 cases compared with the next hash choice. They increased it in three.
+- **A worker reply has a hard size limit.** Give each block a month and starting position in a shared ordered roster. The recipient can request a missing block and restore replies in any order. With 256 aircraft per compressed block, the largest of 142 reply bodies cost 181 tokens with o200k_base. Reserve additional space for any tool or message framing.
+
+## Run the study
+
+Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)
+
+| Command from the package root | Result |
+| --- | --- |
+| `python bench/replay-aircraft-recovery.py flights.csv` | Compare three assignment policies across eight single-worker outages. |
+| `python bench/replay-aircraft-recovery.py flights.csv --prior-month` | Compare forecast and actual peak row loads across 88 outages. |
+| `python bench/replay-aircraft-recovery.py flights.csv --history-packets` | Export the eleven monthly workload histories for the token counters in `BENCHMARK.md`. |
+
+These simulations measure assigned rows and serialized reply bodies. Worker speed, provider billing and elapsed recovery time require a live comparison.

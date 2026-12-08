@@ -9,6 +9,10 @@ Read this only when you need a detail the short skill does not cover.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
+## Worker outage recovery
+
+Read [Worker recovery](WORKER-RECOVERY.md) for assignment choices, workload estimates and retry sizes. The same guide is available at `sidekick://guides/worker-recovery`. The guide links the packaged replay and pinned input.
+
 ## Captured command output
 If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.
 
