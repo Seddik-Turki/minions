@@ -154,10 +154,26 @@ def parity_study(bitmaps, scheduled, flagged):
         if not aligned_certain <= truth <= aligned_possible:
             raise ValueError(f"Aligned parity bounds exclude the full scan with {survivor} available")
         aligned_unknown = aligned_possible - aligned_certain
+        retries = {}
+        for returning, roster in rosters.items():
+            if returning == survivor:
+                continue
+            # The request uses the returning worker's public schedule order.
+            request = pack_bits([key in aligned_unknown for key in roster])
+            requested = [key for key, bit in zip(roster, unpack_bits(request, len(roster))) if bit]
+            if set(requested) != aligned_unknown:
+                raise ValueError("Returning airport cannot answer every unresolved key")
+            local_flags = dict(zip(roster, unpack_bits(bitmaps[returning], len(roster))))
+            reply = pack_bits([local_flags[key] for key in requested])
+            result = aligned_certain.union(key for key, bit in zip(requested, unpack_bits(reply, len(requested))) if bit)
+            if result != truth:
+                raise ValueError(f"Selective retry failed with {returning} returning to {survivor}")
+            retries[returning] = {"requestBitmapBytes": len(request), "replyBitmapBytes": len(reply),
+                                  "fullReplyBytes": len(bitmaps[returning])}
         aligned_outages[survivor] = {
             "confirmedMatch": len(aligned_certain), "confirmedZero": len(city_roster) - len(aligned_possible),
             "unresolved": len(aligned_unknown), "newlySettled": len(unknown - aligned_unknown),
-            "newlyUnresolved": len(aligned_unknown - unknown)}
+            "newlyUnresolved": len(aligned_unknown - unknown), "retryByReturningAirport": retries}
     return {"flatCacheBytes": sum(map(len, bitmaps.values())), "parityCacheBytes": len(parity_packet),
             "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes, "twoOfflineBySurvivingAirport": double_outages,
             "alignedParityCacheBytes": len(aligned_packet), "alignedTwoOfflineBySurvivingAirport": aligned_outages}

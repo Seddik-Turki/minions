@@ -1476,6 +1476,18 @@ With two airports offline, an observed match or odd citywide parity proves a mat
 
 One of the five lost answers is Southwest (WN) on September 12. EWR and LGA both had a missing arrival delay. In compact parity, the LGA bit sits at position 3,911 (one-based), beyond EWR's 3,900-entry roster. Subtracting JFK's contribution reveals that LGA bit directly. In aligned parity the two positive bits cancel, giving the same observation as two zeroes. For a coordinator interested only in the citywide yes/no answers, the 679-byte direct citywide cache answers every query. Aligned parity at the same size also supports airport-level recovery when exactly one worker is missing.
 
+#### How small is the reply when one airport comes back?
+
+After two outages, each unresolved carrier-day has two possible explanations. Both missing airports served it, the surviving airport reported no match (or had no service), and the aligned parity is even. The two missing flags must therefore agree. Either returning airport can settle the citywide question with its own bit. The coordinator requests unresolved keys in that airport's schedule order and reads the returned bits in the same order.
+
+| Airport that stayed online | Unresolved carrier-days | Selective reply bytes | Full reply bytes by returning airport |
+| --- | ---: | ---: | --- |
+| EWR | 1,343 | 168 | JFK 454, LGA 543 |
+| JFK | 1,774 | 222 | EWR 488, LGA 543 |
+| LGA | 1,512 | 189 | EWR 488, JFK 454 |
+
+The selective reply helps when the worker's output is capped. For a round-trip byte budget, the request matters too. A bitmap specifying the requested positions costs exactly as many bytes as the returning airport's full flag bitmap. With EWR online and JFK returning, the selection costs 454 bytes to send and 168 bytes to answer. A full retry returns all flags in 454 bytes when the request already identifies the roster. These are raw bitmap sizes, excluding command and transport overhead. The pinned `--parity` replay reconstructs all 5,432 citywide answers for every choice of surviving and returning airport.
+
 
 
 
