@@ -2448,3 +2448,44 @@ try {
   }
 } finally { rmdirSync(dir); }
 ```
+
+### Can a coordinator reuse a transit ID copied from a worker's prose?
+
+In a synthetic log trial, a Groq worker (openai/gpt-oss-120b) identified the correct failed job and cited the correct row. Its prose used U+2011 NON-BREAKING HYPHEN where the source used U+002D HYPHEN-MINUS. To measure the effect of that specific substitution on exact lookups, replace every ASCII hyphen in each distinct ID of the pinned MBTA GTFS feed with U+2011. The table counts distinct IDs within each table. The mutated IDs are simulated worker output.
+
+| Identifier | Distinct IDs | Changed by substitution | Changed IDs resolving verbatim | Changed IDs resolving after NFKC |
+| --- | ---: | ---: | ---: | ---: |
+| Route | 402 | 244 | 0 | 0 |
+| Stop | 10,332 | 3,131 | 0 | 0 |
+| Trip | 97,969 | 7,243 | 0 | 0 |
+
+All source IDs in these columns are ASCII. NFKC maps U+2011 to U+2010 HYPHEN, so the exact lookup still misses. Within this snapshot, deleting ASCII hyphens from the source keys produced zero collisions in each table. That result depends on the roster. For a handoff that triggers another lookup, retrieve the ID from the cited source row and keep its original characters. This simulation measures exposure to a substitution; the single trial supplies no estimate of how often a model makes it.
+
+Save this block as `audit_ids.py` and pass the pinned feed ZIP as its only argument.
+
+```python
+import csv, hashlib, io, unicodedata, zipfile
+from collections import Counter
+from pathlib import Path
+
+def audit(archive):
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+    with zipfile.ZipFile(archive) as feed:
+        for table, field in (("routes", "route_id"), ("stops", "stop_id"), ("trips", "trip_id")):
+            with feed.open(table + ".txt") as raw:
+                ids = {row[field] for row in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))}
+            changed = {key: key.replace("-", "\u2011") for key in ids if "-" in key}
+            assert all(key.isascii() for key in ids)
+            exact = sum(value in ids for value in changed.values())
+            nfkc = sum(unicodedata.normalize("NFKC", value) in ids for value in changed.values())
+            folded = Counter(key.replace("-", "") for key in ids)
+            print(table, len(ids), len(changed), exact, nfkc, sum(n > 1 for n in folded.values()))
+            for flat, n in sorted(folded.items()):
+                if n > 1:
+                    print(flat, sorted(key for key in ids if key.replace("-", "") == flat))
+                    break
+
+if __name__ == "__main__":
+    import sys
+    audit(Path(sys.argv[1]))
+```
