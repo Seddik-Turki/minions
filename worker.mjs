@@ -213,13 +213,15 @@ async function savedResetAt(route) {
 }
 // When a limit was observed: saved explicitly on new receipts, the record time on older ones.
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
+const terminalProbeChecks = new Set(['unrecovered_job','search_coverage']);
+
 // Seeded terminal checks replay identical input. Keep the latest result for each
 // check and seed before selecting the twenty observations used for quality.
 function independentTerminalReviews(reviews) {
   const latest = new Map();
   for (const review of reviews) {
     const {check,fixtureSeed} = review.probe ?? {};
-    if (!['unrecovered_job','search_coverage'].includes(check) || typeof fixtureSeed !== 'string' ||
+    if (!terminalProbeChecks.has(check) || typeof fixtureSeed !== 'string' ||
         !/^(0|[1-9][0-9]{0,8})$/.test(fixtureSeed)) {
       latest.set(review,review);
       continue;
@@ -342,6 +344,17 @@ export async function catalog(routeList=routes,entries) {
       performance[kind]={attempts:recent.length, completed:completed.length,
         reviewed:reviews.length,accepted:reviews.filter(review=>review.verdict==='accepted').length,
         meanSuccessMs:completed.length?Math.round(completed.reduce((total,e)=>total+e.elapsedMs,0)/completed.length):null};
+      if (kind==='terminal') {
+        const probeChecks = {};
+        for (const review of reviews) {
+          const check = review.probe?.check;
+          if (!terminalProbeChecks.has(check)) continue;
+          const counts = probeChecks[check] ??= {accepted:0, reviewed:0};
+          counts.reviewed++;
+          if (review.verdict==='accepted') counts.accepted++;
+        }
+        if (Object.keys(probeChecks).length) performance[kind].probeChecks = probeChecks;
+      }
     }
     const directKey=directAvailable(route.platform);
     const transport=route.transport==='direct-or-gateway'?(directKey || !enabled.includes(route.id)?'direct':'gateway'):route.transport;

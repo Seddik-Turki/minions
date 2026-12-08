@@ -846,6 +846,7 @@ Commands:
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID]             List free tool-capable endpoints, optionally for one exact :free model
+  capabilities summary [--workspace DIR]   Show enabled routes and saved model evidence by task and probe
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1017,6 +1018,16 @@ else switch (command) {
   }
   case 'capabilities': {
     const [action, model, capability, verdict] = options._;
+    if (action === 'summary') {
+      if (options._.length !== 1 || Object.keys(options).some(key => !['_','workspace'].includes(key)) ||
+          (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim())))
+        fail('Usage: free-sidekick capabilities summary [--workspace DIR]');
+      loadWorkspaceEnvironment(options);
+      loadSavedKeys();
+      const {capabilityReport} = await import('../worker.mjs');
+      console.log(JSON.stringify(await capabilityReport({view:'summary'}), null, 2));
+      break;
+    }
     if (action !== 'note' || options._.length !== 4 || !['supported', 'unsupported'].includes(verdict) || typeof options.source !== 'string') {
       fail('Usage: free-sidekick capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL [--workspace DIR]');
     }

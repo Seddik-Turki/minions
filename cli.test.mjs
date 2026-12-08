@@ -146,6 +146,34 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.equal(preview(...flags,'--since',cutoff).model,null);
 });
 
+test('CLI and MCP show the same check-specific evidence for a discovered worker',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-check-evidence-');
+  const model='fixture/new:free';
+  const memory=path.join(dir,'history.ndjson');
+  const base={route:model,model,taskKind:'terminal',turn:1};
+  const attempt={...base,platform:'openrouter',delegationId:'last',requests:1,elapsedMs:20};
+  const review=(id,verdict,check,seed)=>({...base,kind:'answer_review',delegationId:id,verdict,
+    ...(check ? {probe:{check,fixtureSeed:seed}} : {})});
+  const rows=[attempt,review('old','accepted','search_coverage','3'),
+    ...Array.from({length:17},(_,i)=>review('manual'+i,'accepted')),
+    review('a','accepted','unrecovered_job','0'),review('b','incorrect','unrecovered_job','0'),
+    review('c','accepted','search_coverage','0'),review('d','accepted','unrecovered_job','7')];
+  await writeFile(memory,rows.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  const opts={encoding:'utf8',env:{...process.env,SIDEKICK_MEMORY:memory}};
+  const command=JSON.parse(execFileSync(process.execPath,[bin,'capabilities','summary','--workspace',dir],opts));
+  const request={jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://session/capabilities'}};
+  const response=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',dir],
+    {...opts,input:JSON.stringify(request)+'\n'}));
+  const resource=JSON.parse(response.result.contents[0].text);
+  assert.deepEqual(command.discoveredModelHistory,resource.discoveredModelHistory);
+  const [row]=command.discoveredModelHistory.models;
+  assert.equal(row.model,model);
+  const stats=row.performance.terminal;
+  assert.equal(stats.reviewed,20);
+  assert.equal(stats.accepted,19);
+  assert.deepEqual(stats.probeChecks,{unrecovered_job:{accepted:1,reviewed:2},search_coverage:{accepted:1,reviewed:1}});
+});
+
 test('exact OpenRouter discovery inspects only the requested model', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'minions-model-lookup-'));
   try {
