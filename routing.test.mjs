@@ -871,6 +871,14 @@ test('saved JSON terminal citations resolve to the captured records', async t =>
     {file:'<terminal>',line:5,text:'run B EWR started'},
     {file:'<terminal>',line:3,text:'run B LGA complete ids=[]'}
   ]);
+  answer='{"proof":"terminal:3-5","also":"<terminal>:4-6"}';
+  const ranged=await run();
+  assert.deepEqual(ranged.sourceLines.map(({line,text})=>[line,text]), [
+    [3,'run B LGA complete ids=[]'],[4,'run B JFK complete ids=[17,29]'],
+    [5,'run B EWR started'],[6,'run B coordinator merged ids=[17,29]']
+  ]);
+  answer='terminal:3-999999999999999999999 terminal:5-3 terminal:5-9 terminal:0-3 terminal:3-4oops';
+  assert.deepEqual((await run()).sourceLines ?? [],[]);
   answer='other/terminal:1 preterminal:2 terminal:99 terminal:4oops';
   assert.deepEqual((await run()).sourceLines ?? [],[]);
 });

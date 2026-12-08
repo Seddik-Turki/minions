@@ -626,14 +626,28 @@ function terminalRecords(text) {
 }
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
+  const multipleLogs=files.length>1 && files.every(isLog);
+  const excerptLimit=multipleLogs?12:6;
   const references=[];
+  const records=new Map();
   for(const file of files) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
     const location=file.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'#L(?=\\d+\\b(?![:-])))'
       : file==='<terminal>' && !items.has('terminal') ? '(?:<terminal>|terminal):' : literal+':';
-    const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+'(\\d+)\\b','g');
-    for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
+    const coordinates=file==='<terminal>' ? '(\\d+)(?:-(\\d+))?\\b(?!-)' : '(\\d+)\\b';
+    const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+coordinates,'g');
+    for(const m of answer.matchAll(pattern)) {
+      const start=Number(m[1]);
+      if(m[2]===undefined) {
+        references.push({file,line:start,offset:m.index});
+        continue;
+      }
+      const end=Number(m[2]), first=lineStarts.get(file)??1;
+      if(start<first || end<start || end-first>=linesFor(file).length) continue;
+      for(let line=start;line<=Math.min(end,start+excerptLimit-1);line++)
+        references.push({file,line,offset:m.index});
+    }
   }
   if(items.size===1 && (files[0]==='<terminal>' || isLog(files[0]))) {
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
@@ -644,12 +658,10 @@ function citedSourceLines(answer,{items,lineStarts}) {
     }
   }
   const excerpts=[];
-  const records=new Map();
   function linesFor(file) {
     if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
     return records.get(file);
   }
-  const multipleLogs=files.length>1 && files.every(isLog);
   if(multipleLogs) {
     // Some workers use file headings and put only the line number and verbatim record in each bullet.
     const quoted=/^[ \t]*[-*] +(?:\*\*)?line +(\d+)(?:\*\*)?:[ \t]*`([^`\r\n]+)`/gim;
@@ -670,7 +682,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     if(excerpts.length>=6 && size>extraSpace) continue;
     excerpts.push(entry);
     extraSpace-=size;
-    if(excerpts.length===(multipleLogs?12:6) || (excerpts.length>=6 && extraSpace<=0)) break;
+    if(excerpts.length===excerptLimit || (excerpts.length>=6 && extraSpace<=0)) break;
   }
   return excerpts;
 }
