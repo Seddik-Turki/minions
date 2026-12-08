@@ -9,6 +9,20 @@ slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_first_failure_rank_counts_ties_and_skips(self):
+        root = ElementTree.fromstring('<testsuite><testcase time="3"/><testcase time=".20"/>'
+                                      '<testcase time="2e-1"><error/></testcase><testcase time=".2"><failure/></testcase>'
+                                      '<testcase><skipped/></testcase></testsuite>')
+        rank = survey["first_failure_rank"]
+        self.assertIsNone(rank(root)["earliestRank"])
+        result = rank(root, exclude_skipped=True)
+        self.assertEqual((result["status"], result["earliestRank"], result["latestRank"]), ("complete", 2, 3))
+        self.assertEqual(result["excludedSkipped"], 1)
+        for xml, status in [('<testsuite/>', "no_cases"),
+                            ('<testsuite><testcase time="0"/></testsuite>', "no_failure"),
+                            ('<testsuite><extra><testcase time="1"/></extra></testsuite>', "unknown")]:
+            self.assertEqual(rank(ElementTree.fromstring(xml))["status"], status)
+
     def test_suite_occurrences_preserve_tied_unnamed_siblings(self):
         root = ElementTree.fromstring('<testsuite name="browser"><testsuite><testcase time="3"/></testsuite>'
                                       '<testsuite><testcase time="3"/><testcase><skipped/></testcase></testsuite></testsuite>')

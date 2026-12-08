@@ -27743,6 +27743,8 @@ print(sorted(examples.items()))
 
 ### Will the slowest tests show the worker a failure?
 
+Run `python bench/survey-junit-timings.py --report results.xml --first-failure-rank`. For a complete ranking, a budget below `earliestRank` misses all failures, while a budget at or above `latestRank` always includes one. Between those bounds the answer depends on tie order. Missing times or cases outside the supported suite layout return `unknown`.
+
 A CI coordinator has a failing JUnit report and room to send only a few testcase occurrences. We replayed a policy that forwards cases in descending duration. A hit means the packet includes at least one testcase with a direct `failure` or `error` child. The analysis counts unqualified XML tags and includes skipped cases in the ranking when timed. It measures recorded outcomes, not the cause of a CI job failure.
 
 Across the pinned junitparser and Jenkins xUnit fixture archives, 84 reports contained a failure or error by this definition. Of these, 78 had finite, nonnegative durations for every testcase. The other six could not be ranked completely. For each budget, the two columns give the number of fully timed reports with a hit under the least and most favorable ordering of equal durations.

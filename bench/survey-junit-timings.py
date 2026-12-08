@@ -88,6 +88,34 @@ def slowest(root, exclude_skipped=False, summary=False):
     return result
 
 
+def first_failure_rank(root, exclude_skipped=False):
+    report = slowest(root, exclude_skipped=exclude_skipped, summary=True)
+    ranking = report.pop("overallRanking")
+    del report["timedMaximum"], report["casesAtMaximum"]
+    report.update(status=ranking, earliestRank=None, latestRank=None)
+    if ranking in {"unknown", "no_cases"}:
+        return report
+
+    passing_times = []
+    slowest_failure = None
+    for suite in suites_in_order(root):
+        for case in suite.findall("testcase"):
+            if exclude_skipped and case.find("skipped") is not None:
+                continue
+            duration = seconds(case.get("time"))
+            if case.find("failure") is None and case.find("error") is None:
+                passing_times.append(duration)
+            elif slowest_failure is None or slowest_failure < duration:
+                slowest_failure = duration
+    if slowest_failure is None:
+        report["status"] = "no_failure"
+    else:
+        report.update(status="complete",
+                      earliestRank=1 + sum(t > slowest_failure for t in passing_times),
+                      latestRank=1 + sum(t >= slowest_failure for t in passing_times))
+    return report
+
+
 def half_time_cases(root, exclude_skipped=False):
     coverage = slowest(root, exclude_skipped=exclude_skipped, summary=True)
     report = {k: coverage[k] for k in ("timed", "missing", "invalid", "outsideSuiteLayout")}
@@ -340,7 +368,12 @@ if __name__ == "__main__":
                         help="rank sums of recorded case seconds by suite name, suite occurrence, classname, or classname and test name")
     parser.add_argument("--half-time-cases", action="store_true",
                         help="list the longest cases covering half the summed case time, including cutoff ties")
+    parser.add_argument("--first-failure-rank", action="store_true",
+                        help="bound the first failure/error rank when cases are ordered by decreasing duration")
     args = parser.parse_args()
+    if args.first_failure_rank and (args.report is None or args.half_time_cases or args.cumulative_by
+                                    or args.summary or args.failure_times or args.suite_totals):
+        parser.error("--first-failure-rank requires --report and cannot be combined with another projection")
     if args.rounding_bounds and not args.suite_totals:
         parser.error("--rounding-bounds requires --suite-totals")
     if args.half_time_cases and (args.report is None or args.cumulative_by or args.summary or args.failure_times or args.suite_totals):
@@ -358,7 +391,9 @@ if __name__ == "__main__":
     if args.report is not None and not args.archives:
         try:
             root = ET.parse(args.report).getroot()
-            if args.half_time_cases:
+            if args.first_failure_rank:
+                result = first_failure_rank(root, args.exclude_skipped)
+            elif args.half_time_cases:
                 result = half_time_cases(root, args.exclude_skipped)
             elif args.cumulative_by:
                 result = cumulative_leaders(root, args.cumulative_by, args.exclude_skipped)
