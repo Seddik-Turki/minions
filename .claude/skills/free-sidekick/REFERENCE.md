@@ -35,6 +35,8 @@ Claude Code may instead keep a short preview and write the full result to its ow
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 
 ## Choosing models
+- For a terminal capture or log file, `preferProbe` selects the reviews used to score answer quality. For example, send `{"task":"Which request completed its search in both regions with zero matches? Return the request ID and cite the completion lines.","terminalOutput":"<search log>","preferProbe":"search_coverage"}`. For retry and failure triage use `unrecovered_job`. Check the returned evidence against the capture.
+- Read `performance.terminal.probeChecks` in `sidekick://session/capabilities` (CLI: `free-sidekick capabilities summary`) for accepted and reviewed counts. A missing check has neutral weight. Different tasks can favor different workers, and one successful probe tests only its fixture.
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
 - For an answer that matters, start two background workers on different models, or repeat with `excludeModels` set to the first `served.model`.
