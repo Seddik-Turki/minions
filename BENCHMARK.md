@@ -2934,3 +2934,48 @@ for workers in (2, 4, 8, 16):
         last_owner.update(fresh)
     print(workers, common, moved, moved_rows, peak_fresh, peak_kept)
 ```
+
+### Which aircraft cases move when a worker goes offline?
+
+Use the annual roster of 4,043 nonblank tail numbers (334,264 flight rows) and eight workers numbered 0 through 7. Compare two stateless rules. Modulo hashing treats the hash of the tail number as an index modulo the current worker count, in ascending worker order. Rendezvous hashing scores each (tail, worker ID) pair separately and selects the highest score. Each rule starts from its own eight-worker assignment. Remove each worker in turn and recompute from the same public roster.
+
+| Across the eight single-worker outages | Modulo hashing | Rendezvous hashing |
+| --- | ---: | ---: |
+| Aircraft changing owner | 3,538–3,571 | 451–532 |
+| Aircraft moving away from a worker still available | 3,031–3,058 | 0 |
+| Flight rows belonging to moved aircraft | 289,092–294,778 | 38,282–45,142 |
+| Largest surviving worker load in flight rows | 51,454 | 50,438–52,314 |
+
+Rendezvous hashing preserves the order of the surviving workers' scores for each aircraft. Only cases owned by the missing worker need a handoff. For example, when worker 1 disappears, 517 cases move under rendezvous hashing and 3,571 under modulo hashing. In that outage the largest surviving worker has 52,314 rows with rendezvous hashing versus 51,454 with modulo hashing. The modulo peak is constant because each seven-worker partition has the same seven buckets with different worker names. The row counts measure assigned records; case-note sizes and transfer time are unmeasured.
+
+Reuse `months`, `hashlib` and `Counter` from the aircraft replay above. The outputs give the policy, missing worker, total moved aircraft, moved aircraft whose original worker survives, moved rows and largest surviving load.
+
+```python
+annual = sum(months, Counter())
+workers = tuple(range(8))
+def digest(text):
+    return int.from_bytes(hashlib.sha256(text.encode("ascii")).digest(), "big")
+
+for policy in ("modulo", "rendezvous"):
+    hashes = {tail:digest(tail) for tail in annual}
+    scores = {tail:[digest(f"{tail}/{w}") for w in workers] for tail in annual}
+    def assign(tail, available):
+        if policy == "modulo":
+            return available[hashes[tail] % len(available)]
+        return max(available, key=scores[tail].__getitem__)
+    normal = {tail:assign(tail, workers) for tail in annual}
+    for lost in workers:
+        live = tuple(w for w in workers if w != lost)
+        after = {tail:assign(tail, live) for tail in annual}
+        moved = {tail for tail in annual if normal[tail] != after[tail]}
+        forced = {tail for tail in annual if normal[tail] == lost}
+        assert forced <= moved and set(after.values()) <= set(live)
+        if policy == "rendezvous":
+            assert moved == forced
+        loads = Counter()
+        for tail, rows in annual.items():
+            loads[after[tail]] += rows
+        assert sum(loads.values()) == sum(annual.values())
+        print(policy, lost, len(moved), len(moved-forced), sum(annual[t] for t in moved), max(loads.values()))
+print(len(annual),sum(annual.values()))
+```
