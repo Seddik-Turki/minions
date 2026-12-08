@@ -1424,6 +1424,20 @@ Each reply is a compact JSON array containing the airport, encoding label and st
 
 To reproduce the token columns, install `js-tiktoken@1.0.21` in a scratch directory and run `python <checkout>/bench/replay-airport-outages.py <path-to-flights.csv> --tokens` from there.
 
+### How much must the host cache to recover one missing airport worker?
+
+If the host needs every airport's individual verdicts, it can keep all three direct bitmaps (1,485 bytes). Alternatively it can cache their bytewise XOR, padding shorter packets at the end with zeros. This takes 543 bytes, the size of the largest airport bitmap. After one outage, XOR the two surviving packets with the cached packet and trim to the missing airport's known roster length. Positions within each bitmap use that airport's own roster. The host can combine the restored verdicts by carrier and date after decoding.
+
+| Offline airport | Cached parity bytes | Surviving reply bytes needed | Cache plus one recovery |
+|---|---:|---:|---:|
+| EWR | 543 | 997 | 1,540 |
+| JFK | 543 | 1,031 | 1,574 |
+| LGA | 543 | 942 | 1,485 |
+
+The 942-byte cache saving trades storage for access to both surviving packets. If they already accompanied the workers' responses, the coordinator can reuse them. If it must fetch them during the outage, the middle column counts those payload bytes. Building the parity packet requires access to all three original packets before the outage. Each input must use the same assigned revision and roster ordering as at recovery. With two missing workers, flipping the same bit in both missing packets leaves their XOR unchanged.
+
+For the narrower question “did any airport have a missing delay?”, a coordinator can cache one bit for each of the 5,432 citywide carrier-days. That costs 679 bytes and answers every query without a surviving worker. It discards airport attribution. Run `python bench/replay-airport-outages.py flights.csv --parity` to reproduce all three cache sizes and check each recovered airport packet byte for byte against the full scan. These figures count raw payloads and exclude packet headers, roster distribution, and model usage.
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.

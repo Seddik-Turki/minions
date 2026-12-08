@@ -45,7 +45,41 @@ def message(airport, kind, raw):
     return body
 
 
-def replay(path, tokens):
+def parity_study(bitmaps, scheduled, flagged):
+    # Little-endian conversion pads the high end of shorter airport packets with zeros.
+    width = max(map(len, bitmaps.values()))
+    parity = 0
+    for body in bitmaps.values():
+        parity ^= int.from_bytes(body, "little")
+    parity_packet = parity.to_bytes(width, "little")
+    city_roster = sorted(scheduled)
+    truth = {key for key in city_roster if flagged[key]}
+    city_packet = pack_bits([key in truth for key in city_roster])
+    if {key for key, bit in zip(city_roster, unpack_bits(city_packet, len(city_roster))) if bit} != truth:
+        raise ValueError("Citywide cache failed to reproduce the full scan")
+
+    peer_bytes = {}
+    for offline in sorted(bitmaps):
+        recovered = int.from_bytes(parity_packet, "little")
+        known_matches = set()
+        peer_bytes[offline] = 0
+        for airport, body in bitmaps.items():
+            if airport == offline:
+                continue
+            recovered ^= int.from_bytes(body, "little")
+            peer_bytes[offline] += len(body)
+            roster = [key for key in city_roster if airport in scheduled[key]]
+            known_matches.update(key for key, bit in zip(roster, unpack_bits(body, len(roster))) if bit)
+        roster = [key for key in city_roster if offline in scheduled[key]]
+        restored = recovered.to_bytes((len(roster) + 7) // 8, "little")
+        known_matches.update(key for key, bit in zip(roster, unpack_bits(restored, len(roster))) if bit)
+        if restored != bitmaps[offline] or known_matches != truth:
+            raise ValueError(f"Parity recovery failed for {offline}")
+    return {"flatCacheBytes": sum(map(len, bitmaps.values())), "parityCacheBytes": len(parity_packet),
+            "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes}
+
+
+def replay(path, tokens, parity=False):
     with path.open("rb") as source:
         digest = hashlib.sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -66,6 +100,7 @@ def replay(path, tokens):
     packets = {origin: mask.to_bytes(46, "little") for origin, mask in masks.items()}
     report = {"carrierDays": len(scheduled), "withMissingDelay": len(flagged), "airports": {}}
     bodies = []
+    flat_packets = {}
     for airport in sorted(packets):
         airport_mask = int.from_bytes(packets[airport], "little")
         found = safe_zero = retry = false_zero = cleared = 0
@@ -88,6 +123,8 @@ def replay(path, tokens):
         roster = sorted(key for key, origins in scheduled.items() if airport in origins)
         local = {key for key in roster if airport in flagged[key]}
         flat = pack_bits([key in local for key in roster])
+        if parity:
+            flat_packets[airport] = flat
         # Worker sends the remaining flags only for dates with at least one local match.
         daily = packets[airport]
         active_dates = {key[1:] for key in local}
@@ -119,6 +156,8 @@ def replay(path, tokens):
         for airport, counts in zip(sorted(packets), json.loads(output), strict=True):
             report["airports"][airport]["tokens"] = dict(zip(["flat","daily","residual","joined"],counts,strict=True))
             report["airports"][airport]["tokens"]["separate"] = counts[1] + counts[2]
+    if parity:
+        report["parity"] = parity_study(flat_packets, scheduled, flagged)
     return report
 
 
@@ -126,8 +165,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--tokens", action="store_true", help="Also count each JSON reply with js-tiktoken o200k_base")
+    parser.add_argument("--parity", action="store_true", help="Compare three caches under each single-airport outage")
     args = parser.parse_args()
     try:
-        print(json.dumps(replay(args.csv, args.tokens), indent=2))
+        print(json.dumps(replay(args.csv, args.tokens, args.parity), indent=2))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{exc}\n")
