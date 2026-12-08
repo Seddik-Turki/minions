@@ -2489,3 +2489,30 @@ if __name__ == "__main__":
     import sys
     audit(Path(sys.argv[1]))
 ```
+
+### Can a shortened worker reply silently open the wrong stop?
+
+Suppose a worker sends the first eight characters of each ID. Shorter IDs travel in full. The coordinator knows the table, width and feed revision. To decode, it groups the roster by that same rule and accepts a label only when the group contains one ID.
+
+| Table | IDs with ambiguous 4-character labels | At 8 characters | At 12 characters | First width that resolves every ID |
+| --- | ---: | ---: | ---: | ---: |
+| Routes (402 IDs) | 238 | 218 | 192 | 38 |
+| Stops (10,332 IDs) | 5,331 | 2,888 | 1,472 | 44 |
+| Trips (97,969 IDs) | 97,969 | 7,323 | 7,185 | 67 |
+
+A direct lookup of the label has a different failure mode. At width four, 990 longer stop IDs become another valid stop ID. For example, `10413` serves Columbus Ave @ Weld Ave - Egleston Sq, while its label `1041` opens Market St @ Centola St. At width eight, 108 longer IDs alias an existing stop. Both `BNT-0000-01` and its eight-character label `BNT-0000` display “North Station”, so checking the name would accept that substitution. No route or trip truncated at widths four or eight lands on a different valid ID in its own table. The counts describe the pinned roster. Recompute the groups before reusing a width on another release.
+
+To reproduce, insert the following inside the preceding `audit_ids.py` table loop, immediately after the assignment to `ids`.
+
+```python
+            for width in (4, 8, 12):
+                groups = Counter(key[:width] for key in ids)
+                ambiguous = sum(n for n in groups.values() if n > 1)
+                aliases = sorted(key for key in ids if key[:width] != key and key[:width] in ids)
+                print(table, width, ambiguous, len(aliases), aliases[:1])
+            width = next(w for w in range(1, max(map(len, ids)) + 1)
+                         if len({key[:w] for key in ids}) == len(ids))
+            index = {key[:width]: key for key in ids}
+            assert all(index[key[:width]] == key for key in ids)
+            print(table, "first lossless width", width)
+```
