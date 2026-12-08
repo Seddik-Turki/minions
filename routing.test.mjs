@@ -1768,7 +1768,16 @@ test('checked answers influence task-specific selection and revisions count once
   assert.equal(metrics.performance.image.reviewed,0);
   assert.equal(metrics.lastAttempt.delegationId,a.delegationId);
   assert.equal((await worker.delegate(task)).served.model,b.served.model);
+  // An old imported approval follows the newer rejection in file order.
+  const file=process.env.SIDEKICK_MEMORY;
+  const saved=await readFile(file,'utf8');
+  const rejection=saved.trim().split('\n').map(line=>JSON.parse(line)).find(row=>row.kind==='answer_review');
+  const imported={...rejection,time:'2020-01-01T00:00:00Z',verdict:'accepted'};
+  await writeFile(file,saved+JSON.stringify(imported)+'\n');
   await worker.reviewAnswer({...review,verdict:'accepted'});
+  const corrected=await readFile(file,'utf8');
+  await worker.reviewAnswer({...review,verdict:'accepted'});
+  assert.equal(await readFile(file,'utf8'),corrected);
   assert.equal((await worker.delegate(task)).served.model,a.served.model);
   await assert.rejects(worker.reviewAnswer({...review,turn:2}),/No completed/);
 });

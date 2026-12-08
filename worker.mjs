@@ -498,7 +498,10 @@ export async function reviewAnswer({delegationId,turn,verdict},probe=null) {
     (receipt.platform==='openrouter' && receipt.route===receipt.model && freeModelId.test(receipt.model)?{profile:receipt.route,model:receipt.model}:null));
   if(!route) throw Error('No completed worker receipt for this delegation and turn');
   const taskKind=receipt.tools?.includes('propose_line_edit')?'edit':receipt.taskKind;
-  const previous=history.findLast(e=>e.kind==='answer_review');
+  let previous;
+  for (const row of history) {
+    if (row.kind==='answer_review' && supersedesReview(row, previous)) previous=row;
+  }
   if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict,...(probe ? {probe} : {})});
   return {delegationId,turn,model:route.model,taskKind,verdict};
 }
