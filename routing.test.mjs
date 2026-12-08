@@ -1638,6 +1638,55 @@ test('project fallback policy takes precedence and can tighten a retained native
   } finally {await rm(file,{force:true});}
 });
 
+test('repeated seeded checks contribute one terminal quality vote per check and seed',async()=>{
+  const worker=await import('./worker.mjs');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const base={kind:'answer_review',route:route.profile,model:route.model,taskKind:'terminal'};
+  const probe={check:'unrecovered_job',fixtureSeed:'0'};
+  const review=(verdict,i)=>({...base,delegationId:String(i),probe,verdict});
+  for(const [history,expected] of [
+    [['accepted','accepted','incorrect'].map(review),[0,1]],
+    [[review('accepted',0),{...review('incorrect',1),probe:{...probe,check:'search_coverage'}}],[1,2]],
+    [[{...base,delegationId:'manual',verdict:'accepted'},
+      ...Array.from({length:20},(_,i)=>review('incorrect',i))],[1,2]],
+    [[{...review('incorrect',0),time:'2026-12-02T00:00:00Z'},review('accepted',1),
+      {...review('accepted',2),time:'2026-12-01T00:00:00Z'}],[0,1]],
+    [[review('accepted',0),{...review('incorrect',0),probe:undefined},review('incorrect',1)],[0,1]],
+    [[review('accepted',0),{...review('incorrect',1),probe:{...probe,fixtureSeed:'1'}}],[1,2]],
+    [Array.from({length:21},(_,i)=>({...review(i===0?'accepted':'incorrect',i),probe:{...probe,fixtureSeed:null}})),[0,20]]
+  ]) {
+    const [row]=await worker.catalog([route],history);
+    const {accepted,reviewed}=row.performance.terminal;
+    assert.deepEqual([accepted,reviewed],expected);
+  }
+});
+
+test('automatic delegation favors the control after a repeated fixture starts failing',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  const originalFetch=globalThis.fetch;
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;globalThis.fetch=originalFetch;});
+  process.env.SIDEKICK_MEMORY=path.join(root,'seed-control-history');
+  const worker=await import('./worker.mjs?fixture=seeded-control');
+  const template=worker.routes.find(r=>r.id==='groq');
+  const [target,control]=['target','control'].map(id=>({...template,id,profile:id,model:id}));
+  globalThis.fetch=async(url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const message=messages.some(m=>m.role==='tool') ? {content:'sample log'}
+      : {tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  };
+  for(const order of [[target,control],[control,target]]) {
+    worker.routes.splice(0,worker.routes.length,...order);
+    const history=['accepted','accepted','incorrect'].map((verdict,i)=>JSON.stringify({
+      kind:'answer_review',model:target.model,route:target.profile,taskKind:'terminal',turn:1,
+      delegationId:String(i),verdict,probe:{check:'unrecovered_job',fixtureSeed:'0'}
+    }));
+    await writeFile(process.env.SIDEKICK_MEMORY,history.join('\n')+'\n');
+    const result=await worker.delegate({task:'Summarize the supplied log',terminalOutput:'sample log'});
+    assert.equal(result.served?.model,control.model,JSON.stringify(result));
+  }
+});
+
 test('checked answers influence task-specific selection and revisions count once',async t=>{
   const directory=await mkdtemp(path.join(tmpdir(),'sidekick-reviews-'));
   const env={...process.env};

@@ -213,6 +213,27 @@ async function savedResetAt(route) {
 }
 // When a limit was observed: saved explicitly on new receipts, the record time on older ones.
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
+// Seeded terminal checks replay identical input. Keep the latest result for each
+// check and seed before selecting the twenty observations used for quality.
+function independentTerminalReviews(reviews) {
+  const latest = new Map();
+  for (const review of reviews) {
+    const {check,fixtureSeed} = review.probe ?? {};
+    if (!['unrecovered_job','search_coverage'].includes(check) || typeof fixtureSeed !== 'string' ||
+        !/^(0|[1-9][0-9]{0,8})$/.test(fixtureSeed)) {
+      latest.set(review,review);
+      continue;
+    }
+    const key = check + '/' + fixtureSeed;
+    const previousTime = Date.parse(latest.get(key)?.time);
+    const currentTime = Date.parse(review.time);
+    if (Number.isFinite(previousTime) && (!Number.isFinite(currentTime) || currentTime < previousTime)) continue;
+    latest.delete(key);
+    latest.set(key,review);
+  }
+  return [...latest.values()];
+}
+
 export async function catalog(routeList=routes,entries) {
   entries??=await observations(memory);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
@@ -312,12 +333,14 @@ export async function catalog(routeList=routes,entries) {
       for(const review of reviewHistory) {
         if(review.taskKind!==kind) continue;
         const key=turnKey(review);
+        const probe = review.probe ?? latestReviews.get(key)?.probe;
         latestReviews.delete(key);
-        latestReviews.set(key,review.verdict);
+        latestReviews.set(key,probe && !review.probe ? {...review,probe} : review);
       }
-      const reviews=[...latestReviews.values()].slice(-20);
+      const turns=[...latestReviews.values()];
+      const reviews=(kind==='terminal' ? independentTerminalReviews(turns) : turns).slice(-20);
       performance[kind]={attempts:recent.length, completed:completed.length,
-        reviewed:reviews.length,accepted:reviews.filter(v=>v==='accepted').length,
+        reviewed:reviews.length,accepted:reviews.filter(review=>review.verdict==='accepted').length,
         meanSuccessMs:completed.length?Math.round(completed.reduce((total,e)=>total+e.elapsedMs,0)/completed.length):null};
     }
     const directKey=directAvailable(route.platform);
