@@ -857,7 +857,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   if(filenames.some(file=>jsFile.test(file))) availableTools.push(checkJsTool);
   if(hasJson) availableTools.push(checkJsonTool);
   const capture=items.get('<terminal>');
-  const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && capture.split('\n').length<=80;
+  const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && sourceLinesFor('<terminal>',capture).length<=80;
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':

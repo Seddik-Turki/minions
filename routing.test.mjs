@@ -855,6 +855,27 @@ test('syntax checks honor the .js module mode and use the inspected snapshot',as
   assert.equal(commonjs,'Syntax check passed');
   assert.match(module,/Strict mode code may not include a with statement/i);
 });
+test('compact terminal tool selection counts records at the 80-line boundary', async t => {
+  let firstTools;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model,tools}=JSON.parse(opts.body);
+    let message={role:'assistant',content:'done'};
+    if(messages.at(-1).role!=='tool') {
+      firstTools=tools.map(tool=>tool.function.name);
+      message={role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    }
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const [count,ending,terminated] of [[80,'\n',false],[80,'\n',true],[80,'\r\n',true],[80,'\r',true],[81,'\n',false]]) {
+    const records=Array.from({length:count},(_,i)=>i===1?'':'record');
+    const terminalOutput=records.join(ending)+(terminated?ending:'');
+    firstTools=undefined;
+    const result=await delegate({task:'Inspect the capture',terminalOutput,onlyRoute:'groq'});
+    assert.equal(result.status,'completed');
+    if(count===80) assert.deepEqual(firstTools,['read_file']);
+    else assert.ok(firstTools.includes('search_text'));
+  }
+});
 test('saved JSON terminal citations resolve to the captured records', async t => {
   const receipt=JSON.parse(await readFile(new URL('./bench/receipts/airport-structured-worker-review.json',import.meta.url),'utf8'));
   let answer=receipt.answer;
