@@ -1381,6 +1381,12 @@ print(dict(counts), example)
 assert counts == {"citations": 18227}
 ```
 
+### Can a worker choose a routing hint from a short assignment?
+
+In [one saved tool-backed trial](bench/receipts/probe-hint-selection.json), Groq GPT-OSS-120B read a synthetic capture containing the hint definitions and three assignments. It chose `unrecovered_job` for locating the build still blocking release after retries, omitted the hint for extracting the largest response size, and chose `search_coverage` for judging whether two empty search results and a timeout establish archive-wide absence. Its JSON answer matched all three expected choices. The response-size assignment deliberately mentioned retries.
+
+The single worker turn used `read_file`, two requests, 893 input tokens and 526 output tokens. All three assignments appeared together in a single prompt. This measures explicit classification with the definitions supplied. Testing spontaneous tool use by a Claude Code or Codex host with the installed skill requires a separate session.
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
