@@ -11,7 +11,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
 test('probe rejects unsupported selectors before preparing a live route', () => {
   for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''],
-    ['--check','log'], ['groq','--check','unknown'], ['groq','--fixture-seed','0'],
+    ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['groq','--fixture-seed','0'],
     ['groq','--check','log','--fixture-seed','-1'], ['groq','--since','2020-01-01T00:00:00Z']]) {
     const run = spawnSync(process.execPath, [bin, 'probe', ...args], {encoding: 'utf8'});
     assert.equal(run.status, 1);
@@ -80,6 +80,17 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(rejected.review.verdict,'incorrect');
   assert.equal(run('--preview','--check','log','--fixture-seed','0').model,'test/c:free');
 
+  const evidence = (model, check) => ({...reviewed(model, 'accepted'), probe:{check,fixtureSeed:'7'}});
+  const history = [evidence('test/a:free','unrecovered_job'),evidence('test/a:free','search_coverage'),
+    evidence('test/b:free','unrecovered_job'),{platform:'openrouter',model:'test/c:free',taskKind:'terminal',error:'timeout'}];
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  assert.deepEqual(run('--preview','--check','auto','--fixture-seed','7'),
+    {status:'preview',model:'test/b:free',check:'coverage',lookupErrors:[]});
+  history.push(evidence('test/b:free','search_coverage'));
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  assert.deepEqual(run('--preview','--check','auto','--fixture-seed','7'),
+    {status:'preview',model:'test/c:free',check:'log',lookupErrors:[]});
+
 });
 
 test('search coverage probe distinguishes a quoted ID from a bare ID', async t => {
@@ -144,6 +155,21 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   assert.equal(refreshed.status,0,refreshed.stderr);
   assert.equal(JSON.parse(refreshed.stdout).verified,true);
   assert.equal(preview(...flags,'--since',cutoff).model,null);
+
+  const auto = ['--check','auto','--fixture-seed','7','--since',cutoff];
+  await writeFile(memory,'');
+  assert.equal(preview(...auto).check,'log');
+  env.TEST_ANSWER = 'wrong job';
+  const missed = cmd('--unreviewed-openrouter',...auto);
+  assert.equal(missed.status,1,missed.stderr);
+  assert.equal(JSON.parse(missed.stdout).review.verdict,'incorrect');
+  assert.equal(preview(...auto).check,'coverage');
+  env.TEST_ANSWER = trial.runs.find(row=>row.verified).answer;
+  const passed = cmd('--unreviewed-openrouter',...auto);
+  assert.equal(passed.status,0,passed.stderr);
+  assert.equal(JSON.parse(passed.stdout).probe.check,'search_coverage');
+  assert.deepEqual(preview(...auto),{status:'no_unreviewed_model',model:null,check:null,since:cutoff,lookupErrors:[]});
+  assert.equal(preview('--check','auto','--fixture-seed','8').check,'log');
 });
 
 test('CLI and MCP show the same check-specific evidence for a discovered worker',async t=>{

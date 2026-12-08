@@ -1364,16 +1364,18 @@ else switch (command) {
   case 'probe': {
     let target = options._[0];
     const select = options['unreviewed-openrouter'];
+    let check = options.check;
+    const autoCheck = check === 'auto';
     const seed = options['fixture-seed'];
     if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','check','fixture-seed','since'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
-        (options.check !== undefined && (!['log','coverage'].includes(options.check) || (!target && !select))) ||
+        (options.check !== undefined && (!['log','coverage','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
         (seed !== undefined && (!options.check || typeof seed !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(seed))) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))) {
-      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--since UTC]] [--check log|coverage [--fixture-seed N]] [--workspace DIR]');
+      fail('Usage: free-sidekick probe [ROUTE | --unreviewed-openrouter [--preview] [--since UTC]] [--check log|coverage|auto [--fixture-seed N]] [--workspace DIR]');
     }
     if (select) {
       const {discoverOpenRouter} = await import('../discovery.mjs');
@@ -1382,25 +1384,33 @@ else switch (command) {
       if (cutoff !== undefined && !Number.isFinite(cutoff)) fail('--since expects UTC YYYY-MM-DDTHH:mm:ss[.sss]Z');
       if (cutoff > Date.now()) fail('--since must be at or before the current time');
       const history = await observations(historyPath(workspaceFrom(options)), {strict:true});
-      const reviewed = new Set();
+      const probeNames = {log:'unrecovered_job', coverage:'search_coverage'};
+      const checks = autoCheck ? ['log', 'coverage'] : [check];
+      const reviewed = new Map(checks.map(name => [name, new Set()]));
       const lastAttempt = new Map();
       for (const [index, row] of history.entries()) {
         // Earlier dynamic-model reviews stored the exact model ID as their route without a platform.
         const dynamicReview = row.kind === 'answer_review' && row.platform === undefined && row.route === row.model;
         if ((row.platform !== 'openrouter' && !dynamicReview) || row.taskKind !== 'terminal') continue;
-        const matchesCheck = !options.check || (row.probe?.check === (options.check === 'coverage' ? 'search_coverage' : 'unrecovered_job') &&
-          (seed === undefined || row.probe.fixtureSeed === seed));
         const fresh = cutoff === undefined || utcTimestamp(row.time) >= cutoff;
-        if (fresh && matchesCheck && row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) reviewed.add(row.model);
+        if (fresh && row.kind === 'answer_review' && ['accepted','incorrect'].includes(row.verdict)) {
+          for (const [name, models] of reviewed) {
+            if (!name || (row.probe?.check === probeNames[name] && (seed === undefined || row.probe.fixtureSeed === seed))) {
+              models.add(row.model);
+            }
+          }
+        }
         if (!row.kind) lastAttempt.set(row.model, index);
       }
       const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
-      const candidates = inventory.models.filter(row => !row.route && !reviewed.has(row.model));
+      const candidates = inventory.models.filter(row => !row.route && checks.some(name => !reviewed.get(name).has(row.model)));
       candidates.sort((a,b) => (lastAttempt.get(a.model) ?? -1) - (lastAttempt.get(b.model) ?? -1));
       target = candidates[0]?.model;
+      if (autoCheck) check = target && checks.find(name => !reviewed.get(name).has(target));
       if (!target && inventory.lookupErrors.length) fail('OpenRouter discovery was incomplete: ' + JSON.stringify(inventory.lookupErrors));
       if (!target || options.preview) {
         console.log(JSON.stringify({status:target ? 'preview' : 'no_unreviewed_model', model:target ?? null,
+          ...(autoCheck ? {check:check ?? null} : {}),
           ...(cutoff === undefined ? {} : {since:options.since}), lookupErrors:inventory.lookupErrors}, null, 2));
         break;
       }
@@ -1408,7 +1418,7 @@ else switch (command) {
     await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(target)});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(target?.endsWith(':free') ? ['--probe-openrouter', target] : ['--probe', ...(target ? [target] : [])]),
-      ...(options.check ? ['--'+options.check+'-check', ...(seed === undefined ? [] : [seed])] : [])];
+      ...(check ? ['--'+check+'-check', ...(seed === undefined ? [] : [seed])] : [])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   }
