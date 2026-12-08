@@ -17,6 +17,34 @@ test('probe rejects unsupported selectors before preparing a live route', () => 
     assert.match(run.stderr, /Usage: free-sidekick probe/);
   }
 });
+test('probe explains unknown routes and returns an unavailable receipt for an unlisted free model', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'minions-probe-catalog-'));
+  try {
+    const preload = path.join(root, 'catalog.mjs');
+    await writeFile(preload, `globalThis.fetch = async url => {
+      if (String(url) === 'https://openrouter.ai/api/v1/models') return Response.json({data: []});
+      throw Error('Unexpected request ' + url);
+    };`);
+    const probe = id => spawnSync(process.execPath, ['--import', pathToFileURL(preload).href,
+      bin, 'probe', id, '--workspace', root], {
+      encoding: 'utf8', env: {...process.env, SIDEKICK_OPENROUTER_FREE_KEY: 'synthetic'}
+    });
+    const unknown = probe('absent-route-xyz');
+    assert.equal(unknown.status, 1);
+    assert.equal(unknown.stdout, '');
+    assert.match(unknown.stderr, /Unknown probe route "absent-route-xyz"/);
+    assert.doesNotMatch(unknown.stderr, /at (?:async )?delegate/);
+    const missing = probe('fixture/absent:free');
+    assert.equal(missing.status, 1);
+    const receipt = JSON.parse(missing.stdout);
+    assert.equal(receipt.onlyRoute, 'fixture/absent:free');
+    assert.equal(receipt.status, 'unavailable');
+    assert.equal(receipt.verified, false);
+    assert.deepEqual(receipt.attempts, []);
+    assert.equal(receipt.review, null);
+    assert.match(receipt.reason, /No published free tool-capable endpoint/);
+  } finally { await rm(root, {recursive: true, force: true}); }
+});
 test('trace study pairs strict passes separately for each baseline', () => {
   const args = [bin, 'demo', '--trace-study'];
   const report = JSON.parse(execFileSync(process.execPath, [...args, '--json'], {encoding:'utf8'}));

@@ -218,17 +218,18 @@ async function runProbe(onlyRoute) {
   console.log(JSON.stringify({...result,...(onlyRoute?{onlyRoute}:{}),verified,review}));
   if(!verified) process.exitCode=1;
 }
-if(process.argv[2]==='--probe-openrouter'){
+if(process.argv[2]==='--probe-openrouter' || process.argv[2]==='--probe'){
+  const requested=process.argv[3];
   try {
-    const model=process.argv[3];
-    if(!model?.endsWith(':free')) throw Error('Supply an exact OpenRouter :free model ID');
-    await runProbe(model);
+    if(process.argv[2]==='--probe-openrouter' && !requested?.endsWith(':free'))
+      throw Error('Supply an exact OpenRouter :free model ID');
+    await runProbe(requested);
   } catch(error) {
-    console.error(error.message);
+    console.error(error.message==='Unknown onlyRoute ID'
+      ? 'Unknown probe route '+JSON.stringify(requested)+'. Use a configured route ID or an exact OpenRouter model ID ending in :free.'
+      : error.message);
     process.exitCode=1;
   }
-}else if(process.argv[2]==='--probe'){
-  await runProbe(process.argv[3]);
 }else{
   // stdout carries JSON-RPC only. Anything else printed there corrupts the host's stream,
   // so route ordinary logging to stderr for the life of the server.
