@@ -1740,6 +1740,15 @@ test('terminal assignments use the requested probe when candidate quality differ
         id==='8' ? {accepted:1, reviewed:1} : undefined);
     }
   }
+  const rerun = {...JSON.parse(reviews[8]), delegationId:'rerun', verdict:'incorrect'};
+  const oldGrade = {...rerun, delegationId:'first', probe:undefined, time:'2020-02-01T00:00:00Z', verdict:'accepted'};
+  for (const firstTime of [undefined, '2019-12-31T23:59:59Z', cutoff]) {
+    const first = {...rerun, delegationId:'first', time:firstTime};
+    for (const rows of [[first, rerun, oldGrade], [oldGrade, first, rerun]]) {
+      const [sample] = await worker.catalog([candidates.find(route => route.id==='sample')], rows);
+      assert.deepEqual(sample.performance.terminal.probeChecks.sample_cutoff, {accepted:0, reviewed:1});
+    }
+  }
   for(const [options,expected] of [[{},'sample'],[{preferProbeSince:cutoff},'coverage']]) {
     await writeFile(process.env.SIDEKICK_MEMORY,reviews.join('\n')+'\n');
     const result=await worker.delegate({...task,preferProbe:'sample_cutoff',...options});

@@ -235,7 +235,9 @@ function independentTerminalReviews(reviews) {
       continue;
     }
     const key = check + '/' + fixtureSeed;
-    if (!supersedesReview(review, latest.get(key))) continue;
+    const previous = latest.get(key);
+    if (previous && (review.probeTimestamp < previous.probeTimestamp ||
+        (review.probeTimestamp === previous.probeTimestamp && review.probeOrder < previous.probeOrder))) continue;
     latest.delete(key);
     latest.set(key,review);
   }
@@ -339,11 +341,11 @@ export async function catalog(routeList=routes,entries,probeCutoff) {
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
       const probeRows=new Map();
-      for(const review of reviewHistory) {
+      for(const [order, review] of reviewHistory.entries()) {
         if(review.taskKind!==kind) continue;
         const key=turnKey(review);
         const previous = latestReviews.get(key);
-        if (review.probe && supersedesReview(review, probeRows.get(key))) probeRows.set(key, review);
+        if (review.probe && supersedesReview(review, probeRows.get(key)?.row)) probeRows.set(key, {row:review, order});
         if (!supersedesReview(review, previous)) continue;
         latestReviews.delete(key);
         latestReviews.set(key, review);
@@ -351,7 +353,10 @@ export async function catalog(routeList=routes,entries,probeCutoff) {
       // A corrected verdict still describes the original probe run.
       const turns=[...latestReviews.entries()].map(([key, review]) => {
         const source = probeRows.get(key);
-        return source ? {...review, probe:source.probe, probeTime:source.time} : review;
+        if (!source) return review;
+        const time = Date.parse(source.row.time);
+        return {...review, probe:source.row.probe, probeTime:source.row.time,
+          probeTimestamp:Number.isFinite(time) ? time : -Infinity, probeOrder:source.order};
       });
       const reviews=(kind==='terminal' ? independentTerminalReviews(turns) : turns).slice(-20);
       performance[kind]={attempts:recent.length, completed:completed.length,
