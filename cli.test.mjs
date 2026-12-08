@@ -59,6 +59,20 @@ test('exact OpenRouter discovery inspects only the requested model', async () =>
     assert.equal(absent.status, 0);
     assert.deepEqual(JSON.parse(absent.stdout).models, []);
     assert.equal(lookup('fixture/a').status, 1);
+    for (const response of ["new Response('', {status:503})", "Response.json({data:{}})"]) {
+      await writeFile(preload, 'globalThis.fetch = async () => ' + response + ';');
+      const unavailable = lookup('fixture/missing:free');
+      assert.equal(unavailable.status, 1);
+      const failed = JSON.parse(unavailable.stdout);
+      assert.equal(failed.exactLookup.status, 'catalog_lookup_failed');
+      assert.equal(failed.catalogCandidates, null);
+      assert.equal(failed.observedAt, null);
+      assert.match(failed.lookupErrors[0].error, /Catalog HTTP 503|Expected a model catalog/);
+      const broad = spawnSync(process.execPath, args.slice(0,-1), {encoding:'utf8'});
+      assert.equal(broad.status, 1);
+      assert.equal(broad.stdout, '');
+      assert.match(broad.stderr.trim(), /^free-sidekick: (Catalog HTTP 503|Expected a model catalog)$/);
+    }
   } finally { await rm(root, {recursive:true, force:true}); }
 });
 test('probe explains unknown routes and returns an unavailable receipt for an unlisted free model', async () => {

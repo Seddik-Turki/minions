@@ -30,8 +30,16 @@ export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 export async function discoverOpenRouter(onlyModel,signal) {
   if(onlyModel!==undefined && (typeof onlyModel!=='string' || !openRouterFreeModelId.test(onlyModel)))
     throw Error('Expected an exact OpenRouter model ID ending in :free');
-  const inventory=await metadata(catalogUrl,signal);
-  if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
+  let inventory;
+  try {
+    inventory=await metadata(catalogUrl,signal);
+    if(!Array.isArray(inventory)) throw Error('Expected a model catalog');
+  } catch(error) {
+    if(onlyModel===undefined || signal?.aborted) throw error;
+    return {observedAt:null,source:catalogUrl,catalogCandidates:null,models:[],
+      lookupErrors:[{model:onlyModel,error:error.message}],
+      exactLookup:{model:onlyModel,status:'catalog_lookup_failed'}};
+  }
   // A malformed row is skipped on its own; its healthy siblings stay eligible.
   const candidates=inventory.filter(m=>plainObject(m) && typeof m.id==='string' && (onlyModel===undefined || m.id===onlyModel) &&
     openRouterFreeModelId.test(m.id) && supportsTools(m) && freeInference(m.pricing));

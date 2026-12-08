@@ -1259,6 +1259,8 @@ else switch (command) {
       routes=inventory.models.sort((a,b)=>priority(b)-priority(a)).map(m=>m.model);
       env.SIDEKICK_WORKER_ROUNDS='2';
       env.SIDEKICK_MAX_RESET_WAIT_MS='1';
+      if(inventory.exactLookup?.status==='catalog_lookup_failed')
+        fail('OpenRouter catalog lookup failed: '+inventory.lookupErrors[0].error+'. Retry discovery later.');
       if(!routes.length) fail(inventory.lookupErrors.length?'OpenRouter endpoint checks failed. Retry discovery later.':'No matching free tool-capable OpenRouter models were found.');
     }
     let receipt;
@@ -1321,7 +1323,7 @@ else switch (command) {
         rest.some(arg => arg.startsWith('--') && arg.split('=', 1)[0] !== '--model'))
       fail('Usage: free-sidekick discover openrouter [--model publisher/model:free]');
     const {discoverOpenRouter} = await import('../discovery.mjs');
-    const inventory = await discoverOpenRouter(options.model);
+    const inventory = await discoverOpenRouter(options.model).catch(error => fail(error.message));
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;
