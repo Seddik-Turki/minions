@@ -51,7 +51,12 @@ def two_outage_bounds(rosters, survivor, surviving_packet, parity_packet):
     certain = {key for key, bit in zip(rosters[survivor], known) if bit}
     possible = certain.copy()
     left, right = (roster for airport, roster in rosters.items() if airport != survivor)
+    width = max(len(keys) for keys in rosters.values())
+    if len(parity_packet) != (width + 7) // 8:
+        raise ValueError("Invalid compact parity length")
     residual = int.from_bytes(parity_packet, "little") ^ int.from_bytes(surviving_packet, "little")
+    if residual >> max(len(left), len(right)):
+        raise ValueError("Compact parity contradicts the surviving reply beyond both missing rosters")
     for i in range(max(len(left), len(right))):
         odd = (residual >> i) & 1
         if i >= min(len(left), len(right)):

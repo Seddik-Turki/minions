@@ -28,6 +28,17 @@ class TwoOutageTests(unittest.TestCase):
                 result = replay["two_outage_bounds"](rosters, survivor, body, parity_packet)
                 self.assertEqual(result, (set.intersection(*consistent), set.union(*consistent)))
 
+    def test_compact_parity_checks_tail_and_length(self):
+        rosters = {"A": ["x", "y", "z"], "B": ["x"], "C": ["y"]}
+        bounds = replay["two_outage_bounds"]
+        self.assertEqual(bounds(rosters, "A", bytes([4]), bytes([4])), ({"z"}, {"x", "y", "z"}))
+        for parity in (0, 6, 132):
+            with self.subTest(parity=parity), self.assertRaisesRegex(ValueError, "beyond both missing rosters"):
+                bounds(rosters, "A", bytes([4]), bytes([parity]))
+        for packet in (b"", bytes([4, 0])):
+            with self.assertRaisesRegex(ValueError, "length"):
+                bounds(rosters, "A", bytes([4]), packet)
+
     def test_corruption_at_an_unserved_key(self):
         keys = ["peer-only", "shared"]
         rosters = {"A": ["shared"], "B": keys, "C": []}

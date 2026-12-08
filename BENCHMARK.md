@@ -1450,6 +1450,8 @@ For the narrower question “did any airport have a missing delay?”, a coordin
 
 Keep the 543-byte parity cache, the original ordered airport rosters and a single surviving airport reply. For each of the 5,432 carrier-days, ask if any airport had a flight with a missing arrival delay. The pinned export's `--parity` replay classifies each question using just those inputs, then checks every settled answer against the complete export.
 
+With two airports offline, the compact cache also checks the tail of the surviving reply. Beyond both missing roster lengths, the cached bit must equal the surviving bit. Across the three possible survivors, this detects 437 of 11,864 single-bit reply flips: all 437 are in the LGA tail (4,337 entries versus 3,900 for EWR and 3,627 for JFK). Every earlier flipped bit admits a different assignment to a missing airport. The check assumes the cached parity and roster lengths are correct.
+
 | Surviving airport | Definitely a match | Definitely zero | Unresolved |
 |---|---:|---:|---:|
 | EWR | 995 | 915 | 3,522 |
