@@ -1182,3 +1182,47 @@ for m in sorted(truth):
         print(m, n, d, a, both, recovered, newly_late, local_low, local_high)
 print(dict(annual))
 ```
+
+### Can a release-audit worker reuse a finding when the source bytes repeat?
+
+For a byte-local check such as “which LF-delimited source lines start with a tab?”, a worker can inspect each distinct payload once. The parent keeps each wheel, member path and content digest so it can attach the finding to every affected release. A path-sensitive question such as “which module does this import resolve to?” needs additional context before reuse.
+
+Across 27 pip wheel releases, the archive contains 11,548 Python source occurrences under `pip/`. Sending every body would total 133,180,889 uncompressed bytes. Sending only new (path, SHA-256) pairs takes 3,928 bodies and 52,575,848 bytes. Sharing by content alone takes 3,911 bodies and 52,563,186 bytes. Thus most of the 60.5% reduction comes from reusing an unchanged file at the same path across releases. Sharing across paths saves a further 12,662 bytes. These figures count source bodies only. The parent still reads and hashes each archive member, and task instructions, occurrence manifests, replies and billing are outside the comparison.
+
+To replay, place the published pip wheels for versions 20.0–25.3 (each year's .0 through .3 releases) and 26.0–26.2 in a directory. Each wheel can be obtained with `python -m pip download --no-deps --only-binary=:all: --dest WHEELS pip==VERSION`. Pass that directory as the script's first argument. The aggregate SHA-256 pins the lexically sorted filenames and individual wheel digests. The assertion in the loop independently rescans each occurrence to verify its reused line numbers.
+
+```python
+import hashlib, sys, zipfile
+from pathlib import Path
+
+wheels = sorted(Path(sys.argv[1]).glob("pip-*.whl"))
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+manifest = "".join(f"{p.name} {digest(p.read_bytes())}\n" for p in wheels)
+assert digest(manifest.encode()) == "717287d71e0be2ac6f31fbd966d6cd889185fc801c5fac2c7f904e5e7ce9009f"
+seen = {}
+path_seen = set()
+raw_bytes = path_bytes = shared_bytes = occurrences = 0
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for member in archive.infolist():
+            name = member.filename
+            if not (name.startswith("pip/") and name.endswith(".py")):
+                continue
+            payload = archive.read(member)
+            fingerprint = digest(payload)
+            size = len(payload)
+            occurrences += 1
+            raw_bytes += size
+            if (name, fingerprint) not in path_seen:
+                path_seen.add((name, fingerprint))
+                path_bytes += size
+            if fingerprint not in seen:
+                seen[fingerprint] = [i for i, line in enumerate(payload.split(b'\n'), 1) if line.startswith(b'\t')]
+                shared_bytes += size
+            # The coordinator can attach these line numbers to this wheel and path.
+            assert seen[fingerprint] == [i for i, line in enumerate(payload.split(b'\n'), 1) if line.startswith(b'\t')]
+print(occurrences, len(path_seen), len(seen))
+print(raw_bytes, path_bytes, shared_bytes)
+```
