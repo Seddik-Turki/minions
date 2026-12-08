@@ -821,3 +821,63 @@ for run, total in [(receipt, 1275), (listed, 1126)]:
     assert u["usageComplete"] and u["requests"] == 2 and "read_file" in run["tools"]
     assert u["inputTokens"] + u["outputTokens"] == total
 ```
+
+### Can airport workers return mean delays for a citywide airline ranking?
+
+In the pinned 2013 flights export, compare two airlines in the same month by average arrival delay per flight. Give each flight with a recorded delay equal weight, including early arrivals and zero-minute delays. For this study, an airline-month qualifies with at least 100 recorded delays spread across at least two origin airports.
+
+Giving each reporting airport equal weight reversed **54 of 513** pairwise comparisons across 117 qualifying airline-months. In January, AA flights averaged 0.982 minutes late and US flights averaged 1.431. Averaging the airport means put AA at 2.458 and US at 2.437, reversing their order. Equal airport weights answer a different question about the typical airport.
+
+Have each worker send the signed sum of delay minutes and the number of flights with a recorded delay for each month and carrier. A worker omits groups with zero recorded delays. The parent counts the reporting airports, adds the sums and counts, and divides once. Across all qualifying groups, the reconstructed means matched a separate SQL aggregation over the raw records exactly. This offline replay measures ranking accuracy. It makes no model calls.
+
+Run with Python 3 and the pinned flights CSV used above as the first argument.
+
+```python
+import csv, hashlib, json, sqlite3, sys
+from collections import defaultdict
+from fractions import Fraction
+from itertools import combinations
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+db = sqlite3.connect(":memory:")
+db.execute("create table flights(month integer, carrier text, airport text, delay integer)")
+local = defaultdict(lambda: [0, 0])
+with path.open(encoding="utf-8", newline="") as source:
+    for r in csv.DictReader(source):
+        month, carrier, airport = int(r["month"]), r["carrier"], r["origin"]
+        delay = int(r["arr_delay"]) if r["arr_delay"] else None
+        db.execute("insert into flights values(?,?,?,?)", (month, carrier, airport, delay))
+        if delay is not None:
+            pair = local[airport, month, carrier]
+            pair[0] += delay
+            pair[1] += 1
+
+groups = defaultdict(list)
+for airport in ("EWR", "JFK", "LGA"):
+    packet = json.dumps([[m, c, s, n] for (a, m, c), (s, n) in sorted(local.items()) if a == airport])
+    for m, c, s, n in json.loads(packet):
+        groups[m, c].append((s, n))
+exact, unweighted = {}, {}
+for key, rows in groups.items():
+    total = sum(n for s, n in rows)
+    if len(rows) >= 2 and total >= 100:
+        exact[key] = Fraction(sum(s for s, n in rows), total)
+        unweighted[key] = sum(Fraction(s, n) for s, n in rows) / len(rows)
+sql = """select month, carrier, sum(delay), count(delay) from flights
+         where delay is not null group by month, carrier
+         having count(distinct airport) >= 2 and count(delay) >= 100"""
+assert exact == {(m, c): Fraction(s, n) for m, c, s, n in db.execute(sql)}
+order = lambda a, b: (a > b) - (a < b)
+comparisons = flipped = 0
+for m in range(1, 13):
+    keys = sorted(k for k in exact if k[0] == m)
+    for a, b in combinations(keys, 2):
+        comparisons += 1
+        if order(exact[a], exact[b]) * order(unweighted[a], unweighted[b]) == -1:
+            if flipped == 0:
+                print(a, b, [round(float(v), 3) for v in (exact[a], exact[b], unweighted[a], unweighted[b])])
+            flipped += 1
+print(len(exact), comparisons, flipped)
+```
