@@ -83,7 +83,8 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(run('--preview','--check','log','--fixture-seed','0').model,'test/c:free');
 
   const evidence = (model, check) => ({...reviewed(model, 'accepted'), probe:{check,fixtureSeed:'7'}});
-  const history = [evidence('test/a:free','unrecovered_job'),evidence('test/a:free','search_coverage'),
+  const history = [evidence('test/a:free','sample_cutoff'),evidence('test/b:free','sample_cutoff'),
+    evidence('test/a:free','unrecovered_job'),evidence('test/a:free','search_coverage'),
     evidence('test/b:free','unrecovered_job'),{platform:'openrouter',model:'test/c:free',taskKind:'terminal',error:'timeout'}];
   await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
   assert.deepEqual(run('--preview','--check','auto','--fixture-seed','7'),
@@ -103,8 +104,8 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(readPlan(''), JSON.stringify(run('--check','auto','--plan'),null,2));
   const before = await readFile(memory);
   const plan = run(...planFlags);
-  assert.deepEqual(plan,{status:'plan',fixtureSeed:'7',eligibleModels:3,pendingChecks:3,
-    models:[{model:'test/b:free',checks:['coverage']},{model:'test/c:free',checks:['log','coverage']}],lookupErrors:[]});
+  assert.deepEqual(plan,{status:'plan',fixtureSeed:'7',eligibleModels:3,pendingChecks:4,
+    models:[{model:'test/b:free',checks:['coverage']},{model:'test/c:free',checks:['log','coverage','sample']}],lookupErrors:[]});
   assert.equal(readPlan('/7'), JSON.stringify(plan,null,2));
   assert.deepEqual(await readFile(memory),before);
   history.push(evidence('test/b:free','search_coverage'));
@@ -197,6 +198,18 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
   const passed = cmd('--unreviewed-openrouter',...auto);
   assert.equal(passed.status,0,passed.stderr);
   assert.equal(JSON.parse(passed.stdout).probe.check,'search_coverage');
+  assert.equal(preview(...auto).check,'sample');
+  const sample = (await import('./probe-fixture.mjs')).sampleProbeFixture('7');
+  const shards = sample.terminalOutput.split('\n').map(line=>JSON.parse(line));
+  const sampleCutoff = shards.flatMap(row=>row.ranks).sort((a,b)=>a-b)[3];
+  const missing = shards.filter(row=>row.ranks.length===row.requested && Math.max(...row.ranks)<sampleCutoff);
+  assert.equal(missing.length,1);
+  env.TEST_ANSWER = missing[0].shardId;
+  const sampleRun = cmd('--unreviewed-openrouter',...auto);
+  assert.equal(sampleRun.status,0,sampleRun.stderr);
+  const sampleReceipt = JSON.parse(sampleRun.stdout);
+  assert.equal(sampleReceipt.checkInput,sample.terminalOutput);
+  assert.deepEqual(sampleReceipt.probe,{check:'sample_cutoff',fixtureSeed:'7'});
   assert.deepEqual(preview(...auto),{status:'no_unreviewed_model',model:null,check:null,since:cutoff,lookupErrors:[]});
   assert.equal(preview('--check','auto','--fixture-seed','8').check,'log');
 });
@@ -2910,7 +2923,7 @@ test('default delegate advertises nativeFallback, and false suppresses the nativ
 
   const list=await rpc(child,{jsonrpc:'2.0',id:++id,method:'tools/list',params:{}});
   const delegate=list.result.tools.find(tool=>tool.name==='delegate');
-  assert.deepEqual(delegate.inputSchema.properties.preferProbe?.enum,['unrecovered_job','search_coverage']);
+  assert.deepEqual(delegate.inputSchema.properties.preferProbe?.enum,['unrecovered_job','search_coverage','sample_cutoff']);
   assert.equal(delegate.inputSchema.properties.nativeFallback?.type,'boolean','the default delegate schema advertises nativeFallback');
 
   const call=async extra=>{

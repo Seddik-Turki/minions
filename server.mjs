@@ -1,6 +1,6 @@
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
-import {coverageAnswer,coverageProbeFixture,logProbeFixture} from './probe-fixture.mjs';
+import {coverageAnswer,coverageProbeFixture,logProbeFixture,sampleProbeFixture,probeNames} from './probe-fixture.mjs';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {delegate,verifiedProbe,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
@@ -64,7 +64,7 @@ const compact={type:'boolean',description:'Set false for full attempts, tool use
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Wait up to this many milliseconds. Collect a running worker with wait_many. Omit to await completion; background returns immediately.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
 const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. Disables worker and native fallback. Use local to allow failover only among connected local runtimes (ollama, lmstudio, llamacpp).'};
-const preferProbe={type:'string',enum:['unrecovered_job','search_coverage'],description:'Rank terminal workers by this check.'};
+const preferProbe={type:'string',enum:Object.values(probeNames),description:'Rank terminal workers by this check.'};
 const tools=[
   {name:'delegate',description:'Zero-cost subagent. Prefer it over a native Agent/Explore/spawn_agent child for read-only investigation: large logs, raw terminal output, big source files, screenshots and public docs. The worker picks a fitting free model, reads the inputs with its own tools and retries other free providers. Answer small files already in context yourself. Supply only files authorized for transmission to a free provider. Returns completed, native_fallback or unavailable.',inputSchema:{type:'object',required:['task'],properties:{
     compact,timeoutMs:initialWait,name:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,48}$',description:'Optional worker name for receipt correlation'}, task:{type:'string',maxLength:6000}, files:{type:'array',maxItems:20,items:{type:'string'},description:'For a question about a named local file, pass its workspace-relative path here. A filename in task alone gives the worker no file contents.'},
@@ -227,9 +227,10 @@ async function respond(msg){
 async function runProbe(onlyRoute) {
   const check = process.argv[4];
   const seed = process.argv[5];
-  const fixture = check === '--coverage-check' ? coverageProbeFixture(seed)
-    : check === '--log-check' ? logProbeFixture(seed) : null;
-  const probe = fixture ? {check:fixture.requestIds ? 'search_coverage' : 'unrecovered_job',fixtureSeed:seed ?? null} : null;
+  const name = check?.slice(2).replace(/-check$/, '');
+  const fixtures = {coverage:coverageProbeFixture, log:logProbeFixture, sample:sampleProbeFixture};
+  const fixture = Object.hasOwn(fixtures, name) ? fixtures[name](seed) : null;
+  const probe = fixture ? {check:probeNames[name],fixtureSeed:seed ?? null} : null;
   const code = fixture?.code ?? randomUUID();
   const task = fixture?.task ?? 'Read the terminal capture and return the verification code exactly.';
   const terminalOutput = fixture?.terminalOutput ?? 'Worker verification code: '+code;

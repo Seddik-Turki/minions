@@ -1,3 +1,4 @@
+import {probeNames} from './probe-fixture.mjs';
 import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
@@ -213,7 +214,7 @@ async function savedResetAt(route) {
 }
 // When a limit was observed: saved explicitly on new receipts, the record time on older ones.
 const observedAt=attempt=>Number.isFinite(attempt.cooldownObservedAt) ? attempt.cooldownObservedAt : Date.parse(attempt.time);
-const terminalProbeChecks = new Set(['unrecovered_job','search_coverage']);
+const terminalProbeChecks = new Set(Object.values(probeNames));
 
 // Seeded terminal checks replay identical input. Keep the latest result for each
 // check and seed before selecting the twenty observations used for quality.

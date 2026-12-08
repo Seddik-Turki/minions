@@ -1,3 +1,4 @@
+import {probeNames} from '../probe-fixture.mjs';
 import {discoverOpenRouter} from '../discovery.mjs';
 import {historyPath,observations,utcTimestamp} from './history.mjs';
 
@@ -6,8 +7,7 @@ export async function openRouterProbePlan(workspace, check, seed, since) {
   if (cutoff !== undefined && !Number.isFinite(cutoff)) throw new Error('--since expects UTC YYYY-MM-DDTHH:mm:ss[.sss]Z');
   if (cutoff > Date.now()) throw new Error('--since must be at or before the current time');
   const history = await observations(historyPath(workspace), {strict:true});
-  const probeNames = {log:'unrecovered_job', coverage:'search_coverage'};
-  const checks = check === 'auto' ? ['log', 'coverage'] : [check];
+  const checks = check === 'auto' ? Object.keys(probeNames) : [check];
   const reviewed = new Map(checks.map(name => [name, new Set()]));
   const lastAttempt = new Map();
   for (const [index, row] of history.entries()) {

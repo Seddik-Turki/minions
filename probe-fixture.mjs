@@ -33,3 +33,19 @@ export function logProbeFixture(seed) {
   return {code, answerPosition:jobs.indexOf(code)+1, terminalOutput:lines.join('\n'),
     task:'Read the terminal capture. Which failed job never recovered? Return only its job ID.'};
 }
+
+export const probeNames = {log:'unrecovered_job', coverage:'search_coverage', sample:'sample_cutoff'};
+
+export function sampleProbeFixture(seed) {
+  const shard = role => fixtureId('sample-cutoff-v1', seed, role);
+  const code = shard('unresolved');
+  const base = parseInt(shard('rank-offset').slice(0, 4), 16);
+  const rows = [
+    [code, 2, [base + 2, base + 4]],
+    [shard('exhausted'), 3, [base + 1]],
+    [shard('past-cutoff'), 2, [base + 6, base + 8]]
+  ].sort(([a], [b]) => a.localeCompare(b));
+  return {code, terminalOutput:rows.map(([id, depth, ranks]) =>
+    JSON.stringify({shardId:id, requested:depth, ranks})).join('\n'),
+    task:'Read the three shard replies. We need the four smallest ranks globally. Ranks are unique integers. Each shard returned its smallest ranks up to its requested count. A shorter reply exhausted that shard. Which single shard must send more evidence to certify the sample? Return only its shardId.'};
+}

@@ -1694,8 +1694,8 @@ test('terminal assignments use the requested probe when candidate quality differ
   process.env.SIDEKICK_MEMORY=path.join(root,'probe-preference-history');
   const worker=await import('./worker.mjs?fixture=probe-preference');
   const template=worker.routes.find(r=>r.id==='groq');
-  const candidates=['triage','coverage'].map(id=>({...template,id,profile:id,model:id}));
-  const history=candidates.flatMap(route=>['unrecovered_job','search_coverage'].map((check,i)=>JSON.stringify({
+  const candidates=['triage','coverage','sample'].map(id=>({...template,id,profile:id,model:id}));
+  const history=candidates.flatMap(route=>['unrecovered_job','search_coverage','sample_cutoff'].map((check,i)=>JSON.stringify({
     route:route.id,model:route.model,kind:'answer_review',taskKind:'terminal',delegationId:route.id+i,
     probe:{check,fixtureSeed:'7'},verdict:route===candidates[i]?'accepted':'incorrect'
   }))).join('\n')+'\n';
@@ -1709,7 +1709,7 @@ test('terminal assignments use the requested probe when candidate quality differ
   for(const order of [candidates,[...candidates].reverse()]) {
     worker.routes.splice(0,worker.routes.length,...order);
     for(const [options,expected] of [
-      [{preferProbe:'unrecovered_job'},'triage'],[{preferProbe:'search_coverage'},'coverage'],
+      [{preferProbe:'unrecovered_job'},'triage'],[{preferProbe:'search_coverage'},'coverage'],[{preferProbe:'sample_cutoff'},'sample'],
       [{},order[0].id],[{preferProbe:'search_coverage',onlyRoute:'triage'},'triage']
     ]) {
       await writeFile(process.env.SIDEKICK_MEMORY,history);
