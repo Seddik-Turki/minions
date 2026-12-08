@@ -918,7 +918,7 @@ else switch (command) {
       }
       break;
     }
-    const pilot = JSON.parse(readPinnedPilotText(receiptFile, 'd443353b99cb8897130b364a8ebef06a76b4b0b70281090dd6bb178148f569c5'));
+    const pilot = JSON.parse(readPinnedPilotText(receiptFile, '238533752cafd1348b8543e7fc2543547a2bbf18845465f167fafea882c06879'));
     const log = readPinnedPilotText('demo/asset-build.log', '5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8').split('\n');
     const evidence = [8, 7, 10].map(line => ({line, text: log[line-1]}));
     const arms = Object.entries(pilot.arms).map(([arm, run]) => ({

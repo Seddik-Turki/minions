@@ -492,6 +492,11 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.equal(report.billingMeasured,false);
   assert.match(text,/47,718 input \+ 373 output/);
   assert.match(text,/Billing and plan credits were unmeasured/);
+  for (const arm of ['direct','free']) {
+    assert.equal(report.directReadComparison[arm].answer,pilot.directReadComparison[arm].answer);
+  }
+  assert.match(report.directReadComparison.direct.answer,/Line 8: Asset manifest exits with code 2/);
+  assert.match(report.directReadComparison.free.answer,/09:41:10/);
   assert.equal(report.directReadComparison.direct.totalTokens,48067);
   assert.equal(report.directReadComparison.free.totalTokens,49280);
   assert.deepEqual(report.directReadDelta,{additionalTokens:1213,percentIncrease:2.5});

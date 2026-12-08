@@ -75,7 +75,7 @@ The same 11-line build-log case ran once per arm in fresh Claude Code sessions t
 | Duration | 11.2 s | 9.6 s |
 | Rubric points | 3/3 | 2/3 |
 
-Both answers located the missing SVG on line 7 and the skipped packaging stage on line 10. Only the direct answer also identified the stage exit on line 8. The worker quoted line 10 with the timestamp 09:41:10, while the fixture reads 09:41:08. The parent relayed that error. Direct reading used 115 fewer host tokens and 1,213 fewer reported tokens overall in this pair. The earlier native-child comparison measures a different delegation decision.
+Both answers located the missing SVG on line 7 and the skipped packaging stage on line 10. Both labeled line 7 as the first unrecovered failure. The stage-exit point in this table credits a correct mention anywhere in the answer: the direct answer identified the line 8 exit in its summary, and the delegated answer omitted it. A rubric requiring line 8 under the first-failure heading would score both 2/3. The two final answers are preserved in the [pilot receipt](build-log-pilot.json) under `directReadComparison`. The worker quoted line 10 with the timestamp 09:41:10, while the fixture reads 09:41:08. The parent relayed that error. Direct reading used 115 fewer host tokens and 1,213 fewer reported tokens overall in this pair. The earlier native-child comparison measures a different delegation decision.
 
 ### Additional checks
 
