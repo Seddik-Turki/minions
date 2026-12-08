@@ -45,6 +45,28 @@ def message(airport, kind, raw):
     return body
 
 
+def two_outage_bounds(rosters, survivor, surviving_packet, parity_packet):
+    """Citywide matches forced or possible given parity, one reply and the schedules."""
+    known = unpack_bits(surviving_packet, len(rosters[survivor]))
+    certain = {key for key, bit in zip(rosters[survivor], known) if bit}
+    possible = certain.copy()
+    left, right = (roster for airport, roster in rosters.items() if airport != survivor)
+    residual = int.from_bytes(parity_packet, "little") ^ int.from_bytes(surviving_packet, "little")
+    for i in range(max(len(left), len(right))):
+        odd = (residual >> i) & 1
+        if i >= min(len(left), len(right)):
+            if odd:
+                key = (left if i < len(left) else right)[i]
+                certain.add(key)
+                possible.add(key)
+            continue
+        # Both assignments consistent with this XOR are possible independently of other slots.
+        possible.update((left[i], right[i]))
+        if odd and left[i] == right[i]:
+            certain.add(left[i])
+    return certain, possible
+
+
 def parity_study(bitmaps, scheduled, flagged):
     # Little-endian conversion pads the high end of shorter airport packets with zeros.
     width = max(map(len, bitmaps.values()))
@@ -75,8 +97,17 @@ def parity_study(bitmaps, scheduled, flagged):
         known_matches.update(key for key, bit in zip(roster, unpack_bits(restored, len(roster))) if bit)
         if restored != bitmaps[offline] or known_matches != truth:
             raise ValueError(f"Parity recovery failed for {offline}")
+    rosters = {airport: [key for key in city_roster if airport in scheduled[key]] for airport in bitmaps}
+    double_outages = {}
+    for survivor, body in bitmaps.items():
+        certain, possible = two_outage_bounds(rosters, survivor, body, parity_packet)
+        if not certain <= truth <= possible:
+            raise ValueError(f"Double-outage bounds exclude the full scan with {survivor} available")
+        unknown = possible - certain
+        double_outages[survivor] = {"confirmedMatch": len(certain), "confirmedZero": len(city_roster) - len(possible),
+                                    "unresolved": len(unknown), "firstUnresolved": min(unknown, default=None)}
     return {"flatCacheBytes": sum(map(len, bitmaps.values())), "parityCacheBytes": len(parity_packet),
-            "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes}
+            "citywideCacheBytes": len(city_packet), "peerReplyBytes": peer_bytes, "twoOfflineBySurvivingAirport": double_outages}
 
 
 def replay(path, tokens, parity=False):
@@ -165,7 +196,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--tokens", action="store_true", help="Also count each JSON reply with js-tiktoken o200k_base")
-    parser.add_argument("--parity", action="store_true", help="Compare three caches under each single-airport outage")
+    parser.add_argument("--parity", action="store_true", help="Compare cache sizes and replay single- and double-airport outages")
     args = parser.parse_args()
     try:
         print(json.dumps(replay(args.csv, args.tokens, args.parity), indent=2))

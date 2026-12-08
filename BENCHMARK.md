@@ -1444,6 +1444,21 @@ The 942-byte cache saving trades storage for access to both surviving packets. I
 
 For the narrower question “did any airport have a missing delay?”, a coordinator can cache one bit for each of the 5,432 citywide carrier-days. That costs 679 bytes and answers every query without a surviving worker. It discards airport attribution. Run `python bench/replay-airport-outages.py flights.csv --parity` to reproduce all three cache sizes and check each recovered airport packet byte for byte against the full scan. These figures count raw payloads and exclude packet headers, roster distribution, and model usage.
 
+### Which citywide answers survive two airport outages?
+
+Keep the 543-byte parity cache, the original ordered airport rosters and a single surviving airport reply. For each of the 5,432 carrier-days, ask if any airport had a flight with a missing arrival delay. The pinned export's `--parity` replay classifies each question using just those inputs, then checks every settled answer against the complete export.
+
+| Surviving airport | Definitely a match | Definitely zero | Unresolved |
+|---|---:|---:|---:|
+| EWR | 995 | 915 | 3,522 |
+| JFK | 787 | 702 | 3,943 |
+| LGA | 1,248 | 1,180 | 3,004 |
+
+XOR the survivor's packet out of the cache. A position beyond one offline roster's end now gives the other airport's bit directly. Where both offline rosters have an entry, an odd residual bit proves a citywide match if both entries name the same carrier-day. Different carrier-days at that position can each have a match in some completion. These classifications apply to individual queries; different possible matches can require incompatible completions.
+
+For example, with Newark online, slot zero of each missing packet belongs to a different carrier-day: JFK's is 9E on January 1, LaGuardia's is 9E on January 2. Both bits are one in the pinned export. Changing both to zero gives the same parity and Newark reply. Newark and LaGuardia have no January 1 entry for 9E, so these two completions give opposite citywide answers for January 1. A coordinator needing a definite answer for every carrier-day can use the 679-byte citywide cache described above.
+
+
 ### How can three airport workers return one reproducible sample for review?
 
 Suppose a reviewer wants 20 flight records with missing arrival delay, selected before reading individual records. Split the pinned 2013 flights export by origin. Give each worker the same eligibility rule and rank each eligible row by SHA-256 of a fixed seed prefix plus its decimal source row ID, breaking digest ties by numeric ID. Each worker sends its 20 lowest-ranked IDs (or all if it has fewer). The parent repeats the ranking on the replies. A row omitted by its worker already has 20 rows ahead of it in that shard, so it cannot enter the global first 20. This assumes each eligible record belongs to exactly one shard and the workers scan their complete inputs.
