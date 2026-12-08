@@ -98,7 +98,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       input:JSON.stringify({jsonrpc:'2.0',id:1,method,params})+'\n'
     }));
   assert.ok(rpc('resources/list',{}).result.resources.some(r=>r.uri===planUri));
-  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'/{seed}'));
+  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'{/seed}{?since}'));
   assert.equal(rpc('resources/read',{uri:planUri+'/007'}).error.code,-32602);
   const readPlan = suffix => rpc('resources/read',{uri:planUri+suffix}).result.contents[0].text;
   assert.equal(readPlan(''), JSON.stringify(run('--check','auto','--plan'),null,2));
@@ -120,6 +120,26 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(partial.eligibleModels,2);
   assert.deepEqual(partial.models,[]);
   assert.equal(partial.lookupErrors[0].model,'test/c:free');
+
+  partialPlan = '';
+  const cutoff = '2020-01-01T00:00:00Z';
+  const dated = [
+    {...evidence('test/a:free','unrecovered_job'), time:'2019-12-31T23:59:59.999Z'},
+    {...evidence('test/b:free','search_coverage'), time:cutoff, verdict:'incorrect'},
+    {...evidence('test/c:free','sample_cutoff'), time:'2020-01-01T00:00:00.001Z', probe:{check:'sample_cutoff',fixtureSeed:'8'}},
+    evidence('test/c:free','unrecovered_job')
+  ];
+  await writeFile(memory,dated.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  for (const [path, flags, count] of [['/7',planFlags,8],['',['--plan','--check','auto'],7]]) {
+    const expected = run(...flags,'--since',cutoff);
+    assert.equal(expected.pendingChecks,count);
+    assert.equal(readPlan(path+'?since='+encodeURIComponent(cutoff)), JSON.stringify(expected,null,2));
+    assert.equal(readPlan(path+'?since='+cutoff), JSON.stringify(expected,null,2));
+  }
+  for (const query of ['since=', 'since=bad', 'since=2999-01-01T00:00:00Z',
+    'since='+cutoff+'&since='+cutoff, 'other='+cutoff, 'since='+cutoff+'#ignored']) {
+    assert.equal(rpc('resources/read',{uri:planUri+'/7?'+query}).error.code,-32602);
+  }
 
 });
 
