@@ -1235,13 +1235,15 @@ test('a skipped blocked route reads blocked_until_reset in compact previousAttem
 test('a compact follow_up and its replay keep charge notices and run the worker once per turn', async () => {
   const {createJobs} = await import('./jobs.mjs');
   let runs = 0;
+  const cutoff = '2020-01-01T00:00:00Z';
   const charged = {route: 'sidekick-oc-deepseek', model: 'm', error: 'raw provider text', reason: 'paid_usage_reported', openCodeReportedCharge: 0.002, routeId: 'oc-deepseek'};
   const jobs = createJobs(async (assignment, {delegationId}) => {
+    assert.equal(assignment.preferProbeSince, cutoff);
     runs++;
     return {delegationId, status: 'completed', switched: true, answer: 'answer ' + runs, served: {provider: 'groq', model: 'g'},
       attempts: [charged, {route: 'groq', model: 'g', requests: 2}]};
   });
-  const first = await jobs.delegate({task: 'x', compact: true});
+  const first = await jobs.delegate({task: 'x', compact: true, preferProbe: 'sample_cutoff', preferProbeSince: cutoff});
   const question = {delegationId: first.delegationId, afterTurn: 1, task: 'y'};
   const started = jobs.follow_up({...question, compact: true});
   assert.equal(started.attempts, undefined);
@@ -1257,6 +1259,7 @@ test('a compact follow_up and its replay keep charge notices and run the worker 
   assert.equal(runs, 2);
   // Restrictions are still inherited; compact is not one of them.
   assert.throws(() => jobs.follow_up({...question, afterTurn: 2, task: 'z', confidential: true, compact: true}), /inherits confidential/);
+  assert.throws(() => jobs.follow_up({...question, afterTurn: 2, task: 'z', preferProbeSince: '2020-01-02T00:00:00Z'}), /inherits preferProbeSince/);
 });
 test('a cancel between failover attempts ends as cancelled, without skip receipts or another request', async t => {
   const memory = 'cancel-between-attempts';

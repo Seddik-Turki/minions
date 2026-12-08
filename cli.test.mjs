@@ -2944,6 +2944,7 @@ test('default delegate advertises nativeFallback, and false suppresses the nativ
   const list=await rpc(child,{jsonrpc:'2.0',id:++id,method:'tools/list',params:{}});
   const delegate=list.result.tools.find(tool=>tool.name==='delegate');
   assert.deepEqual(delegate.inputSchema.properties.preferProbe?.enum,['unrecovered_job','search_coverage','sample_cutoff']);
+  assert.equal(delegate.inputSchema.properties.preferProbeSince?.type,'string');
   assert.equal(delegate.inputSchema.properties.nativeFallback?.type,'boolean','the default delegate schema advertises nativeFallback');
 
   const call=async extra=>{

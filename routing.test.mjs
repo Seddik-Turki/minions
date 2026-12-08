@@ -1718,6 +1718,25 @@ test('terminal assignments use the requested probe when candidate quality differ
     }
   }
   await assert.rejects(worker.delegate({...task,preferProbe:'other'}),/Unknown preferProbe/);
+  const cutoff='2020-01-01T00:00:00Z';
+  const reviews=[];
+  function add(route,verdict,time) {
+    const id=String(reviews.length);
+    reviews.push(JSON.stringify({route,model:route,kind:'answer_review',taskKind:'terminal',delegationId:id,
+      time,probe:{check:'sample_cutoff',fixtureSeed:id},verdict}));
+  }
+  for(let i=0;i<8;i++) add('sample','accepted',i%2 ? undefined : '2019-12-31T23:59:59.999Z');
+  add('sample','incorrect',cutoff);
+  add('coverage','accepted',cutoff);
+  for(const [options,expected] of [[{},'sample'],[{preferProbeSince:cutoff},'coverage']]) {
+    await writeFile(process.env.SIDEKICK_MEMORY,reviews.join('\n')+'\n');
+    const result=await worker.delegate({...task,preferProbe:'sample_cutoff',...options});
+    assert.equal(result.served?.model,expected);
+  }
+  await assert.rejects(worker.delegate({...task,preferProbeSince:cutoff}),/requires preferProbe/);
+  for(const invalid of ['not-a-date','2999-01-01T00:00:00Z']) {
+    await assert.rejects(worker.delegate({...task,preferProbe:'sample_cutoff',preferProbeSince:invalid}),/preferProbeSince/);
+  }
 });
 
 test('checked answers influence task-specific selection and revisions count once',async t=>{

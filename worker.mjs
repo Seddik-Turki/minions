@@ -1,5 +1,5 @@
 import {probeNames} from './probe-fixture.mjs';
-import {currentSession, observations, annotateQuotaFreshness} from './bin/history.mjs';
+import {currentSession, observations, annotateQuotaFreshness, probeReviewCutoff, utcTimestamp} from './bin/history.mjs';
 import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -237,7 +237,7 @@ function independentTerminalReviews(reviews) {
   return [...latest.values()];
 }
 
-export async function catalog(routeList=routes,entries) {
+export async function catalog(routeList=routes,entries,probeCutoff) {
   entries??=await observations(memory);
   const enabled = (process.env.SIDEKICK_ROUTES || '').split(',');
   // An OpenCode CLI that fails the preflight is not offered: not ready, not in rosters, not selected.
@@ -347,7 +347,9 @@ export async function catalog(routeList=routes,entries) {
         meanSuccessMs:completed.length?Math.round(completed.reduce((total,e)=>total+e.elapsedMs,0)/completed.length):null};
       if (kind==='terminal') {
         const probeChecks = {};
-        for (const review of reviews) {
+        const probeReviews = probeCutoff === undefined ? reviews : independentTerminalReviews(
+          turns.filter(review => utcTimestamp(review.time) >= probeCutoff)).slice(-20);
+        for (const review of probeReviews) {
           const check = review.probe?.check;
           if (!terminalProbeChecks.has(check)) continue;
           const counts = probeChecks[check] ??= {accepted:0, reviewed:0};
@@ -1164,7 +1166,7 @@ function automaticOpenRouterRoutes() {
   return inventoryRequest;
 }
 
-export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,preferProbe,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
+export async function delegate({task,files=[],images=[],publicDocs=[],terminalOutput='',requires=[],proposeEdit=false,editFile,prefer,onlyRoute,preferProbe,preferProbeSince,excludeModels=[],nativeFallback=true,confidential=process.env.SIDEKICK_CONFIDENTIAL==='1',name='sidekick'}, {signal,onAttempt,onRoute,onUsage,onRateLimits,context,previousModel,turn=1,delegationId=randomUUID()}={}) {
   const localOnly=onlyRoute===localOnlyRoute;
   if (!onlyRoute || localOnly || isLocalRuntime(onlyRoute)) await refreshLocalRoutes(isLocalRuntime(onlyRoute)?[onlyRoute]:localRuntimeIds, Boolean(onlyRoute));
   const catalogModel=typeof onlyRoute==='string' && freeModelId.test(onlyRoute);
@@ -1177,6 +1179,8 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
   if(!Array.isArray(excludeModels) || excludeModels.some(model=>typeof model!=='string' || !model.trim()))
     throw Error('Supply excludeModels as an array of served model IDs');
   if (preferProbe !== undefined && !terminalProbeChecks.has(preferProbe)) throw Error('Unknown preferProbe check');
+  if (preferProbeSince !== undefined && !preferProbe) throw Error('preferProbeSince requires preferProbe');
+  const probeCutoff = probeReviewCutoff(preferProbeSince,'preferProbeSince');
   const excluded=new Set(excludeModels);
   if((catalogModel && excluded.has(onlyRoute)) || routes.some(r=>(r.id===prefer || r.id===onlyRoute) && excluded.has(r.model))) throw Error('Selected route uses an excluded model');
   if(typeof task!=='string'||!task.trim()||task.length>6000||!Array.isArray(files)||files.length>20||!Array.isArray(requires)||requires.some(c=>typeof c!=='string')||typeof nativeFallback!=='boolean'||typeof name!=='string'||!/^[a-zA-Z0-9_-]{1,48}$/.test(name)) throw Error('Invalid delegation arguments');
@@ -1240,7 +1244,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     routeList=[...routes.map(route=>route.platform==='openrouter' && observed.has(route.model)?constrainVision(route,observed.get(route.model)):route),...discovered];
     signal?.throwIfAborted();
   }
-  const configured=await catalog(routeList);
+  const configured=await catalog(routeList,undefined,probeCutoff);
   const selected=onlyRoute?configured.find(r=>r.id===onlyRoute):null;
   if(selected && !selected.enabled) {
     const endpoint=endpoints[selected.platform];
@@ -1336,7 +1340,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       continue;
     }
     // A sibling may have received a limit while this job was reading files or trying another route.
-    const current=await catalog(routeList);
+    const current=await catalog(routeList,undefined,probeCutoff);
     // A cancel during that read (or the previous attempt's history write) ends the delegation here: it must not
     // add skip receipts to a cancelled job or finish as an ordinary unavailable result.
     signal?.throwIfAborted();

@@ -15,6 +15,15 @@ export function utcTimestamp(value) {
   return iso.length===24 && (value===iso || value===iso.replace('.000Z','Z')) ? time : NaN;
 }
 
+export class InvalidProbeCutoff extends Error {}
+
+export function probeReviewCutoff(since, field='--since') {
+  const cutoff = since === undefined ? undefined : utcTimestamp(since);
+  if (cutoff !== undefined && !Number.isFinite(cutoff)) throw new InvalidProbeCutoff(field+' expects UTC YYYY-MM-DDTHH:mm:ss[.sss]Z');
+  if (cutoff > Date.now()) throw new InvalidProbeCutoff(field+' must be at or before the current time');
+  return cutoff;
+}
+
 export const currentSession = () => process.env.MINIONS_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_THREAD_ID || null;
 
 // Read-time freshness for a stored rate-limit observation: each window with a valid resetAt

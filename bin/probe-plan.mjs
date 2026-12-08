@@ -1,13 +1,9 @@
 import {probeNames} from '../probe-fixture.mjs';
 import {discoverOpenRouter} from '../discovery.mjs';
-import {historyPath,observations,utcTimestamp} from './history.mjs';
-
-export class InvalidProbeCutoff extends Error {}
+import {historyPath,observations,utcTimestamp,probeReviewCutoff} from './history.mjs';
 
 export async function openRouterProbePlan(workspace, check, seed, since) {
-  const cutoff = since === undefined ? undefined : utcTimestamp(since);
-  if (cutoff !== undefined && !Number.isFinite(cutoff)) throw new InvalidProbeCutoff('--since expects UTC YYYY-MM-DDTHH:mm:ss[.sss]Z');
-  if (cutoff > Date.now()) throw new InvalidProbeCutoff('--since must be at or before the current time');
+  const cutoff = probeReviewCutoff(since);
   const history = await observations(historyPath(workspace), {strict:true});
   const checks = check === 'auto' ? Object.keys(probeNames) : [check];
   const reviewed = new Map(checks.map(name => [name, new Set()]));

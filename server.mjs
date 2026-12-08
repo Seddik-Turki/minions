@@ -1,3 +1,4 @@
+import {InvalidProbeCutoff} from './bin/history.mjs';
 import {formatUsage,usageSummary} from './usage.mjs';
 import readline from 'node:readline';
 import {coverageAnswer,coverageProbeFixture,logProbeFixture,sampleProbeFixture,probeNames} from './probe-fixture.mjs';
@@ -61,6 +62,7 @@ const resourceTemplates=[
     description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
+const preferProbeSince={type:'string',description:'With preferProbe, score reviews dated at or after this UTC timestamp.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Wait up to this many milliseconds. Collect a running worker with wait_many. Omit to await completion; background returns immediately.'};
 const nativeFallback={type:'boolean',default:true,description:'Set false to disable native handoff for this assignment.'};
 const onlyRoute={type:'string',description:'Pin a route ID from the model list (e.g. oc-nemotron) or OpenRouter publisher/model:free when the user names a model, provider or keyless route. Disables worker and native fallback. Use local to allow failover only among connected local runtimes (ollama, lmstudio, llamacpp).'};
@@ -74,7 +76,7 @@ const tools=[
     requires:{type:'array',items:{type:'string'},description:'Omit for publicDocs, source, screenshots and logs. The harness fetches publicDocs and supplies their text to the worker. Use web only when the task requires open-ended web discovery.'},
     proposeEdit:{type:'boolean',description:'Request one source-line replacement in the authorized files. In task, state the desired behavior and what must still work. Returns proposedEdit with file, line, before and after for parent review.'},
     editFile:{type:'string',description:'Optional single edit target for proposeEdit. Use a path listed in files. Other supplied files remain available for inspection.'},
-    preferProbe,
+    preferProbe,preferProbeSince,
     excludeModels:{type:'array',items:{type:'string'},description:'For a second opinion, exclude exact served.model IDs from earlier answers.'},
     prefer:{type:'string',enum:routes.map(r=>r.id)},onlyRoute,nativeFallback,confidential:{type:'boolean',description:'Set for private or proprietary inputs. Uses only providers documented not to train on free-tier inputs; fewer models qualify.'}
   },additionalProperties:false}},
@@ -106,7 +108,7 @@ const leanTools=[
     images:{type:'array',items:{type:'string'},maxItems:3,description:'PNG/JPEG paths.'},
     publicDocs:{type:'array',items:{type:'string'},maxItems:3,description:'Public GitHub doc URLs (#L10-L20 for a passage).'},
     background:{type:'boolean',description:'Return an ID immediately; collect with wait_many.'},
-    prefer:{type:'string',description:'Route ID to try first; other providers may take over.'},onlyRoute,nativeFallback,preferProbe,
+    prefer:{type:'string',description:'Route ID to try first; other providers may take over.'},onlyRoute,nativeFallback,preferProbe,preferProbeSince,
     confidential:{type:'boolean',description:'Private code: only providers that do not train on inputs.'},
     proposeEdit:{type:'boolean',description:'Ask for one source-line replacement.'},editFile:{type:'string'},
     requestKey:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,96}$',description:'Unique per assignment; replay safely.'}}}},
@@ -142,7 +144,7 @@ async function respond(msg){
         const params=new URLSearchParams(query);
         if([...params.keys()].some(key=>key!=='since') || params.getAll('since').length>1)
           return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected at most one since parameter'}};
-        const {openRouterProbePlan,InvalidProbeCutoff}=await import('./bin/probe-plan.mjs');
+        const {openRouterProbePlan}=await import('./bin/probe-plan.mjs');
         const workspace=process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
         try {
           const report=await openRouterProbePlan(workspace,'auto',seed,params.get('since') ?? undefined);
