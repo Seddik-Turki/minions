@@ -1127,3 +1127,58 @@ print(classes, widest)
 ```
 
 For a pooled integer frequency table, run `python bench/median-worker.py histogram.json --percentile-bounds 95 MISSING`, replacing MISSING with the total number of unknown observations. It returns the one-based nearest rank and both endpoints; a JSON null denotes an open endpoint. An empty observed table with a positive missing count has two open endpoints. With zero missing, both endpoints equal the observed percentile.
+
+### How many late departures recovered by arrival?
+
+For a before-and-after dashboard, have each airport worker classify departure and arrival **on the same flight**. The threshold here is at least 15 minutes late, and both delays must be recorded. Of 327,346 qualifying flights, **14,543 departed late and arrived under the threshold**, while 22,223 crossed the threshold in the other direction. The net increase of 7,680 late flights hides both transitions.
+
+In January, 5,063 departures and 6,201 arrivals were late. Those two counts alone allow anywhere from zero to 5,063 recoveries. Returning the number late at both ends (4,201) resolves the question: 862 late departures recovered and 2,000 other flights became late. If recoveries alone are needed, the worker can return its recovery count directly. If the parent also needs the two rates and both transition counts, send the paired population, the two late counts, and their overlap.
+
+For N paired flights, D late departures and A late arrivals, between max(0, D − A) and min(D, N − A) flights could have recovered. Those endpoints are attainable by changing how the late departures pair with the late arrivals while preserving the totals. Summing the twelve monthly intervals permits 377 to 72,420 recoveries. Keeping each of the 36 airport-month sets of totals separately tightens the lower endpoint to 587. The overlap field recovers the exact count in each month.
+
+Run with Python 3 and the pinned flights CSV as the first argument. The replay compares the decoded worker reports with a SQL count on the original paired records.
+
+```python
+import csv, hashlib, json, sqlite3, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+cells = defaultdict(Counter)
+db = sqlite3.connect(":memory:")
+db.execute("create table flights(month int, departed int, arrived int)")
+with path.open(encoding="utf-8", newline="") as source:
+    for r in csv.DictReader(source):
+        m = int(r["month"])
+        d, a = [int(r[k]) if r[k] else None for k in ("dep_delay", "arr_delay")]
+        db.execute("insert into flights values(?,?,?)", (m, d, a))
+        if d is not None and a is not None:
+            cells[m, r["origin"]][d >= 15, a >= 15] += 1
+
+def bounds(n, departed, arrived):
+    return max(0, departed-arrived), min(departed, n-arrived)
+
+truth = dict(db.execute("""select month, sum(case when departed >= 15 and arrived < 15 then 1 else 0 end)
+                          from flights where departed is not null and arrived is not null group by month"""))
+annual = Counter()
+for m in sorted(truth):
+    reports = []
+    for (month, airport), t in sorted(cells.items()):
+        if month == m:
+            reports.append(json.dumps([sum(t.values()), t[True,False]+t[True,True],
+                                       t[False,True]+t[True,True], t[True,True]]))
+    rows = [json.loads(packet) for packet in reports]
+    n, d, a, both = map(sum, zip(*rows))
+    low, high = bounds(n, d, a)
+    local_low, local_high = map(sum, zip(*(bounds(*row[:3]) for row in rows)))
+    recovered = d-both
+    newly_late = a-both
+    assert low <= local_low <= recovered <= local_high <= high
+    assert recovered == truth[m] and d-a == recovered-newly_late
+    annual.update(n=n, recovered=recovered, newly_late=newly_late, low=low, high=high,
+                  local_low=local_low, local_high=local_high)
+    if m == 1:
+        print(m, n, d, a, both, recovered, newly_late, local_low, local_high)
+print(dict(annual))
+```
