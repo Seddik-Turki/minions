@@ -49,7 +49,7 @@ On Windows, check the installed CLI with `opencode run --help`. Minions uses `--
 
 OpenCode's built-in free models (DeepSeek V4.1 Flash, Nemotron 3.5) need no key when the OpenCode CLI is installed. To set up a project with only these routes, run `node bin/free-sidekick.mjs connect opencode --workspace /path/to/project`. It tries the OpenCode routes in catalog order, skips OpenRouter sign-in and Ollama discovery, and registers the project after the first route returns a verified receipt for the requested model. Add `--model <route-id>`, for example `--model oc-deepseek`, or the OpenCode model ID to test one route. If the CLI is missing or disabled (`SIDEKICK_OPENCODE_CLI=0`), or no route passes, the command stops without registering anything; it does not fall back to account sign-in. Later delegations still use any configured worker. Use plain `connect` for automatic selection, `connect openrouter` for browser sign-in, or `connect local` for Ollama.
 
-On Windows, `node bin/free-sidekick.mjs keys set <provider>` stores a key encrypted for your user instead of `.env`.
+From the checkout, run `node bin/free-sidekick.mjs keys set <provider>` in an interactive terminal. It prints the provider signup page when available and prompts privately for the key. Windows encrypts the stored key for the current user. On macOS and Linux, Minions stores it in a user-only file with mode `0600`. After entry, run `node bin/free-sidekick.mjs probe <route-id>` to verify a tool-backed answer. For Groq, both the provider ID and the route ID are `groq`.
 
 ## Finding new free providers
 

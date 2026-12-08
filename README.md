@@ -119,7 +119,7 @@ On Windows, pass the folder the same way, for example `--workspace "C:\Users\you
 | Ollama, LM Studio, llama.cpp | Run `node bin/free-sidekick.mjs local list --runtime <ollama\|lmstudio\|llamacpp>`, then `local use <model> --runtime <runtime>` with a model that supports tools. |
 | Antigravity Personal Free | Sign in to the Antigravity CLI with your personal Free account, then run `node bin/free-sidekick.mjs account enable antigravity --personal-free --workspace "/path/to/your/project"`. |
 
-For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace "/path/to/your/project"` to see which routes are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)
+For Groq, ask your coding agent to run `node bin/free-sidekick.mjs keys set groq` in an interactive terminal from the checkout. The command prints Groq's official key page. Enter the key at the private terminal prompt, then have the agent run `node bin/free-sidekick.mjs probe groq` and check the serving model and `verified: true`. If the project still needs registration, continue with the project setup above. [Provider setup and discovery](docs/MANUAL.md#keys)
 
 ## Check your Minions usage
 
