@@ -54,6 +54,7 @@
     "bench/replay-flight-dispatch.py",
     "bench/replay-aircraft-recovery.py",
     "bench/replay-bgl-recovery.py",
+    "bench/count-recovery-deliveries.cjs",
     "bench/replay-airport-outages.py",
     "bench/median-worker.py",
     "bench/sample-csv-ids.py",

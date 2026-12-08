@@ -3125,3 +3125,18 @@ Run `python bench/replay-bgl-recovery.py BGL.zip --capacity-witnesses`. For each
 | December | 2 | 157 | 2,545 | 2,541 |
 
 For all four, the peak equals the total rows divided by seven and rounded up. Together with the previous 76 certificates, this establishes the optimum peak for all 80 simulated outages under the rule that surviving owners keep their nodes. The four new plans use actual monthly node sizes. A coordinator choosing a plan before those sizes are known still faces the forecast errors measured above.
+
+### Should every recovering worker receive the whole assignment plan?
+
+The four capacity witnesses above each assign displaced nodes to seven survivors. Suppose each survivor already knows the same displaced-node roster in ascending ID order. One message can give every roster position a three-bit destination worker ID. Alternatively, the coordinator can send each worker only its own positions, as a JSON list of zero-based indices or a one-bit-per-node base64 mask. Each targeted message carries its month, missing worker, recipient and format. Every survivor receives one reply, including workers assigned zero additional nodes.
+
+| Missing worker | Whole plan once | Whole plan delivered seven times | Targeted literal node IDs | Targeted index lists | Targeted masks | Lower-token format per recipient |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| October 3 | 92 | 644 | 3,204 | 602 | 197 | 193 |
+| October 4 | 89 | 623 | 3,158 | 594 | 205 | 201 |
+| October 7 | 107 | 749 | 3,542 | 658 | 193 | 190 |
+| December 2 | 61 | 427 | 1,982 | 398 | 184 | 184 |
+
+All entries count `o200k_base` tokens. Sending the full plans once cost 349 tokens at the sender. Feeding a copy into each of seven independent worker contexts cost 2,443 tokens across the four outages. Choosing the shorter targeted reply for each recipient used 768 tokens across those same 28 deliveries. The index list won or tied for three recipients. These totals include the JSON envelope and one LF per delivered body. Roster setup, prompts and provider cache behavior are outside the measurement. A worker given literal node IDs can act without the displaced roster.
+
+With `js-tiktoken@1.0.21` available to Node, run `python bench/replay-bgl-recovery.py BGL.zip --capacity-witnesses | node bench/count-recovery-deliveries.cjs`. Each output row gives the month, missing worker, the six table columns and the number of recipients assigned the list format. The counter verifies the packed owner vector and decodes every targeted list and mask back to node IDs.
