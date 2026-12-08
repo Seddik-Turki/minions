@@ -807,6 +807,7 @@ First run:
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
+  demo --trace-study [--json]                  Compare tokens and elapsed time across saved trace runs
   demo --build-log-pilot [--json]              Replay the recorded build-log comparison offline
   serve   [--workspace DIR]                    MCP server on stdio (what hosts launch)
   install [--workspace DIR] [--scope project|user] [--host claude,codex] [--fallback FreeOnly|AllowNative]
@@ -841,14 +842,50 @@ const options = parseArgs(rest);
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'demo': {
-    if (!rest.includes('--build-log-pilot') || !(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
-      fail('Usage: free-sidekick demo --build-log-pilot [--json]');
+    if (!(rest.includes('--build-log-pilot') || rest.includes('--trace-study')) || !(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
+      fail('Usage: free-sidekick demo --build-log-pilot | --trace-study [--json]');
     const receiptFile = 'build-log-pilot.json';
     function readPinnedPilotText(file, expectedHash) {
       const text = readFileSync(path.join(packageRoot, file), 'utf8').replace(/\r\n/g, '\n');
       if (createHash('sha256').update(text).digest('hex') !== expectedHash)
         fail(`Bundled pilot file differs from the pinned comparison: ${file}`);
       return text;
+    }
+    if (rest.includes('--trace-study')) {
+      const receiptFile = 'bench/receipts/matched-direct-vs-minions-2026-11-29.json';
+      const study = JSON.parse(readPinnedPilotText(receiptFile, 'dec34af003b0654eba29fbe15c6dc895c28b97fd222dea015c671ea4704a92de'));
+      const groups = new Map();
+      for (const run of study.runs) {
+        const key = run.size + '/' + run.repeat;
+        if (!groups.has(key)) groups.set(key, new Map());
+        groups.get(key).set(run.arm, run);
+      }
+      const combined = run => run.tokens.total + run.worker.inputTokens + run.worker.outputTokens;
+      const comparisons = ['direct', 'neutral'].map(baseline => {
+        let pairs = 0, fewerTokens = 0, slower = 0, baselineTokens = 0, delegatedTokens = 0;
+        for (const runs of groups.values()) {
+          const other = runs.get(baseline), delegated = runs.get('explicit');
+          if (!other.strict.passed || !delegated.strict.passed) continue;
+          pairs++;
+          const before = combined(other), after = combined(delegated);
+          if (after < before) fewerTokens++;
+          if (delegated.durationMs > other.durationMs) slower++;
+          baselineTokens += before;
+          delegatedTokens += after;
+        }
+        return {baseline, pairs, fewerTokens, slower, baselineTokens, delegatedTokens};
+      });
+      if (rest.includes('--json')) {
+        console.log(JSON.stringify({receiptFile, sessions:study.runs.length, comparisons}, null, 2));
+      } else {
+        console.log(`Claude Code request-trace study, ${study.runs.length} saved sessions. Each comparison includes pairs where both answers passed strict grading.`);
+        for (const row of comparisons) {
+          const label = row.baseline === 'direct' ? 'Direct inspection' : 'Host chooses tools';
+          console.log(`${label}: delegation used fewer tokens in ${row.fewerTokens}/${row.pairs} pairs and took longer in ${row.slower}/${row.pairs}. Combined tokens: ${row.delegatedTokens} delegated vs ${row.baselineTokens} baseline.`);
+        }
+        console.log('Totals include host cache usage and reported worker tokens.');
+      }
+      break;
     }
     const pilot = JSON.parse(readPinnedPilotText(receiptFile, 'd443353b99cb8897130b364a8ebef06a76b4b0b70281090dd6bb178148f569c5'));
     const log = readPinnedPilotText('demo/asset-build.log', '5444170b746f7f30bdf8cccf749465880fd9518d7c958a9b8995102b801773e8').split('\n');

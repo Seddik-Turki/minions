@@ -9,6 +9,17 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+test('trace study pairs strict passes separately for each baseline', () => {
+  const args = [bin, 'demo', '--trace-study'];
+  const report = JSON.parse(execFileSync(process.execPath, [...args, '--json'], {encoding:'utf8'}));
+  assert.equal(report.sessions, 54);
+  assert.deepEqual(report.comparisons.map(row => [row.baseline, row.pairs, row.fewerTokens, row.baselineTokens, row.delegatedTokens]), [
+    ['direct', 16, 6, 1965965, 2245562], ['neutral', 16, 1, 1121652, 2157602]
+  ]);
+  assert.equal(report.comparisons[0].slower, 16);
+  assert.match(execFileSync(process.execPath, args, {encoding:'utf8'}), /fewer tokens in 6\/16 pairs/);
+  assert.equal(spawnSync(process.execPath, [...args, '--build-log-pilot']).status, 1);
+});
 test('build-log pilot replays both recorded answers and separates host and worker usage',async ()=>{
   const args=[bin,'demo','--build-log-pilot'];
   const text=execFileSync(process.execPath,args,{encoding:'utf8'});
