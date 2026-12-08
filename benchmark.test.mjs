@@ -420,6 +420,38 @@ test('matched-run fixtures keep the evidence where the scorer expects it, and ci
   for (const arm of ['direct', 'neutral', 'explicit']) assert.equal(positions[arm].size, 3, arm);
 });
 
+test('usage compare reads raw Claude and Codex transcripts with the paired-summary accounting',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-direct-compare-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bin=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
+  const summarize=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const files=['baseline.jsonl','minions.jsonl'].map(name=>join(dir,name));
+  const pair=join(dir,'paired.json');
+  const history=join(dir,'observations.ndjson');
+  await writeFile(history,'');
+  const run=(...args)=>execFileSync(process.execPath,args,{encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const compare=(...args)=>run(bin,'usage','compare',...args);
+  for(const host of ['claude','codex']) {
+    for(const [index,file] of files.entries()) {
+      const usage={input_tokens:100-index*40,output_tokens:5};
+      const events=host==='claude'
+        ? [{type:'user',message:{content:'inspect log'}},{type:'result',subtype:'success',result:'done',
+           usage:{...usage,cache_creation_input_tokens:0,cache_read_input_tokens:0}}]
+        : [{type:'turn.started'},{type:'item.completed',item:{type:'agent_message',text:'done'}},
+           {type:'turn.completed',usage:{...usage,cached_input_tokens:20}}];
+      await writeFile(file,events.map(event=>JSON.stringify(event)).join('\n'));
+    }
+    await writeFile(pair,run(summarize,...files,'--worker-history',history));
+    const raw=compare(...files,'--worker-history',history);
+    assert.equal(raw,compare(pair));
+    assert.equal(JSON.parse(raw).baselineMinusMinionsReportedTokens,40);
+    if(host==='claude') assert.equal(compare(...files,'--require-prompt-match'),raw);
+    else assert.throws(()=>compare(...files,'--require-prompt-match'),/Prompt match requires/);
+  }
+  assert.throws(()=>compare(pair,'--worker-history',history),/Use usage compare/);
+  assert.throws(()=>compare(...files,'--worker-history'),/Supply one file/);
+});
+
 test('usage compare reports a signed worker-inclusive difference and preserves unknowns', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'minions-usage-pair-'));
   t.after(() => rm(dir, {recursive:true, force:true}));

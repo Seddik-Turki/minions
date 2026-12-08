@@ -140,11 +140,10 @@ Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minio
 To measure delegation on your own task, run the same prompt with the same host and model in two fresh sessions. Save the baseline transcript first and the Minions transcript second (Claude Code stream-json or Codex exec JSONL). From the checkout, compare them offline:
 
 ```sh
-node scripts/Summarize-Benchmark.mjs baseline.jsonl minions.jsonl --worker-history observations.ndjson > paired.json
-node bin/free-sidekick.mjs usage compare paired.json
+node bin/free-sidekick.mjs usage compare baseline.jsonl minions.jsonl --worker-history observations.ndjson
 ```
 
-Supply the worker history from the Minions session. A positive `baselineMinusMinionsCacheInclusivePercent` means delegation used fewer combined host and worker tokens. A negative value means it used more. A null percentage means usage was incomplete or the baseline was zero. A comparison rejects conflicting initial prompt digests. If either summary lacks the digest, the default output reports `initialUserTextMatch: null`. Add `--require-prompt-match` to require evidence that both initial user texts match before printing token differences. Check both answers against the same task requirements before interpreting the difference.
+The command reads both transcripts locally. If you already saved a paired summary, pass its JSON file as the single input. Supply the worker history from the Minions session when reading raw transcripts. A positive `baselineMinusMinionsCacheInclusivePercent` means delegation used fewer combined host and worker tokens. A negative value means it used more. A null percentage means usage was incomplete or the baseline was zero. A comparison rejects conflicting initial prompt digests. If either summary lacks the digest, the default output reports `initialUserTextMatch: null`. Add `--require-prompt-match` to require evidence that both initial user texts match before printing token differences. Check both answers against the same task requirements before interpreting the difference.
 
 The panel shows completed delegations, retry attempts, reported worker tokens, OpenCode cost coverage, and bytes removed by output capture. Parent token equivalents are estimates. To see measured comparisons with direct reads and searches, see the [benchmarks](BENCHMARK.md).
 

@@ -838,6 +838,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
@@ -972,13 +973,29 @@ else switch (command) {
     break;
   case 'usage': {
     if (options._[0] === 'compare') {
-      const args = rest.filter(arg => arg !== '--require-prompt-match');
-      const requirePromptMatch = args.length < rest.length;
-      if (args.length !== 2 || args[0] !== 'compare' || args[1].startsWith('--'))
-        fail('Use usage compare PAIRED-SUMMARIES.json [--require-prompt-match] (baseline first)');
+      const files = [];
+      let historyPath, requirePromptMatch = false;
+      for (let i = 1; i < rest.length; i++) {
+        const arg = rest[i];
+        if (arg === '--require-prompt-match') requirePromptMatch = true;
+        else if (arg === '--worker-history') {
+          if (historyPath || !rest[i+1] || rest[i+1].startsWith('--')) fail('Supply one file after --worker-history');
+          historyPath = rest[++i];
+        } else if (arg.startsWith('--')) fail('Unknown usage compare option: '+arg);
+        else files.push(arg);
+      }
+      if (files.length !== 2 && (files.length !== 1 || historyPath))
+        fail('Use usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] or usage compare PAIRED-SUMMARIES.json');
       try {
-        const {decodeText} = await import('../decode-text.mjs');
-        const reports = JSON.parse(decodeText(readFileSync(args[1])));
+        let reports;
+        if (files.length === 2) {
+          const {summarize} = await import('../scripts/Summarize-Benchmark.mjs');
+          reports = [];
+          for (const file of files) reports.push(await summarize(file, false, historyPath));
+        } else {
+          const {decodeText} = await import('../decode-text.mjs');
+          reports = JSON.parse(decodeText(readFileSync(files[0])));
+        }
         if (!Array.isArray(reports) || reports.length !== 2 ||
             reports.some(report => !Array.isArray(report?.results) || !report.results.length ||
               report.results.some(turn => !turn || (!turn.parentToolTraffic && !turn.codexItemTraffic))))

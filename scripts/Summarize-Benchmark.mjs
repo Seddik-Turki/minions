@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
 import {createReadStream} from 'node:fs';
 import {basename,dirname,join} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -226,7 +227,7 @@ function codexTrafficReport(traffic,incompleteTurn) {
     totalBytes:complete?argumentBytes+resultTextBytes:null,complete};
 }
 
-async function summarize(file,allowPartial,historyPath) {
+export async function summarize(file,allowPartial=false,historyPath) {
   const results=[];
   const pendingWorkers=new Map();
   let calls=[];
@@ -333,22 +334,24 @@ async function summarize(file,allowPartial,historyPath) {
   }
 }
 
-try {
-  const args=process.argv.slice(2);
-  const index=args.indexOf('--worker-history');
-  let historyPath;
-  if(index>=0) {
-    historyPath=args[index+1];
-    if(!historyPath || historyPath.startsWith('--')) throw Error('Supply the worker observations.ndjson path after --worker-history');
-    args.splice(index,2);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const args=process.argv.slice(2);
+    const index=args.indexOf('--worker-history');
+    let historyPath;
+    if(index>=0) {
+      historyPath=args[index+1];
+      if(!historyPath || historyPath.startsWith('--')) throw Error('Supply the worker observations.ndjson path after --worker-history');
+      args.splice(index,2);
+    }
+    const allowPartial=args.includes('--allow-partial');
+    const files=args.filter(arg=>arg!=='--allow-partial');
+    if(!files.length) throw Error('Pass Claude Code stream-json or Codex exec --json transcript paths');
+    const reports=[];
+    for(const file of files) reports.push(await summarize(file,allowPartial,historyPath));
+    console.log(JSON.stringify(reports,null,2));
+  } catch(error) {
+    console.error(error.message);
+    process.exitCode=1;
   }
-  const allowPartial=args.includes('--allow-partial');
-  const files=args.filter(arg=>arg!=='--allow-partial');
-  if(!files.length) throw Error('Pass Claude Code stream-json or Codex exec --json transcript paths');
-  const reports=[];
-  for(const file of files) reports.push(await summarize(file,allowPartial,historyPath));
-  console.log(JSON.stringify(reports,null,2));
-} catch(error) {
-  console.error(error.message);
-  process.exitCode=1;
 }
