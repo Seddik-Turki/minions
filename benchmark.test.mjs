@@ -713,4 +713,16 @@ test('saved JSON Lines answer has five correct verdicts and four confirmed rows'
   const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
   const output = execFileSync(process.execPath,[checker,'--plan-jsonl-retry',spec,'-'],{input:run.answer,encoding:'utf8'});
   assert.deepEqual(JSON.parse(output),{kept:expected.slice(0,4),retryIds:['e']});
+  const validate = input => spawnSync(process.execPath,[checker,'--validate-jsonl',spec,'-'],{input,encoding:'utf8'});
+  for (const input of [run.answer, run.answer+'\n', run.answer.split('\n').reverse().join('\r\n')+'\r\n']) {
+    const reply = validate(input);
+    assert.equal(reply.status,0,reply.stderr);
+    assert.deepEqual(JSON.parse(reply.stdout),expected);
+  }
+  for (const input of [run.answer.slice(0,-1), run.answer.split('\n').slice(0,-1).join('\n'),
+    run.answer+'\n'+run.answer.split('\n')[0], run.answer+'\n\n', run.answer.replace('finding','unknown')]) {
+    const reply = validate(input);
+    assert.equal(reply.status,1);
+    assert.equal(reply.stdout,'');
+  }
 });

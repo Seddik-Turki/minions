@@ -33,7 +33,7 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
   const planning = mode === '--plan-retry' || mode === '--plan-jsonl-retry';
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
@@ -44,8 +44,8 @@ try {
   if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
-      (mode === 'validate' && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+      ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -84,11 +84,15 @@ try {
   const allowed = new Set(labels);
   if (selective && !allowed.has(abstainLabel)) throw Error('Expected abstainLabel to be an allowed label in the spec.');
   function replyRows(file) {
-    if (mode === '--plan-jsonl-retry') {
+    if (mode === '--plan-jsonl-retry' || mode === '--validate-jsonl') {
       const bytes = readFileSync(file);
-      // Trim before decoding: a truncated UTF-8 character may follow the last complete row.
-      const prefix = bytes.subarray(0, bytes.lastIndexOf(10) + 1);
-      return new TextDecoder('utf-8', {fatal: true}).decode(prefix).split('\n').slice(0, -1).map(parseLabels);
+      // In recovery mode a partial UTF-8 character can follow the last confirmed line.
+      const end = planning ? bytes.lastIndexOf(10) + 1 : bytes.length;
+      const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, end));
+      if (!text) return [];
+      const lines = text.split('\n');
+      if (lines.at(-1) === '') lines.pop();
+      return lines.map(parseLabels);
     }
     const raw = read(file);
     const text = strictJson ? raw : raw.trim();
