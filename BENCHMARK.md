@@ -5516,3 +5516,55 @@ for threshold in (100, 150, 200):
                 first_change = (month, sorted(full_roster - set(chosen)), sorted(set(chosen) - full_roster))
     print(threshold, replies, rows, found, changed, flipped, first_change)
 ```
+
+### When can parallel audit requests save a round without spending another reply?
+
+On the same eleven fixed cold-start rosters, dispatch requests in busiest-first order. Each wave assigns one worker per destination. Wait for the whole wave, update the missing-delay bounds, and send another wave only if the threshold is still unresolved. With five destinations there are four possible places to insert a wait, giving 16 fixed dispatch plans. The replay checks all 528 monthly decisions (16 plans × 11 months × 3 thresholds) against complete counts.
+
+| Missing-delay threshold | One at a time | Two, two, one | Three, two | All five at once |
+|---:|---:|---:|---:|---:|
+| 100 | 34 / 34 | 39 / 21 | 39 / 14 | 55 / 11 |
+| 150 | 46 / 46 | 48 / 27 | 49 / 19 | 55 / 11 |
+| 200 | 49 / 49 | 52 / 30 | 49 / 19 | 55 / 11 |
+
+Each cell gives total destination replies / total rounds across eleven months. At 100, starting with three requests and holding two in reserve used the same 39 replies as starting with two, and saved seven rounds. At 200, starting with three kept the sequential total of 49 replies while removing 30 rounds. For that threshold, only two totals were undominated among the 16 plans: 49 replies in 19 rounds or 55 in 11. A plan is dominated if another plan improves one count without increasing the other.
+
+Rounds measure dependencies between requests. Elapsed time also depends on runtime, provider concurrency and the slowest worker in each wave. The replay assumes all dispatched requests return and charges each reply, including those received after another reply in the same wave would have settled the question. The roster and threshold are fixed before dispatch.
+
+Run with the cold-start assignments and monthly counts above.
+
+```python
+from itertools import combinations
+
+def audit_waves(widths, threshold):
+    replies = rounds = 0
+    for month, roster in enumerate(assignments["none"], 2):
+        order = sorted(roster, key=lambda d: (-scheduled[month, d], d))
+        lower, upper = 0, sum(scheduled[month, d] for d in order)
+        offset = 0
+        for width in widths:
+            if lower >= threshold or upper < threshold:
+                break
+            for d in order[offset:offset + width]:
+                count = missing[month, d]
+                lower += count
+                upper -= scheduled[month, d] - count
+            replies += width
+            rounds += 1
+            offset += width
+        assert lower >= threshold or upper < threshold
+        assert (lower >= threshold) == (sum(missing[month, d] for d in roster) >= threshold)
+    return replies, rounds
+
+for threshold in (100, 150, 200):
+    policies = {}
+    for n in range(5):
+        for cuts in combinations(range(1, 5), n):
+            ends = (0, *cuts, 5)
+            widths = tuple(b - a for a, b in zip(ends, ends[1:]))
+            policies[widths] = audit_waves(widths, threshold)
+    frontier = sorted({p for p in policies.values() if not any(
+        q != p and q[0] <= p[0] and q[1] <= p[1] for q in policies.values())})
+    print(threshold, policies[1, 1, 1, 1, 1], policies[2, 2, 1], policies[(5,)], frontier)
+    print([(p, min(w for w in policies if policies[w] == p)) for p in frontier])
+```
