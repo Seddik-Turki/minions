@@ -7115,7 +7115,7 @@ For the 10,866 shared-path verdicts above, we compared two compact JSON Lines fo
 
 The header costs more with one verdict per dispatch. At 64 it saves 140,412 serialized reply tokens. Each body was tokenized separately with `o200k_base`, including the final LF. Input prompts, inference overhead and billing are outside this comparison.
 
-The replay checks the header before decoding verdicts. Truncating the header before its LF yields no confirmed rows. Dropping the final LF of a full reply preserves every preceding verdict. Substituting the preceding release in the header rejects the reply. This design depends on preserving the original message boundary: detached bare rows carry no release identity. The example decoder tests framing; a host must also validate IDs and labels against the assignment. The shipped JSONL validator expects verdict rows, so check and remove any custom header before passing rows to it.
+The replay checks the header before decoding verdicts. Truncating the header before its LF yields no confirmed rows. Dropping the final LF of a full reply preserves every preceding verdict. Substituting the preceding release in the header rejects the reply. This design depends on preserving the original message boundary: detached bare rows carry no release identity. The example decoder tests framing; a host must also validate IDs and labels against the assignment. The JSONL validator accepts this compact header with `--expect-release ID` after `--validate-jsonl` or `--plan-jsonl-retry` and checks the verdict rows against the specification.
 
 Append this block to the preceding Python replay with `js-tiktoken@1.0.21` available to Node.
 

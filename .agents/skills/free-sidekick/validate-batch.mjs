@@ -48,6 +48,16 @@ try {
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
   const scoring = mode === '--score' || (selective && !checkSelectiveKey);
+  let releaseHeader;
+  if (args[0] === '--expect-release') {
+    if (!['--validate-jsonl', '--plan-jsonl-retry'].includes(mode)) {
+      throw Error('--expect-release requires --validate-jsonl or --plan-jsonl-retry.');
+    }
+    args.shift();
+    const release = args.shift();
+    if (!release) throw Error('Expected a nonempty release identifier.');
+    releaseHeader = JSON.stringify({release});
+  }
   const specFile = args.shift();
   const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
   const tokenPlan = mode === '--plan-jsonl-token-batches';
@@ -62,7 +72,7 @@ try {
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -122,9 +132,12 @@ try {
       // In recovery mode a partial UTF-8 character can follow the last confirmed line.
       const end = planning ? bytes.lastIndexOf(10) + 1 : bytes.length;
       const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, end));
-      if (!text) return [];
+      if (!text && (planning || !releaseHeader)) return [];
       const lines = text.split('\n');
       if (lines.at(-1) === '') lines.pop();
+      if (releaseHeader && lines.shift()?.replace(/\r$/, '') !== releaseHeader) {
+        throw Error('Missing or mismatched JSONL release header. Expected ' + releaseHeader);
+      }
       return lines.map(parseLabels);
     }
     const raw = read(file);

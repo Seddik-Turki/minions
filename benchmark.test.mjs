@@ -851,6 +851,37 @@ test('pinned batch specification rejects changed bytes before reading retry repl
   assert.match(invalid.stderr,/64-digit/);
 });
 
+test('JSON Lines release checks apply independently to complete and interrupted replies', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-release-header-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const save = (name,text) => writeFile(join(dir,name),text);
+  const run = (mode,...files) => spawnSync(process.execPath,
+    [checker,mode,'--expect-release','v2','spec',...files],{cwd:dir,encoding:'utf8'});
+  await save('spec','{"ids":["a","b"],"labels":[true,false]}');
+  const header = '{"release":"v2"}';
+  await save('first',header+'\r\n["a",true]\r\n["b",');
+  await save('second',header+'\n["b",false]\n');
+  const partial = () => run('--plan-jsonl-retry','first','second');
+  assert.deepEqual(JSON.parse(partial().stdout),{kept:[['a',true],['b',false]],retryIds:[]});
+  await save('second',header.slice(0,-1));
+  assert.deepEqual(JSON.parse(partial().stdout),{kept:[['a',true]],retryIds:['b']});
+  for (const bad of ['{"release":"v1"}','{"release":"v1","release":"v2"}','["b",false]']) {
+    await save('second',bad+'\n');
+    const result = partial();
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/release header/);
+  }
+  await save('second',header+'\n["b",false]\n["a",true]');
+  assert.deepEqual(JSON.parse(run('--validate-jsonl','second').stdout),[['a',true],['b',false]]);
+  await save('spec','{"ids":[],"labels":[true]}');
+  await save('second','');
+  assert.equal(run('--validate-jsonl','second').status,1);
+  await save('second',header+'\n');
+  assert.deepEqual(JSON.parse(run('--validate-jsonl','second').stdout),[]);
+});
+
 test('successive JSON Lines retries preserve each file boundary and assignment order', async t => {
   const dir = await mkdtemp(join(tmpdir(),'sidekick-jsonl-rounds-'));
   t.after(() => rm(dir,{recursive:true,force:true}));
