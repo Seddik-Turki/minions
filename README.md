@@ -180,6 +180,8 @@ cd minions
 node bin/free-sidekick.mjs install --workspace "/path/to/your/project" --fallback FreeOnly
 ```
 
+For a GitHub link ending in a full commit SHA, use `git clone --no-checkout https://github.com/seddik-degla-ai/minions.git minions` in place of the branch clone. Run `git -C minions checkout --detach FULL_COMMIT_SHA`, substituting the SHA from the link. Confirm `git -C minions rev-parse HEAD` prints that SHA before running the install command from the checkout. Keep the checkout in its final location because both hosts launch the server from that path.
+
 On Windows, pass the folder the same way, for example `--workspace "C:\Users\you\projects\my app"`. `install` only registers the project; it does not test a worker. With `FreeOnly`, Minions reports when its workers are unavailable. Choose a worker from the checkout before starting the host.
 
 | Worker | How to connect |
