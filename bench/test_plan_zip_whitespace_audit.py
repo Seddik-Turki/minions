@@ -117,6 +117,7 @@ class WhitespaceQueueTests(unittest.TestCase):
                 report = json.loads(subprocess.check_output(cmd+[str(cap)]))
                 self.assertEqual(report["spec"], {"ids":assigned, "labels":["clear","finding"]})
                 self.assertEqual(report["sourceBytes"], used)
+                self.assertRegex(report["deferred"].pop("inventorySha256"), r"^[0-9a-f]{64}$")
                 self.assertEqual(report["deferred"], {"release":"new.zip","members":"*","ids":deferred})
             invalid = subprocess.run(cmd+["-1"], capture_output=True)
             self.assertEqual(invalid.returncode, 2)
@@ -138,3 +139,30 @@ class WhitespaceQueueTests(unittest.TestCase):
             self.assertEqual(json.loads(run("*.py", "*", ["notes.txt","a.py"]).stdout)["ids"], ["a.py"])
             self.assertEqual(run("*", "*.py", ["notes.txt"]).returncode, 1)
             self.assertEqual(run("*", None, []).returncode, 1)
+
+    def test_saved_inventory_accepts_equivalent_repack_and_rejects_changed_snapshot(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp, "old.zip"), Path(tmp, "snapshot.zip")
+            with ZipFile(old, "w"):
+                pass
+            def repack(rows):
+                with ZipFile(new, "w") as z:
+                    for name, data in rows:
+                        z.writestr(name, data)
+            original = [("a.py", b"ok\r\n"), ("b.py", b"x \n"), ("other.txt", b"old")]
+            repack(original)
+            cmd = [sys.executable, str(script)]
+            flags = ["--members", "*.py", "--max-source-bytes", "2"]
+            saved = json.loads(subprocess.check_output(cmd+[str(old),str(new),*flags]))["deferred"]
+            packet = Path(tmp, "pending.json")
+            packet.write_text(json.dumps(saved), encoding="utf-8")
+            resume = cmd+[str(new),str(new),*flags,"--previous-pending",str(packet)]
+            repack([("other.txt", b"new"), ("b.py", b"x \r\n"), ("a.py", b"ok\n")])
+            self.assertEqual(subprocess.run(resume, capture_output=True).returncode, 0)
+            for rows in [original+[("c.py", b"")], original[1:], [("a.py", b"ok \n"), *original[1:]]]:
+                repack(rows)
+                result = subprocess.run(resume, capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(result.stdout)
+                self.assertIn(b"archive contents differ", result.stderr)

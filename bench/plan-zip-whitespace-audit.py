@@ -39,6 +39,14 @@ def inventory(path, pattern):
     return digests, sizes
 
 
+def inventory_sha256(digests):
+    checksum = hashlib.sha256()
+    for name in sorted(digests):
+        row = json.dumps([name, digests[name].hex()], ensure_ascii=True, separators=(",", ":"))
+        checksum.update((row + "\n").encode("ascii"))
+    return checksum.hexdigest()
+
+
 def reviewed_paths(files, previous, prior):
     reviewed = set()
     header = json.dumps({"release": Path(previous).name}, ensure_ascii=False, separators=(",", ":"))
@@ -74,6 +82,7 @@ def main():
         parser.error("--max-source-bytes must be nonnegative")
     try:
         prior_pattern = args.members
+        packet = {}
         pending_ids = []
         carry = {}
         if args.previous_pending:
@@ -87,6 +96,8 @@ def main():
                 raise ValueError("Pending queue members must be a file pattern")
             pending_ids = packet["ids"]
         prior, _ = inventory(args.previous, prior_pattern)
+        if "inventorySha256" in packet and packet["inventorySha256"] != inventory_sha256(prior):
+            raise ValueError("Previous archive contents differ from the saved pending queue inventory")
         for name in pending_ids:
             if not isinstance(name, str) or name not in prior or name in carry:
                 raise ValueError(f"Unknown or repeated pending path {name!r}")
@@ -117,7 +128,9 @@ def main():
         else:
             deferred.append(name)
     spec["ids"] = assigned
-    report = {"spec": spec, "sourceBytes": used, "deferred": {"release": Path(args.current).name, "members": args.members, "ids": deferred}}
+    packet = {"release": Path(args.current).name, "members": args.members,
+              "inventorySha256": inventory_sha256(current), "ids": deferred}
+    report = {"spec": spec, "sourceBytes": used, "deferred": packet}
     print(json.dumps(report, separators=(",", ":")))
 
 
