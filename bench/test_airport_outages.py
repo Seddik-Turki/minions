@@ -2,6 +2,7 @@ import itertools
 import runpy
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 replay = runpy.run_path(str(Path(__file__).with_name("replay-airport-outages.py")))
@@ -67,3 +68,27 @@ class TwoOutageTests(unittest.TestCase):
                         certain, possible = replay["aligned_bounds"](
                             ["day"], {"day": set(serving)}, survivor, packet, parity)
                         self.assertEqual(("day" in certain, "day" in possible), (all(truth), any(truth)))
+
+
+class RosterCatchUpTests(unittest.TestCase):
+    def test_direct_update_skips_transient_membership(self):
+        months = {m: {"C", "D"} for m in range(3, 13)}
+        months.update({1: {"B", "A", "C"}, 2: set()})
+        run = replay["roster_catch_up"]
+        # Observe exactly the strings sent for tokenization, without a Node dependency.
+        with patch.dict(run.__globals__, token_counts=self.check_packets):
+            report = run({"EWR": months}, tokens=True)
+        self.assertEqual({key: row["messages"] for key, row in report.items()},
+                         {"requests": 55, "monthly": 275, "direct": 55, "replacement": 55})
+        self.assertTrue(all(row["tokens"] == row["messages"] for row in report.values()))
+        self.assertEqual(months[1], {"A", "B", "C"})
+        self.assertEqual(months[2], set())
+
+    def check_packets(self, groups):
+        requests, monthly, direct, replacement = groups
+        self.assertEqual(requests[0], '["EWR",1,3]\n')
+        self.assertEqual(monthly[:2], ['[2,"EWR",["A","B","C"],[]]\n', '[3,"EWR",[],["C","D"]]\n'])
+        self.assertEqual(direct[0], '["EWR",1,3,["A","B"],["D"]]\n')
+        self.assertEqual(replacement[0], '[3,"EWR",["C","D"]]\n')
+        self.assertEqual(direct[-1], '["EWR",10,12,[],[]]\n')
+        return [[1] * len(rows) for rows in groups]
