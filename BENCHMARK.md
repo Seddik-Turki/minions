@@ -7414,3 +7414,46 @@ for kib in (64, 256):
             print([(first, len(body)) for first, body in parts])
     print(kib, files, packets, extra, findings)
 ```
+
+### Can a misplaced worker citation still point to a genuine finding?
+
+Across the 26 upgrades, 18 added or changed Python file occurrences had trailing whitespace after CRLF normalization. Together they contained 199 flagged lines, counting each release separately. Split just those files into whole-line packets and ask what happens if a reviewer opens each packet-local line number directly in the original file.
+
+| Packet source cap | Correct line | Different flagged line | Clean line |
+|---:|---:|---:|---:|
+| 1 KiB | 0 | 0 | 199 |
+| 4 KiB | 16 | 2 | 181 |
+| 16 KiB | 188 | 0 | 11 |
+
+At 4 KiB, packet line 306 of `pip/_vendor/rich/box.py` refers to source line 441 in both pip 22.2 and 23.0. Source line 306 also has trailing whitespace. A checker that simply opens the cited line and confirms the defect would accept the wrong occurrence. Adding the packet's one-based first source line to the local line and subtracting one recovered all 199 citations in order at every cap. The findings here come from a deterministic source scan.
+
+Append this block to the preceding replay.
+
+```python
+for cap in (1024, 4096, 16384):
+    files = correct = other_finding = clean = 0
+    example = None
+    for i, wheel in enumerate(wheels[1:], 1):
+        with zipfile.ZipFile(wheel) as archive:
+            for path, (key, flagged) in sorted(inventories[i].items()):
+                if not flagged or inventories[i-1].get(path, (None,))[0] == key:
+                    continue
+                raw = archive.read(path)
+                truth = fingerprint(raw)[1]
+                recovered = []
+                for first, body in line_packets(raw, cap):
+                    for local in cited_lines([(1, body)]):
+                        source = first + local - 1
+                        recovered.append(source)
+                        if local == source:
+                            correct += 1
+                        elif local in truth:
+                            other_finding += 1
+                        else:
+                            clean += 1
+                            if example is None:
+                                example = (wheel.name, path, first, local, source)
+                assert tuple(recovered) == truth
+                files += 1
+    print(cap, files, correct, other_finding, clean, example)
+```
