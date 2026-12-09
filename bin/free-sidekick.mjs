@@ -835,6 +835,7 @@ Commands:
   account status|probe|enable|disable antigravity  Manage a workspace worker (--personal-free for probe/enable)
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
+  usage history-path [--workspace DIR]  Print the resolved worker history path
   usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
@@ -977,6 +978,13 @@ else switch (command) {
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   case 'usage': {
+    if (options._[0] === 'history-path') {
+      if (options._.length !== 1 || Object.keys(options).some(key => !['_','workspace'].includes(key)) ||
+          (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim())))
+        fail('Usage: free-sidekick usage history-path [--workspace DIR]');
+      console.log(path.resolve(historyPath(workspaceFrom(options))));
+      break;
+    }
     if (options._[0] === 'compare') {
       const files = [];
       let historyPath, requirePromptMatch = false;

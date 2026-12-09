@@ -9,6 +9,24 @@ import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
 const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+test('usage history-path resolves project history and explicit overrides without reading records', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-history-path-');
+  const local = path.join(dir, '.sidekick', 'observations.ndjson');
+  await mkdir(path.dirname(local));
+  await writeFile(local, 'invalid JSON');
+  const run = (override, ...args) => spawnSync(process.execPath,
+    [bin, 'usage', 'history-path', '--workspace', dir, ...args],
+    {cwd:dir, env:{...process.env, SIDEKICK_MEMORY:override}, encoding:'utf8'});
+  for (const [override, expected] of [['',local], ['missing.ndjson',path.join(dir,'missing.ndjson')]]) {
+    const result = run(override);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trimEnd(), expected);
+  }
+  const invalid = run('', '--since', '7d');
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stdout, '');
+});
+
 test('probe rejects unsupported selectors before preparing a live route', () => {
   for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''], ['--summary'],
     ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['--plan'], ['groq','--plan','--check','log'], ['--unreviewed-openrouter','--max-checks','2'], ['groq','--fixture-seed','0'],
