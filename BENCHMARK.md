@@ -5421,3 +5421,57 @@ for omitted_count in range(1, 6):
             trials += 1
     print(omitted_count, trials, token_cost(selective), token_cost(repeat_all), token_cost(singles))
 ```
+
+### How many destination replies settle a monthly missing-delay threshold?
+
+Suppose the coordinator already has a fixed five-destination roster and the scheduled flight count for each destination. It needs to know whether at least K flights on that roster lack an arrival delay. Each worker can return its destination's exact missing count. The counts received so far give a lower bound. Adding the scheduled flights at destinations still outstanding gives an upper bound. Stop as soon as the lower bound reaches K or the upper bound falls below K.
+
+The replay uses the eleven February–December cold-start rosters above. Requesting all five counts each month takes 55 replies. The last two columns sum the best and worst orders found by checking all 120 permutations separately for each month.
+
+| K | Months meeting K (of 11) | Replies in destination-name order | Replies busiest first | Fewest possible | Most possible |
+|---:|---:|---:|---:|---:|---:|
+| 100 | 8 | 42 | 34 | 32 | 48 |
+| 150 | 6 | 51 | 46 | 42 | 53 |
+| 200 | 3 | 54 | 49 | 49 | 54 |
+
+In February, the first two destinations by scheduled volume were ATL and ORD. Their replies reported 55 and 88 missing delays, enough to settle K = 100. BOS reported 82 more, settling K = 150 and K = 200 on the third reply. All 3,960 month, threshold and order combinations reproduced the full-count verdict. Busiest-first uses only schedule information available before the first request.
+
+These counts apply to sequential requests for an already chosen roster. The earlier adaptive assignment process uses all five exact counts to choose the following month's roster. If the coordinator also owns that job, it may still need the skipped replies. A worker handling all five destinations in one batch also has a different message and latency cost.
+
+Run with the cold-start assignments, schedule and missing counts above.
+
+```python
+from itertools import permutations
+
+def requests_until_decided(month, order, threshold):
+    lower = 0
+    upper = sum(scheduled[month, d] for d in order)
+    used = 0
+    for d in order:
+        if lower >= threshold or upper < threshold:
+            break
+        count = missing[month, d]
+        lower += count
+        upper -= scheduled[month, d] - count
+        used += 1
+    assert lower >= threshold or upper < threshold
+    return used, lower >= threshold
+
+for threshold in (100, 150, 200):
+    totals = [0] * 4
+    positives = 0
+    for month, roster in enumerate(assignments["none"], 2):
+        expected = sum(missing[month, d] for d in roster) >= threshold
+        positives += expected
+        by_name = sorted(roster)
+        by_volume = sorted(roster, key=lambda d: (-scheduled[month, d], d))
+        counts = []
+        for order in permutations(by_name):
+            used, verdict = requests_until_decided(month, order, threshold)
+            assert verdict == expected
+            counts.append(used)
+        row = [requests_until_decided(month, order, threshold)[0] for order in (by_name, by_volume)]
+        for i, n in enumerate(row + [min(counts), max(counts)]):
+            totals[i] += n
+    print(threshold, positives, *totals)
+```
