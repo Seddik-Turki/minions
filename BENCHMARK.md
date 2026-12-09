@@ -5375,3 +5375,49 @@ for label in ("none", "all"):
     print(label, [token_cost(rows) for rows in
                   (single_requests, single_replies, batch_requests, batch_replies)])
 ```
+
+### When should the coordinator retry only the missing destinations?
+
+For each of the eleven cold-start months above, omit every possible nonempty subset of the five destination counts from the first reply. The coordinator can read the partial JSON reply, keep the keyed counts it received, and request the missing IDs. All 341 scenarios reconstruct the five original counts exactly.
+
+| Counts omitted | Scenarios | Retry missing IDs | Repeat whole batch | Five individual exchanges, all successful |
+|---:|---:|---:|---:|---:|
+| 1 | 55 | 3,388 | 5,192 | 3,630 |
+| 2 | 110 | 7,062 | 9,768 | 7,260 |
+| 3 | 110 | 7,348 | 9,152 | 7,260 |
+| 4 | 55 | 3,817 | 4,268 | 3,630 |
+| 5 | 11 | 803 | 803 | 726 |
+
+Each column sums serialized message-body tokens across the scenarios in that row using the tokenizer above. Both retry strategies pay for the first request and partial reply. Requesting missing IDs saves tokens over repeating the batch whenever the first reply contains any counts. Compared with five successful individual exchanges, the selective retry still saves 242 tokens in aggregate when one count is missing and 198 when two are missing. At three omissions it costs 88 extra. These scenarios measure the cost conditional on an omission count. Estimating production savings would also require observed omission frequencies. The decoder assumes a complete JSON reply with valid, unique destination IDs and accurate counts.
+
+Run after defining the cold-start assignments and the same body and token-count helpers.
+
+```python
+from itertools import combinations
+
+for omitted_count in range(1, 6):
+    selective, repeat_all, singles = [], [], []
+    trials = 0
+    for m, chosen in enumerate(assignments["none"], 2):
+        ids = sorted(chosen)
+        truth = {d: missing[m, d] for d in ids}
+        request = body(m, ids)
+        full = body(m, sorted(truth.items()))
+        for omitted in combinations(ids, omitted_count):
+            partial = body(m, [[d, truth[d]] for d in ids if d not in omitted])
+            received_month, received = json.loads(partial)
+            assert received_month == m
+            saved = dict(received)
+            retry = body(m, sorted(set(ids) - saved.keys()))
+            retry_month, retry_ids = json.loads(retry)
+            reply = body(retry_month, [[d, missing[retry_month, d]] for d in retry_ids])
+            month_back, returned = json.loads(reply)
+            assert month_back == m and saved.keys().isdisjoint(dict(returned))
+            assert saved | dict(returned) == truth
+            selective.extend([request, partial, retry, reply])
+            repeat_all.extend([request, partial, request, full])
+            for d in ids:
+                singles.extend([body(m, d), body(m, d, truth[d])])
+            trials += 1
+    print(omitted_count, trials, token_cost(selective), token_cost(repeat_all), token_cost(singles))
+```
