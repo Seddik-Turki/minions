@@ -4194,6 +4194,8 @@ byte_cost = sum(row[int(len(pair[1].encode()) < len(pair[0].encode()))]
 print("choose by bytes:", byte_cost)
 ```
 
+On each worker, pipe its assigned physical lines into `python bench/summarize-log-transitions.py --slice 0`, substituting the assigned zero-based slice number. The worker reads the first whitespace-delimited field as a UTF-8 tag, skips blank lines and the untagged marker `-`, and emits the smaller UTF-8 packet including its final LF. An empty slice still produces a reply.
+
 To merge saved replies, put one complete packet on each JSONL line and run `python bench/merge-log-transitions.py replies.jsonl --slices 48`. Slice IDs start at zero and replies may arrive in any order. The output reports sorted transition counts, missing slice IDs and whether the counts are exact or lower bounds.
 
 ### Can a timed-out log worker create a false alert sequence?
