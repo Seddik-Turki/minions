@@ -4934,3 +4934,38 @@ print(positions, nonzero)
 for label, bodies in messages.items():
     print(label, len(bodies), token_cost(bodies))
 ```
+
+### Can exact outage recovery fit closer to the cost of route-size bounds?
+
+The largest missing-delay count in each airport-month required only three to six bits. Giving each count in that packet the same width and sending the packed bytes as Base64 reduced the 36 exact replies from **4,842 to 1,487 tokens**. The latter total includes the month, airport, bit width, JSON framing and final LF for every reply.
+
+One packet used three bits per count, eight used four, sixteen used five and eleven used six. The packed replies cost 603 tokens more than the 884-token route-size bounds and preserve every count, including zeros. This option requires the host and worker to share the schedule snapshot, destination order and binary encoding. It is appropriate for a tool that decodes the payload before passing results to an analyst.
+
+The first roster position occupies the least significant bits. The integer is serialized little-endian, with unused high bits set to zero. The replay reads the width from each packet, obtains the roster length from the schedule, validates byte length and padding, and compares all decoded counts against the flight rows. These checks assume both ends agree on roster identity.
+
+```python
+import base64
+
+packed = []
+widths = Counter()
+for dense in messages["dense"]:
+    m, origin, counts = json.loads(dense)
+    width = max(1, max(counts).bit_length())
+    widths[width] += 1
+    word = sum(n << (width * i) for i, n in enumerate(counts))
+    raw_bytes = word.to_bytes((width * len(counts) + 7) // 8, "little")
+    packet = body(m, origin, width, base64.b64encode(raw_bytes).decode("ascii"))
+    packed.append(packet)
+
+    month, airport, bits, encoded = json.loads(packet)
+    roster = sorted(d for (mm, d), cells in parts.items()
+                    if mm == month and cells[airport, True] + cells[airport, False] > 0)
+    payload = base64.b64decode(encoded, validate=True)
+    assert len(payload) == (bits * len(roster) + 7) // 8
+    value = int.from_bytes(payload, "little")
+    assert value >> (bits * len(roster)) == 0
+    mask = (1 << bits) - 1
+    restored = [(value >> (bits * i)) & mask for i in range(len(roster))]
+    assert restored == [parts[month, d][airport, True] for d in roster]
+print(sorted(widths.items()), len(packed), token_cost(packed))
+```
