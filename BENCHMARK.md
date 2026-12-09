@@ -8019,3 +8019,52 @@ for width in (1, 2, 4, 8, 16):
             finish[j] += max(ready)
     print(width, counts, finish)
 ```
+
+### Can one airport settle a citywide missing-delay question?
+
+For each date, ask whether any departing flight at EWR, JFK or LGA has a blank arrival delay. Each contacted airport scans its ordered rows backward until a match or exhaustion. A single matching row settles a positive date. A negative date requires exhausting all three airports. Querying all airports independently takes 1,095 airport-day assignments and 50,001 inspections. A coordinator that requests results sequentially can stop at the first match.
+
+| Airport order | Airport-day assignments | Row inspections |
+|---|---:|---:|
+| EWR, JFK, LGA | 411 | 20,797 |
+| EWR, LGA, JFK | 412 | 20,403 |
+| JFK, EWR, LGA | 433 | 28,368 |
+| JFK, LGA, EWR | 429 | 26,082 |
+| LGA, EWR, JFK | 404 | 12,562 |
+| LGA, JFK, EWR | 399 | 12,033 |
+
+All six orders agreed with the full-scan verdict on all 365 dates. May 17 and November 28 were the two negative dates and required 1,614 inspections combined in every order. On this export, starting at LGA and trying JFK second used 696 fewer assignments than requesting all three results. The best order was identified retrospectively. Each assignment is one airport-day lookup, regardless of how many such lookups a host might batch into a provider call. Serial dispatch can also add latency when the first airport finds nothing.
+
+Replay using the ordered `days` groups and `positive` set from the bounded airport-day scan.
+
+```python
+from itertools import permutations
+from collections import Counter
+
+sites = ('EWR', 'JFK', 'LGA')
+dates = sorted({(m, d) for _, m, d in days})
+def inspect(site, date):
+    rows = days[(site, *date)]
+    assert rows
+    for count, blank in enumerate(reversed(rows), 1):
+        if blank:
+            return count, True
+    return len(rows), False
+
+for order in permutations(sites):
+    stats = Counter()
+    for date in dates:
+        truth = any((site, *date) in positive for site in sites)
+        for site in order:
+            count, found = inspect(site, date)
+            stats['requests'] += 1
+            stats['rows'] += count
+            if found:
+                stats['positive'] += 1
+                break
+        assert found == truth
+    print(order, dict(stats))
+negative_dates = [date for date in dates if all((site, *date) not in positive for site in sites)]
+print(negative_dates, sum(inspect(s, d)[0] for s in sites for d in negative_dates))
+print(sum(inspect(s, d)[0] for s in sites for d in dates))
+```
