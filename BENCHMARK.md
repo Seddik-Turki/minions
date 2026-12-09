@@ -8093,6 +8093,55 @@ for wheel in wheels:
 print(dict(files), dict(calls))
 ```
 
+## Does the order of worker assignments matter with a small inventory cache?
+
+Process the same 27 pip wheels in release order, keeping only the most recently used file inventories. Within each wheel the coordinator can visit paths alphabetically, or reverse the order on every second release so it starts near the paths visited last. One slot holds the complete call-span inventory for one source digest, including an empty inventory. A hit avoids one file extraction. Its value in call occurrences depends on how many calls that file contains.
+
+| Cache slots | Alphabetical file hits | Calls reused | Alternating file hits | Calls reused |
+|---:|---:|---:|---:|---:|
+| 128 | 279 | 0 | 1,893 | 74,933 |
+| 256 | 301 | 0 | 3,775 | 166,452 |
+| 512 | 7,434 | 344,444 | 6,888 | 323,679 |
+| 1,024 | 7,636 | 361,613 | 7,636 | 361,613 |
+| 3,911 | 7,637 | 361,615 | 7,637 | 361,615 |
+
+At 256 slots every alphabetical cache hit returned an empty inventory. Reversing alternate releases reused 166,452 call occurrences at that capacity. At 512 slots the advantage switched: alphabetical order reused 20,765 more call occurrences. For both traversal orders, 1,324 slots was the smallest capacity that preserved all 7,637 hits. These are cache entries and extraction counts. File inventories vary in size, so a slot limit alone cannot establish a memory or token budget.
+
+Append to the preceding inventory replay. The full `history` map supplies the independently verified extraction result on each simulated miss. Only entries present in `cache` count as hits.
+
+```python
+from collections import OrderedDict
+
+releases = []
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        releases.append([hashlib.sha256(archive.read(path)).digest()
+                         for path in sorted(archive.namelist())
+                         if path.startswith("pip/") and path.endswith(".py")])
+
+def replay_slots(capacity, alternate):
+    cache = OrderedDict()
+    hits = reused_calls = 0
+    for i, release in enumerate(releases):
+        visit = reversed(release) if alternate and i % 2 else release
+        for digest in visit:
+            if digest in cache:
+                hits += 1
+                reused_calls += len(cache[digest])
+                cache.move_to_end(digest)
+            else:
+                cache[digest] = history[digest]
+                if len(cache) > capacity:
+                    cache.popitem(last=False)
+    return hits, reused_calls
+
+for slots in (128, 256, 512, 1024, len(history)):
+    print(slots, replay_slots(slots, False), replay_slots(slots, True))
+for alternate in (False, True):
+    assert replay_slots(1324, alternate) == (7637, 361615)
+    assert replay_slots(1323, alternate)[0] < 7637
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
