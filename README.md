@@ -196,6 +196,7 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 | Configure keys, privacy, routing, or fallback | [User manual](docs/MANUAL.md) |
 | See what each worker handles | [Model guide](skills/free-sidekick/MODELS.md) |
 | Understand when the parent delegates | [Delegation skill](skills/free-sidekick/SKILL.md) |
+| Keep completed verdicts and retry missing IDs after a worker reply is cut short | [Worker recovery guide](skills/free-sidekick/WORKER-RECOVERY.md#carrying-release-findings-forward) |
 | Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
 
 ## License
