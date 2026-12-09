@@ -653,6 +653,18 @@ test('release audit retries missing and invalid verdicts and merges in roster or
   assert.deepEqual(retryIds,['c','d']);
   await save('kept.json',kept);
   await save('retry.json',[['d','pending'],['c','pending']]);
+  await save('second.json',[['d','pending'],['c','unknown']]);
+  const secondPlan = run('--plan-retry','spec.json','second.json','kept.json');
+  assert.equal(secondPlan.status,0,secondPlan.stderr);
+  assert.deepEqual(JSON.parse(secondPlan.stdout),{
+    kept:[['a','finding'],['b','clear'],['d','pending'],['e','clear']],retryIds:['c']
+  });
+  for (const bad of ['[["c","pen', '[["a","finding"]]']) {
+    await writeFile(join(dir,'bad.json'),bad);
+    const rejected = run('--plan-retry','spec.json','kept.json','bad.json');
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+  }
   const merged = run('--merge','spec.json','kept.json','retry.json');
   assert.equal(merged.status,0,merged.stderr);
   const receipt = JSON.parse(await readFile(new URL('./bench/receipts/partial-release-audit.json',import.meta.url),'utf8'));
