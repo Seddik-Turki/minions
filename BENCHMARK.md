@@ -6341,6 +6341,37 @@ for width in (16, 32, 64, 128, None):
     print(width, sum(len(preview_owners[text[:width]]) > 1 for text in matched))
 ```
 
+### Where should a worker look when an evidence entry misses the paper body?
+
+Of the 889 entries with no exact body match above, **459** begin with the archive's `FLOAT SELECTED: ` marker. Removing that prefix located exactly one figure or table caption in the assigned paper in every case. Another **222** matched a unique section heading. Trimming leading and trailing whitespace from both sides located **176** more at unique body paragraphs. That leaves **32 unresolved** under these rules. For example, paper `1911.10742` has both a marked caption pointing to `3-Table1-1.png` and a heading citation pointing to section 6. A caption can locate a table for a worker to inspect; answering a question about cell values may still require reading the image.
+
+Continue the preceding replay. Restrict each lookup to the assigned paper and check the number of matching locations before accepting it. Keep the original text and record when a match required trimming.
+
+```python
+from collections import Counter
+
+locations = Counter()
+for paper, item in papers.items():
+    body = [p for section in item["full_text"] for p in section["paragraphs"]]
+    headings = [section["section_name"] for section in item["full_text"]]
+    captions = [figure["caption"] for figure in item["figures_and_tables"]]
+    for q in item["qas"]:
+        for annotation in q["answers"]:
+            for text in annotation["answer"]["evidence"]:
+                if not text.strip() or text in owners:
+                    continue
+                if text.startswith("FLOAT SELECTED: "):
+                    kind, hits = "caption", captions.count(text.removeprefix("FLOAT SELECTED: "))
+                elif text in headings:
+                    kind, hits = "heading", headings.count(text)
+                else:
+                    kind = "trimmed body"
+                    hits = sum(p.strip() == text.strip() for p in body)
+                locations[kind, hits] += 1
+assert locations == {("caption", 1): 459, ("heading", 1): 222,
+                     ("trimmed body", 1): 176, ("trimmed body", 0): 32}
+```
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
