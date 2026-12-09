@@ -20,9 +20,14 @@ function parseTokenBudget(text) {
   return {input, output, context:input + output};
 }
 
-function fitsTokenBudget(limit, budget) {
-  return !budget || Object.entries(budget).every(([field, required]) =>
-    Number.isSafeInteger(limit?.[field]) && limit[field] >= required);
+function assessTokenBudget(limit, budget) {
+  let status = 'fits';
+  for (const [field, required] of Object.entries(budget)) {
+    const value = limit?.[field];
+    if (!Number.isSafeInteger(value) || value < 0) status = 'unknown';
+    else if (value < required) return 'tooSmall';
+  }
+  return status;
 }
 
 function zeroTokenPrices(model) {
@@ -33,6 +38,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
+  const capacityCounts = {fits:0, tooSmall:0, unknown:0};
   let modelListings = 0;
   const leads = [];
   const modelUpdateDates = [];
@@ -44,9 +50,16 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     for (const [key, model] of Object.entries(provider.models)) {
       if (!record(model)) throw Error('Invalid model listing for ' + JSON.stringify([id,key]));
       modelListings++;
-      if (candidate && (modelKey === undefined || key === modelKey) && fitsTokenBudget(model.limit, tokenBudget) && model.tool_call === true && zeroTokenPrices(model) &&
+      if (candidate && (modelKey === undefined || key === modelKey) && model.tool_call === true && zeroTokenPrices(model) &&
           !(excludeDeprecated && model.status === 'deprecated') &&
-          inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) models.push(key);
+          inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) {
+        if (tokenBudget) {
+          const capacity = assessTokenBudget(model.limit, tokenBudget);
+          capacityCounts[capacity]++;
+          if (capacity !== 'fits') continue;
+        }
+        models.push(key);
+      }
     }
     models.sort();
     if (models.length) {
@@ -85,6 +98,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     return {providerId,status};
   });
   return {
+    ...(tokenBudget ? {capacityCounts} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),

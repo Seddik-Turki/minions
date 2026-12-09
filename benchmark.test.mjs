@@ -1314,6 +1314,7 @@ test('provider token budget requires all three explicit limits including combine
   const fit=run('20,10');
   assert.equal(fit.status,0,fit.stderr);
   assert.deepEqual(JSON.parse(fit.stdout).leads[0].models,['exact']);
+  assert.deepEqual(JSON.parse(fit.stdout).capacityCounts,{fits:1,tooSmall:3,unknown:2});
   for (const cap of ['20','20,0','1.5,10','20,10,1','9007199254740991,1']) {
     const result=run(cap);
     assert.equal(result.status,1);
