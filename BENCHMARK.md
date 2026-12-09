@@ -6507,6 +6507,58 @@ assert.deepEqual([rawBytes, indexedBytes, rawTokens, indexedTokens, bestTokens, 
                  [196443, 159923, 48375, 40981, 40650, 33]);
 ```
 
+### Can a worker keep every citation when a paper exceeds its packet limit?
+
+With a 2,048-byte input allowance for the evidence body, 91 of the 111 papers fit as one packet. Splitting between annotations admits another 10 complete papers. Those 101 papers require 113 packets in total. Each packet includes the paper ID and its own text dictionary when indexing saves bytes, so a worker can decode it independently.
+
+| Bytes per packet | Papers fitting whole | Additional papers fitting after a split | Papers with an oversized annotation | Minimum packets for the admitted papers |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 47 | 8 | 56 | 66 |
+| 2,048 | 91 | 10 | 10 | 113 |
+| 4,096 | 107 | 2 | 2 | 111 |
+| 8,192 | 111 | 0 | 0 | 111 |
+
+The replay retains annotation order and charges the final LF on every packet. A paper with even one oversized annotation is omitted in full from the packet count. The cap covers serialized evidence, including image filenames. An actual worker request also needs room for its instructions and attachments.
+
+From the checkout root, use the same `plan.json` as above. The replay checks every contiguous split point to find the fewest packets per admitted paper.
+
+```python
+import json
+from pathlib import Path
+from collections import defaultdict
+from functools import lru_cache
+from runpy import run_path
+
+encode = run_path("bench/plan-qasper-figure-batches.py")["mixed_packet_lines"]
+papers = defaultdict(list)
+for row in json.loads(Path("plan.json").read_bytes())["mixedEvidence"]:
+    papers[row["paperId"]].append(row)
+
+for cap in (1024, 2048, 4096, 8192):
+    whole = split = oversized = packets = 0
+    for rows in papers.values():
+        @lru_cache(None)
+        def size(i, j):
+            line, = encode(rows[i:j])
+            return len(line)
+
+        if size(0, len(rows)) <= cap:
+            whole += 1
+            packets += 1
+            continue
+        # Fewest contiguous packets covering the first j annotations.
+        counts = [0]
+        for j in range(1, len(rows) + 1):
+            counts.append(min((counts[i] + 1 for i in range(j) if size(i, j) <= cap),
+                              default=float("inf")))
+        if counts[-1] == float("inf"):
+            oversized += 1
+        else:
+            split += 1
+            packets += counts[-1]
+    print(cap, whole, split, oversized, packets)
+```
+
 ### Can eight workers reuse figures with only three cached images each?
 
 Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.
