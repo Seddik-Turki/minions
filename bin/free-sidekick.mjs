@@ -1049,13 +1049,14 @@ else switch (command) {
             }
           } else {
             // Each candidate costs one real inference request, so only a few models are tried.
-            const candidates=listed.filter(entry=>!/embed/i.test(entry.name));
+            const names=listed.map(entry=>entry.name).filter(name=>!/embed/i.test(name));
+            const candidates=[...new Set(names)];
             const batch=candidates.slice(0,3);
-            for(const {name} of batch) {
+            for(const name of batch) {
               try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
             }
             if(!local && candidates.length>batch.length) {
-              localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length].name+'.';
+              localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length]+'.';
             }
           }
           if(local) break;

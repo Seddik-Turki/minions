@@ -38,7 +38,8 @@ async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = tr
     const message = (content, call) => send(200, {model: body.model, usage: {prompt_tokens: 12, completion_tokens: 6},
       choices: [{finish_reason: call ? 'tool_calls' : 'stop', message: call ? {role: 'assistant', content: null, tool_calls: [call]} : {role: 'assistant', content}}]});
     if (probe) {
-      if (!toolCalls) return kind === 'llamacpp' ? send(500, {error: {message: 'tools param requires --jinja flag'}}) : message('I will not call tools.');
+      const supportsTools = typeof toolCalls === 'function' ? toolCalls(body.model) : toolCalls;
+      if (!supportsTools) return kind === 'llamacpp' ? send(500, {error: {message: 'tools param requires --jinja flag'}}) : message('I will not call tools.');
       const marker = /value "([^"]+)"/.exec(body.messages.at(-1).content)[1];
       return message(null, {id: 'p1', type: 'function', function: {name: 'record_marker', arguments: JSON.stringify({value: wrongMarker ? 'other' : marker})}});
     }
@@ -275,17 +276,29 @@ test('connect local --runtime verifies a real delegation and saves the selection
 });
 
 test('connect local reports the bounded model search when candidates remain', async t => {
-  const models = ['text-embedding-only', 'first', 'second', 'third', 'fourth'];
+  const models = ['text-embedding-only', 'first', 'first', 'second', 'third', 'fourth'];
   const fixture = await startRuntime(t, {kind: 'lmstudio', toolCalls: false, models});
   const home = await profile(t);
   const run = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio'], {
     SIDEKICK_LMSTUDIO_URL: fixture.url
   });
   assert.equal(run.status, 1, run.stderr);
-  assert.deepEqual(fixture.seen.filter(r => r.body?.tools).map(r => r.body.model), models.slice(1, 4));
+  assert.deepEqual(fixture.seen.filter(r => r.body?.tools).map(r => r.body.model), ['first', 'second', 'third']);
   assert.match(run.stderr, /Tried 3 of 4 candidates/);
   assert.match(run.stderr, /fourth/);
   assert.match(run.stderr, /did not make the requested tool call/);
+});
+
+test('a repeated model ID leaves a probe slot for a working local model', async t => {
+  const fixture = await startRuntime(t, {kind: 'llamacpp', models: ['plain', 'plain', 'other', 'tools'],
+    toolCalls: model => model === 'tools'});
+  const home = await profile(t);
+  const run = await runCli(home, ['connect', 'local', '--runtime', 'llamacpp'], {SIDEKICK_LLAMACPP_URL: fixture.url});
+  assert.equal(run.status, 0, run.stderr);
+  const receipt = JSON.parse(run.stdout.slice(run.stdout.indexOf('{')));
+  assert.equal(receipt.worker.model, 'tools');
+  assert.equal(receipt.verified, true);
+  assert.equal(fixture.seen.filter(r => r.body?.model === 'plain').length, 1);
 });
 
 test('connect local reports each failing runtime and saves nothing', async t => {
