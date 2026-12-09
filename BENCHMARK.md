@@ -4704,3 +4704,60 @@ for threshold in (34, 100):
         stats["wrong top-three months after"] += top_three(restored) != top_three(exact)
     print(threshold, dict(stats))
 ```
+
+### Do local volume nominations save tokens after all three airports reply?
+
+Sending the full monthly count tables once used **15,944 tokens**. The 34-flight nomination rule shortened the first replies by 4,204 tokens, but the follow-up requests and replies used more than that saving. Both reconstructions returned the exact missing and scheduled counts for all 648 eligible destination-months.
+
+| Count exchange | Initial reply tokens | Follow-up request tokens | Follow-up reply tokens | Total |
+|---|---:|---:|---:|---:|
+| Complete per-airport tables | 15,944 | 0 | 0 | 15,944 |
+| Nominations, then one pair per requested destination in request order | 11,740 | 2,513 | 3,492 | 17,745 |
+| Nominations, then keyed pairs only for destinations served | 11,740 | 2,513 | 2,130 | 16,383 |
+
+The sparse reply saved 1,362 tokens over the positional reply and still cost 439 more tokens overall than sending complete tables. An omitted key in a complete sparse reply means zero scheduled flights at that airport. A missing worker reply would leave those counts unknown. Both staged protocols used 108 bodies across the year versus 36 for the complete tables. Each body includes its month and airport. The totals cover compact JSON with a final LF, tokenized separately with o200k_base. They exclude the initial task instructions for all three protocols.
+
+Run with the preceding flights rate setup and the earlier `body` and `token_cost` helpers.
+
+```python
+traffic = defaultdict(list)
+for m in range(1, 13):
+    records = {}
+    known = {}
+    for o in ("EWR", "JFK", "LGA"):
+        table = {}
+        for (month, d), cells in sorted(parts.items()):
+            if month != m:
+                continue
+            n = cells[o, True] + cells[o, False]
+            if n:
+                table[d] = [cells[o, True], n]
+        records[o] = table
+        traffic["full"].append(body(m, o, table))
+        initial = body(m, o, {d: pair for d, pair in table.items() if pair[1] >= 34})
+        traffic["nominations"].append(initial)
+        known[o] = json.loads(initial)[2]
+    candidates = set().union(*(table.keys() for table in known.values()))
+    for o, table in known.items():
+        pending = sorted(candidates - table.keys())
+        if pending:
+            request = body(m, o, pending)
+            traffic["requests"].append(request)
+            reply = body(m, o, [records[o].get(d, [0, 0]) for d in json.loads(request)[2]])
+            traffic["replies"].append(reply)
+            sparse = body(m, o, {d: records[o][d] for d in pending if d in records[o]})
+            traffic["sparse replies"].append(sparse)
+            sparse_pairs = json.loads(sparse)[2]
+            assert [sparse_pairs.get(d, [0, 0]) for d in pending] == json.loads(reply)[2]
+            table.update(zip(pending, json.loads(reply)[2], strict=True))
+    observed = {}
+    for d in candidates:
+        missed, flights = map(sum, zip(*(table[d] for table in known.values())))
+        if flights >= 100:
+            observed[d] = (missed, flights)
+    expected = {d: (raw[(m, d), True], sum(cells.values()))
+                for (month, d), cells in parts.items() if month == m and sum(cells.values()) >= 100}
+    assert observed == expected
+for label, messages in traffic.items():
+    print(label, len(messages), token_cost(messages))
+```
