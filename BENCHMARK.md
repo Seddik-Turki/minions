@@ -4279,6 +4279,51 @@ print(len(eligible), len(eligible) * (len(eligible) - 1) // 2, stats, worst)
 assert stats == [[194, 7309, 348], [11, 13, 2]]
 ```
 
+### When is a log retry already guaranteed to be optimal?
+
+Before spending the single retry, use the advertised internal change count as a lower bound on how many transition occurrences its detail reply will confirm. Each responding neighbor adds at most one boundary change. Skip confirmed empty slices when identifying neighbors and stop at the other timeout. One case improves the lower bound: when the missing slice has zero internal changes, it has one tag throughout. If its two responding neighbors have different bordering tags, at least one boundary must change.
+
+Choose a slice if its lower bound reaches the other's upper bound. On the 741 two-timeout cases above, this certifies a best retry **680 times**, including 641 where it guarantees a strict advantage. The other 61 need additional evidence to resolve with this rule. All 11 losses from choosing the higher internal count occurred among those 61. This uses an advance change count for each missing slice and endpoint tags from surviving replies. The full scan is used to grade the choices.
+
+Append this check to the retry replay above.
+
+```python
+change_count = {i: len(runs[i]) - 1 for i in eligible}
+
+def retry_bounds(i, other):
+    pos = eligible.index(i)
+    neighbors = []
+    if pos and eligible[pos - 1] != other:
+        neighbors.append(runs[eligible[pos - 1]][-1])
+    if pos + 1 < len(eligible) and eligible[pos + 1] != other:
+        neighbors.append(runs[eligible[pos + 1]][0])
+    local_count = change_count[i]
+    # With no internal change, one tag must meet both neighboring endpoints.
+    forced = local_count == 0 and len(set(neighbors)) == 2
+    return local_count + int(forced), local_count + len(neighbors)
+
+certified = strict = unresolved_loss = 0
+for a, b in combinations(eligible, 2):
+    bounds = {a: retry_bounds(a, b), b: retry_bounds(b, a)}
+    # Independent score of the surviving evidence before either retry.
+    base = sum(len(tags) - 1 for i, tags in enumerate(runs) if tags and i not in (a, b))
+    base += sum(runs[i][-1] != runs[j][0] for i, j in pairwise(eligible)
+                if i not in (a, b) and j not in (a, b))
+    gains = {a: known_if_missing[b] - base, b: known_if_missing[a] - base}
+    assert all(lo <= gains[i] <= hi for i, (lo, hi) in bounds.items())
+    for i, other in ((a, b), (b, a)):
+        if bounds[i][0] >= bounds[other][1]:
+            assert gains[i] >= gains[other]
+            certified += 1
+            strict += bounds[i][0] > bounds[other][1]
+            break
+    else:
+        picked = max((a, b), key=change_count.__getitem__)
+        unresolved_loss += gains[picked] < max(gains.values())
+print(certified, strict, 741 - certified, unresolved_loss)
+assert (certified, strict, unresolved_loss) == (680, 641, 11)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
