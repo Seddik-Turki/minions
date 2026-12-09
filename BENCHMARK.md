@@ -7722,6 +7722,12 @@ for matches in (lookup(), lookup("--token-budget", "32768,4096")):
     print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
 ```
 
+### Can a worker explain why a model left a strict-price shortlist?
+
+In one synthetic six-row trial, the host supplied before-and-after catalog evidence for three models. Larch gained a paid context tier, Elm lost tool support, and Ash dropped its last nonzero cache charge. Groq's `openai/gpt-oss-120b` correctly explained all six eligibility decisions. All six returned excerpts matched the source text and line numbers. The answer used numbered source markers where the task explicitly requested `terminal:N`, so the format check failed and the recorded overall grade was incorrect.
+
+The worker used `read_file` and made two requests, reporting 924 input and 782 output tokens. The host can compute eligibility locally and use a worker to explain a change when a reviewer needs supporting lines. This trial measured neither host usage nor a direct-read baseline. [Task, answer, evidence and usage](bench/receipts/catalog-tier-worker-review.json)
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.

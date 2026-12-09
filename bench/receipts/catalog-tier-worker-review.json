@@ -1,0 +1,63 @@
+{
+  "task": "Review these synthetic catalog snapshots. For each model, say if it qualifies at A and B under the requirement that every advertised price be numeric zero and tools be enabled. Explain each change and cite its decisive terminal:N lines. Do not infer billing or account access.",
+  "terminalOutput": "A model=larch tools=true input=0 output=0 tier_output=0\nB model=larch tools=true input=0 output=0 tier_output=1\nA model=elm tools=true input=0 output=0 cache_read=0\nB model=elm tools=false input=0 output=0 cache_read=0\nA model=ash tools=true input=0 output=0 cache_write=1\nB model=ash tools=true input=0 output=0 cache_write=0",
+  "answer": "**Model larch**  \n- **A qualifies** – line 1 shows `tools=true` and every advertised price (`input=0`, `output=0`, `tier_output=0`) is numeric zero【1:1】.  \n- **B does not qualify** – line 2 has `tier_output=1`, a non‑zero price, even though `tools=true`【1:2】.  \n\n**Model elm**  \n- **A qualifies** – line 3 lists `tools=true` and all price fields (`input=0`, `output=0`, `cache_read=0`) are zero【1:3】.  \n- **B does not qualify** – line 4 has `tools=false` (price fields are zero but tools are disabled)【1:4】.  \n\n**Model ash**  \n- **A does not qualify** – line 5 contains `cache_write=1`, a non‑zero price, despite `tools=true`【1:5】.  \n- **B qualifies** – line 6 shows `tools=true` and all price fields (`input=0`, `output=0`, `cache_write=0`) are zero【1:6】.  ",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "A model=larch tools=true input=0 output=0 tier_output=0"
+    },
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "B model=larch tools=true input=0 output=0 tier_output=1"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "A model=elm tools=true input=0 output=0 cache_read=0"
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "B model=elm tools=false input=0 output=0 cache_read=0"
+    },
+    {
+      "file": "<terminal>",
+      "line": 5,
+      "text": "A model=ash tools=true input=0 output=0 cache_write=1"
+    },
+    {
+      "file": "<terminal>",
+      "line": 6,
+      "text": "B model=ash tools=true input=0 output=0 cache_write=0"
+    }
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "platform": "groq",
+      "requests": 2,
+      "inputTokens": 924,
+      "outputTokens": 782,
+      "tools": [
+        "read_file"
+      ],
+      "usageComplete": true,
+      "elapsedMs": 2066
+    }
+  ],
+  "review": {
+    "verdict": "incorrect",
+    "eligibilityCorrect": 6,
+    "eligibilityTotal": 6,
+    "excerptsVerified": 6,
+    "requestedCitationSyntax": false
+  }
+}
