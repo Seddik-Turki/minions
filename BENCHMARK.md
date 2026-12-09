@@ -7706,6 +7706,28 @@ for limit in (1, 2, 3, 4):
     print(limit, *(body_tokens(messages) for messages in bodies))
 ```
 
+### Did inline filenames change the answers in a matched worker trial?
+
+Two fresh Groq `openai/gpt-oss-120b` delegations received the same instruction and three synthetic questions. The expected rows were fixed before dispatch. Each worker used `read_file` on its terminal capture, made two requests in one attempt, and reported complete usage.
+
+| Encoding | Correct ordered rows | Worker input tokens | Worker output tokens | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Shared filenames and offsets | 3/3 | 866 | 693 | 1,559 |
+| Inline task filenames | 3/3 | 871 | 723 | 1,594 |
+
+The parsed answer in both cases was `[["R",2,"7-Table2.png"],["S",1,"7-Table2.png"],["T",1,"7-Table4.png"]]`. The inline representation took 35 more reported worker tokens in this pair. The archive-wide body measurements above count only the serialized packet, whereas worker usage includes the full interaction and generated tokens. One run per format leaves the effect on expected worker usage and accuracy open. No images were inspected.
+
+Both runs used this instruction:
+
+Read the figure packet. Tasks are [questionId,batchNumber,question,images]. In a three-field packet, images are zero-based offsets into its shared filename list. In a two-field packet each task lists filenames directly. Answer each question using its own ordered images. Return only a JSON array of [questionId,batchNumber,filename] in task order.
+
+The two terminal captures, in table order, were:
+
+```jsonl
+["fixture",["7-Table4.png","6-Table1.png","7-Table2.png"],[["R",2,"Give my third filename",[0,1,2]],["S",1,"Give my first filename",[2,1]],["T",1,"Give my second filename",[1,0]]]]
+["fixture",[["R",2,"Give my third filename",["7-Table4.png","6-Table1.png","7-Table2.png"]],["S",1,"Give my first filename",["7-Table2.png","6-Table1.png"]],["T",1,"Give my second filename",["6-Table1.png","7-Table4.png"]]]]
+```
+
 ### Which figure assignments also have text evidence?
 
 Of the 391 QASPER annotations citing an image, 183 also cite nonblank text outside the marked figure captions. Across 253 questions with image citations, 94 have only mixed annotations among their image-citing answers, 109 have only image-only annotations among those answers, and 50 have both. For example, annotation `72f1d379224d326ed9c9d8b2b2d01394c9e19a93` for "How is intent annotated?" in paper `1911.10742` cites both `3-Table1-1.png` and paragraph S3P1.
