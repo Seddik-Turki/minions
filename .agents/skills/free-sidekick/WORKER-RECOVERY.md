@@ -12,7 +12,7 @@ Before switching rules after one outage replay, score that choice on a later mon
 
 ## Deciding whether a total reaches a threshold
 
-Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.
+Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. When partition names recur, include the reporting period and snapshot in the assignment ID and have the worker return that ID unchanged. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.
 
 The lower bound is the sum of verified match counts. The upper bound is that sum plus the row counts of all outstanding partitions, including timeouts. Answer yes when the lower bound reaches the threshold and no when the upper bound is strictly below it. For example, 143 confirmed matches with 57 rows outstanding leaves 200 possible. At a threshold of 200, that still needs a reply.
 

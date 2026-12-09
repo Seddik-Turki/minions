@@ -5568,3 +5568,54 @@ for threshold in (100, 150, 200):
     print(threshold, policies[1, 1, 1, 1, 1], policies[2, 2, 1], policies[(5,)], frontier)
     print([(p, min(w for w in policies if policies[w] == p)) for p in frontier])
 ```
+
+### Can a stale destination count pass the audit checks?
+
+Keep the same eleven monthly rosters. Replace exactly one destination's reply with its previous month's count, leaving the other four current. All 55 substituted counts fit within that destination's current scheduled volume. With destination alone as the partition ID, the checker accepts every packet.
+
+| Threshold | False yes | False no | Stale packets rejected with month in the ID |
+|---:|---:|---:|---:|
+| 100 | 5 | 1 | 55 of 55 |
+| 150 | 0 | 2 | 55 of 55 |
+| 200 | 0 | 0 | 55 of 55 |
+
+In August the five destinations totaled 90 missing delays. Substituting July's ATL count of 63 for August's 19 raised the reported total to 134, enough to reverse the decision at 100. A partition ID of `07/ATL` in the original worker reply lets the August coordinator reject it against its `08/ATL` roster. These short IDs work within this single-year pinned export. Across years or revised exports, include the year and snapshot identity as well. The worker must retain the ID from the assignment it actually processed. Relabeling a stale value with the current ID defeats this check.
+
+Run from the package root with the cold-start assignments and monthly counts above.
+
+```python
+from pathlib import Path
+from runpy import run_path
+
+decide = run_path(str(Path("bench/check-partition-threshold.py")))["decide"]
+for threshold in (100, 150, 200):
+    false_yes = false_no = rejected = 0
+    first = None
+    for month, chosen in enumerate(assignments["none"], 2):
+        ids = sorted(chosen)
+        roster = [(d, scheduled[month, d]) for d in ids]
+        scoped_roster = [(f"{month:02}/{d}", size) for d, size in roster]
+        truth = sum(missing[month, d] for d in ids)
+        for stale in ids:
+            assert scheduled[month - 1, stale] > 0
+            rows = [(d, month - (d == stale)) for d in ids]
+            counts = [(d, missing[m, d]) for d, m in rows]
+            result = decide(roster, counts, threshold)
+            observed = result["verdict"] == "yes"
+            assert result["lower"] == result["upper"] == sum(c for _, c in counts)
+            if observed != (truth >= threshold):
+                false_yes += observed
+                false_no += not observed
+                if first is None:
+                    first = (month, stale, missing[month, stale], missing[month-1, stale],
+                             truth, result["lower"])
+            scoped_counts = [(f"{m:02}/{d}", missing[m, d]) for d, m in rows]
+            try:
+                decide(scoped_roster, scoped_counts, threshold)
+            except ValueError as exc:
+                assert "Unknown partition" in str(exc)
+                rejected += 1
+            else:
+                raise AssertionError("stale partition accepted")
+    print(threshold, false_yes, false_no, rejected, first)
+```
