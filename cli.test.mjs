@@ -179,6 +179,17 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     assert.equal(readPlan(path+'?since='+encodeURIComponent(cutoff)), JSON.stringify(expected,null,2));
     assert.equal(readPlan(path+'?since='+cutoff), JSON.stringify(expected,null,2));
   }
+  const watchPlan = (...flags) => JSON.parse(execFileSync(process.execPath, [bin,'probe-watch',
+    '--cycles','1','--interval-seconds','1','--requests-per-cycle','0','--jsonl','--fixture-seed','7',...flags],
+    {cwd:dir,encoding:'utf8',env:{...process.env,NODE_OPTIONS:'--import='+pathToFileURL(mock).href,SIDEKICK_MEMORY:memory}}));
+  for (const flags of [[], ['--since',cutoff]]) {
+    const cycle = watchPlan(...flags);
+    assert.equal(cycle.pendingChecksAtStart, run(...planFlags,...flags).pendingChecks);
+    assert.equal(cycle.selection.fixtureSeed, '7');
+    assert.equal(cycle.selection.since, flags.length ? cutoff : null);
+    assert.equal(cycle.requestsUsed, 0);
+  }
+  assert.ok(watchPlan('--since',cutoff).pendingChecksAtStart > watchPlan().pendingChecksAtStart);
   for (const query of ['since=', 'since=bad', 'since=2999-01-01T00:00:00Z',
     'since='+cutoff+'&since='+cutoff, 'other='+cutoff, 'since='+cutoff+'#ignored']) {
     assert.equal(rpc('resources/read',{uri:planUri+'/7?'+query}).error.code,-32602);
