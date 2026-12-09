@@ -166,3 +166,25 @@ class WhitespaceQueueTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertFalse(result.stdout)
                 self.assertIn(b"archive contents differ", result.stderr)
+
+    def test_duplicate_queue_fields_cannot_discard_pending_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp, "same.zip")
+            with ZipFile(archive, "w") as z:
+                z.writestr("unreviewed.py", b"x ")
+            packet = Path(tmp, "pending.json")
+            script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+            cmd = [sys.executable, str(script), str(archive), str(archive),
+                   "--members", "*.py", "--previous-pending", str(packet)]
+            prefix = '{"release":"same.zip","ids":["unreviewed.py"]'
+            packet.write_text(prefix + "}", encoding="utf-8")
+            self.assertEqual(json.loads(subprocess.check_output(cmd))["ids"], ["unreviewed.py"])
+            for suffix, key in [('"ids":[]', "ids"), (r'"\u0069ds":[]', "ids"),
+                                ('"release":"same.zip"', "release"),
+                                ('"members":"*.txt","members":"*.py"', "members"),
+                                ('"inventorySha256":null,"inventorySha256":null', "inventorySha256")]:
+                packet.write_text(prefix + "," + suffix + "}", encoding="utf-8")
+                result = subprocess.run(cmd, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(f"Repeated pending queue field {key!r}", result.stderr)

@@ -47,6 +47,15 @@ def inventory_sha256(digests):
     return checksum.hexdigest()
 
 
+def unique_queue_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Repeated pending queue field {key!r}")
+        fields[key] = value
+    return fields
+
+
 def reviewed_paths(files, previous, prior):
     reviewed = set()
     header = json.dumps({"release": Path(previous).name}, ensure_ascii=False, separators=(",", ":"))
@@ -86,7 +95,7 @@ def main():
         pending_ids = []
         carry = {}
         if args.previous_pending:
-            packet = json.loads(Path(args.previous_pending).read_bytes())
+            packet = json.loads(Path(args.previous_pending).read_bytes(), object_pairs_hook=unique_queue_fields)
             if not isinstance(packet, dict) or packet.get("release") != Path(args.previous).name:
                 raise ValueError("Pending queue must name the previous release")
             if not isinstance(packet.get("ids"), list):
