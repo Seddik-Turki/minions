@@ -4562,3 +4562,44 @@ for i, (before, current) in enumerate(zip(series, series[1:])):
             print("July to August", stale, expected)
 print(dict(report))
 ```
+
+### Can one worker answer both triage questions in the same reply?
+
+An analyst asks for the top three alert tags by event count and by distinct affected nodes for each month. A monthly worker that can compute both metrics can take the union of the two tie-inclusive shortlists and return both counts for each selected tag. The coordinator ranks the received tags independently by each column. Every tag tied at either original cutoff must be present.
+
+| Protocol across six months | Request and reply bodies | Tag entries in replies | Body tokens |
+|---|---:|---:|---:|
+| Ask separately for each ranking | 24 | 37 | 471 |
+| Ask once and return both ranking maps | 12 | 37 | 387 |
+| Ask once and return both counts per shortlisted tag | 12 | 20 | 327 |
+
+Combining the requests saved 84 tokens. Listing each shared tag once saved another 60, even though the worker sent both counts for tags that qualified under just one metric. These totals assume both questions are known before dispatch, both metrics use the same filtered monthly snapshot, and the worker holds the data needed to compute distinct-node counts. The replay checks that the combined reply recovers every original winning tag and its exact score under each metric.
+
+Run with the preceding BGL variables and compact JSON and token-count helpers.
+
+```python
+traffic = defaultdict(list)
+entries = Counter()
+for month, memberships in sorted(nodes.items()):
+    m = month.decode()
+    events = {t.decode(): n for t, n in rows[month].items()}
+    reach = {t.decode(): len(ids) for t, ids in memberships.items()}
+    answers = []
+    for label, scores in (("events", events), ("nodes", reach)):
+        answer = {t: scores[t] for t in sorted(top_tags(scores, 3))}
+        answers.append(answer)
+        traffic["separate"].extend((body(m, label, 3), body(m, answer)))
+    request = body(m, ["events", "nodes"], 3)
+    traffic["two maps"].extend((request, body(m, *answers)))
+    shortlist = sorted(answers[0].keys() | answers[1].keys())
+    reply = body(m, {t: [events[t], reach[t]] for t in shortlist})
+    traffic["union"].extend((request, reply))
+    _, received = json.loads(reply)
+    for column, expected in enumerate(answers):
+        scores = {t: pair[column] for t, pair in received.items()}
+        assert {t: scores[t] for t in top_tags(scores, 3)} == expected
+    entries.update(separate=sum(map(len, answers)), union=len(shortlist))
+print(dict(entries))
+for label, messages in traffic.items():
+    print(label, len(messages), token_cost(messages))
+```
