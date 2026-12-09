@@ -841,6 +841,7 @@ Commands:
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage history-path [--workspace DIR]  Print the resolved worker history path
   research search <heading words> [--after-line N]  Page through matching benchmark headings
+  research read <heading-line>                 Print that benchmark section as Markdown
   usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
@@ -872,10 +873,17 @@ if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'research': {
     const [action,...query]=options._;
-    if(action!=='search' || !query.length || Object.keys(options).some(key=>!['_','after-line'].includes(key)))
-      fail('Usage: free-sidekick research search <heading words> [--after-line N]');
-    const {searchBenchmark}=await import('./research.mjs');
-    try { console.log(JSON.stringify(await searchBenchmark(query.join(' '),options['after-line']))); }
+    const {readSection,searchBenchmark}=await import('./research.mjs');
+    try {
+      if(action==='read') {
+        if(rest.length!==2 || query.length!==1) fail('Usage: free-sidekick research read <heading-line>');
+        process.stdout.write(await readSection(query[0]));
+      } else {
+        if(action!=='search' || !query.length || Object.keys(options).some(key=>!['_','after-line'].includes(key)))
+          fail('Usage: free-sidekick research search <heading words> [--after-line N] | research read <heading-line>');
+        console.log(JSON.stringify(await searchBenchmark(query.join(' '),options['after-line'])));
+      }
+    }
     catch(error) { if(error instanceof RangeError) fail(error.message); throw error; }
     break;
   }
