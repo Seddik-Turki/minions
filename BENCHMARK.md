@@ -3547,3 +3547,7 @@ for cap in (64, 128, 256, 512):
         results.append((len(packets), sum(sizes[b] for b in packets)))
     print(cap, results[0], tuple(map(sum, zip(*results[1:]))))
 ```
+
+For other ordered rows, run `node bench/pack-json-rows.cjs rows.jsonl JFK 128` with `js-tiktoken` 1.0.21 available to Node. Supply one UTF-8 JSON value per line for a single source and phase. The tool keeps each row's JSON text, adds the source ID and measures the complete packet including its final LF. It closes the current packet when appending the next row would exceed the limit. A malformed row or one too large for its own packet fails the command before it writes any packets. Consume the output lines in order, or use stable identifiers inside the rows when delivering them out of order.
+
+At 128 tokens this sequential rule reproduced the exhaustive study's totals on the airport rows: 16 full-count packets (1,679 tokens), or six initial summaries, two requests and two answers (872 tokens combined). Other datasets may admit a cheaper partition.
