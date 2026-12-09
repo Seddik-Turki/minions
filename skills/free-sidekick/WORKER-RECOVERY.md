@@ -37,6 +37,16 @@ When the worker reconnects, use the saved counts to choose the direction separat
 
 In 36 simulated airport outages, sending the shorter list (requesting the worker's IDs on ties) cost 192,794 request and reply tokens across 234 candidate destinations. Always requesting the worker's IDs cost 199,583. Always sending the coordinator's IDs cost 347,649. List length is a planning estimate when ID widths or encodings differ. The measured tradeoff is in the aircraft recovery exchange in `BENCHMARK.md`.
 
+### Reporting a top-k list while a worker is missing
+
+For a report that includes ties, rank is one plus the number of groups with a strictly larger count. Start with the count interval for every group in the complete roster. To bound one group's best rank, count rivals whose lower bound exceeds its upper bound and add one. For its worst rank, count rivals whose upper bound exceeds its lower bound and add one.
+
+- A worst rank of k or better guarantees a place. A best rank worse than k rules the group out. Mark the remaining groups pending.
+- If every place is settled but member ranks still vary, report the members alphabetically and label their order unresolved. Only give an exact count when its count bounds agree.
+- When the worker returns and exact counts are requested, query groups with the highest current upper bounds first. Update the kth-largest lower bound after each batch. Stop once every unresolved upper bound is strictly below it. Keep equality eligible for a tie.
+
+In 30 simulated Blue Gene/L shard outages, this rule settled top-three membership in 22 and every member's rank in eight. August had four tags in its top three because of a tie. The full replay is in `BENCHMARK.md` under "Can four log workers certify the three alert tags that reached the most nodes?"
+
 ## Run the study
 
 Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)
