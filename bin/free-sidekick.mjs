@@ -872,42 +872,11 @@ if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'research': {
     const [action,...query]=options._;
-    const terms=query.join(' ').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if(action!=='search' || !terms.length || Object.keys(options).some(key=>!['_','after-line'].includes(key)))
+    if(action!=='search' || !query.length || Object.keys(options).some(key=>!['_','after-line'].includes(key)))
       fail('Usage: free-sidekick research search <heading words> [--after-line N]');
-    const after=options['after-line'] ?? '0';
-    if(!/^\d+$/.test(after) || !Number.isSafeInteger(Number(after)))
-      fail('--after-line requires a nonnegative integer');
-    const afterLine=Number(after);
-    const file=path.join(packageRoot,'BENCHMARK.md');
-    const lines=readFileSync(file,'utf8').split(/\r?\n/);
-    const matches=[];
-    const lastLine=lines.length-(lines.at(-1)===''?1:0);
-    let openMatch;
-    let total=0, more=false;
-    let fence='';
-    for(const [index,line] of lines.entries()) {
-      const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-      if(fence) {
-        if(marker && marker[1].startsWith(fence) && !marker[2].trim()) fence='';
-        continue;
-      }
-      if(marker) { fence=marker[1]; continue; }
-      const heading=/^ {0,3}#{1,6}\s+(.+?)\s*$/.exec(line);
-      if(!heading) continue;
-      if(openMatch) {
-        openMatch.endLine=index;
-        openMatch=undefined;
-      }
-      if(!terms.every(term=>heading[1].toLowerCase().includes(term))) continue;
-      total++;
-      if(index+1<=afterLine) continue;
-      if(matches.length<20) {
-        openMatch={line:index+1,heading:heading[1],endLine:lastLine};
-        matches.push(openMatch);
-      } else more=true;
-    }
-    console.log(JSON.stringify({file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})}));
+    const {searchBenchmark}=await import('./research.mjs');
+    try { console.log(JSON.stringify(await searchBenchmark(query.join(' '),options['after-line']))); }
+    catch(error) { if(error instanceof RangeError) fail(error.message); throw error; }
     break;
   }
   case 'demo': {

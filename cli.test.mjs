@@ -53,6 +53,17 @@ test('research search locates real headings in the bundled benchmark', () => {
     assert.equal(next.total,total);
     page=next;
   }
+  const lookup='sidekick://research/search';
+  const firstPage=JSON.parse(run('worker').stdout);
+  const uris=[lookup+'?q=rounded%20ranking',lookup+'?q=worker&afterLine='+firstPage.nextAfterLine,
+    lookup,lookup+'?q=a&q=b',lookup+'?q=a&afterLine=-1',lookup+'?q=a&other=yes'];
+  const input=uris.map((uri,id)=>JSON.stringify({jsonrpc:'2.0',id,method:'resources/read',params:{uri}})).join('\n')+'\n';
+  const server=spawnSync(process.execPath,[bin,'serve'],{input,env,encoding:'utf8',timeout:15000});
+  assert.equal(server.status,0,server.stderr);
+  const answers=new Map(server.stdout.trim().split('\n').map(s=>JSON.parse(s)).map(r=>[r.id,r]));
+  assert.equal(answers.get(0).result.contents[0].text,found.stdout.trimEnd());
+  assert.equal(answers.get(1).result.contents[0].text,run('worker','--after-line',String(firstPage.nextAfterLine)).stdout.trimEnd());
+  for(let i=2;i<uris.length;i++) assert.equal(answers.get(i).error.code,-32602);
   assert.equal(new Set(seen).size,total);
   assert.deepEqual(JSON.parse(run('worker','--after-line',String(seen.at(-1))).stdout).matches,[]);
   for(const bad of ['-1','1.5','','9007199254740992']) {
@@ -2410,7 +2421,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/search{?q,afterLine}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
