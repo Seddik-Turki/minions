@@ -20,6 +20,15 @@ If a worker times out, its independently known total row count gives an upper bo
 
 Replay this with `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --round-robin --top-tags 2 --resolve-ambiguous`. On six months of Blue Gene/L logs, two tags per worker gave six exact winners and counts in 872 message-body tokens. One tag cost 1,146 because August needed a larger follow-up.
 
+## Ranking groups by distinct IDs
+
+Choose the ownership key from the question. To find which alert tag reached the most distinct nodes in a month, count each (month, tag, node ID) once. Date shards can contain the same node: if two days report nodes A and B, then B and C, their counts of two each represent three distinct nodes across the days.
+
+- **When you control the split**, assign every occurrence of a node ID to the same worker. Each worker returns its distinct-node count per month and tag. Sum those counts across workers and keep all tags tied for first. Agree on the snapshot, ID comparison and treatment of missing IDs before assigning rows.
+- **When workers already own dates**, ask each for its complete per-tag distinct counts. For each tag, the largest daily count bounds its monthly reach from below and the sum bounds it from above. Request the node sets for every tag whose upper bound reaches the largest lower bound. Union by node ID separately for each candidate, then compare exact counts. Keeping equality preserves possible ties.
+
+In the six-month BGL replay, the second method needed node IDs for 16 of 99 month/tag combinations. The first method returned 318 worker/tag counts with five workers. If starting from date shards, those small final replies also required moving 48,162 deduplicated node/tag pairs under hash ownership. Account for this transfer when choosing a layout. Reproduce the counts with `python bench/replay-bgl-node-owners.py BGL.zip --workers 5 --transfers`. [Pinned Blue Gene/L archive](https://zenodo.org/records/8196385)
+
 ## Run the study
 
 Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)
