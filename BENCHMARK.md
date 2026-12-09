@@ -6252,6 +6252,39 @@ assert sum(queue[p] for p in order[:5]) == 96
 
 ### How much context does a provider discovery count need?
 
+### Is a zero output price enough to shortlist a tool model?
+
+Across all 10,055 listings in the December 9 Models.dev snapshot, 9,173 advertised tool calling. Of those, 454 listed zero input and output prices, 8,504 listed positive prices for both, and 212 lacked at least one price. Three more listed a zero output price alongside a positive input price: `azure/model-router`, `azure-cognitive-services/model-router`, and `nano-gpt/scaledown/toolcall` (provider ID followed by model key). A worker filtering on output price alone would return 457 candidates, including those three. These counts precede provider-registry, deprecation and account eligibility checks.
+
+Run the following with the raw catalog saved as `catalog.json` in the current directory.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import json
+
+raw = Path("catalog.json").read_bytes()
+assert sha256(raw).hexdigest() == "8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89"
+counts = Counter()
+output_only = []
+for provider, entry in json.loads(raw).items():
+    for key, model in entry["models"].items():
+        if model.get("tool_call") is not True:
+            continue
+        cost = model.get("cost") or {}
+        prices = [cost.get(field) for field in ("input", "output")]
+        if prices[1] == 0:
+            output_only.append((provider, key))
+        if None in prices:
+            counts["missing"] += 1
+        else:
+            assert all(type(price) in (int, float) and price >= 0 for price in prices)
+            counts[tuple(price == 0 for price in prices)] += 1
+assert counts == {(True, True): 454, (False, False): 8504, (False, True): 3, "missing": 212}
+assert len(output_only) == 457
+```
+
 ### Which models still have a lead when matching catalogs drop out together?
 
 A host looking for a fallback could count every provider ID that lists the requested model. In the December 9 shortlist, 48 of 232 model keys had at least two provider IDs. What if all providers with exactly the same set of shortlisted keys disappeared together? Only **29 keys** had a listing outside every such group. The other 19 appeared under multiple provider IDs with identical shortlists. For example, dropping both Alibaba token-plan listings removed 10 of their 19 keys from the shortlist. All four Kimi keys disappeared when its two matching listings dropped out.
