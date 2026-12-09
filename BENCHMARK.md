@@ -7574,6 +7574,42 @@ for cap in (1024, 2048, 4096, 8192):
     print(cap, whole, split, oversized, packets)
 ```
 
+### Can changing a packet boundary save bytes without adding a worker?
+
+At caps of 1,024, 2,048, 4,096, 5,000 and 8,192 bytes, the planner's longest-fitting-prefix rule also minimized total bytes among minimum-packet plans for every admitted Qasper paper. Between those caps, seven papers had cheaper splits. Across the archive there were 1,066 distinct integer byte caps at which at least one admitted paper could send fewer bytes with the same number of packets.
+
+The largest aggregate saving at any one cap was 1,849 bytes. At 3,427 bytes, paper `1801.04433` has four annotations. Filling the first packet takes three annotations and costs 3,427 + 2,066 = 5,493 bytes. Splitting after the second annotation costs 1,402 + 2,242 = 3,644 bytes. Both plans preserve the original order and send two independently decodable packets.
+
+Append this to the preceding packet-limit replay. Each interval between consecutive candidate packet sizes has the same feasible splits. Below the largest singleton size the paper cannot be admitted, and at or above the whole-paper size a single packet suffices. The calculation uses the shipped serializer, including the final LF, and compares bytes only.
+
+```python
+from collections import Counter
+
+savings = Counter()
+changed = Counter()
+for paper, rows in papers.items():
+    n = len(rows)
+    sizes = {(i, j): len(next(encode(rows[i:j])))
+             for i in range(n) for j in range(i + 1, n + 1)}
+    minimum = max(sizes[i, i+1] for i in range(n))
+    caps = sorted({size for size in sizes.values() if size >= minimum})
+    for cap, stop in zip(caps, caps[1:]):
+        best = [(0, 0)]
+        for j in range(1, n + 1):
+            best.append(min((best[i][0] + 1, best[i][1] + sizes[i, j])
+                            for i in range(j) if sizes[i, j] <= cap))
+        greedy = list(encode(rows, cap))
+        assert len(greedy) == best[n][0]
+        diff = sum(map(len, greedy)) - best[n][1]
+        assert diff >= 0
+        if diff:
+            print(paper, cap, stop - 1, diff)
+            for budget in range(cap, stop):
+                changed[budget] += 1
+                savings[budget] += diff
+print("affected caps", len(changed), "peak", savings.most_common(1))
+```
+
 ### Can eight workers reuse figures with only three cached images each?
 
 Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.
