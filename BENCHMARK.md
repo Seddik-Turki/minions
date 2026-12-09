@@ -7726,3 +7726,48 @@ for wheel in wheels:
                             first_alias = (wheel.name, path, line, guessed + 1, end + 1)
 print(dict(totals), first_alias)
 ```
+
+## Did smaller tool results also save tokens in the matched Claude Code sessions?
+
+Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
+
+| Baseline | Fewer parent result bytes and fewer combined tokens | Fewer bytes and more tokens | More bytes and more tokens |
+|---|---:|---:|---:|
+| Direct inspection | 4 | 1 | 2 |
+| Host chose its own tools | 0 | 0 | 7 |
+
+Each cell counts pairs where explicit delegation had the stated outcome. There were no ties. Four of seven pairs in each row come from the large fixture, so the table does not give each fixture equal weight. Run the following Python from the repository root. The two directions in its output refer to parent tool-result bytes and combined host and worker tokens, respectively.
+
+```python
+import json
+from collections import Counter
+from pathlib import Path
+
+runs = json.loads(Path('bench/receipts/matched-direct-vs-minions-2026-11-29.json').read_bytes())['runs']
+by_id = {(r['size'], r['repeat'], r['arm']): r for r in runs}
+assert len(runs) == len(by_id) == 54
+
+def combined(r):
+    worker = r['worker']
+    assert worker['incompleteUsageTurns'] == 0 and worker['turns'] == r['workerCalls']
+    return r['tokens']['total'] + worker['inputTokens'] + worker['outputTokens']
+
+def direction(value, baseline):
+    return 'less' if value < baseline else 'more' if value > baseline else 'equal'
+
+for arm in ('direct', 'neutral'):
+    outcomes, sizes = Counter(), Counter()
+    for e in runs:
+        if e['arm'] != 'explicit':
+            continue
+        b = by_id[e['size'], e['repeat'], arm]
+        if not (b['strict']['passed'] and e['strict']['passed']):
+            continue
+        if not (b['trafficComplete'] and e['trafficComplete']):
+            outcomes['incomplete traffic'] += 1
+            continue
+        sizes[e['size']] += 1
+        outcomes[direction(e['parentToolResultBytes'], b['parentToolResultBytes']),
+                 direction(combined(e), combined(b))] += 1
+    print(arm, dict(sizes), dict(outcomes))
+```
