@@ -1349,6 +1349,63 @@ positive_payloads = sum(bool(line_numbers) for line_numbers in seen.values())
 assert (len(wheels), occurrences, len(seen), positive_payloads) == (27, 11548, 3911, 0)
 ```
 
+### Which source bodies should a worker inspect first under a byte budget?
+
+A release reviewer wants the largest number of fully inspected wheel/path occurrences. The coordinator has the complete occurrence-to-digest manifest and uncompressed sizes from the preceding pip study. A finding or clean result for one fully inspected body covers every occurrence of that digest. Count each occurrence once, regardless of whether the check finds a problem.
+
+| Source-byte budget | Occurrences covered, smallest bodies first | Occurrences covered, most occurrences per byte first | Upper bound on any selection |
+| ---: | ---: | ---: | ---: |
+| 0 | 303 | 303 | 303 |
+| 65,536 | 1,249 | 1,800 | 1,800 |
+| 1,048,576 | 3,938 | 4,769 | 4,769 |
+| 4,194,304 | 6,361 | 7,316 | 7,316 |
+
+At 1 MiB the worker can cover **831 additional release/path occurrences** by accounting for reuse. It takes 1,048,050 source bytes to cover those 4,769 occurrences. The other 6,779 stay pending. The 303 occurrences covered at zero source bytes are known empty files. These budgets exclude reading the archives to construct the manifest, message overhead, and returning findings.
+
+Both rules break ties by digest, skip a body that exceeds the remaining budget, and continue. For an upper bound, allow buying part of a body for proportional coverage. In that relaxed problem any byte assigned to a lower-ratio body can be transferred to an available higher-ratio body without reducing coverage. Fill in descending ratio order, then round the bound down because actual coverage is integral. The whole-body selection attains that bound at all four tested budgets. Other budgets or corpora may leave a gap.
+
+Continue the two-worker assignment replay with its `jobs` and `size_by_digest` variables.
+
+```python
+from fractions import Fraction
+
+copies = Counter(key for _, _, key in jobs)
+empty = [key for key in copies if size_by_digest[key] == 0]
+nonempty = [key for key in copies if size_by_digest[key]]
+density = sorted(nonempty, key=lambda k: (-Fraction(copies[k], size_by_digest[k]), k))
+smallest = sorted(nonempty, key=lambda k: (size_by_digest[k], k))
+
+def scan(order, budget):
+    remaining = budget
+    chosen = set(empty)
+    for key in order:
+        if size_by_digest[key] <= remaining:
+            remaining -= size_by_digest[key]
+            chosen.add(key)
+    covered = [(release, path) for release, path, key in jobs if key in chosen]
+    assert len(set(covered)) == sum(copies[k] for k in chosen)
+    return len(covered), budget - remaining
+
+def relaxed_bound(budget):
+    covered = Fraction(sum(copies[key] for key in empty))
+    remaining = budget
+    for key in density:
+        size = size_by_digest[key]
+        take = min(remaining, size)
+        covered += Fraction(take * copies[key], size)
+        remaining -= take
+        if not remaining:
+            break
+    return int(covered)
+
+for budget in (0, 65536, 1048576, 4194304):
+    by_size, size_bytes = scan(smallest, budget)
+    by_density, density_bytes = scan(density, budget)
+    upper = relaxed_bound(budget)
+    assert max(by_size, by_density) <= upper
+    print(budget, by_size, size_bytes, by_density, density_bytes, upper)
+```
+
 ### Can a release reviewer return exact whitespace citations once per source body?
 
 Across the same 27 pinned pip wheels, **41 release/path occurrences have 580 lines ending in a space or tab**. Only 19 distinct source bodies contain findings, with 200 cited lines between them. For example, the pip 20.2 wheel has findings on lines 36 and 38 of `pip/_vendor/__init__.py`. The rule uses LF-delimited physical lines, handles CRLF, and includes an unterminated last line.
