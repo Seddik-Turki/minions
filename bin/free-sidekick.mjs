@@ -1448,6 +1448,9 @@ else switch (command) {
         else process.stdout.write(child.stdout);
       }
       if (child.status === 1 && batch) {
+        if (batch.runs.some(run => run.attemptReason === 'request_budget_reached')) {
+          console.error('The interrupted check is still pending. Restart probe-watch with a larger --requests-per-cycle budget to retry it.');
+        }
         // A completed check can earn an incorrect grade. The review still advances the watch.
         if (batch.lookupErrors.length === 0 && batch.runs.length === 1 &&
             batch.runs[0].status === 'completed' && batch.runs[0].verdict === 'incorrect') continue;

@@ -225,9 +225,10 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(resumedCycle.requestsUsed, 0);
   const cappedArgs = [...logWatchArgs];
   cappedArgs[cappedArgs.indexOf('--requests-per-cycle') + 1] = '1';
-  const cappedWatch = spawnSync(process.execPath, cappedArgs, {cwd:dir,encoding:'utf8',
+  const cappedOptions = {cwd:dir,encoding:'utf8',
     env:{...process.env,NODE_OPTIONS:'--import='+pathToFileURL(mock).href,SIDEKICK_MEMORY:path.join(dir,'capped-watch.ndjson'),
-      SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',TEST_LOG_MODEL:'test/b:free',ALLOW_TEST_PROBE:'1'}});
+      SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',TEST_LOG_MODEL:'test/b:free',ALLOW_TEST_PROBE:'1'}};
+  const cappedWatch = spawnSync(process.execPath, cappedArgs, cappedOptions);
   assert.equal(cappedWatch.status, 1, cappedWatch.stderr);
   const cappedCycles = cappedWatch.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
   assert.equal(cappedCycles.length, 1);
@@ -235,6 +236,11 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(cappedCycles[0].runs[0].reasonCode, 'request_budget_reached');
   assert.equal(cappedCycles[0].runs[0].attemptReason, 'request_budget_reached');
   assert.equal(cappedCycles[0].runs[0].verdict, null);
+  assert.match(cappedWatch.stderr, /still pending.*--requests-per-cycle/);
+  const retryOutput = execFileSync(process.execPath, logWatchArgs, cappedOptions);
+  const retryCycles = retryOutput.trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(retryCycles.map(cycle => [cycle.pendingChecksAtStart,cycle.requestsUsed]), [[1,2],[0,0]]);
+  assert.equal(retryCycles[0].runs[0].verdict, 'accepted');
   const absent = watchPlan('--model','test/absent:free');
   assert.equal(absent.pendingChecksAtStart, 0);
   assert.equal(absent.exactLookup.status, 'not_listed');
