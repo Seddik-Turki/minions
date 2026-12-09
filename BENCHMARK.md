@@ -7660,6 +7660,8 @@ assert coverage['findings'] == 199 and coverage['truncated_findings'] == 0 and n
 
 Across the 27 pinned pip wheels, 690,460 Python source lines under `pip/` contain a literal `#`. Counting the first `#` on each line once per release, a one-based UTF-16 column located the right UTF-8 byte on 690,375 lines. On the remaining 85 it pointed one byte early. All 85 incorrect offsets landed on a character boundary, so checking that the offset starts a valid character missed every error. The first example is `pip/_vendor/webencodings/tests.py` line 38 in pip 20.0. The worker reports column 38 and the byte reader needs column 39.
 
+The 85 shifted citations come from five distinct rows of that same file (lines 38, 45, 82, 84 and 85), each repeated across 17 releases. On all 85, Unicode code points and UTF-16 units give the same column. For a control that distinguishes all three units, put a single grinning-face emoji between the letters in `ax #`. The resulting hash is at column 5 in code points, 6 in UTF-16 units and 8 in UTF-8 bytes.
+
 A coordinator opening a search result can convert the prefix to UTF-8 and count its bytes, then check the literal at that position. Include the column unit and whether indexing starts at zero or one in the handoff. This count includes `#` inside strings and repeated source across releases. It measures navigation for this search term only.
 
 Replay after the pinned wheel setup and `audit_rows` definition above, with `wheels` in release order.
@@ -7668,6 +7670,7 @@ Replay after the pinned wheel setup and `audit_rows` definition above, with `whe
 from collections import Counter
 counts = Counter()
 examples = {}
+shifted_rows = Counter()
 for wheel in wheels:
     with zipfile.ZipFile(wheel) as archive:
         for path in sorted(archive.namelist()):
@@ -7683,6 +7686,7 @@ for wheel in wheels:
                 if byte_at == worker_at:
                     continue
                 counts['shifted'] += 1
+                shifted_rows[path, line_no, row] += 1
                 if worker_at != len(prefix):
                     counts['also_differs_from_code_points'] += 1
                 counts['inside_utf8_character'] += (row[worker_at] & 0xc0) == 0x80
@@ -7692,6 +7696,11 @@ for wheel in wheels:
                     counts['largest_shift'] = byte_at - worker_at
                     examples['largest'] = sample
 print(dict(counts), examples)
+assert len(shifted_rows) == 5 and set(shifted_rows.values()) == {17}
+assert counts['also_differs_from_code_points'] == 0
+prefix = 'a\U0001f600x '
+assert (1 + len(prefix), 1 + len(prefix.encode('utf-16-le')) // 2,
+        1 + len(prefix.encode('utf-8'))) == (5, 6, 8)
 ```
 
 ## Can a column check accept the wrong closing parenthesis?
