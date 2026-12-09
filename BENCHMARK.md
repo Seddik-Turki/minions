@@ -6432,6 +6432,34 @@ assert len(reused_names) == 48
 assert all(len(captions_by_name[name]) > 1 for name in reused_names)
 ```
 
+### When does a question need more than three images?
+
+Minions accepts up to three image paths per delegation. In the pinned QASPER archive, 253 questions had at least one annotated figure or table. Taking the union of cited images for each question gives 201 questions with one image, 40 with two, eight with three, three with four and one with five. Thus 249 fit in one delegation by image count. Covering every cited image takes at least **257 delegations** if each delegation handles one question and carries up to three images. This is an attachment count; a comparison spanning two batches may also need a synthesis step.
+
+Keeping only the first three distinct filenames in annotation order drops five question-image pairs and leaves four annotations without their full cited image set. For example, question `2b021e1486343d503bab26c2282f56cfdab67248` in paper `1802.09233` cites tables 3 through 6. Keeping the first three drops `7-Table6-1.png`. Assign the remaining image explicitly and keep its paper and question IDs when collecting results. These are counts over archived annotations; the labels supply the image roster before dispatch.
+
+Continue the preceding replay:
+
+```python
+widths = Counter()
+dropped = incomplete = 0
+for item in papers.values():
+    files = {figure["caption"]: figure["file"] for figure in item["figures_and_tables"]}
+    for q in item["qas"]:
+        citations = [[files[text.removeprefix("FLOAT SELECTED: ")]
+                      for text in annotation["answer"]["evidence"] if text.startswith("FLOAT SELECTED: ")]
+                     for annotation in q["answers"]]
+        roster = list(dict.fromkeys(name for group in citations for name in group))
+        if roster:
+            widths[len(roster)] += 1
+            dropped += len(roster[3:])
+            kept = set(roster[:3])
+            incomplete += sum(any(name not in kept for name in group) for group in citations)
+assert widths == {1: 201, 2: 40, 3: 8, 4: 3, 5: 1}
+assert (dropped, incomplete) == (5, 4)
+assert sum(((n + 2) // 3) * count for n, count in widths.items()) == 257
+```
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
