@@ -7709,6 +7709,8 @@ Across the same 27 pinned pip wheels, 1,119,189 lines under `pip/` in `.py` file
 
 In pip 20.0, `pip/_vendor/idna/uts46data.py` line 3137 contains a tuple with a Unicode string inside it. Byte column 25 closes a parenthesis inside the string. Byte column 27 closes the tuple. Both contain `)`, and 25 is the UTF-16 column of the tuple's closing parenthesis. A coordinator with the same source line can reproduce the worker's selection by searching from the right, or convert the UTF-16 column before checking the literal. A single matching byte cannot confirm which occurrence was selected.
 
+Including the byte immediately before the closing parenthesis distinguishes all 1,930 false matches in these wheels. This check depends on the source text. On the synthetic line `é)))`, the last parenthesis has UTF-16 column 4 and UTF-8 byte column 5. Both byte positions end in the same two bytes, `))`. Reopen the same source revision and convert the column using the stated unit when the exact occurrence matters.
+
 Replay with `wheels` and `audit_rows` from the preceding study.
 
 ```python
@@ -7731,6 +7733,8 @@ for wheel in wheels:
                     totals['shifted'] += 1
                     if row[guessed:guessed + 1] == b')':
                         totals['wrong_parenthesis'] += 1
+                        if row[max(0, guessed-1):guessed+1] != row[max(0, end-1):end+1]:
+                            totals['caught_by_previous_byte'] += 1
                         if first_alias is None:
                             first_alias = (wheel.name, path, line, guessed + 1, end + 1)
 print(dict(totals), first_alias)
