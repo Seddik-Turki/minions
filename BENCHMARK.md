@@ -7855,3 +7855,42 @@ for baseline in ('direct', 'neutral'):
         totals.update(baseline=base, extra_trial=cost(trial), charged=charged, passed=passes)
     print(dict(totals))
 ```
+
+## Where should a worker look first for a missing arrival delay?
+
+Give each worker the rows for one airport-day in the original flights CSV order. Its task is to find one flight with a blank `arr_delay`. A full scan finds at least one on 967 of 1,095 airport-days. With a budget of four rows per day, inspecting the first four finds evidence on 13 days. Inspecting the last four finds 874. Taking two from each end finds 877. The split scan gains 865 positive days over the head scan and loses one that the head scan found.
+
+| Rows per day | First rows | Last rows | Half from each end | Split only vs first | First only vs split |
+|---:|---:|---:|---:|---:|---:|
+| 2 | 9 | 874 | 875 | 867 | 1 |
+| 4 | 13 | 874 | 877 | 865 | 1 |
+| 8 | 24 | 876 | 878 | 855 | 1 |
+| 16 | 43 | 880 | 881 | 842 | 4 |
+| 32 | 93 | 887 | 888 | 801 | 6 |
+
+Row order matters here. On 872 airport-days, the final row has both a blank departure clock and a blank arrival delay. At a four-row split budget, 218 days still lack a witness, including 90 that the full scan proves positive. Return those 218 as unresolved for follow-up. These row budgets assume the worker can already access the ordered group from either end. They exclude the work of building that index from a sequential CSV. Replay with the pinned CSV path as the first argument.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == 'b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42'
+days = defaultdict(list)
+last = {}
+with source.open(encoding='utf-8-sig', newline='') as f:
+    for r in csv.DictReader(f):
+        key = (r['origin'], r['month'], r['day'])
+        last[key] = (r['dep_time'], r['arr_delay'])
+        days[key].append(r['arr_delay'] == '')
+positive = {key for key, rows in days.items() if any(rows)}
+assert sum(pair == ('', '') for pair in last.values()) == 872
+print(len(days), len(positive), min(map(len, days.values())))
+for cap in (2, 4, 8, 16, 32):
+    head = {k for k, rows in days.items() if any(rows[:cap])}
+    tail = {k for k, rows in days.items() if any(rows[-cap:])}
+    split = {k for k, rows in days.items() if any(rows[:cap//2]) or any(rows[-cap//2:])}
+    assert head | tail | split <= positive
+    print(cap, len(head), len(tail), len(split), len(split-head), len(head-split))
+```
