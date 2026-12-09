@@ -1520,8 +1520,9 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const localErrors = Object.entries(localSetupErrors);
     if (localErrors.length) {
       const details = localErrors.map(([id, error]) => localRuntimes[id].label + ': ' + error);
+      const reconnect = 'free-sidekick connect local' + (localErrors.length === 1 ? ' --runtime ' + localErrors[0][0] : '');
       reason = (reasonCode === 'no_routes_configured' ? 'No worker is connected.' : reason + '.') +
-        ' ' + details.join(' ') + ' Retry free-sidekick connect local after checking the runtime.';
+        ' ' + details.join(' ') + ' After checking the runtime, run ' + reconnect + '.';
     }
   }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;

@@ -170,7 +170,7 @@ test('ordinary delegation reports why its only configured local worker is unavai
     const result = await worker.delegate({task:'Read the code', terminalOutput:'code 777'});
     assert.equal(result.reasonCode, listed ? 'routes_exhausted' : 'no_routes_configured');
     assert.match(result.reason, listed ? /did not make the requested tool call/ : /does not list model selected/);
-    assert.match(result.reason, /free-sidekick connect local/);
+    assert.match(result.reason, /free-sidekick connect local --runtime lmstudio/);
     assert.equal(fixture.chats().length, 0);
   }
 });
