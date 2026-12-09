@@ -29,6 +29,14 @@ Choose the ownership key from the question. To find which alert tag reached the 
 
 In the six-month BGL replay, the second method needed node IDs for 16 of 99 month/tag combinations. The first method returned 318 worker/tag counts with five workers. If starting from date shards, those small final replies also required moving 48,162 deduplicated node/tag pairs under hash ownership. Account for this transfer when choosing a layout. Reproduce the counts with `python bench/replay-bgl-node-owners.py BGL.zip --workers 5 --transfers`. [Pinned Blue Gene/L archive](https://zenodo.org/records/8196385)
 
+### When a worker has sent counts and its ID lists are missing
+
+For each group, union the IDs from the surviving workers. If that union has V IDs and the missing worker reported M distinct IDs, the full count lies between max(V, M) and V + M. Keep every group whose upper bound reaches the largest lower bound. If either set is empty, the upper bound is already exact.
+
+When the worker reconnects, use the saved counts to choose the direction separately for each remaining group. If its list is shorter, ask for its IDs and compute the union locally. If the coordinator's list is shorter, send those IDs and ask how many also occur in the worker's set. Subtract that overlap from V + M. Batch the requests and identify each group and snapshot so the same ID rules apply on both ends.
+
+In 36 simulated airport outages, sending the shorter list (requesting the worker's IDs on ties) cost 192,794 request and reply tokens across 234 candidate destinations. Always requesting the worker's IDs cost 199,583. Always sending the coordinator's IDs cost 347,649. List length is a planning estimate when ID widths or encodings differ. The measured tradeoff is in the aircraft recovery exchange in `BENCHMARK.md`.
+
 ## Run the study
 
 Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)
