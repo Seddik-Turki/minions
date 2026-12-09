@@ -2434,7 +2434,7 @@ test('connect guides a fresh profile to browser authorization when no route is c
     for(const response of ["throw Error('offline')", "return new Response('<html>')", "return Response.json({models:{}})"]) {
       await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{"+response+"};");
       // The explicit opt-out is respected: no install advice, just the setting that turned it off.
-      expectFailure('auto',/No free worker is configured\. Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0\..*connect openrouter.*browser/s);
+      expectFailure('auto',/No free worker is configured\. Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0\..*browser.*connect openrouter/s);
       expectFailure('local',/Start Ollama|Ollama returned an unreadable model list/);
     }
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
@@ -2507,9 +2507,15 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     const {spawnSync}=await import('node:child_process');
     const cli=(env,...args)=>spawnSync(process.execPath,[bin,...args,'--workspace',home],{cwd:home,env,encoding:'utf8',timeout:20000});
 
-    const missing=cli(base,'connect');
+    const missing=cli(base,'connect','--host','codex','--scope','project','--fallback','FreeOnly');
     assert.equal(missing.status,1);
-    assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run connect opencode.*connect openrouter.*connect local/s);
+    assert.match(missing.stderr,/No free worker is configured\. For keyless hosted models, install the OpenCode CLI and run node .*connect opencode.*connect openrouter.*connect local/s);
+    const commands=missing.stderr.split(/\r?\n/).filter(line=>/connect (opencode|openrouter|local) --workspace/.test(line));
+    assert.equal(commands.length,3);
+    for(const command of commands) {
+      assert.ok(command.includes(home));
+      assert.match(command,/--host codex --scope project --fallback FreeOnly$/);
+    }
     const groqSignup=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8')).find(p=>p.id==='groq').signup;
     assert.ok(missing.stderr.includes(groqSignup));
     assert.match(missing.stderr,/enter the key privately.*keys set groq.*repeat your original connect command/s);

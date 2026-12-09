@@ -1380,10 +1380,16 @@ else switch (command) {
       ' Use connect openrouter --model <publisher/model:free> to try a specific candidate.');
     if(!receipt && tried[0]?.reason==='no_routes_configured') {
       const openCode=await openCodeState();
+      const launcher=setupLauncher();
+      const setupArgs=['--workspace', workspace];
+      for(const key of ['host','scope','fallback']) {
+        if(options[key]!==undefined) setupArgs.push('--'+key, String(options[key]));
+      }
+      const connectCommand=mode=>[launcher,'connect',mode,...setupArgs.map(shellArgument)].join(' ');
       const keyless=openCode==='disabled' ? 'Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0. '
-        : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run connect opencode with the same workspace option. '
-        : 'For keyless hosted models, run connect opencode with the same workspace option. ';
-      fail('No free worker is configured. '+keyless+'To use an OpenRouter account instead, run connect openrouter with the same workspace option to sign in through your browser; Minions saves the key for future projects. For an installed local Ollama, LM Studio or llama.cpp model, use connect local.'+
+        : openCode==='missing' ? 'For keyless hosted models, install the OpenCode CLI and run '+connectCommand('opencode')+'\n'
+        : 'For keyless hosted models, run '+connectCommand('opencode')+'\n';
+      fail('No free worker is configured. '+keyless+'To sign in to OpenRouter through your browser, run '+connectCommand('openrouter')+'\nFor an installed local Ollama, LM Studio or llama.cpp model, run '+connectCommand('local')+
         '\nFor a free-tier Groq API key, use '+providerById.groq.signup+' and enter the key privately in a terminal with '+setupLauncher()+' keys set groq.'+
         ' Then repeat your original connect command to verify the worker and preserve your host and workspace options.');
     }
