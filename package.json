@@ -17,6 +17,7 @@
     "bench/replay-log-probes.mjs",
     "bench/receipts/matched-coverage-probe-seed-7.json",
     "bench/receipts/openrouter-free-endpoint-providers.json",
+    "bench/receipts/whitespace-packet-lines.json",
     "bench/receipts/sample-cutoff-groq.json",
     "bench/receipts/monthly-sample-certification.json",
     "bench/receipts/alert-outage-boundaries.json",

@@ -900,6 +900,13 @@ test('saved JSON terminal citations resolve to the captured records', async t =>
     {file:'<terminal>',line:5,text:'run B EWR started'},
     {file:'<terminal>',line:3,text:'run B LGA complete ids=[]'}
   ]);
+  const packet=JSON.parse(await readFile(new URL('./bench/receipts/whitespace-packet-lines.json',import.meta.url),'utf8'));
+  answer=packet.answer;
+  const whitespace=await delegate({task:packet.task,terminalOutput:packet.terminalOutput,onlyRoute:'groq'});
+  const rows=JSON.parse(answer);
+  assert.deepEqual(whitespace.sourceLines.map(({line,text})=>[line,text]),[[2,'beta = 2 '],[4,'delta = 4\t']]);
+  assert.deepEqual(rows.map(row=>[row.packetCitation,row.sourceLineNumber]),whitespace.sourceLines.map(({line})=>
+    ['terminal:'+line,packet.firstSourceLine+line-1]));
   answer='{"proof":"terminal:3-5","also":"<terminal>:4-6"}';
   const ranged=await run();
   assert.deepEqual(ranged.sourceLines.map(({line,text})=>[line,text]), [
