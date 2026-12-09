@@ -1509,6 +1509,62 @@ for cap in (1, 5, 20):
     print(cap, dict(counts))
 ```
 
+### What if later release workers inherit only the checks their predecessors completed?
+
+Start with the full pip 20.0 audit. On each of the next 26 upgrades, retain a verdict only for an unchanged path and digest. Inspect up to the ticket cap from the new or changed paths. Carry an updated verdict forward only for tickets actually inspected. This models a queue with no catch-up scan. Each sequence has the same 19 affected changed-path tickets available to discover.
+
+With five tickets per upgrade, prioritizing previously observed findings and breaking ties by file size catches **zero of 19**. With a complete previous report at each upgrade, the same rule had caught nine. A repeat-finding queue cannot learn from a first occurrence it never inspected.
+
+As an exploration baseline, order ties by SHA-256 of seed, wheel filename and path. For each of 100 fixed seeds, compare the same order with and without giving previously observed positive paths priority. Scores count affected changed-path tickets over a full sequence of releases.
+
+| Tickets per upgrade | Mean found, hash alone | Mean found, history plus hash | Range with history | Seeds finding none with history | Seeds helped / hurt by history |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 0.64 | 1.08 | 0–7 | 51 | 20 / 0 |
+| 20 | 2.40 | 3.83 | 0–10 | 7 | 58 / 1 |
+
+At 20 tickets, the paired control shows a trade-off: a previously flagged path can displace another useful check. These are descriptive results for 100 orderings of one release sequence. They measure detection under a ticket cap and do not establish release-wide cleanliness.
+
+Continue the preceding replay.
+
+```python
+def historical_run(cap, policy, seed=0, use_history=True):
+    initial = inventories[wheels[0].name]
+    observed = {p: key in by_hash for p, key in initial.items()}
+    found = reviewed = repeats = 0
+    for previous, current in zip(wheels, wheels[1:]):
+        old, new = inventories[previous.name], inventories[current.name]
+        changed = [p for p in new if old.get(p) != new[p]]
+        def priority(path):
+            if policy == 'smallest':
+                tie = (size_by_digest[new[path]], path)
+            else:
+                material = f'{seed}/{current.name}/{path}'.encode()
+                tie = (hashlib.sha256(material).digest(), path)
+            return (not (use_history and observed.get(path, False)), tie)
+        queue = sorted(changed, key=priority)[:cap]
+        next_observed = {p: observed[p] for p in new
+                         if old.get(p) == new[p] and p in observed}
+        for p in queue:
+            positive = new[p] in by_hash
+            found += positive
+            repeats += positive and observed.get(p, False)
+            next_observed[p] = positive
+        reviewed += len(queue)
+        observed = next_observed
+    return reviewed, found, repeats
+
+for cap in (5, 20):
+    print(cap, 'smallest', historical_run(cap, 'smallest'))
+    runs = [historical_run(cap, 'hash', seed) for seed in range(100)]
+    hits = sorted(run[1] for run in runs)
+    repeat_hits = sum(run[2] for run in runs)
+    controls = [historical_run(cap, 'hash', seed, False) for seed in range(100)]
+    pairs = [(r[1], c[1]) for r, c in zip(runs, controls)]
+    print(cap, 'hash', min(hits), sum(hits), max(hits), hits.count(0), repeat_hits)
+    print('plain total, better, worse', sum(b for a, b in pairs),
+          sum(a > b for a, b in pairs), sum(a < b for a, b in pairs))
+```
+
 ### Does a one-line source citation fit in a worker reply?
 
 A host reviewing a package upgrade can ask for the changed line as evidence. Even a reply containing just that line can exceed the available bytes. Across the same 27 wheels, the 11,548 Python member occurrences contain 3,955,481 physical lines. The counts below include repeated source across releases. Each line keeps its original terminator, if present. The allowance applies to the raw excerpt alone.
