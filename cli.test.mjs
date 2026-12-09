@@ -1301,7 +1301,7 @@ test('Codex install keeps dotted unrelated servers, nested array values and Wind
   assert.ok(block.startsWith('[mcp_servers.free-sidekick]\r\ncommand = '+JSON.stringify(process.execPath)+'\r\n'));
 });
 test('install registers node for both hosts, replaces a legacy pwsh block and is idempotent', async t => {
-  const {dir: workspace} = await ownedTempDir(t, 'sidekick-install-');
+  const {dir: workspace} = await ownedTempDir(t, 'sidekick install with spaces-');
   await mkdir(path.join(workspace, '.codex'));
   await writeFile(path.join(workspace, '.codex', 'config.toml'), [
     'model = "gpt-5"', '', '[mcp_servers.free-sidekick]', 'command = "C:\\\\gone\\\\pwsh.exe"', 'args = []',
@@ -1310,13 +1310,11 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   await writeFile(path.join(workspace, '.mcp.json'), JSON.stringify({mcpServers: {other: {command: 'x'}}}));
   let printed;
   for (let run = 0; run < 2; run++) printed = execFileSync(process.execPath, [bin, 'install', '--workspace', workspace, '--fallback', 'FreeOnly'], {env, encoding: 'utf8'});
-  // From a checkout there is no `free-sidekick` command: the hint names the checkout, the project and a short
-  // command to run from the checkout, without shell-specific quoting.
-  const hint = printed.slice(printed.indexOf('Restart Claude Code / Codex.'));
-  assert.ok(hint.includes(`  checkout: ${path.dirname(path.dirname(bin))}\n`), hint);
-  assert.ok(hint.includes(`  project:  ${workspace}\n`), hint);
-  assert.ok(hint.includes('  command:  node bin/free-sidekick.mjs doctor --workspace <project>'), hint);
-  assert.doesNotMatch(printed, /free-sidekick doctor`/);
+  const command = printed.split('To check providers from this directory, run:\n')[1]?.trimEnd();
+  assert.ok(command, printed);
+  assert.match(command, /^  node .+ doctor --workspace /);
+  assert.ok(command.includes(workspace), command);
+  assert.doesNotMatch(command, /<project>/);
   const mcp = JSON.parse(await readFile(path.join(workspace, '.mcp.json'), 'utf8'));
   assert.equal(mcp.mcpServers.other.command, 'x');
   assert.equal(mcp.mcpServers['free-sidekick'].command, process.execPath);
