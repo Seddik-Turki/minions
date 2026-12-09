@@ -56,6 +56,7 @@
     "bench/replay-aircraft-recovery.py",
     "bench/replay-bgl-recovery.py",
     "bench/replay-bgl-tag-leaders.py",
+    "bench/replay-bgl-node-owners.py",
     "bench/pack-json-rows.cjs",
     "bench/count-recovery-deliveries.cjs",
     "bench/count-history-blocks.cjs",

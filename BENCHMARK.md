@@ -3670,3 +3670,18 @@ for month in sorted({date[:7] for date, tag in daily}):
     print(month.decode(), leaders(upper), max(upper.values()), leaders(truth), max(truth.values()),
           len(candidates), len(upper), sum(upper[t] for t in candidates), sum(upper.values()))
 ```
+
+### Can changing who owns a node avoid returning node IDs?
+
+If the input can be partitioned by node, give each exact node ID to one worker using its SHA-256 digest interpreted as an unsigned big-endian integer modulo the worker count. Within each month the worker counts a node once per tag. The coordinator can then sum the per-tag counts, including when two tags tie. Run `python bench/replay-bgl-node-owners.py BGL.zip --workers 5` from the package to compare this layout with assigning dates cyclically to five workers starting on day one of each month.
+
+| Month | Eligible alert rows | Busiest node owner (rows) | Busiest date owner (rows) | Worker-tag counts returned by node owners |
+| --- | ---: | ---: | ---: | ---: |
+| July | 6,631 | 1,423 | 2,270 | 51 |
+| August | 27,089 | 5,609 | 8,738 | 66 |
+| September | 34,694 | 7,291 | 11,373 | 45 |
+| October | 8,386 | 1,780 | 2,647 | 50 |
+| November | 27,981 | 5,812 | 9,847 | 72 |
+| December | 17,783 | 3,827 | 5,066 | 34 |
+
+The node owners returned 318 nonzero worker-tag counts across the six months, sufficient to recover the distinct-node rankings including November's tie. Their busiest worker processed fewer eligible alert rows in every month. This assumes the workers already receive their assigned rows. For logs stored by date, routing the records or node IDs to new owners adds data movement before the count replies. The table measures neither that transfer nor elapsed time.
