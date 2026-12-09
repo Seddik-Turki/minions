@@ -189,6 +189,12 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     assert.equal(cycle.selection.since, flags.length ? cutoff : null);
     assert.equal(cycle.requestsUsed, 0);
   }
+  const focused = watchPlan('--since',cutoff,'--model','test/b:free');
+  assert.equal(focused.pendingChecksAtStart, 2);
+  assert.deepEqual(focused.exactLookup,{model:'test/b:free',status:'eligible_endpoint'});
+  const absent = watchPlan('--model','test/absent:free');
+  assert.equal(absent.pendingChecksAtStart, 0);
+  assert.equal(absent.exactLookup.status, 'not_listed');
   assert.ok(watchPlan('--since',cutoff).pendingChecksAtStart > watchPlan().pendingChecksAtStart);
   for (const query of ['since=', 'since=bad', 'since=2999-01-01T00:00:00Z',
     'since='+cutoff+'&since='+cutoff, 'other='+cutoff, 'since='+cutoff+'#ignored']) {

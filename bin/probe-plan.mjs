@@ -2,7 +2,7 @@ import {probeNames} from '../probe-fixture.mjs';
 import {discoverOpenRouter} from '../discovery.mjs';
 import {historyPath,observations,utcTimestamp,probeReviewCutoff} from './history.mjs';
 
-export async function openRouterProbePlan(workspace, check, seed, since) {
+export async function openRouterProbePlan(workspace, check, seed, since, onlyModel) {
   const cutoff = probeReviewCutoff(since);
   const history = await observations(historyPath(workspace), {strict:true});
   const checks = check === 'auto' ? Object.keys(probeNames) : [check];
@@ -22,8 +22,8 @@ export async function openRouterProbePlan(workspace, check, seed, since) {
     }
     if (!row.kind) lastAttempt.set(row.model, index);
   }
-  const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
-  const eligible = new Set(inventory.models.filter(row => !row.route).map(row => row.model));
+  const inventory = await discoverOpenRouter(onlyModel, AbortSignal.timeout(20000));
+  const eligible = new Set(inventory.models.filter(row => onlyModel !== undefined || !row.route).map(row => row.model));
   const candidates = [];
   for (const model of eligible) {
     const missing = checks.filter(name => !reviewed.get(name).has(model));
@@ -32,6 +32,7 @@ export async function openRouterProbePlan(workspace, check, seed, since) {
   candidates.sort((a,b) => (lastAttempt.get(a.model) ?? -1) - (lastAttempt.get(b.model) ?? -1));
   return {
     status:inventory.lookupErrors.length ? 'partial_inventory' : 'plan',
+    ...(onlyModel === undefined ? {} : {exactLookup:inventory.exactLookup}),
     fixtureSeed:seed ?? null, ...(since === undefined ? {} : {since}),
     eligibleModels:eligible.size, pendingChecks:candidates.reduce((sum,row) => sum + row.checks.length, 0),
     models:candidates, lookupErrors:inventory.lookupErrors

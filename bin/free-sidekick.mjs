@@ -853,7 +853,7 @@ Commands:
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route
-  probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N]
+  probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID]
                                                Periodically check new OpenRouter models`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
@@ -1420,7 +1420,7 @@ else switch (command) {
     const cycles = Number(options.cycles), interval = Number(options['interval-seconds']);
     const requests = Number(options['requests-per-cycle']);
     const selection = [];
-    for (const name of ['since','fixture-seed']) {
+    for (const name of ['since','fixture-seed','model']) {
       if (options[name] === undefined) continue;
       if (typeof options[name] !== 'string' || !options[name].trim() ||
           rest.filter(arg => arg.split('=')[0] === '--'+name).length !== 1)
@@ -1429,9 +1429,9 @@ else switch (command) {
     }
     if (options['fixture-seed'] === undefined) selection.push('--fixture-seed','0');
     if (!valid || options._.length || (options.jsonl !== undefined && options.jsonl !== true) ||
-        Object.keys(options).some(k => k !== '_' && !['jsonl','since','fixture-seed'].includes(k) && !names.includes(k)) ||
+        Object.keys(options).some(k => k !== '_' && !['jsonl','since','fixture-seed','model'].includes(k) && !names.includes(k)) ||
         cycles < 1 || interval < 1 || interval > 2147483 || !Number.isSafeInteger(cycles * requests))
-      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N]');
+      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID]');
     for (let cycle = 0; cycle < cycles; cycle++) {
       if (cycle) await new Promise(resolve => setTimeout(resolve, interval * 1000));
       const child = spawnSync(process.execPath, [binPath, 'probe', '--unreviewed-openrouter',
@@ -1468,7 +1468,7 @@ else switch (command) {
         fail('Repeated '+flag+'; supply one batch limit');
       }
     }
-    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks','max-requests','summary'].includes(key)) ||
+    if (Object.keys(options).some(key => !['_','workspace','unreviewed-openrouter','preview','plan','check','fixture-seed','since','max-checks','max-requests','summary','model'].includes(key)) ||
         options._.length > 1 || options._.some(route => !route.trim()) ||
         (select !== undefined && (select !== true || target !== undefined)) ||
         (options.check !== undefined && (!['log','coverage','sample','auto'].includes(check) || (!target && !select) || (autoCheck && !select))) ||
@@ -1478,6 +1478,8 @@ else switch (command) {
           !/^(0|[1-9][0-9]*)$/.test(requestCap) || !Number.isSafeInteger(Number(requestCap)))) ||
         (cap !== undefined && (!select || !check || options.preview || options.plan ||
           typeof cap !== 'string' || !/^[1-9][0-9]*$/.test(cap) || !Number.isSafeInteger(Number(cap)))) ||
+        (options.model !== undefined && (!select || (!options.plan && cap === undefined) ||
+          rest.filter(arg => arg.split('=')[0] === '--model').length !== 1)) ||
         (options.since !== undefined && !select) ||
         (options.preview !== undefined && (options.preview !== true || !select)) ||
         (options.plan !== undefined && (options.plan !== true || !select || !check)) ||
@@ -1486,7 +1488,7 @@ else switch (command) {
     }
     if (select) {
       const {openRouterProbePlan} = await import('./probe-plan.mjs');
-      const plan = await openRouterProbePlan(workspaceFrom(options), check, seed, options.since);
+      const plan = await openRouterProbePlan(workspaceFrom(options), check, seed, options.since, options.model);
       if (options.plan) {
         console.log(JSON.stringify(plan, null, 2));
         break;
@@ -1540,7 +1542,7 @@ else switch (command) {
         }) : runs;
         const selection = {check,fixtureSeed:plan.fixtureSeed,since:plan.since ?? null,maxChecks:Number(cap)};
         if (requestCap !== undefined) selection.maxRequests = Number(requestCap);
-        console.log(JSON.stringify({selection,...(requestCap !== undefined ? {requestsUsed} : {}),pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
+        console.log(JSON.stringify({selection,...(plan.exactLookup ? {exactLookup:plan.exactLookup} : {}),...(requestCap !== undefined ? {requestsUsed} : {}),pendingChecksAtStart:plan.pendingChecks,reviewedChecks,
           pendingChecksInPlan:plan.pendingChecks-reviewedChecks,runs:outputRuns,lookupErrors:plan.lookupErrors}, null, 2));
         break;
       }
