@@ -6252,6 +6252,33 @@ assert sum(queue[p] for p in order[:5]) == 96
 
 ### How much context does a provider discovery count need?
 
+### Which models still have a lead when matching catalogs drop out together?
+
+A host looking for a fallback could count every provider ID that lists the requested model. In the December 9 shortlist, 48 of 232 model keys had at least two provider IDs. What if all providers with exactly the same set of shortlisted keys disappeared together? Only **29 keys** had a listing outside every such group. The other 19 appeared under multiple provider IDs with identical shortlists. For example, dropping both Alibaba token-plan listings removed 10 of their 19 keys from the shortlist. All four Kimi keys disappeared when its two matching listings dropped out.
+
+Run this from the package root with the pinned shortlist. Equality here uses the complete set of shortlisted model keys for each provider. This hypothetical outage tests the fallback inventory. Establishing operational independence would require evidence about the providers' actual infrastructure.
+
+```python
+import json
+from collections import defaultdict
+from pathlib import Path
+
+leads = json.loads(Path("bench/receipts/models-dev-shortlist-2026-12-09.json").read_bytes())["leads"]
+providers_by_key = defaultdict(set)
+lists_by_key = defaultdict(set)
+for lead in leads:
+    keys = frozenset(lead["models"])
+    for key in keys:
+        providers_by_key[key].add(lead["catalogProviderId"])
+        lists_by_key[key].add(keys)
+
+multiple_providers = {key for key, ids in providers_by_key.items() if len(ids) > 1}
+survive = {key for key, lists in lists_by_key.items() if len(lists) > 1}
+assert survive <= multiple_providers
+print(len(providers_by_key), len(multiple_providers), len(survive), len(multiple_providers - survive))
+# 232 48 29 19
+```
+
 The December 9 Models.dev snapshot with SHA-256 `c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e` contains 10,051 model listings under 329 provider IDs. On Minions revision `32fd7f07`, excluding explicitly deprecated listings leaves 302 candidate provider/model pairs under 63 provider IDs absent by exact ID from the registry. For a host deciding whether the review queue is empty, the summary gives the same counts and snapshot digest as the full output.
 
 | CLI output | UTF-8 bytes | o200k_base tokens |
