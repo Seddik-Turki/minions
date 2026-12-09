@@ -4525,6 +4525,43 @@ for cap in (32, 64, 128, 256, 512):
     print(cap, full_first, followups, total)
 ```
 
+### Can two replacement workers finish one transition-leader query?
+
+Withhold two detailed replies, retain their tagged headers and merge the other 46 complete replies. Across all 1,128 pairs of slices, the coordinator determined the exact leaders and maximum from the first exchange in 105 scenarios. In 971 it requested targeted counts, and in 52 it requested full detail from the still-unresolved slices. These are scenario counts; either header can already settle its own slice. After the requested follow-ups, all 1,128 scenarios recovered the unique `APPRES` to `APPSEV` leader at 194 occurrences.
+
+The replay sends the targeted replies back in reverse request order. Slice IDs locate the requests and positions within each count vector locate the ordered transitions. Run from the checkout root using `runs` from the preceding tag-run replay.
+
+```python
+from runpy import run_path
+from itertools import combinations
+merger = run_path("bench/merge-log-transitions.py")
+worker = run_path("bench/summarize-log-transitions.py")
+full = [worker["summarize"](tags, i) for i, tags in enumerate(runs)]
+headers = [json.dumps(["header", json.loads(worker["summarize"](tags, i, True))])
+           for i, tags in enumerate(runs)]
+statuses = Counter()
+for a, b in combinations(range(len(runs)), 2):
+    replies = full.copy()
+    for i in (a, b):
+        replies[i] = headers[i]
+    result = merger["merge"](reversed(replies), len(runs))
+    plan = merger["leader_plan"](result)
+    statuses[plan["status"]] += 1
+    if plan["status"] == "need_counts":
+        followups = [worker["count_requested"](runs[i], i, [i, pairs])
+                     for i, pairs in reversed(plan["requests"])]
+        plan = merger["resolve_leader"](result, plan, followups)
+    elif plan["status"] == "need_full":
+        for i, _ in plan["requests"]:
+            replies[i] = full[i]
+        plan = merger["leader_plan"](merger["merge"](replies, len(runs)))
+    assert plan["leaders"] == [["APPRES", "APPSEV"]]
+    if plan["status"] == "exact":
+        assert plan["count"] == 194
+print(statuses)
+assert statuses == {"exact": 105, "need_counts": 971, "need_full": 52}
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.

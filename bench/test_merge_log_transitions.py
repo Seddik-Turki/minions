@@ -4,7 +4,8 @@ import runpy
 import unittest
 
 
-merge = runpy.run_path(str(Path(__file__).with_name("merge-log-transitions.py")))["merge"]
+merger = runpy.run_path(str(Path(__file__).with_name("merge-log-transitions.py")))
+merge = merger["merge"]
 
 
 class MergeTests(unittest.TestCase):
@@ -30,6 +31,21 @@ class MergeTests(unittest.TestCase):
         for invalid in (["A", "A", 1], ["A", "B", 0], ["A", "A", True]):
             with self.assertRaises(ValueError):
                 merge([json.dumps(["header", [0, invalid]])], 1)
+
+    def test_two_headers_resolve_to_tied_leaders_in_reverse_reply_order(self):
+        rows = [[0, list("AB" * 5 + "A")], ["header", [1, ["A", "A", 2]]],
+                ["header", [2, ["A", "A", 2]]]]
+        result = merge(map(json.dumps, rows), 3)
+        plan = merger["leader_plan"](result)
+        pairs = [["A", "B"], ["B", "A"]]
+        self.assertEqual(plan, {"status": "need_counts", "requests": [[1, pairs], [2, pairs]]})
+        replies = [[2, [0, 0]], [1, [1, 1]]]
+        self.assertEqual(merger["resolve_leader"](result, plan, map(json.dumps, replies)),
+                         {"status": "exact", "leaders": pairs, "count": 6})
+        for invalid in (replies[:1], replies + replies[:1], [[1, [True, 1]], replies[0]],
+                        [[1, [2, 0]], replies[0]], [[1, [1]], replies[0]]):
+            with self.subTest(replies=invalid), self.assertRaises(ValueError):
+                merger["resolve_leader"](result, plan, map(json.dumps, invalid))
 
     def test_rejects_repeated_ids_and_impossible_counts(self):
         for packets in ([[0, []], [0, []]], [[True, []]], [[1, ["x"]]],
