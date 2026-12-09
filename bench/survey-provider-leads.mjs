@@ -1,0 +1,44 @@
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+
+const catalogUrl = 'https://models.dev/api.json';
+try {
+  const args = process.argv.slice(2);
+  if (args.length > 1) throw Error('Usage: node bench/survey-provider-leads.mjs [models-dev-api.json]');
+  let bytes;
+  if (args.length) {
+    bytes = await readFile(args[0]);
+  } else {
+    const response = await fetch(catalogUrl, {
+      headers: {'User-Agent':'Minions-provider-research/0.3'},
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw Error('Models.dev catalog returned HTTP ' + response.status);
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  const catalog = JSON.parse(bytes);
+  const registry = JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
+  const known = new Set(registry.map(provider => provider.id));
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
+  let modelListings = 0;
+  const leads = [];
+  for (const id of Object.keys(catalog).sort()) {
+    const provider = catalog[id];
+    if (!record(provider?.models)) throw Error('Missing model listings for ' + id);
+    modelListings += Object.keys(provider.models).length;
+    if (known.has(id)) continue;
+    const models = Object.keys(provider.models).filter(key => {
+      const model = provider.models[key];
+      return model?.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0;
+    }).sort();
+    if (models.length) leads.push({catalogProviderId:id, documentation:provider.doc ?? null, models});
+  }
+  console.log(JSON.stringify({
+    catalogUrl, sha256:createHash('sha256').update(bytes).digest('hex'),
+    providers:Object.keys(catalog).length, modelListings, leads,
+  },null,2));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

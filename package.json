@@ -56,6 +56,7 @@
     "bench/receipts/matched-direct-vs-minions-2026-11-29.json",
     "bench/replay-flight-dispatch.py",
     "bench/replay-aircraft-recovery.py",
+    "bench/survey-provider-leads.mjs",
     "bench/replay-bgl-recovery.py",
     "bench/replay-bgl-tag-leaders.py",
     "bench/replay-bgl-node-owners.py",
