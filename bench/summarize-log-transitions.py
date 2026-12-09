@@ -29,7 +29,7 @@ def packet_line(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
 
 
-def summarize(lines, slice_id, header_only=False):
+def summarize(lines, slice_id, header_only=False, full_if_fits=None):
     tags = tag_runs(lines)
     if header_only:
         first = next(tags, None)
@@ -46,7 +46,13 @@ def summarize(lines, slice_id, header_only=False):
     ends = [runs[0], runs[-1]] if runs else []
     counts = [[a, b, n] for (a, b), n in sorted(changes.items())]
     packets = ([slice_id, runs], [slice_id, ends, counts])
-    return min(map(packet_line, packets), key=len)
+    if full_if_fits is None:
+        return min(map(packet_line, packets), key=len)
+    complete = min((packet_line(["full", packet]) for packet in packets), key=len)
+    if len(complete) <= full_if_fits:
+        return complete
+    fields = [*ends, len(runs) - 1] if ends else []
+    return packet_line(["header", [slice_id, fields]])
 
 
 def count_requested(lines, slice_id, request):
@@ -80,12 +86,16 @@ def main():
                         help="emit only [slice,[firstTag,lastTag,internalChanges]] or [slice,[]]")
     modes.add_argument("--count-request", type=Path, metavar="FILE",
                        help="read [slice,orderedPairs] and emit counts in the same order")
+    modes.add_argument("--full-if-fits", type=int, metavar="BYTES",
+                       help="return tagged full detail if it fits, otherwise a tagged header")
     args = parser.parse_args()
+    if args.full_if_fits is not None and args.full_if_fits < 0:
+        parser.error("--full-if-fits must be nonnegative")
     if args.slice < 0:
         parser.error("--slice must be nonnegative")
     try:
         if args.count_request is None:
-            packet = summarize(sys.stdin.buffer, args.slice, args.header)
+            packet = summarize(sys.stdin.buffer, args.slice, args.header, args.full_if_fits)
         else:
             request = json.loads(args.count_request.read_text(encoding="utf-8-sig"))
             packet = count_requested(sys.stdin.buffer, args.slice, request)

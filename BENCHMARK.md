@@ -4482,7 +4482,7 @@ assert (sum(on_demand), sum(full_cost), sum(rounds)) == (2400, 4835, 81)
 
 ### Can a small full reply save a second recovery exchange?
 
-On the first retry request, let the worker return its complete summary if that reply fits a specified number of UTF-8 bytes. Otherwise it returns the header and the coordinator applies the preceding leader check. Both first-reply formats carry a type label and slice ID. The threshold includes the label and final LF of the full reply. The header and any later detail reply are budgeted separately.
+On the first retry request, let the worker return its complete summary if that reply fits a specified number of UTF-8 bytes. Otherwise it returns the header and the coordinator applies the preceding leader check. Both first-reply formats carry a type label and slice ID. The threshold includes the label and final LF of the full reply. Run `python bench/summarize-log-transitions.py --slice ID --full-if-fits 128` with the assigned lines on stdin. Unwrap the second element of a `full` reply before passing it to the merger. The header and any later detail reply are budgeted separately.
 
 | Full-reply threshold (bytes) | Full first replies | Second exchanges needed | Total recovery body tokens |
 | ---: | ---: | ---: | ---: |
