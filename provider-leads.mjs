@@ -73,10 +73,14 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     if (status === 'no-eligible-listings') {
       const listings = Object.values(catalog[providerId].models);
       const tools = listings.filter(model => model.tool_call === true);
+      const priced = tools.filter(model => model.cost?.input != null && model.cost?.output != null);
+      const unreadable = priced.filter(({cost}) =>
+        ![cost.input, cost.output].every(price => Number.isFinite(price) && price >= 0));
       const documentation = catalog[providerId].doc;
       return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:{listed:listings.length, toolCalling:tools.length,
         toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
-        toolCallingWithoutPublishedPrice:tools.filter(model => model.cost?.input == null || model.cost?.output == null).length}};
+        toolCallingWithoutPublishedPrice:tools.length - priced.length,
+        toolCallingWithUnreadablePrice:unreadable.length}};
     }
     return {providerId,status};
   });
