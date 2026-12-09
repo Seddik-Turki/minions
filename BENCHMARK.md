@@ -7457,3 +7457,46 @@ for cap in (1024, 4096, 16384):
                 files += 1
     print(cap, files, correct, other_finding, clean, example)
 ```
+
+### How much source can a worker skip after verifying the first finding?
+
+A release reviewer needs one clear-or-finding verdict per added or changed Python file. Read consecutive packets in source order. Once a packet yields a verified trailing-whitespace finding, the coordinator can close that file and skip its remaining packets. A clear verdict requires coverage through the end of the file. An empty file has zero packets and is clear for this check.
+
+In the 26 pinned pip upgrades, all three packet widths reproduced the full-scan verdict for every one of 3,326 file occurrences. Only 18 contained a finding. At 32 lines per packet, the coordinator skipped 186,758 of 45,192,622 uncompressed source bytes (0.41%). Moving from 512 to 32 lines per packet saved another 88,594 source bytes but increased the number of packets actually reviewed from 4,747 to 42,837. Small packets give an earlier stopping point at the expense of many more handoffs if each packet is delegated separately.
+
+| Lines per packet | Full-scan packets | Packets skipped | Source bytes skipped |
+|---:|---:|---:|---:|
+| 32 | 43,003 | 166 | 186,758 |
+| 128 | 12,142 | 44 | 164,178 |
+| 512 | 4,757 | 10 | 98,164 |
+
+This measures sequential dispatch with one outstanding packet per file. It charges the entire packet containing the first finding. Already-dispatched work, message overhead, model usage and latency would need separate measurements. An audit that requests every affected line still needs the remaining packets.
+
+Run after the pip inventory and citation blocks above.
+
+```python
+from itertools import islice
+
+for width in (32, 128, 512):
+    counts = Counter()
+    for i, wheel in enumerate(wheels[1:], 1):
+        with zipfile.ZipFile(wheel) as archive:
+            for path, (key, flagged) in inventories[i].items():
+                if inventories[i-1].get(path, (None,))[0] == key:
+                    continue
+                counts['files'] += 1
+                found = False
+                with archive.open(path) as source:
+                    while rows := list(islice(source, width)):
+                        body = b''.join(rows)
+                        counts['all_packets'] += 1
+                        counts['all_bytes'] += len(body)
+                        if found:
+                            counts['skipped_packets'] += 1
+                            counts['skipped_bytes'] += len(body)
+                        else:
+                            found = bool(cited_lines([(1, body)]))
+                assert found == flagged
+                counts['finding_files'] += found
+    print(width, dict(counts))
+```
