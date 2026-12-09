@@ -3730,3 +3730,57 @@ Use `--owner-rule balanced-local-pairs --workers 5 --transfers` in the node-owne
 | December | 17,323 | 14,979 | 14,979 |
 
 Both assignments send the same 29,885 remote pairs over six months. In September, moving only equal-cost assignments lowered the peak to 6,948 rows, nine above the average-load lower bound of 6,939. In August, October, November and December the load-aware assignment reaches the forced peak. No assignment preserving the minimum pair traffic can improve those four peaks. The load-aware rule also assumes the coordinator knows each node's monthly source-row count.
+
+
+### Can a group of workers force a higher peak than any one worker?
+
+For a fixed month and a group of workers, sum the row weights of all nodes whose eligible owners lie entirely inside that group. Those rows must fit among the group members to retain the minimum pair traffic. Dividing by the number of members and rounding up gives a lower bound on the busiest member. Check all 31 nonempty subsets of the five workers, then compare the largest bound with the load-aware assignment.
+
+| Month | Workers witnessing the bound (zero-based) | Rows confined to that group | Peak lower bound | Achieved peak |
+| --- | --- | ---: | ---: | ---: |
+| July | 0, 2, 3, 4 | 6,608 | 1,652 | 1,655 |
+| August | 4 | 9,243 | 9,243 | 9,243 |
+| September | All five | 34,694 | 6,939 | 6,948 |
+| October | 1 | 3,030 | 3,030 | 3,030 |
+| November | 0 | 17,296 | 17,296 | 17,296 |
+| December | 0 | 14,979 | 14,979 | 14,979 |
+
+July is the case a whole-team average misses. Its average gives a bound of 1,327 and its strongest single-worker constraint gives 879, yet four workers must handle 6,608 of the 6,631 rows. The existing assignment is within three rows of the best possible peak. September's gap is at most nine rows. In both cases the optimum could be above the bound because one node's workload stays together.
+
+Save this as `bgl_owner_bounds.py` and run `python bgl_owner_bounds.py BGL.zip`. The calculation uses the current month's eligible owners, as does the transfer-minimizing assignment.
+
+```python
+import hashlib, sys, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+with path.open("rb") as f:
+    assert hashlib.file_digest(f, "sha256").hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+local = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
+weights = Counter()
+with zipfile.ZipFile(path) as archive, archive.open("BGL.log") as log:
+    for line in log:
+        tag, _, date, node, _ = line.split(None, 4)
+        month = date[:7]
+        if tag == b"-" or node in (b"-", b"NULL") or not b"2005.07" <= month <= b"2005.12":
+            continue
+        worker = (int(date[-2:]) - 1) % 5
+        local[month][node][worker].add(tag)
+        weights[month, node] += 1
+
+for month, nodes in sorted(local.items()):
+    by_mask = Counter()
+    for node, senders in nodes.items():
+        highest = max(map(len, senders.values()))
+        mask = sum(1 << s for s, tags in senders.items() if len(tags) == highest)
+        by_mask[mask] += weights[month, node]
+    best = 0
+    for group in range(1, 32):
+        rows = sum(w for mask, w in by_mask.items() if mask & group == mask)
+        bound = (rows + group.bit_count() - 1) // group.bit_count()
+        if bound > best:
+            best = bound
+            witness = [s for s in range(5) if group & (1 << s)], rows
+    print(month.decode(), best, *witness)
+```
