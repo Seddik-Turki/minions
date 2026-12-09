@@ -3,6 +3,8 @@ description: Show what free Sidekick workers did and how much capture output sta
 argument-hint: "[session|today|7d|30d|all]"
 ---
 
+When the user supplies comparable baseline and Minions runs and asks for measured savings, run `free-sidekick usage compare baseline.jsonl minions.jsonl --worker-history observations.ndjson` with their files, baseline first. For a saved paired summary, run `free-sidekick usage compare paired.json`. Check that both answers satisfy the task. Report the combined host and worker token totals and the signed `baselineMinusMinionsCacheInclusivePercent`: positive means fewer tokens with Minions, negative means more. A null percentage means the comparison has missing usage or a zero baseline. If `initialUserTextMatch` is null, the inputs lack evidence to verify a prompt match. For a period report, use the dashboard below.
+
 Show the Free Sidekick usage dashboard for the period in "$ARGUMENTS" (default: the summary's `defaultPeriod`, normally 7d).
 
 Read `sidekick://usage/panel/<period>` from the `free-sidekick` server first, substituting the requested period (default `7d`). Display its text directly. If session attribution is unavailable, say so and read the seven-day panel. For a server without this panel resource, use the fallback below.

@@ -31,6 +31,8 @@ When the user names a model, provider or keyless route, set `onlyRoute` to that 
 
 ## Usage and savings
 
+For measured savings on comparable runs, use `free-sidekick usage compare` with the baseline first and include worker usage. Check answer quality on both runs. The sidekick-usage instructions cover transcripts, paired summaries and missing evidence.
+
 When asked what Minions did or saved, read `sidekick://usage/summary` and select the requested period (default `7d`). Report completed turns, attempts, reported worker tokens, OpenCode cost coverage and measured capture bytes. Label parent token and dollar equivalents as estimates. If session attribution is unavailable, say so before showing the seven-day view.
 
 If the resource is unavailable, run `free-sidekick usage --since 7d`, substituting the requested period. From a Minions checkout use `node bin/free-sidekick.mjs usage --since 7d`. Use the printed panel directly. Reading usage needs no worker call.
