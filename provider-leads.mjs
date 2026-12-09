@@ -20,14 +20,15 @@ function parseTokenBudget(text) {
   return {input, output, context:input + output};
 }
 
-function assessTokenBudget(limit, budget) {
-  let status = 'fits';
+function assessTokenBudget(limit, budget, unknownLimitCounts) {
+  const missing = [];
   for (const [field, required] of Object.entries(budget)) {
     const value = limit?.[field];
-    if (!Number.isSafeInteger(value) || value < 0) status = 'unknown';
+    if (!Number.isSafeInteger(value) || value < 0) missing.push(field);
     else if (value < required) return 'tooSmall';
   }
-  return status;
+  for (const field of missing) unknownLimitCounts[field]++;
+  return missing.length ? 'unknown' : 'fits';
 }
 
 function zeroTokenPrices(model) {
@@ -39,6 +40,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
   const capacityCounts = {fits:0, tooSmall:0, unknown:0};
+  const unknownLimitCounts = {input:0, output:0, context:0};
   let modelListings = 0;
   const leads = [];
   const modelUpdateDates = [];
@@ -54,7 +56,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
           !(excludeDeprecated && model.status === 'deprecated') &&
           inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) {
         if (tokenBudget) {
-          const capacity = assessTokenBudget(model.limit, tokenBudget);
+          const capacity = assessTokenBudget(model.limit, tokenBudget, unknownLimitCounts);
           capacityCounts[capacity]++;
           if (capacity !== 'fits') continue;
         }
@@ -98,7 +100,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     return {providerId,status};
   });
   return {
-    ...(tokenBudget ? {capacityCounts} : {}),
+    ...(tokenBudget ? {capacityCounts, unknownLimitCounts} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
