@@ -8,13 +8,16 @@ Minions teaches Claude Code and Codex to hand off focused tasks to free workers.
 
 **Try the build-log pilot.** In the two Claude Code runs shown here, Minions used 48,091 host tokens and a native subagent used 169,836. Both identified the missing `pause.svg` file, the failed `asset-manifest` stage and the skipped `package-web` step. Counting the free worker attempts adds 2,027 tokens to the Minions total. The measured reduction was 72% for host tokens and 70.5% including worker tokens. Billing and plan credits were unmeasured. [Read the build log](demo/asset-build.log#L7-L10) and [inspect both saved answers and token counts](build-log-pilot.json). [Direct-read comparisons](#what-the-benchmarks-show)
 
-With Node.js 22 or newer, run this from the checkout to compare both saved answers with the original log.
+With Node.js 22 or newer, run these offline replays from the checkout. The first shows both saved answers beside the original build log. The second shows how often delegation helped across 54 Claude Code sessions on three request-trace fixtures.
 
 ```sh
 node bin/free-sidekick.mjs demo --build-log-pilot
+node bin/free-sidekick.mjs demo --trace-study
 ```
 
-The replay runs offline and requires no provider key. It shows one saved run per approach through the same free gateway. In the native-subagent run, the child read the log and the parent read it twice. In a separate comparison on this 11-line log, reading it directly used 48,067 tokens. A second Minions run used 48,182 host and 1,098 worker tokens, or 49,280 combined (2.5% more). [Direct-read evidence](BENCHMARK.md#direct-parent-read-versus-free-delegation)
+Both commands run without a provider key. In the request-trace study, explicit delegation used fewer combined tokens than direct inspection in 6 of the 16 pairs where both answers passed strict grading. It took longer in all 16.
+
+The build-log pilot shows one saved run per approach through the same free gateway. In the native-subagent run, the child read the log and the parent read it twice. In a separate comparison on this 11-line log, reading it directly used 48,067 tokens. A second Minions run used 48,182 host and 1,098 worker tokens, or 49,280 combined (2.5% more). [Direct-read evidence](BENCHMARK.md#direct-parent-read-versus-free-delegation)
 
 If you would use this on your next failed build, star Minions to find it again. To try it on your own log, follow the setup below.
 
