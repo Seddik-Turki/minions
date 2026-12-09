@@ -7981,6 +7981,10 @@ for size, totals in sorted(results.items()):
     print(size, dict(totals))
 ```
 
+When every individual repair has zero question gain, the planner also returns `firstQuestionRepair`: one blocked question and the smallest set of missing images that releases it. It chooses the lowest question ID among ties. This assumes equal cost per image. For each question take the union of the missing images across all its batches; the shortest nonempty union is a minimum repair set.
+
+Across the 201 within-paper outages of two or more images, 101 require multiple repairs before a newly blocked question has all its inputs. Of those, 74 require two repairs, 23 require three, and four require four. For paper `1802.09233`, if Tables 3 through 6 are all unavailable, the two batches of question `2b021e1486343d503bab26c2282f56cfdab67248` together need all four tables.
+
 ### Which image does a question-local citation identify in a shared call?
 
 The grouped packet contains one ordered attachment list and an ordered list of offsets for each question. Suppose a worker cites the first, second or third image *for its question*. Resolve that one-based ordinal by looking up `images[offsets[ordinal - 1]]` after checking `1 <= ordinal <= len(offsets)`. Using the ordinal directly against the call's attachment list can select a different table. Both lookups are always in bounds for valid question-local ordinals in these packets.

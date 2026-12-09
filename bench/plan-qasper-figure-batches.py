@@ -214,6 +214,11 @@ def missing_figure_plan(papers, paper, filenames, limit, inline_image_names=Fals
     if len(missing) > 1:
         question_gains = Counter(image for blockers in question_blockers.values()
                                  if len(blockers) == 1 for image in blockers)
+        if not question_gains:
+            question = min(question_blockers, key=lambda q: (len(question_blockers[q]), q))
+            image_fields["firstQuestionRepair"] = {
+                "questionId": question, "images": sorted(question_blockers[question])
+            }
         image_fields["repairGains"] = [
             {"image": image, "batches": batch_gains[image], "questions": question_gains[image]}
             for image in sorted(missing)

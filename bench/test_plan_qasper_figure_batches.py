@@ -64,6 +64,7 @@ class FigurePlannerTests(unittest.TestCase):
         both = recover({"p": paper}, "p", ["D", "C", "D"], 2)
         self.assertEqual(both["missingImages"], ["C", "D"])
         self.assertEqual(both["readyCalls"], [])
+        self.assertEqual(both["firstQuestionRepair"], {"questionId": "q", "images": ["C", "D"]})
         self.assertEqual(both["repairGains"], [
             {"image": "C", "batches": 1, "questions": 0},
             {"image": "D", "batches": 1, "questions": 0},
