@@ -4072,6 +4072,60 @@ For one delivery, standalone IDs cost less for every one of the 28 recipients. F
 
 Append `--roster-setup` to the Node counter in the preceding pipeline. It reports both setup encodings, the worker-specific body sizes and the first integer round with strictly lower indexed cost. A null threshold means indexing cannot recover setup at those sizes. The repeated rounds are a cost projection. No repeated worker sessions or provider cache discounts were measured.
 
+### Which alert-tag changes disappear when workers count their log slices separately?
+
+A triage analyst wants the ordered pairs of different alert tags seen consecutively in the archive. Take the first field of every tagged record, skip untagged records, and preserve file order. This counts changes in the global tagged stream across all nodes.
+
+Split the 4,747,963 BGL records into consecutive slices of 100,000 physical lines. Of 48 slices, 39 contain at least one of the 348,460 tagged records. The workers' local pair counts sum to 1,610 changes. The full scan finds 1,636. The 26 missed changes span 20 ordered tag pairs, **six of which appear only across slice boundaries**. For example, both occurrences of `APPALLOC` followed by `KERNMC` vanish from the local counts.
+
+Each nonempty worker can return its first and last tag alongside its local pair counts. In slice order, compare the last tag of each nonempty slice to the first tag of the next nonempty slice. Increment that pair only when the tags differ. This restores every ordered-pair count on the pinned archive. A coordinator needs the slice order and must distinguish a confirmed empty slice from a missing reply.
+
+Run this Python replay with the pinned BGL ZIP as its first argument.
+
+```python
+import hashlib
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+width = 100_000
+direct, local, bridge = Counter(), Counter(), Counter()
+first_last = {}
+tagged = 0
+previous = None
+with ZipFile(path) as archive, archive.open("BGL.log") as log:
+    for n, line in enumerate(log, 1):
+        tag = line.split(None, 1)[0]
+        if tag == b"-":
+            continue
+        shard = (n - 1) // width
+        tagged += 1
+        if previous is not None and previous != tag:
+            direct[previous, tag] += 1
+        previous = tag
+        if shard in first_last:
+            first, last = first_last[shard]
+            if last != tag:
+                local[last, tag] += 1
+        else:
+            first = tag
+        first_last[shard] = first, tag
+
+edges = list(first_last.values())
+for (_, left), (right, _) in zip(edges, edges[1:]):
+    if left != right:
+        bridge[left, right] += 1
+assert local + bridge == direct
+print(n, tagged, (n + width - 1) // width, len(edges))
+print(sum(local.values()), sum(bridge.values()), sum(direct.values()), len(bridge))
+print(bridge.most_common(3))
+print("only in bridges", sorted(set(bridge) - set(local)))
+assert (sum(local.values()), sum(bridge.values()), len(set(bridge) - set(local))) == (1610, 26, 6)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
