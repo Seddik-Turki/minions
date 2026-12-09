@@ -6004,3 +6004,66 @@ for resume in (False, True):
             start = end if resume else 0
     print(resume, visits, inspections, sum(inspections))
 ```
+
+### How many tokens tell the next worker which carrier-days remain pending?
+
+For each of the three handoffs above, encode the cumulative cursor and the pending carrier-days in one compact JSON message. The literal list names each carrier, month and day. The two bitmap alternatives use one bit per roster entry, packed least-significant bit first and sent as standard Base64. One indexes the pending roster received at the preceding stage. The other always indexes the original 5,432 carrier-days sorted by carrier, numeric month and numeric day.
+
+| Rows checked per pending carrier-day | Pending | Literal IDs | Previous roster bitmap | Original roster bitmap |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 2,291 | 16,475 | 458 | 458 |
+| 32 | 1,598 | 11,597 | 157 | 425 |
+| 128 | 515 | 3,807 | 122 | 243 |
+| Total body tokens | | 31,879 | 737 | 1,126 |
+
+A replacement worker that missed the first two messages can recover all 515 final assignments from the 243-token original-roster reply if it already holds the ordered initial roster. The 122-token reply needs the ordered 1,598-entry roster produced by the preceding handoff. Both need the same snapshot and within-day flight order to resume scanning at row 129. Length and padding checks alone cannot identify a reordered roster.
+
+Continue the earlier Python flight replay with Node.js and `js-tiktoken@1.0.21` available. It round-trips the ordered keys and cursor for every message. Token totals include the final LF on each JSON body. They exclude roster setup, witness reporting, prompts, tool envelopes and model reasoning.
+
+```python
+import base64, json, subprocess
+
+def wire(value):
+    return json.dumps(value, separators=(',', ':')) + '\n'
+
+def pending_bits(roster, pending):
+    bits = bytearray((len(roster) + 7) // 8)
+    for i, key in enumerate(roster):
+        if key in pending:
+            bits[i // 8] |= 1 << (i % 8)
+    return base64.b64encode(bits).decode('ascii')
+
+def advance(roster, packet):
+    cap, body = json.loads(packet)
+    bits = base64.b64decode(body, validate=True)
+    assert len(bits) == (len(roster) + 7) // 8
+    assert int.from_bytes(bits, 'little') >> len(roster) == 0
+    return cap, [key for i, key in enumerate(roster) if bits[i // 8] & (1 << (i % 8))]
+
+roster = sorted((carrier, int(month), int(day)) for carrier, month, day in groups)
+full_roster = roster
+messages = []
+for cap in (8, 32, 128):
+    pending = []
+    for key in roster:
+        carrier, month, day = key
+        rows = groups[carrier, str(month), str(day)]
+        ordered = sorted(rows, key=lambda row: not row[0])
+        if review_prefix(ordered, cap)[0] == 'pending':
+            pending.append(key)
+    literal = wire([cap, pending])
+    bitmap = wire([cap, pending_bits(roster, set(pending))])
+    assert advance(roster, bitmap) == (cap, pending)
+    literal_cap, keys = json.loads(literal)
+    assert literal_cap == cap and list(map(tuple, keys)) == pending
+    standalone = wire([cap, pending_bits(full_roster, set(pending))])
+    assert advance(full_roster, standalone) == (cap, pending)
+    messages.extend([literal, bitmap, standalone])
+    print(cap, len(roster), len(pending), len(literal.encode()), len(bitmap.encode()))
+    roster = pending
+
+js = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+const bodies=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(bodies.map(body=>enc.encode(body).length).join(' '));"""
+subprocess.run(['node', '-e', js], input=json.dumps(messages), text=True, check=True)
+```
