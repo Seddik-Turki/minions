@@ -5217,3 +5217,53 @@ for (const {model, providers: names} of snapshot.models) {
 }
 console.table(Object.fromEntries(providers));
 ```
+
+### Which five destinations should a worker audit for missing arrival delays?
+
+Suppose the host knows this month's scheduled destinations and can assign five destination audits per month across all three airports. Before opening the arrival-delay fields, it can rank destinations by last month's missing-delay counts or by this month's scheduled flight volume. The replay breaks ties by destination ID, treats an unseen destination's prior count as zero, and uses January only as history.
+
+| Five destinations selected each month | Flight rows in the assigned audits | Missing delays found out of 8,824 |
+|---|---:|---:|
+| Most missing delays last month | 59,396 | 2,301 (26.1%) |
+| Most scheduled flights this month | 74,695 | 1,791 (20.3%) |
+| Most missing delays this month, known in hindsight | 58,532 | 2,537 (28.8%) |
+
+Across the eleven February–December decisions, the prior-month rule found more missing delays in ten months and fewer in one. It found 510 additional missing values while sending workers 15,299 fewer flight rows than the volume rule. For February it selected DFW, DCA, ORD, RDU and BOS from January's counts and found 319 missing delays. All policies have the same budget of 55 destination-month assignments. Row counts describe the selected work; elapsed time, inference tokens and billing were unmeasured. The hindsight result is the maximum under this destination-count budget.
+
+```python
+import csv
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+
+source = Path("flights.csv")
+assert sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+scheduled, missing = Counter(), Counter()
+with source.open(encoding="utf-8", newline="") as f:
+    for row in csv.DictReader(f):
+        key = (int(row["month"]), row["dest"])
+        scheduled[key] += 1
+        missing[key] += row["arr_delay"] == ""
+
+def shortlist(destinations, counts, month):
+    return sorted(destinations, key=lambda d: (-counts[month, d], d))[:5]
+
+found, inspected = Counter(), Counter()
+available = 0
+comparisons = Counter()
+for month in range(2, 13):
+    roster = [dest for m, dest in scheduled if m == month]
+    plans = {"prior": shortlist(roster, missing, month - 1),
+             "volume": shortlist(roster, scheduled, month),
+             "oracle": shortlist(roster, missing, month)}
+    hits = {name: sum(missing[month, d] for d in ids) for name, ids in plans.items()}
+    assert hits["oracle"] >= max(hits.values())
+    found.update(hits)
+    for name, ids in plans.items():
+        inspected[name] += sum(scheduled[month, d] for d in ids)
+    comparisons[(hits["prior"] > hits["volume"]) - (hits["prior"] < hits["volume"])] += 1
+    available += sum(missing[month, d] for d in roster)
+    if month == 2:
+        print(month, plans["prior"], hits)
+print(available, dict(found), dict(inspected), dict(comparisons))
+```
