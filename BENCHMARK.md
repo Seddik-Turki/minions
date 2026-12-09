@@ -3700,3 +3700,18 @@ Run the node-ownership replay with `--workers 5 --transfers`. Keep the same five
 | December | 14,244 | 5,808 |
 
 Local deduplication reduced cross-worker records from 98,161 to 48,162 before the coordinator received the 318 final worker-tag counts. September and October show how workload changes the benefit: September avoided 18,516 transfers while October avoided 971. The replay checks every recipient's complete tag histogram against direct node ownership. The transfer counts measure records; byte and token costs depend on how senders encode and batch them.
+
+### How few pairs can date-based workers move if each node must have one owner?
+
+Run `python bench/replay-bgl-node-owners.py BGL.zip --workers 5 --transfers --owner-rule most-local-pairs`. For each node, count its distinct tags at each sender. Choosing the sender with the largest count keeps the maximum possible number of that node's pairs local. The choices are independent when any worker may own any number of nodes, so summing the per-node minima gives the smallest possible number of remote pair records for this protocol. Equal counts go to the lowest worker index.
+
+| Month | Remote pairs with hash | Minimum remote pairs | Peak assigned alert rows with hash | Peak rows at the minimizing assignment shown |
+| --- | ---: | ---: | ---: | ---: |
+| July | 3,918 | 1,668 | 1,423 | 2,746 |
+| August | 10,125 | 6,174 | 5,609 | 9,243 |
+| September | 9,164 | 8,011 | 7,291 | 29,574 |
+| October | 5,811 | 3,399 | 1,780 | 3,326 |
+| November | 13,336 | 6,165 | 5,812 | 19,705 |
+| December | 5,808 | 4,468 | 3,827 | 17,323 |
+
+The minimum was 29,885 remote pairs across six months versus 48,162 with hash ownership. September illustrates the trade-off: saving 1,153 transfers assigned 29,574 of 34,694 source rows to one node owner. Other tie choices can change the peak while preserving the transfer minimum. The peak counts source rows associated with assigned nodes; actual recipient processing after sender-side deduplication depends on the incoming pairs. The minimum assumes the coordinator already knows the current per-node sender counts. Communicating those counts and distributing owner assignments would add overhead.
