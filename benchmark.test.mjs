@@ -952,6 +952,34 @@ test('provider lead watch compares successive scans and stops on a failed read',
   assert.equal(invalid.stdout,'');
 });
 
+test('provider lead watch tracks capacity changes with a stable model ID and date', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sidekick-watch-capacity-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const mock = join(dir, 'catalog.mjs');
+  await writeFile(mock, `
+    let cycle = 0;
+    globalThis.fetch = async url => {
+      if (url !== 'https://models.dev/api.json') throw Error('unexpected URL');
+      const model = {tool_call: true, cost: {input: 0, output: 0}, last_updated: '2026-01-01',
+        modalities: {input: ['pdf'], output: ['text']}, limit: {input: 20, output: 10, context: 30}};
+      const changing = {...model, limit: [{context: 30, output: 10}, model.limit, {...model.limit, context: 29}][cycle++]};
+      return Response.json({example: {models: {stable: model, changing}}});
+    };`);
+  const cli = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+  const stdout = execFileSync(process.execPath, ['--import', pathToFileURL(mock).href, cli,
+    'discover', 'watch-leads', '--cycles', '3', '--interval-seconds', '1',
+    '--input-modality', 'pdf', '--token-budget', '20,10'], {cwd: dir, encoding: 'utf8'});
+  const [first, second, third] = stdout.trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(first.leads[0].models, ['stable']);
+  assert.deepEqual(second.added[0].models, ['changing']);
+  assert.deepEqual(second.removed, []);
+  assert.deepEqual(third.removed[0].models, ['changing']);
+  assert.deepEqual(third.added, []);
+  assert.equal(second.previousSha256, first.sha256);
+  assert.equal(third.previousSha256, second.sha256);
+  assert.notEqual(third.sha256, first.sha256);
+});
+
 test('provider comparisons attribute changed catalog dates to continuing model IDs', async t => {
   const dir = await mkdtemp(join(tmpdir(),'sidekick-provider-updates-'));
   t.after(() => rm(dir,{recursive:true,force:true}));
