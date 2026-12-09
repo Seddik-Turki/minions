@@ -550,7 +550,7 @@ const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
-  fn('read_file','Read up to 80 numbered lines. Supply a one-based column to read a 1024-character window on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
+  fn('read_file','Read up to 80 numbered lines. Supply a one-based UTF-16 column to read up to 1024 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
   fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. Continue with the same direction at the returned continuation line. Hits start with file:line:column.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
@@ -688,6 +688,10 @@ function sourceLinesFor(file, content) {
   if((file==='<terminal>' || isLog(file)) && lines.at(-1)==='') lines.pop();
   return lines;
 }
+// UTF-16 offsets are used by search columns and read continuations.
+function wholeCharacterEnd(line,end) {
+  return line.codePointAt(end-1)>0xffff ? end-1 : end;
+}
 function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const multipleLogs=files.length>1 && files.every(isLog);
@@ -741,8 +745,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[index];
-    // A code point beginning at index 299 can extend past the excerpt boundary.
-    const end=record.codePointAt(299)>0xffff ? 299 : 300;
+    const end=wholeCharacterEnd(record,300);
     const entry={file,line,text:record.slice(0,end),...(record.length>300?{truncated:true}:{})};
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length>=6 && size>extraSpace) continue;
@@ -754,9 +757,8 @@ function citedSourceLines(answer,{items,lineStarts}) {
 }
 function excerpt(line,index,width) {
   let start=Math.max(0,index-Math.floor(width/4));
-  let end=Math.min(line.length,start+width);
+  const end=wholeCharacterEnd(line,Math.min(line.length,start+width));
   if(line.codePointAt(start-1)>0xffff) start++;
-  if(line.codePointAt(end-1)>0xffff) end--;
   return (start?'…':'')+line.slice(start,end)+(end<line.length?'…':'');
 }
 async function tool(name,args,items,lineStarts) {
@@ -813,7 +815,8 @@ async function tool(name,args,items,lineStarts) {
       if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
       const line=lines[start-first];
       if(line===undefined || column>Math.max(1,line.length)) throw Error('Position outside line');
-      const text=line.slice(column-1,column-1+1024);
+      if(line.codePointAt(column-2)>0xffff) throw Error('Column splits a character; start at column '+(column-1));
+      const text=line.slice(column-1,wholeCharacterEnd(line,column-1+1024));
       const next=column+text.length;
       return JSON.stringify({line:start,column,text,nextColumn:next<=line.length?next:null});
     }
@@ -823,8 +826,9 @@ async function tool(name,args,items,lineStarts) {
       const prefix=(page?'\n':'')+number+': ';
       const room=9900-page.length-prefix.length;
       if(i===start-first+80 || room<=0) return page+'\n[Continue read_file at line '+number+']';
-      page+=prefix+lines[i].slice(0,room);
-      if(lines[i].length>room) return page+'\n[Continue read_file at line '+number+', column '+(room+1)+']';
+      const end=wholeCharacterEnd(lines[i],room);
+      page+=prefix+lines[i].slice(0,end);
+      if(lines[i].length>end) return page+'\n[Continue read_file at line '+number+', column '+(end+1)+']';
     }
     return page;
   }

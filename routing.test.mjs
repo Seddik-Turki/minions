@@ -1080,7 +1080,7 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
   const file='generated.txt';
   const emoji=String.fromCodePoint(0x1f680);
   const prefix='x'.repeat(14924)+emoji+'x'.repeat(74);
-  const suffix='y'.repeat(220)+emoji+'y'.repeat(798);
+  const suffix='y'.repeat(220)+emoji+'y'.repeat(797)+emoji;
   await writeFile(path.join(root,file),'prefix\r\n'+prefix+'MARK'+suffix+'value=73');
   const pages=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -1101,10 +1101,12 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
     return Response.json({model,choices:[{message}]});
   });
   const result=await worker.delegate({task:'Find the value after MARK.',files:[file],nativeFallback:false});
-  assert.equal(result.answer,'value=73');
+  assert.equal(result.answer,emoji+'value=73');
+  assert.ok(pages.every(page=>page.text.isWellFormed()));
+  assert.equal(pages.map(page=>page.text).join(''),'MARK'+suffix+'value=73');
   assert.equal(pages[0].column,15001);
-  assert.equal(pages[0].text.length,1024);
-  assert.equal(pages[1].column,16025);
+  assert.equal(pages[0].text.length,1023);
+  assert.equal(pages[1].column,16024);
   assert.equal(pages[1].nextColumn,null);
 });
 test('session usage retains observed Groq quota on 429 without inventing missing limits',async t=>{
