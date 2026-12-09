@@ -4858,3 +4858,48 @@ for offline in ("EWR", "JFK", "LGA"):
         outside += len(bounds.keys() - possible)
     print(offline, months_with_member, certain, undecided, outside)
 ```
+
+### Is a single airport-wide maximum worth splitting by route size?
+
+When the coordinator already holds each airport's schedule counts, the worker can group destinations before reporting its maximum missing-delay count. Use bands of 1 flight, 2-3 flights, 4-7 flights and so on, separately for each airport and month. A high-volume route's maximum then applies only to destinations in its own band. No destination IDs are needed in the summary.
+
+| Cached monthly summaries | Tokens in 36 bodies | Guaranteed top-three memberships | Ruled out | Pending |
+|---|---:|---:|---:|---:|
+| One maximum per airport | 288 | 2 | 780 | 1,162 |
+| One maximum per route-size band | 884 | 16 | 1,299 | 629 |
+
+The extra 596 tokens settled 533 additional membership decisions across the 36 simulated outages: 14 more guaranteed places and 519 more exclusions. The denominator is 1,944 destination-month/outage combinations. Both formats require advance delivery and matching schedule snapshots. The token comparison includes month and airport in each compact JSON reply and excludes the schedules already held by the coordinator.
+
+Run with the flights rate setup, `rank_interval`, `body` and `token_cost`. The array index identifies the band; null marks an empty band. Every rate and rank interval is checked against the complete rows.
+
+```python
+for banded in (False, True):
+    messages, stats = [], Counter()
+    for m in range(1, 13):
+        for offline in ("EWR", "JFK", "LGA"):
+            caps = {}
+            for (month, _), cells in parts.items():
+                local = cells[offline, True] + cells[offline, False]
+                if month == m and local:
+                    band = local.bit_length() - 1 if banded else 0
+                    caps[band] = max(caps.get(band, 0), cells[offline, True])
+            packet = body(m, offline, [caps.get(i) for i in range(max(caps) + 1)])
+            messages.append(packet)
+            limits = json.loads(packet)[2]
+            bounds, truth = {}, {}
+            for (month, d), cells in parts.items():
+                total = sum(cells.values())
+                if month != m or total < 100:
+                    continue
+                local = cells[offline, True] + cells[offline, False]
+                visible = sum(n for (o, missing), n in cells.items() if o != offline and missing)
+                cap = limits[local.bit_length() - 1 if banded else 0] if local else 0
+                bounds[d] = Fraction(visible, total), Fraction(visible + min(local, cap), total)
+                truth[d] = Fraction(raw[(m,d), True], total)
+            for d, (lo, hi) in bounds.items():
+                best, worst = rank_interval(d, bounds)
+                actual = 1 + sum(n > truth[d] for n in truth.values())
+                assert lo <= truth[d] <= hi and best <= actual <= worst
+                stats["sure" if worst <= 3 else "out" if best > 3 else "pending"] += 1
+    print(banded, dict(stats), len(messages), token_cost(messages))
+```
