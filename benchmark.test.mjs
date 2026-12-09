@@ -699,6 +699,39 @@ test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cu
   }
 });
 
+test('successive JSON Lines retries preserve each file boundary and assignment order', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-jsonl-rounds-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const rows = [['a',true],['b',false],['c',true],['d',false],['e',true]];
+  const lines = pairs => pairs.map(pair => JSON.stringify(pair)+'\n').join('');
+  const save = (name,text) => writeFile(join(dir,name),text);
+  await save('spec',JSON.stringify({ids:rows.map(([id]) => id),labels:[true,false]}));
+  await save('first',lines([rows[1],rows[0]])+'["c",');
+  await save('second',lines([rows[3],rows[2]])+'["e",');
+  const run = (...args) => spawnSync(process.execPath,[checker,...args],{cwd:dir,encoding:'utf8'});
+  const plan = (...files) => {
+    const result = run('--plan-jsonl-retry','spec',...files);
+    assert.equal(result.status,0,result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.deepEqual(plan('first'),{kept:rows.slice(0,2),retryIds:['c','d','e']});
+  const {kept,retryIds} = plan('first','second');
+  assert.deepEqual(kept,rows.slice(0,4));
+  assert.deepEqual(retryIds,['e']);
+  await save('kept',JSON.stringify(kept));
+  await save('final',JSON.stringify([rows[4]]));
+  const merged = run('--strict-json','--merge','spec','kept','final');
+  assert.equal(merged.status,0,merged.stderr);
+  assert.deepEqual(JSON.parse(merged.stdout),rows);
+  for (const row of [rows[1],['foreign',false]]) {
+    await save('extra',lines([row]));
+    const rejected = run('--plan-jsonl-retry','spec','first','second','extra');
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+  }
+});
+
 test('saved JSON Lines answer has five correct verdicts and four confirmed rows', async t => {
   const dir = await mkdtemp(join(tmpdir(),'sidekick-live-jsonl-'));
   t.after(() => rm(dir,{recursive:true,force:true}));
