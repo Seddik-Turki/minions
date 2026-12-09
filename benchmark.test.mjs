@@ -676,3 +676,25 @@ test('release audit retries missing and invalid verdicts and merges in roster or
     assert.equal(rejected.stdout,'');
   }
 });
+
+test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cut', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-jsonl-retry-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const rows = [['z',true],['\u00e9',false]];
+  await writeFile(join(dir,'spec'),JSON.stringify({ids:rows.map(([id]) => id),labels:[true,false]}));
+  const run = input => spawnSync(process.execPath,[checker,'--plan-jsonl-retry','spec','-'],{cwd:dir,input,encoding:'utf8'});
+  const data = Buffer.from(rows.map(row => JSON.stringify(row)+'\r\n').join(''));
+  for (let cut = 0; cut <= data.length; cut++) {
+    const prefix = data.subarray(0,cut);
+    const complete = prefix.filter(byte => byte === 10).length;
+    const reply = run(prefix);
+    assert.equal(reply.status,0,reply.stderr);
+    assert.deepEqual(JSON.parse(reply.stdout),{kept:rows.slice(0,complete),retryIds:rows.slice(complete).map(([id]) => id)});
+  }
+  for (const bad of ['broken\n','["z",true]\n["z",false]\n','["foreign",true]\n']) {
+    const reply = run(bad);
+    assert.equal(reply.status,1);
+    assert.equal(reply.stdout,'');
+  }
+});
