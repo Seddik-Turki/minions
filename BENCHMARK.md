@@ -4997,3 +4997,30 @@ for packet in packed:
     changed_slots += sum(a != b for a, b in zip(counts, reversed(counts)))
 print(len(tagged), changed_slots, token_cost(tagged))
 ```
+
+### Can an airport verify its monthly rosters once for the whole year?
+
+When both sides already hold the complete 2013 schedule, each airport can send one SHA-256 digest covering the year, airport and twelve ordered destination lists. The three digest messages cost **118 tokens**. Together with the 36 unchanged count packets, the exchange cost **1,605 tokens** across 39 messages, compared with 2,612 tokens across 36 individually tagged messages. These totals count compact JSON bodies and their final line feeds. They exclude transport framing and any follow-up needed after a mismatch.
+
+Reversing any one month's roster changed that airport's annual digest in all **36 single-month trials**. A mismatch identifies the airport and year. Locating the affected month requires further evidence, whereas the individually tagged replies support month-by-month checks. Reuse the annual verification only while the host and worker use the same immutable roster snapshot for the subsequent count packets. The annual digest covers the destination lists and leaves payload integrity unchecked.
+
+```python
+def annual_roster_tag(origin, months):
+    canonical = body(2013, origin, months).encode("utf-8")
+    return base64.b64encode(sha256(canonical).digest()).decode("ascii")
+
+annual = []
+detected = 0
+for origin in ("EWR", "JFK", "LGA"):
+    months = [[m, sorted(d for (month, d), cells in parts.items()
+                         if month == m and cells[origin, True] + cells[origin, False])]
+              for m in range(1, 13)]
+    tag = annual_roster_tag(origin, months)
+    annual.append(body(2013, origin, tag))
+    for i, (m, roster) in enumerate(months):
+        altered = months.copy()
+        altered[i] = [m, roster[::-1]]
+        assert annual_roster_tag(origin, altered) != tag
+        detected += 1
+print(detected, token_cost(annual), token_cost(packed + annual))
+```
