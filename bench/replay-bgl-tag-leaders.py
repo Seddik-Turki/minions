@@ -13,9 +13,17 @@ parser.add_argument("--full-through", type=int, metavar="N",
                     help="send complete counts on dates with at most N distinct alert tags")
 parser.add_argument("--round-volume", action="store_true",
                     help="round the missing day's volume upward to a power of two, preserving zero")
-parser.add_argument("--days-per-worker", type=int, default=1, metavar="D",
+layout = parser.add_mutually_exclusive_group()
+layout.add_argument("--days-per-worker", type=int, default=1, metavar="D",
                     help="group up to D consecutive dates per reply, restarting at each month boundary")
+layout.add_argument("--workers-per-month", type=int, metavar="K",
+                    help="balance each month's dates across K workers, giving earlier workers the extra dates")
+parser.add_argument("--round-robin", action="store_true", help="deal dates cyclically to the K workers")
 args = parser.parse_args()
+if args.workers_per_month is not None and not 1 <= args.workers_per_month <= 30:
+    parser.error("--workers-per-month must be between 1 and 30")
+if args.round_robin and args.workers_per_month is None:
+    parser.error("--round-robin requires --workers-per-month")
 if not 1 <= args.days_per_worker <= 31:
     parser.error("--days-per-worker must be between 1 and 31")
 if args.round_volume and not args.missing_day:
@@ -58,16 +66,30 @@ for month in range(7, 13):
     full, short, requests, answers = [], [], [], []
     complete_replies = 0
     assignments = {}
-    ends = {}
-    final_day = monthrange(2005, month)[1]
-    for day in range(1, final_day + 1, args.days_per_worker):
-        date = f"2005.{month:02}.{day:02}"
-        last = min(day + args.days_per_worker - 1, final_day)
+    date_groups = {}
+    days = list(range(1, monthrange(2005, month)[1] + 1))
+    workers = args.workers_per_month
+    if workers is None:
+        width = args.days_per_worker
+        groups = [days[i:i + width] for i in range(0, len(days), width)]
+    elif args.round_robin:
+        groups = [days[i::workers] for i in range(workers)]
+    else:
+        size, extra = divmod(len(days), workers)
+        groups = []
+        start = 0
+        for i in range(workers):
+            end = start + size + (i < extra)
+            groups.append(days[start:end])
+            start = end
+    for group in groups:
+        dates = [f"2005.{month:02}.{d:02}" for d in group]
+        date = dates[0]
         counts = Counter()
-        for d in range(day, last + 1):
-            counts.update(daily.get(f"2005.{month:02}.{d:02}", {}))
+        for assigned in dates:
+            counts.update(daily.get(assigned, {}))
         assignments[date] = counts
-        ends[date] = f"2005.{month:02}.{last:02}"
+        date_groups[date] = dates
         items = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
         full.append(body(date, dict(items)))
         if args.full_through is not None and len(items) <= args.full_through:
@@ -98,8 +120,10 @@ for month in range(7, 13):
             assert not after or after == truth
             row = {"date": date, "missingAlertRows": amount,
                    "initialLeaders": first, "completeSurvivorLeaders": after}
-            if args.days_per_worker != 1:
-                row["throughDate"] = ends[date]
+            if workers is not None:
+                row["assignedDates"] = date_groups[date]
+            elif args.days_per_worker != 1:
+                row["throughDate"] = date_groups[date][-1]
             if args.round_volume:
                 row["volumeUpperBound"] = cap
             results.append(row)
@@ -126,7 +150,7 @@ for month in range(7, 13):
     assert [leader] == [tag for tag in truth if truth[tag] == max(truth.values())]
     assert total == truth[leader]
     results.append({"month": month, "leader": leader, "count": total, "followups": len(requests)})
-    if args.days_per_worker != 1:
+    if workers is not None or args.days_per_worker != 1:
         results[-1]["initialReplies"] = len(received)
     if args.full_through is not None:
         results[-1].update(fullThrough=args.full_through, fullReplies=complete_replies)

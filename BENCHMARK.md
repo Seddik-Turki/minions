@@ -3277,3 +3277,16 @@ Run `python bench/replay-bgl-tag-leaders.py BGL.zip --days-per-worker 7 --tokens
 | 31 (whole month) | 6 | 0 | 116 | 0/6 | 0/6 |
 
 All five widths recovered the six exact monthly leaders and counts with every worker available. Seven-day blocks used 817 message-body tokens compared with 5,131 for daily assignments. One missing seven-day assignment left ten of 30 scenarios unresolved from the initial replies. The outage calculation assumes an independently known total alert volume for the missing block. Each denominator counts possible missing assignments for that width, and the longer assignments lose more source data per failure. These counts describe the cost and coverage of the tested layouts. They do not estimate failure probabilities, worker runtime or provider billing.
+
+### Does changing which dates each worker reads affect the monthly result?
+
+Five workers each receive six or seven dates per month from July through December 2005. Consecutive assignments give the extra date to the first worker in a 31-day month. Round-robin assignments deal the dates in calendar order across the same five workers. Each coordinator knows the layout and uses the first assigned date as the worker ID.
+
+| Layout | Healthy months with exact leader and count | Follow-ups | Initial + request + answer tokens | Single outages certified initially | Certified with complete surviving counts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Consecutive | 5/6 | 10 | 549 + 126 + 102 = 777 | 18/30 | 22/30 |
+| Round-robin | 5/6 | 7 | 560 + 88 + 73 = 721 | 15/30 | 22/30 |
+
+August remained unresolved under both layouts even with all five initial replies. The token totals include August's initial replies and cover the five exact answers each layout delivered. Round-robin saved 56 serialized message-body tokens while leaving three more single outages unresolved at the initial stage. With complete surviving counts both layouts certified 22 outages. These scenarios assume the coordinator knows how many alert rows the missing worker held. Equal date counts can still give workers different numbers of alert rows.
+
+Run `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --tokens` for consecutive dates and add `--round-robin` for cyclic assignments. Replace `--tokens` with `--missing-worker` to inspect every missing worker's dates and certified leaders.
