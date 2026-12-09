@@ -1633,6 +1633,47 @@ for cap in (16, 18, 19, 256, 4096):
     print(cap, calls, start, wasted, rows[start] if start < len(rows) else None)
 ```
 
+### Can the host assign a batch that fits before it knows the findings?
+
+Keep the wheel audit in digest-roster order and send each worker a consecutive range of IDs. Compare two plans made before grading. Both take the longest prefix that fits the reply byte cap. One budgets each ID for the longer allowed verdict, `finding`. The other assumes every verdict is `clear`. Score each planned range using the 3,911 observed verdicts and compact UTF-8 JSON Lines with one LF per row.
+
+| Reply byte cap | Batches allowing either verdict | Batches assuming all clear | All-clear batches exceeding cap | Largest excess in bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 1,303 | 1,221 | 6 | 2 |
+| 128 | 628 | 541 | 6 | 2 |
+| 256 | 295 | 257 | 19 | 2 |
+| 512 | 148 | 129 | 6 | 2 |
+| 1,024 | 73 | 65 | 5 | 2 |
+| 4,096 | 18 | 17 | 2 | 4 |
+
+At 256 bytes the optimistic plan fits IDs 101 through 116 exactly if all 16 verdicts are clear. ID 105 has a finding, so the reply needs 258 bytes. Across the corpus the optimistic plan saves 38 initial assignments at this cap and produces 19 oversized replies. At 4,096 bytes, one additional assignment covers either verdict throughout. These counts describe initial assignments only. Prompt bytes, retry requests, model tokenization and actual worker formatting are outside the measurement.
+
+The longer-verdict plan uses the fewest contiguous batches that guarantee the cap for every legal combination of labels. Every row size is positive. After each batch, taking the longest admissible prefix reaches at least as far in the roster as any other guaranteed partition with the same number of batches. Continue the wheel replay with `ids`, `rows` and `wire`.
+
+```python
+def contiguous_batches(sizes, cap):
+    start = used = 0
+    for i, size in enumerate(sizes):
+        if size > cap:
+            raise ValueError(f'ID at position {i} needs {size} bytes')
+        if used + size > cap:
+            yield start, i
+            start, used = i, 0
+        used += size
+    if start < len(sizes):
+        yield start, len(sizes)
+
+allowed = ['clear', 'finding']
+sizes = [[len(wire([i, label]).encode('utf-8')) for label in allowed] for i in ids]
+actual = [len(wire(row).encode('utf-8')) for row in rows]
+for cap in (64, 128, 256, 512, 1024, 4096):
+    safe = list(contiguous_batches([max(pair) for pair in sizes], cap))
+    optimistic = list(contiguous_batches([min(pair) for pair in sizes], cap))
+    over = [sum(actual[a:b]) - cap for a, b in optimistic if sum(actual[a:b]) > cap]
+    assert all(sum(actual[a:b]) <= cap for a, b in safe)
+    print(cap, len(safe), len(optimistic), len(over), max(over, default=0))
+```
+
 ### Does the previous release help a worker choose which changed files to inspect?
 
 Assume the previous release had a complete trailing-whitespace audit. On the next release, open one ticket for each new or changed Python path. A worker can inspect a limited number of tickets. One queue starts with the smallest current files. The other first checks paths with a finding in the previous release, then uses the same size and path ordering. Current file sizes and digests come from the new manifest. Both queues are frozen before scoring against the new release.
