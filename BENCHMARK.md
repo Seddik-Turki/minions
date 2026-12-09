@@ -4474,6 +4474,49 @@ print("largest loss and slice", max(delta), delta.index(max(delta)) + 1)
 assert (sum(on_demand), sum(full_cost), sum(rounds)) == (2400, 4835, 81)
 ```
 
+### Can a small full reply save a second recovery exchange?
+
+On the first retry request, let the worker return its complete summary if that reply fits a specified number of UTF-8 bytes. Otherwise it returns the header and the coordinator applies the preceding leader check. Both first-reply formats carry a type label and slice ID. The threshold includes the label and final LF of the full reply. The header and any later detail reply are budgeted separately.
+
+| Full-reply threshold (bytes) | Full first replies | Second exchanges needed | Total recovery body tokens |
+| ---: | ---: | ---: | ---: |
+| 32 | 13 | 33 | 2,747 |
+| 64 | 20 | 28 | 2,630 |
+| 128 | 31 | 17 | 2,574 |
+| 256 | 38 | 10 | 2,893 |
+| 512 | 41 | 7 | 3,272 |
+
+Each row covers the same 48 single-outage scenarios. The plain header-first policy used 2,400 tokens across 81 exchanges. At 128 bytes the worker sent enough information to finish in the first exchange in 31 cases. This policy used 2,574 tokens across 65 exchanges: **174 additional body tokens bought 16 fewer exchanges**. At a uniform overhead of 11 tokens per exchange, the 128-byte policy edges ahead by two tokens. This is a break-even calculation; timings and provider overhead were unmeasured.
+
+Append the replay to the on-demand header calculation. The request names the threshold in every scenario and the tokenizer charges both first-exchange messages.
+
+```python
+for cap in (32, 64, 128, 256, 512):
+    first_exchanges = []
+    follow_tokens = full_first = followups = 0
+    for i in range(len(choices)):
+        request = body([i, "full-if-fits", cap])
+        worker, _, limit = json.loads(request)
+        complete = min(choices[worker], key=lambda s: len(s.encode()))
+        wrapped = body(["full", json.loads(complete)])
+        if len(wrapped.encode()) <= limit:
+            response = wrapped
+            full_first += 1
+        else:
+            response = body(["header", json.loads(header_bodies[worker][0])])
+        kind, payload = json.loads(response)
+        assert payload[0] == i
+        if kind == "full":
+            assert body(payload) == complete
+        else:
+            assert body(payload) == header_bodies[i][0]
+            followups += i + 1 in target_cost
+            follow_tokens += target_cost.get(i + 1, 0)
+        first_exchanges.append([request, response])
+    total = sum(map(sum, token_rows(first_exchanges))) + follow_tokens
+    print(cap, full_first, followups, total)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
