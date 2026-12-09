@@ -4126,6 +4126,74 @@ print("only in bridges", sorted(set(bridge) - set(local)))
 assert (sum(local.values()), sum(bridge.values()), len(set(bridge) - set(local))) == (1610, 26, 6)
 ```
 
+### Should a log worker send its tag runs or count the transitions itself?
+
+For the same 48 slices, a worker can send the sequence of tags with consecutive duplicates removed, or count ordered tag pairs locally and include its first and last tag. Both formats let the coordinator recover all 1,636 changes. Each reply includes the slice number, including the nine empty replies. The coordinator can distinguish formats by the number of fields.
+
+With one compact JSON reply and final LF per slice, sending runs throughout costs 7,369 o200k_base tokens. Sending pair counts throughout costs 5,458. Counts win on just 10 slices, but those slices save enough tokens to outweigh the other 38. Choosing the cheaper format per slice costs **4,595 tokens**. Choosing the shorter UTF-8 reply also reaches 4,595 on these slices and requires no tokenizer at dispatch. These totals cover reply bodies. They exclude task instructions, calls, and the coordinator's own processing.
+
+Append this replay to the preceding transition scan. It needs Python 3.10+ and Node.js with `js-tiktoken@1.0.21` available.
+
+```python
+import json
+import subprocess
+from itertools import pairwise
+
+runs = [[] for _ in range((n + width - 1) // width)]
+with ZipFile(path) as archive, archive.open("BGL.log") as log:
+    for i, line in enumerate(log):
+        tag = line.split(None, 1)[0]
+        shard_runs = runs[i // width]
+        if tag != b"-" and (not shard_runs or tag != shard_runs[-1]):
+            shard_runs.append(tag)
+
+def body(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+choices = []
+decoded = [Counter(), Counter()]
+previous = [None, None]
+for shard, tags in enumerate(runs):
+    names = [t.decode("ascii") for t in tags]
+    counts = Counter(pairwise(names))
+    rows = [[a, b, count] for (a, b), count in sorted(counts.items())]
+    bounds = [names[0], names[-1]] if names else []
+    packets = [body([shard, names]), body([shard, bounds, rows])]
+    choices.append(packets)
+    for mode, packet in enumerate(packets):
+        worker, *data = json.loads(packet)
+        assert worker == shard
+        if mode == 0:
+            sequence, = data
+            decoded[mode].update(pairwise(sequence))
+            ends = [sequence[0], sequence[-1]] if sequence else []
+        else:
+            ends, triples = data
+            decoded[mode].update({(a, b): count for a, b, count in triples})
+        if ends:
+            if previous[mode] is not None and previous[mode] != ends[0]:
+                decoded[mode][previous[mode], ends[0]] += 1
+            previous[mode] = ends[-1]
+
+truth = {(a.decode(), b.decode()): count for (a, b), count in direct.items()}
+assert all(counter == truth for counter in decoded)
+tokenizer = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(row => row.map(s => enc.encode(s).length))));
+"""
+costs = json.loads(subprocess.check_output(["node", "-e", tokenizer],
+                   input=json.dumps(choices).encode()))
+print("runs, counts, smaller:", sum(a for a,b in costs), sum(b for a,b in costs),
+      sum(min(a,b) for a,b in costs))
+print("counts cheaper, runs cheaper, ties:", sum(b<a for a,b in costs),
+      sum(a<b for a,b in costs), sum(a==b for a,b in costs))
+byte_cost = sum(row[int(len(pair[1].encode()) < len(pair[0].encode()))]
+                for row, pair in zip(costs, choices, strict=True))
+print("choose by bytes:", byte_cost)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
