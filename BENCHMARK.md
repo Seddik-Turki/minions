@@ -7100,3 +7100,64 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert sum(label != new[p] for p,label in stale) == len(gained)+len(cleared)
 print(totals,first)
 ```
+
+### When does sending the release once per reply save tokens?
+
+For the 10,866 shared-path verdicts above, we compared two compact JSON Lines formats. One repeats the wheel filename in each ID. The other starts each worker reply with a line such as `{"release":"pip-20.2-py2.py3-none-any.whl"}`, then sends bare paths and verdicts. The coordinator already knows the expected wheel for that dispatch.
+
+| Maximum verdicts per reply | Replies | Release in every ID (tokens) | Release once per reply (tokens) |
+|---:|---:|---:|---:|
+| 1 | 10,866 | 284,646 | 317,244 |
+| 2 | 5,442 | 284,646 | 229,404 |
+| 16 | 688 | 284,646 | 152,412 |
+| 64 | 183 | 284,646 | 144,234 |
+| 1,000 | 26 | 284,646 | 141,692 |
+
+The header costs more with one verdict per dispatch. At 64 it saves 140,412 serialized reply tokens. Each body was tokenized separately with `o200k_base`, including the final LF. Input prompts, inference overhead and billing are outside this comparison.
+
+The replay checks the header before decoding verdicts. Truncating the header before its LF yields no confirmed rows. Dropping the final LF of a full reply preserves every preceding verdict. Substituting the preceding release in the header rejects the reply. This design depends on preserving the original message boundary: detached bare rows carry no release identity. The example decoder tests framing; a host must also validate IDs and labels against the assignment. The shipped JSONL validator expects verdict rows, so check and remove any custom header before passing rows to it.
+
+Append this block to the preceding Python replay with `js-tiktoken@1.0.21` available to Node.
+
+```python
+releases = [[wheels[i+1].name, wheels[i].name,
+             [[p, new[p]] for p in sorted(old.keys() & new.keys())]]
+            for i, (old, new) in enumerate(zip(inventory,inventory[1:]))]
+js = r"""
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const releases = JSON.parse(fs.readFileSync(0,'utf8'));
+const line = x => JSON.stringify(x)+'\n';
+function decode(text, expected) {
+  const lines = text.split('\n').slice(0,-1);
+  if (!lines.length) return [];
+  const header = JSON.parse(lines.shift());
+  if (header?.release !== expected) throw Error('release mismatch');
+  return lines.map(item => JSON.parse(item));
+}
+for (const width of [1,2,16,64,1000]) {
+  let packets=0, scoped=0, headed=0, recovered=0;
+  for (const [name,old,rows] of releases) {
+    for (let i=0; i<rows.length; i+=width) {
+      const part = rows.slice(i,i+width);
+      const prefix = line({release:name});
+      const body = part.map(line).join('');
+      const packet = prefix+body;
+      const full = decode(packet,name);
+      if (JSON.stringify(full)!==JSON.stringify(part)) throw Error('round trip');
+      let rejected=false;
+      try { decode(line({release:old})+body,name); } catch (e) { rejected=e.message==='release mismatch'; }
+      if (!rejected) throw Error('stale header accepted');
+      if (decode(prefix.slice(0,-1),name).length!==0 ||
+          JSON.stringify(decode(packet.slice(0,-1),name))!==JSON.stringify(part.slice(0,-1))) throw Error('cut');
+      scoped += enc.encode(part.map(([path,label]) => line([name+'/'+path,label])).join('')).length;
+      headed += enc.encode(packet).length;
+      recovered+=full.length;
+      packets++;
+    }
+  }
+  console.log(width,packets,recovered,scoped,headed);
+}
+"""
+subprocess.run(['node','-e',js],input=json.dumps(releases),text=True,check=True)
+```
