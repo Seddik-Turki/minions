@@ -4441,6 +4441,39 @@ print(sum(x > upfront for x in saved), len(saved), sum(saved)/len(saved))
 assert (upfront, sum(full_cost), sum(saved), max(saved)) == (617, 4835, 3292, 499)
 ```
 
+### What if only the replacement log worker sends a header?
+
+Wait until a detail reply goes missing. Ask its replacement for the header of that one slice. All other slices' headers can be reconstructed from their surviving run lists or count tables. If the header settles the leader, stop. Otherwise request the shortlisted counts or full summary using the preceding policy. The replacement needs access to the original slice for both requests.
+
+Across the same 48 single-outage scenarios, the on-demand header requests and replies cost 857 tokens, followed by 1,543 tokens of detail exchanges. That totals **2,400 tokens versus 4,835 for immediate full retries**. The aggregate conceals a tradeoff: the header-first policy was cheaper in 18 outages, tied in nine and cost more in 21. Its largest loss was 24 tokens on slice 8.
+
+Header-first took 81 sequential request/reply exchanges summed across scenarios, versus 48 for immediate full retries. Fifteen scenarios finished in one exchange and 33 needed two. If each additional exchange costs the same fixed overhead, the 2,435-token aggregate saving survives at 73 overhead tokens per exchange and disappears at 74. This sensitivity calculation assumes identical overhead on exchanges shared by both policies. Latency and provider billing were unmeasured.
+
+Append this check to the advance-header cost replay.
+
+```python
+for i, pair in enumerate(choices):
+    worker, *data = json.loads(min(pair, key=lambda s: len(s.encode())))
+    assert worker == i
+    if len(data) == 1:
+        seq, = data
+        fields = [seq[0], seq[-1], len(seq)-1] if seq else []
+    else:
+        ends, triples = data
+        fields = [*ends, sum(n for _, _, n in triples)] if ends else []
+    assert body([i, fields]) == header_bodies[i][0]
+header_queries = [[body([i, "header"]), row[0]] for i, row in enumerate(header_bodies)]
+header_costs = [sum(row) for row in token_rows(header_queries)]
+on_demand = [cost + target_cost.get(i + 1, 0) for i, cost in enumerate(header_costs)]
+rounds = [1 + (i + 1 in target_cost) for i in range(len(headers))]
+print(sum(header_costs), sum(on_demand), sum(full_cost))
+print(sum(x < y for x, y in zip(on_demand, full_cost)), sum(rounds))
+print("equal", sum(x == y for x, y in zip(on_demand, full_cost)))
+delta = [x - y for x, y in zip(on_demand, full_cost)]
+print("largest loss and slice", max(delta), delta.index(max(delta)) + 1)
+assert (sum(on_demand), sum(full_cost), sum(rounds)) == (2400, 4835, 81)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
