@@ -1873,6 +1873,41 @@ for slots in (64, 128, 256, 512, 3911):
           grouped_cost(slots, True, True, costs=counts))
 ```
 
+### Should an audit worker keep large findings after their source disappears from a release?
+
+A coordinator auditing successive wheels can use each release manifest to choose which findings the worker keeps. At 64 slots, keeping findings for the largest bodies in the current release used 86,364,347 source bytes and 10,369 reviews. That saved 14,068,270 bytes and 39 reviews compared with dispatching the largest misses last under LRU. A finding occupies one slot regardless of source size.
+
+| Slots | Keep largest ever seen, reviews | Source bytes | Keep largest in current release, reviews | Source bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 11,008 | 107,735,033 | 10,369 | 86,364,347 |
+| 128 | 10,773 | 98,325,357 | 9,400 | 72,585,272 |
+| 256 | 10,385 | 89,121,204 | 7,300 | 60,373,296 |
+| 512 | 9,627 | 78,834,906 | 4,114 | 55,457,066 |
+| 3,911 | 3,911 | 52,563,186 | 4,114 | 55,457,066 |
+
+The largest wheel contains 507 distinct source bodies. With at least 507 slots the current-release policy keeps every current finding, yet still repeats 203 reviews across gaps where a digest disappears and later returns. With 3,911 slots the historical policy can retain every digest in the study. The cap counts retained findings between releases. Transient review inputs, finding sizes, billing and runtime are outside these totals.
+
+Replay with `releases` from the preceding cache study. Consume resident findings for the current release before admitting new results. Review each missing digest once and retain the chosen findings, breaking size ties by ascending digest. The coordinator needs only the current manifest and resident metadata.
+
+```python
+def retain_largest(slots, current_only):
+    resident = {}
+    reviews = sent = 0
+    for rows in releases:
+        current = dict(rows)
+        for key, size in current.items():
+            if key not in resident:
+                reviews += 1
+                sent += size
+        candidates = current if current_only else {**resident, **current}
+        ordered = sorted(candidates, key=lambda key: (-candidates[key], key))
+        resident = {key: candidates[key] for key in ordered[:slots]}
+    return reviews, sent
+
+for slots in (64, 128, 256, 512, 3911):
+    print(slots, retain_largest(slots, False), retain_largest(slots, True))
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
