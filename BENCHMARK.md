@@ -7525,6 +7525,39 @@ free-sidekick discover leads --provider volcengine-coding-plan --since-catalog b
 free-sidekick discover leads --provider volcengine-coding-plan --token-budget 64000,65536 --since-catalog before.json after.json
 ```
 
+### Would splitting the assignment unlock another catalog candidate?
+
+On the earlier pinned 10,051-listing catalog, the same 17 provider/model pairs across seven provider IDs qualified at both 32,768 input plus 4,096 output tokens and one input plus one output token. Holding the other discovery filters fixed, lowering either budget can only add eligible pairs. Equality at both endpoints therefore covers every positive integer budget inside that rectangle. Splitting this assignment solely to expand the shortlist would add no candidate.
+
+| Requested input / output | Fits | Published limit too small | Capacity unknown |
+| --- | ---: | ---: | ---: |
+| 32,768 / 4,096 | 17 | 11 | 274 |
+| 1 / 1 | 17 | 2 | 283 |
+
+Nine listings moved from too small to unknown as the budget decreased. All 283 unresolved listings at the lower endpoint lacked a usable input limit. For a host seeking an additional route, the next useful evidence is the provider's input limit or a new catalog observation. This replay evaluates published capacity only. A qualifying listing still needs an account-access check and a tool probe.
+
+Pass the earlier raw catalog as the first argument and run from the package root. The replay also checks the exact pair identities at 20 budget combinations.
+
+```python
+import json, subprocess, sys
+
+def budget_report(inputs, outputs):
+    report = json.loads(subprocess.check_output(["node", "bench/survey-provider-leads.mjs",
+        "--exclude-deprecated", "--token-budget", f"{inputs},{outputs}", sys.argv[1]]))
+    assert report["sha256"] == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+    pairs = {(lead["catalogProviderId"], model)
+             for lead in report["leads"] for model in lead["models"]}
+    return pairs, report
+
+base, high = budget_report(32768, 4096)
+floor, low = budget_report(1, 1)
+assert base == floor and len(base) == 17 and len({p for p, _ in base}) == 7
+for inputs in (32768, 16384, 8192, 4096, 2048):
+    for outputs in (4096, 2048, 1024, 512):
+        assert budget_report(inputs, outputs)[0] == base
+print(high["capacityCounts"], low["capacityCounts"], low["unknownLimitCounts"])
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
