@@ -7655,3 +7655,41 @@ print(dict(coverage), first)
 assert coverage['lines'] == 1324123 and coverage['truncated'] == 163
 assert coverage['findings'] == 199 and coverage['truncated_findings'] == 0 and not first
 ```
+
+## Can a worker hand a UTF-16 search column to a byte-oriented reader?
+
+Across the 27 pinned pip wheels, 690,460 Python source lines under `pip/` contain a literal `#`. Counting the first `#` on each line once per release, a one-based UTF-16 column located the right UTF-8 byte on 690,375 lines. On the remaining 85 it pointed one byte early. All 85 incorrect offsets landed on a character boundary, so checking that the offset starts a valid character missed every error. The first example is `pip/_vendor/webencodings/tests.py` line 38 in pip 20.0. The worker reports column 38 and the byte reader needs column 39.
+
+A coordinator opening a search result can convert the prefix to UTF-8 and count its bytes, then check the literal at that position. Include the column unit and whether indexing starts at zero or one in the handoff. This count includes `#` inside strings and repeated source across releases. It measures navigation for this search term only.
+
+Replay after the pinned wheel setup and `audit_rows` definition above, with `wheels` in release order.
+
+```python
+from collections import Counter
+counts = Counter()
+examples = {}
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith('pip/') and path.endswith('.py')):
+                continue
+            for line_no, row in enumerate(audit_rows(archive.read(path)), 1):
+                byte_at = row.find(b'#')
+                if byte_at < 0:
+                    continue
+                prefix = row[:byte_at].decode('utf-8')
+                worker_at = len(prefix.encode('utf-16-le')) // 2
+                counts['hits'] += 1
+                if byte_at == worker_at:
+                    continue
+                counts['shifted'] += 1
+                if worker_at != len(prefix):
+                    counts['also_differs_from_code_points'] += 1
+                counts['inside_utf8_character'] += (row[worker_at] & 0xc0) == 0x80
+                sample = (wheel.name, path, line_no, worker_at + 1, byte_at + 1)
+                examples.setdefault('first', sample)
+                if byte_at - worker_at > counts['largest_shift']:
+                    counts['largest_shift'] = byte_at - worker_at
+                    examples['largest'] = sample
+print(dict(counts), examples)
+```
