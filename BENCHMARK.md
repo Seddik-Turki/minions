@@ -4603,3 +4603,59 @@ print(dict(entries))
 for label, messages in traffic.items():
     print(label, len(messages), token_cost(messages))
 ```
+
+### Can airport workers send percentages for a citywide missing-data ranking?
+
+In the 2013 flights export, rank destinations each month by the share of scheduled flights with a blank arrival delay. For this replay, require at least 100 scheduled flights across the three New York origins combined and include ties at third place. That leaves 648 eligible destination-months. Taking the unweighted mean of the serving airports' exact percentages changed the top-three list in **eight of 12 months**. Across the year it omitted 14 qualifying month/destination entries and added 13 others.
+
+In February, Kansas City (MCI) had 15 missing delays among 102 Newark flights, zero among one JFK flight, and two among 24 LaGuardia flights. The citywide rate was 17/127 (13.39%). Giving the single JFK flight's zero rate the same weight as Newark's 102 flights reduced MCI's score to 7.68%. Washington National (DCA), at 72/839 citywide (8.58%), entered the unweighted list while MCI dropped out.
+
+Have each airport send the missing count and the total scheduled count for each destination. Sum each column before applying the eligibility threshold or dividing. A blank arrival delay is the missing-data condition being measured here. The replay uses exact fractions for ranking and checks every reconstructed rate against counts accumulated directly across all flight rows.
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from fractions import Fraction
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+parts = defaultdict(Counter)
+raw = Counter()
+with source.open(newline="", encoding="utf-8-sig") as f:
+    for row in csv.DictReader(f):
+        key = (int(row["month"]), row["dest"])
+        missing = row["arr_delay"] == ""
+        parts[key][row["origin"], missing] += 1
+        raw[key, missing] += 1
+
+def top_three(rates):
+    cutoff = sorted(rates.values(), reverse=True)[2]
+    return {d for d in rates if rates[d] >= cutoff}
+
+eligible = changed = missed = extra = 0
+for month in range(1, 13):
+    exact, averaged = {}, {}
+    for (m, dest), cells in parts.items():
+        if m != month:
+            continue
+        origins = sorted({origin for origin, _ in cells})
+        responses = [(cells[o, True], cells[o, True] + cells[o, False]) for o in origins]
+        misses, flights = map(sum, zip(*responses))
+        if flights < 100:
+            continue
+        eligible += 1
+        exact[dest] = Fraction(misses, flights)
+        direct = raw[(m, dest), True]
+        assert exact[dest] == Fraction(direct, direct + raw[(m, dest), False])
+        averaged[dest] = sum(Fraction(a, n) for a, n in responses) / len(responses)
+    wanted, reported = top_three(exact), top_three(averaged)
+    changed += wanted != reported
+    missed += len(wanted - reported)
+    extra += len(reported - wanted)
+    print(month, sorted(wanted - reported), sorted(reported - wanted))
+print(eligible, changed, missed, extra)
+for dest in ('MCI', 'DCA'):
+    cells = parts[2, dest]
+    print(dest, [(o, cells[o, True], cells[o, True] + cells[o, False]) for o in sorted({o for o, _ in cells})])
+```
