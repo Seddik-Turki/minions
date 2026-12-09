@@ -4659,3 +4659,48 @@ for dest in ('MCI', 'DCA'):
     cells = parts[2, dest]
     print(dest, [(o, cells[o, True], cells[o, True] + cells[o, False]) for o in sorted({o for o, _ in cells})])
 ```
+
+### Which local volume cutoff preserves every citywide candidate?
+
+To rank destinations with at least 100 scheduled flights across three airports, a worker can nominate destinations with **at least 34 flights locally**. If all three had at most 33, the citywide total could only reach 99. The coordinator must then obtain the missing and scheduled counts from every airport for the nominated destinations, including airports below the local cutoff. Apply the 100-flight eligibility test after that follow-up.
+
+| Local nomination cutoff | Candidate destination-months | Eligible keys lost using only nominated counts | Wrong rate among retained keys | Months with wrong top three using only nominated counts | Eligible keys still lost after follow-up | Months with wrong top three after follow-up |
+|---|---:|---:|---:|---:|---:|---:|
+| 34 | 831 | 23 | 123 | 7 | 0 | 0 |
+| 100 | 548 | 100 | 288 | 11 | 100 | 9 |
+
+The 34-flight nominations included all 648 eligible destination-months and 183 others that the pooled count eliminated. The 100-flight nominations omitted 100 eligible keys before the coordinator had a chance to ask for them. This rule assumes complete, disjoint source rows and a known number of shards. The table measures candidate coverage and ranking accuracy.
+
+Run after the preceding flights rate replay:
+
+```python
+for threshold in (34, 100):
+    stats = Counter()
+    for month in range(1, 13):
+        exact, partial, restored = {}, {}, {}
+        for (m, dest), cells in parts.items():
+            if m != month:
+                continue
+            pairs = [(cells[o, True], cells[o, True] + cells[o, False]) for o in ("EWR", "JFK", "LGA")]
+            missing, total = map(sum, zip(*pairs))
+            if total >= 100:
+                exact[dest] = Fraction(missing, total)
+            flagged = [(a, n) for a, n in pairs if n >= threshold]
+            if not flagged:
+                continue
+            stats["candidates"] += 1
+            if total >= 100:
+                restored[dest] = Fraction(missing, total)
+            miss_sent, rows_sent = map(sum, zip(*flagged))
+            if rows_sent >= 100:
+                partial[dest] = Fraction(miss_sent, rows_sent)
+        assert partial.keys() <= restored.keys() <= exact.keys()
+        if threshold == 34:
+            assert restored == exact
+        stats["missing before follow-up"] += len(exact.keys() - partial.keys())
+        stats["wrong rate among retained"] += sum(partial[d] != exact[d] for d in partial)
+        stats["missing after follow-up"] += len(exact.keys() - restored.keys())
+        stats["wrong top-three months before"] += top_three(partial) != top_three(exact)
+        stats["wrong top-three months after"] += top_three(restored) != top_three(exact)
+    print(threshold, dict(stats))
+```
