@@ -75,6 +75,19 @@ Run `node bin/free-sidekick.mjs providers refresh` for a model-level comparison.
 
 Settings supplied by the launching process take precedence over the checkout configuration file (or `SIDEKICK_ENV_FILE`), followed by saved user settings. The Antigravity workspace enable/disable choice takes precedence for that workspace.
 
+### Find another listing when a model price is missing
+
+Save one catalog snapshot so the price and capacity checks use the same listings. From the Minions checkout, the first command fetches the public catalog and writes it to a new file. The following commands read that file offline.
+
+```sh
+node bin/free-sidekick.mjs discover leads --summary --save-catalog catalog.json
+node bin/free-sidekick.mjs discover leads --provider anyapi --model-key deepseek/deepseek-v4-flash --exclude-deprecated --all-prices-zero --summary catalog.json
+node bin/free-sidekick.mjs discover leads --model-key deepseek/deepseek-v4-flash --exclude-deprecated --all-prices-zero catalog.json
+node bin/free-sidekick.mjs discover leads --model-key deepseek/deepseek-v4-flash --exclude-deprecated --all-prices-zero --token-budget 32768,4096 --summary catalog.json
+```
+
+In the 10,051-listing snapshot, the AnyAPI lookup returned `modelCounts.listed: 1` and `toolCallingWithoutPublishedPrice: 1`. Removing the provider filter found one external candidate with the same key, Obscurify. Adding the task budget returned zero fits and one unknown. The `unknownLimitCounts.input` value of one identifies the fact to check with Obscurify: whether this model accepts 32,768 input tokens when reserving 4,096 for the reply. Confirm account access and try a representative tool call before assigning work. [Pinned replay](../BENCHMARK.md#can-a-host-find-the-same-model-key-elsewhere-when-one-provider-omits-its-price)
+
 ## Local workers: Ollama, LM Studio and llama.cpp
 
 Three named local routes share one harness: `ollama`, `lmstudio` and `llamacpp`. Each serves one selected model, sends no credential and talks only to a loopback origin. The default origins are `http://127.0.0.1:11434` (Ollama), `http://127.0.0.1:1234` (LM Studio local server) and `http://127.0.0.1:8080` (`llama-server`). For LM Studio and llama.cpp, set `SIDEKICK_LMSTUDIO_URL` or `SIDEKICK_LLAMACPP_URL` to another `http://127.0.0.1:PORT` (or `localhost`, `[::1]`) origin. Any other host, scheme, path or credential is refused and nothing is requested.
