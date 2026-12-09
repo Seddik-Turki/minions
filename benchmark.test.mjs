@@ -519,6 +519,20 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   assert.deepEqual([cached.baseline.combinedCacheInclusiveTokens,cached.minions.combinedCacheInclusiveTokens,
     cached.baselineMinusMinionsCacheInclusiveTokens,cached.baselineMinusMinionsReportedTokens],[32,18,14,-4]);
   assert.equal(cached.baselineMinusMinionsCacheInclusivePercent,43.75);
+  const workerCall = minions.results[0].calls[0];
+  const originalReceipts = workerCall.workerReceipts;
+  for (const malformed of [[{}], [null], [{turn:1}], [{delegationId:' ', legacyCallId:0}]]) {
+    workerCall.workerReceipts = malformed;
+    await writeFile(file, JSON.stringify([baseline,minions]));
+    const incomplete = read();
+    assert.equal(incomplete.minions.workerTokenBreakdown,null);
+    assert.equal(incomplete.baselineMinusMinionsCacheInclusivePercent,null);
+    assert.equal(incomplete.minions.reportedInputTokens,8);
+  }
+  workerCall.workerReceipts = [{legacyCallId:'original-tool-call',turn:null}];
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.deepEqual(read(),cached);
+  workerCall.workerReceipts = originalReceipts;
   const zero = report(0,[],empty);
   Object.assign(zero.results[0],{outputTokens:0,cacheReadTokens:0,cacheCreationTokens:0});
   await writeFile(file, JSON.stringify([zero,minions]));

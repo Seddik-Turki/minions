@@ -33,8 +33,10 @@ function summarizeArm(report) {
     const calls = turns.flatMap(turn => turn.calls).filter(call =>
       /^mcp__free-sidekick__(delegate|spawn|wait|wait_many|follow_up|cancel)$/.test(call.tool));
     const receipts = calls.flatMap(call => call.workerReceipts ?? []);
-    const distinctTurns = new Set(receipts.map(r => JSON.stringify([r.delegationId,r.turn,r.legacyCallId])));
-    if (calls.every(call => call.workerReceipts?.length) && usage.observedTurns === distinctTurns.size &&
+    const hasId = id => typeof id === 'string' && id.trim().length > 0;
+    const identified = receipts.every(r => r && (hasId(r.delegationId) || hasId(r.legacyCallId)));
+    const distinctTurns = new Set(receipts.map(r => JSON.stringify([r?.delegationId,r?.turn,r?.legacyCallId])));
+    if (identified && calls.every(call => Array.isArray(call.workerReceipts) && call.workerReceipts.length) && usage.observedTurns === distinctTurns.size &&
         (receipts.length || (usage.reportedInputTokens === 0 && usage.reportedOutputTokens === 0))) {
       const total = sum([usage.reportedInputTokens, usage.reportedOutputTokens]);
       if (total !== null) workerTokenBreakdown = {input:usage.reportedInputTokens, output:usage.reportedOutputTokens, total};
