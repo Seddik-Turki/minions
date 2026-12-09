@@ -5728,6 +5728,47 @@ for (const flags of [[], ['--show-api-host','--show-model-updates']]) {
 }
 ```
 
+### When do separate provider lookups cost more context than one full roster?
+
+Suppose the host already knows the exact provider IDs it wants to review. On the same saved catalog, query each of the 63 candidate providers once at revision `dbb45db7`, using `--exclude-deprecated`. Verify each result against the corresponding entry in the full roster before counting its stdout tokens. Individual outputs range from 152 to 438 tokens. Fetching all 63 separately uses 12,909 tokens for the same listings the full command returns in 5,927.
+
+| Providers reviewed | Which output uses fewer tokens? |
+| --- | --- |
+| 1-22 | Separate lookups for every possible choice of providers |
+| 23-35 | Depends on which providers are selected |
+| 36-63 | One full roster for every possible choice of providers |
+
+Sorting the responses by token count gives exact bounds for any subset of a given size. The 22 longest total 5,839 tokens. Adding the next longest raises the total to 6,031. The 35 shortest total 5,926, just one token below the full roster. Adding the next shortest brings that total to 6,116. This replay charges each CLI response once, including its final LF. It excludes the cost of obtaining the desired provider IDs, request text, cache effects and billing.
+
+Run this CommonJS replay in the checkout with the same pinned catalog and tokenizer as above.
+
+```js
+const {execFileSync}=require('node:child_process'), assert=require('node:assert/strict');
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+const args=['bin/free-sidekick.mjs','discover','leads','--exclude-deprecated',process.argv[2]];
+const full=execFileSync(process.execPath,args),f=JSON.parse(full);
+assert.equal(f.sha256,'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
+const costs = [];
+for (const lead of f.leads) {
+  const bytes = execFileSync(process.execPath,[...args,'--provider',lead.catalogProviderId]);
+  const one = JSON.parse(bytes);
+  assert.equal(one.sha256, f.sha256);
+  assert.deepEqual(one.leads,[lead]);
+  costs.push(enc.encode(bytes.toString('utf8')).length);
+}
+costs.sort((a,b) => a-b);
+const fullTokens = enc.encode(full.toString('utf8')).length;
+function firstAtLeastFull(order) {
+  let sum = 0;
+  for (const [index,cost] of order.entries()) {
+    sum += cost;
+    if (sum >= fullTokens) return [index+1,sum-cost,sum];
+  }
+}
+console.log(costs.length, costs[0], costs.at(-1), costs.reduce((a,b)=>a+b,0));
+console.log(firstAtLeastFull(costs),firstAtLeastFull(costs.slice().reverse()));
+```
+
 ### How many free model options share the same upstream provider?
 
 The 9 December catalog observation contained **11 eligible model IDs and eight distinct upstream provider names**. Ten models listed one named provider each. Only `meta/muse-ember-1.1:free` listed two, Google and Meta. Four different Nemotron model IDs all listed Nvidia alone, so switching between those four would still rely on the same named upstream. Google AI Studio was the sole provider listed for both Gemma models.
