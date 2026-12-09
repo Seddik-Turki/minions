@@ -6788,3 +6788,62 @@ for literal, bitmap in zip(messages[::3], messages[1::3], strict=True):
 
 subprocess.run(['node', '-e', js], input=json.dumps(checked_messages), text=True, check=True)
 ```
+
+## How many flight audit verdicts survive a byte-capped worker reply?
+
+A coordinator assigned one verdict per carrier and date in the pinned 2013 flights export. Across 336,776 flights this produced 5,432 IDs. A worker answers `missing` if any flight for that ID lacks an arrival delay, and `clear` otherwise. Every ID has the same byte length. The verdict varies by two bytes, enough to make a fixed number of IDs per reply unreliable.
+
+| Reply cap (bytes) | Batches allowing either verdict | Batches sized for clear | Replies clipped | Verdicts retained | IDs to retry |
+|---:|---:|---:|---:|---:|---:|
+| 1,024 | 124 | 114 | 67 | 5,288 | 144 |
+| 4,096 | 31 | 28 | 26 | 5,248 | 184 |
+| 8,192 | 16 | 14 | 13 | 5,255 | 177 |
+
+At 4,096 bytes, allowing for either verdict took three extra initial batches and ensured every reply fit. Sizing for the shorter verdict left 184 IDs to retry. The retry planner recovered the other 5,248 in assignment order from LF-terminated lines. These are simulated byte cuts on compact UTF-8 JSON Lines. A provider's output-token limit would require a separate measurement.
+
+Run from the repository root with the pinned flights CSV as the Python script's first argument.
+
+```python
+import csv, hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == 'b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42'
+flags = {}
+with source.open(encoding='utf-8', newline='') as handle:
+    for row in csv.DictReader(handle):
+        key = row['carrier'], int(row['month']), int(row['day'])
+        flags[key] = flags.get(key, False) or row['arr_delay'] == ''
+labels = ['clear', 'missing']
+rows = [[f'{carrier}/{month:02}/{day:02}', labels[flags[carrier, month, day]]]
+        for carrier, month, day in sorted(flags)]
+ids = [row[0] for row in rows]
+def wire(row):
+    return (json.dumps(row, separators=(',', ':')) + '\n').encode()
+checker = 'skills/free-sidekick/validate-batch.mjs'
+with tempfile.TemporaryDirectory() as scratch:
+    spec = Path(scratch, 'spec.json')
+    spec.write_text(json.dumps(dict(ids=ids, labels=labels)), encoding='utf-8')
+    for cap in (1024, 4096, 8192):
+        plan = json.loads(subprocess.check_output(['node', checker, '--plan-jsonl-batches', spec, str(cap)]))
+        batches = plan['batches']
+        assert [i for b in batches for i in range(b['start'], b['endExclusive'])] == list(range(len(rows)))
+        for b in batches:
+            part = ids[b['start']:b['endExclusive']]
+            assert sum(max(len(wire([i, label])) for label in labels) for i in part) == b['maxReplyBytes'] <= cap
+        width = cap // len(wire([ids[0], 'clear']))
+        pieces = [rows[i:i+width] for i in range(0, len(rows), width)]
+        kept, cut, files = [], 0, []
+        for index, piece in enumerate(pieces):
+            body = b''.join(map(wire, piece))
+            path = Path(scratch, f'reply-{index}.jsonl')
+            path.write_bytes(body[:cap])
+            files.append(path)
+            cut += len(body) > cap
+            kept.extend(json.loads(line) for line in body[:cap].split(b'\n')[:-1])
+        confirmed = {i for i, label in kept}
+        assert kept == [row for row in rows if row[0] in confirmed]
+        retry = json.loads(subprocess.check_output(['node', checker, '--plan-jsonl-retry', spec, *files]))
+        assert retry == dict(kept=kept, retryIds=[i for i in ids if i not in confirmed])
+        print(cap, len(batches), len(pieces), cut, len(kept), len(rows)-len(kept))
+```
