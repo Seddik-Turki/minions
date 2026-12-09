@@ -5137,3 +5137,43 @@ for airport in ("EWR", "JFK", "LGA"):
                 outcomes["wrong in December"] += 1
 print(dict(sorted(outcomes.items())))
 ```
+
+### How should a returning worker catch up across several missed months?
+
+For each airport, try every pair of 2013 months separated by at least two monthly updates. Across the 165 independent scenarios, one request naming the airport, last held month and target month cost 1,320 tokens in total. The table charges that request under all three policies and charges each compact JSON reply separately with its final LF.
+
+| Reply policy | Reply messages | Reply tokens | Request and reply tokens |
+|---|---:|---:|---:|
+| Replay every intervening monthly update | 825 | 15,984 | 17,304 |
+| Send one update from the held roster to the target roster | 165 | 5,762 | 7,082 |
+| Replace the roster with the target month's full list | 165 | 31,039 | 32,359 |
+
+All three reconstructed the exact target roster in every scenario. The direct update carries both month IDs and omits membership changes that cancel before the target month. It requires the worker to know the coordinator's exact starting roster. A full replacement works when the coordinator has lost its starting state. Replaying monthly updates also restores the intervening history if the application needs it. The comparison holds the request format fixed and measures message bodies on this export.
+
+```python
+requests, replayed, direct, replacements = [], [], [], []
+for airport in ("EWR", "JFK", "LGA"):
+    rosters = {m: {d for (month, d), cells in parts.items()
+                   if month == m and cells[airport, True] + cells[airport, False]}
+               for m in range(1, 13)}
+    for start in range(1, 11):
+        for end in range(start + 2, 13):
+            requests.append(body(airport, start, end))
+            held = rosters[start].copy()
+            for month in range(start + 1, end + 1):
+                drop, add = updates[month, airport]
+                replayed.append(body(month, airport, sorted(drop), sorted(add)))
+                held = (held - drop) | add
+            packet = body(airport, start, end, sorted(rosters[start] - rosters[end]),
+                          sorted(rosters[end] - rosters[start]))
+            direct.append(packet)
+            origin, base, target, drop, add = json.loads(packet)
+            assert (origin, base, target) == (airport, start, end)
+            restored = (rosters[base] - set(drop)) | set(add)
+            replacement = body(end, airport, sorted(rosters[end]))
+            replacements.append(replacement)
+            assert held == restored == set(json.loads(replacement)[2]) == rosters[end]
+print(len(requests), token_cost(requests))
+for replies in (replayed, direct, replacements):
+    print(len(replies), token_cost(replies))
+```
