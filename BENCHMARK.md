@@ -3729,6 +3729,8 @@ Use `--owner-rule balanced-local-pairs --workers 5 --transfers` in the node-owne
 | November | 19,705 | 17,296 | 17,296 |
 | December | 17,323 | 14,979 | 14,979 |
 
+To reproduce the load-aware peak from the CLI, run `python bench/replay-bgl-node-owners.py BGL.zip --workers 5 --owner-rule balanced-local-pairs --transfers` and take the maximum of each month's `nodeOwnedRows` array. Its entries are tagged rows assigned to workers 0 through 4. July returns `[1655,23,1651,1651,1651]`; September returns `[6929,6930,6948,6945,6942]`. The separate `forcedPeakRows` field counts only rows whose node has a single eligible owner and gives a lower bound.
+
 Both assignments send the same 29,885 remote pairs over six months. In September, moving only equal-cost assignments lowered the peak to 6,948 rows, nine above the average-load lower bound of 6,939. In August, October, November and December the load-aware assignment reaches the forced peak. No assignment preserving the minimum pair traffic can improve those four peaks. The load-aware rule also assumes the coordinator knows each node's monthly source-row count.
 
 
