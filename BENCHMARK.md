@@ -7984,3 +7984,38 @@ for rule in ('equal days', 'scheduled flights', 'previous month'):
         peaks.append(max(actual))
     print(rule, peaks, sum(peaks))
 ```
+
+### When is a shared queue worth another worker handoff?
+
+Use the same February–December jobs and eight workers. Put each month's airport-days in date and airport order. Give the next consecutive batch to the first available worker, breaking simultaneous availability by worker number. The coordinator can dispatch on completion without knowing any day's eventual scan length. Model a constant setup cost per batch on the receiving worker in units of one row inspection, with no contention at the coordinator. Each month starts after the previous month finishes.
+
+| Days per batch | Assignments | Zero setup | Setup 5 | Setup 20 | Setup 100 |
+|---|---:|---:|---:|---:|---:|
+| 1 | 1,002 | 7,254 | 7,895 | 9,915 | 20,117 |
+| 2 | 504 | 7,922 | 8,302 | 9,313 | 14,818 |
+| 4 | 257 | 9,057 | 9,246 | 9,812 | 12,712 |
+| 8 | 131 | 10,401 | 10,496 | 10,781 | 12,395 |
+| 16 | 66 | 12,839 | 12,894 | 13,059 | 13,939 |
+| One static assignment per worker per month, equal day counts | 88 | 10,786 | 10,841 | 11,006 | 11,886 |
+
+Without setup overhead, dispatching one day at a time had the lowest sum of monthly finish times. At a setup cost of 20 inspections, pairs of days performed best among the tested policies. At 100, assigning the whole month up front to the eight workers won. The static row adds one setup interval to each monthly peak because all eight workers receive their assignments together. These are modeled tradeoffs for an indexed dataset. Choosing a batch size for a live worker also requires measuring its setup time relative to a row inspection.
+
+Replay after building `jobs` in the previous section.
+
+```python
+for width in (1, 2, 4, 8, 16):
+    counts = 0
+    finish = [0] * 4
+    for month in range(2, 13):
+        costs = [jobs[key][1] for key in sorted(jobs) if key[0].month == month]
+        packets = [sum(costs[i:i+width]) for i in range(0, len(costs), width)]
+        assert sum(packets) == sum(costs)
+        counts += len(packets)
+        for j, fee in enumerate((0, 5, 20, 100)):
+            ready = [0] * 8
+            for work in packets:
+                worker = min(range(8), key=ready.__getitem__)
+                ready[worker] += fee + work
+            finish[j] += max(ready)
+    print(width, counts, finish)
+```
