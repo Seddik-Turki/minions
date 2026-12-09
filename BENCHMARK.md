@@ -7475,6 +7475,68 @@ assert (dropped, incomplete) == (5, 4)
 assert sum(((n + 2) // 3) * count for n, count in widths.items()) == 257
 ```
 
+### Can several figure questions share one three-image call?
+
+The one-question planner produces 257 batches from 188 papers. Keep each batch intact, but let questions from the same paper share a call when their combined image roster fits the three-attachment limit. Every question still receives its original wording, batch number and ordered list of relevant images. The coordinator retains the complete assignment roster.
+
+| Maximum question batches per call | Planned calls | Image attachments | Papers needing fewer calls |
+| ---: | ---: | ---: | ---: |
+| 1 | 257 | 322 | 0 |
+| 2 | 205 | 294 | 49 |
+| 3 | 198 | 290 | 49 |
+| 4 | 195 | 289 | 49 |
+
+Allowing two batches per call removes 52 planned calls. With four allowed, the plan sends each of the 289 distinct paper-local images once. The search minimizes calls first and attachments second, with no cross-paper grouping. These are input assignments. Whether a worker answers every question correctly in a shared call requires a separate inference trial.
+
+Run `python bench/plan-qasper-figure-batches.py ARCHIVE --number-batches` and load its JSON output as `plan`. The following replay searches every grouping per paper and checks that every question's original image list can be reconstructed from the combined packet. No paper in this archive has more than four batches.
+
+```python
+import json
+from functools import lru_cache
+from collections import defaultdict
+from itertools import combinations
+
+by_paper = defaultdict(list)
+for batch in plan["batches"]:
+    by_paper[batch["paperId"]].append(batch)
+
+def assign(paper, batches, limit):
+    @lru_cache(None)
+    def solve(pending):
+        if not pending:
+            return (0, 0), ()
+        options = []
+        for count in range(min(limit, len(pending))):
+            for others in combinations(pending[1:], count):
+                group = (pending[0],) + others
+                images = {img for i in group for img in batches[i]["images"]}
+                if len(images) > 3:
+                    continue
+                rest = tuple(i for i in pending if i not in group)
+                (calls, loads), tail = solve(rest)
+                options.append(((calls + 1, loads + len(images)), (group,) + tail))
+        return min(options)
+    cost, groups = solve(tuple(range(len(batches))))
+    restored = {}
+    for group in groups:
+        images = list(dict.fromkeys(img for i in group for img in batches[i]["images"]))
+        tasks = [[batches[i]["questionId"], batches[i]["batchNumber"], batches[i]["question"],
+                  [images.index(img) for img in batches[i]["images"]]] for i in group]
+        packet = json.loads(json.dumps([paper, images, tasks]))
+        for qid, number, question, offsets in packet[2]:
+            key = (packet[0], qid, number)
+            assert key not in restored
+            restored[key] = (question, [packet[1][j] for j in offsets])
+    assert restored == {(paper, b["questionId"], b["batchNumber"]): (b["question"], b["images"])
+                        for b in batches}
+    return cost
+
+for limit in (1, 2, 3, 4):
+    results = [assign(paper, batches, limit) for paper, batches in by_paper.items()]
+    print(limit, sum(c for c, _ in results), sum(a for _, a in results),
+          sum(c < len(b) for (c, _), b in zip(results, by_paper.values())))
+```
+
 ### Which figure assignments also have text evidence?
 
 Of the 391 QASPER annotations citing an image, 183 also cite nonblank text outside the marked figure captions. Across 253 questions with image citations, 94 have only mixed annotations among their image-citing answers, 109 have only image-only annotations among those answers, and 50 have both. For example, annotation `72f1d379224d326ed9c9d8b2b2d01394c9e19a93` for "How is intent annotated?" in paper `1911.10742` cites both `3-Table1-1.png` and paragraph S3P1.
