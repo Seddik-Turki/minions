@@ -2054,6 +2054,43 @@ for slots in (64, 128, 256, 512, 1024, 3911):
           sent - base_bytes, sum(a != b for a, b in zip(actual, baseline, strict=True)))
 ```
 
+### Can two checks share an audit result for the same file?
+
+A worker can read each distinct source body once and run both whitespace checks. The coordinator must preserve the result of each check separately. Reusing the leading-tab verdict as the trailing-whitespace verdict would silently clear every affected path in this corpus: 19 distinct bodies, appearing at 41 release/path occurrences in 19 wheels. Across those occurrences it loses 580 line citations. For example, lines 36 and 38 of `pip/_vendor/__init__.py` in pip 20.2 both end in a space and neither starts with a tab.
+
+For a coordinator requesting both checks together, store one compact JSON Lines record per digest with the form `[digest,[leadingTabLines,trailingWhitespaceLines]]`. Across 3,911 distinct bodies, the two single-check stores take 563,949 bytes and the joint store takes 301,912 bytes. Decoding the joint store reconstructs both original stores record for record. The 262,037-byte saving assumes a shared, versioned definition of both checks and their order. An empty list records a completed check with zero hits. If a check has not run, leave it pending instead of emitting an empty list.
+
+Replay with the two verified record maps and pinned wheels from the storage study above. Both formats include a final LF per record. The comparison measures serialized result bytes.
+
+```python
+different = {key for key in tab_lines if tab_lines[key] != trailing_lines[key]}
+affected = []
+wrong_citations = 0
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for name in sorted(archive.namelist()):
+            if name.startswith("pip/") and name.endswith(".py"):
+                key = digest(archive.read(name))
+                if key in different:
+                    hits = json.loads(trailing_lines[key])[1]
+                    affected.append((wheel.name, name, hits))
+                    wrong_citations += len(hits)
+
+joint_bytes = separate_bytes = 0
+for key in tab_lines:
+    first, second = tab_lines[key], trailing_lines[key]
+    line_lists = [json.loads(row)[1] for row in (first, second)]
+    joint = record(key, line_lists)
+    saved_key, (tab_hits, trailing_hits) = json.loads(joint)
+    assert record(saved_key, tab_hits) == first
+    assert record(saved_key, trailing_hits) == second
+    joint_bytes += len(joint)
+    separate_bytes += len(first) + len(second)
+print(len(different), len(affected), len({w for w, _, _ in affected}), wrong_citations)
+print(affected[0])
+print(separate_bytes, joint_bytes)
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
