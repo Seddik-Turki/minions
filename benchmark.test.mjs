@@ -1261,6 +1261,13 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.equal(run('Example').lookup.status,'absent');
   assert.equal(run('priced','--summary').lookup.documentation,'https://example.test/pricing');
   assert.deepEqual(run('priced').lookup.counts,{listed:10,toolCalling:8,toolCallingWithZeroTokenPrices:0,toolCallingWithoutPublishedPrice:4,toolCallingWithUnreadablePrice:3});
+  const unpriced = run('priced','--model-key','missing').lookup;
+  assert.equal(unpriced.counts.listed,10);
+  assert.deepEqual(unpriced.modelCounts,{listed:1,toolCalling:1,toolCallingWithZeroTokenPrices:0,
+    toolCallingWithoutPublishedPrice:1,toolCallingWithUnreadablePrice:0});
+  assert.equal(run('priced','--model-key','textZero').lookup.modelCounts.toolCallingWithUnreadablePrice,1);
+  assert.equal(run('priced','--model-key','toString').lookup.modelCounts.listed,0);
+  assert.equal(Object.hasOwn(run('priced').lookup,'modelCounts'),false);
   assert.equal(run('groq').lookup.status,'already-integrated');
   assert.equal(run('toString').lookup.status,'absent');
   assert.deepEqual(run('example','--summary').leads,{providers:1,modelListings:1});

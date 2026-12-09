@@ -35,6 +35,17 @@ function zeroTokenPrices(model) {
   return model.cost?.input === 0 && model.cost?.output === 0;
 }
 
+function priceCounts(listings) {
+  const tools = listings.filter(model => model.tool_call === true);
+  const priced = tools.filter(model => model.cost?.input != null && model.cost?.output != null);
+  const unreadable = priced.filter(({cost}) =>
+    ![cost.input, cost.output].every(price => Number.isFinite(price) && price >= 0));
+  return {listed:listings.length, toolCalling:tools.length,
+    toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
+    toolCallingWithoutPublishedPrice:tools.length - priced.length,
+    toolCallingWithUnreadablePrice:unreadable.length};
+}
+
 function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -87,15 +98,12 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     else if (Object.hasOwn(catalog,providerId)) status = 'no-eligible-listings';
     if (status === 'no-eligible-listings') {
       const listings = Object.values(catalog[providerId].models);
-      const tools = listings.filter(model => model.tool_call === true);
-      const priced = tools.filter(model => model.cost?.input != null && model.cost?.output != null);
-      const unreadable = priced.filter(({cost}) =>
-        ![cost.input, cost.output].every(price => Number.isFinite(price) && price >= 0));
+      const models = catalog[providerId].models;
+      const scoped = modelKey === undefined ? {} : {
+        modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [])
+      };
       const documentation = catalog[providerId].doc;
-      return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:{listed:listings.length, toolCalling:tools.length,
-        toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
-        toolCallingWithoutPublishedPrice:tools.length - priced.length,
-        toolCallingWithUnreadablePrice:unreadable.length}};
+      return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings), ...scoped};
     }
     return {providerId,status};
   });
