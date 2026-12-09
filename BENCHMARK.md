@@ -4375,7 +4375,7 @@ For the 33 single-slice outages still unresolved, ask the replacement worker for
 
 Run `python bench/merge-log-transitions.py replies.jsonl --slices 48 --plan-leader` to generate `leaderPlan`. It asks for headers from absent slices first. With all boundaries known, it reports exact leaders, a certified leader with a minimum count, or per-slice requests for full or selected counts. Use the tagged header form `["header",[slice,fields]]` for header input.
 
-For a selective request, save `[slice,[[fromTag,toTag],...]]` as UTF-8 JSON. Pipe that slice into `python bench/summarize-log-transitions.py --slice ID --count-request request.json`. The reply is `[slice,[count,...]]` in request order.
+For a selective request, save `[slice,[[fromTag,toTag],...]]` as UTF-8 JSON. Pipe that slice into `python bench/summarize-log-transitions.py --slice ID --count-request request.json`. The reply is `[slice,[count,...]]` in request order. Collect the replies in JSONL and rerun the merger on the same original slice packets with `--count-replies counts.jsonl`. The resulting `leaderPlan` gives the exact maximum and all ties. Other transition counts may still be lower bounds. The positional count vectors must come from the requests generated for this input.
 
 Of the 33 follow-ups, 24 needed two pair counts, six needed three, one needed five, one needed six, and one used the full summary. All 32 selective replies recovered the winning pair and its exact count of 194. Including the full fallback, the requests cost 777 tokens and replies cost 766, for **1,543 tokens**. Always asking for the full summary cost 165 request tokens and 4,483 reply tokens, or **4,648 tokens**. The selective policy used fewer tokens in 29 of the 33 individual exchanges.
 

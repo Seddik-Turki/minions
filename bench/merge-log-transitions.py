@@ -129,22 +129,59 @@ def leader_plan(result):
     return {"status": "need_counts", "requests": [[i, candidates] for i, _ in unresolved]}
 
 
+def resolve_leader(result, plan, lines):
+    if plan["status"] != "need_counts":
+        raise ValueError("the current leader plan has no targeted count requests")
+    requests = dict(plan["requests"])
+    limits = dict(result["unresolvedSliceChanges"])
+    totals = {(a, b): n for a, b, n in result["transitions"]}
+    candidates = [tuple(pair) for pair in plan["requests"][0][1]]
+    for number, line in enumerate(lines, 1):
+        try:
+            reply = json.loads(line)
+            if not isinstance(reply, list) or len(reply) != 2:
+                raise ValueError("expected [slice,counts]")
+            i, counts = reply
+            if type(i) is not int or i not in requests:
+                raise ValueError("unexpected or repeated slice ID")
+            if not isinstance(counts, list) or len(counts) != len(requests[i]):
+                raise ValueError("expected one count per requested transition")
+            limit = limits[i]
+            if any(type(n) is not int or not 0 <= n <= (limit + 1) // 2 for n in counts) or sum(counts) > limit:
+                raise ValueError("counts exceed the header bounds or are invalid")
+            for pair, n in zip(candidates, counts, strict=True):
+                totals[pair] += n
+            del requests[i]
+        except ValueError as exc:
+            raise ValueError(f"count reply line {number}: {exc}") from exc
+    if requests:
+        raise ValueError(f"missing count replies for slices {sorted(requests)}")
+    peak = max(totals[p] for p in candidates)
+    return {"status": "exact", "leaders": [list(p) for p in candidates if totals[p] == peak], "count": peak}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("replies", type=Path, help="UTF-8 JSONL file of complete replies in any order")
     parser.add_argument("--slices", required=True, type=int, help="number of slices, numbered from zero")
     parser.add_argument("--plan-leader", action="store_true",
                         help="report the leading changes or plan requests for missing evidence")
+    parser.add_argument("--count-replies", type=Path, metavar="JSONL",
+                        help="resolve this plan using the ordered counts returned for each requested slice")
     args = parser.parse_args()
     if args.slices < 1:
         parser.error("--slices must be positive")
     try:
         with args.replies.open(encoding="utf-8-sig") as source:
             result = merge(source, args.slices)
+        if args.plan_leader or args.count_replies is not None:
+            plan = leader_plan(result)
+            if args.count_replies is not None:
+                with args.count_replies.open(encoding="utf-8-sig") as source:
+                    plan = resolve_leader(result, plan, source)
+            result["leaderPlan"] = plan
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
-    if args.plan_leader:
-        result["leaderPlan"] = leader_plan(result)
     print(json.dumps(result, separators=(",", ":")))
 
 
