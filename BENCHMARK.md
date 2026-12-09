@@ -4431,3 +4431,48 @@ winners, asked = query_top_reach({"A": 4, "B": 3, "C": 3, "D": 2},
                                 {"A": 3, "B": 3, "C": 3, "D": 1}.__getitem__, 2)
 assert winners == {"A": 3, "B": 3, "C": 3} and asked == ["A", "B", "C"]
 ```
+
+### Should the coordinator request 23 node counts or ask a worker for the ranking?
+
+When one worker can compute the full monthly ranking, asking it directly for the top three, including ties and exact counts, costs **237 tokens** across six months. The coordinator's adaptive lookup costs **536 tokens** when it already holds the event totals. Acquiring the event totals specifically for this task adds 730 tokens, bringing that strategy to 1,266.
+
+| Available information and request | Request and reply bodies | Body tokens |
+|---|---:|---:|
+| Worker returns all distinct-node counts | 12 | 725 |
+| Worker returns the top three with ties | 12 | 237 |
+| Coordinator has event totals and queries individual counts | 46 | 536 |
+| Coordinator first requests event totals, then queries counts | 58 | 1,266 |
+
+The 23 individual requests cost 237 tokens and their replies cost 299. Existing totals make this exchange cheaper than returning all counts, but computing the ranking at the worker uses fewer tokens and rounds when it has the necessary data. This replay assumes one authoritative monthly count source and compares compact JSON bodies with one final LF each, measured separately with o200k_base. Worker computation, prompts, envelopes and billing are outside these totals.
+
+Run with the preceding BGL replay variables and the aircraft-ranking study's `token_cost` helper.
+
+```python
+import json
+
+def body(*fields):
+    return json.dumps(fields, separators=(",", ":")) + "\n"
+
+traffic = defaultdict(list)
+for month, raw_events in sorted(rows.items()):
+    m = month.decode()
+    events = {t.decode(): n for t, n in sorted(raw_events.items())}
+    reach = {t.decode(): len(ids) for t, ids in sorted(nodes[month].items())}
+    expected = {t: reach[t] for t in sorted(top_tags(reach, 3))}
+    traffic["all"].extend([body(m, "all"), body(m, reach)])
+    traffic["worker top three"].extend([body(m, "top", 3), body(m, expected)])
+    traffic["load events"].extend([body(m, "events"), body(m, events)])
+    def ask(tag):
+        request = body(m, tag)
+        qmonth, qtag = json.loads(request)
+        reply = body(qmonth, qtag, reach[qtag])
+        rmonth, rtag, count = json.loads(reply)
+        assert (rmonth, rtag) == (m, tag)
+        traffic["follow-up requests"].append(request)
+        traffic["follow-up replies"].append(reply)
+        return count
+    winners, _ = query_top_reach(json.loads(traffic["load events"][-1])[1], ask, 3)
+    assert winners == expected
+for label, messages in traffic.items():
+    print(label, len(messages), token_cost(messages))
+```
