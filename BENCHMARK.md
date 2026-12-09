@@ -1516,6 +1516,46 @@ for width in (len(rows), 256, 64, 16):
         print(width, len(chunks), token_counts.strip(), len(result['retryIds']), len(result['kept']))
 ```
 
+### Which audit reply width is cheapest when the host pays for a retry?
+
+Use the same 3,911 verdicts and assume exactly one first reply loses its closing bracket and final LF. The host receives and pays for that truncated text. It sends the missing string IDs as one compact JSON array. The worker returns those verdicts in full. Keep all other replies. Enumerate every choice of the damaged reply, including the short final batch.
+
+| Maximum verdicts per reply | Clean reply tokens | One retry, minimum | One retry, mean | One retry, maximum |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,911 | 22,468 | 55,669 | 55,669.0 | 55,669 |
+| 256 | 22,498 | 23,139 | 24,574.9 | 24,804 |
+| 64 | 22,590 | 22,655 | 23,127.5 | 23,168 |
+| 16 | 22,956 | 23,021 | 23,093.5 | 23,102 |
+
+Width 16 beats width 64 by only **34 message-body tokens on average** under one uniformly placed truncation. It sends 245 initial replies to width 64's 62. Even one additional token of framing per initial reply reverses their order. If instead a run has either zero truncations or one uniformly placed truncation, width 16 beats width 64 on expected body tokens only when the chance of a truncation exceeds about 91.5%. That threshold assumes the same run-level chance at both widths. Actual interruption rates, prompts and provider framing were unmeasured.
+
+Continue the preceding replay. Each body is tokenized independently, including the damaged text exactly as received. The identity at the end checks the aggregate: across all possible failures, each original reply is replaced once by its damaged form and then returned intact once.
+
+```python
+from fractions import Fraction
+
+def token_lengths(bodies):
+    js = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+    const a=JSON.parse(require('fs').readFileSync(0,'utf8'));
+    console.log(JSON.stringify(a.map(s=>enc.encode(s).length)));"""
+    result = subprocess.check_output(['node', '-e', js], input=json.dumps(bodies), text=True)
+    return json.loads(result)
+
+for width in (3911, 256, 64, 16):
+    chunks = [rows[start:start + width] for start in range(0, len(rows), width)]
+    good = [wire(chunk) for chunk in chunks]
+    damaged = [body[:-2] for body in good]
+    requests = [wire([path_id for path_id, _ in chunk]) for chunk in chunks]
+    n = len(chunks)
+    lengths = token_lengths(good + damaged + requests)
+    clean = sum(lengths[:n])
+    # Other first replies arrive intact. Retry the damaged one with the same verdicts.
+    totals = [clean - lengths[i] + lengths[n+i] + lengths[2*n+i] + lengths[i]
+              for i in range(n)]
+    assert sum(totals) == n * clean + sum(lengths[n:])
+    print(width, n, clean, min(totals), float(Fraction(sum(totals), n)), max(totals))
+```
+
 ### Does the previous release help a worker choose which changed files to inspect?
 
 Assume the previous release had a complete trailing-whitespace audit. On the next release, open one ticket for each new or changed Python path. A worker can inspect a limited number of tickets. One queue starts with the smallest current files. The other first checks paths with a finding in the previous release, then uses the same size and path ordering. Current file sizes and digests come from the new manifest. Both queues are frozen before scoring against the new release.
