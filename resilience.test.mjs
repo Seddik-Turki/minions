@@ -1092,15 +1092,18 @@ test('a newer, shorter limit seen after an external reset replaces the stale sib
   const worker = await freshWorker('external-reset-shorter');
   t.after(() => fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o644));
   let resetDone = 0;
-  const {jobA} = await inFlightRun(t, worker, events => {
+  const {jobA} = await inFlightRun(t, worker, async events => {
     cliReset(events);
-    resetDone = Date.now();
+    const history = fs.readFileSync(process.env.SIDEKICK_MEMORY, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    resetDone = Date.parse(history.findLast(row => row.kind === 'cooldown_reset').time);
+    // The router treats equal millisecond timestamps as covered by the reset.
+    while (Date.now() <= resetDone) await new Promise(resolve => setTimeout(resolve, 1));
     // Saving fails from here on, so only the in-memory entry can hold job A's new limit.
     fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o444);
   }, () => new Response('{}', {status: 429, headers: {'retry-after': '120'}}));
   const limited = jobA.attempts[0];
   assert.equal(limited.reason, 'rate_limited');
-  assert.ok(limited.cooldownObservedAt >= resetDone - 1000, 'observed after the reset');
+  assert.ok(limited.cooldownObservedAt > resetDone, 'observed after the reset');
   const groq = (await worker.catalog()).find(r => r.id === 'groq');
   assert.equal(groq.cooldownUntil, limited.cooldown, 'the newer 120 s limit is kept, not lost behind the stale hour');
   assert.ok(groq.cooldownUntil < Date.now() + 200000);
