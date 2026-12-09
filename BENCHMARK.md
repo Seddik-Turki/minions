@@ -8209,3 +8209,49 @@ for (const [cap, turns] of JSON.parse(require('node:fs').readFileSync(0, 'utf8')
 """
 subprocess.run(['node', '-e', count_batches], input=json.dumps(batches), text=True, check=True)
 ```
+
+### Does the observed 127-token reply establish a 128-token budget?
+
+For a worker asked about 64 dates, a valid compact reply of 64 ones followed by LF takes 129 tokens with `o200k_base`. A row position of one means the first row is the witness. The pinned export also contains real over-budget replies. Testing every contiguous calendar window independently at each airport gives the following results. This window sweep includes possible requests outside the previous coordinator's chosen partition.
+
+| Dates in request | Windows tested | Over 128 reply tokens | Largest reply |
+|---:|---:|---:|---:|
+| 63 | 909 | 0 | 127 |
+| 64 | 906 | 26 | 129 |
+
+For example, the LGA reply covering June 8 through August 10 inclusive needs 129 tokens. The observed 127-token peak in the previous table applies to those eight exchanges. A host using a hard limit needs to check the permitted reply format as well as the chosen partition. These counts cover only the compact array and final LF.
+
+Replay after the preceding blocks.
+
+```python
+from datetime import date
+calendar = sorted(date(2013, int(m), int(d)) for m, d in dates)
+windows = {}
+for site in sites:
+    windows[site] = []
+    for day in calendar:
+        rows = days[site, str(day.month), str(day.day)]
+        windows[site].append(next((i for i in range(len(rows), 0, -1) if rows[i-1]), None))
+calendar = [day.isoformat() for day in calendar]
+counter = """
+const data = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+for (const width of [63,64]) {
+    let over = 0, peak = 0, first = null;
+    for (const [site, values] of ['LGA','JFK','EWR'].map(site => [site, data.windows[site]])) {
+        for (let i = 0; i + width <= values.length; i++) {
+            const body = JSON.stringify(values.slice(i,i+width)) + '\\n';
+            const tokens = enc.encode(body).length;
+            peak = Math.max(peak,tokens);
+            if (tokens > 128) {
+                over++;
+                first ??= [site, data.calendar[i], data.calendar[i+width-1]];
+            }
+        }
+    }
+    console.log(width, over, peak, first);
+}
+"""
+subprocess.run(['node','-e',counter], input=json.dumps(dict(calendar=calendar,windows=windows)),
+               text=True, check=True)
+```
