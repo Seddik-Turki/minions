@@ -795,20 +795,20 @@ async function doctor(options) {
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
       line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
-      console.log(`     Node or the checkout may have moved. From your current Minions checkout, run: ${reinstall}`);
+      console.log(`     Node or the checkout may have moved. From this directory, run: ${reinstall}`);
       console.log('     (Leave out --fallback to keep the saved fallback choice.)');
     }
   };
-  const projectArg = ' --workspace <project>   (project: ' + workspace + ')';
+  const projectArg = ' --workspace ' + shellArgument(workspace);
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
-  else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg);
+  else showRegistration('Claude Code project registration (.mcp.json)', claude, launcher + ' install --host claude' + projectArg);
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
-  showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg);
-  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex');
+  showRegistration('Codex project registration (.codex/config.toml)', codexProject, launcher + ' install --host codex' + projectArg);
+  showRegistration(`Codex user registration (${codexUserFile})`, codexUser, launcher + ' install --scope user --host codex');
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
     line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
   console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');

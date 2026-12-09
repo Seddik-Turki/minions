@@ -2545,7 +2545,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
 });
 test('doctor reports each registration as verified, stale, unknown or absent, per host and scope', async t => {
   const {dir} = await ownedTempDir(t, 'minions-doctor-stale-');
-  const project = path.join(dir, 'project'), home = path.join(dir, 'home'), codexHome = path.join(home, '.codex');
+  const project = path.join(dir, 'project with spaces'), home = path.join(dir, 'home'), codexHome = path.join(home, '.codex');
   await mkdir(path.join(project, '.codex'), {recursive: true});
   await mkdir(codexHome, {recursive: true});
   await writeFile(path.join(dir, 'offline.mjs'), "globalThis.fetch = async () => { throw Error('offline'); };");
@@ -2558,23 +2558,26 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
     'command = "node"', `args = ${JSON.stringify([launcher, 'serve', '--workspace', project])}`, '# free-sidekick:end', ''].join('\n');
   async function doctor(files) {
     for (const [file, text] of Object.entries(files)) text === null ? await rm(file, {force: true}) : await writeFile(file, text);
-    const out = execFileSync(process.execPath, [bin, 'doctor', '--workspace', project], {encoding: 'utf8', env: {...env,
+    const out = execFileSync(process.execPath, [bin, 'doctor', '--workspace', project], {cwd:dir, encoding: 'utf8', env: {...env,
       HOME: home, USERPROFILE: home, CODEX_HOME: codexHome, SIDEKICK_GROQ_FREE_KEY: 'synthetic-secret-value',
       NODE_OPTIONS: '--import=' + pathToFileURL(path.join(dir, 'offline.mjs')).href}});
     assert.doesNotMatch(out, /synthetic-secret-value/, 'no credential is printed');
     return out;
   }
+  const relativeBin = path.relative(dir, bin).split(path.sep).join('/');
+  const scriptArg = /^[a-z0-9_./:-]+$/i.test(relativeBin) ? relativeBin : `'${relativeBin}'`;
+  const repair = `run: node ${scriptArg} install`;
   const claude = 'Claude Code project registration (.mcp.json)', codexProject = 'Codex project registration (.codex/config.toml)';
   const codexUser = `Codex user registration (${userToml})`;
   const staleLine = (what, launcher) => ` !! ${what} points to a Minions launcher that is missing or not a file: ${launcher}`;
   // Every registration stale (moved checkout): one line and one reinstall command per host and scope.
   let out = await doctor({[claudeFile]: claudeEntry('node', [gone, 'serve', '--workspace', project]), [projectToml]: tomlEntry(gone), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(staleLine(claude, gone)), out);
-  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host claude --workspace <project>   (project: ${project})`));
+  assert.ok(out.includes(`${repair} --host claude --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexProject, gone)));
-  assert.ok(out.includes(`run: node bin/free-sidekick.mjs install --host codex --workspace <project>   (project: ${project})`));
+  assert.ok(out.includes(`${repair} --host codex --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexUser, gone)));
-  assert.ok(out.includes('run: node bin/free-sidekick.mjs install --scope user --host codex'));
+  assert.ok(out.includes(`${repair} --scope user --host codex`));
   // Healthy project, stale user: both reported, the healthy one does not hide the other.
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
