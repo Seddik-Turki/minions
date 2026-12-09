@@ -5,7 +5,15 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter} from './discovery.mjs';
+import {discoverOpenRouter, groupByUpstream} from './discovery.mjs';
+
+test('upstream summary counts distinct provider names for each model', () => {
+  const rows = [{model:'one',providers:['A','A']},{model:'two',providers:['A','B']},{model:'three',providers:[]}];
+  assert.deepEqual(groupByUpstream(rows), {providers:[
+    {provider:'A',models:['one','two'],onlyNamedProviderFor:['one']},
+    {provider:'B',models:['two'],onlyNamedProviderFor:[]}
+  ], unnamedModels:['three']});
+});
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');

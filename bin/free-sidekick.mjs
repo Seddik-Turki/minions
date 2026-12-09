@@ -843,7 +843,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover openrouter [--model ID]             List free tool-capable endpoints, optionally for one exact :free model
+  discover openrouter [--model ID] [--by-provider]  List free tool-capable endpoints, optionally for one exact :free model
   capabilities summary [--workspace DIR]   Show enabled routes and saved model evidence by task and probe
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--workspace DIR]  Preview shareable attempt metadata locally
@@ -1402,11 +1402,15 @@ else switch (command) {
   }
   case 'discover': {
     if (options._.length !== 1 || options._[0] !== 'openrouter' ||
-        rest.some(arg => arg.startsWith('--') && arg.split('=', 1)[0] !== '--model'))
-      fail('Usage: free-sidekick discover openrouter [--model publisher/model:free]');
-    const {discoverOpenRouter} = await import('../discovery.mjs');
+        (options['by-provider'] !== undefined && options['by-provider'] !== true) ||
+        rest.some(arg => arg.startsWith('--') && !['--model','--by-provider'].includes(arg.split('=', 1)[0])))
+      fail('Usage: free-sidekick discover openrouter [--model publisher/model:free] [--by-provider]');
+    const {discoverOpenRouter, groupByUpstream} = await import('../discovery.mjs');
     const inventory = await discoverOpenRouter(options.model).catch(error => fail(error.message));
-    console.log(JSON.stringify(inventory, null, 2));
+    if (options['by-provider']) {
+      const {models, ...metadata} = inventory;
+      console.log(JSON.stringify({...metadata, eligibleModels:models.length, ...groupByUpstream(models)}, null, 2));
+    } else console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;
   }
