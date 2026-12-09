@@ -30,6 +30,12 @@ If a worker times out, its independently known total row count gives an upper bo
 
 Replay this with `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --round-robin --top-tags 2 --resolve-ambiguous`. On six months of Blue Gene/L logs, two tags per worker gave six exact winners and counts in 872 message-body tokens. One tag cost 1,146 because August needed a larger follow-up.
 
+## Finding a pooled percentile with one detail reply missing
+
+For a nearest-rank percentile over disjoint rows, agree on the units, missing-value rule and bucket boundaries. Ask each worker for counts per bucket. Sum those counts, locate the bucket containing the requested rank, then subtract the count in earlier buckets. Ask only workers with positive counts in the target bucket for exact value frequencies there. Check that each reply stays inside the bucket and totals its previously reported count. Use the remaining one-based rank to select the exact value from the merged frequencies.
+
+If a worker goes offline after sending its bucket counts, retain its count in the target bucket. For integer values, place all its missing entries at the lowest possible value of that bucket and compute the rank. Repeat at the highest possible value. Equal results certify the percentile. Otherwise report both bounds until the missing detail arrives. For example, in the 60 through 89 minute bucket, suppose the received values are 62, 62 and 80 and one entry is missing. The second value must be 62. The third can range from 62 to 80. These bounds require complete first-round counts from every worker.
+
 ## Ranking groups by distinct IDs
 
 Choose the ownership key from the question. To find which alert tag reached the most distinct nodes in a month, count each (month, tag, node ID) once. Date shards can contain the same node: if two days report nodes A and B, then B and C, their counts of two each represent three distinct nodes across the days.
