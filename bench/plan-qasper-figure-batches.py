@@ -221,7 +221,11 @@ def main():
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     parser.add_argument("--shared-figure-calls", type=int, metavar="MAX_BATCHES",
                         help="export one JSON line per shared call with at most three distinct images")
+    parser.add_argument("--inline-image-names", action="store_true",
+                        help="in shared calls, put filenames in each task and derive attachment order by first use")
     args = parser.parse_args()
+    if args.inline_image_names and args.shared_figure_calls is None:
+        parser.error("--inline-image-names requires --shared-figure-calls")
     if args.shared_figure_calls is not None:
         if args.shared_figure_calls < 1:
             parser.error("--shared-figure-calls requires a positive batch limit")
@@ -289,6 +293,10 @@ def main():
             by_paper[batch["paperId"]].append(batch)
         for paper, group in by_paper.items():
             for packet in shared_calls(paper, group, args.shared_figure_calls):
+                if args.inline_image_names:
+                    _, images, tasks = packet
+                    packet = [paper, [[qid, number, question, [images[i] for i in offsets]]
+                                      for qid, number, question, offsets in tasks]]
                 sys.stdout.buffer.write((json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
         return
     if args.workers is not None:

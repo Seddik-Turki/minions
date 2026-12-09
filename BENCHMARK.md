@@ -7669,6 +7669,43 @@ for limit in (1, 2, 3, 4):
     print(limit, original_images, retry_images, saved_images, body_tokens(full), body_tokens(retry))
 ```
 
+### Can a figure worker read filenames directly without a larger packet?
+
+Add `--inline-image-names` to `--shared-figure-calls MAX_BATCHES` to export `[paperId, tasks]` with each task's filenames in question order. The executor builds the paper-local attachment roster from each filename's first appearance across those tasks. This recovers the same ordered roster and the same assignments for every call in the pinned archive.
+
+| Maximum batches per call | Shared roster and offsets | Shared roster and task filenames | Task filenames alone |
+| ---: | ---: | ---: | ---: |
+| 1 | 15,585 | 17,777 | 14,687 |
+| 2 | 14,841 | 17,033 | 14,271 |
+| 3 | 14,739 | 16,931 | 14,215 |
+| 4 | 14,701 | 16,893 | 14,191 |
+
+These are o200k_base tokens across the initial JSON bodies, with one final LF per call. For the four-batch policy, including filenames in the tasks and dropping the redundant roster saves 510 tokens while allowing a worker to read the local filename directly. The attachment limit and actual image files are identical. This replay measures payload tokens and lossless reconstruction. It does not measure model accuracy on this encoding.
+
+Use `body` and `body_tokens` from the preceding retry replay, set `archive` to the pinned archive path and `script` to `bench/plan-qasper-figure-batches.py`, then run:
+
+```python
+import sys
+for limit in (1, 2, 3, 4):
+    bodies = [[], [], []]
+    output = subprocess.check_output([sys.executable, script, str(archive), "--shared-figure-calls", str(limit)])
+    for line in output.splitlines():
+        paper, roster, tasks = json.loads(line)
+        named = [[qid, number, wording, [roster[i] for i in offsets]]
+                 for qid, number, wording, offsets in tasks]
+        explicit = [paper, roster, named]
+        compact = [paper, named]
+        wire = body(compact)
+        received_paper, received = json.loads(wire)
+        derived = list(dict.fromkeys(img for _, _, _, images in received for img in images))
+        reconstructed = [[qid, n, wording, [derived.index(img) for img in images]]
+                         for qid, n, wording, images in received]
+        assert [received_paper, derived, reconstructed] == [paper, roster, tasks]
+        for totals, packet in zip(bodies, [body([paper, roster, tasks]), body(explicit), wire]):
+            totals.append(packet)
+    print(limit, *(body_tokens(messages) for messages in bodies))
+```
+
 ### Which figure assignments also have text evidence?
 
 Of the 391 QASPER annotations citing an image, 183 also cite nonblank text outside the marked figure captions. Across 253 questions with image citations, 94 have only mixed annotations among their image-citing answers, 109 have only image-only annotations among those answers, and 50 have both. For example, annotation `72f1d379224d326ed9c9d8b2b2d01394c9e19a93` for "How is intent annotated?" in paper `1911.10742` cites both `3-Table1-1.png` and paragraph S3P1.
