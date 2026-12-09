@@ -4196,3 +4196,55 @@ inventory = {d: {"r"} for d in visible}
 ranking, messages, asked = recover_ranking(1, "example", inventory, visible, dict.fromkeys(visible, 1), 2, 1)
 assert ranking == [("A", 3), ("B", 2), ("C", 2)] and asked == 3
 ```
+
+### Which top-five destinations can the host report before the airport reconnects?
+
+Even when the coordinator cannot certify first place, it can sometimes certify membership in the top five. In 11 of the 36 outages, the available ID sets and the missing airport's counts already guaranteed at least one destination a place. All 11 included Chicago O'Hare (ORD). Six also included Atlanta (ATL).
+
+| Airport whose IDs are unavailable | Months with a guaranteed member | Guaranteed destination-months | Destinations still individually possible per month |
+|---|---:|---|---:|
+| EWR | 2 of 12 | ORD in 2 | 13-19 |
+| JFK | 9 of 12 | ORD in 9, ATL in 6 | 12-17 |
+| LGA | 0 of 12 | None | 12-14 |
+
+Use competition rank: one plus the number of destinations with a strictly larger count. For the best rank bound, count rivals whose lower bound exceeds this destination's upper bound. For the worst, count rivals whose upper bound exceeds its lower bound. A worst rank of five or better guarantees membership. A best rank worse than five rules it out. Everyone else can be left pending. This partial report requires no recovery messages and assumes the surviving ID lists and the missing airport's complete counts are already available.
+
+Run with the pinned `months` inventory from the aircraft-ranking setup. The replay checks the rank bounds for every destination against the full scan. The synthetic tie puts two destinations at fifth place.
+
+```python
+def rank_interval(group, bounds):
+    lo, hi = bounds[group]
+    best = 1 + sum(a > hi for d, (a, b) in bounds.items() if d != group)
+    worst = 1 + sum(b > lo for d, (a, b) in bounds.items() if d != group)
+    return best, worst
+
+for offline in ("EWR", "JFK", "LGA"):
+    guaranteed = Counter()
+    possible_counts = []
+    certified_months = 0
+    for month, airports in sorted(months.items()):
+        visible = defaultdict(set)
+        for origin, inventory in airports.items():
+            if origin != offline:
+                for d, ids in inventory.items():
+                    visible[d].update(ids)
+        missing_counts = {d: len(ids) for d, ids in airports[offline].items()}
+        bounds = {}
+        for d in visible.keys() | missing_counts.keys():
+            v, m = len(visible[d]), missing_counts.get(d, 0)
+            bounds[d] = max(v, m), v + m
+        ranks = {d: rank_interval(d, bounds) for d in bounds}
+        sure = {d for d, (best, worst) in ranks.items() if worst <= 5}
+        possible = {d for d, (best, worst) in ranks.items() if best <= 5}
+        truth = {d: len(visible[d].union(airports[offline].get(d, ()))) for d in bounds}
+        for d, (best, worst) in ranks.items():
+            actual = 1 + sum(n > truth[d] for n in truth.values())
+            assert best <= actual <= worst
+        guaranteed.update(sure)
+        certified_months += bool(sure)
+        possible_counts.append(len(possible))
+    print(offline, certified_months, sorted(guaranteed.items()), min(possible_counts), max(possible_counts))
+
+tied = {d: (n, n) for d, n in zip("ABCDEF", (9, 8, 7, 6, 5, 5))}
+assert rank_interval("E", tied) == rank_interval("F", tied) == (5, 5)
+```
