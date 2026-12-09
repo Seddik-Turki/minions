@@ -6474,6 +6474,8 @@ Within those mixed annotations, count each distinct (image, text entry) combinat
 
 The 183 mixed annotations contain 264 text citations across 111 papers. Keeping one copy of each distinct passage within its paper leaves 207 strings. Send one compact JSON body per paper, retaining each annotation ID, question ID, image list and evidence order. With literal text, the packets total 196,443 UTF-8 bytes and 48,375 o200k_base tokens. Replacing text citations with zero-based offsets into a per-paper array gives 159,923 bytes and 40,981 tokens. The indexed packet uses fewer tokens on only 33 of 111 papers. Choosing the smaller token count per paper gives **40,650 tokens**. A receiver distinguishes the formats by the presence of the `texts` array. The counts cover evidence bodies with a final LF; prompts, image data and worker replies are outside the measurement.
 
+To export the packets, run `python bench/plan-qasper-figure-batches.py ARCHIVE --mixed-evidence-jsonl`. The planner chooses the shorter UTF-8 body independently for each paper and keeps the literal form on a byte tie. Its 111 output lines total 158,886 bytes. On this archive, the byte-based choice also attained the lower token count on every paper (40,650 tokens in total).
+
 Save the planner output from `--include-mixed-evidence` as `plan.json`. Run this Node.js replay with `js-tiktoken@1.0.21` installed:
 
 ```js

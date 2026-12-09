@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import sys
 import tarfile
 
 
@@ -72,6 +73,22 @@ def assign_workers(batches, workers, balance_images=False):
         batch["worker"] = owner[batch["paperId"]]
 
 
+def mixed_packet_lines(rows):
+    papers = defaultdict(list)
+    for row in rows:
+        papers[row["paperId"]].append({k: v for k, v in row.items() if k != "paperId"})
+    for paper, annotations in papers.items():
+        texts = list(dict.fromkeys(text for row in annotations for text in row["textEvidence"]))
+        indices = {text: i for i, text in enumerate(texts)}
+        indexed = [dict(row, textEvidence=[indices[t] for t in row["textEvidence"]])
+                   for row in annotations]
+        candidates = ({"paperId": paper, "annotations": annotations},
+                      {"paperId": paper, "texts": texts, "annotations": indexed})
+        bodies = (json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                  for body in candidates)
+        yield min(bodies, key=len) + b"\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
@@ -81,7 +98,11 @@ def main():
                         help="schedule papers with extra attachments first and balance image counts")
     parser.add_argument("--include-mixed-evidence", action="store_true",
                         help="include the text and images cited together by each mixed annotation")
+    parser.add_argument("--mixed-evidence-jsonl", action="store_true",
+                        help="emit one UTF-8 evidence packet per paper, choosing the smaller byte length")
     args = parser.parse_args()
+    if args.mixed_evidence_jsonl and (args.include_mixed_evidence or args.workers is not None or args.balance_images):
+        parser.error("--mixed-evidence-jsonl produces standalone packets and cannot combine with plan options")
     if args.balance_images and args.workers is None:
         parser.error("--balance-images requires --workers")
     if args.workers is not None and args.workers < 1:
@@ -95,8 +116,11 @@ def main():
                 papers = json.load(source)
     except OSError as exc:
         parser.exit(1, f"{exc}\n")
-    mixed_evidence = [] if args.include_mixed_evidence else None
+    mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
     batches = plan(papers, mixed_evidence)
+    if args.mixed_evidence_jsonl:
+        sys.stdout.buffer.writelines(mixed_packet_lines(mixed_evidence))
+        return
     if args.workers is not None:
         assign_workers(batches, args.workers, args.balance_images)
     report = {"archiveSha256": ARCHIVE_SHA256, "batches": batches}
