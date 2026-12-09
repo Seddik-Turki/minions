@@ -840,7 +840,7 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage history-path [--workspace DIR]  Print the resolved worker history path
-  research search <heading words>               Find up to 20 matching benchmark headings and their source lines
+  research search <heading words> [--after-line N]  Page through matching benchmark headings
   usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
@@ -873,11 +873,16 @@ else switch (command) {
   case 'research': {
     const [action,...query]=options._;
     const terms=query.join(' ').trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if(action!=='search' || !terms.length || Object.keys(options).some(key=>key!=='_'))
-      fail('Usage: free-sidekick research search <heading words>');
+    if(action!=='search' || !terms.length || Object.keys(options).some(key=>!['_','after-line'].includes(key)))
+      fail('Usage: free-sidekick research search <heading words> [--after-line N]');
+    const after=options['after-line'] ?? '0';
+    if(!/^\d+$/.test(after) || !Number.isSafeInteger(Number(after)))
+      fail('--after-line requires a nonnegative integer');
+    const afterLine=Number(after);
     const file=path.join(packageRoot,'BENCHMARK.md');
     const lines=readFileSync(file,'utf8').split(/\r?\n/);
     const matches=[];
+    let total=0, more=false;
     let fence='';
     for(const [index,line] of lines.entries()) {
       const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
@@ -887,10 +892,13 @@ else switch (command) {
       }
       if(marker) { fence=marker[1]; continue; }
       const heading=/^ {0,3}#{1,6}\s+(.+?)\s*$/.exec(line);
-      if(heading && terms.every(term=>heading[1].toLowerCase().includes(term)))
-        matches.push({line:index+1,heading:heading[1]});
+      if(!heading || !terms.every(term=>heading[1].toLowerCase().includes(term))) continue;
+      total++;
+      if(index+1<=afterLine) continue;
+      if(matches.length<20) matches.push({line:index+1,heading:heading[1]});
+      else more=true;
     }
-    console.log(JSON.stringify({file,total:matches.length,matches:matches.slice(0,20)}));
+    console.log(JSON.stringify({file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})}));
     break;
   }
   case 'demo': {

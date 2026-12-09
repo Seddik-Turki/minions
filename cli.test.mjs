@@ -37,6 +37,26 @@ test('research search locates real headings in the bundled benchmark', () => {
   for(const match of report.matches) assert.equal(lines[match.line-1].replace(/^#+\s+/,''),match.heading);
   assert.equal(JSON.parse(run('no-such-heading-zzzz').stdout).total,0);
   assert.equal(run().status,1);
+  let page=JSON.parse(run('worker').stdout);
+  const total=page.total, seen=[];
+  assert.ok(total>20);
+  while(true) {
+    seen.push(...page.matches.map(m=>m.line));
+    if(page.nextAfterLine===undefined) break;
+    assert.equal(page.matches.length,20);
+    assert.equal(page.nextAfterLine,seen.at(-1));
+    const next=JSON.parse(run('worker','--after-line',String(page.nextAfterLine)).stdout);
+    assert.ok(next.matches[0].line>page.nextAfterLine);
+    assert.equal(next.total,total);
+    page=next;
+  }
+  assert.equal(new Set(seen).size,total);
+  assert.deepEqual(JSON.parse(run('worker','--after-line',String(seen.at(-1))).stdout).matches,[]);
+  for(const bad of ['-1','1.5','','9007199254740992']) {
+    const invalid=run('worker','--after-line='+bad);
+    assert.equal(invalid.status,1);
+    assert.equal(invalid.stdout,'');
+  }
 });
 
 test('probe rejects unsupported selectors before preparing a live route', () => {
