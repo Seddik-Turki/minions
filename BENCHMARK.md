@@ -2551,6 +2551,71 @@ for layout in ("daily", "airport-month"):
         print(layout, scale, len(certified), entries, certified)
 ```
 
+### What do the monthly carrier handoffs cost on the wire?
+
+Send one compact JSON reply per assignment with its airport and month, the day for daily assignments, and its carrier-pair rows in sorted order. Round down at the shared scale and omit zero rows. For a separate exact monthly policy, send each pair's numerator and denominator. The decoder checks the received assignment IDs against the schedule before certifying a winner.
+
+| Worker reply | Messages | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: | ---: |
+| Daily hundredths | 1,095 | 1,356,535 | 650,234 |
+| Monthly whole counts | 36 | 49,272 | 24,515 |
+| Monthly exact fractions | 36 | 70,967 | 35,867 |
+
+Both rounded policies certified all 12 leaders from the decoded packets. Monthly whole counts used 96.2% fewer reply tokens than daily hundredths. Sending exact fractions from the same monthly assignments cost another 11,352 tokens and recovered the exact score of every pair. These totals count each message separately with its final LF. Assignment instructions, worker computation, host reasoning and billing are outside the comparison. The monthly layouts require the worker to have all of its airport's days.
+
+Append this Python replay to the preceding precision calculation. Install `js-tiktoken@1.0.21` for the Node.js token counter. The Python receiver preserves integer numerators and denominators exactly.
+
+```python
+import json
+import subprocess
+
+def packet(key, scores, scale):
+    rows = []
+    for (a, b), score in sorted(scores.items()):
+        if scale is None:
+            rows.append([a, b, score.numerator, score.denominator])
+        elif count := int(score * scale):
+            rows.append([a, b, count])
+    return json.dumps([*key, rows], separators=(",", ":")) + "\n"
+
+measure = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const lines = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(lines.reduce((n, line) => n + enc.encode(line).length, 0));
+"""
+for name, scale in (("daily", 100), ("monthly", 1), ("monthly", None)):
+    bodies = []
+    source = days if name == "daily" else by_airport
+    for key, value in sorted(source.items()):
+        if name == "daily":
+            blocks = [[r[2] for r in g] for _, g in groupby(sorted(value), key=lambda r:r[0])]
+            scores = expected_changes(blocks)
+        else:
+            scores = value
+        bodies.append(packet(key, scores, scale))
+    received = defaultdict(Counter)
+    rosters = defaultdict(set)
+    for raw in bodies:
+        *key, values = json.loads(raw)
+        month = key[1]
+        assert tuple(key) not in rosters[month]
+        rosters[month].add(tuple(key))
+        for a, b, *v in values:
+            received[month][a, b] += Fraction(*v)
+    assert set.union(*rosters.values()) == set(days if name == "daily" else by_airport)
+    for month, scores in received.items():
+        (p, top), (_, second) = scores.most_common(2)
+        if scale is not None:
+            assert top >= second + len(rosters[month])
+        exact = sum(daily[month], Counter())
+        assert leaders(exact) == {p}
+        if scale is None:
+            assert scores == exact
+    tokens = int(subprocess.check_output(["node", "-e", measure], input=json.dumps(bodies).encode()))
+    print(name, scale, len(bodies), sum(len(b.encode()) for b in bodies), tokens)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
