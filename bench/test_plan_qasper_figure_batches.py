@@ -77,7 +77,7 @@ class FigurePlannerTests(unittest.TestCase):
 
     def test_minimize_bytes_keeps_shared_passage_in_one_packet(self):
         export = planner["mixed_packet_lines"]
-        rows = [{"paperId": "p", "annotationId": aid, "textEvidence": [text]}
+        rows = [{"paperId": "p", "annotationId": aid, "images": [], "textEvidence": [text]}
                 for aid, text in zip("abc", ["short", "x" * 100, "x" * 100])]
         first_two, = export(rows[:2])
         last_two, = export(rows[1:])
@@ -87,6 +87,14 @@ class FigurePlannerTests(unittest.TestCase):
         self.assertEqual(len(greedy), 2)
         self.assertEqual(optimized, [next(export(rows[:1])), last_two])
         self.assertLess(sum(map(len, optimized)), sum(map(len, greedy)))
+
+    def test_byte_tie_keeps_reused_image_with_one_worker(self):
+        export = planner["mixed_packet_lines"]
+        rows = [{"paperId": "p", "annotationId": str(i), "textEvidence": ["abc"], "images": [img]}
+                for i, img in enumerate(["A", "A", "B"])]
+        pair, = export(rows[:2])
+        single, = export(rows[2:])
+        self.assertEqual(list(export(rows, len(pair), minimize_bytes=True)), [pair, single])
 
     def test_balancing_changes_ownership_and_keeps_both_batches_of_one_paper_together(self):
         roster = [("A", ["a"]), ("A", ["b"]), ("B", ["a", "b", "c"]),

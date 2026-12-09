@@ -7612,6 +7612,20 @@ for paper, rows in papers.items():
 print("affected caps", len(changed), "peak", savings.most_common(1))
 ```
 
+### Can tied byte plans avoid attaching an image twice?
+
+Suppose each worker receives one packet and loads each distinct image filename in that packet once. At a 4,096-byte cap, paper `2003.00864` admits three two-packet splits. Each costs exactly 4,517 JSON bytes. The first three annotations cite overlapping tables, and the fourth cites a different table.
+
+| Split after annotation | Packet sizes in bytes | Distinct images in each packet |
+| ---: | --- | --- |
+| 1 | 1,175 + 3,342 | 2 + 4 |
+| 2 | 1,750 + 2,767 | 3 + 3 |
+| 3 | 3,499 + 1,018 | 3 + 1 |
+
+The planner's `--minimize-bytes` option now uses total per-packet distinct images to break ties. At this cap it assigns the four filenames once each. Across the 109 admitted papers that gives 152 attachments across 111 packets, equal to the sum of the papers' distinct filename counts. At a 2,048-byte cap the 101 admitted papers need at least 141 attachments across 113 minimum-count packets, even though they cite only 132 distinct paper-local filenames. Those nine repeats persist under every minimum-packet split. Image transfer sizes, provider image tokens and caches shared across workers are outside this measurement.
+
+Reproduce the worked split with `python bench/plan-qasper-figure-batches.py ARCHIVE --mixed-evidence-jsonl --paper-id 2003.00864 --max-packet-bytes 4096 --minimize-bytes`. Count each filename once within each emitted JSON line.
+
 ### Do minimum-byte evidence splits also minimize worker input tokens?
 
 On the pinned Qasper test archive, the byte planner also attained the smallest o200k_base body-token total among minimum-packet contiguous splits at all 200 distinct feasible paper-and-cap breakpoints. It used fewer tokens than the longest-fitting-prefix planner at eight breakpoints and tied at the other 192. For paper `1801.04433` at 3,427 bytes, the two packets dropped from 1,256 to 892 tokens. Each breakpoint represents one paper at one possible packet size. Between consecutive breakpoints the feasible splits remain the same.

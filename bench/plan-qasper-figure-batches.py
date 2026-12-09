@@ -90,22 +90,24 @@ def mixed_packet(paper, annotations):
 
 
 def minimum_byte_packets(paper, annotations, cap):
-    # Each prefix keeps its cheapest (packet count, total bytes) and last cut.
-    costs = [(0, 0)]
+    # Prefer fewer per-packet image attachments when packet count and bytes tie.
+    costs = [(0, 0, 0)]
     cuts = []
     for end in range(1, len(annotations) + 1):
         options = []
+        images = set()
         for start in range(end - 1, -1, -1):
+            images.update(annotations[start]["images"])
             size = len(mixed_packet(paper, annotations[start:end]))
             if size > cap:
                 if start == end - 1:
                     aid = annotations[start]["annotationId"]
                     raise ValueError(f"{paper} annotation {aid} requires {size} bytes (limit {cap})")
                 continue
-            count, total = costs[start]
-            options.append((count + 1, total + size, start))
-        count, total, cut = min(options)
-        costs.append((count, total))
+            count, total, attachments = costs[start]
+            options.append((count + 1, total + size, attachments + len(images), start))
+        count, total, attachments, cut = min(options)
+        costs.append((count, total, attachments))
         cuts.append(cut)
 
     parts = []
