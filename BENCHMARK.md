@@ -3900,3 +3900,73 @@ Append the following inside the month loop in `flight_destination_aircraft.py`. 
         assert max(observed.values()) == max(baseline.values())
         print("batch", month, batch_size, rounds, len(observed), entries)
 ```
+
+### How many tokens does each aircraft-ranking strategy send?
+
+On the pinned 2013 flights export, the three airports could send their complete aircraft inventories in 36 replies costing 784,195 tokens. Asking for one destination at a time recovered the same winning destination and exact aircraft count in every month for 103,255 tokens, an 86.8% reduction in message-body tokens. That strategy used 228 messages. Asking for two destinations at a time used 78 fewer messages and cost 4,438 additional tokens.
+
+| Destinations per round | Messages | Initial counts | Follow-up requests | ID replies | Total tokens |
+|---|---:|---:|---:|---:|---:|
+| 1 | 228 | 11,277 | 1,002 | 90,976 | 103,255 |
+| 2 | 150 | 11,277 | 705 | 95,711 | 107,693 |
+| 4 | 108 | 11,277 | 654 | 129,391 | 141,322 |
+| All remaining candidates | 108 | 11,277 | 1,788 | 370,120 | 383,185 |
+
+Each follow-up sends the selected destinations to all three airports, including those returning an empty list for a destination. Each compact JSON body includes its month, origin and final LF and is tokenized separately with js-tiktoken 1.0.21, o200k_base. Initial task instructions, transport framing and model reasoning are outside this measurement. These are replayed payloads. Elapsed time and billed usage require a live comparison.
+
+Run this continuation with the pinned export loaded into `months` and the `leaders` helper from the preceding aircraft-ranking replay. Node must be able to resolve js-tiktoken.
+
+```python
+import json, subprocess
+
+def packet(*fields):
+    return json.dumps(fields, separators=(",", ":")) + "\n"
+
+def token_cost(messages):
+    js = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+let input = ''; process.stdin.setEncoding('utf8');
+process.stdin.on('data', chunk => input += chunk);
+process.stdin.on('end', () => { const bodies = JSON.parse(input);
+console.log(bodies.reduce((sum, s) => sum + enc.encode(s).length, 0)); });
+"""
+    return int(subprocess.check_output(["node", "-e", js], input=json.dumps(messages), text=True))
+
+full, initial = [], []
+strategies = {k: ([], []) for k in (1, 2, 4, "all")}
+for month, airports in sorted(months.items()):
+    lower, upper = Counter(), Counter()
+    reference = defaultdict(set)
+    for origin, inventory in sorted(airports.items()):
+        all_sets = {d: sorted(ids) for d, ids in sorted(inventory.items())}
+        full.append(packet(month, origin, all_sets))
+        for d, ids in json.loads(full[-1])[2].items():
+            reference[d].update(ids)
+        initial.append(packet(month, origin, {d: len(ids) for d, ids in all_sets.items()}))
+        for d, n in json.loads(initial[-1])[2].items():
+            lower[d] = max(lower[d], n)
+            upper[d] += n
+    ranking = sorted(upper, key=lambda d: (-upper[d], d))
+    for width, (requests, replies) in strategies.items():
+        threshold, start, exact = max(lower.values()), 0, {}
+        while start < len(ranking) and upper[ranking[start]] >= threshold:
+            size = len(ranking) if width == "all" else width
+            selected = [d for d in ranking[start:start + size] if upper[d] >= threshold]
+            merged = defaultdict(set)
+            for origin, inventory in sorted(airports.items()):
+                requests.append(packet(month, origin, selected))
+                destinations = json.loads(requests[-1])[2]
+                replies.append(packet(month, origin, {d: sorted(inventory.get(d, ())) for d in destinations}))
+                for d, ids in json.loads(replies[-1])[2].items():
+                    merged[d].update(ids)
+            exact.update({d: len(ids) for d, ids in merged.items()})
+            threshold = max(threshold, max(exact.values()))
+            start += len(selected)
+        truth = {d: len(ids) for d, ids in reference.items()}
+        assert leaders(exact) == leaders(truth) and max(exact.values()) == max(truth.values())
+base, first = token_cost(full), token_cost(initial)
+print("full", len(full), base)
+for width, (requests, replies) in strategies.items():
+    req, ans = token_cost(requests), token_cost(replies)
+    print(width, len(initial) + len(requests) + len(replies), first, req, ans, first + req + ans)
+```
