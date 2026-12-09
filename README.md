@@ -6,7 +6,9 @@ Minions teaches Claude Code and Codex to hand off focused tasks to free workers.
 
 [Set up Minions in your project](#ask-your-coding-agent)
 
-![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
+![Claude Code host tokens, native child versus Minions. Build log: 169,836 versus 48,091, both scored 3/3. Timer diagnosis, first substantive result: 97,488 versus 48,424. Of those two proposals, only the Minions proposal preserved the helper.](assets/mission-results.svg)
+
+The chart shows host input and output. For the build log, adding the 2,027 worker tokens brings the Minions total to 50,118. For the timer diagnosis, the worker used 2,776 additional tokens. [Build-log receipt](build-log-pilot.json) · [Timer receipt](retry-delay-pilot.json)
 
 **Would delegating this build log save tokens?** We tried the same 11-line log in two separate Claude Code comparisons. Each table row shows one saved run per approach through the same free gateway. Totals include reported worker tokens and retries.
 
