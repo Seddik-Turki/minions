@@ -35,12 +35,15 @@ export async function searchBenchmark(query, after='0') {
   const afterLine=Number(after);
   const matches=[];
   let total=0, more=false;
-  for(const section of sections(await benchmarkLines())) {
+  const lines=await benchmarkLines();
+  for(const section of sections(lines)) {
     if(!terms.every(term=>section.heading.toLowerCase().includes(term))) continue;
     total++;
     if(section.line<=afterLine) continue;
-    if(matches.length<20) matches.push({...section,uri:sectionPrefix+section.line});
-    else more=true;
+    if(matches.length<20) {
+      const text=lines.slice(section.line-1,section.endLine).join('');
+      matches.push({...section,bytes:Buffer.byteLength(text),uri:sectionPrefix+section.line});
+    } else more=true;
   }
   return {file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})};
 }
