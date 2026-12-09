@@ -6372,6 +6372,30 @@ assert locations == {("caption", 1): 459, ("heading", 1): 222,
                      ("trimmed body", 1): 176, ("trimmed body", 0): 32}
 ```
 
+For the remaining 32 entries, replace each run of whitespace with one space and trim the ends on both sides. All 32 then locate exactly one paragraph in their assigned paper. The archive-wide check below also compares distinct original paragraph strings within each paper. None collapse onto the same normalized string in this snapshot. Paragraphs that were already identical can still occur at different positions. Keep the retrieved original paragraph for quoting; the normalized key only locates it.
+
+```python
+recovered = 0
+for item in papers.values():
+    paragraphs = [p for section in item["full_text"] for p in section["paragraphs"] if p.strip()]
+    original_by_key = defaultdict(set)
+    for p in paragraphs:
+        original_by_key[" ".join(p.split())].add(p)
+    assert all(len(originals) == 1 for originals in original_by_key.values())
+    positions = Counter(" ".join(p.split()) for p in paragraphs)
+    trimmed = {p.strip() for p in paragraphs}
+    headings = {section["section_name"] for section in item["full_text"]}
+    captions = {"FLOAT SELECTED: " + f["caption"] for f in item["figures_and_tables"]}
+    for q in item["qas"]:
+        for annotation in q["answers"]:
+            for text in annotation["answer"]["evidence"]:
+                if not text.strip() or text.strip() in trimmed or text in headings or text in captions:
+                    continue
+                assert positions[" ".join(text.split())] == 1
+                recovered += 1
+assert recovered == 32
+```
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
