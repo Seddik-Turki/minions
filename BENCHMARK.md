@@ -6169,6 +6169,36 @@ assert hosts.pop(None) == 6 and len(hosts) == 54
 assert hosts["127.0.0.1"] == 3
 ```
 
+### Which three provider catalogs cover the most distinct model names?
+
+Sorting the 63 candidate providers by listing count and taking the first three covered **43 distinct model keys**. The first two already covered all 43. The third, `alibaba-token-plan-cn`, repeated the 19 keys listed by `alibaba-token-plan`. Picking `kilo` for the third slot instead raised coverage to **62**. Exhaustive comparison of all 39,711 triples confirmed 62 was the maximum.
+
+The same choice also preserved more coverage when a provider was dropped. With the three largest catalogs, losing `gitlab` left just 19 keys. The 62-key selection retained at least 38 after any one loss, the highest such minimum among all triples. Ties in the largest-catalog rule use ascending provider ID. These are research candidates from the pinned snapshot. Account access, prices under the user's plan, and tool-call success need separate verification.
+
+Append to the preceding provider-shortlist replay.
+
+```python
+from itertools import combinations
+
+models = {p["catalogProviderId"]: set(p["models"]) for p in report["leads"]}
+largest = sorted(models, key=lambda p: (-len(models[p]), p))
+
+def coverage(providers):
+    return len(set().union(*(models[p] for p in providers)))
+
+def after_one_loss(triple):
+    return min(coverage(pair) for pair in combinations(triple, 2))
+
+triples = list(combinations(sorted(models), 3))
+breadth = max(triples, key=coverage)
+resilient = max(triples, key=lambda t: (after_one_loss(t), coverage(t)))
+assert len(triples) == 39711
+assert (coverage(largest[:3]), after_one_loss(largest[:3])) == (43, 19)
+assert (coverage(breadth), after_one_loss(breadth)) == (62, 38)
+assert after_one_loss(resilient) == 38
+print(breadth, resilient)
+```
+
 ### How much context does a provider discovery count need?
 
 The December 9 Models.dev snapshot with SHA-256 `c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e` contains 10,051 model listings under 329 provider IDs. On Minions revision `32fd7f07`, excluding explicitly deprecated listings leaves 302 candidate provider/model pairs under 63 provider IDs absent by exact ID from the registry. For a host deciding whether the review queue is empty, the summary gives the same counts and snapshot digest as the full output.
