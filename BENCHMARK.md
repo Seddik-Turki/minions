@@ -8761,6 +8761,64 @@ console.log(tested, peak, stringTokens, arrayTokens);
 subprocess.run(['node', '-e', codec], input=json.dumps(windows), text=True, check=True)
 ```
 
+### Can a worker send only exceptions to a shared witness position?
+
+For each batch of 64 dates, let the parent initialize every answer to a known default. Send each exception as two decimal digits for the one-based position in the request followed by three digits for the witness row (`000` for no witness). For example, `"05000"` clears the witness on the fifth requested date. An explicit empty JSON string means that all 64 defaults hold. Only a complete reply can certify that case.
+
+| Default for each date | Exceptions over 906 windows | Total reply tokens | Largest reply | Replies below the dense 66-token body |
+|---|---:|---:|---:|---:|
+| No witness | 51,004 | 87,134 | 109 | 0 |
+| Last row of that airport-day roster | 11,999 | 22,081 | 49 | 906 |
+
+Sending only positive dates increased the total over the dense three-digit format (59,796 tokens). Sending exceptions to the last row reduced it by 37,715 tokens, with identical decoded positions in every window. The last-row default requires the parent to know each roster's exact length **before the reply** and both parties to use the same ordered snapshot. This works here because the final row is frequently a witness. With 64 exceptions the five-digit entries alone occupy 320 digits, so the observed 49-token peak is specific to this export. Each body is a quoted JSON string plus LF; setup and request costs are excluded.
+
+Run after constructing `days` in the missing-arrival-delay scan, with `js-tiktoken@1.0.21` available.
+
+```python
+from datetime import date
+import json, subprocess
+packets = {}
+for (site, m, d), flags in days.items():
+    index = next((i for i in range(len(flags), 0, -1) if flags[i-1]), None)
+    assert 1 <= len(flags) <= 999
+    packets.setdefault(site, []).append((date(2013,int(m),int(d)), [len(flags),index]))
+packets = {site:[pair for day,pair in sorted(rows)] for site,rows in packets.items()}
+assert all(len(rows) == 365 for rows in packets.values())
+codec = r"""
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const sites = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const fallback of ['null', 'last']) {
+    let total = 0, peak = 0, smaller = 0, ties = 0, exceptions = 0;
+    for (const days of Object.values(sites)) {
+        for (let i = 0; i + 64 <= days.length; i++) {
+            const slice = days.slice(i, i+64);
+            const decoded = slice.map(([length]) => fallback === 'last' ? length : null);
+            let digits = '';
+            for (const [j, [,value]] of slice.entries()) {
+                if (value === decoded[j]) continue;
+                digits += String(j+1).padStart(2,'0') + String(value ?? 0).padStart(3,'0');
+                exceptions++;
+            }
+            const body = JSON.stringify(digits) + '\n';
+            const wire = JSON.parse(body);
+            assert.match(wire, /^(?:[0-9]{5})*$/);
+            for (let j = 0; j < wire.length; j += 5) {
+                const index = Number(wire.slice(j,j+2))-1;
+                decoded[index] = Number(wire.slice(j+2,j+5)) || null;
+            }
+            assert.deepEqual(decoded, slice.map(([,value]) => value));
+            const cost = enc.encode(body).length;
+            total += cost; peak = Math.max(peak,cost);
+            smaller += cost < 66; ties += cost === 66;
+        }
+    }
+    console.log(fallback, exceptions, total, peak, smaller, ties);
+}
+"""
+subprocess.run(['node','-e',codec],input=json.dumps(packets),text=True,check=True)
+```
+
 ### Can reopening witnesses detect a swap between dates?
 
 Take the last blank arrival-delay row of every airport-day, using null when the group has no blank. Swap two replies from the same airport, then check each non-null position against the intended date. Across all 199,290 pairs of dates, 5,330 swaps exchanged identical values. Of the 193,960 changed pairs, 165,649 had an out-of-range position and 28,311 had positions in range but cited a flight with a recorded delay. Checking just adjacent calendar dates gave 96 unchanged, 835 out of range and 161 rejected by the delay check. Range checks alone missed those 161.
