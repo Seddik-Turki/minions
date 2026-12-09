@@ -6438,6 +6438,8 @@ Minions accepts up to three image paths per delegation. In the pinned QASPER arc
 
 Keeping only the first three distinct filenames in annotation order drops five question-image pairs and leaves four annotations without their full cited image set. For example, question `2b021e1486343d503bab26c2282f56cfdab67248` in paper `1802.09233` cites tables 3 through 6. Keeping the first three drops `7-Table6-1.png`. Assign the remaining image explicitly and keep its paper and question IDs when collecting results. These are counts over archived annotations; the labels supply the image roster before dispatch.
 
+Run `python bench/plan-qasper-figure-batches.py minions-qasper-test-v03.tgz` to export the 257 batches as JSON. Each batch contains the paper ID, question ID, question text and one to three paper-local filenames. The host supplies the image assets separately.
+
 Continue the preceding replay:
 
 ```python

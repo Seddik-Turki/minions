@@ -75,6 +75,7 @@
     "bench/median-worker.py",
     "bench/check-partition-threshold.py",
     "bench/sample-csv-ids.py",
+    "bench/plan-qasper-figure-batches.py",
     "bench/plan-zip-whitespace-audit.py",
     "bench/LONG-SESSION.md",
     "bench/SUMMARY.md",
