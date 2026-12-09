@@ -117,7 +117,24 @@ class WhitespaceQueueTests(unittest.TestCase):
                 report = json.loads(subprocess.check_output(cmd+[str(cap)]))
                 self.assertEqual(report["spec"], {"ids":assigned, "labels":["clear","finding"]})
                 self.assertEqual(report["sourceBytes"], used)
-                self.assertEqual(report["deferred"], {"release":"new.zip","ids":deferred})
+                self.assertEqual(report["deferred"], {"release":"new.zip","members":"*","ids":deferred})
             invalid = subprocess.run(cmd+["-1"], capture_output=True)
             self.assertEqual(invalid.returncode, 2)
             self.assertFalse(invalid.stdout)
+
+    def test_resume_respects_previous_and_current_member_patterns(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp, "snapshot.zip")
+            with ZipFile(archive, "w") as z:
+                for name in ["a.py", "b.py", "notes.txt"]:
+                    z.writestr(name, "unchanged")
+            packet = Path(tmp, "queue.json")
+            def run(current, previous, ids):
+                packet.write_text(json.dumps({"release":archive.name,"members":previous,"ids":ids}), encoding="utf-8")
+                return subprocess.run([sys.executable, str(script), str(archive), str(archive),
+                                       "--members", current, "--previous-pending", str(packet)], capture_output=True)
+            self.assertEqual(json.loads(run("*", "*.py", ["b.py"]).stdout)["ids"], ["b.py","notes.txt"])
+            self.assertEqual(json.loads(run("*.py", "*", ["notes.txt","a.py"]).stdout)["ids"], ["a.py"])
+            self.assertEqual(run("*", "*.py", ["notes.txt"]).returncode, 1)
+            self.assertEqual(run("*", None, []).returncode, 1)

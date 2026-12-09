@@ -73,7 +73,8 @@ def main():
     if args.max_source_bytes is not None and args.max_source_bytes < 0:
         parser.error("--max-source-bytes must be nonnegative")
     try:
-        prior, _ = inventory(args.previous, args.members)
+        prior_pattern = args.members
+        pending_ids = []
         carry = {}
         if args.previous_pending:
             packet = json.loads(Path(args.previous_pending).read_bytes())
@@ -81,10 +82,15 @@ def main():
                 raise ValueError("Pending queue must name the previous release")
             if not isinstance(packet.get("ids"), list):
                 raise ValueError("Pending queue needs an ordered ids array")
-            for name in packet["ids"]:
-                if not isinstance(name, str) or name not in prior or name in carry:
-                    raise ValueError(f"Unknown or repeated pending path {name!r}")
-                carry[name] = None
+            prior_pattern = packet.get("members", args.members)
+            if not isinstance(prior_pattern, str):
+                raise ValueError("Pending queue members must be a file pattern")
+            pending_ids = packet["ids"]
+        prior, _ = inventory(args.previous, prior_pattern)
+        for name in pending_ids:
+            if not isinstance(name, str) or name not in prior or name in carry:
+                raise ValueError(f"Unknown or repeated pending path {name!r}")
+            carry[name] = None
         if args.previous_reply:
             reviewed = reviewed_paths(args.previous_reply, args.previous, prior)
             if reviewed.intersection(carry):
@@ -111,7 +117,7 @@ def main():
         else:
             deferred.append(name)
     spec["ids"] = assigned
-    report = {"spec": spec, "sourceBytes": used, "deferred": {"release": Path(args.current).name, "ids": deferred}}
+    report = {"spec": spec, "sourceBytes": used, "deferred": {"release": Path(args.current).name, "members": args.members, "ids": deferred}}
     print(json.dumps(report, separators=(",", ":")))
 
 
