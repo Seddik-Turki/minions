@@ -9,6 +9,8 @@ mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--missing-day", "--missing-worker", action="store_true",
                   help="withhold each daily reply with its total alert rows known independently")
 mode.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
+parser.add_argument("--top-tags", type=int, default=1, metavar="K",
+                    help="send the K most frequent tags and the highest omitted count in each short reply")
 parser.add_argument("--full-through", type=int, metavar="N",
                     help="send complete counts on dates with at most N distinct alert tags")
 parser.add_argument("--round-volume", action="store_true",
@@ -22,6 +24,8 @@ parser.add_argument("--round-robin", action="store_true", help="deal dates cycli
 parser.add_argument("--resolve-ambiguous", action="store_true",
                     help="request omitted tag counts when initial replies leave the monthly leader unresolved")
 args = parser.parse_args()
+if args.top_tags < 1:
+    parser.error("--top-tags must be positive")
 if args.resolve_ambiguous and args.missing_day:
     parser.error("--resolve-ambiguous requires all workers to be available")
 if args.workers_per_month is not None and not 1 <= args.workers_per_month <= 30:
@@ -100,7 +104,8 @@ for month in range(7, 13):
             short.append(full[-1])
             complete_replies += 1
         else:
-            short.append(body(date, dict(items[:1]), items[1][1] if len(items) > 1 else 0))
+            short.append(body(date, dict(items[:args.top_tags]),
+                              items[args.top_tags][1] if len(items) > args.top_tags else 0))
     received = []
     for message in short:
         date, counts, *omission = json.loads(message)
@@ -142,7 +147,7 @@ for month in range(7, 13):
         for request in requests:
             date, = json.loads(request)
             items = sorted(assignments[date].items(), key=lambda item: (-item[1], item[0]))
-            answers.append(body(date, dict(items[1:])))
+            answers.append(body(date, dict(items[args.top_tags:])))
         for answer in answers:
             _, counts = json.loads(answer)
             combined.update(counts)

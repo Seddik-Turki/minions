@@ -3298,3 +3298,17 @@ Add `--resolve-ambiguous` to either five-worker token replay above. If the initi
 August needed all five follow-ups in both layouts. Both recovered KERNTERM with 11,349 alerts. Requests cost 40 tokens in each layout. Including initial replies and answers, August cost 491 tokens for consecutive assignments and 520 for round-robin. Sending full counts immediately cost 393 and 422 respectively, saving 98 tokens in August either way.
 
 Across all six months, following up as needed recovered all six exact counts in 1,173 tokens for consecutive assignments and 1,146 for round-robin. Always sending complete counts cost 1,837 and 2,004 tokens respectively for the same answers. Totals count each serialized message body separately with o200k_base.
+
+### Can a second tag settle August without requesting the whole histogram?
+
+Use five workers per month and vary `--top-tags K`. Each initial reply sends up to K tag counts in descending count order (alphabetical tag order breaks ties), followed by the highest omitted count, or zero when complete. The coordinator can certify a winner before it knows its exact count. It requests that single count from workers that omitted the winner whenever their omission bound is positive.
+
+| Tags per worker | Consecutive: August tokens | Consecutive: six-month tokens | Round-robin: August tokens | Round-robin: six-month tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 491 | 1,173 | 520 | 1,146 |
+| 2 | 171 | 974 | 148 | 872 |
+| 3 | 203 | 1,144 | 181 | 996 |
+
+Two tags established August's leader from the initial replies in both layouts. Recovering its exact count of 11,349 KERNTERM alerts took two single-count requests with consecutive dates and one with round-robin dates. The third tag reduced total round-robin follow-ups from five to two across six months, yet increased the serialized traffic by 124 tokens. All six configurations delivered the same six winners and counts. These results apply to the pinned BGL log and include each request and response body.
+
+Run `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --resolve-ambiguous --tokens --top-tags 2` and add `--round-robin` for the second layout.
