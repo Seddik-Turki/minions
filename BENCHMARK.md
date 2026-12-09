@@ -9291,3 +9291,54 @@ for month, airports in sorted(groups.items()):
     assert answer == median(x for w in workers for x in w)
     print(month, proposal, settled, answer)
 ```
+
+### How much does it cost to verify twelve monthly medians?
+
+Assume the three airport workers already hold their assigned rows and the coordinator can associate each message with its airport, month and round. Sending one sorted delay histogram per airport-month used 45,676 serialized body tokens across 36 replies. Asking each worker for its observation count and median used 252 tokens across 36 replies. The coordinator then sent 54 individual threshold requests (210 tokens) and received 54 count pairs (378 tokens). That gives 840 tokens across 144 messages for the same twelve answers. The histograms can answer later percentile questions directly. A new percentile generally needs fresh queries with the count method.
+
+The count method saved 44,836 body tokens and added 108 messages. Under a hypothetical equal overhead per message, it stays smaller below roughly 415 extra tokens per message. Task setup, model reasoning, transport framing, elapsed time and billing were unmeasured. Counts use js-tiktoken 1.0.21 with o200k_base and one final LF per compact JSON body. Python's serialization retains a decimal point on integral floating-point medians.
+
+Append this block to the preceding replay and make `js-tiktoken` available to Node:
+
+```python
+from collections import Counter
+import json, subprocess
+
+bodies = defaultdict(list)
+def send(kind, value):
+    body = json.dumps(value, separators=(",", ":")) + "\n"
+    bodies[kind].append(body)
+    return json.loads(body)
+
+for month, airports in sorted(groups.items()):
+    workers = [sorted(w) for w in airports.values()]
+    histogram = Counter()
+    sizes, medians = [], []
+    for w in workers:
+        histogram.update(dict(send("histogram", sorted(Counter(w).items()))))
+        count, center = send("initial", [len(w), median(w)])
+        sizes.append(count)
+        medians.append(center)
+    n = sum(sizes)
+    proposal = median(medians)
+    for check in range(2):
+        below = through = 0
+        for w in workers:
+            value = send("request", proposal)
+            a, b = send("reply", [bisect_left(w, value), bisect_right(w, value)])
+            below += a
+            through += b
+        if below <= (n-1)//2 and n//2 < through:
+            break
+        assert (n-1)//2 >= through or n//2 < below
+        proposal += 1 if (n-1)//2 >= through else -1
+    else:
+        raise AssertionError("Two checks did not settle the month")
+    assert proposal == median(histogram.elements())
+
+counter = """const fs=require('node:fs');
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+for(const [kind,rows] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8'))))
+  console.log(kind, rows.length, rows.reduce((n,s)=>n+enc.encode(s).length,0));"""
+subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
+```
