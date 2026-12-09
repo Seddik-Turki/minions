@@ -1407,6 +1407,69 @@ print(classes, widest)
 
 For a pooled integer frequency table, run `python bench/median-worker.py histogram.json --percentile-bounds 95 MISSING`, replacing MISSING with the total number of unknown observations. It returns the one-based nearest rank and both endpoints; a JSON null denotes an open endpoint. An empty observed table with a positive missing count has two open endpoints. With zero missing, both endpoints equal the observed percentile.
 
+### How can airport workers find the exact citywide 95th percentile?
+
+January AA had local 95th-percentile arrival delays of 87 minutes at EWR, 66 at JFK, and 53 at LGA. The citywide answer was **59 minutes**. The coordinator can use the smallest and largest local percentiles as bounds. Below the smallest, every airport has fewer than 95% of its flights at or below that delay. At the largest, every airport has reached at least 95%. Inside those bounds the coordinator asks each worker how many delays were at or below the same integer midpoint, sums the counts, and narrows the interval. January AA took five rounds.
+
+This replay uses all 327,346 recorded arrival delays in the pinned flights CSV. It includes every airline-month with an observation, giving 185 groups and 399 nonempty airport assignments. Each worker first returns its observed count plus either its minimum and maximum delay or its local nearest-rank 95th percentile. The counts determine the citywide target rank. Both protocols recovered every pooled answer.
+
+| Initial bounds | Follow-up rounds summed across groups | Integer count replies from workers |
+| --- | ---: | ---: |
+| Smallest and largest observed delay | 1,571 | 3,479 |
+| Smallest and largest local 95th percentile | 543 | 1,547 |
+
+All 67 single-airport groups finished in the initial percentile reply. The table counts one follow-up reply per participating airport per midpoint. It excludes setup messages and makes no estimate of elapsed time or model tokens. To reproduce it, pass the flights CSV path as the script's first argument.
+
+```python
+import csv, hashlib, sys
+from bisect import bisect_right
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(lambda: defaultdict(list))
+with path.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["arr_delay"]:
+            groups[int(row["month"]), row["carrier"]][row["origin"]].append(int(row["arr_delay"]))
+
+def rank(n):
+    return (95*n + 99)//100
+
+def recover(lo, hi, target, workers):
+    rounds = 0
+    while lo < hi:
+        threshold = (lo + hi)//2
+        count = sum(bisect_right(values, threshold) for values in workers)
+        if count >= target:
+            hi = threshold
+        else:
+            lo = threshold + 1
+        rounds += 1
+    return lo, rounds
+
+totals = [0, 0, 0, 0]
+exact_at_setup = 0
+for (month, carrier), airports in sorted(groups.items()):
+    workers = [sorted(values) for values in airports.values()]
+    pooled = sorted(v for values in workers for v in values)
+    target = rank(len(pooled))
+    truth = pooled[target-1]
+    local = [values[rank(len(values))-1] for values in workers]
+    exact_at_setup += min(local) == max(local)
+    for i, (lo, hi) in enumerate([(min(v[0] for v in workers), max(v[-1] for v in workers)),
+                                   (min(local), max(local))]):
+        result, rounds = recover(lo, hi, target, workers)
+        assert result == truth
+        totals[2*i] += rounds
+        totals[2*i+1] += rounds * len(workers)
+    if (month, carrier) == (1, "AA"):
+        assert truth == 59 and rounds == 5
+assert (len(groups), exact_at_setup, totals) == (185, 67, [1571, 3479, 543, 1547])
+print(len(groups), exact_at_setup, totals)
+```
+
 ### How many late departures recovered by arrival?
 
 For a before-and-after dashboard, have each airport worker classify departure and arrival **on the same flight**. The threshold here is at least 15 minutes late, and both delays must be recorded. Of 327,346 qualifying flights, **14,543 departed late and arrived under the threshold**, while 22,223 crossed the threshold in the other direction. The net increase of 7,680 late flights hides both transitions.
