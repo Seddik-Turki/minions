@@ -1078,13 +1078,18 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
   t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
   const worker=await import('./worker.mjs?fixture=columns');
   const file='generated.txt';
-  await writeFile(path.join(root,file),'prefix\r\n'+'x'.repeat(15000)+'MARK'+'y'.repeat(1020)+'value=73');
+  const emoji=String.fromCodePoint(0x1f680);
+  const prefix='x'.repeat(14924)+emoji+'x'.repeat(74);
+  const suffix='y'.repeat(220)+emoji+'y'.repeat(798);
+  await writeFile(path.join(root,file),'prefix\r\n'+prefix+'MARK'+suffix+'value=73');
   const pages=[];
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const results=messages.filter(m=>m.role==='tool');
     let name='search_text',args={text:'MARK'};
     if(results.length) {
+      assert.ok(results[0].content.isWellFormed());
+      assert.ok(results[0].content.includes('…'+'x'.repeat(74)+'MARK'+'y'.repeat(220)+'…'));
       const [,line,column]=results[0].content.match(/generated\.txt:(\d+):(\d+)/);
       name='read_file';
       const page=results.length>1?JSON.parse(results.at(-1).content):null;

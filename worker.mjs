@@ -753,8 +753,11 @@ function citedSourceLines(answer,{items,lineStarts}) {
   return excerpts;
 }
 function excerpt(line,index,width) {
-  const start=Math.max(0,index-Math.floor(width/4));
-  return (start?'…':'')+line.slice(start,start+width)+(start+width<line.length?'…':'');
+  let start=Math.max(0,index-Math.floor(width/4));
+  let end=Math.min(line.length,start+width);
+  if(line.codePointAt(start-1)>0xffff) start++;
+  if(line.codePointAt(end-1)>0xffff) end--;
+  return (start?'…':'')+line.slice(start,end)+(end<line.length?'…':'');
 }
 async function tool(name,args,items,lineStarts) {
   if (name === 'search_text' && typeof args.text === 'string' && args.text.length) {
