@@ -1,8 +1,11 @@
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const file=fileURLToPath(new URL('../BENCHMARK.md',import.meta.url));
 export const sectionPrefix='sidekick://research/section/';
+
+const sha256=text=>createHash('sha256').update(text).digest('hex');
 
 async function benchmarkLines() {
   const source=await readFile(file,'utf8');
@@ -42,18 +45,23 @@ export async function searchBenchmark(query, after='0') {
     if(section.line<=afterLine) continue;
     if(matches.length<20) {
       const text=lines.slice(section.line-1,section.endLine).join('');
-      matches.push({...section,bytes:Buffer.byteLength(text),uri:sectionPrefix+section.line});
+      matches.push({...section,bytes:Buffer.byteLength(text),sha256:sha256(text),uri:sectionPrefix+section.line});
     } else more=true;
   }
   return {file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})};
 }
 
-export async function readSection(start) {
+export async function readSection(start, expected) {
   if(!/^[1-9]\d*$/.test(start) || !Number.isSafeInteger(Number(start)))
     throw new RangeError('Expected a positive benchmark heading line');
   const lines=await benchmarkLines();
   for(const {line,endLine} of sections(lines)) {
-    if(line===Number(start)) return lines.slice(line-1,endLine).join('');
+    if(line===Number(start)) {
+      const text=lines.slice(line-1,endLine).join('');
+      if(expected!==undefined && expected!==sha256(text))
+        throw new RangeError('Benchmark section SHA-256 differs from the expected digest');
+      return text;
+    }
     if(line>Number(start)) break;
   }
   throw new RangeError('No benchmark heading at that line');

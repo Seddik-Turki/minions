@@ -67,10 +67,10 @@ test('research search locates real headings in the bundled benchmark', () => {
   assert.equal(opened.mimeType,'text/markdown');
   assert.equal(ranking.bytes,Buffer.byteLength(opened.text));
   const read = (...args) => spawnSync(process.execPath,[bin,'research','read',...args],{encoding:'utf8'});
-  const section = read(String(ranking.line));
+  const section = read(String(ranking.line),'--expected-sha256',ranking.sha256);
   assert.equal(section.status,0,section.stderr);
   assert.equal(section.stdout,opened.text);
-  for(const args of [[],['0'],[String(ranking.line+1)],[String(ranking.line),'extra']]) {
+  for(const args of [[],['0'],[String(ranking.line+1)],[String(ranking.line),'extra'],[String(ranking.line),'--expected-sha256','0'.repeat(64)]]) {
     const invalid=read(...args);
     assert.equal(invalid.status,1);
     assert.equal(invalid.stdout,'');
