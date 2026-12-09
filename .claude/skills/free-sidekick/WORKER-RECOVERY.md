@@ -38,6 +38,14 @@ If a worker times out, its independently known total row count gives an upper bo
 
 Replay this with `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --round-robin --top-tags 2 --resolve-ambiguous`. On six months of Blue Gene/L logs, two tags per worker gave six exact winners and counts in 872 message-body tokens. One tag cost 1,146 because August needed a larger follow-up.
 
+### Refining rounded scores in parallel
+
+When the task asks which candidate leads on the sum of nonnegative shard scores, have each worker round its contributions down at an agreed precision. Keep each candidate whose total could still tie or beat the largest lower bound. Include candidates omitted from every reply if zero-valued rows were suppressed. Ask for another decimal digit only for the remaining candidates, with zeros explicit in follow-ups.
+
+For example, suppose all workers reported whole scores and some have since supplied tenths. In tenths, a whole-only contribution has less than 10 units of unreported score and a refined contribution has less than 1. With 8 whole-only workers and 2 refined workers, a rival's exact score is strictly below its lower bound plus 82 tenths. A lead of exactly 82 tenths therefore settles that comparison. Apply the bound to every rival. If uncertainty persists at the finest available precision, request exact contributions to resolve ties.
+
+Check the bounds after each parallel group returns. On 177 airport-week assignments, querying one weekly worker at a time required up to 10 follow-up rounds in one month. Querying all weeks at one airport together cut that maximum to 2 for 155 additional message-body tokens across the year. Querying every airport together took 1 round for another 465 tokens. All three schedules recovered the same 12 monthly winners. These counts assume concurrent workers and exclude elapsed time.
+
 ## Finding a pooled percentile with one detail reply missing
 
 For a nearest-rank percentile over disjoint rows, agree on the units, missing-value rule and bucket boundaries. Ask each worker for counts per bucket. Sum those counts, locate the bucket containing the requested rank, then subtract the count in earlier buckets. Ask only workers with positive counts in the target bucket for exact value frequencies there. Check that each reply stays inside the bucket and totals its previously reported count. Use the remaining one-based rank to select the exact value from the merged frequencies.
