@@ -1329,6 +1329,7 @@ test('provider token budget requires all three explicit limits including combine
   const exact={context:30,input:20,output:10};
   const models={exact:model(exact),unknown:model({context:30,output:10}),string:model({...exact,input:'20'})};
   models.multipleMissing=model({input:20});
+  models.allShort=model({context:29,input:19,output:9});
   models.shortDespiteUnknown=model({output:9});
   for (const field of Object.keys(exact)) models[field]=model({...exact,[field]:exact[field]-1});
   await writeFile(join(dir,'catalog'),JSON.stringify({p:{models}}));
@@ -1336,7 +1337,8 @@ test('provider token budget requires all three explicit limits including combine
   const fit=run('20,10');
   assert.equal(fit.status,0,fit.stderr);
   assert.deepEqual(JSON.parse(fit.stdout).leads[0].models,['exact']);
-  assert.deepEqual(JSON.parse(fit.stdout).capacityCounts,{fits:1,tooSmall:4,unknown:3});
+  assert.deepEqual(JSON.parse(fit.stdout).capacityCounts,{fits:1,tooSmall:5,unknown:3});
+  assert.deepEqual(JSON.parse(fit.stdout).shortLimitCounts,{input:2,output:3,context:2});
   assert.deepEqual(JSON.parse(fit.stdout).unknownLimitCounts,{input:2,output:1,context:1});
   for (const cap of ['20','20,0','1.5,10','20,10,1','9007199254740991,1']) {
     const result=run(cap);

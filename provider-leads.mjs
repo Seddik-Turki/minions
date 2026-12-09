@@ -20,13 +20,18 @@ function parseTokenBudget(text) {
   return {input, output, context:input + output};
 }
 
-function assessTokenBudget(limit, budget, unknownLimitCounts) {
+function assessTokenBudget(limit, budget, unknownLimitCounts, shortLimitCounts) {
   const missing = [];
+  let tooSmall = false;
   for (const [field, required] of Object.entries(budget)) {
     const value = limit?.[field];
     if (!Number.isSafeInteger(value) || value < 0) missing.push(field);
-    else if (value < required) return 'tooSmall';
+    else if (value < required) {
+      shortLimitCounts[field]++;
+      tooSmall = true;
+    }
   }
+  if (tooSmall) return 'tooSmall';
   for (const field of missing) unknownLimitCounts[field]++;
   return missing.length ? 'unknown' : 'fits';
 }
@@ -52,6 +57,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
   const capacityCounts = {fits:0, tooSmall:0, unknown:0};
   const unknownLimitCounts = {input:0, output:0, context:0};
+  const shortLimitCounts = {input:0, output:0, context:0};
   let modelListings = 0;
   const leads = [];
   const modelUpdateDates = [];
@@ -67,7 +73,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
           !(excludeDeprecated && model.status === 'deprecated') &&
           inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) {
         if (tokenBudget) {
-          const capacity = assessTokenBudget(model.limit, tokenBudget, unknownLimitCounts);
+          const capacity = assessTokenBudget(model.limit, tokenBudget, unknownLimitCounts, shortLimitCounts);
           capacityCounts[capacity]++;
           if (capacity !== 'fits') continue;
         }
@@ -108,7 +114,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     return {providerId,status};
   });
   return {
-    ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts} : {}),
+    ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
