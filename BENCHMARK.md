@@ -6470,6 +6470,41 @@ Pass `--include-mixed-evidence` to the figure planner to export these 183 annota
 
 Within those mixed annotations, count each distinct (image, text entry) combination once per question when both appear in the same annotation. That gives 299 co-cited pairs. Pooling images and text across all mixed annotations before forming pairs gives 310, adding 11 unrecorded pairs across four questions. For question `5d03a82a70f7b1ab9829891403ec31607828cbd5` in paper `1912.10162`, pooling gives six pairs instead of four. It associates `4-Table6-1.png` with paragraphs S7P2 and S5P1 even though neither was cited alongside that table. A co-citation identifies material an annotator selected together; it does not establish that each image supports every claim in the accompanying text.
 
+### Does indexing repeated passages shrink mixed-evidence handoffs?
+
+The 183 mixed annotations contain 264 text citations across 111 papers. Keeping one copy of each distinct passage within its paper leaves 207 strings. Send one compact JSON body per paper, retaining each annotation ID, question ID, image list and evidence order. With literal text, the packets total 196,443 UTF-8 bytes and 48,375 o200k_base tokens. Replacing text citations with zero-based offsets into a per-paper array gives 159,923 bytes and 40,981 tokens. The indexed packet uses fewer tokens on only 33 of 111 papers. Choosing the smaller token count per paper gives **40,650 tokens**. A receiver distinguishes the formats by the presence of the `texts` array. The counts cover evidence bodies with a final LF; prompts, image data and worker replies are outside the measurement.
+
+Save the planner output from `--include-mixed-evidence` as `plan.json`. Run this Node.js replay with `js-tiktoken@1.0.21` installed:
+
+```js
+const { readFileSync } = require('node:fs');
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = new Map();
+for (const {paperId, ...row} of JSON.parse(readFileSync('plan.json', 'utf8')).mixedEvidence) {
+  if (!groups.has(paperId)) groups.set(paperId, []);
+  groups.get(paperId).push(row);
+}
+let rawBytes = 0, indexedBytes = 0, rawTokens = 0, indexedTokens = 0, bestTokens = 0, wins = 0;
+for (const [paperId, rows] of groups) {
+  const texts = [...new Set(rows.flatMap(r => r.textEvidence))];
+  const ids = new Map(texts.map((text, i) => [text, i]));
+  const annotations = rows.map(r => ({...r, textEvidence:r.textEvidence.map(t => ids.get(t))}));
+  assert.deepEqual(annotations.map(r => ({...r, textEvidence:r.textEvidence.map(i => texts[i])})), rows);
+  const literal = JSON.stringify({paperId, annotations:rows}) + '\n';
+  const indexed = JSON.stringify({paperId, texts, annotations}) + '\n';
+  const a = enc.encode(literal).length, b = enc.encode(indexed).length;
+  rawBytes += Buffer.byteLength(literal);
+  indexedBytes += Buffer.byteLength(indexed);
+  rawTokens += a;
+  indexedTokens += b;
+  bestTokens += Math.min(a, b);
+  if (b < a) wins++;
+}
+assert.deepEqual([rawBytes, indexedBytes, rawTokens, indexedTokens, bestTokens, wins],
+                 [196443, 159923, 48375, 40981, 40650, 33]);
+```
+
 ### Can eight workers reuse figures with only three cached images each?
 
 Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.
