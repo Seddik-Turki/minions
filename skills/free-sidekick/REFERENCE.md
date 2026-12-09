@@ -34,7 +34,7 @@ Pass the relevant stream paths unchanged in `files`. For example, when test name
            "minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stderr"]}
 ```
 
-Check the answer against `sourceLines`. Separate streams preserve line order within each file. Cross-stream ordering needs timestamps or another explicit link. Captures are unredacted. Share only authorized files, keep secrets local, and use `confidential: true` for approved private code.
+Check the answer against `sourceLines`. If only the citation spelling is wrong, verify the source mapping, line number and supporting excerpt before correcting the citation in a display copy. Preserve the original worker answer and its grade. An ambiguous source or unsupported claim needs further evidence. Separate streams preserve line order within each file. Cross-stream ordering needs timestamps or another explicit link. Captures are unredacted. Share only authorized files, keep secrets local, and use `confidential: true` for approved private code.
 
 Claude Code may instead keep a short preview and write the full result to its own file, named in `persistedOutputPath`. That file is outside the workspace, so `delegate.files` cannot read it, and the hook leaves it untouched. Read a narrow range with the host's file tool, or ask the user before copying it into the workspace.
 

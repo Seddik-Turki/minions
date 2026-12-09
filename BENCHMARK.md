@@ -7780,6 +7780,33 @@ assert totals == [1706, 2185]
 print(len(truth), len(second), totals, sum(totals))
 ```
 
+### Can the host repair the citation display without asking the worker again?
+
+For the first catalog-review answer, the original task asked for literal `terminal:N` citations. Each answer row already had the correct decision, a numbered marker for the only source and an exact excerpt from that source. After verifying those facts against the capture, the host can replace each verified marker in a display copy. The six substitutions preserve the surrounding prose and require zero additional inference calls. The recorded follow-up used 2,185 worker tokens and also attempted a new six-line ASCII format. The local replay addresses only the original citation requirement.
+
+Keep the original answer and grade in the receipt. A display correction is appropriate after checking that the cited line supports the claim. If the source mapping is ambiguous, the excerpt is wrong or the decision needs correction, the host still has evidence work to do. Replay after the preceding block on Python 3.10 or newer.
+
+```python
+# first and truth were computed independently in the preceding replay.
+assert first == truth
+display = receipt["answer"]
+rows = display.splitlines(keepends=True)
+positions = [i for i, row in enumerate(rows) if row.startswith("- ")]
+assert len(positions) == len(truth)
+for index, (_, _, _, number) in zip(positions, truth, strict=True):
+    original = rows[index]
+    marker = f"\u30101:{number}\u3011"
+    assert original.count(marker) == 1
+    assert re.findall(r"\u3010[^\u3011]*\u3011", original) == [marker]
+    excerpt = receipt["sourceLines"][number - 1]
+    assert excerpt == {"file":"<terminal>", "line":number, "text":source[number - 1]}
+    rows[index] = original.replace(marker, f"terminal:{number}")
+display = "".join(rows)
+assert re.findall(r"terminal:(\d+)", display) == [str(n) for *_, n in truth]
+assert "\u3010" not in display and "\u3011" not in display
+print("verified display citations", len(positions))
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
