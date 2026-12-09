@@ -1056,6 +1056,7 @@ else switch (command) {
           baselineMinusMinionsCacheInclusiveTokens:baselineMinusCapture.combinedCacheInclusiveTokens,
           baselineMinusMinionsToolResultTextBytes:baselineMinusCapture.toolResultTextBytes,
           baselineMinusMinionsMaxToolResultTextBytes:baselineMinusCapture.maxToolResultTextBytes,
+          baselineMinusMinionsHostCacheInclusivePercent:percent('hostCacheInclusiveTokens'),
           baselineMinusMinionsReportedPercent:percent('combinedReportedTokens'),
           baselineMinusMinionsCacheInclusivePercent:percent('combinedCacheInclusiveTokens')}));
       } catch (error) { fail(error.message); }

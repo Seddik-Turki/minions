@@ -565,6 +565,7 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   assert.equal(pair.baselineMinusMinionsCacheInclusiveTokens,null);
   assert.equal(pair.baselineMinusMinionsReportedPercent,100 * -4 / 12);
   assert.equal(pair.baselineMinusMinionsCacheInclusivePercent,null);
+  assert.equal(pair.baselineMinusMinionsHostCacheInclusivePercent,null);
   assert.deepEqual(pair.baseline.workerTokenBreakdown,{input:0,output:0,total:0});
   assert.deepEqual(pair.minions.workerTokenBreakdown,{input:5,output:1,total:6});
   delete minions.results[0].parentToolTraffic.maxResultTextBytes;
@@ -594,6 +595,7 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
     assert.equal(incomplete.minions.reportedInputTokens,8);
     assert.equal(incomplete.minions.hostCacheInclusiveTokens,12);
     assert.equal(incomplete.baselineMinusMinionsHostCacheInclusiveTokens,20);
+    assert.equal(incomplete.baselineMinusMinionsHostCacheInclusivePercent,62.5);
   }
   workerCall.workerReceipts = [{legacyCallId:'original-tool-call',turn:null}];
   await writeFile(file, JSON.stringify([baseline,minions]));
@@ -606,6 +608,7 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   assert.equal(zeroPair.baselineMinusMinionsCacheInclusiveTokens,-18);
   assert.equal(zeroPair.baselineMinusMinionsReportedPercent,null);
   assert.equal(zeroPair.baselineMinusMinionsCacheInclusivePercent,null);
+  assert.equal(zeroPair.baselineMinusMinionsHostCacheInclusivePercent,null);
   for (const arm of [baseline,minions]) {
     arm.results[0].codexItemTraffic = arm.results[0].parentToolTraffic;
     delete arm.results[0].parentToolTraffic;
