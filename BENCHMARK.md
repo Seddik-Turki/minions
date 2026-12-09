@@ -7605,3 +7605,7 @@ for wheel in wheels:
 print(dict(counts))
 print(examples)
 ```
+
+### Can a worker cite trailing spaces and tabs in a source packet?
+
+In one live five-line synthetic capture, a Groq worker (openai/gpt-oss-120b) identified the trailing space on packet line 2 and the trailing tab on packet line 4. Given a first source line of 136, it cited source lines 137 and 139. It left out the space inside the quoted string on line 3. The four provider requests used 2,607 input and 736 output tokens. The parent parsed the answer and checked each coordinate and final character against the original capture. The comparison has no measured host baseline. [Saved task, exact capture and answer](bench/receipts/whitespace-packet-lines.json)

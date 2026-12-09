@@ -1,0 +1,24 @@
+{
+  "task": "Read the supplied terminal capture as five consecutive lines of a synthetic source file, starting at source line 136. Identify every line that ends in ASCII space or tab. For each give the packet citation terminal:N, original source line number, and whether the final character is a space or tab. JSON only.",
+  "firstSourceLine": 136,
+  "terminalOutput": "alpha = 1\nbeta = 2 \ngamma = \" \"\ndelta = 4\t\nepsilon = 5",
+  "answer": "[\n  {\n    \"packetCitation\": \"terminal:2\",\n    \"sourceLineNumber\": 137,\n    \"finalChar\": \"space\"\n  },\n  {\n    \"packetCitation\": \"terminal:4\",\n    \"sourceLineNumber\": 139,\n    \"finalChar\": \"tab\"\n  }\n]",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "usage": [
+    {
+      "requests": 4,
+      "inputTokens": 2607,
+      "outputTokens": 736,
+      "usageComplete": true,
+      "tools": [
+        "read_file",
+        "search_text",
+        "read_file"
+      ]
+    }
+  ],
+  "review": "accepted"
+}
