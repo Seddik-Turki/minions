@@ -102,6 +102,21 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const projectReference=await readFile(path.join(dir,host,referencePath));
       assert.deepEqual(projectReference,sourceReference,host+' project guide differs from the release source');
       const validator=path.join(dir,host,'skills','free-sidekick','validate-batch.mjs');
+      const plan=JSON.parse(execFileSync(process.execPath,[validator,'--plan-jsonl-batches',auditSpec,'32'],
+        {env:isolated,cwd:dir,encoding:'utf8'}));
+      assert.deepEqual(plan.batches.map(batch=>batch.maxReplyBytes),[32,32,16]);
+      const collected=[];
+      for (const {start,endExclusive,maxReplyBytes} of plan.batches) {
+        const assigned=verdicts.slice(start,endExclusive);
+        const batchSpec=path.join(dir,'batch-spec.json');
+        await writeFile(batchSpec,JSON.stringify({ids:assigned.map(([id])=>id),labels:['finding','clear','pending']}));
+        const reply=assigned.slice().reverse().map(row=>JSON.stringify(row)+'\n').join('');
+        assert.ok(Buffer.byteLength(reply)<=maxReplyBytes);
+        const checked=execFileSync(process.execPath,[validator,'--validate-jsonl',batchSpec,'-'],
+          {env:isolated,cwd:dir,input:reply,encoding:'utf8'});
+        collected.push(...JSON.parse(checked));
+      }
+      assert.deepEqual(collected,verdicts);
       const validateAudit=mode=>JSON.parse(execFileSync(process.execPath,[validator,mode,auditSpec,'-'],
         {env:isolated,cwd:dir,input:audit.jsonLinesRun.answer,encoding:'utf8'}));
       assert.deepEqual(validateAudit('--validate-jsonl'),verdicts);
