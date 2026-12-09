@@ -7496,6 +7496,48 @@ print(max((len(stock[p]) - len(needed[p]), p, len(stock[p]), len(needed[p])) for
 assert {p: set(names) for p, names in plan["imageRoster"].items()} == needed
 ```
 
+### Can eight workers balance cold image fetches, attachments and batches together?
+
+When each paper belongs to one worker with room to retain its figures, a filename reused on the same paper needs only one cold fetch. Across the plan there are 289 paper-local images, 322 attachments counting reuse, and 257 batches. With eight workers, the respective peak loads must be at least 37, 41 and 33 by the ceiling of each average.
+
+| Paper assignment | Peak distinct fetches | Peak attachments | Peak batches |
+| --- | ---: | ---: | ---: |
+| Default eight-worker plan | 39 | 43 | 33 |
+| Eight workers with `--balance-images` | 39 | 41 | 33 |
+| Same plan after three paper swaps | 37 | 41 | 33 |
+
+Swap the owners of each pair in order. Every batch of a paper moves with it. The resulting assignment attains all three lower bounds on this archive. The costs are counts; image sizes, cache eviction and inference times could change which plan a deployment prefers.
+
+Run this with the pinned archive path in `archive` and the figure planner path in `script`:
+
+```python
+import json, subprocess, sys
+
+args = [sys.executable, script, str(archive), "--workers", "8", "--balance-images", "--include-image-roster"]
+plan = json.loads(subprocess.check_output(args))
+weights = {p: [len(images), 0, 0] for p, images in plan["imageRoster"].items()}
+owner = {}
+for b in plan["batches"]:
+    p = b["paperId"]
+    assert owner.setdefault(p, b["worker"]) == b["worker"]
+    weights[p][1] += len(b["images"])
+    weights[p][2] += 1
+
+def peaks():
+    loads = [[0, 0, 0] for _ in range(8)]
+    for p, w in weights.items():
+        for i, count in enumerate(w):
+            loads[owner[p] - 1][i] += count
+    return tuple(map(max, zip(*loads)))
+
+assert peaks() == (39, 41, 33)
+for a, b in [("2004.04124", "1802.09233"), ("1911.01770", "1910.14589"),
+             ("1911.10742", "1602.07776")]:
+    owner[a], owner[b] = owner[b], owner[a]
+bounds = tuple((sum(column) + 7) // 8 for column in zip(*weights.values()))
+assert peaks() == bounds == (37, 41, 33)
+```
+
 ### Can a coordinator cache figures by filename across papers?
 
 In archive order, the 257 figure batches request 322 attachments. An initially empty cache keyed by (paper ID, filename) has 289 misses and 33 hits. The same stream contains only 103 distinct filenames, 48 of which occur in multiple papers. An unbounded cache that keeps the first paper's asset for each filename appears to hit 219 times. Of those apparent hits, 204 return a different paper's asset identity and only 15 return the requested identity.
