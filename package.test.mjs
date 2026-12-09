@@ -92,6 +92,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
       {env:{...env,CODEX_HOME:codexHome},cwd:dir,stdio:'pipe'});
     const codexPrompt=path.join(codexHome,'prompts','sidekick-usage.md');
     install('--scope','project','--workspace',dir);
+    const referencePath=path.join('skills','free-sidekick','REFERENCE.md');
+    const sourceReference=await readFile(path.join(root,referencePath));
+    for (const host of ['.claude','.agents']) {
+      const projectReference=await readFile(path.join(dir,host,referencePath));
+      assert.deepEqual(projectReference,sourceReference,host+' project guide differs from the release source');
+    }
     assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
       await readFile(path.join(installed,'commands','sidekick-usage.md'),'utf8'));
     await assert.rejects(access(codexPrompt),{code:'ENOENT'});
