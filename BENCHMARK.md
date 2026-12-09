@@ -1799,7 +1799,7 @@ With 64 slots, serving hits first and leaving the largest misses until last send
 Replay with `releases` and `OrderedDict` from the preceding block.
 
 ```python
-def grouped_cost(slots, hot_first, large_last=False):
+def grouped_cost(slots, hot_first, large_last=False, costs=None):
     cache = OrderedDict()
     misses = sent = 0
     for rows in releases:
@@ -1816,7 +1816,7 @@ def grouped_cost(slots, hot_first, large_last=False):
                 cache.move_to_end(key)
                 continue
             misses += 1
-            sent += unique[key]
+            sent += unique[key] if costs is None else costs[key]
             cache[key] = None
             if len(cache) > slots:
                 cache.popitem(last=False)
@@ -1824,6 +1824,53 @@ def grouped_cost(slots, hot_first, large_last=False):
 
 for slots in (64, 128, 256, 512, 3911):
     print(slots, grouped_cost(slots, False), grouped_cost(slots, True), grouped_cost(slots, True, True))
+```
+
+### When does saving source tokens justify additional reviews?
+
+Across the 27 pinned pip wheels, both schedules serve cached findings first. Sorting the remaining reviews by increasing file size saves 7,552,482 source tokens at 64 cache slots and requires 298 additional reviews. At 256 slots the same ordering saves only 75,253 source tokens for 140 additional reviews.
+
+| Cache slots | First-path reviews | First-path source tokens | Size-ordered reviews | Size-ordered source tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 10,110 | 35,020,369 | 10,408 | 27,467,887 |
+| 128 | 9,042 | 29,947,666 | 9,452 | 25,539,552 |
+| 256 | 7,051 | 23,862,953 | 7,191 | 23,787,700 |
+| 512 | 4,072 | 14,535,679 | 4,069 | 14,496,806 |
+| 3,911 | 3,911 | 13,899,836 | 3,911 | 13,899,836 |
+
+If each review adds the same fixed overhead, total tokens equal source tokens plus reviews times overhead. At 64 slots the size ordering still wins with 25,343 overhead tokens per review and loses at 25,344. At 256 slots the crossover falls between 537 and 538. At 512 slots the size ordering saves both reviews and source tokens. Actual prompts, outputs, batching, cache discounts and billing were unmeasured.
+
+Replay after the preceding block with Node able to resolve `js-tiktoken@1.0.21`. Each distinct UTF-8 source body is tokenized independently, preserving its original line endings. File sizes in bytes still determine dispatch order.
+
+```python
+import json
+import subprocess
+
+source = {}
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            if name.startswith("pip/") and name.endswith(".py"):
+                body = archive.read(name)
+                key = digest(body)
+                if key not in source:
+                    source[key] = body.decode("utf-8")
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(fs.readFileSync(0, 'utf8'));
+const counts = Object.entries(bodies).map(([key, body]) =>
+    [key, enc.encode(body, [], []).length]);
+process.stdout.write(JSON.stringify(Object.fromEntries(counts)));
+"""
+counts = json.loads(subprocess.run(
+    ["node", "-e", counter], input=json.dumps(source).encode("utf-8"),
+    stdout=subprocess.PIPE, check=True
+).stdout)
+for slots in (64, 128, 256, 512, 3911):
+    print(slots, grouped_cost(slots, True, costs=counts),
+          grouped_cost(slots, True, True, costs=counts))
 ```
 
 ### How should two release-audit workers divide repeated source files?
