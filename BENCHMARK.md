@@ -7609,3 +7609,46 @@ print(examples)
 ### Can a worker cite trailing spaces and tabs in a source packet?
 
 In one live five-line synthetic capture, a Groq worker (openai/gpt-oss-120b) identified the trailing space on packet line 2 and the trailing tab on packet line 4. Given a first source line of 136, it cited source lines 137 and 139. It left out the space inside the quoted string on line 3. The four provider requests used 2,607 input and 736 output tokens. The parent parsed the answer and checked each coordinate and final character against the original capture. The comparison has no measured host baseline. [Saved task, exact capture and answer](bench/receipts/whitespace-packet-lines.json)
+
+### When does a citation excerpt preserve the end of a source line?
+
+The worker's citation extractor retains the first 300 JavaScript UTF-16 code units and marks longer records as truncated. Across the 1,324,123 source lines in the pinned upgrade tickets, 163 exceeded that limit. All 199 trailing-whitespace findings fit in full. Reading the last character of each excerpt happened to give the correct verdict for every line in this corpus, including the 163 long ones.
+
+A coordinator can verify a line-ending claim from a complete excerpt. For a truncated excerpt, request the original record or its exact final character, bound to the same release, file and line. Two 301-character records show why: 299 copies of `x`, a space and `y` yield an excerpt ending in a space although the line is clean. Conversely, 300 copies of `x` followed by a tab hide the finding. At exactly 300 code units the full record is available. The count below applies the extractor's width to each source line independently, before any limit on the number of cited lines per answer.
+
+Run after the exact-line audit replay.
+
+```python
+previous = {}
+coverage = Counter()
+first = {}
+for wheel in wheels:
+    current = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith('pip/') and path.endswith('.py')):
+                continue
+            raw = archive.read(path)
+            key = hashlib.sha256(raw.replace(b'\r\n', b'\n')).digest()
+            current[path] = key
+            if not previous or previous.get(path) == key:
+                continue
+            actual = set(fingerprint(raw)[1])
+            for number, row in enumerate(audit_rows(raw), 1):
+                units = row.decode('utf-8').encode('utf-16-le')
+                long = len(units) > 600
+                shown = units[:600].endswith((b' \x00', b'\t\x00'))
+                flagged = number in actual
+                coverage['lines'] += 1
+                coverage['findings'] += flagged
+                coverage['truncated'] += long
+                coverage['truncated_findings'] += long and flagged
+                if shown != flagged:
+                    error = 'false_finding' if shown else 'missed_finding'
+                    coverage[error] += 1
+                    first.setdefault(error, (wheel.name, path, number, len(units)//2))
+    previous = current
+print(dict(coverage), first)
+assert coverage['lines'] == 1324123 and coverage['truncated'] == 163
+assert coverage['findings'] == 199 and coverage['truncated_findings'] == 0 and not first
+```
