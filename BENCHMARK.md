@@ -5876,3 +5876,49 @@ for a, b in zip(older["tests"], newer["tests"], strict=True):
     assert a["data"] == b["data"]
     print(a["data"], a["valid"], b["valid"])
 ```
+
+### Can a worker verify a carrier-day alert with fewer arrival-delay inspections?
+
+A coordinator holds the carrier, date, departure clock and export order of each flight. A worker holds the arrival delays. For each carrier-day, the coordinator wants one verified flight with a blank arrival delay, or confirmation that every flight has a recorded delay. The worker stops at the first witness. It must exhaust the roster to confirm a negative.
+
+On the pinned 2013 flights export, reading in file order takes **287,100 arrival-delay inspections**. Checking flights with a blank departure clock first takes **164,636**, a reduction of **122,464 (42.7%)**. Both orders agree on all 5,432 carrier-days. Of the 1,935 positives, 1,612 contain a witness with a blank departure clock. Prioritization saves inspections on 1,588 carrier-days and increases them on zero. The remaining 323 positives show why the worker must continue into the recorded-departure rows when the first group yields no witness.
+
+This measures arrival-delay fields examined when the departure-clock index is already available. Building that index by scanning a flat CSV still requires reading all 336,776 records. The replay compares verdicts, so the two orders may return different valid witness flights.
+
+Run with the pinned flights CSV as the first argument.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == 'b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42'
+groups = defaultdict(list)
+with path.open(encoding='utf-8', newline='') as stream:
+    for row in csv.DictReader(stream):
+        key = (row['carrier'], row['month'], row['day'])
+        groups[key].append((row['dep_time'] == '', row['arr_delay'] == ''))
+
+def inspect(rows):
+    for position, (_, missing) in enumerate(rows, 1):
+        if missing:
+            return position, True
+    return len(rows), False
+
+totals = [0, 0]
+faster = slower = positive = no_clock_witness = 0
+for rows in groups.values():
+    # Stable sort retains export order within each departure-clock group.
+    ordered = sorted(rows, key=lambda pair: not pair[0])
+    a, found = inspect(rows)
+    b, reordered_found = inspect(ordered)
+    assert found == reordered_found == any(missing for _, missing in rows)
+    positive += found
+    no_clock_witness += any(blank and missing for blank, missing in rows)
+    faster += b < a
+    slower += b > a
+    totals[0] += a
+    totals[1] += b
+print(len(groups), positive, no_clock_witness, *totals, faster, slower)
+```
