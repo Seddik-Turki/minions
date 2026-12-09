@@ -2,7 +2,9 @@
 import argparse
 import json
 import sys
+from bisect import bisect_right
 from collections import Counter
+from itertools import accumulate
 from pathlib import Path
 
 
@@ -50,6 +52,12 @@ def percentile_bounds(counts, percent, missing):
     return {"rank": rank, "lower": low, "upper": high}
 
 
+def cumulative_counts(counts, thresholds):
+    values = sorted(counts)
+    prefix = list(accumulate((counts[value] for value in values), initial=0))
+    return [prefix[bisect_right(values, cut)] for cut in thresholds]
+
+
 def window_reply(counts, low, high):
     if low > high:
         raise ValueError("window lower endpoint exceeds upper endpoint")
@@ -89,6 +97,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", help="UTF-8 JSON frequency table or array of replies; use - for stdin")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--count-at-most", nargs="+", type=int, metavar="CUT",
+                       help="return counts at or below each integer cut in request order")
     modes.add_argument("--percentile-summary", type=int, metavar="PERCENT",
                        help="return [observed count, nearest-rank percentile] for a nonempty worker")
     modes.add_argument("--percentile-bounds", nargs=2, type=int, metavar=("PERCENT", "MISSING"),
@@ -103,6 +113,8 @@ def main():
         payload = json.loads(data.decode("utf-8-sig"))
         if args.percentile_bounds is not None:
             reply = percentile_bounds(histogram(payload, allow_empty=True), *args.percentile_bounds)
+        elif args.count_at_most is not None:
+            reply = cumulative_counts(histogram(payload, allow_empty=True), args.count_at_most)
         elif args.percentile_summary is not None:
             counts = histogram(payload)
             result = percentile_bounds(counts, args.percentile_summary, 0)

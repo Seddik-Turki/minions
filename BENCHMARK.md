@@ -1480,7 +1480,7 @@ With one threshold per request, the longest search for a citywide 95th percentil
 | 3 | 299 | 851 | 2,230 | 20,375 | 4 |
 | 7 | 225 | 639 | 3,262 | 27,397 | 3 |
 
-Each round splits the remaining integer interval into nearly equal parts. Every airport receives the same ascending cut points and returns its cumulative counts in that order. The byte column charges each airport its own copy of the request and its own reply, each a compact JSON array followed by LF. It assumes the assignment and response order are already known. All widths use the same setup from the preceding replay. Round counts measure sequential dependencies within a group. Elapsed time depends on how the host schedules calls.
+Each round splits the remaining integer interval into nearly equal parts. Every airport receives the same ascending cut points and returns its cumulative counts in that order. For example, `python bench/median-worker.py histogram.json --count-at-most 58 59` returns the number of observations at or below 58 and 59, respectively. The byte column charges each airport its own copy of the request and its own reply, each a compact JSON array followed by LF. It assumes the assignment and response order are already known. All widths use the same setup from the preceding replay. Round counts measure sequential dependencies within a group. Elapsed time depends on how the host schedules calls.
 
 Append to the preceding replay.
 
