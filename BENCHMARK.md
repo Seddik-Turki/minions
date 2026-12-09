@@ -7685,6 +7685,43 @@ for offline in sorted({p for p, _ in pdf | image}):
 print("example", min(distinct))
 ```
 
+### Can a host find the same model key elsewhere when one provider omits its price?
+
+In the pinned catalog of 10,051 listings, 188 nondeprecated, tool-capable listings outside the integrated registry lacked an input or output price. They covered 168 exact model keys. For 29 of those listings, another candidate provider advertised the same key and passed the all-prices-zero check. Those matches covered 21 keys across nine providers with missing prices. Requiring a published capacity of 32,768 input and 4,096 output tokens eliminated every match.
+
+AnyAPI illustrates the difference. Of its 28 unpriced tool listings, only `deepseek/deepseek-v4-flash` had a matching key on the strict shortlist. Obscurify listed zero input and output prices for that key. Its listing gave a 1,000,000-token context and a 384,000-token output limit but omitted the input limit. A host could investigate that route for a short tool probe. Its price cannot establish AnyAPI's price, and a shared key alone does not establish equivalent model behavior.
+
+Replay from the package root against the earlier pinned raw catalog. Matching is case-sensitive and uses full catalog keys. The source and alternative providers must differ.
+
+```python
+from collections import defaultdict
+from pathlib import Path
+import json, subprocess, sys
+
+catalog = json.loads(Path(sys.argv[1]).read_bytes())
+known = {row["id"] for row in json.loads(Path("providers.json").read_bytes())}
+targets = {(p, key) for p, provider in catalog.items() if p not in known
+           for key, m in provider["models"].items() if m.get("tool_call") is True
+           and m.get("status") != "deprecated"
+           and any((m.get("cost") or {}).get(f) is None for f in ("input", "output"))}
+
+def lookup(*options):
+    args = ["node", "bench/survey-provider-leads.mjs", "--all-prices-zero",
+            "--exclude-deprecated", *options, sys.argv[1]]
+    report = json.loads(subprocess.check_output(args))
+    assert report["sha256"] == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+    owners = defaultdict(set)
+    for lead in report["leads"]:
+        for key in lead["models"]:
+            owners[key].add(lead["catalogProviderId"])
+    return {(p, k): owners[k] - {p} for p, k in targets if owners[k] - {p}}
+
+for matches in (lookup(), lookup("--token-budget", "32768,4096")):
+    print(len(targets), len({k for _, k in targets}), len(matches),
+          len({k for _, k in matches}), len({p for p, _ in matches}))
+    print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
