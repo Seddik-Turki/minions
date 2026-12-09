@@ -843,6 +843,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
+  discover leads [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]  Survey external provider leads
   discover openrouter [--model ID] [--by-provider]  List free tool-capable endpoints, optionally for one exact :free model
   capabilities summary [--workspace DIR]   Show enabled routes and saved model evidence by task and probe
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
@@ -1402,6 +1403,12 @@ else switch (command) {
     break;
   }
   case 'discover': {
+    if (rest[0] === 'leads') {
+      const {surveyProviderLeads} = await import('../provider-leads.mjs');
+      const report = await surveyProviderLeads(rest.slice(1)).catch(error => fail(error.message));
+      console.log(JSON.stringify(report,null,2));
+      break;
+    }
     if (options._.length !== 1 || options._[0] !== 'openrouter' ||
         (options['by-provider'] !== undefined && options['by-provider'] !== true) ||
         rest.some(arg => arg.startsWith('--') && !['--model','--by-provider'].includes(arg.split('=', 1)[0])))

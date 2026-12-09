@@ -77,6 +77,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.match(timerReplay,/native later results: 25428 additional host tokens/);
     assert.match(timerReplay,/free first substantive result: 48424 host tokens, 2776 reported free-worker tokens/);
     assert.match(timerReplay,/free: timer received 25 ms; helper returned 25000 microseconds/);
+    const catalogPath=path.join(dir,'lead-catalog.json');
+    const snapshot=path.join(dir,'baseline.json');
+    const example={models:{test:{tool_call:true,cost:{input:0,output:0}}}};
+    await writeFile(catalogPath,JSON.stringify({example}));
+    const discover=(...args)=>JSON.parse(execFileSync(process.execPath,[cli,'discover','leads',...args],
+      {env:isolated,cwd:dir,encoding:'utf8'}));
+    const firstCatalog=discover(catalogPath,'--save-catalog',snapshot);
+    assert.deepEqual(firstCatalog.leads,[{catalogProviderId:'example',documentation:null,models:['test']}]);
+    const sameCatalog=discover('--since-catalog',snapshot,catalogPath);
+    assert.deepEqual([sameCatalog.added,sameCatalog.removed],[[],[]]);
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);

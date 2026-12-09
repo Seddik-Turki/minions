@@ -39,6 +39,7 @@
     "public-docs.mjs",
     "routes.json",
     "providers.json",
+    "provider-leads.mjs",
     "assets/",
     "README.md",
     "docs/MANUAL.md",
