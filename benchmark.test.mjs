@@ -732,7 +732,7 @@ test('JSON Lines batch planner covers the ordered roster within the byte cap', a
     const result = run(cap);
     assert.equal(result.status,1);
     assert.equal(result.stdout,'');
-    if (cap === '18') assert.match(result.stderr,/ID "1000" requires 19/);
+    if (cap === '18') assert.match(result.stderr,/ID "1000" requires 19 reply bytes \(cap 18 bytes\)/);
   }
 });
 
@@ -782,7 +782,7 @@ test('JSON Lines token batches use the longest encoded verdict per ID', async t 
   const other = plan('cl100k_base');
   assert.equal(other.status,1);
   assert.equal(other.stdout,'');
-  assert.match(other.stderr,/requires 10 reply tokens/);
+  assert.match(other.stderr,/requires 10 reply tokens \(cap 9 tokens\)/);
   const larger = JSON.parse(execFileSync(process.execPath,
     [checker,'--plan-jsonl-token-batches',spec,'10','cl100k_base'],{encoding:'utf8'}));
   assert.equal(larger.encoding,'cl100k_base');

@@ -172,7 +172,10 @@ try {
       let batchSize = 0;
       for (const [index, id] of ids.entries()) {
         const size = rowSize(id);
-        if (size > cap) throw Error('ID ' + JSON.stringify(id) + ' requires ' + size + (tokenPlan ? ' reply tokens.' : ' reply bytes.'));
+        if (size > cap) {
+          const unit = tokenPlan ? 'tokens' : 'bytes';
+          throw Error(`ID ${JSON.stringify(id)} requires ${size} reply ${unit} (cap ${cap} ${unit}).`);
+        }
         if (size > cap - batchSize) {
           batches.push({start, endExclusive:index, [sizeField]:batchSize});
           start = index;
