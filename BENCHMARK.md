@@ -3685,3 +3685,18 @@ If the input can be partitioned by node, give each exact node ID to one worker u
 | December | 17,783 | 3,827 | 5,066 | 34 |
 
 The node owners returned 318 nonzero worker-tag counts across the six months, sufficient to recover the distinct-node rankings including November's tie. Their busiest worker processed fewer eligible alert rows in every month. This assumes the workers already receive their assigned rows. For logs stored by date, routing the records or node IDs to new owners adds data movement before the count replies. The table measures neither that transfer nor elapsed time.
+
+### How much must move if the logs already sit on date-based workers?
+
+Run the node-ownership replay with `--workers 5 --transfers`. Keep the same five workers for both stages. The worker that owns a date can either forward every eligible alert row to its node owner or first collapse repeated (node, tag) pairs across all dates it owns within that month. Count a transfer only when sender and recipient differ. The recipient combines incoming pairs with its local pairs and deduplicates across senders before counting nodes per tag.
+
+| Month | Eligible rows crossing workers without deduplication | Distinct pairs crossing after sender-side deduplication |
+| --- | ---: | ---: |
+| July | 5,319 | 3,918 |
+| August | 21,643 | 10,125 |
+| September | 27,680 | 9,164 |
+| October | 6,782 | 5,811 |
+| November | 22,493 | 13,336 |
+| December | 14,244 | 5,808 |
+
+Local deduplication reduced cross-worker records from 98,161 to 48,162 before the coordinator received the 318 final worker-tag counts. September and October show how workload changes the benefit: September avoided 18,516 transfers while October avoided 971. The replay checks every recipient's complete tag histogram against direct node ownership. The transfer counts measure records; byte and token costs depend on how senders encode and batch them.
