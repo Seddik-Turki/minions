@@ -112,10 +112,29 @@ def merge(lines, slices):
     return result
 
 
+def leader_plan(result):
+    if result["missingSlices"]:
+        return {"status": "need_headers", "requests": [[i, "header"] for i in result["missingSlices"]]}
+    unresolved = result.get("unresolvedSliceChanges", [])
+    rows = result["transitions"]
+    floor = max((n for _, _, n in rows), default=0)
+    allowance = sum((changes + 1) // 2 for _, changes in unresolved)
+    candidates = [[a, b] for a, b, n in rows if n + allowance >= floor]
+    if not unresolved:
+        return {"status": "exact", "leaders": candidates, "count": floor}
+    if allowance >= floor:
+        return {"status": "need_full", "requests": [[i, "full"] for i, _ in unresolved]}
+    if len(candidates) == 1:
+        return {"status": "certified", "leaders": candidates, "minimumCount": floor}
+    return {"status": "need_counts", "requests": [[i, candidates] for i, _ in unresolved]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("replies", type=Path, help="UTF-8 JSONL file of complete replies in any order")
     parser.add_argument("--slices", required=True, type=int, help="number of slices, numbered from zero")
+    parser.add_argument("--plan-leader", action="store_true",
+                        help="report the leading changes or plan requests for missing evidence")
     args = parser.parse_args()
     if args.slices < 1:
         parser.error("--slices must be positive")
@@ -124,6 +143,8 @@ def main():
             result = merge(source, args.slices)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
+    if args.plan_leader:
+        result["leaderPlan"] = leader_plan(result)
     print(json.dumps(result, separators=(",", ":")))
 
 
