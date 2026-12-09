@@ -25,6 +25,10 @@ function fitsTokenBudget(limit, budget) {
     Number.isSafeInteger(limit?.[field]) && limit[field] >= required);
 }
 
+function zeroTokenPrices(model) {
+  return model.cost?.input === 0 && model.cost?.output === 0;
+}
+
 function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -40,7 +44,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     for (const [key, model] of Object.entries(provider.models)) {
       if (!record(model)) throw Error('Invalid model listing for ' + JSON.stringify([id,key]));
       modelListings++;
-      if (candidate && fitsTokenBudget(model.limit, tokenBudget) && model.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0 &&
+      if (candidate && fitsTokenBudget(model.limit, tokenBudget) && model.tool_call === true && zeroTokenPrices(model) &&
           !(excludeDeprecated && model.status === 'deprecated') &&
           inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) models.push(key);
     }
@@ -66,6 +70,12 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     if (known.has(providerId)) status = 'already-integrated';
     else if (eligible.has(providerId)) status = 'eligible-listings';
     else if (Object.hasOwn(catalog,providerId)) status = 'no-eligible-listings';
+    if (status === 'no-eligible-listings') {
+      const listings = Object.values(catalog[providerId].models);
+      const tools = listings.filter(model => model.tool_call === true);
+      return {providerId, status, counts:{listed:listings.length, toolCalling:tools.length,
+        toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length}};
+    }
     return {providerId,status};
   });
   return {
