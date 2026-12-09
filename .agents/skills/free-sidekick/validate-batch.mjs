@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 
@@ -32,6 +33,14 @@ function parseLabels(text) {
 
 try {
   const args = process.argv.slice(2);
+  let expectedSpecSha256;
+  if (args[0] === '--expect-spec-sha256') {
+    args.shift();
+    expectedSpecSha256 = args.shift();
+    if (expectedSpecSha256?.length !== 64 || /[^a-f0-9]/i.test(expectedSpecSha256)) {
+      throw Error('Expected a 64-digit hexadecimal SHA-256 for the batch specification.');
+    }
+  }
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
   const mode = ['--plan-jsonl-token-batches', '--plan-jsonl-batches', '--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
@@ -53,19 +62,23 @@ try {
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
   }
   const replyInputs = replyFiles.map(file => file === '-' ? 0 : file);
-  const read = file => {
-    const bytes = readFileSync(file);
+  const decode = bytes => {
     const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0;
     const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8';
     return new TextDecoder(encoding, {fatal: true}).decode(bytes);
   };
-  const specText = read(specFile);
+  const read = file => decode(readFileSync(file));
+  const specBytes = readFileSync(specFile);
+  if (expectedSpecSha256 && createHash('sha256').update(specBytes).digest('hex') !== expectedSpecSha256.toLowerCase()) {
+    throw Error('Batch specification SHA-256 differs from the saved assignment.');
+  }
+  const specText = decode(specBytes);
   const { ids, labels, abstainLabel } = parseLabels(specText);
   // JSON.parse has checked syntax but retains only the last value for repeated keys.
   let depth = 0;

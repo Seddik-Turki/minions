@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -813,6 +814,41 @@ test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cu
     assert.equal(reply.status,1);
     assert.equal(reply.stdout,'');
   }
+});
+
+test('pinned batch specification rejects changed bytes before reading retry replies', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-pinned-assignment-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const spec = join(dir,'spec.json');
+  const saved = JSON.stringify({ids:['a','b'],labels:['clear']});
+  const original = Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(saved,'utf16le')]);
+  const digest = createHash('sha256').update(original).digest('hex');
+  const run = (...args) => spawnSync(process.execPath,[checker,...args],{cwd:dir,encoding:'utf8'});
+  await writeFile(spec, original);
+  await writeFile(join(dir,'first'),'["a","clear"]\n');
+  const plan = ['--plan-jsonl-retry',spec,'first'];
+  assert.deepEqual(JSON.parse(run(...plan).stdout),{kept:[['a','clear']],retryIds:['b']});
+  assert.equal(run('--expect-spec-sha256',digest.toUpperCase(),...plan).stdout,run(...plan).stdout);
+  await writeFile(join(dir,'kept'),'[["a","clear"]]');
+  await writeFile(join(dir,'rest'),'[["b","clear"]]');
+  const merge = ['--strict-json','--merge',spec,'kept','rest'];
+  const accepted = run('--expect-spec-sha256',digest,...merge);
+  assert.equal(accepted.status,0,accepted.stderr);
+  assert.deepEqual(JSON.parse(accepted.stdout),[['a','clear'],['b','clear']]);
+  const sameEncoding = text => Buffer.concat([original.subarray(0,2),Buffer.from(text,'utf16le')]);
+  for (const changed of [saved, sameEncoding(saved.replace('"a","b"','"b","a"')), sameEncoding(saved+'\n')]) {
+    await writeFile(spec,changed);
+    for (const args of [plan,merge,['--plan-jsonl-retry',spec,'absent']]) {
+      const rejected = run('--expect-spec-sha256',digest,...args);
+      assert.equal(rejected.status,1);
+      assert.equal(rejected.stdout,'');
+      assert.match(rejected.stderr,/specification SHA-256 differs/);
+    }
+  }
+  const invalid = run('--expect-spec-sha256','x',...plan);
+  assert.equal(invalid.status,1);
+  assert.match(invalid.stderr,/64-digit/);
 });
 
 test('successive JSON Lines retries preserve each file boundary and assignment order', async t => {
