@@ -4412,6 +4412,35 @@ print(sum(a+b < c+d for a,b,c,d in tokens), "focused exchanges cheaper")
 assert [sum(column) for column in zip(*tokens)] == [777, 766, 165, 4483]
 ```
 
+### Does the smaller log follow-up repay the advance headers?
+
+For a coordinator deciding whether to collect headers solely for one transition-leader query, charge all 48 header messages once per job. Encode each as `[slice,[firstTag,lastTag,internalChanges]]` or `[slice,[]]` for an empty slice. The headers cost **617 tokens** before any outage occurs. Compare against requesting the full summary of whichever slice times out. Both policies receive identical surviving detail replies, so those cancel from the comparison.
+
+In the most favorable single outage (slice 34, numbered from one), the header-based policy saved 499 follow-up tokens. It still spent **118 more tokens** after the header cost. None of the 48 single outages repaid the headers. Under a uniformly selected missing slice, a full retry averaged 100.73 tokens, versus 32.15 for selective follow-ups including the 15 zero-request decisions. The average follow-up saving was 68.58 tokens per outage. Even if every job suffers one timeout, that leaves the header-based approach 548.42 tokens more expensive per job on average. With no timeout it incurs the full 617-token overhead.
+
+The earlier 66.8% follow-up reduction applies when the headers already exist. A worker protocol that collects headers for another purpose, or sends different healthy detail bodies, needs its own accounting. This comparison counts serialized bodies and assumes every header arrives before the detail timeout.
+
+Append this block to the selective follow-up replay.
+
+```python
+header_bodies = []
+for i, header in enumerate(headers):
+    fields = [] if header is None else [header[0].decode(), header[1].decode(), header[2]]
+    header_bodies.append([body([i, fields])])
+full_retries = [[body([i, "full"]), min(pair, key=lambda s: len(s.encode()))]
+                for i, pair in enumerate(choices)]
+def token_rows(rows):
+    return json.loads(subprocess.check_output(["node", "-e", tokenizer],
+                      input=json.dumps(rows).encode()))
+upfront = sum(row[0] for row in token_rows(header_bodies))
+full_cost = [sum(row) for row in token_rows(full_retries)]
+target_cost = dict(zip(pending, [a + b for a,b,_,_ in tokens], strict=True))
+saved = [cost - target_cost.get(i + 1, 0) for i, cost in enumerate(full_cost)]
+print(upfront, sum(full_cost), sum(saved), max(saved), saved.index(max(saved)) + 1)
+print(sum(x > upfront for x in saved), len(saved), sum(saved)/len(saved))
+assert (upfront, sum(full_cost), sum(saved), max(saved)) == (617, 4835, 3292, 499)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
