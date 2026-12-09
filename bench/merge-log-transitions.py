@@ -46,17 +46,42 @@ def read_summary(ends, rows):
     return ends, counts
 
 
+def read_header(fields):
+    if fields == []:
+        return [], Counter(), 0
+    if not isinstance(fields, list) or len(fields) != 3 or not tags_valid(fields[:2]):
+        raise ValueError("expected [firstTag,lastTag,internalChanges]")
+    first, last, n = fields
+    if (type(n) is not int or n < 0 or (n == 0 and first != last)
+            or (n == 1 and first == last)):
+        raise ValueError("invalid change count for header endpoints")
+    counts = Counter({(first, last): 1}) if n == 1 else Counter()
+    return fields[:2], counts, n if n > 1 else 0
+
+
 def merge(lines, slices):
     replies = {}
+    unresolved = {}
     for number, line in enumerate(lines, 1):
         try:
             packet = json.loads(line)
+            header = False
+            if isinstance(packet, list) and len(packet) == 2 and packet[0] in ("full", "header"):
+                header = packet[0] == "header"
+                packet = packet[1]
             if not isinstance(packet, list) or len(packet) not in (2, 3):
                 raise ValueError("expected [slice,runs] or [slice,endpoints,counts]")
             i = packet[0]
             if type(i) is not int or not 0 <= i < slices or i in replies:
                 raise ValueError("duplicate or out-of-range slice ID")
-            if len(packet) == 3:
+            if header:
+                if len(packet) != 2:
+                    raise ValueError("expected [slice,headerFields]")
+                ends, counts, unknown = read_header(packet[1])
+                replies[i] = ends, counts
+                if unknown:
+                    unresolved[i] = unknown
+            elif len(packet) == 3:
                 replies[i] = read_summary(packet[1], packet[2])
             else:
                 runs = packet[1]
@@ -80,8 +105,11 @@ def merge(lines, slices):
             if last is not None and last != ends[0]:
                 total[last, ends[0]] += 1
             last = ends[-1]
-    return {"status": "lower_bound" if missing else "exact", "missingSlices": missing,
-            "transitions": [[a, b, n] for (a, b), n in sorted(total.items())]}
+    result = {"status": "lower_bound" if missing or unresolved else "exact", "missingSlices": missing,
+              "transitions": [[a, b, n] for (a, b), n in sorted(total.items())]}
+    if unresolved:
+        result["unresolvedSliceChanges"] = sorted(unresolved.items())
+    return result
 
 
 def main():
