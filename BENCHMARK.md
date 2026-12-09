@@ -7730,6 +7730,56 @@ The worker used `read_file` and made two requests, reporting 924 input and 782 o
 
 A follow-up to the same model asked for six lines in source order with literal citations and plain ASCII. It preserved all six decisions and used the correct `terminal:1` through `terminal:6` citations. Two nonbreaking hyphens (U+2011) violated the added ASCII requirement. The citation repair succeeded and the full follow-up format check failed. The follow-up used two requests and 1,682 input plus 503 output tokens, bringing the two-turn worker total to 3,891. ASCII was an additional test condition on the follow-up.
 
+Replay from the package root with Python 3. The check derives eligibility from the six captured rows, checks each cited line and tallies reported worker usage. The answer patterns apply to the two saved formats.
+
+```python
+import json, re
+from decimal import Decimal
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/catalog-tier-worker-review.json").read_bytes())
+follow = receipt["followUp"]
+source = receipt["terminalOutput"].splitlines()
+assert len(source) == 6
+assert receipt["sourceLines"] == [
+    {"file": "<terminal>", "line": n, "text": row} for n, row in enumerate(source, 1)]
+
+# These two patterns describe the saved answers for this fixture.
+model = None
+first = []
+for row in receipt["answer"].replace("\u202f", " ").splitlines():
+    heading = re.fullmatch(r"\*\*Model (\w+)\*\*\s*", row)
+    if heading:
+        model = heading[1]
+    elif row.strip():
+        match = re.fullmatch(r"- \*\*([AB]) (qualifies|does not qualify)\*\*.*\u30101:(\d+)\u3011\.\s*", row)
+        assert match, row
+        first.append((model, match[1], match[2] == "qualifies", int(match[3])))
+
+second = []
+for row in follow["answer"].splitlines():
+    match = re.fullmatch(r"(\w+) ([AB]) (eligible|ineligible) .+ terminal:(\d+)\s*", row)
+    assert match, row
+    second.append((match[1], match[2], match[3] == "eligible", int(match[4])))
+truth = []
+for n, row in enumerate(source, 1):
+    snapshot, *fields = row.split()
+    values = dict(field.split("=", 1) for field in fields)
+    name = values.pop("model")
+    tools = values.pop("tools")
+    eligible = tools == "true" and all(Decimal(v) == 0 for v in values.values())
+    truth.append((name, snapshot, eligible, n))
+assert first == second == truth
+assert "terminal:" not in receipt["answer"]
+assert [ord(c) for c in follow["answer"] if not c.isascii()] == [0x2011, 0x2011]
+totals = []
+for turn in (receipt, follow):
+    assert all(a["usageComplete"] is True for a in turn["attempts"])
+    totals.append(sum(a["inputTokens"] + a["outputTokens"] for a in turn["attempts"]))
+assert totals == [1706, 2185]
+print(len(truth), len(second), totals, sum(totals))
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
