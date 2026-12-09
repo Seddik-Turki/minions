@@ -5179,3 +5179,17 @@ print(len(requests), token_cost(requests))
 for replies in (replayed, direct, replacements):
     print(len(replies), token_cost(replies))
 ```
+
+### Did model discovery find candidates outside the curated routes?
+
+At 04:20 UTC on 9 December 2026, the launch CLI read the [OpenRouter model catalog](https://openrouter.ai/api/v1/models) and checked endpoint metadata. Eleven free model IDs advertised tool support and had a qualifying endpoint. All eleven were outside the checkout's curated routes, and the lookup reported zero errors.
+
+With an empty review history, a one-cycle watch reported 33 pending checks (log triage, search coverage and audit sampling for each model). Restricting it to log triage on `google/gemma-4-26b-a4b-it:free` reported one pending check and `eligible_endpoint`. Both watches used zero worker chat requests, performed zero reviews and left the disposable history absent. This was a live catalog observation. Task accuracy requires an inference trial, and future catalogs can produce different counts.
+
+To repeat, run from a checkout with `SIDEKICK_MEMORY` pointing to a new disposable history path:
+
+```sh
+node bin/free-sidekick.mjs discover openrouter
+node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --jsonl
+node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --model google/gemma-4-26b-a4b-it:free --check log --jsonl
+```
