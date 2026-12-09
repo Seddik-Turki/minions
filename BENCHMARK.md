@@ -7622,9 +7622,77 @@ Suppose each worker receives one packet and loads each distinct image filename i
 | 2 | 1,750 + 2,767 | 3 + 3 |
 | 3 | 3,499 + 1,018 | 3 + 1 |
 
-The planner's `--minimize-bytes` option now uses total per-packet distinct images to break ties. At this cap it assigns the four filenames once each. Across the 109 admitted papers that gives 152 attachments across 111 packets, equal to the sum of the papers' distinct filename counts. At a 2,048-byte cap the 101 admitted papers need at least 141 attachments across 113 minimum-count packets, even though they cite only 132 distinct paper-local filenames. Those nine repeats persist under every minimum-packet split. Image transfer sizes, provider image tokens and caches shared across workers are outside this measurement.
+The planner's `--minimize-bytes` option now uses total per-packet distinct images to break ties. At this cap it assigns the four filenames once each. Across the 109 admitted papers that gives 152 attachments across 111 packets, equal to the sum of the papers' distinct filename counts. At a 2,048-byte cap the 101 admitted papers need at least 141 attachments across 113 minimum-count packets, even though they cite only 132 distinct paper-local filenames. Those nine repeats persist under every minimum-packet contiguous split. Image transfer sizes, provider image tokens and caches shared across workers are outside this measurement.
 
 Reproduce the worked split with `python bench/plan-qasper-figure-batches.py ARCHIVE --mixed-evidence-jsonl --paper-id 2003.00864 --max-packet-bytes 4096 --minimize-bytes`. Count each filename once within each emitted JSON line.
+
+### Can nonadjacent annotations share a worker to avoid a repeated image?
+
+For paper `1601.03313` at a 2,048-byte cap, send annotations 1, 2, 5 and 6 to one worker and 3 and 4 to another. The two packets need three image attachments instead of four. At a 1,024-byte cap, send 3 and 4 separately and keep the other four together. This uses three workers where an ordered split requires four. The coordinator must keep the original annotation ID roster to put results back in order.
+
+| Byte cap | Admitted papers | Ordered packets / attachments | Regrouped packets / attachments | Ordered / regrouped body bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 1,024 | 55 | 66 / 75 | 65 / 74 | 47,325 / 46,982 |
+| 2,048 | 101 | 113 / 141 | 113 / 140 | 126,237 / 125,931 |
+| 4,096 | 109 | 111 / 152 | 111 / 152 | 147,925 / 147,925 |
+
+Keep the preceding study's admission rule for oversized annotations. Compare the ordered byte planner with all partitions of each admitted paper, keeping source order within each group. For the regrouped plan, minimize packet count first, then attachment count, then body bytes. At 2,048 bytes, eight repeat attachments remain even with arbitrary groups. These totals count filenames once per packet and exclude the cost of communicating a roster to a coordinator that lacks it.
+
+Append this replay to the packet-limit calculation defining `papers` and `encode`. Exhaustive grouping is practical for the small number of mixed annotations per paper here.
+
+```python
+from functools import lru_cache
+
+def regroup(rows, cap):
+    n = len(rows)
+    choices = {}
+    for mask in range(1, 1 << n):
+        subset = [row for i, row in enumerate(rows) if mask & (1 << i)]
+        body, = encode(subset)
+        if len(body) <= cap:
+            images = {image for row in subset for image in row["images"]}
+            choices[mask] = (len(images), len(body), body)
+
+    @lru_cache(None)
+    def solve(left):
+        if not left:
+            return (0, 0, 0), ()
+        options = []
+        for mask, (images, size, _) in choices.items():
+            if mask & (left & -left) and mask & left == mask:
+                cost, tail = solve(left ^ mask)
+                options.append(((1 + cost[0], images + cost[1], size + cost[2]), (mask,) + tail))
+        return min(options)
+
+    cost, masks = solve((1 << n) - 1)
+    restored = {}
+    for mask in masks:
+        packet = json.loads(choices[mask][2])
+        for row in packet["annotations"]:
+            if "texts" in packet:
+                row["textEvidence"] = [packet["texts"][i] for i in row["textEvidence"]]
+            key = row["annotationId"]
+            assert key not in restored
+            restored[key] = dict(paperId=packet["paperId"], **row)
+    assert len(restored) == n and [restored[row["annotationId"]] for row in rows] == rows
+    return cost, masks
+
+for cap in (1024, 2048, 4096):
+    totals = [0] * 6
+    for paper, rows in papers.items():
+        try:
+            ordered = list(encode(rows, cap, minimize_bytes=True))
+        except ValueError:
+            continue
+        loads = sum(len({img for row in json.loads(b)["annotations"] for img in row["images"]})
+                    for b in ordered)
+        cost, masks = regroup(rows, cap)
+        if cost[:2] != (len(ordered), loads):
+            print(paper, cap, len(ordered), loads, cost, masks)
+        for i, value in enumerate((len(ordered), loads, sum(map(len, ordered)), *cost)):
+            totals[i] += value
+    print(cap, totals)
+```
 
 ### Do minimum-byte evidence splits also minimize worker input tokens?
 
