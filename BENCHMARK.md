@@ -4808,3 +4808,53 @@ for offline in ("EWR", "JFK", "LGA"):
         outside += len(bounds.keys() - possible)
     print(offline, months_with_member, certain, undecided, outside)
 ```
+
+### What does one saved maximum establish when an airport goes offline?
+
+Before an outage, each airport can report one integer per month: its largest missing-delay count for any single destination in that month. For a destination served by U flights at the missing airport, cap its unknown contribution at the smaller of U and that saved maximum. The coordinator needs neither the identity of the destination that set the maximum nor its other missing-delay counts.
+
+| Offline airport | Guaranteed top-three memberships | Pending | Ruled out |
+|---|---:|---:|---:|
+| EWR | 0 | 458 | 190 |
+| JFK | 2 | 332 | 314 |
+| LGA | 0 | 372 | 276 |
+
+Across the same 36 outages, the number ruled out rose from 231 to 780. Two placements became certain: Greensboro (GSO) in May at 15/136 and Dayton (DAY) in August at 16/139, both with JFK offline. Their rates were already exact because JFK had no flights for those keys. The new information narrowed rival rates enough to certify membership. The 36 maxima are an additional prerequisite and must refer to the same monthly snapshot as the schedules.
+
+Run this variant of the preceding outage replay with the same pinned input. It validates every rate and rank interval against the complete rows.
+
+```python
+for offline in ("EWR", "JFK", "LGA"):
+    certain, undecided, outside = 0, 0, 0
+    months_with_member = 0
+    for m in range(1, 13):
+        cap = max(cells[offline, True] for (month, _), cells in parts.items() if month == m)
+        bounds, truth = {}, {}
+        for (month, d), cells in parts.items():
+            flights = sum(cells.values())
+            if month != m or flights < 100:
+                continue
+            visible = sum(n for (o, missing), n in cells.items() if o != offline and missing)
+            unknown = cells[offline, True] + cells[offline, False]
+            bounds[d] = Fraction(visible, flights), Fraction(visible + min(unknown, cap), flights)
+            truth[d] = Fraction(raw[(m, d), True], flights)
+        guaranteed = set()
+        possible = set()
+        for d, (low, high) in bounds.items():
+            best = 1 + sum(lo > high for t, (lo, hi) in bounds.items() if t != d)
+            worst = 1 + sum(hi > low for t, (lo, hi) in bounds.items() if t != d)
+            actual = 1 + sum(rate > truth[d] for rate in truth.values())
+            assert best <= actual <= worst and low <= truth[d] <= high
+            if best <= 3:
+                possible.add(d)
+            if worst <= 3:
+                guaranteed.add(d)
+        assert guaranteed <= top_three(truth) <= possible
+        if guaranteed:
+            print(offline, m, [(d, str(bounds[d][0]), str(bounds[d][1])) for d in sorted(guaranteed)])
+        months_with_member += bool(guaranteed)
+        certain += len(guaranteed)
+        undecided += len(possible - guaranteed)
+        outside += len(bounds.keys() - possible)
+    print(offline, months_with_member, certain, undecided, outside)
+```
