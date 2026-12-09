@@ -35,6 +35,9 @@ export function localBase(id, env = process.env) {
 export const localChatUrl = (id, env) => localBase(id, env) + '/v1/chat/completions';
 
 const modelName = /^[\w./:@+-]{1,200}$/;
+export function isLocalServerModelId(value) {
+  return typeof value === 'string' && modelName.test(value);
+}
 const probeMs = () => Number(process.env.SIDEKICK_LOCAL_PROBE_MS) > 0 ? Number(process.env.SIDEKICK_LOCAL_PROBE_MS) : 30000;
 // One request whose single deadline covers the headers and the whole JSON body, so a runtime that sends headers
 // and then stalls cannot hang the caller. The caller's signal also cancels while the body is being read.
@@ -78,7 +81,7 @@ export const localProbeMs = probeMs;
 export async function inspectLocalRuntimeModel(id, model, signal) {
   if (id === 'ollama') return inspectOllamaModel(model, signal);
   const runtime = localRuntimes[id];
-  if (typeof model !== 'string' || !modelName.test(model)) throw Error('Select a ' + runtime.label + ' model ID from its model list.');
+  if (!isLocalServerModelId(model)) throw Error('Select a ' + runtime.label + ' model ID from its model list.');
   if (!(await listLocalModels(id, signal)).includes(model)) throw Error(runtime.label + ' does not list model ' + model + '.');
   return ['text', 'code', 'tools'];
 }

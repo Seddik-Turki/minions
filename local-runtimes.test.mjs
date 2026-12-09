@@ -296,6 +296,16 @@ test('connect local reports the bounded model search when candidates remain', as
   assert.match(run.stderr, /did not make the requested tool call/);
 });
 
+test('automatic local discovery skips IDs that explicit selection cannot use', async t => {
+  const invalid = ['contains a space', 'x'.repeat(201), 'has=a'];
+  const fixture = await startRuntime(t, {kind: 'lmstudio', models: [...invalid, 'local/model:1']});
+  const home = await profile(t);
+  const run = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio'], {SIDEKICK_LMSTUDIO_URL: fixture.url});
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout.slice(run.stdout.indexOf('{'))).worker.model, 'local/model:1');
+  assert.ok(fixture.seen.filter(r => r.body?.model).every(r => r.body.model === 'local/model:1'));
+});
+
 test('a repeated model ID leaves a probe slot for a working local model', async t => {
   const fixture = await startRuntime(t, {kind: 'llamacpp', models: ['plain', 'plain', 'other', 'tools'],
     toolCalls: model => model === 'tools'});

@@ -1237,7 +1237,7 @@ else switch (command) {
     let local;
     const localReasons={};
     if(usesLocal) {
-      const {listLocalEntries,inspectLocalRuntimeModel,probeToolUse}=await import('../local-runtimes.mjs');
+      const {listLocalEntries,inspectLocalRuntimeModel,isLocalServerModelId,probeToolUse}=await import('../local-runtimes.mjs');
       // --model without --runtime is the original Ollama flag: it names an Ollama model and never selects another runtime.
       const order=options.runtime ? [options.runtime] : options.model && mode==='local' ? ['ollama'] : localRuntimeIds;
       for(const id of order) {
@@ -1260,7 +1260,7 @@ else switch (command) {
             }
           } else {
             // Each candidate costs one real inference request, so only a few models are tried.
-            const names=listed.map(entry=>entry.name).filter(name=>!/embed/i.test(name));
+            const names=listed.map(entry=>entry.name).filter(name=>isLocalServerModelId(name) && !/embed/i.test(name));
             const candidates=[...new Set(names)];
             const batch=candidates.slice(0,3);
             for(const name of batch) {
