@@ -3618,3 +3618,55 @@ for month in months:
 print("previous month", previous_total, "monthly hindsight", hindsight)
 print("fixed widths", [sum(cost[m, w] for m in months) for w in widths])
 ```
+
+
+### Which alert tag reached the most distinct nodes during the month?
+
+A daily worker can count distinct nodes for each alert tag. Summing those replies counts a node once for every day it reported the tag. For the monthly distinct-node ranking, the highest daily count is a lower bound and the sum is an upper bound. Keep every tag whose upper bound reaches the largest lower bound, including equality. Workers can then return the daily node IDs for those candidates so the coordinator can deduplicate across dates.
+
+| Month in 2005 | Leader by summed daily counts | Monthly distinct-node leader(s) | Distinct nodes per leader | Candidate tags / observed tags |
+| --- | --- | --- | ---: | ---: |
+| July | KERNTERM | KERNTERM | 2,418 | 1 / 17 |
+| August | KERNTERM | KERNTERM | 2,666 | 3 / 16 |
+| September | KERNMNTF | KERNTERM | 1,087 | 3 / 16 |
+| October | APPSEV | KERNTERM | 1,025 | 4 / 17 |
+| November | APPSEV | KERNREC and KERNTERM | 3,584 each | 3 / 21 |
+| December | APPSEV | APPSEV | 1,024 | 2 / 12 |
+
+The summed ranking missed the winning set in three months. Even where it picked the right tag, its count could be far off: December's 11,166 APPSEV node-days came from 1,024 distinct nodes. Shortlisting preserved every exact winner while reducing the number of month-tag groups needing node IDs from 99 to 16. The payload reduction was smaller: in September the three candidates accounted for 16,793 of 17,168 daily node IDs. Counts of IDs alone do not measure serialized token cost.
+
+Save as `bgl_distinct_leaders.py` and run `python bgl_distinct_leaders.py BGL.zip` on the pinned archive with Python 3.11 or later. The replay excludes placeholder node IDs and uses the log's date field.
+
+```python
+import hashlib, sys, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+with archive.open("rb") as f:
+    assert hashlib.file_digest(f, "sha256").hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+daily = defaultdict(set)
+with zipfile.ZipFile(archive) as z, z.open("BGL.log") as log:
+    for line in log:
+        tag, _, date, node, _ = line.split(None, 4)
+        if tag != b"-" and node not in (b"-", b"NULL") and b"2005.07" <= date[:7] <= b"2005.12":
+            daily[date, tag].add(node)
+
+for month in sorted({date[:7] for date, tag in daily}):
+    lower, upper = Counter(), Counter()
+    exact = defaultdict(set)
+    for (date, tag), nodes in daily.items():
+        if date[:7] == month:
+            lower[tag] = max(lower[tag], len(nodes))
+            upper[tag] += len(nodes)
+            exact[tag].update(nodes)
+    candidates = sorted(tag for tag in upper if upper[tag] >= max(lower.values()))
+    def leaders(counts):
+        return sorted(t.decode() for t, n in counts.items() if n == max(counts.values()))
+    truth = {tag: len(nodes) for tag, nodes in exact.items()}
+    shortlist = {tag: len(set().union(*(nodes for (d, t), nodes in daily.items()
+                                       if t == tag and d[:7] == month))) for tag in candidates}
+    assert leaders(shortlist) == leaders(truth) and max(shortlist.values()) == max(truth.values())
+    print(month.decode(), leaders(upper), max(upper.values()), leaders(truth), max(truth.values()),
+          len(candidates), len(upper), sum(upper[t] for t in candidates), sum(upper.values()))
+```
