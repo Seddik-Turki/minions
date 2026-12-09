@@ -161,14 +161,16 @@ def mixed_packet_lines(rows, max_bytes=None, minimize_bytes=False):
             start = end
 
 
-def figure_call(paper, group):
+def figure_call(paper, group, inline_image_names=False):
+    if inline_image_names:
+        return [paper, [[b["questionId"], b["batchNumber"], b["question"], b["images"]] for b in group]]
     images = list(dict.fromkeys(image for batch in group for image in batch["images"]))
     tasks = [[batch["questionId"], batch["batchNumber"], batch["question"],
               [images.index(image) for image in batch["images"]]] for batch in group]
     return [paper, images, tasks]
 
 
-def shared_calls(paper, batches, limit):
+def shared_calls(paper, batches, limit, inline_image_names=False):
     @lru_cache(None)
     def best(pending):
         if not pending:
@@ -186,15 +188,15 @@ def shared_calls(paper, batches, limit):
 
     _, _, groups = best(tuple(range(len(batches))))
     for group in groups:
-        yield figure_call(paper, [batches[i] for i in group])
+        yield figure_call(paper, [batches[i] for i in group], inline_image_names)
 
 
-def retry_figure_batch(papers, paper_id, question_id, number):
+def retry_figure_batch(papers, paper_id, question_id, number, inline_image_names=False):
     if paper_id not in papers:
         raise ValueError(f"Unknown paper ID: {paper_id}")
     for batch in plan({paper_id: papers[paper_id]}, number_batches=True):
         if batch["questionId"] == question_id and batch["batchNumber"] == number:
-            return figure_call(paper_id, [batch])
+            return figure_call(paper_id, [batch], inline_image_names)
     raise ValueError(f"No figure batch {number} for paper {paper_id} question {question_id}")
 
 
@@ -222,10 +224,10 @@ def main():
     parser.add_argument("--shared-figure-calls", type=int, metavar="MAX_BATCHES",
                         help="export one JSON line per shared call with at most three distinct images")
     parser.add_argument("--inline-image-names", action="store_true",
-                        help="in shared calls, put filenames in each task and derive attachment order by first use")
+                        help="in shared calls and retries, put filenames in each task and derive attachment order by first use")
     args = parser.parse_args()
-    if args.inline_image_names and args.shared_figure_calls is None:
-        parser.error("--inline-image-names requires --shared-figure-calls")
+    if args.inline_image_names and args.shared_figure_calls is None and not args.retry_figure_batch:
+        parser.error("--inline-image-names requires --shared-figure-calls or --retry-figure-batch")
     if args.shared_figure_calls is not None:
         if args.shared_figure_calls < 1:
             parser.error("--shared-figure-calls requires a positive batch limit")
@@ -266,7 +268,7 @@ def main():
         parser.exit(1, f"{exc}\n")
     if args.retry_figure_batch:
         try:
-            packet = retry_figure_batch(papers, paper_id, question_id, number)
+            packet = retry_figure_batch(papers, paper_id, question_id, number, args.inline_image_names)
         except ValueError as exc:
             parser.exit(1, f"{exc}\n")
         sys.stdout.buffer.write((json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
@@ -292,11 +294,7 @@ def main():
         for batch in batches:
             by_paper[batch["paperId"]].append(batch)
         for paper, group in by_paper.items():
-            for packet in shared_calls(paper, group, args.shared_figure_calls):
-                if args.inline_image_names:
-                    _, images, tasks = packet
-                    packet = [paper, [[qid, number, question, [images[i] for i in offsets]]
-                                      for qid, number, question, offsets in tasks]]
+            for packet in shared_calls(paper, group, args.shared_figure_calls, args.inline_image_names):
                 sys.stdout.buffer.write((json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
         return
     if args.workers is not None:

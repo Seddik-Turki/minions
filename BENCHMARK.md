@@ -7621,6 +7621,8 @@ Keep the verified replies from a shared figure call. Use the missing (paper ID, 
 
 Export one such replacement input with `python bench/plan-qasper-figure-batches.py ARCHIVE --retry-figure-batch PAPER QUESTION NUMBER`, using the full IDs and one-based batch number from the saved plan. The output is one JSON line containing the paper ID, image filenames and one task. The task carries the question ID, batch number, wording and zero-based offsets into those filenames.
 
+For a worker consuming inline filenames, append `--inline-image-names` to the retry command. It emits `[paperId, [task]]` with the original ordered filenames in the task, so the replacement can use the same decoder as the initial shared call.
+
 Consider 257 separate scenarios, one for each original question batch omitted once. In each scenario only its containing call needs a retry. Each policy makes one replacement request. The table sums those hypothetical requests and counts an attachment every time the coordinator sends an image to a replacement worker.
 
 | Maximum batches per original call | Attachments resending the whole call | Attachments retrying one task | Scenarios sending fewer images | Whole-call JSON tokens | One-task JSON tokens |

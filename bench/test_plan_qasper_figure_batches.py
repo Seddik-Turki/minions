@@ -39,6 +39,17 @@ class FigurePlannerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     planner["plan"]({"paper1": paper})
 
+    def test_inline_retry_preserves_second_batch_filenames(self):
+        captions = ["a", "b", "c", "d", "e"]
+        question = {"question_id": "q", "question": "Compare.", "answers": [
+            {"answer": {"evidence": ["FLOAT SELECTED: " + c for c in captions]}}
+        ]}
+        papers = {"p": {"qas": [question], "figures_and_tables": [
+            {"caption": c, "file": c + ".png"} for c in captions
+        ]}}
+        retry = planner["retry_figure_batch"](papers, "p", "q", 2, inline_image_names=True)
+        self.assertEqual(retry, ["p", [["q", 2, "Compare.", ["d.png", "e.png"]]]])
+
     def test_mixed_evidence_stays_with_its_own_annotation(self):
         question = {"question_id": "q", "question": "Compare the results.", "answers": [
             {"annotation_id": aid, "answer": {"evidence": citations}}
