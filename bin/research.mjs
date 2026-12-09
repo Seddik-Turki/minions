@@ -52,7 +52,9 @@ export async function searchBenchmark(query, after='0') {
   return {file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})};
 }
 
-export async function readSection(start, expected) {
+export async function readSection(start, expected, maxBytes) {
+  if(maxBytes!==undefined && (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(Number(maxBytes))))
+    throw new RangeError('--max-bytes requires a nonnegative safe integer');
   if(!/^[1-9]\d*$/.test(start) || !Number.isSafeInteger(Number(start)))
     throw new RangeError('Expected a positive benchmark heading line');
   const lines=await benchmarkLines();
@@ -61,6 +63,9 @@ export async function readSection(start, expected) {
       const text=lines.slice(line-1,endLine).join('');
       if(expected!==undefined && expected!==sha256(text))
         throw new RangeError('Benchmark section SHA-256 differs from the expected digest');
+      const bytes=Buffer.byteLength(text);
+      if(maxBytes!==undefined && bytes>Number(maxBytes))
+        throw new RangeError(`Section requires ${bytes} bytes (limit ${maxBytes})`);
       return text;
     }
     if(line>Number(start)) break;

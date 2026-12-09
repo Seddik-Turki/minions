@@ -72,6 +72,19 @@ test('research search locates real headings in the bundled benchmark', () => {
   const section = read(String(ranking.line),'--expected-sha256',ranking.sha256);
   assert.equal(section.status,0,section.stderr);
   assert.equal(section.stdout,opened.text);
+  const capped=(limit)=>read(String(ranking.line),'--expected-sha256',ranking.sha256,'--max-bytes',limit);
+  const exact=capped(String(ranking.bytes));
+  assert.equal(exact.status,0,exact.stderr);
+  assert.equal(exact.stdout,opened.text);
+  const under=capped(String(ranking.bytes-1));
+  assert.equal(under.status,1);
+  assert.equal(under.stdout,'');
+  assert.ok(under.stderr.includes(`Section requires ${ranking.bytes} bytes (limit ${ranking.bytes-1})`));
+  for(const invalid of ['-1','1.5','9007199254740992','']) {
+    const rejected=capped(invalid);
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+  }
   for(const args of [[],['0'],[String(ranking.line+1)],[String(ranking.line),'extra'],[String(ranking.line),'--expected-sha256','0'.repeat(64)]]) {
     const invalid=read(...args);
     assert.equal(invalid.status,1);
