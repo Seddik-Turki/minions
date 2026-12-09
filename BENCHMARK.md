@@ -6462,6 +6462,12 @@ assert (dropped, incomplete) == (5, 4)
 assert sum(((n + 2) // 3) * count for n, count in widths.items()) == 257
 ```
 
+### Which figure assignments also have text evidence?
+
+Of the 391 QASPER annotations citing an image, 183 also cite nonblank text outside the marked figure captions. Across 253 questions with image citations, 94 have only mixed annotations among their image-citing answers, 109 have only image-only annotations among those answers, and 50 have both. For example, annotation `72f1d379224d326ed9c9d8b2b2d01394c9e19a93` for "How is intent annotated?" in paper `1911.10742` cites both `3-Table1-1.png` and paragraph S3P1.
+
+Pass `--include-mixed-evidence` to the figure planner to export these 183 annotations once in a top-level `mixedEvidence` array. Each entry keeps its own paper, question, annotation ID, cited filenames and original text evidence. The host can join a batch to the matching evidence while preserving which annotator selected each combination. These are reference annotations for replay; the counts do not establish which inputs a new question would require.
+
 ### Can eight workers reuse figures with only three cached images each?
 
 Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.

@@ -13,7 +13,7 @@ ARCHIVE_SHA256 = "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd
 FIGURE_MARKER = "FLOAT SELECTED: "
 
 
-def plan(papers):
+def plan(papers, mixed_evidence=None):
     batches = []
     for paper_id, paper in papers.items():
         files = defaultdict(list)
@@ -23,10 +23,24 @@ def plan(papers):
         for question in paper["qas"]:
             images = {}
             for annotation in question["answers"]:
+                cited_images = []
+                cited_text = []
                 for evidence in annotation["answer"]["evidence"]:
                     if evidence.startswith(FIGURE_MARKER):
                         filename, = files[evidence.removeprefix(FIGURE_MARKER)]
                         images[filename] = None
+                        if mixed_evidence is not None:
+                            cited_images.append(filename)
+                    elif mixed_evidence is not None and evidence.strip():
+                        cited_text.append(evidence)
+                if cited_images and cited_text:
+                    mixed_evidence.append({
+                        "paperId": paper_id,
+                        "questionId": question["question_id"],
+                        "annotationId": annotation["annotation_id"],
+                        "images": list(dict.fromkeys(cited_images)),
+                        "textEvidence": cited_text,
+                    })
 
             roster = list(images)
             for start in range(0, len(roster), 3):
@@ -65,6 +79,8 @@ def main():
                         help="assign each paper to one numbered worker, largest batch counts first")
     parser.add_argument("--balance-images", action="store_true",
                         help="schedule papers with extra attachments first and balance image counts")
+    parser.add_argument("--include-mixed-evidence", action="store_true",
+                        help="include the text and images cited together by each mixed annotation")
     args = parser.parse_args()
     if args.balance_images and args.workers is None:
         parser.error("--balance-images requires --workers")
@@ -79,11 +95,14 @@ def main():
                 papers = json.load(source)
     except OSError as exc:
         parser.exit(1, f"{exc}\n")
-    batches = plan(papers)
+    mixed_evidence = [] if args.include_mixed_evidence else None
+    batches = plan(papers, mixed_evidence)
     if args.workers is not None:
         assign_workers(batches, args.workers, args.balance_images)
-    print(json.dumps({"archiveSha256": ARCHIVE_SHA256, "batches": batches},
-                     separators=(",", ":")))
+    report = {"archiveSha256": ARCHIVE_SHA256, "batches": batches}
+    if mixed_evidence is not None:
+        report["mixedEvidence"] = mixed_evidence
+    print(json.dumps(report, separators=(",", ":")))
 
 
 if __name__ == "__main__":
