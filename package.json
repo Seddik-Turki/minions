@@ -18,6 +18,7 @@
     "bench/receipts/matched-coverage-probe-seed-7.json",
     "bench/receipts/sample-cutoff-groq.json",
     "bench/receipts/monthly-sample-certification.json",
+    "bench/receipts/alert-outage-boundaries.json",
     "bench/receipts/probe-hint-selection.json",
     "bench/receipts/unrecovered-job-first-position.json",
     "bench/receipts/unrecovered-job-matched.json",

@@ -3257,3 +3257,9 @@ Run `python bench/replay-bgl-tag-leaders.py BGL.zip --missing-day --round-volume
 | Full daily histograms | 181 | 176 |
 
 Rounding retains safe certificates because it only enlarges the set of possible missing counts. Its effect depends on the margin between competing tags. With November 25 missing, the surviving short replies give APPSEV at least 9,542 rows. At the exact missing volume of 2,045, the strongest rival can reach 9,541. Rounding just three rows upward to 2,048 raises that ceiling to 9,544 and loses the certificate. This ledger comparison measures binary storage. It assumes the coordinator has received and retained the ledger before the outage.
+
+### Can a worker apply the missing-day bound at a tie?
+
+In one synthetic tool-backed trial, the worker saw four cases with complete surviving counts of 119 red and 112 blue. The missing day's cap varied. At six rows, blue could reach only 118, so red was guaranteed to win outright. At seven a tie was possible, at eight blue could win, and with unknown volume even an unseen tag could win.
+
+Groq's `openai/gpt-oss-120b` returned all four verdicts in order as raw JSON. Its four `terminal:N` references pointed to the correct input rows. The receipt records one worker turn using `read_file`, two provider requests, 950 input tokens and 862 output tokens. The citation check resolves the references against the saved table. This single trial tests the boundary rule on supplied counts. Measuring end-to-end token savings would require a comparable host-only run. [Saved task, table and answer](bench/receipts/alert-outage-boundaries.json)

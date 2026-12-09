@@ -582,3 +582,16 @@ test('recovery delivery counter rejects invalid later witnesses before reporting
     assert.match(result.stderr,diagnostic);
   }
 });
+
+test('saved alert-outage answers cite their own rows and require a strict lead',async()=>{
+  const file=new URL('./bench/receipts/alert-outage-boundaries.json',import.meta.url);
+  const receipt=JSON.parse(await readFile(file,'utf8'));
+  const rows=receipt.terminalOutput.split('\n').slice(1);
+  const expected=rows.map((row,i)=>{
+    const [id,red,blue,cap]=row.split(' ');
+    const ceiling=cap==='?' ? Infinity : Number(blue)+Number(cap);
+    return {case:id,verdict:Number(red)>ceiling?'certified':'unresolved',cite:'terminal:'+(i+2)};
+  });
+  assert.deepEqual(receipt.expected,expected);
+  assert.deepEqual(JSON.parse(receipt.answer),expected);
+});

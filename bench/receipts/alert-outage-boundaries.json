@@ -1,0 +1,54 @@
+{
+  "task": "Read the synthetic daily-worker outage table. Visible counts are complete for the surviving dates. One offline date can add any nonnegative counts, up to missing_cap total, including a previously unseen tag. '?' means its volume has no known upper bound. For each case decide whether red is guaranteed to be the unique monthly winner under every completion. Return only a JSON array in input order. Each item must have case, verdict (certified or unresolved), and cite (terminal:N for its data row).",
+  "terminalOutput": "case visible_red visible_blue missing_cap\nK 119 112 7\nM 119 112 6\nP 119 112 ?\nR 119 112 8",
+  "expected": [
+    {
+      "case": "K",
+      "verdict": "unresolved",
+      "cite": "terminal:2"
+    },
+    {
+      "case": "M",
+      "verdict": "certified",
+      "cite": "terminal:3"
+    },
+    {
+      "case": "P",
+      "verdict": "unresolved",
+      "cite": "terminal:4"
+    },
+    {
+      "case": "R",
+      "verdict": "unresolved",
+      "cite": "terminal:5"
+    }
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "[\n  {\"case\":\"K\",\"verdict\":\"unresolved\",\"cite\":\"terminal:2\"},\n  {\"case\":\"M\",\"verdict\":\"certified\",\"cite\":\"terminal:3\"},\n  {\"case\":\"P\",\"verdict\":\"unresolved\",\"cite\":\"terminal:4\"},\n  {\"case\":\"R\",\"verdict\":\"unresolved\",\"cite\":\"terminal:5\"}\n]",
+  "attempts": [
+    {
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 950,
+      "outputTokens": 862,
+      "tools": [
+        "read_file"
+      ],
+      "usageComplete": true,
+      "elapsedMs": 5177
+    }
+  ],
+  "review": {
+    "delegationId": "aaf208be-e329-462e-a7e0-998f1c372068",
+    "turn": 1,
+    "model": "openai/gpt-oss-120b",
+    "taskKind": "terminal",
+    "verdict": "accepted"
+  }
+}
