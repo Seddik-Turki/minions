@@ -82,11 +82,13 @@ def main():
     parser.add_argument("--members", required=True, metavar="GLOB", help="case-sensitive archive path pattern")
     parser.add_argument("--previous-reply", action="append", metavar="JSONL",
                         help="reuse only paths in these complete release-headed replies; repeat for more files")
-    parser.add_argument("--previous-pending", metavar="JSON",
+    parser.add_argument("--previous-pending", action="append", metavar="JSON",
                         help="carry surviving unresolved paths forward in their previous queue order")
     parser.add_argument("--max-source-bytes", type=int, metavar="N",
                         help="assign whole files up to N uncompressed bytes and return the deferred queue")
     args = parser.parse_args()
+    if args.previous_pending and len(args.previous_pending) > 1:
+        parser.error("--previous-pending accepts one saved queue per run")
     if args.max_source_bytes is not None and args.max_source_bytes < 0:
         parser.error("--max-source-bytes must be nonnegative")
     try:
@@ -95,7 +97,7 @@ def main():
         pending_ids = []
         carry = {}
         if args.previous_pending:
-            packet = json.loads(Path(args.previous_pending).read_bytes(), object_pairs_hook=unique_queue_fields)
+            packet = json.loads(Path(args.previous_pending[0]).read_bytes(), object_pairs_hook=unique_queue_fields)
             if not isinstance(packet, dict) or packet.get("release") != Path(args.previous).name:
                 raise ValueError("Pending queue must name the previous release")
             if not isinstance(packet.get("ids"), list):

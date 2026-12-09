@@ -188,3 +188,22 @@ class WhitespaceQueueTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, "")
                 self.assertIn(f"Repeated pending queue field {key!r}", result.stderr)
+
+    def test_second_pending_argument_cannot_replace_first_queue(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp, "same.zip")
+            with ZipFile(archive, "w") as z:
+                z.writestr("pending.py", "unchanged")
+            packets = []
+            for name, ids in [("full.json", ["pending.py"]), ("empty.json", [])]:
+                packet = Path(tmp, name)
+                packet.write_text(json.dumps({"release": archive.name, "ids": ids}), encoding="utf-8")
+                packets.append(packet)
+            for first, second in [packets, packets[::-1]]:
+                result = subprocess.run([sys.executable, str(script), str(archive), str(archive),
+                                         "--members", "*.py", "--previous-pending", str(first),
+                                         "--previous-pending", str(second)], capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertFalse(result.stdout)
+                self.assertIn(b"one saved queue", result.stderr)
