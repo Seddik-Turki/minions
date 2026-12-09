@@ -2800,6 +2800,66 @@ for m, workers in sorted(whole.items()):
 print(whole_tokens, tenth_tokens, len(requests), token_sum(requests), token_sum(replies))
 ```
 
+### How many follow-up rounds does weekly precision recovery need?
+
+A coordinator can send several requests concurrently and check the winning margin after the entire group replies. On the same 177 airport-week reports, nine months need no follow-up under any policy. For the other three months, request the same candidate digits in the same assignment order, varying only when the coordinator can stop.
+
+| Workers contacted in parallel per month | Workers queried | Follow-up rounds summed across months | Most rounds in one month | Request and reply tokens | Total body tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One worker | 25 | 25 | 10 | 775 | 105,255 |
+| All weeks of one airport | 30 | 6 | 2 | 930 | 105,410 |
+| All weeks of all airports | 45 | 3 | 1 | 1,395 | 105,875 |
+
+Querying one airport at a time reduced the longest dependency chain from ten follow-up rounds to two for 155 extra tokens across the year. Contacting every remaining worker at once cut that chain to one round for a further 465 tokens. Each policy certified all twelve monthly winners. Round counts assume workers within a group can run concurrently. Elapsed time and provider concurrency limits were unmeasured.
+
+Append this replay to the preceding weekly precision comparison. The coordinator checks the margin once per completed group. Each worker receives a separate request and returns a separate reply.
+
+```python
+from itertools import groupby
+
+needed = Counter(json.loads(body)[1] for body in requests)
+for policy in ("one worker", "one airport", "all airports"):
+    sent, answered, round_counts = [], [], []
+    for month, reports in sorted(whole.items()):
+        keys = sorted(reports)
+        if policy == "one worker":
+            waves = [[key] for key in keys]
+        elif policy == "one airport":
+            waves = [list(group) for _, group in groupby(keys, key=lambda key: key[0])]
+        else:
+            waves = [keys]
+        coarse = sum(reports.values(), Counter())
+        n = len(keys)
+        candidates = sorted(pair for pair in coarse if coarse[pair] + n > max(coarse.values()))
+        lower = {pair: 10 * coarse[pair] for pair in candidates}
+        def certain():
+            ranked = sorted(lower.values(), reverse=True)
+            return len(ranked) == 1 or ranked[0] - ranked[1] >= 10*n - 9*received
+        received = rounds = 0
+        for wave in waves:
+            if certain():
+                break
+            rounds += 1
+            for key in wave:
+                query = compact([*key, candidates])
+                *assignment, pairs = json.loads(query)
+                digits = [int(10 * weekly[tuple(assignment)][tuple(p)]) % 10 for p in pairs]
+                reply = compact([*assignment, digits])
+                *identity, values = json.loads(reply)
+                assert tuple(identity) == key
+                for p, digit in zip(candidates, values, strict=True):
+                    lower[p] += digit
+                sent.append(query)
+                answered.append(reply)
+            received += len(wave)
+        assert certain() and leaders(lower) == leaders(truth[month])
+        if policy == "one worker":
+            assert received == needed[month]
+        round_counts.append(rounds)
+    cost = token_sum(sent) + token_sum(answered)
+    print(policy, len(sent), sum(round_counts), max(round_counts), cost, whole_tokens + cost)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
