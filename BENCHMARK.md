@@ -1524,6 +1524,20 @@ for width in (1, 3, 7):
     print(width, *totals, longest)
 ```
 
+### Does the precision of a worker's delay counts change the answer?
+
+In a live synthetic handoff, a Groq worker (openai/gpt-oss-120b) read this cumulative-count table. The target was the 190th sorted observation out of 200.
+
+| Airport | Observations | At most 58 minutes | At most 59 minutes |
+| --- | ---: | ---: | ---: |
+| East | 80 | 73 | 75 |
+| West | 60 | 58 | 58 |
+| North | 60 | 58 | 58 |
+
+For integer minutes, the worker correctly identified 59. The cumulative count rises from 189 to 191, so ranks 190 and 191 both lie in (58, 59]. The turn used two requests, 772 input tokens and 592 output tokens.
+
+Asked about tenth-minute measurements on the same table, the worker correctly identified all ten feasible values from 58.1 through 59.0. One of its examples nevertheless assigned rank 190 to 59.0 when the two values were 58.9 and 59.0. Sorting puts 58.9 first. Two values of 59.0 do attain the upper endpoint. This follow-up used two requests, 1,394 input tokens and 1,348 output tokens. The parent accepted the integer answer and marked the follow-up incorrect for its faulty example. Both turns used the worker's file-reading tool. These are recorded worker tokens from one conversation.
+
 ### How many late departures recovered by arrival?
 
 For a before-and-after dashboard, have each airport worker classify departure and arrival **on the same flight**. The threshold here is at least 15 minutes late, and both delays must be recorded. Of 327,346 qualifying flights, **14,543 departed late and arrived under the threshold**, while 22,223 crossed the threshold in the other direction. The net increase of 7,680 late flights hides both transitions.
