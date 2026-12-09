@@ -7549,3 +7549,50 @@ for wheel in wheels:
     previous = current
 print(dict(totals))
 ```
+
+### Does skipping ambiguous cache entries make trimmed line keys safe?
+
+Suppose the coordinator indexes prior verdicts by line text with trailing ASCII spaces and tabs removed. It sends a fresh check whenever the key is absent or the previous file contained both clear and flagged examples under that key. It reuses a verdict only when every prior occurrence with that key agrees.
+
+On the same 1,324,123 current lines, the policy made **four false clear decisions and eight false findings**. All 12 errors came from keys with unanimous prior evidence. For example, line 724 of pip 22.2's `pip/_vendor/pygments/formatters/html.py` contains eight spaces. Trimming collapses it to the same key as an empty line, which had only clear verdicts in the previous file. In the other direction, line 218 of pip 22.1's `pip/_vendor/rich/tree.py` is clean but inherited a finding.
+
+The policy sent 218,269 occurrences with absent keys and 765 with conflicting keys for review, counting current line occurrences in both groups. That adds up to 219,034 fresh checks, **753 more** than using exact line bytes. In this audit, keeping the trailing bytes both preserves the answer and reduces worker assignments when each unmatched line is counted separately.
+
+Run after the preceding exact-line replay. The index records clear as bit 1 and finding as bit 2.
+
+```python
+previous = {}
+counts = Counter()
+examples = {}
+for wheel in wheels:
+    current = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith('pip/') and path.endswith('.py')):
+                continue
+            raw = archive.read(path)
+            key = hashlib.sha256(raw.replace(b'\r\n', b'\n')).digest()
+            rows = audit_rows(raw)
+            truth = set(fingerprint(raw)[1])
+            prior_key, known = previous.get(path, (None, {}))
+            index = {}
+            for number, row in enumerate(rows, 1):
+                token = row.rstrip(b' \t')
+                actual = number in truth
+                index[token] = index.get(token, 0) | (2 if actual else 1)
+                if not previous or prior_key == key:
+                    continue
+                prior = known.get(token, 0)
+                if prior in (0, 3):
+                    counts['absent' if prior == 0 else 'conflicting'] += 1
+                elif (prior == 2) == actual:
+                    counts['right'] += 1
+                else:
+                    error = 'false_clear' if actual else 'false_finding'
+                    counts[error] += 1
+                    examples.setdefault(error, (wheel.name, path, number, row[-50:]))
+            current[path] = key, index
+    previous = current
+print(dict(counts))
+print(examples)
+```
