@@ -63,16 +63,35 @@ def main():
     parser.add_argument("--members", required=True, metavar="GLOB", help="case-sensitive archive path pattern")
     parser.add_argument("--previous-reply", action="append", metavar="JSONL",
                         help="reuse only paths in these complete release-headed replies; repeat for more files")
+    parser.add_argument("--previous-pending", metavar="JSON",
+                        help="carry surviving unresolved paths forward in their previous queue order")
     args = parser.parse_args()
     try:
         prior = inventory(args.previous, args.members)
+        carry = {}
+        if args.previous_pending:
+            packet = json.loads(Path(args.previous_pending).read_bytes())
+            if not isinstance(packet, dict) or packet.get("release") != Path(args.previous).name:
+                raise ValueError("Pending queue must name the previous release")
+            if not isinstance(packet.get("ids"), list):
+                raise ValueError("Pending queue needs an ordered ids array")
+            for name in packet["ids"]:
+                if not isinstance(name, str) or name not in prior or name in carry:
+                    raise ValueError(f"Unknown or repeated pending path {name!r}")
+                carry[name] = None
         if args.previous_reply:
             reviewed = reviewed_paths(args.previous_reply, args.previous, prior)
+            if reviewed.intersection(carry):
+                raise ValueError("A previous path is listed as both pending and reviewed")
             prior = {name: prior[name] for name in reviewed}
+        else:
+            for name in carry:
+                del prior[name]
         current = inventory(args.current, args.members)
     except (OSError, BadZipFile, RuntimeError, ValueError) as error:
         sys.exit(str(error))
-    pending = sorted(name for name, digest in current.items() if prior.get(name) != digest)
+    pending = [name for name in carry if name in current]
+    pending.extend(sorted(name for name, digest in current.items() if name not in carry and prior.get(name) != digest))
     print(json.dumps({"ids": pending, "labels": ["clear", "finding"]}, separators=(",", ":")))
 
 

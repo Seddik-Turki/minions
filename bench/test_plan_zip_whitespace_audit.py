@@ -75,3 +75,28 @@ class WhitespaceQueueTests(unittest.TestCase):
                 result = run(first, second)
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, b"")
+
+    def test_previous_pending_order_and_membership(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp, "old.zip"), Path(tmp, "new.zip")
+            for archive, names in [(old, "bcdez"), (new, "abcdezf")]:
+                with ZipFile(archive, "w") as z:
+                    for name in names:
+                        if archive == new and name == "d":
+                            continue
+                        z.writestr(name, archive.name if name == "c" else name)
+            pending = Path(tmp, "pending.json")
+            def run(release, ids, *extra):
+                pending.write_text(json.dumps({"release": release, "ids": ids}), encoding="utf-8")
+                return subprocess.run([sys.executable, str(script), str(old), str(new), "--members", "*",
+                                       "--previous-pending", str(pending), *extra], capture_output=True)
+            self.assertEqual(json.loads(run(old.name, ["z","d","b"]).stdout)["ids"], ["z","b","a","c","f"])
+            reply = Path(tmp, "report.jsonl")
+            reply.write_text('{"release":"old.zip"}\n["e","clear"]\n', encoding="utf-8")
+            self.assertEqual(json.loads(run(old.name, ["z"], "--previous-reply", str(reply)).stdout)["ids"],
+                             ["z","a","b","c","f"])
+            for result in [run(new.name, []), run(old.name, ["z","z"]), run(old.name, ["absent"]),
+                           run(old.name, ["e"], "--previous-reply", str(reply))]:
+                self.assertEqual(result.returncode, 1)
+                self.assertFalse(result.stdout)
