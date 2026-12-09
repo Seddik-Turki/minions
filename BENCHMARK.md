@@ -6468,6 +6468,8 @@ Of the 391 QASPER annotations citing an image, 183 also cite nonblank text outsi
 
 Pass `--include-mixed-evidence` to the figure planner to export these 183 annotations once in a top-level `mixedEvidence` array. Each entry keeps its own paper, question, annotation ID, cited filenames and original text evidence. The host can join a batch to the matching evidence while preserving which annotator selected each combination. These are reference annotations for replay; the counts do not establish which inputs a new question would require.
 
+Within those mixed annotations, count each distinct (image, text entry) combination once per question when both appear in the same annotation. That gives 299 co-cited pairs. Pooling images and text across all mixed annotations before forming pairs gives 310, adding 11 unrecorded pairs across four questions. For question `5d03a82a70f7b1ab9829891403ec31607828cbd5` in paper `1912.10162`, pooling gives six pairs instead of four. It associates `4-Table6-1.png` with paragraphs S7P2 and S5P1 even though neither was cited alongside that table. A co-citation identifies material an annotator selected together; it does not establish that each image supports every claim in the accompanying text.
+
 ### Can eight workers reuse figures with only three cached images each?
 
 Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.

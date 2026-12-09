@@ -21,6 +21,28 @@ class FigurePlannerTests(unittest.TestCase):
             ("paper-two", "q", ["D.png", "B.png"]),
         ])
 
+    def test_mixed_evidence_stays_with_its_own_annotation(self):
+        question = {"question_id": "q", "question": "Compare the results.", "answers": [
+            {"annotation_id": aid, "answer": {"evidence": citations}}
+            for aid, citations in [
+                ("a", ["FLOAT SELECTED: A", "paragraph one"]),
+                ("b", ["paragraph two", "FLOAT SELECTED: B"]),
+                ("c", ["FLOAT SELECTED: A"]),
+                ("d", ["paragraph three"]),
+            ]
+        ]}
+        papers = {"p": {"qas": [question], "figures_and_tables": [
+            {"caption": c, "file": c + ".png"} for c in "AB"
+        ]}}
+        evidence = []
+        self.assertEqual(planner["plan"](papers, evidence), planner["plan"](papers))
+        self.assertEqual(evidence, [
+            {"paperId": "p", "questionId": "q", "annotationId": "a",
+             "images": ["A.png"], "textEvidence": ["paragraph one"]},
+            {"paperId": "p", "questionId": "q", "annotationId": "b",
+             "images": ["B.png"], "textEvidence": ["paragraph two"]},
+        ])
+
     def test_balancing_changes_ownership_and_keeps_both_batches_of_one_paper_together(self):
         roster = [("A", ["a"]), ("A", ["b"]), ("B", ["a", "b", "c"]),
                   ("C", ["a", "b"]), ("D", ["a"])]
