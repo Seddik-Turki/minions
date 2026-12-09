@@ -7807,6 +7807,60 @@ assert "\u3010" not in display and "\u3011" not in display
 print("verified display citations", len(positions))
 ```
 
+### Which packaged answers can have their saved terminal excerpts checked directly?
+
+For a reviewer reopening a saved answer, the simplest case has the answer, terminal capture and excerpts in the same object. At revision `fc584fc6`, the npm manifest explicitly listed 18 JSON files under `bench/receipts/`. Recursively walking their objects found 23 string-valued answers. Thirteen had a sibling terminal capture. Four of those also had a nonempty sibling excerpt list.
+
+| Receipt with both capture and excerpts | Terminal excerpts | Exact line matches |
+| --- | ---: | ---: |
+| airport-percentile-threshold.json | 6 | 6 |
+| partial-release-audit.json | 4 | 4 |
+| catalog-tier-worker-review.json | 6 | 6 |
+| airport-missing-worker-review.json | 3 | 3 |
+
+All 19 quoted lines matched the text at the recorded position. That establishes line identity. A reviewer must still check whether each answer's claim follows from those lines. Nine further answers had a capture without saved excerpts in the same object. Ten lacked a capture in the same object. Report these separately when estimating replay coverage: a follow-up can share an earlier capture, and a receipt can store source data under a different field. Such cases require an explicit source mapping or a receipt-specific replay.
+
+Replay from the package root. The denominator includes only explicitly packaged JSON paths under `bench/receipts/` and objects with a string `answer`. The scan keeps each object's own capture and accepts only exact terminal line text after normalizing capture line endings.
+
+```python
+import json
+from pathlib import Path
+from collections import Counter
+files=[Path(p) for p in json.loads(Path("package.json").read_bytes())["files"] if p.startswith("bench/receipts/") and p.endswith(".json")]
+def objects(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from objects(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from objects(child)
+stats=Counter()
+for path in files:
+    for node in objects(json.loads(path.read_bytes())):
+        if not isinstance(node.get("answer"),str): continue
+        stats["answers"]+=1
+        capture=node.get("terminalOutput")
+        quotes=node.get("sourceLines")
+        if isinstance(capture,str): stats["capture"]+=1
+        if not isinstance(quotes,list) or not quotes: continue
+        stats["with excerpts"]+=1
+        if not isinstance(capture,str): continue
+        stats["both"]+=1
+        lines=capture.replace("\r\n","\n").replace("\r","\n").split("\n")
+        for quote in quotes:
+            if quote["file"] != "<terminal>":
+                stats["nonterminal"] += 1
+                continue
+            n=quote["line"]
+            if 1<=n<=len(lines) and lines[n-1]==quote["text"]:
+                stats["exact"]+=1
+            else:
+                stats["other"] += 1
+                print("mismatched excerpt", path.name, n)
+print(len(files), stats)
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
