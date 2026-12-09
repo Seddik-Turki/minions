@@ -2475,6 +2475,39 @@ for blocks in product(*(permutations(group) for group in fixture)):
 assert expected_changes(fixture) == {p: Fraction(n, orders) for p, n in total.items()}
 ```
 
+### Can the coordinator choose a monthly carrier transition by counting daily winners?
+
+Give one worker each airport-day and ask for the ordered carrier pair with the highest expected transition count under uniform within-minute ordering. Compare two ways to aggregate: one vote per daily winner, or sum each pair's expected counts across the days and rank those sums. Pooling across airports still counts transitions only within each airport-day. No synthetic edge connects the last flight of one assignment to the first of another.
+
+For individual airports, voting reproduced the pooled leader set in 33 of 36 airport-months. The other three had disjoint leader sets. Citywide, voting reproduced the pooled leaders in just **three of 12 months**; the other nine were disjoint. In March, B6 to DL led the vote with 30 daily wins and 611.697 expected transitions. EV to UA won only 19 days but led the pooled count with 1,502.236 expected transitions. A one-pair worker reply answers how often a pair topped the daily ranking. To answer the monthly volume question, preserve additive pair counts or use follow-ups that establish the pooled leader.
+
+Append this block to the expected-count calculation above. All rankings use exact fractions; only the displayed March values are rounded.
+
+```python
+votes, totals = defaultdict(Counter), defaultdict(Counter)
+for (airport, month, day), rows in days.items():
+    groups = [[r[2] for r in block] for _, block in groupby(sorted(rows), key=lambda r: r[0])]
+    scores = expected_changes(groups)
+    winner, = leaders(scores)
+    for scope in ((airport, month), ("all", month)):
+        votes[scope][winner] += 1
+        totals[scope].update(scores)
+for citywide in (False, True):
+    outcomes = Counter()
+    example = None
+    for scope in sorted(totals):
+        if (scope[0] == "all") != citywide:
+            continue
+        elected, pooled = leaders(votes[scope]), leaders(totals[scope])
+        outcome = "same" if elected == pooled else "overlap" if elected & pooled else "disjoint"
+        outcomes[outcome] += 1
+        if outcome == "disjoint" and example is None:
+            example = scope, sorted(elected), sorted(pooled)
+    print(outcomes, example)
+for p in (("B6", "DL"), ("EV", "UA")):
+    print(p, votes["all", 3][p], round(float(totals["all", 3][p]), 3))
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
