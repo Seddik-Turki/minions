@@ -1273,6 +1273,24 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.deepEqual(run('example','--summary').leads,{providers:1,modelListings:1});
 });
 
+test('strict price discovery excludes a newly charged tier while base prices stay zero',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-tier-prices-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const base={input:0,output:0};
+  for(const [name,output] of [['old',0],['new',1]]) {
+    const models={tiered:{tool_call:true,cost:{...base,tiers:[{input:0,output,tier:{type:'context',size:32000}}]}},
+      cached:{tool_call:true,cost:{...base,cache_read:0.1}},flat:{tool_call:true,cost:base}};
+    await writeFile(join(dir,name),JSON.stringify({example:{models}}));
+  }
+  const run=(...args)=>JSON.parse(execFileSync(process.execPath,[script,...args,'new'],{cwd:dir}));
+  assert.deepEqual(run().leads[0].models,['cached','flat','tiered']);
+  assert.deepEqual(run('--all-prices-zero').leads[0].models,['flat']);
+  const delta=run('--all-prices-zero','--since-catalog','old');
+  assert.equal(delta.allPricesZero,true);
+  assert.deepEqual(delta.removed[0].models,['tiered']);
+});
+
 test('provider model-key lookup requires an exact eligible listing in each snapshot',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-model-key-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));

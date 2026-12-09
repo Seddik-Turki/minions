@@ -1,3 +1,4 @@
+import {zeroCost} from './catalog-prices.mjs';
 import {readFile, writeFile, mkdtemp, link, rm} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -90,7 +91,7 @@ function hostnameOutageBounds(leads) {
   };
 }
 
-function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey}) {
+function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -109,6 +110,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
       if (!record(model)) throw Error('Invalid model listing for ' + JSON.stringify([id,key]));
       modelListings++;
       if (candidate && (modelKey === undefined || key === modelKey) && model.tool_call === true && zeroTokenPrices(model) &&
+          (!allPricesZero || zeroCost(model.cost)) &&
           !(excludeDeprecated && model.status === 'deprecated') &&
           inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) {
         if (tokenBudget) {
@@ -155,6 +157,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
   return {
     ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts, fallbackCoverage:fallbackCoverage(leads)} : {}),
     ...(tokenBudget && hostMatches ? {hostnameOutageBounds:hostnameOutageBounds(leads)} : {}),
+    ...(allPricesZero ? {allPricesZero:true} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
@@ -206,7 +209,7 @@ function summarize(report) {
 export async function* watchProviderLeads(args) {
   const {values} = parseArgs({args, options:{
     'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, cycles:{type:'string'}, 'interval-seconds':{type:'string'},
-    summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'},
+    summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'all-prices-zero':{type:'boolean'},
   }});
   const integer = key => {
     const n = Number(values[key]);
@@ -217,7 +220,7 @@ export async function* watchProviderLeads(args) {
   };
   const cycles = integer('cycles');
   const interval = integer('interval-seconds');
-  const filters = ['show-model-updates','show-api-host','exclude-deprecated'].filter(key => values[key]).map(key => '--' + key);
+  const filters = ['show-model-updates','show-api-host','exclude-deprecated','all-prices-zero'].filter(key => values[key]).map(key => '--' + key);
   if (values['model-key'] !== undefined) filters.push('--model-key=' + values['model-key']);
   if (values['token-budget'] !== undefined) filters.push('--token-budget=' + values['token-budget']);
   for (const type of values['input-modality'] ?? []) filters.push('--input-modality=' + type);
@@ -240,7 +243,7 @@ export async function* watchProviderLeads(args) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'all-prices-zero':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
   const modelKey = values['model-key'];
@@ -253,7 +256,7 @@ export async function surveyProviderLeads(args) {
   const previousFile = values['since-catalog'];
   const saveFile = values['save-catalog'];
   if (positionals.length > 1 || previousFile === '' || saveFile === '' || values.provider?.includes('')) {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--all-prices-zero] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registry = JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
   const known = new Set(registry.map(provider => provider.id));
@@ -280,7 +283,7 @@ export async function surveyProviderLeads(args) {
   }
   const excludeDeprecated = values['exclude-deprecated'] === true;
   const providerIds = new Set(values.provider);
-  const selection = {known, excludeDeprecated, hostMatches, showUpdates:values['show-model-updates'], providerIds, inputModalities, tokenBudget, modelKey};
+  const selection = {allPricesZero:values['all-prices-zero'], known, excludeDeprecated, hostMatches, showUpdates:values['show-model-updates'], providerIds, inputModalities, tokenBudget, modelKey};
   const current = survey(bytes, selection);
   let report = current;
   if (previousFile) {

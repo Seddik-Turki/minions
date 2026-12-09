@@ -39,6 +39,7 @@
     "ollama.mjs",
     "local-runtimes.mjs",
     "discovery.mjs",
+    "catalog-prices.mjs",
     "public-docs.mjs",
     "routes.json",
     "providers.json",
