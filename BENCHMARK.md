@@ -6184,9 +6184,9 @@ assert hosts["127.0.0.1"] == 3
 
 ### Which three provider catalogs cover the most distinct model names?
 
-Sorting the 63 candidate providers by listing count and taking the first three covered **43 distinct model keys**. The first two already covered all 43. The third, `alibaba-token-plan-cn`, repeated the 19 keys listed by `alibaba-token-plan`. Picking `kilo` for the third slot instead raised coverage to **62**. Exhaustive comparison of all 39,711 triples confirmed 62 was the maximum.
+Sorting the 63 candidate providers by listing count and taking the first three covered **43 distinct model keys**. The first two already covered all 43. The third, `alibaba-token-plan-cn`, repeated the 19 keys listed by `alibaba-token-plan`. Picking either `kilo` or `scnet-token-plan` for the third slot raised coverage to **62**. Exhaustive comparison of all 39,711 triples confirmed 62 was the maximum.
 
-The same choice also preserved more coverage when a provider was dropped. With the three largest catalogs, losing `gitlab` left just 19 keys. The 62-key selection retained at least 38 after any one loss, the highest such minimum among all triples. Ties in the largest-catalog rule use ascending provider ID. These are research candidates from the pinned snapshot. Account access, prices under the user's plan, and tool-call success need separate verification.
+The same choice also preserved more coverage when a provider was dropped. With the three largest catalogs, losing `gitlab` left just 19 keys. Five triples tied at 62 keys. Each retained at least 38 after any one loss. Seven triples attained that 38-key maximum for worst-case coverage. Ties in the largest-catalog rule use ascending provider ID. These are research candidates from the pinned snapshot. Account access, prices under the user's plan, and tool-call success need separate verification.
 
 Append to the preceding provider-shortlist replay.
 
@@ -6209,6 +6209,9 @@ assert len(triples) == 39711
 assert (coverage(largest[:3]), after_one_loss(largest[:3])) == (43, 19)
 assert (coverage(breadth), after_one_loss(breadth)) == (62, 38)
 assert after_one_loss(resilient) == 38
+scores = [(coverage(t), after_one_loss(t)) for t in triples]
+assert sum(b == 62 for b, r in scores) == scores.count((62, 38)) == 5
+assert sum(r == 38 for b, r in scores) == 7
 print(breadth, resilient)
 ```
 
