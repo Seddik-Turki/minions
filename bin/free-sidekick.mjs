@@ -1250,7 +1250,13 @@ else switch (command) {
           if(id==='ollama') {
             const {inspectLocalModel}=await import('../ollama.mjs');
             for(const m of listed.sort((x,y)=>x.size-y.size)) {
-              try {await inspectLocalModel(m.name);local={id,model:m.name};break;} catch {}
+              try {
+                await inspectLocalModel(m.name);
+                local={id,model:m.name};
+                break;
+              } catch(error) {
+                localReasons[id]=m.name+' - '+error.message;
+              }
             }
           } else {
             // Each candidate costs one real inference request, so only a few models are tried.

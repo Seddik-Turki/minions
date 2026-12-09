@@ -396,6 +396,25 @@ async function blockOllama(home) {
   return {log, NODE_OPTIONS: '--import=' + pathToFileURL(mock).href};
 }
 
+test('connect local names the inspected Ollama model and its missing tool capability', async t => {
+  const home = await profile(t);
+  const mock = path.join(home, 'tool-less-ollama.mjs');
+  await writeFile(mock, `globalThis.fetch = async url => {
+    if (String(url) === 'http://127.0.0.1:11434/api/tags') {
+      return Response.json({models: [{name: 'plain:1', size: 4}]});
+    }
+    if (String(url) === 'http://127.0.0.1:11434/api/show') {
+      return Response.json({model_info: {'general.parameter_count': 4}, capabilities: ['completion']});
+    }
+    throw Error('Unexpected request in Ollama fixture');
+  };`);
+  const run = await runCli(home, ['connect', 'local', '--runtime', 'ollama'], {
+    NODE_OPTIONS: '--import=' + pathToFileURL(mock).href
+  });
+  assert.equal(run.status, 1, run.stdout);
+  assert.match(run.stderr, /plain:1.*does not advertise tool calls/);
+});
+
 test('connect local --model without --runtime means an Ollama model and never selects another runtime', async t => {
   const lm = await startRuntime(t, {kind: 'lmstudio', models: ['fixture-model']});
   const home = await profile(t);
