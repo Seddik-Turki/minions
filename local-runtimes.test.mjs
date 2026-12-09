@@ -1,6 +1,7 @@
 import './test-support/isolated-profile.mjs';
 // LM Studio and llama.cpp workers, exercised against independent loopback HTTP fixtures.
 // No model, provider or other network host is contacted: any non-loopback request fails the test.
+import {createJobs} from './jobs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -50,7 +51,7 @@ async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = tr
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
-  return {url: 'http://127.0.0.1:' + server.address().port, seen, chats: () => seen.filter(r => r.url === '/v1/chat/completions' && !r.body.tools?.some(tool => tool.function.name === 'record_marker'))};
+  return {url: 'http://127.0.0.1:' + server.address().port, setChatStatus(status) { chatStatus = status; }, seen, chats: () => seen.filter(r => r.url === '/v1/chat/completions' && !r.body.tools?.some(tool => tool.function.name === 'record_marker'))};
 }
 
 function setEnv(t, values) {
@@ -239,6 +240,27 @@ test('onlyRoute local fails over between local runtimes and never reaches a host
   const failed = await worker2.delegate(task);
   assert.equal(failed.status, 'unavailable');
   assert.notEqual(failed.status, 'native_fallback');
+  assert.deepEqual(hosted, []);
+});
+
+test('a follow-up stays local when its previously successful runtime stops serving tasks', async t => {
+  const lm = await startRuntime(t, {kind:'lmstudio'});
+  setEnv(t, {SIDEKICK_LMSTUDIO_MODEL:'fixture-model', SIDEKICK_LMSTUDIO_URL:lm.url,
+    SIDEKICK_LLAMACPP_MODEL:'', SIDEKICK_OLLAMA_MODEL:'', SIDEKICK_OPENROUTER_DISCOVERY:'1'});
+  const hosted = forbidHosted(t);
+  const worker = await freshWorker();
+  const jobs = createJobs(worker.delegate);
+  const first = await jobs.delegate({task:'Read the marker', terminalOutput:'marker 777', onlyRoute:'local', nativeFallback:true});
+  assert.equal(first.status, 'completed');
+  assert.equal(first.served.provider, 'lmstudio');
+  assert.match(first.answer, /777/);
+
+  lm.setChatStatus(503);
+  const next = jobs.follow_up({delegationId:first.delegationId, afterTurn:1, task:'Check the marker again', reuseModel:true});
+  const failed = await jobs.wait(next);
+  assert.equal(failed.status, 'unavailable');
+  assert.ok(failed.attempts.length > 0);
+  assert.ok(failed.attempts.every(attempt => attempt.route === 'lmstudio'));
   assert.deepEqual(hosted, []);
 });
 
