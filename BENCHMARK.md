@@ -9553,3 +9553,59 @@ print(subprocess.check_output(["node", "-e", counter], input=json.dumps(bodies),
 ### Can a live worker explain a one-rank percentile boundary?
 
 A synthetic six-row airport handoff gave January and February the same count of 95 arrivals at or below 60 minutes. January had 100 observations and February had 101. Groq served one tool-backed assignment on openai/gpt-oss-120b. The worker correctly reported nearest ranks 95 and 96, concluded that only February exceeded the threshold, and cited all six rows. The attempt recorded five requests, 3,081 input tokens and 828 output tokens. This is one correctness trial with no matched baseline. [Task, worker answer, source lines and usage](bench/receipts/airport-percentile-threshold.json)
+
+### Can airport workers report a daily fleet size without sending every aircraft ID?
+
+Count each nonblank tail number once per origin and scheduled date in the pinned 2013 flights CSV. An aircraft can appear at several origins on the same day. Adding the three local fleet sizes overstated the citywide union on all 365 dates, by 6,173 aircraft-days in total. The largest overcount was 27 on July 14. These are scheduled records with known tail numbers.
+
+For a retrospective analysis, a coordinator with an authoritative annual tail-to-origin inventory can identify aircraft exclusive to each site. In this snapshot, 1,193 of 4,043 tails appeared at just one origin. Send each airport its own exclusive roster once. Each daily reply then carries a count of exclusive tails and the list of other tails. The coordinator adds the counts and takes the union of the remaining IDs. That recovered all 365 daily fleet sizes.
+
+Sending all daily IDs cost 1,071,554 body tokens in 1,095 replies. Exclusive rosters cost 4,908 tokens in three setup messages and daily replies cost 930,724, totaling 935,632. Both use compact JSON with a final LF and js-tiktoken 1.0.21 o200k_base. The comparison charges roster delivery and assumes the coordinator already has the annual inventory. Acquiring it from workers would add traffic. A tail newly seen at a second airport can invalidate an old exclusivity decision, so use the roster for its declared snapshot.
+
+Run with the pinned CSV path as the first argument and the tokenizer available to Node:
+
+```python
+import csv, json, subprocess, sys
+from collections import defaultdict
+
+daily = defaultdict(lambda: defaultdict(set))
+origins = defaultdict(set)
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as f:
+    for row in csv.DictReader(f):
+        tail, airport = row["tailnum"], row["origin"]
+        if tail:
+            origins[tail].add(airport)
+            daily[(int(row["month"]), int(row["day"]))][airport].add(tail)
+
+errors, bodies = [], defaultdict(list)
+def send(mode, value):
+    body = json.dumps(value, separators=(",", ":")) + "\n"
+    bodies[mode].append(body)
+    return json.loads(body)
+
+exclusive = {}
+for airport in sorted(set.union(*origins.values())):
+    exclusive[airport] = set(send("setup", sorted(t for t, s in origins.items() if s == {airport})))
+
+for day, sites in sorted(daily.items()):
+    truth = len(set.union(*sites.values()))
+    errors.append((sum(map(len, sites.values()))-truth, day))
+    full, shared = set(), set()
+    singles = 0
+    for airport, tails in sorted(sites.items()):
+        full.update(send("all IDs", sorted(tails)))
+        cross = sorted(tails - exclusive[airport])
+        count, ids = send("split", [len(tails)-len(cross), cross])
+        singles += count
+        shared.update(ids)
+    assert len(full) == singles + len(shared) == truth
+
+print(len(origins), sum(len(s)==1 for s in origins.values()), len(errors),
+      sum(e>0 for e,d in errors), sum(e for e,d in errors), max(e for e,d in errors))
+peak = max(e for e, d in errors)
+print([d for e, d in errors if e == peak])
+counter = """const e=require('js-tiktoken').getEncoding('o200k_base');
+for(const [k,v] of Object.entries(JSON.parse(require('fs').readFileSync(0,'utf8'))))
+  console.log(k,v.length,v.reduce((n,s)=>n+e.encode(s).length,0));"""
+subprocess.run(["node","-e",counter], input=json.dumps(bodies), text=True, check=True)
+```
