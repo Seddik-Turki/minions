@@ -7331,3 +7331,31 @@ for kib in (64,256,1024):
     for skip in (False,True):
         print(kib,skip,byte_audit(kib*1024,skip))
 ```
+
+### Which files need a different handoff even after a fresh retry?
+
+Suppose each upgrade starts with a completed audit of the previous wheel. Across 26 upgrades, 3,326 Python files were added or changed after CRLF normalization, counting a path once per upgrade. At 64 KiB, 80 of those files across 23 upgrades exceed an entire worker assignment on their own. Retrying those files individually under the same cap still leaves them pending.
+
+| Whole-file allowance | Path-release occurrences over the cap | Affected upgrades | Distinct paths |
+|---:|---:|---:|---:|
+| 64 KiB | 80 | 23 | 22 |
+| 256 KiB | 1 | 1 | 1 |
+| 1 MiB | 0 | 0 | 0 |
+
+The single exception at 256 KiB was `pip/_vendor/pyparsing.py` in pip 20.1, at 273,394 uncompressed bytes. For a coordinator assigning one file to a worker, that ticket needs either a split review or another 11,250 bytes of source allowance. The earlier queue simulation encounters this path again because work can carry across releases. Here each upgrade counts only newly added or changed content.
+
+Run after the inventory and byte-allowance blocks above.
+
+```python
+tickets = []
+for i, current in enumerate(inventories[1:], 1):
+    previous = inventories[i - 1]
+    for path, (digest, _) in current.items():
+        if path not in previous or previous[path][0] != digest:
+            tickets.append((sizes[i][path], wheels[i].name, path))
+assert len(tickets) == 3326
+for kib in (64, 256, 1024):
+    blocked = [row for row in tickets if row[0] > kib * 1024]
+    print(kib, len(blocked), len({row[1] for row in blocked}), len({row[2] for row in blocked}))
+print(max(tickets))
+```
