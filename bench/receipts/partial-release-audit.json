@@ -70,5 +70,38 @@
     "lower": 1,
     "upper": 3
   },
-  "review": "incorrect"
+  "review": "incorrect",
+  "structuredRun": {
+    "task": "Read the synthetic audit history. Return only a raw JSON array of [path,verdict] pairs, one per current path. Allowed verdicts are finding, clear and pending. Apply the same byte-local rule. The host will compute the counts and priority.",
+    "terminalOutput": "Completed v1 reviews: a digest 11 finding at line 7; b digest 22 clear; c digest 33 finding at line 2.\nThe v1 audit stopped before inspecting d (digest 44).\nCurrent inventory v2: a=11, b=22, c=55, d=44, e=66. Digests are synthetic unique content identifiers.\nCurrent worker inspected e=66 only, verdict clear. No other current review. Digests match iff bytes match.",
+    "answer": "[[\"a\",\"finding\"],[\"b\",\"clear\"],[\"c\",\"pending\"],[\"d\",\"pending\"],[\"e\",\"clear\"]]",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "attempts": [
+      {
+        "delegationId": "1adc9ce2-2f53-4b5a-8d3c-2e6da0ce1aad",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "groq",
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 855,
+        "outputTokens": 351,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 1191
+      }
+    ],
+    "review": "accepted"
+  }
 }

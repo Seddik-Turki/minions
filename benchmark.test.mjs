@@ -619,3 +619,21 @@ test('saved alert-outage answers cite their own rows and require a strict lead',
   assert.deepEqual(receipt.expected,expected);
   assert.deepEqual(JSON.parse(receipt.answer),expected);
 });
+
+test('partial release audit derives bounds and retry order from verified path verdicts', async () => {
+  const url = new URL('./bench/receipts/partial-release-audit.json', import.meta.url);
+  const receipt = JSON.parse(await readFile(url, 'utf8'));
+  const trial = receipt.structuredRun;
+  assert.equal(trial.terminalOutput, receipt.terminalOutput);
+  assert.deepEqual(trial.served, receipt.served);
+  const pairs = JSON.parse(trial.answer);
+  const verdicts = Object.fromEntries(pairs);
+  assert.equal(pairs.length, Object.keys(verdicts).length);
+  assert.deepEqual(verdicts, {a:'finding', b:'clear', c:'pending', d:'pending', e:'clear'});
+  const previousFindings = new Set(['a', 'c']);
+  const pending = pairs.filter(([, verdict]) => verdict === 'pending').map(([path]) => path);
+  pending.sort((a, b) => Number(previousFindings.has(b)) - Number(previousFindings.has(a)) || a.localeCompare(b));
+  const lower = pairs.filter(([, verdict]) => verdict === 'finding').length;
+  assert.deepEqual([lower, lower + pending.length], [receipt.expected.lower, receipt.expected.upper]);
+  assert.deepEqual(pending, receipt.expected.retryOrder);
+});

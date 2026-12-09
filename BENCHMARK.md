@@ -1513,6 +1513,8 @@ for cap in (1, 5, 20):
 
 In one [saved synthetic five-path trial](bench/receipts/partial-release-audit.json), Groq's openai/gpt-oss-120b classified all five files correctly. It then put the never-inspected path ahead of the changed path with a previous finding, reversing the requested priority. It gave bounds of 2 to 3 affected files. Only one file had a verified current finding, so either pending file could turn out clean and the correct bounds were 1 to 3. The host graded the answer incorrect. The worker read the supplied capture and used two requests, 864 input tokens and 1,034 output tokens. This is one trial on one model.
 
+A second task sent the identical capture to the same Groq model and requested only a JSON array of path/verdict pairs. All five pairs matched the source. The coordinator counted one finding and two pending paths, giving bounds of 1 to 3. Sorting the pending paths by the previous verified findings put c ahead of d. This reply used two requests, 855 input tokens and 351 output tokens. Each prompt ran once. The shorter task transfers counting and prioritization to the host, so the worker's responsibilities differ between trials. Replay the saved comparison offline with `node --test --test-name-pattern "partial release audit" benchmark.test.mjs`.
+
 ### What if later release workers inherit only the checks their predecessors completed?
 
 Start with the full pip 20.0 audit. On each of the next 26 upgrades, retain a verdict only for an unchanged path and digest. Inspect up to the ticket cap from the new or changed paths. Carry an updated verdict forward only for tickets actually inspected. This models a queue with no catch-up scan. Each sequence has the same 19 affected changed-path tickets available to discover.
