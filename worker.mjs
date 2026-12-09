@@ -1068,7 +1068,8 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
       if(body.choices[0].finish_reason==='length') {
         if(m.content.trim().length<200) throw Error('Incomplete worker answer');
         receipt.truncated=true;
-        return m.content.trimEnd()+'\n\n[Answer truncated at the worker output limit; ask a narrower follow_up for the rest.]';
+        receipt.providerTextLength=m.content.length;
+        return m.content+'\n\n[Answer truncated at the worker output limit; ask a narrower follow_up for the rest.]';
       }
       return m.content;
     }
@@ -1468,7 +1469,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
+        answer,...(receipt.providerTextLength!==undefined?{providerTextLength:receipt.providerTextLength}:{}),...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;

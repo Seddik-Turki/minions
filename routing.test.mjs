@@ -2000,3 +2000,27 @@ test('catalog discovery checks all advertised prices across context tiers', asyn
   assert.deepEqual(result.models.map(row=>row.model), ['both','flat','legacy','tiered']);
   assert.ok(result.models.every(row=>row.access==='unverified'));
 });
+
+test('delegate preserves the JSON Lines boundary before the output-limit notice', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  const worker = await import('./worker.mjs?fixture=jsonl-boundary');
+  const jobs = createJobs(worker.delegate);
+  const completeRows = JSON.stringify(['\u{1F680}'.repeat(110),'clear'])+'\r\n';
+  for (const [finish, suffix] of [['stop',''],['length',''],['length','["partial"']]) {
+    const content = completeRows + suffix;
+    globalThis.fetch = async (_url, opts) => Response.json({
+      model: JSON.parse(opts.body).model, choices:[{message:{content},finish_reason:finish}]
+    });
+    const result = await jobs.delegate({task:'Classify the synthetic paths',onlyRoute:'groq',compact:true});
+    assert.equal(result.status,'completed');
+    if (finish === 'stop') {
+      assert.equal(result.answer, content);
+      assert.equal(result.providerTextLength, undefined);
+    } else {
+      assert.equal(result.providerTextLength, content.length);
+      assert.equal(result.answer.slice(0,result.providerTextLength), content);
+      assert.match(result.answer.slice(result.providerTextLength), /Answer truncated/);
+    }
+  }
+});
