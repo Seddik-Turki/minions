@@ -10874,6 +10874,34 @@ for arm in ('direct', 'neutral'):
     print(arm, dict(sizes), dict(outcomes))
 ```
 
+### Can incomplete tool traffic still establish which parent saw more text?
+
+In each of the 16 strict-pass pairs per baseline the baseline's byte count is complete. For delegated runs marked incomplete in this receipt, the recorded result bytes are a lower bound. If that lower bound already exceeds the baseline, additional bytes can only widen the difference.
+
+Against direct inspection, five pairs had fewer parent tool-result bytes with delegation, four had more (two established by lower bounds), and seven remain unresolved. Against the host choosing its tools, delegation returned more parent tool-result bytes in **at least 15 of 16 pairs**. Seven have complete traffic, eight already exceed the baseline on the recorded bytes alone, and one remains unresolved. These counts measure text returned by tools to the parent over the session. Peak context occupancy would require knowing which messages were retained at each model call.
+
+Replay after the preceding block:
+
+```python
+for arm in ("direct", "neutral"):
+    counts = Counter()
+    for (size, repeat, method), e in by_id.items():
+        if method != "explicit":
+            continue
+        b = by_id[size, repeat, arm]
+        if not (e["strict"]["passed"] and b["strict"]["passed"]):
+            continue
+        assert b["trafficComplete"]
+        delta = e["parentToolResultBytes"] - b["parentToolResultBytes"]
+        if e["trafficComplete"]:
+            counts[direction(delta, 0)] += 1
+        elif delta > 0:
+            counts["more from lower bound"] += 1
+        else:
+            counts["unresolved"] += 1
+    print(arm, dict(counts))
+```
+
 ## Would previous runs on the same fixture tell the host when to delegate?
 
 Using the 54 saved Claude Code sessions, compare explicit delegation with a baseline on the same fixture and repeat. Choose delegation when its combined token total was lower across the available pairs where both arms passed strict grading. Use the baseline on ties or with no qualifying history. Score the selected arm on every held-out repeat, including failures. The table counts host and worker tokens, including host cache usage.
