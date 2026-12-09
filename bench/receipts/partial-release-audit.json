@@ -1,0 +1,74 @@
+{
+  "task": "Read the synthetic audit history. For the current release classify each path as finding, clear, or pending for the same byte-local rule. Give the pending paths in follow-up priority order (previously flagged first) and the lower/upper number of affected current paths. Cite terminal:N evidence.",
+  "terminalOutput": "Completed v1 reviews: a digest 11 finding at line 7; b digest 22 clear; c digest 33 finding at line 2.\nThe v1 audit stopped before inspecting d (digest 44).\nCurrent inventory v2: a=11, b=22, c=55, d=44, e=66. Digests are synthetic unique content identifiers.\nCurrent worker inspected e=66 only, verdict clear. No other current review. Digests match iff bytes match.",
+  "answer": "**Classification (byte\u2011local rule \u2013 same digest \u21d2 same verdict)**  \n\n| Path | Current digest | Prior verdict for that digest | Classification |\n|------|----------------|------------------------------|----------------|\n| **a** | 11 | finding (line\u202f1) | **finding** |\n| **b** | 22 | clear (line\u202f1) | **clear** |\n| **c** | 55 | *no prior record for digest\u202f55* (c previously had digest\u202f33) | **pending** |\n| **d** | 44 | *no prior record* (d was never inspected) | **pending** |\n| **e** | 66 | inspected in this release and judged clear (line\u202f4) | **clear** |\n\n**Pending paths \u2013 follow\u2011up priority order**  \n1. **d** \u2013 was already flagged as \u201cnot inspected\u201d in the v1 audit (line\u202f2).  \n2. **c** \u2013 a new digest that has never been reviewed.\n\n**Affected current paths (those not already clear)**  \n- **Lower bound:**\u202f2\u202f(paths\u202fd\u202fand\u202fc, pending).  \n- **Upper bound:**\u202f3\u202f(paths\u202fa\u202ffinding\u202f+\u202fd\u202f+\u202fc pending).\n\n**Evidence**  \n- v1 findings/clears for digests\u202f11,\u202f22,\u202f33 (line\u202f1) and note that d was never inspected (line\u202f2).  \n- Current inventory listing digests for a\u2011e (line\u202f3).  \n- Current worker\u2019s clear verdict for e\u202f=\u202f66 (line\u202f4).",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "delegationId": "b4ee378c-4255-45d4-a56d-76197e562bc6",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 864,
+      "outputTokens": 1034,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 3195
+    }
+  ],
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "Completed v1 reviews: a digest 11 finding at line 7; b digest 22 clear; c digest 33 finding at line 2."
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "Current worker inspected e=66 only, verdict clear. No other current review. Digests match iff bytes match."
+    },
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "The v1 audit stopped before inspecting d (digest 44)."
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "Current inventory v2: a=11, b=22, c=55, d=44, e=66. Digests are synthetic unique content identifiers."
+    }
+  ],
+  "expected": {
+    "finding": [
+      "a"
+    ],
+    "clear": [
+      "b",
+      "e"
+    ],
+    "pending": [
+      "c",
+      "d"
+    ],
+    "retryOrder": [
+      "c",
+      "d"
+    ],
+    "lower": 1,
+    "upper": 3
+  },
+  "review": "incorrect"
+}

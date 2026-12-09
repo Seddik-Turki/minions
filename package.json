@@ -49,6 +49,7 @@
     "demo/retry.cjs",
     "demo/units.cjs",
     "retry-delay-pilot.json",
+    "bench/receipts/partial-release-audit.json",
     "bench/receipts/airport-hour-mask.json",
     "bench/receipts/airport-missing-worker-review.json",
     "bench/receipts/airport-structured-worker-review.json",
