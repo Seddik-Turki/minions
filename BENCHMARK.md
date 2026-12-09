@@ -3312,3 +3312,64 @@ Use five workers per month and vary `--top-tags K`. Each initial reply sends up 
 Two tags established August's leader from the initial replies in both layouts. Recovering its exact count of 11,349 KERNTERM alerts took two single-count requests with consecutive dates and one with round-robin dates. The third tag reduced total round-robin follow-ups from five to two across six months, yet increased the serialized traffic by 124 tokens. All six configurations delivered the same six winners and counts. These results apply to the pinned BGL log and include each request and response body.
 
 Run `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --resolve-ambiguous --tokens --top-tags 2` and add `--round-robin` for the second layout.
+
+
+### Which carrier accounts for the most missing arrival delays across three airports?
+
+A coordinator reviewing the 2013 NYC flights export asks one worker per origin for its most frequent carriers among rows with a blank `arr_delay`. A row counts once regardless of its other fields. EV led the citywide count in all twelve months. Giving each airport one vote for its local winner identified a unique winner in only three months. In the other nine each airport voted for a different carrier.
+
+| Carriers reported per airport | Months with a proven citywide winner | Single-carrier follow-ups for exact totals in those months |
+| ---: | ---: | ---: |
+| 1 | 10/12 | 17 |
+| 2 | 11/12 | 15 |
+| 3 | 12/12 | 14 |
+
+Each worker reports exact counts plus the largest omitted count. February shows why the bound matters. With two carriers per airport, EV had at least 264 missing delays and a rival could still have had 267. With three carriers the rival ceiling fell to 237. EV's identity was then certain even though the coordinator still saw only 264 of its 288 rows. September was the other month left unresolved by one carrier per airport.
+
+Save the following as `carrier_leaders.py` and run `python carrier_leaders.py flights.csv` on the pinned export. The follow-up column counts individual airport replies only for certified months. Measuring token savings would also require serializing the initial replies and requests.
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+by_month = defaultdict(lambda: defaultdict(Counter))
+with path.open(newline="", encoding="utf-8-sig") as src:
+    for row in csv.DictReader(src):
+        airport = by_month[int(row["month"])][row["origin"]]
+        if row["arr_delay"] == "":
+            airport[row["carrier"]] += 1
+
+for k in (1, 2, 3):
+    certified, needs_count, vote_disagrees = [], [], []
+    for month, airports in sorted(by_month.items()):
+        assert set(airports) == {"EWR", "JFK", "LGA"}
+        truth = sum(airports.values(), Counter())
+        winners = {t for t in truth if truth[t] == max(truth.values())}
+        votes, lower, packets = Counter(), Counter(), []
+        for counts in airports.values():
+            items = sorted(counts.items(), key=lambda x: (-x[1], x[0]))
+            votes[items[0][0]] += 1
+            shown = dict(items[:k])
+            cap = items[k][1] if len(items) > k else 0
+            packets.append((shown, cap))
+            lower.update(shown)
+        if {t for t in votes if votes[t] == max(votes.values())} != winners:
+            vote_disagrees.append(month)
+        lead = max(lower, key=lower.get)
+        ceilings = [sum(cap for _, cap in packets)]
+        for rival in lower:
+            if rival != lead:
+                ceilings.append(sum(shown.get(rival, cap) for shown, cap in packets))
+        if month == 2:
+            print("February", k, lead, lower[lead], max(ceilings), truth[lead])
+        if lower[lead] > max(ceilings):
+            certified.append(month)
+            replies = [a for a, (shown, cap) in zip(airports, packets) if lead not in shown and cap]
+            needs_count.extend((month, a) for a in replies)
+            assert winners == {lead}
+            assert lower[lead] + sum(airports[a][lead] for a in replies) == truth[lead]
+    print(k, certified, len(needs_count), vote_disagrees)
+```
