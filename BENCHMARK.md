@@ -3784,3 +3784,40 @@ for month, nodes in sorted(local.items()):
             witness = [s for s in range(5) if group & (1 << s)], rows
     print(month.decode(), best, *witness)
 ```
+
+
+### Are July's and September's lower bounds attainable with whole nodes?
+
+Yes. Start from the load-aware assignment and exchange the owners of three pairs of nodes in July and four in September. Both nodes in every exchange stay with workers that tie for their highest local pair count. July then has loads of 1,652, 23, 1,652, 1,652 and 1,652. September has 6,939, 6,939, 6,939, 6,938 and 6,939. These assignments attain the worker-group lower bounds with every node intact. Together with the four months already at their bounds, the exact minimum peaks at minimum transfer traffic are **1,652, 9,243, 6,939, 3,030, 17,296 and 14,979 rows**.
+
+Append this indented block inside the month loop at the end of `bgl_owner_bounds.py`. It reconstructs the original greedy assignment, applies the recorded exchanges, checks every node's eligibility and independently sums all five loads. The packaged greedy rule remains the starting point for these witnesses.
+
+```python
+    allowed = {n: [s for s, ts in senders.items() if len(ts) == max(map(len, senders.values()))]
+               for n, senders in nodes.items()}
+    loads = [0] * 5
+    owner = {}
+    for n in sorted(nodes, key=lambda n: (len(allowed[n]), -weights[month,n], n)):
+        s = min(allowed[n], key=lambda s: (loads[s], s))
+        owner[n] = s
+        loads[s] += weights[month,n]
+    swaps = {
+        b"2005.07": [
+            (b"R26-M0-N0-C:J04-U01", b"R36-M1-N4-C:J02-U01"),
+            (b"R05-M1-N0-C:J04-U01", b"R20-M1-N4-C:J12-U01"),
+            (b"R26-M0-N8-C:J12-U01", b"R21-M1-N8-C:J12-U11"),
+        ],
+        b"2005.09": [
+            (b"R01-M0-N0-I:J18-U01", b"R76-M1-N0-I:J18-U11"),
+            (b"R01-M0-NC-I:J18-U01", b"R76-M0-N8-I:J18-U11"),
+            (b"R01-M0-N8-I:J18-U01", b"R73-M0-N8-I:J18-U01"),
+            (b"R57-M0-NC-I:J18-U01", b"R62-M0-N4-I:J18-U11"),
+        ],
+    }
+    for left, right in swaps.get(month, []):
+        owner[left], owner[right] = owner[right], owner[left]
+    assert all(owner[n] in allowed[n] for n in nodes)
+    final = [sum(weights[month,n] for n in nodes if owner[n] == s) for s in range(5)]
+    assert max(final) == best
+    print(month.decode(), max(loads), final, max(final))
+```
