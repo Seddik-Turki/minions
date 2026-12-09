@@ -48,10 +48,12 @@ try {
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
   const scoring = mode === '--score' || (selective && !checkSelectiveKey);
+  const tokenPlan = mode === '--plan-jsonl-token-batches';
+  const batchPlan = tokenPlan || mode === '--plan-jsonl-batches';
   let releaseHeader;
   if (args[0] === '--expect-release') {
-    if (!['--validate-jsonl', '--plan-jsonl-retry'].includes(mode)) {
-      throw Error('--expect-release requires --validate-jsonl or --plan-jsonl-retry.');
+    if (!batchPlan && !['--validate-jsonl', '--plan-jsonl-retry'].includes(mode)) {
+      throw Error('--expect-release requires JSON Lines validation, retry planning or batch planning.');
     }
     args.shift();
     const release = args.shift();
@@ -60,8 +62,6 @@ try {
   }
   const specFile = args.shift();
   const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
-  const tokenPlan = mode === '--plan-jsonl-token-batches';
-  const batchPlan = tokenPlan || mode === '--plan-jsonl-batches';
   const capText = batchPlan ? args.shift() : undefined;
   const encodingName = tokenPlan ? (args.shift() ?? 'o200k_base') : undefined;
   if (tokenPlan && !['o200k_base', 'cl100k_base'].includes(encodingName)) {
@@ -72,7 +72,7 @@ try {
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches [--expect-release ID] SPEC.json BYTES or --plan-jsonl-token-batches [--expect-release ID] SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -178,6 +178,8 @@ try {
       if (!/^\d+$/.test(capText ?? '') || !Number.isSafeInteger(cap) || cap < 1) {
         throw Error('Expected a positive safe integer ' + (tokenPlan ? 'token' : 'byte') + ' cap.');
       }
+      const headerLine = releaseHeader ? releaseHeader + '\n' : '';
+      let headerSize = Buffer.byteLength(headerLine);
       let rowSize = id => overhead + valueBytes(id);
       if (tokenPlan) {
         const require = createRequire(import.meta.url);
@@ -189,23 +191,24 @@ try {
           throw Error('Token planning needs js-tiktoken. Run from a directory with js-tiktoken@1.0.21 installed.');
         }
         const encoding = require(tokenizerPath).getEncoding(encodingName);
+        headerSize = encoding.encode(headerLine, [], []).length;
         rowSize = id => labels.reduce((max, label) => Math.max(max,
           encoding.encode(JSON.stringify([id,label]) + '\n', [], []).length), 0);
       }
       const sizeField = tokenPlan ? 'plannedReplyTokens' : 'maxReplyBytes';
       const batches = [];
       let start = 0;
-      let batchSize = 0;
+      let batchSize = headerSize;
       for (const [index, id] of ids.entries()) {
         const size = rowSize(id);
-        if (size > cap) {
+        if (size > cap - headerSize) {
           const unit = tokenPlan ? 'tokens' : 'bytes';
-          throw Error(`ID ${JSON.stringify(id)} requires ${size} reply ${unit} (cap ${cap} ${unit}).`);
+          throw Error(`ID ${JSON.stringify(id)} requires ${size + headerSize} reply ${unit} (cap ${cap} ${unit}).`);
         }
         if (size > cap - batchSize) {
           batches.push({start, endExclusive:index, [sizeField]:batchSize});
           start = index;
-          batchSize = 0;
+          batchSize = headerSize;
         }
         batchSize += size;
       }

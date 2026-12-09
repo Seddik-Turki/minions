@@ -792,6 +792,26 @@ test('JSON Lines token batches use the longest encoded verdict per ID', async t 
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');
   assert.match(invalid.stderr,/Expected token encoding/);
+  const release = 'v2-東';
+  await writeFile(spec,JSON.stringify({ids:['a','b','c'],labels:[true]}));
+  const header = JSON.stringify({release})+'\n';
+  const row = JSON.stringify(['a',true])+'\n';
+  for (const [mode,measure,field] of [
+    ['--plan-jsonl-batches',text=>Buffer.byteLength(text),'maxReplyBytes'],
+    ['--plan-jsonl-token-batches',text=>enc.encode(text,[],[]).length,'plannedReplyTokens'],
+  ]) {
+    const exact = measure(header) + measure(row);
+    const invoke = limit => spawnSync(process.execPath,
+      [checker,mode,'--expect-release',release,spec,String(limit)],{encoding:'utf8'});
+    const planned = invoke(exact);
+    assert.equal(planned.status,0,planned.stderr);
+    assert.deepEqual(JSON.parse(planned.stdout).batches,
+      [0,1,2].map(index=>({start:index,endExclusive:index+1,[field]:exact})));
+    const rejected = invoke(exact-1);
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+    assert.ok(rejected.stderr.includes('requires '+exact+' reply'));
+  }
 });
 
 test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cut', async t => {
