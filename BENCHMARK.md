@@ -5836,3 +5836,43 @@ assert len(set.union(*changed[example].values())) == 2
 for d, keys in sorted(changed[example].items()):
     print(d, [sorted(observations[k][d]) for k in keys])
 ```
+
+### Does removing the dialect declaration create a conflicting cached verdict?
+
+Remove only the top-level `$schema` field from the preceding schema/input keys. The 4,703 distinct keys collapse to 1,828. Of those, 1,344 occur in more than one draft, and none have conflicting recorded verdicts in this archive. This measures what the published fixtures exercise; it does not establish that a worker can validate arbitrary inputs without knowing the dialect.
+
+A second normalization exposes the risk. In the draft 7 and 2020-12 `ref.json` fixtures about sibling keywords, both schemas require the referenced value to be an array and put `maxItems: 2` beside the reference. The newer fixture uses `$defs` and a matching JSON Pointer. If a coordinator also rewrites that definition name and pointer to their older spellings, the two fixture schemas become identical. Their three inputs already match. The empty array passes both and a string fails both. For `{"foo":[1,2,3]}`, draft 7 records a pass and 2020-12 records a failure. Reusing either verdict under the other draft produces the wrong result. Keep the effective dialect in the assignment key even when normalizing how a schema is stored.
+
+Run after the fixture identity replay. The final check compares the expected labels in the two archived fixtures; it makes no validator calls.
+
+```python
+reduced = defaultdict(lambda: defaultdict(set))
+for (schema, data), by_draft in observations.items():
+    if schema[0] == "object":
+        schema = ("object", tuple((k, v) for k, v in schema[1] if k != "$schema"))
+    for draft, verdicts in by_draft.items():
+        reduced[schema, data][draft].update(verdicts)
+
+shared_keys = {key: ds for key, ds in reduced.items() if len(ds) > 1}
+conflicts = {key: ds for key, ds in shared_keys.items() if len(set.union(*ds.values())) > 1}
+print(len(reduced), len(shared_keys), len(conflicts))
+
+def sibling_fixture(z, draft, description):
+    path = next(n for n in z.namelist() if n.endswith(f"/tests/{draft}/ref.json"))
+    return next(g for g in json.loads(z.read(path)) if g["description"] == description)
+
+with ZipFile(archive) as z:
+    older = sibling_fixture(z, "draft7", "ref overrides any sibling keywords")
+    newer = sibling_fixture(z, "draft2020-12", "ref applies alongside sibling keywords")
+
+# Simulate a second normalization on just these two fixtures.
+schema = json.loads(json.dumps(newer["schema"]))
+del schema["$schema"]
+schema["definitions"] = schema.pop("$defs")
+assert schema["properties"]["foo"]["$ref"] == "#/$defs/reffed"
+schema["properties"]["foo"]["$ref"] = "#/definitions/reffed"
+assert schema == older["schema"]
+for a, b in zip(older["tests"], newer["tests"], strict=True):
+    assert a["data"] == b["data"]
+    print(a["data"], a["valid"], b["valid"])
+```
