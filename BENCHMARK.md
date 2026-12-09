@@ -7722,6 +7722,44 @@ for matches in (lookup(), lookup("--token-budget", "32768,4096")):
     print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
 ```
 
+### Can a worker return a display name when the host needs a model ID?
+
+Suppose a worker reads the provider catalog and sends the host a provider ID plus a human-readable model name. The host wants to reopen exactly the chosen listing. On the 10,051-listing snapshot, the default discovery command shortlisted 362 listings across 64 providers. Every shortlisted catalog key equaled the listing's embedded model ID. Only 48 display names equaled that ID. The other 314 display names did not match any key at their provider.
+
+Looking up the display name in that provider's full model list recovered one exact key for 354 of 362 shortlisted listings. The remaining eight had multiple matches. For example, Cohere's `North Mini Code` appeared under both `north-mini-code-1.0` and `north-mini-code-1-0`. A handoff carrying the provider ID and catalog key lets the host reopen all 362 listings. Whether an endpoint accepts the ID for inference needs a provider check.
+
+Replay from the package root with the pinned catalog path in `CATALOG`. The lookup compares display names exactly, including case and punctuation.
+
+```sh
+node --input-type=module - "$CATALOG" <<'JS'
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+const path = process.argv[2];
+const catalog = JSON.parse(readFileSync(path));
+const report = JSON.parse(execFileSync(process.execPath, ['bin/free-sidekick.mjs','discover','leads',path]));
+if (report.sha256 !== 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e') throw Error('Catalog snapshot differs');
+if (report.registrySha256 !== '1be55356e6306c669c87d7c2b0fdd56e0ec0d3173a3f2154007792efa1fbe38a') throw Error('Registry snapshot differs');
+let checked = 0, literal = 0, unique = 0, ambiguous = 0, otherKey = 0;
+for (const {catalogProviderId, models:keys} of report.leads) {
+  const rows = catalog[catalogProviderId].models;
+  for (const key of keys) {
+    const {id, name} = rows[key];
+    if (id !== key || typeof name !== 'string') throw Error(JSON.stringify([catalogProviderId,key]));
+    checked++;
+    if (name === key) literal++;
+    else if (Object.hasOwn(rows,name)) otherKey++;
+    const matches = Object.keys(rows).filter(k => rows[k].name === name);
+    if (matches.length === 1) unique++;
+    else {
+      if (!ambiguous) console.log(JSON.stringify({catalogProviderId,name,matches}));
+      ambiguous++;
+    }
+  }
+}
+console.log(checked,literal,otherKey,unique,ambiguous);
+JS
+```
+
 ### Can the host reuse a zero-price lookup across providers for the same model key?
 
 A coordinator caching a worker's catalog lookup by model key alone can assign a zero price to a route that lists a positive charge. On the pinned models.dev snapshot below, 3,668 distinct model keys advertised tool calling somewhere. For 101 keys, at least one provider listed zero for every published charge and another listed a positive input or output price. Those keys accounted for 182 all-zero listings and 830 positive-price listings. For example, `amd-tokenlab` listed zero input, output and cache-read prices for `DeepSeek-V4-Flash`. For that exact key, `ebcloud` listed input at 0.143 and output at 0.2857.
