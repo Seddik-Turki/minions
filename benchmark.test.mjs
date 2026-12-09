@@ -1016,6 +1016,12 @@ test('provider modality lookup requires an explicit input and compares like-for-
   assert.equal(scanned.status,0,scanned.stderr);
   assert.deepEqual(JSON.parse(scanned.stdout).added[0].models,['updated']);
   assert.equal(JSON.parse(run('--summary').stdout).leads.modelListings,4);
+  const mixed={example:{models:{both:model(['audio','pdf']),audio:model(['audio']),pdf:model(['pdf'])}},
+    split:{models:{audio:model(['audio']),pdf:model(['pdf'])}}};
+  await writeFile(join(dir,'new'),JSON.stringify(mixed));
+  const result=run('--input-modality','audio','--input-modality','pdf','--input-modality','audio');
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).leads.map(row=>[row.catalogProviderId,row.models]),[['example',['both']]]);
   const invalid=run('--input-modality','imgae');
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');
