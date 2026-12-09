@@ -34,6 +34,15 @@ Including worker attempts, the Sidekick arm used **50,118 reported tokens** agai
 
 The same four Claude Code result events also contain a per-model usage breakdown. In the native-child run, `modelUsage["auto:claude-free"]` reports 173,060 input and 1,161 output tokens (174,221 total), 4,385 above the final `usage` total. The two fields agree in the other three runs (48,091, 48,067 and 48,182 host tokens). Using the per-model field throughout gives a 71.2% reduction for the pilot pair, calculated as 1 − 50,118 / 174,221. The published 70.5% uses the final `usage` field throughout. Both calculations include the same 2,027 worker tokens.
 
+To repeat both comparisons with the original local transcripts, pass the two JSONL files to `node bin/free-sidekick.mjs usage compare BASELINE.jsonl MINIONS.jsonl`. Select the November 20 sessions by start time in the table below.
+
+| Baseline session (UTC) | Paired Minions session (UTC) | Combined tokens, baseline minus Minions | Reported percentage |
+|---|---|---:|---:|
+| 18:32:06 native subagent | 18:31:34 | 119,718 | +70.49% |
+| 18:49:03 direct read | 18:49:29 | -1,213 | -2.52% |
+
+The transcripts include detailed worker attempts, so these commands need no separate worker history file. Both return `initialUserTextMatch: null` because the streams omit the opening user prompt. Task identity comes from the benchmark setup. A reader with only the checkout can replay the saved native comparison with `node bin/free-sidekick.mjs demo --build-log-pilot`.
+
 ### How much tool output reached the parent in the build-log and retry-delay pilots?
 
 In the build-log comparison with a native subagent, delegating to Minions reduced total parent-visible tool output by 436 bytes. The largest individual reply grew by 1,065 bytes. In the separate direct-read comparison on that same log, the single Minions reply exceeded the direct read by 928 bytes. On the retry-delay diagnosis, the Minions reply was 1,703 bytes. The two direct file reads together returned 357 bytes.
