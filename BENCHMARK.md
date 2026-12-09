@@ -3821,3 +3821,46 @@ Append this indented block inside the month loop at the end of `bgl_owner_bounds
     assert max(final) == best
     print(month.decode(), max(loads), final, max(final))
 ```
+
+
+### Which destination appeared with the most distinct aircraft in New York's monthly flight records?
+
+Give one worker each of the EWR, JFK and LGA tables. Each reports its distinct nonblank tail-number count per destination. Count every row with a tail number, including when delay fields are blank; the result describes aircraft appearing in the export. The same aircraft can occur at several origins for the same destination and month.
+
+In January, the three workers' counts for Orlando (MCO) were 265, 179 and 220 at EWR, LGA and JFK. The sum was 664, but the union contained 517 aircraft. Chicago O'Hare (ORD) had a smaller summed count of 606 (232, 283 and 91) and a larger union of 526. Summing airport counts also ranked MCO first in April. The citywide union ranked ORD first in all twelve months, with 526 to 701 aircraft.
+
+Use the largest single-airport count as each destination's lower bound and the sum as its upper bound. Keep every destination whose upper bound reaches the largest lower bound, then fetch the candidates' airport-local tail-number sets. The coordinator needed sets for 180 of 1,112 observed month/destination combinations. Those sets contained 88,458 airport-local IDs, compared with 186,688 if every set were sent. Each number counts one ID per origin, destination and month before the final union. Initial count reports and follow-up requests would also contribute to message traffic.
+
+Save as `flight_destination_aircraft.py` and run `python flight_destination_aircraft.py flights.csv` on the pinned export. Each row of output gives the month, leaders by sum and by union, the exact winning count, candidate and observed destination counts, and the ID entries for the shortlist and for the full inventory.
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+months = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
+with path.open(newline="", encoding="utf-8-sig") as source:
+    for row in csv.DictReader(source):
+        if row["tailnum"]:
+            months[int(row["month"])][row["origin"]][row["dest"]].add(row["tailnum"])
+
+def leaders(counts):
+    return sorted(d for d, n in counts.items() if n == max(counts.values()))
+
+for month, airports in sorted(months.items()):
+    lower, upper = Counter(), Counter()
+    truth = defaultdict(set)
+    for destinations in airports.values():
+        for dest, ids in destinations.items():
+            lower[dest] = max(lower[dest], len(ids))
+            upper[dest] += len(ids)
+            truth[dest].update(ids)
+    candidates = [d for d in upper if upper[d] >= max(lower.values())]
+    exact = {d: len(set().union(*(a.get(d, set()) for a in airports.values()))) for d in candidates}
+    baseline = {d: len(ids) for d, ids in truth.items()}
+    assert leaders(exact) == leaders(baseline) and max(exact.values()) == max(baseline.values())
+    print(month, leaders(upper), leaders(exact), max(exact.values()), len(candidates), len(upper),
+          sum(upper[d] for d in candidates), sum(upper.values()))
+```
