@@ -1267,7 +1267,17 @@ else switch (command) {
         if(mode==='auto' && id!=='ollama' && !chosen) continue;
         try {
           const preferSaved = mode === 'local' && id !== 'ollama' && chosen && !options.model && !pinnedLocalModels.has(id);
-          if(chosen && !preferSaved) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
+          if(chosen && !preferSaved) {
+            try {
+              await inspectLocalRuntimeModel(id,chosen);
+              local={id,model:chosen};
+              break;
+            } catch(error) {
+              // An explicitly selected model is pinned. A saved Ollama model can disappear between sessions.
+              if(id!=='ollama' || mode!=='local' || options.model || pinnedLocalModels.has(id)) throw error;
+              localReasons[id]=chosen+' - '+error.message;
+            }
+          }
           const listed=await listLocalEntries(id,AbortSignal.timeout(5000));
           if(!listed.length) {
             localReasons[id]=rt.label+' returned an empty model list. Load a chat model that supports tool calls, then rerun the same command.';
@@ -1276,6 +1286,7 @@ else switch (command) {
           if(id==='ollama') {
             const {inspectLocalModel}=await import('../ollama.mjs');
             for(const m of listed.sort((x,y)=>x.size-y.size)) {
+              if(m.name===chosen) continue;
               try {
                 await inspectLocalModel(m.name);
                 local={id,model:m.name};

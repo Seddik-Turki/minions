@@ -575,6 +575,41 @@ async function blockOllama(home) {
   return {log, NODE_OPTIONS: '--import=' + pathToFileURL(mock).href};
 }
 
+test('Ollama reconnect keeps a working selection and replaces a removed saved model', async t => {
+  const home = await profile(t);
+  const fixture = await startRuntime(t, {kind:'ollama'});
+  const mock = path.join(home, 'ollama-reconnect.mjs');
+  await writeFile(mock, `
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      const target = new URL(url);
+      if (target.origin !== 'http://127.0.0.1:11434') throw Error('Unexpected provider');
+      const models = JSON.parse(process.env.TEST_MODELS);
+      if (target.pathname === '/api/tags') return Response.json({models});
+      if (target.pathname === '/api/show') {
+        const found = models.some(m => m.name === JSON.parse(options.body).model);
+        return found ? Response.json({model_info:{'general.parameter_count':10}, capabilities:['tools']})
+          : new Response(null, {status:404});
+      }
+      if (target.pathname === '/v1/chat/completions') return real(process.env.TEST_SERVER + target.pathname, options);
+      throw Error('Unexpected Ollama request');
+    };
+  `);
+  const base = {NODE_OPTIONS:'--import='+pathToFileURL(mock).href, TEST_SERVER:fixture.url};
+  const args = ['connect', 'local', '--runtime', 'ollama'];
+  const saved = {name:'original:1',size:10}, smaller = {name:'replacement:1',size:5};
+  for (const [models, expected] of [[[saved],saved], [[saved,smaller],saved], [[smaller],smaller]]) {
+    const run = await runCli(home,args,{...base,TEST_MODELS:JSON.stringify(models)});
+    assert.equal(run.status,0,run.stderr);
+    assert.equal(JSON.parse(run.stdout.slice(run.stdout.indexOf('{'))).worker.model,expected.name);
+  }
+  const pinned = await runCli(home,[...args,'--model',saved.name],{...base,TEST_MODELS:JSON.stringify([smaller])});
+  assert.equal(pinned.status,1);
+  assert.match(pinned.stderr,/HTTP 404/);
+  const settings = JSON.parse(await readFile(path.join(home,'.free-sidekick','settings.json'),'utf8'));
+  assert.equal(settings.SIDEKICK_OLLAMA_MODEL,smaller.name);
+});
+
 test('connect local names the inspected Ollama model and its missing tool capability', async t => {
   const home = await profile(t);
   const mock = path.join(home, 'tool-less-ollama.mjs');
