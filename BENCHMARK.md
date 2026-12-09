@@ -3715,3 +3715,18 @@ Run `python bench/replay-bgl-node-owners.py BGL.zip --workers 5 --transfers --ow
 | December | 5,808 | 4,468 | 3,827 | 17,323 |
 
 The minimum was 29,885 remote pairs across six months versus 48,162 with hash ownership. September illustrates the trade-off: saving 1,153 transfers assigned 29,574 of 34,694 source rows to one node owner. Other tie choices can change the peak while preserving the transfer minimum. The peak counts source rows associated with assigned nodes; actual recipient processing after sender-side deduplication depends on the incoming pairs. The minimum assumes the coordinator already knows the current per-node sender counts. Communicating those counts and distributing owner assignments would add overhead.
+
+### How much of the busiest node owner's load is forced?
+
+Use `--owner-rule balanced-local-pairs --workers 5 --transfers` in the node-owner replay. Keep only the senders that tie for the highest distinct-tag count for each node. Assign nodes with fewer eligible owners first, then heavier nodes first, then exact node ID. Place each node on the eligible worker with the smallest assigned row load so far, using worker index to break ties. The transfer minimum holds for every such placement.
+
+| Month | Ties to lowest index: peak rows | Load-aware ties: peak rows | Lower bound from nodes with only one eligible owner |
+| --- | ---: | ---: | ---: |
+| July | 2,746 | 1,655 | 879 |
+| August | 9,243 | 9,243 | 9,243 |
+| September | 29,574 | 6,948 | 762 |
+| October | 3,326 | 3,030 | 3,030 |
+| November | 19,705 | 17,296 | 17,296 |
+| December | 17,323 | 14,979 | 14,979 |
+
+Both assignments send the same 29,885 remote pairs over six months. In September, moving only equal-cost assignments lowered the peak to 6,948 rows, nine above the average-load lower bound of 6,939. In August, October, November and December the load-aware assignment reaches the forced peak. No assignment preserving the minimum pair traffic can improve those four peaks. The load-aware rule also assumes the coordinator knows each node's monthly source-row count.
