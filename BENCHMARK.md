@@ -6285,6 +6285,19 @@ assert counts == {(True, True): 454, (False, False): 8504, (False, True): 3, "mi
 assert len(output_only) == 457
 ```
 
+### How many providers could handle a long PDF review?
+
+Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
+
+The other 39 listings published sufficient output and context limits but lacked an explicit input limit. Thirteen belonged to GitLab itself. A researcher looking for a second provider could investigate the other **26 listings across 14 provider IDs**. None used the exact catalog key of any of the nine fits. Before assigning a paper, check account eligibility and test PDF ingestion and citation accuracy on a known passage. This replay measures catalog coverage only.
+
+From the package root, use the raw `catalog.json` with SHA-256 `8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89`. The first command lists the candidates. The second narrows them to the nine with sufficient documented limits and reports the 39 missing input limits.
+
+```sh
+node bin/free-sidekick.mjs discover leads --exclude-deprecated --input-modality pdf catalog.json
+node bin/free-sidekick.mjs discover leads --exclude-deprecated --input-modality pdf --token-budget 32768,4096 catalog.json
+```
+
 ### Which models still have a lead when matching catalogs drop out together?
 
 A host looking for a fallback could count every provider ID that lists the requested model. In the December 9 shortlist, 48 of 232 model keys had at least two provider IDs. What if all providers with exactly the same set of shortlisted keys disappeared together? Only **29 keys** had a listing outside every such group. The other 19 appeared under multiple provider IDs with identical shortlists. For example, dropping both Alibaba token-plan listings removed 10 of their 19 keys from the shortlist. All four Kimi keys disappeared when its two matching listings dropped out.
