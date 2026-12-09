@@ -2388,6 +2388,40 @@ print(example)
 assert (len(days), changed, different_leaders, disjoint) == (1095, 1095, 831, 654)
 ```
 
+### Which individual departures must be consecutive across carriers?
+
+A worker asked to cite two specific flights can distinguish a possible handoff from one forced by the schedule. Use ordered flight row IDs as the unit, count only different carriers, and stay within an airport-day. Two flights can be adjacent if they share a scheduled minute, or if their minutes are consecutive among the occupied minutes. In the second case the first flight can be placed last in its minute and the second flight first in the next. A particular ordered pair is forced only when those two occupied minutes each contain a single flight. Any tie at either endpoint allows an ordering that separates or reverses the proposed pair.
+
+On the pinned archive this gives **866,812 possible ordered cross-carrier flight pairs**: 425,556 within tied minutes and 441,256 between successive occupied minutes. Only **59,486** are forced. The ascending-row-ID policy reports 257,483 cross-carrier adjacencies. Of those, 197,997 depend on the chosen tie order. These are counts of individual flight pairs. A carrier pair can recur under different orders with different flight IDs as its evidence.
+
+Append this count to the airport-day replay above. The fixture then enumerates every valid within-minute order to check the possible and forced ID sets directly.
+
+```python
+from itertools import groupby
+
+within = between = forced = chosen = 0
+for rows in days.values():
+    groups = [[(rid, carrier) for _, rid, carrier in group]
+              for _, group in groupby(sorted(rows), key=lambda row: row[0])]
+    for group in groups:
+        within += sum(a != b for _, a in group for _, b in group)
+    for left, right in pairwise(groups):
+        between += sum(a != b for _, a in left for _, b in right)
+        if len(left) == len(right) == 1 and left[0][1] != right[0][1]:
+            forced += 1
+    chosen += sum(transitions(rows, 1).values())
+print(within, between, within + between, forced, chosen, chosen - forced)
+assert (within, between, forced, chosen) == (425556, 441256, 59486, 257483)
+
+from itertools import chain, permutations, product
+fixture = [[(1,"A"), (2,"B")], [(3,"A")], [(4,"B")], [(5,"C"), (6,"C")]]
+orders = product(*(permutations(group) for group in fixture))
+observed = [{(a,b) for (a,x),(b,y) in pairwise(chain.from_iterable(order)) if x != y}
+            for order in orders]
+assert set.intersection(*observed) == {(3,4)}
+assert set.union(*observed) == {(1,2), (2,1), (2,3), (3,4), (4,5), (4,6)}
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
