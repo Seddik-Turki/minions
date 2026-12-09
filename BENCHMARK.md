@@ -2422,6 +2422,59 @@ assert set.intersection(*observed) == {(3,4)}
 assert set.union(*observed) == {(1,2), (2,1), (2,3), (3,4), (4,5), (4,6)}
 ```
 
+### Which carrier transition leads on average across tied departure orders?
+
+For a worker asked to rank transitions without privileging a row ID, define the target explicitly: independently permute the flights within each scheduled minute uniformly and rank carrier pairs by their expected counts. This is a model for sensitivity to tied timestamps. Actual departure order and the probability that a pair wins are separate questions.
+
+The expected-count leader was unique on all 1,095 airport-days. The ascending and descending ID rules both returned that exact leader set on 252 days. Only ascending matched on 344, only descending on 296, and neither matched on 203. Even where the two ID policies agreed, 12 of their 264 shared leader sets differed from the expectation-based result. At Newark on January 2, EV to UA led with an expected 46.942 occurrences (rounded).
+
+Compute this from the carrier counts per occupied minute. In a minute containing n flights, each particular ordered pair of distinct flights has probability 1/n of appearing consecutively in the specified order. Across two successive occupied minutes of sizes m and n, a particular pair spans their boundary with probability 1/(mn). Sum the contributions for different carriers using exact fractions before ranking. Row IDs are needed only for the comparison policies.
+
+Append this replay to the departure-order study above. The fixture cross-checks the formula against direct averaging over permutations of distinct flights, including flights sharing a carrier.
+
+```python
+from fractions import Fraction
+from itertools import groupby
+
+def expected_changes(groups):
+    scores = Counter()
+    previous = Counter()
+    for group in groups:
+        current = Counter(group)
+        n = current.total()
+        for a, x in current.items():
+            for b, y in current.items():
+                if a != b:
+                    scores[a, b] += Fraction(x * y, n)
+        for a, x in previous.items():
+            for b, y in current.items():
+                if a != b:
+                    scores[a, b] += Fraction(x * y, previous.total() * n)
+        previous = current
+    return scores
+
+matches = Counter()
+tied = 0
+for key, rows in sorted(days.items()):
+    groups = [[r[2] for r in block] for _, block in groupby(sorted(rows), key=lambda r: r[0])]
+    scores = expected_changes(groups)
+    e = leaders(scores)
+    tied += len(e) > 1
+    matches[tuple(leaders(transitions(rows, d)) == e for d in (1, -1))] += 1
+    if key == ("EWR", 1, 2):
+        print(key, sorted(e), round(float(max(scores.values())), 3))
+print(matches, tied)
+assert matches == {(True, True): 252, (True, False): 344, (False, True): 296, (False, False): 203}
+assert tied == 0
+from itertools import chain, permutations, product
+fixture = [["A", "A", "B"], ["B", "C"], ["A"]]
+total, orders = Counter(), 0
+for blocks in product(*(permutations(group) for group in fixture)):
+    total.update((a, b) for a, b in pairwise(chain.from_iterable(blocks)) if a != b)
+    orders += 1
+assert expected_changes(fixture) == {p: Fraction(n, orders) for p, n in total.items()}
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
