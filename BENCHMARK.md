@@ -7271,3 +7271,63 @@ for cap in (20, 100, 200):
     for oldest in (False, True):
         print(cap, 'oldest' if oldest else 'alphabetical', audit(cap, oldest))
 ```
+
+### What happens when the oldest pending file exceeds this release's byte allowance?
+
+Give workers one aggregate allowance per upgrade for whole source files and charge each selected file its uncompressed size in the current wheel. Start with the same complete pip 20.0 audit. Keep unresolved paths in queue order across releases. Compare stopping at the first file that does not fit with deferring that file and checking later paths against the remaining allowance.
+
+| Allowance per upgrade | Selection | Reviews | Source bytes sent | Unresolved path-release occurrences | Of those, with a finding | Upgrades with work waiting and zero reviews |
+|---:|---|---:|---:|---:|---:|---:|
+| 64 KiB | Stop | 92 | 862,054 | 9,598 | 41 | 11 |
+| 64 KiB | Defer and continue | 226 | 1,703,407 | 9,080 | 41 | 0 |
+| 256 KiB | Stop | 468 | 5,697,009 | 8,209 | 39 | 1 |
+| 256 KiB | Defer and continue | 567 | 6,815,009 | 7,802 | 39 | 0 |
+| 1 MiB | Stop | 2,011 | 26,417,748 | 3,537 | 24 | 0 |
+| 1 MiB | Defer and continue | 2,110 | 27,261,552 | 3,215 | 23 | 0 |
+
+At 256 KiB, pip 21.3 opened with the 273,394-byte `pip/_vendor/pyparsing.py` ahead of every other pending path. Stopping there left the full 262,144-byte allowance unused for that upgrade. Deferring oversized files completed 99 additional file reviews across the series at this cap, while both schedules left 39 finding-bearing occurrences unresolved. More completed reviews improved roster coverage without guaranteeing more findings. A file larger than the entire allowance still needs a larger budget or a separate chunked review.
+
+Append this block to the preceding scheduling replay. The byte allowance applies to source bodies alone and resets at each release.
+
+```python
+sizes = []
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        sizes.append({m.filename:m.file_size for m in archive.infolist()})
+
+def byte_audit(cap, skip):
+    verified = inventories[0].copy()
+    waiting = {}
+    reviews = sent = unresolved = findings = stalled = 0
+    first_stall = None
+    for i,current in enumerate(inventories[1:],1):
+        kept = {p:v for p,v in verified.items() if p in current and current[p][0] == v[0]}
+        order = [p for p in waiting if p in current]
+        order.extend(sorted(current.keys() - kept.keys() - set(order)))
+        assert set(order) == current.keys() - kept.keys() and len(order) == len(set(order))
+        used = 0
+        chosen = []
+        for p in order:
+            cost = sizes[i][p]
+            if used + cost <= cap:
+                chosen.append(p)
+                used += cost
+            elif not skip:
+                break
+        if order and not chosen:
+            stalled += 1
+            if first_stall is None:
+                first_stall = (wheels[i].name,order[0],sizes[i][order[0]])
+        kept.update((p,current[p]) for p in chosen)
+        waiting = dict.fromkeys(p for p in order if p not in kept)
+        reviews += len(chosen)
+        sent += used
+        unresolved += len(waiting)
+        findings += sum(current[p][1] for p in waiting)
+        verified = kept
+    return reviews,sent,unresolved,findings,stalled,first_stall
+
+for kib in (64,256,1024):
+    for skip in (False,True):
+        print(kib,skip,byte_audit(kib*1024,skip))
+```
