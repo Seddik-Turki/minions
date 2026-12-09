@@ -637,3 +637,30 @@ test('partial release audit derives bounds and retry order from verified path ve
   assert.deepEqual([lower, lower + pending.length], [receipt.expected.lower, receipt.expected.upper]);
   assert.deepEqual(pending, receipt.expected.retryOrder);
 });
+
+test('release audit retries missing and invalid verdicts and merges in roster order', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-audit-retry-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const run = (...args) => spawnSync(process.execPath,[checker,'--strict-json',...args],{cwd:dir,encoding:'utf8'});
+  const save = (name, value) => writeFile(join(dir,name),JSON.stringify(value));
+  await save('spec.json',{ids:['a','b','c','d','e'],labels:['clear','pending','finding']});
+  await save('part.json',[['e','clear'],['c','unknown'],['a','finding'],['b','clear']]);
+  const plan = run('--plan-retry','spec.json','part.json');
+  assert.equal(plan.status,0,plan.stderr);
+  const {kept,retryIds} = JSON.parse(plan.stdout);
+  assert.deepEqual(kept,[['a','finding'],['b','clear'],['e','clear']]);
+  assert.deepEqual(retryIds,['c','d']);
+  await save('kept.json',kept);
+  await save('retry.json',[['d','pending'],['c','pending']]);
+  const merged = run('--merge','spec.json','kept.json','retry.json');
+  assert.equal(merged.status,0,merged.stderr);
+  const receipt = JSON.parse(await readFile(new URL('./bench/receipts/partial-release-audit.json',import.meta.url),'utf8'));
+  assert.deepEqual(JSON.parse(merged.stdout),JSON.parse(receipt.structuredRun.answer));
+  for (const rows of [[['a','clear'],['a','finding']],[['foreign','clear']]]) {
+    await save('part.json',rows);
+    const rejected = run('--plan-retry','spec.json','part.json');
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+  }
+});

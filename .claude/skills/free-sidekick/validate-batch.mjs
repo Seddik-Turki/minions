@@ -33,7 +33,7 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--check-spec', '--check-selective-key', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--check-spec', '--check-selective-key', '--plan-retry', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
   const scoring = mode === '--score' || (selective && !checkSelectiveKey);
@@ -43,8 +43,8 @@ try {
   if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
-      (mode === 'validate' && replyFiles.length !== 1)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+      ((mode === 'validate' || mode === '--plan-retry') && replyFiles.length !== 1)) {
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -95,10 +95,11 @@ try {
         const [id, label] = row;
         if (!expected.has(id)) throw Error('Unexpected source ID: ' + JSON.stringify(id));
         if (result.has(id)) throw Error('Duplicate source ID: ' + JSON.stringify(id));
-        if (!allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
+        if (mode !== '--plan-retry' && !allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
         result.set(id, label);
       }
     }
+    if (mode === '--plan-retry') return result;
     const missing = ids.filter(id => !result.has(id));
     if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
     return result;
@@ -113,6 +114,14 @@ try {
   } else if (checkSelectiveKey) {
     const key = validatedKey();
     console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size, keyedIds: key.size}));
+  } else if (mode === '--plan-retry') {
+    const result = validatedLabels(replyInputs);
+    const kept = [], retryIds = [];
+    for (const id of ids) {
+      if (result.has(id) && allowed.has(result.get(id))) kept.push([id, result.get(id)]);
+      else retryIds.push(id);
+    }
+    console.log(JSON.stringify({kept, retryIds}));
   } else if (scoring) {
     const result = validatedLabels(replyInputs);
     const key = validatedKey();
