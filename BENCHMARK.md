@@ -6144,6 +6144,31 @@ node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --request
 node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --model google/gemma-4-26b-a4b-it:free --check log --jsonl
 ```
 
+### How many distinct model names are in a free-provider shortlist?
+
+A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
+
+The 304 listings used **232 distinct catalog model keys**. Of these, 48 appeared at more than one provider. For example, five providers listed `glm-5.4`, including coding plans. Six of the 63 providers had no API hostname in their catalog entry. The other 57 named 54 distinct hosts, including three providers on the loopback address 127.0.0.1. Count a provider and model as a pair when assigning a verification task. A shared name alone establishes neither identical service nor independent free quota.
+
+To reproduce the counts, run `free-sidekick discover leads --exclude-deprecated --show-api-host --save-catalog catalog.json` and save its stdout to `leads.json`. The digest identifies the snapshot used here. Later catalogs can change.
+
+```python
+import json
+from collections import Counter
+from pathlib import Path
+
+report = json.loads(Path("leads.json").read_text(encoding="utf-8-sig"))
+assert report["sha256"] == "8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89"
+leads = report["leads"]
+names = Counter(key for lead in leads for key in lead["models"])
+hosts = Counter(lead["apiHostname"] for lead in leads)
+assert (len(leads), sum(names.values()), len(names)) == (63, 304, 232)
+assert sum(n > 1 for n in names.values()) == 48
+assert names["glm-5.4"] == 5
+assert hosts.pop(None) == 6 and len(hosts) == 54
+assert hosts["127.0.0.1"] == 3
+```
+
 ### How much context does a provider discovery count need?
 
 The December 9 Models.dev snapshot with SHA-256 `c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e` contains 10,051 model listings under 329 provider IDs. On Minions revision `32fd7f07`, excluding explicitly deprecated listings leaves 302 candidate provider/model pairs under 63 provider IDs absent by exact ID from the registry. For a host deciding whether the review queue is empty, the summary gives the same counts and snapshot digest as the full output.
