@@ -8142,6 +8142,66 @@ for alternate in (False, True):
     assert replay_slots(1323, alternate)[0] < 7637
 ```
 
+## How many bytes keep repeated call inventories available?
+
+Charge each cached inventory its compact UTF-8 JSON record: the hexadecimal source digest, the sorted list of four-integer call spans, and a final LF. Evict the least recently used records until a new one fits. The largest record occupied 30,962 bytes, so every record was eligible for every budget below.
+
+| Serialized cache budget | Alphabetical file hits | Calls reused | Alternating file hits | Calls reused |
+|---|---:|---:|---:|---:|
+| 64 KiB | 233 | 0 | 1,100 | 35,881 |
+| 256 KiB | 301 | 0 | 3,790 | 167,208 |
+| 1 MiB | 7,636 | 361,613 | 7,636 | 361,613 |
+| 4 MiB | 7,637 | 361,615 | 7,637 | 361,615 |
+
+Storing all distinct records would take 4,339,170 bytes. For either traversal, **1,509,843 bytes** kept every repeated inventory available until its next use. At one byte less the cache missed a repeat. To verify the boundary independently of eviction, for each repeat sum the sizes of its own record and every distinct record accessed since its last use. The largest such sum gives the required capacity when all records are eligible. This measures serialized record storage. A running implementation also needs space for its index, eviction bookkeeping and temporary parsing data.
+
+Append this to the preceding slot replay.
+
+```python
+import json
+
+sizes = {digest: len((json.dumps([digest.hex(), spans], separators=(",", ":")) + "\n").encode())
+         for digest, spans in history.items()}
+
+def replay_bytes(budget, alternate):
+    cache = OrderedDict()
+    used = hits = reused_calls = bypassed = 0
+    for i, release in enumerate(releases):
+        for digest in (reversed(release) if alternate and i % 2 else release):
+            size = sizes[digest]
+            if digest in cache:
+                cache.move_to_end(digest)
+                hits += 1
+                reused_calls += len(history[digest])
+            elif size > budget:
+                bypassed += 1
+            else:
+                while used + size > budget:
+                    _, old_size = cache.popitem(last=False)
+                    used -= old_size
+                cache[digest] = size
+                used += size
+        assert sum(cache.values()) == used <= budget
+    return hits, reused_calls, bypassed
+
+for kib in (64, 256, 1024, 4096):
+    print(kib, replay_bytes(kib * 1024, False), replay_bytes(kib * 1024, True))
+print("Largest record and full cache in bytes:", max(sizes.values()), sum(sizes.values()))
+for alt in (False, True):
+    recent = []
+    threshold = 0
+    for i, release in enumerate(releases):
+        for digest in (reversed(release) if alt and i % 2 else release):
+            if digest in recent:
+                j = recent.index(digest)
+                threshold = max(threshold, sum(sizes[k] for k in recent[:j+1]))
+                recent.pop(j)
+            recent.insert(0, digest)
+    print("Peak bytes needed for a repeat", alt, threshold)
+    assert replay_bytes(threshold, alt)[:2] == (7637, 361615)
+    assert replay_bytes(threshold - 1, alt)[0] < 7637
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
