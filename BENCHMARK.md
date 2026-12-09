@@ -5769,6 +5769,46 @@ console.log(costs.length, costs[0], costs.at(-1), costs.reduce((a,b)=>a+b,0));
 console.log(firstAtLeastFull(costs),firstAtLeastFull(costs.slice().reverse()));
 ```
 
+### Which PDF worker listings have room for the document and the answer?
+
+A document-extraction task can need a long structured reply as well as a large context window. Start with the 48 tool-capable PDF listings in the December 9 snapshot that have zero listed input and output prices, exclude deprecated listings and use the registry at revision `6d8b00fe`. Here the prompt budget includes the document, instructions and tool definitions. The answer budget is the requested output allowance. The table counts provider/model listings.
+
+| Prompt tokens | Answer tokens | Context fits both | Also meets output cap | Also explicitly meets input cap | Input cap unpublished among output fits |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,000 | 4,096 | 48 | 48 | 9 | 39 |
+| 64,000 | 65,536 | 48 | 40 | 9 | 31 |
+| 1,000,000 | 4,096 | 18 | 18 | 0 | 9 |
+
+The Nova listing `nova-2-pro-v1` advertises a million-token context and a 64,000-token output cap. Its answer allowance falls 1,536 tokens short in the middle scenario. In the last scenario, nine of the 18 context fits publish an insufficient input cap. For example, GitLab's `duo-chat-gpt-5-4` offers a 1,050,000-token context and a 922,000-token input cap. The remaining nine omit a separate input cap, so their eligibility needs provider evidence. These are catalog limits for hypothetical budgets. Actual PDF tokenization, account access and inference were unmeasured.
+
+Run the following Python replay from the checkout with the raw catalog path as its argument.
+
+```python
+import hashlib, json, sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+known = {p["id"] for p in json.loads(Path("providers.json").read_bytes())}
+rows = []
+for provider, listing in json.loads(raw).items():
+    if provider in known:
+        continue
+    for model in listing["models"].values():
+        cost = model.get("cost", {})
+        if (model.get("tool_call") is True and model.get("status") != "deprecated"
+                and "pdf" in model.get("modalities", {}).get("input", [])
+                and all(type(cost.get(k)) in (float, int) and cost[k] == 0 for k in ("input", "output"))):
+            rows.append(model["limit"])
+assert len(rows) == 48
+for prompt, answer in [(32000, 4096), (64000, 65536), (1000000, 4096)]:
+    context = [r for r in rows if r["context"] >= prompt + answer]
+    output = [r for r in context if r["output"] >= answer]
+    explicit = sum(r.get("input", 0) >= prompt for r in output)
+    unknown = sum("input" not in r for r in output)
+    print(prompt, answer, len(context), len(output), explicit, unknown)
+```
+
 ### How many free model options share the same upstream provider?
 
 The 9 December catalog observation contained **11 eligible model IDs and eight distinct upstream provider names**. Ten models listed one named provider each. Only `meta/muse-ember-1.1:free` listed two, Google and Meta. Four different Nemotron model IDs all listed Nvidia alone, so switching between those four would still rely on the same named upstream. Google AI Studio was the sole provider listed for both Gemma models.
