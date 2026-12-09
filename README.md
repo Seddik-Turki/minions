@@ -157,7 +157,7 @@ Reuse a working free route when available. If a new account is needed, explain t
 
 Run the lookup from the user’s project. In Claude Code, `claude mcp get free-sidekick` shows the configured command and any pending approval. Let the user review the entry in `.mcp.json` and decide whether to allow it.
 
-In Codex, if `codex mcp get free-sidekick` finds no server, check the `[mcp_servers.free-sidekick]` entry in `.codex/config.toml`. “Untrusted project-local configuration is disabled” means Codex skipped the project configuration. Let the user decide whether to trust the folder, then repeat the lookup and check the workspace in the server arguments.
+In Codex, if `codex mcp get free-sidekick` finds no server, check the `[mcp_servers.free-sidekick]` entry in `.codex/config.toml`. “Untrusted project-local configuration is disabled” means Codex skipped the project configuration. On a fresh Windows profile, the lookup can also say only `No MCP server named 'free-sidekick' found` even when the project entry exists. Let the user decide whether to trust the folder, then repeat the lookup and check the workspace in the server arguments.
 
 Two Windows controls illustrate what lookup verifies. With Codex CLI 0.173.0-alpha.4.1 the project entry appeared only after the test project was trusted. With 0.174.0-alpha.17 an inert entry appeared when trusted and disappeared with trust unset or disabled. The trusted lookup even displayed a nonexistent executable. Use the synthetic delegation in step 4 to verify execution.
 
