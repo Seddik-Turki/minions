@@ -5140,6 +5140,8 @@ print(dict(sorted(outcomes.items())))
 
 ### How should a returning worker catch up across several missed months?
 
+Run `python bench/replay-airport-outages.py flights.csv --roster-catch-up --tokens` with `js-tiktoken@1.0.21` installed in the current directory. The `rosterCatchUp` field reports request and reply counts separately for each policy. Omit `--tokens` to verify reconstruction without Node.js.
+
 For each airport, try every pair of 2013 months separated by at least two monthly updates. Across the 165 independent scenarios, one request naming the airport, last held month and target month cost 1,320 tokens in total. The table charges that request under all three policies and charges each compact JSON reply separately with its final LF.
 
 | Reply policy | Reply messages | Reply tokens | Request and reply tokens |

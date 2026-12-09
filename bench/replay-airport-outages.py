@@ -206,17 +206,54 @@ def parity_study(bitmaps, scheduled, flagged, tokens=False):
             "alignedParityCacheBytes": len(aligned_packet), "alignedTwoOfflineBySurvivingAirport": aligned_outages}
 
 
-def replay(path, tokens, parity=False):
+def roster_catch_up(rosters, tokens):
+    def body(*fields):
+        return json.dumps(fields, separators=(",", ":")) + "\n"
+
+    def patch(before, after):
+        return sorted(before - after), sorted(after - before)
+
+    messages = {name: [] for name in ("requests", "monthly", "direct", "replacement")}
+    for airport, months in sorted(rosters.items()):
+        for start in range(1, 11):
+            for end in range(start + 2, 13):
+                messages["requests"].append(body(airport, start, end))
+                held = months[start].copy()
+                for month in range(start + 1, end + 1):
+                    packet = body(month, airport, *patch(months[month - 1], months[month]))
+                    messages["monthly"].append(packet)
+                    _, _, drop, add = json.loads(packet)
+                    held.difference_update(drop)
+                    held.update(add)
+                packet = body(airport, start, end, *patch(months[start], months[end]))
+                messages["direct"].append(packet)
+                origin, base, target, drop, add = json.loads(packet)
+                restored = (rosters[origin][base] - set(drop)) | set(add)
+                replacement = body(end, airport, sorted(months[end]))
+                messages["replacement"].append(replacement)
+                if not held == restored == set(json.loads(replacement)[2]) == rosters[origin][target]:
+                    raise ValueError(f"Roster recovery failed for {airport} months {start} to {end}")
+    report = {name: {"messages": len(rows)} for name, rows in messages.items()}
+    if tokens:
+        for name, counts in zip(messages, token_counts(list(messages.values())), strict=True):
+            report[name]["tokens"] = sum(counts)
+    return report
+
+
+def replay(path, tokens, parity=False, catch_up=False):
     with path.open("rb") as source:
         digest = hashlib.sha256()
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     if digest.hexdigest() != PIN:
         raise ValueError("Expected the pinned nycflights13 flights.csv (SHA-256 " + PIN + ")")
+    rosters = defaultdict(lambda: defaultdict(set))
     scheduled, flagged = defaultdict(set), defaultdict(set)
     with path.open(encoding="utf-8", newline="") as source:
         for row in csv.DictReader(source):
             key = (row["carrier"], int(row["month"]), int(row["day"]))
+            if catch_up:
+                rosters[row["origin"]][key[1]].add(row["dest"])
             scheduled[key].add(row["origin"])
             if row["arr_delay"] == "":
                 flagged[key].add(row["origin"])
@@ -284,6 +321,8 @@ def replay(path, tokens, parity=False):
             report["airports"][airport]["tokens"]["separate"] = counts[1] + counts[2]
     if parity:
         report["parity"] = parity_study(flat_packets, scheduled, flagged, tokens)
+    if catch_up:
+        report["rosterCatchUp"] = roster_catch_up(rosters, tokens)
     return report
 
 
@@ -292,8 +331,9 @@ if __name__ == "__main__":
     parser.add_argument("csv", type=Path)
     parser.add_argument("--tokens", action="store_true", help="Also count each JSON reply with js-tiktoken o200k_base")
     parser.add_argument("--parity", action="store_true", help="Compare cache sizes and replay single- and double-airport outages")
+    parser.add_argument("--roster-catch-up", action="store_true", help="Replay monthly updates, direct updates and full roster replacements")
     args = parser.parse_args()
     try:
-        print(json.dumps(replay(args.csv, args.tokens, args.parity), indent=2))
+        print(json.dumps(replay(args.csv, args.tokens, args.parity, args.roster_catch_up), indent=2))
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"{exc}\n")
