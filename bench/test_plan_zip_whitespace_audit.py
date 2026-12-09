@@ -100,3 +100,24 @@ class WhitespaceQueueTests(unittest.TestCase):
                            run(old.name, ["e"], "--previous-reply", str(reply))]:
                 self.assertEqual(result.returncode, 1)
                 self.assertFalse(result.stdout)
+
+    def test_source_budget_skips_large_members_and_carries_deferred_ids(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp, "old.zip"), Path(tmp, "new.zip")
+            with ZipFile(old, "w") as archive:
+                archive.writestr("same", b"x\r\n")
+            with ZipFile(new, "w") as archive:
+                archive.writestr("same", b"x\n")
+                for name, size in [("a",5), ("b",2), ("c",0), ("d",2)]:
+                    archive.writestr(name, b"x"*size)
+            cmd = [sys.executable, str(script), str(old), str(new), "--members", "*", "--max-source-bytes"]
+            for cap, assigned, deferred, used in [(4, ["b","c","d"], ["a"], 4), (0, ["c"], ["a","b","d"], 0),
+                                                  (9, ["a","b","c","d"], [], 9)]:
+                report = json.loads(subprocess.check_output(cmd+[str(cap)]))
+                self.assertEqual(report["spec"], {"ids":assigned, "labels":["clear","finding"]})
+                self.assertEqual(report["sourceBytes"], used)
+                self.assertEqual(report["deferred"], {"release":"new.zip","ids":deferred})
+            invalid = subprocess.run(cmd+["-1"], capture_output=True)
+            self.assertEqual(invalid.returncode, 2)
+            self.assertFalse(invalid.stdout)

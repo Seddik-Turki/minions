@@ -25,6 +25,7 @@ def normalized_digest(stream):
 
 def inventory(path, pattern):
     digests = {}
+    sizes = {}
     with ZipFile(path) as archive:
         for member in archive.infolist():
             name = member.filename
@@ -34,7 +35,8 @@ def inventory(path, pattern):
                 raise ValueError(f"{path}: duplicate member name {name!r}")
             with archive.open(member) as stream:
                 digests[name] = normalized_digest(stream)
-    return digests
+            sizes[name] = member.file_size
+    return digests, sizes
 
 
 def reviewed_paths(files, previous, prior):
@@ -65,9 +67,13 @@ def main():
                         help="reuse only paths in these complete release-headed replies; repeat for more files")
     parser.add_argument("--previous-pending", metavar="JSON",
                         help="carry surviving unresolved paths forward in their previous queue order")
+    parser.add_argument("--max-source-bytes", type=int, metavar="N",
+                        help="assign whole files up to N uncompressed bytes and return the deferred queue")
     args = parser.parse_args()
+    if args.max_source_bytes is not None and args.max_source_bytes < 0:
+        parser.error("--max-source-bytes must be nonnegative")
     try:
-        prior = inventory(args.previous, args.members)
+        prior, _ = inventory(args.previous, args.members)
         carry = {}
         if args.previous_pending:
             packet = json.loads(Path(args.previous_pending).read_bytes())
@@ -87,12 +93,26 @@ def main():
         else:
             for name in carry:
                 del prior[name]
-        current = inventory(args.current, args.members)
+        current, sizes = inventory(args.current, args.members)
     except (OSError, BadZipFile, RuntimeError, ValueError) as error:
         sys.exit(str(error))
     pending = [name for name in carry if name in current]
     pending.extend(sorted(name for name, digest in current.items() if name not in carry and prior.get(name) != digest))
-    print(json.dumps({"ids": pending, "labels": ["clear", "finding"]}, separators=(",", ":")))
+    spec = {"ids": pending, "labels": ["clear", "finding"]}
+    if args.max_source_bytes is None:
+        print(json.dumps(spec, separators=(",", ":")))
+        return
+    assigned, deferred = [], []
+    used = 0
+    for name in pending:
+        if sizes[name] <= args.max_source_bytes - used:
+            assigned.append(name)
+            used += sizes[name]
+        else:
+            deferred.append(name)
+    spec["ids"] = assigned
+    report = {"spec": spec, "sourceBytes": used, "deferred": {"release": Path(args.current).name, "ids": deferred}}
+    print(json.dumps(report, separators=(",", ":")))
 
 
 if __name__ == "__main__":
