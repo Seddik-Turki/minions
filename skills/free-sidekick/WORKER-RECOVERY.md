@@ -47,6 +47,14 @@ For a report that includes ties, rank is one plus the number of groups with a st
 
 In 30 simulated Blue Gene/L shard outages, this rule settled top-three membership in 22 and every member's rank in eight. August had four tags in its top three because of a tie. The full replay is in `BENCHMARK.md` under "Can four log workers certify the three alert tags that reached the most nodes?"
 
+## Ranking rates from disjoint shards
+
+Ask each worker for the event count and the eligible row count for each group, using the same snapshot and event definition. Sum both columns across workers. Apply the minimum row count to the pooled denominator, then rank by the pooled fraction with ties. Weighting every worker's percentage equally gives a small shard the same influence as a large one. In the flights replay this changed the monthly top three in eight of twelve months.
+
+If complete count tables fit the handoff, each worker can send its table once. With tight first-reply limits and S complete disjoint shards, workers can instead nominate groups with at least ceil(T / S) local rows, where T is the positive global minimum. If every shard falls below that cutoff, the group cannot have T rows in total. For each nominated group, collect counts from the remaining shards before deciding eligibility or ranking. Treat an omitted group as zero only when the worker's complete reply guarantees that meaning.
+
+For 100 flights across three airports, the safe local cutoff was 34. The follow-up recovered all 648 eligible destination-months, but its smallest tested exchange cost 16,383 tokens versus 15,944 for complete tables. Measure requests as well as replies when choosing the handoff. See the flight-rate nomination replay in `BENCHMARK.md`.
+
 ## Run the study
 
 Read the Python source through the MCP resource `sidekick://replays/aircraft-recovery.py` or use `bench/replay-aircraft-recovery.py` from the package. Save the pinned CSV locally as `flights.csv`. The replay verifies its SHA-256 before producing any results. [Pinned nycflights13 export](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv)
