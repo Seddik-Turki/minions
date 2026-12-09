@@ -1,7 +1,7 @@
 """Plan three-image handoffs from the annotated QASPER v0.3 test archive."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 import hashlib
 import io
 import json
@@ -39,10 +39,26 @@ def plan(papers):
     return batches
 
 
+def assign_workers(batches, workers):
+    sizes = Counter(batch["paperId"] for batch in batches)
+    loads = [0] * min(workers, len(sizes))
+    owner = {}
+    for paper, size in sizes.most_common():
+        worker = min(range(len(loads)), key=loads.__getitem__)
+        loads[worker] += size
+        owner[paper] = worker + 1
+    for batch in batches:
+        batch["worker"] = owner[batch["paperId"]]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--workers", type=int,
+                        help="assign each paper to one numbered worker, largest batch counts first")
     args = parser.parse_args()
+    if args.workers is not None and args.workers < 1:
+        parser.error("--workers must be a positive integer")
     try:
         raw = args.archive.read_bytes()
         if hashlib.sha256(raw).hexdigest() != ARCHIVE_SHA256:
@@ -52,7 +68,10 @@ def main():
                 papers = json.load(source)
     except OSError as exc:
         parser.exit(1, f"{exc}\n")
-    print(json.dumps({"archiveSha256": ARCHIVE_SHA256, "batches": plan(papers)},
+    batches = plan(papers)
+    if args.workers is not None:
+        assign_workers(batches, args.workers)
+    print(json.dumps({"archiveSha256": ARCHIVE_SHA256, "batches": batches},
                      separators=(",", ":")))
 
 

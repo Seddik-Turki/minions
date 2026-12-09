@@ -6468,6 +6468,8 @@ Replay the 257 batches in planner order, counting a fetch each time an image is 
 
 With **eight private three-slot caches**, distributing successive batches round-robin requires 322 fetches. Assigning each whole paper to the worker with the fewest batches already assigned requires 289. Resolve ties by worker index and preserve the planner's order within each paper. The busiest worker receives 34 batches under the paper rule versus 33 round-robin. This models a host or executor that retains images between assignments; ordinary model requests may still require resending attachments. Fetch counts do not establish token or elapsed-time savings.
 
+To balance this workload offline, pass `--workers 8` to the figure planner. It assigns papers in descending batch count to the least-loaded worker, breaking paper ties in archive order and worker ties by ascending worker number. Each batch retains its original position and gains a one-based `worker` field. On this archive the eight workers receive 33, 32, 32, 32, 32, 32, 32 and 32 batches and still fetch 289 images in total with three slots apiece. Both counts attain their lower bounds: 257 batches across eight workers require one to receive at least 33, and the assignments reference 289 distinct paper images.
+
 Save the figure planner's JSON as `plan.json`, then run:
 
 ```python
