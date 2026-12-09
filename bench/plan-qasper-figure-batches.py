@@ -124,7 +124,11 @@ def main():
                         help="emit one UTF-8 evidence packet per paper, choosing the smaller byte length")
     parser.add_argument("--max-packet-bytes", type=int,
                         help="split JSONL packets between annotations, including the final LF in the limit")
+    parser.add_argument("--paper-id", action="append", metavar="ID",
+                        help="export mixed evidence only for the selected paper (repeatable, archive order)")
     args = parser.parse_args()
+    if args.paper_id and not args.mixed_evidence_jsonl:
+        parser.error("--paper-id requires --mixed-evidence-jsonl")
     if args.max_packet_bytes is not None and (not args.mixed_evidence_jsonl or args.max_packet_bytes < 1):
         parser.error("--max-packet-bytes requires --mixed-evidence-jsonl and a positive integer")
     if args.mixed_evidence_jsonl and (args.include_mixed_evidence or args.workers is not None or args.balance_images):
@@ -142,6 +146,12 @@ def main():
                 papers = json.load(source)
     except OSError as exc:
         parser.exit(1, f"{exc}\n")
+    if args.paper_id:
+        selected = set(args.paper_id)
+        missing = selected.difference(papers)
+        if missing:
+            parser.exit(1, f"Unknown paper ID: {', '.join(sorted(missing))}\n")
+        papers = {key: value for key, value in papers.items() if key in selected}
     mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
     batches = plan(papers, mixed_evidence)
     if args.mixed_evidence_jsonl:
