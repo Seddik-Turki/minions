@@ -8,7 +8,7 @@ I tried it on a build that broke because `assets/icons/pause.svg` was missing. I
 
 What if Claude just opened the file? In a second comparison on the same 11-line log, a direct read used 48,067 tokens. Minions used 49,280 (2.5% more) and missed the stage exit. It also misquoted the timestamp on the skipped step.
 
-In a separate 54-session Claude Code study, delegation used fewer tokens in 6 of 16 matched pairs where both answers passed. Across those pairs it used 14.2% more tokens in total than direct inspection and took longer in all 16. For a quick lookup I’d let Claude search. For a longer investigation I’d give the worker a clear question and ask for evidence I can check.
+We also ran 54 Claude Code sessions on three log tasks. Direct inspection, letting Claude choose its tools, and explicit delegation each passed the answer and citation checks in 17 of 18 sessions. In the 16 matched pairs where direct inspection and delegation both passed, delegation used fewer tokens six times. It used 14.2% more tokens across those pairs and took longer in all 16. For a quick lookup I’d let Claude search. For a longer investigation I’d give the worker a clear question and ask for evidence I can check.
 
 Minions can use a free provider you connect or a tool-capable model on your machine. It can test a newly listed OpenRouter model on a sample task and use the result to guide future routing. You can also compare recorded token usage against your own baseline.
 
