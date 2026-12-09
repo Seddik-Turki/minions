@@ -164,9 +164,14 @@ function report(args) {
     };
     const measured = ok.filter(r => r.trafficComplete && Number.isSafeInteger(r.parentToolResultBytes));
     const toolBytes = stat(r => r.parentToolResultBytes, measured);
-    rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${stat(r => r.tokens.total)} | ${stat(r => r.tokens.output)} | ${toolBytes} [${measured.length}/${ok.length}] | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${stat(r => (r.worker.inputTokens ?? 0) + (r.worker.outputTokens ?? 0))} |`);
+    const workerMeasured = ok.filter(({worker, workerCalls}) =>
+      worker.turns === workerCalls && worker.incompleteUsageTurns === 0 &&
+      Number.isSafeInteger(worker.inputTokens) && Number.isSafeInteger(worker.outputTokens) &&
+      Number.isSafeInteger(worker.inputTokens + worker.outputTokens));
+    const workerTokens = stat(r => r.worker.inputTokens + r.worker.outputTokens, workerMeasured);
+    rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${stat(r => r.tokens.total)} | ${stat(r => r.tokens.output)} | ${toolBytes} [${measured.length}/${ok.length}] | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${workerTokens} [${workerMeasured.length}/${ok.length}] |`);
   }
-  console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) | Output | Tool-result bytes [measured/finished] | Host turns | Seconds | Runs with a worker call | Worker tokens |');
+  console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) | Output | Tool-result bytes [measured/finished] | Host turns | Seconds | Runs with a worker call | Worker tokens [measured/finished] |');
   console.log('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   console.log(rows.join('\n'));
   const receiptFile = option(args, '--receipts');
