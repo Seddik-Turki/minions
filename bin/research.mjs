@@ -45,7 +45,8 @@ export async function searchBenchmark(query, after='0') {
     if(section.line<=afterLine) continue;
     if(matches.length<20) {
       const text=lines.slice(section.line-1,section.endLine).join('');
-      matches.push({...section,bytes:Buffer.byteLength(text),sha256:sha256(text),uri:sectionPrefix+section.line});
+      const digest=sha256(text);
+      matches.push({...section,bytes:Buffer.byteLength(text),sha256:digest,uri:sectionPrefix+section.line+'?sha256='+digest});
     } else more=true;
   }
   return {file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})};
