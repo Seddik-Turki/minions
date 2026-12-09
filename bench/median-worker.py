@@ -89,6 +89,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", help="UTF-8 JSON frequency table or array of replies; use - for stdin")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--percentile-summary", type=int, metavar="PERCENT",
+                       help="return [observed count, nearest-rank percentile] for a nonempty worker")
     modes.add_argument("--percentile-bounds", nargs=2, type=int, metavar=("PERCENT", "MISSING"),
                        help="bound the nearest-rank percentile with unknown observations")
     modes.add_argument("--merge-window", nargs=2, type=int, metavar=("LOW", "HIGH"),
@@ -101,6 +103,10 @@ def main():
         payload = json.loads(data.decode("utf-8-sig"))
         if args.percentile_bounds is not None:
             reply = percentile_bounds(histogram(payload, allow_empty=True), *args.percentile_bounds)
+        elif args.percentile_summary is not None:
+            counts = histogram(payload)
+            result = percentile_bounds(counts, args.percentile_summary, 0)
+            reply = [counts.total(), result["lower"]]
         elif args.merge_window is not None:
             reply = merge_replies(payload, *args.merge_window)
         else:
