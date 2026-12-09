@@ -7500,7 +7500,7 @@ by_paper = defaultdict(list)
 for batch in plan["batches"]:
     by_paper[batch["paperId"]].append(batch)
 
-def assign(paper, batches, limit):
+def assign(paper, batches, limit, packets=None):
     @lru_cache(None)
     def solve(pending):
         if not pending:
@@ -7523,6 +7523,8 @@ def assign(paper, batches, limit):
         tasks = [[batches[i]["questionId"], batches[i]["batchNumber"], batches[i]["question"],
                   [images.index(img) for img in batches[i]["images"]]] for i in group]
         packet = json.loads(json.dumps([paper, images, tasks]))
+        if packets is not None:
+            packets.append(packet)
         for qid, number, question, offsets in packet[2]:
             key = (packet[0], qid, number)
             assert key not in restored
@@ -7535,6 +7537,58 @@ for limit in (1, 2, 3, 4):
     results = [assign(paper, batches, limit) for paper, batches in by_paper.items()]
     print(limit, sum(c for c, _ in results), sum(a for _, a in results),
           sum(c < len(b) for (c, _), b in zip(results, by_paper.values())))
+```
+
+### What should a replacement figure worker receive after one answer is missing?
+
+Keep the verified replies from a shared figure call. Use the missing (paper ID, question ID, batch number) to select its original question and ordered image filenames. Rebuild the image offsets against that smaller roster. This works when the missing task is known and the replacement can access the paper's image files.
+
+Consider 257 separate scenarios, one for each original question batch omitted once. In each scenario only its containing call needs a retry. Each policy makes one replacement request. The table sums those hypothetical requests and counts an attachment every time the coordinator sends an image to a replacement worker.
+
+| Maximum batches per original call | Attachments resending the whole call | Attachments retrying one task | Scenarios sending fewer images | Whole-call JSON tokens | One-task JSON tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 322 | 322 | 0 | 15,585 | 15,585 |
+| 2 | 392 | 322 | 65 | 20,331 | 15,585 |
+| 3 | 408 | 322 | 76 | 21,765 | 15,585 |
+| 4 | 419 | 322 | 80 | 22,623 | 15,585 |
+
+With up to four batches sharing the first call, selecting just the missing task avoids 97 image attachments and 7,038 JSON-body tokens across the 257 scenarios. This measures retry inputs only. Image tokens, prompts and output tokens are excluded. No worker failure rate is assumed.
+
+Append this to the shared-call replay above with `js-tiktoken@1.0.21` available. Each compact JSON body includes its final LF and is tokenized separately.
+
+```python
+import subprocess
+
+def body(packet):
+    return json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+def body_tokens(messages):
+    measure = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+    const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+    console.log(rows.reduce((total, row) => total + enc.encode(row).length, 0));"""
+    return int(subprocess.check_output(["node", "-e", measure], input=json.dumps(messages).encode()))
+
+for limit in (1, 2, 3, 4):
+    packets = []
+    for paper, batches in by_paper.items():
+        assign(paper, batches, limit, packets)
+    full, retry = [], []
+    original_images = retry_images = saved_images = 0
+    for paper, images, tasks in packets:
+        for qid, number, question, offsets in tasks:
+            selected = [images[i] for i in offsets]
+            one = [qid, number, question, list(range(len(selected)))]
+            packet = [paper, selected, [one]]
+            p, roster, (task,) = json.loads(body(packet))
+            assert (p, task[:3], [roster[i] for i in task[3]]) == (
+                paper, [qid, number, question], [images[i] for i in offsets])
+            full.append(body([paper, images, tasks]))
+            retry.append(body(packet))
+            original_images += len(images)
+            retry_images += len(selected)
+            saved_images += len(selected) < len(images)
+    assert len(retry) == 257
+    print(limit, original_images, retry_images, saved_images, body_tokens(full), body_tokens(retry))
 ```
 
 ### Which figure assignments also have text evidence?
