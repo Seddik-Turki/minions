@@ -1116,7 +1116,9 @@ test('without readable history an in-flight job still honors a sibling limit', a
 test('a newer, shorter limit seen after an external reset replaces the stale sibling limit in memory', async t => {
   const fs = await import('node:fs');
   const worker = await freshWorker('external-reset-shorter');
-  t.after(() => fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o644));
+  const historyPath = process.env.SIDEKICK_MEMORY;
+  const {syncBuiltinESMExports} = await import('node:module');
+  let failedWrites = 0;
   let resetDone = 0;
   const {jobA} = await inFlightRun(t, worker, async events => {
     cliReset(events);
@@ -1125,7 +1127,14 @@ test('a newer, shorter limit seen after an external reset replaces the stale sib
     // The router treats equal millisecond timestamps as covered by the reset.
     while (Date.now() <= resetDone) await new Promise(resolve => setTimeout(resolve, 1));
     // Saving fails from here on, so only the in-memory entry can hold job A's new limit.
-    fs.chmodSync(process.env.SIDEKICK_MEMORY, 0o444);
+    const append = fs.promises.appendFile;
+    const fault = t.mock.method(fs.promises, 'appendFile', async (file, ...args) => {
+      if (file !== historyPath) return append(file, ...args);
+      failedWrites++;
+      throw Object.assign(new Error('read-only history fixture'), {code:'EROFS'});
+    });
+    syncBuiltinESMExports();
+    t.after(() => { fault.mock.restore(); syncBuiltinESMExports(); });
   }, () => new Response('{}', {status: 429, headers: {'retry-after': '120'}}));
   const limited = jobA.attempts[0];
   assert.equal(limited.reason, 'rate_limited');
@@ -1133,6 +1142,10 @@ test('a newer, shorter limit seen after an external reset replaces the stale sib
   const groq = (await worker.catalog()).find(r => r.id === 'groq');
   assert.equal(groq.cooldownUntil, limited.cooldown, 'the newer 120 s limit is kept, not lost behind the stale hour');
   assert.ok(groq.cooldownUntil < Date.now() + 200000);
+  assert.ok(failedWrites > 0, 'the history write actually failed');
+  const reloaded = await freshWorker('external-reset-shorter');
+  const diskGroq = (await reloaded.catalog()).find(r => r.id === 'groq');
+  assert.equal(diskGroq.cooldownUntil, 0, 'fresh routing state sees the saved reset but has no later limit');
 });
 test('history orders limits against resets by the saved observation time, falling back to the record time', async () => {
   const now = Date.now(), iso = ms => new Date(ms).toISOString();

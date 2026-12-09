@@ -159,7 +159,7 @@ The session view uses a host-provided session ID or an explicit `MINIONS_SESSION
 
 ## Reliability
 
-Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are caught; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all are briefly rate-limited, honors a provider's Retry-After in full (inferred and gateway cooldowns are re-checked within six hours; `free-sidekick reset <route>` clears any cooldown), and returns within its time budget. OpenCode workers run in a temporary folder holding only the authorized files, with shell, writes and outside reads denied. `resilience.test.mjs` injects each of these faults.
+Every request gets a JSON-RPC answer; stray output goes to stderr; crashes are caught; an unreadable history file only disables learning. Each delegation fails over across free models, waits once when all are briefly rate-limited, honors a provider's Retry-After in full (inferred and gateway cooldowns are re-checked within six hours; `free-sidekick reset <route>` clears any cooldown), and returns within its time budget. If Minions reports `could not save routing history`, the running process can still honor a newly observed cooldown. After a restart, Minions can recover only the limits and resets that reached disk. Use the original receipt’s retry time before sending another request to that route. OpenCode workers run in a temporary folder holding only the authorized files, with shell, writes and outside reads denied. `resilience.test.mjs` injects each of these faults.
 
 ## Adding a provider
 
