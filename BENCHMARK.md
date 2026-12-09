@@ -1279,6 +1279,67 @@ print(occurrences, len(path_seen), len(seen))
 print(raw_bytes, path_bytes, shared_bytes)
 ```
 
+### How should two release-audit workers divide repeated source files?
+
+Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
+
+| Assignment | Digests sent to both | Total source bytes | Largest worker input (bytes) |
+| --- | ---: | ---: | ---: |
+| First 14 releases to one worker, remaining 13 to the other | 384 | 56,753,628 | 33,155,495 |
+| Alternate releases | 1,901 | 77,246,667 | 41,608,940 |
+| Parity of first digest hex digit | 0 | 52,563,186 | 27,193,958 |
+| Largest distinct body first to the lighter worker | 0 | 52,563,186 | 26,281,593 |
+
+Alternating releases sends 24,683,481 extra bytes compared with assigning by digest. Digest ownership can be decided as releases arrive. With a complete size manifest, largest-first achieves an exactly even split here. Half the total is a lower bound on the heavier input, so this assignment is optimal for source-byte load on this corpus. The comparison measures uncompressed source transfers and excludes manifest preparation, prompts, replies and execution time.
+
+Continue the preceding replay. Each worker scans a digest on its first assignment. The coordinator checks the returned line list and coverage of all occurrences against the preceding full scan.
+
+```python
+from collections import Counter
+
+jobs = []
+size_by_digest = {}
+source = {}
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for member in archive.infolist():
+            if member.filename.startswith("pip/") and member.filename.endswith(".py"):
+                data = archive.read(member)
+                key = digest(data)
+                size_by_digest[key] = len(data)
+                source.setdefault(key, data)
+                jobs.append((wheel.name, member.filename, key))
+
+release_index = {wheel.name: i for i, wheel in enumerate(wheels)}
+owners = {}
+planned = [0, 0]
+for key in sorted(size_by_digest, key=lambda k: (-size_by_digest[k], k)):
+    owner = 0 if planned[0] <= planned[1] else 1
+    owners[key] = owner
+    planned[owner] += size_by_digest[key]
+
+for layout in ("first14", "alternate", "digest", "largest_first"):
+    caches = [{}, {}]
+    delivered = Counter()
+    for release, path, key in jobs:
+        index = release_index[release]
+        owner = int(index >= 14) if layout == "first14" else index % 2
+        if layout == "digest":
+            owner = int(key[0], 16) % 2
+        if layout == "largest_first":
+            owner = owners[key]
+        if key not in caches[owner]:
+            caches[owner][key] = [i for i, line in enumerate(source[key].split(b'\n'), 1)
+                                  if line.startswith(b'\t')]
+        assert caches[owner][key] == seen[key]
+        delivered[release, path, key] += 1
+    assert delivered == Counter(jobs)
+    overlap = caches[0].keys() & caches[1].keys()
+    loads = [sum(size_by_digest[k] for k in cache) for cache in caches]
+    assert sum(loads) == sum(size_by_digest.values()) + sum(size_by_digest[k] for k in overlap)
+    print(layout, len(overlap), *loads, sum(loads), max(loads))
+```
+
 **When should the host do this audit locally?** On these 27 wheels, zero of the 3,911 distinct Python payloads contain a line beginning with a literal tab. That gives zero affected files across all 11,548 occurrences. The host already has the wheel bytes and can finish this exact check locally with zero worker requests and zero source bytes sent. The 52,563,186 bytes above describe what a content-deduplicated dispatch would send. A host can reserve delegation for a follow-up that needs interpretation, such as reviewing a flagged line in context.
 
 Append this check to the replay above. The byte boundary is the start of the payload or the byte immediately following LF. Tabs later in a line are outside this audit.
