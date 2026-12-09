@@ -55,13 +55,15 @@ export async function searchBenchmark(query, after='0') {
 export async function readSection(start, expected, maxBytes, limitName = 'maxBytes') {
   if(maxBytes!==undefined && (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(Number(maxBytes))))
     throw new RangeError(limitName + ' requires a nonnegative safe integer');
+  if(expected!==undefined && (typeof expected!=='string' || expected.length!==64 || /[^0-9a-f]/i.test(expected)))
+    throw new RangeError('Expected a SHA-256 digest of 64 hexadecimal characters');
   if(!/^[1-9]\d*$/.test(start) || !Number.isSafeInteger(Number(start)))
     throw new RangeError('Expected a positive benchmark heading line');
   const lines=await benchmarkLines();
   for(const {line,endLine} of sections(lines)) {
     if(line===Number(start)) {
       const text=lines.slice(line-1,endLine).join('');
-      if(expected!==undefined && expected!==sha256(text))
+      if(expected!==undefined && expected.toLowerCase()!==sha256(text))
         throw new RangeError('Benchmark section SHA-256 differs from the expected digest');
       const bytes=Buffer.byteLength(text);
       if(maxBytes!==undefined && bytes>Number(maxBytes))

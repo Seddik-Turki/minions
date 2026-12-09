@@ -61,7 +61,8 @@ test('research search locates real headings in the bundled benchmark', () => {
     lookup,lookup+'?q=a&q=b',lookup+'?q=a&afterLine=-1',lookup+'?q=a&other=yes',ranking.uri,ranking.uri+'x', 'sidekick://research/section/'+(ranking.line+1),legacy,legacy+'?sha256='+'0'.repeat(64),ranking.uri+'&sha256='+ranking.sha256,
     ranking.uri+'&maxBytes='+ranking.bytes,legacy+'?maxBytes='+ranking.bytes+'&sha256='+ranking.sha256,
     legacy+'?maxBytes='+(ranking.bytes-1),ranking.uri+'&maxBytes=0&maxBytes='+ranking.bytes,
-    legacy+'?maxBytes=1.5',legacy+'?maxBytes='+ranking.bytes];
+    legacy+'?maxBytes=1.5',legacy+'?maxBytes='+ranking.bytes,
+    legacy+'?sha256='+ranking.sha256.toUpperCase(),legacy+'?sha256='];
   const input=uris.map((uri,id)=>JSON.stringify({jsonrpc:'2.0',id,method:'resources/read',params:{uri}})).join('\n')+'\n';
   const server=spawnSync(process.execPath,[bin,'serve'],{input,env,encoding:'utf8',timeout:15000});
   assert.equal(server.status,0,server.stderr);
@@ -76,6 +77,13 @@ test('research search locates real headings in the bundled benchmark', () => {
   const section = read(String(ranking.line),'--expected-sha256',ranking.sha256);
   assert.equal(section.status,0,section.stderr);
   assert.equal(section.stdout,opened.text);
+  const upper=read(String(ranking.line),'--expected-sha256',ranking.sha256.toUpperCase());
+  assert.equal(upper.status,0,upper.stderr);
+  assert.equal(upper.stdout,opened.text);
+  const malformed=read(String(ranking.line),'--expected-sha256','g'.repeat(64));
+  assert.equal(malformed.status,1);
+  assert.equal(malformed.stdout,'');
+  assert.match(malformed.stderr,/64 hexadecimal characters/);
   const capped=(limit)=>read(String(ranking.line),'--expected-sha256',ranking.sha256,'--max-bytes',limit);
   const exact=capped(String(ranking.bytes));
   assert.equal(exact.status,0,exact.stderr);
@@ -99,9 +107,10 @@ test('research search locates real headings in the bundled benchmark', () => {
   assert.equal(opened.text,rawLines.slice(ranking.line-1,ranking.endLine).join(''));
   assert.equal(answers.get(9).result.contents[0].text,opened.text);
   assert.match(answers.get(10).error.message,/differs/);
-  for(const i of [12,13,17]) assert.equal(answers.get(i).result.contents[0].text,opened.text);
+  assert.match(answers.get(19).error.message,/64 hexadecimal characters/);
+  for(const i of [12,13,17,18]) assert.equal(answers.get(i).result.contents[0].text,opened.text);
   assert.match(answers.get(14).error.message,/Section requires/);
-  for(const i of [2,3,4,5,7,8,10,11,14,15,16]) assert.equal(answers.get(i).error.code,-32602);
+  for(const i of [2,3,4,5,7,8,10,11,14,15,16,19]) assert.equal(answers.get(i).error.code,-32602);
   assert.equal(new Set(seen).size,total);
   assert.deepEqual(JSON.parse(run('worker','--after-line',String(seen.at(-1))).stdout).matches,[]);
   for(const bad of ['-1','1.5','','9007199254740992']) {
