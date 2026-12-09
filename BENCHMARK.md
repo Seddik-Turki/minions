@@ -5267,3 +5267,39 @@ for month in range(2, 13):
         print(month, plans["prior"], hits)
 print(available, dict(found), dict(inspected), dict(comparisons))
 ```
+
+### What if the coordinator only learns results from the destinations it audits?
+
+Start with all January counts. From February onward the coordinator knows the current schedule but receives missing-delay counts for just its five chosen destinations. It ranks each destination by its last observed count, keeps that count until the destination is audited again, and assigns zero to a destination it has never observed. An optional refresh slot goes to the least recently observed remaining destination, breaking ties by higher current scheduled volume and then destination ID. A never-observed destination is the oldest.
+
+| Refresh slots out of five | Distinct destinations audited after January | Rows inspected | Missing delays found |
+|---:|---:|---:|---:|
+| 0 | 11 | 58,051 | 2,333 |
+| 1 | 19 | 49,754 | 2,040 |
+| 2 | 27 | 47,519 | 1,775 |
+
+On this export, reserving one refresh slot reached eight additional destinations and found 293 fewer missing values across the 55 assignments. With zero refresh slots the coordinator found 32 more than the preceding rule that always used complete prior-month counts (2,301). That comparison concerns two selection rules on a single year. It does not establish a general advantage for stale data. All policies use the current month's outcomes only after freezing its five assignments. January initialization costs are excluded.
+
+Run after building `scheduled` and `missing` in the preceding replay.
+
+```python
+for refresh_slots in (0, 1, 2):
+    latest = {d: (1, missing[1, d]) for m, d in scheduled if m == 1}
+    visited = set()
+    found = inspected = 0
+    for month in range(2, 13):
+        roster = [d for m, d in scheduled if m == month]
+        ranked = sorted(roster, key=lambda d: (-latest.get(d, (0, 0))[1], d))
+        chosen = ranked[:5 - refresh_slots]
+        remainder = [d for d in roster if d not in chosen]
+        remainder.sort(key=lambda d: (latest.get(d, (0, 0))[0], -scheduled[month, d], d))
+        chosen.extend(remainder[:refresh_slots])
+        assert len(set(chosen)) == 5
+        for d in chosen:
+            count = missing[month, d]
+            latest[d] = (month, count)
+            visited.add(d)
+            found += count
+            inspected += scheduled[month, d]
+    print(refresh_slots, len(visited), inspected, found)
+```
