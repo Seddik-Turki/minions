@@ -10,7 +10,7 @@ When is delegation worth it? In a separate 54-session Claude Code study, delegat
 
 Minions can use a free provider you connect or a tool-capable model on your machine. It can test a newly listed OpenRouter model on a sample task and use the result to guide future routing. You can also compare recorded token usage against your own baseline.
 
-What’s one task you’d hand off while your main agent keeps working?
+To try it, open Claude Code or Codex in your own project, paste the Minions repository link below, and say "use Minions." Ask it to verify setup by handing off one tool-backed task.
 
 ## Before publishing
 
