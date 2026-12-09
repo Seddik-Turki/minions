@@ -2464,11 +2464,15 @@ test('connect guides a fresh profile to browser authorization when no route is c
     const expectFailure=(mode,pattern)=>assert.throws(()=>execFileSync(process.execPath,[bin,'connect',mode,'--workspace',home],{
       cwd:home,env:childEnv,stdio:'pipe',timeout:20000
     }),error=>error.status===1 && pattern.test(String(error.stderr)));
-    for(const response of ["throw Error('offline')", "return new Response('<html>')", "return Response.json({models:{}})"]) {
+    for(const [response,localDiagnostic] of [
+      ["throw Error('offline')", /Ollama is not reachable at http:\/\/127\.0\.0\.1:11434\. Start it, then retry/],
+      ["return new Response('<html>')", /Ollama returned an unreadable model list/],
+      ["return Response.json({models:{}})", /Ollama returned an unreadable model list/]
+    ]) {
       await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{"+response+"};");
       // The explicit opt-out is respected: no install advice, just the setting that turned it off.
       expectFailure('auto',/No free worker is configured\. Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0\..*browser.*connect openrouter/s);
-      expectFailure('local',/Start Ollama|Ollama returned an unreadable model list/);
+      expectFailure('local',localDiagnostic);
     }
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
