@@ -1049,15 +1049,24 @@ else switch (command) {
             }
           } else {
             // Each candidate costs one real inference request, so only a few models are tried.
-            for(const {name} of listed.filter(entry=>!/embed/i.test(entry.name)).slice(0,3)) {
+            const candidates=listed.filter(entry=>!/embed/i.test(entry.name));
+            const batch=candidates.slice(0,3);
+            for(const {name} of batch) {
               try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
+            }
+            if(!local && candidates.length>batch.length) {
+              localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length].name+'.';
             }
           }
           if(local) break;
           localReasons[id]??='No installed tool-capable model found.';
         } catch(error) { localReasons[id]=error.message; }
       }
-      if(!local && mode==='local') fail('No local runtime passed. '+JSON.stringify(localReasons)+' Start the runtime, load a tool-capable model, then rerun connect local (add --runtime and --model to name one).');
+      if(!local && mode==='local') {
+        console.error('free-sidekick: No local runtime passed. '+JSON.stringify(localReasons)+' Rerun connect local with --runtime and --model to try a specific loaded model, or start a runtime with a tool-capable model.');
+        process.exitCode=1;
+        break;
+      }
     }
     const env={...process.env};
     if(local) env[localRuntimes[local.id].modelEnv]=local.model;

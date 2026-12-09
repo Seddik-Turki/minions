@@ -274,6 +274,20 @@ test('connect local --runtime verifies a real delegation and saves the selection
   }
 });
 
+test('connect local reports the bounded model search when candidates remain', async t => {
+  const models = ['text-embedding-only', 'first', 'second', 'third', 'fourth'];
+  const fixture = await startRuntime(t, {kind: 'lmstudio', toolCalls: false, models});
+  const home = await profile(t);
+  const run = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio'], {
+    SIDEKICK_LMSTUDIO_URL: fixture.url
+  });
+  assert.equal(run.status, 1, run.stderr);
+  assert.deepEqual(fixture.seen.filter(r => r.body?.tools).map(r => r.body.model), models.slice(1, 4));
+  assert.match(run.stderr, /Tried 3 of 4 candidates/);
+  assert.match(run.stderr, /fourth/);
+  assert.match(run.stderr, /did not make the requested tool call/);
+});
+
 test('connect local reports each failing runtime and saves nothing', async t => {
   const fixture = await startRuntime(t, {kind: 'lmstudio', toolCalls: false, models: ['plain']});
   const home = await profile(t);
