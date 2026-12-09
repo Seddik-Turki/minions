@@ -1599,6 +1599,40 @@ with TemporaryDirectory() as directory:
         print(k, len(result['kept']), len(result['retryIds']), array_tokens, lines_tokens)
 ```
 
+### When does retrying an interrupted audit stop making progress?
+
+Use the same ordered 3,911 verdicts. In this simulation each worker starts at the first outstanding ID and returns up to a fixed number of UTF-8 bytes. The host keeps each LF-terminated pair and discards any unfinished suffix. Stop at completion or the first reply that confirms zero rows. These byte limits model a transport cutoff. Provider output limits are generally expressed in tokens.
+
+| Bytes per reply | Replies received | Confirmed IDs | Discarded prefix bytes across replies | First stalled ID |
+| ---: | ---: | ---: | ---: | --- |
+| 16 | 106 | 105 | 126 | 105 |
+| 18 | 1,206 | 1,205 | 2,321 | 1205 |
+| 19 | 3,911 | 3,911 | 8,892 | — |
+| 256 | 258 | 3,911 | 547 | — |
+| 4,096 | 17 | 3,911 | 206 | — |
+
+At 18 bytes, the worker reaches ID 1205 and sends the complete-looking pair `["1205","finding"]`. Its required LF is byte 19. Repeating that request at the same limit returns the same unfinished record indefinitely under this model. Raising the limit by one byte is sufficient for every row in this audit. A coordinator can detect the stall by comparing the outstanding ID list before and after a retry. The table counts reply bytes only and assumes the worker reproduces each verdict in the agreed compact format.
+
+Continue the preceding replay with its `rows` and `wire` definitions.
+
+```python
+lines = [wire(row).encode('utf-8') for row in rows]
+for cap in (16, 18, 19, 256, 4096):
+    start = calls = wasted = 0
+    while start < len(lines):
+        calls += 1
+        end, used = start, 0
+        while end < len(lines) and used + len(lines[end]) <= cap:
+            used += len(lines[end])
+            end += 1
+        if end < len(lines):
+            wasted += cap - used
+        if end == start:
+            break
+        start = end
+    print(cap, calls, start, wasted, rows[start] if start < len(rows) else None)
+```
+
 ### Does the previous release help a worker choose which changed files to inspect?
 
 Assume the previous release had a complete trailing-whitespace audit. On the next release, open one ticket for each new or changed Python path. A worker can inspect a limited number of tickets. One queue starts with the smallest current files. The other first checks paths with a finding in the previous release, then uses the same size and path ordering. Current file sizes and digests come from the new manifest. Both queues are frozen before scoring against the new release.
