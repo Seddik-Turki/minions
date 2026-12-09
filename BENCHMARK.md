@@ -9612,3 +9612,39 @@ for(const [k,v] of Object.entries(JSON.parse(require('fs').readFileSync(0,'utf8'
   console.log(k,v.length,v.reduce((n,s)=>n+e.encode(s).length,0));"""
 subprocess.run(["node","-e",counter], input=json.dumps(bodies), text=True, check=True)
 ```
+
+### Which fourth provider best protects the three-provider research shortlist?
+
+For the fixed shortlist `alibaba-token-plan`, `gitlab` and `kilo`, the best single reserve in the bundled December 9 catalog was `scnet-token-plan`. The original three cover 62 distinct model keys when healthy and as few as 38 after one loss. With that reserve available, losing GitLab leaves 57 keys. Losing any one of the other three leaves 62.
+
+Across all 595,665 four-provider choices, the largest worst-case coverage after any single loss was 57. Exactly two choices attained it: GitLab, Kilo and SCNet Token Plan together with either Alibaba Token Plan catalog ID. The score treats each catalog ID as one failure unit. Shared infrastructure, credentials or quotas could take multiple IDs offline together. Coverage here counts catalog keys and does not establish that any listed service accepts a free tool call.
+
+Run offline from the package root:
+
+```python
+import json
+from itertools import combinations
+from pathlib import Path
+
+report = json.loads(Path("bench/receipts/models-dev-shortlist-2026-12-09.json").read_text())
+models = {p["catalogProviderId"]: set(p["models"]) for p in report["leads"]}
+trios = {t: len(set.union(*(models[p] for p in t))) for t in combinations(sorted(models), 3)}
+best = fixed_best = -1
+winners, fixed = [], []
+primary = {"alibaba-token-plan", "gitlab", "kilo"}
+for four in combinations(sorted(models), 4):
+    score = min(trios[t] for t in combinations(four, 3))
+    if score > best:
+        best, winners = score, []
+    if score == best:
+        winners.append(four)
+    if primary.issubset(four):
+        if score > fixed_best:
+            fixed_best, fixed = score, []
+        if score == fixed_best:
+            fixed.append(next(p for p in four if p not in primary))
+print(best, len(winners), winners[0])
+print(fixed_best, fixed)
+print([(p,trios[tuple(q for q in winners[0] if q != p)]) for p in winners[0]])
+assert (best, len(winners), fixed_best, fixed) == (57, 2, 57, ["scnet-token-plan"])
+```
