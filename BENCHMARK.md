@@ -8294,3 +8294,43 @@ console.log(tested, peak, stringTokens, arrayTokens);
 """
 subprocess.run(['node', '-e', codec], input=json.dumps(windows), text=True, check=True)
 ```
+
+### Can reopening witnesses detect a swap between dates?
+
+Take the last blank arrival-delay row of every airport-day, using null when the group has no blank. Swap two replies from the same airport, then check each non-null position against the intended date. Across all 199,290 pairs of dates, 5,330 swaps exchanged identical values. Of the 193,960 changed pairs, 165,649 had an out-of-range position and 28,311 had positions in range but cited a flight with a recorded delay. Checking just adjacent calendar dates gave 96 unchanged, 835 out of range and 161 rejected by the delay check. Range checks alone missed those 161.
+
+There is a reason every changed swap was detectable. Treat null as zero and let the two correct final positions be `a < b`. The swap puts `b` on the day whose final matching position is `a`. Position `b` must either exceed that day's roster or follow its last match. Checking every non-null witness therefore detects any unequal two-date swap under this last-match rule. This check alone cannot detect a worker replacing a witness with null or returning an earlier valid match on the same day. A null verdict still requires evidence of an exhaustive scan.
+
+Replay after constructing the ordered `days` groups.
+
+```python
+from itertools import combinations
+from collections import Counter
+from datetime import date
+calendar = sorted({date(2013, int(m), int(d)) for _, m, d in days})
+counts = Counter()
+adjacent = Counter()
+examples = {}
+for site in ('EWR', 'JFK', 'LGA'):
+    roster = [days[site, str(day.month), str(day.day)] for day in calendar]
+    values = [next((j for j in range(len(rows), 0, -1) if rows[j-1]), None) for rows in roster]
+    for i, k in combinations(range(len(values)), 2):
+        a, b = values[i], values[k]
+        if a == b:
+            counts['unchanged'] += 1
+            adjacent['unchanged'] += k == i+1
+            continue
+        swapped = [(b, roster[i]), (a, roster[k])]
+        if any(j is not None and j > len(rows) for j, rows in swapped):
+            outcome = 'out of range'
+        elif any(j is not None and not rows[j-1] for j, rows in swapped):
+            outcome = 'cited row has a delay'
+        elif a is None or b is None:
+            outcome = 'silent false negative'
+        else:
+            outcome = 'both witnesses still valid'
+        counts[outcome] += 1
+        adjacent[outcome] += k == i+1
+        examples.setdefault(outcome, (site, calendar[i].isoformat(), calendar[k].isoformat(), a, b))
+print(dict(counts), dict(adjacent), examples)
+```
