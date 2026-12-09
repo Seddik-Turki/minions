@@ -1067,6 +1067,18 @@ test('provider discovery saves the validated raw catalog without replacing an ea
   assert.equal(initial.status,0,initial.stderr);
   assert.equal(await readFile(join(dir,'baseline'),'utf8'),raw);
   await writeFile(join(dir,'input'),raw.trim());
+  const pin = createHash('sha256').update(raw).digest('hex');
+  const pinned = run('--expected-catalog-sha256',pin.toUpperCase(),'baseline');
+  assert.equal(pinned.status,0,pinned.stderr);
+  assert.equal(pinned.stdout,initial.stdout);
+  const stale = run('--since-catalog','baseline','--expected-catalog-sha256',pin,'input','--save-catalog','stale');
+  assert.equal(stale.status,1);
+  assert.equal(stale.stdout,'');
+  assert.match(stale.stderr,/Current catalog SHA-256 differs/);
+  await assert.rejects(readFile(join(dir,'stale')),{code:'ENOENT'});
+  const malformed = run('--expected-catalog-sha256','xyz','input');
+  assert.equal(malformed.status,1);
+  assert.match(malformed.stderr,/64 hexadecimal characters/);
   const conflict = run('input','--save-catalog','baseline');
   assert.equal(conflict.status,1);
   assert.equal(conflict.stdout,'');

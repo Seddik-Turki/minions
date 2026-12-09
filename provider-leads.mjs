@@ -92,7 +92,9 @@ function hostnameOutageBounds(leads) {
   };
 }
 
-function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}) {
+function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}, expectedSha256) {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  if (expectedSha256 && sha256 !== expectedSha256.toLowerCase()) throw Error('Current catalog SHA-256 differs from the expected digest.');
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -164,7 +166,7 @@ function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, s
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
-    catalogUrl, registrySha256, sha256:createHash('sha256').update(bytes).digest('hex'),
+    catalogUrl, registrySha256, sha256,
     providers:Object.keys(catalog).length, modelListings, leads, ...(showUpdates ? {modelUpdateDates} : {}),
   };
 }
@@ -246,7 +248,7 @@ export async function* watchProviderLeads(args) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'all-prices-zero':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'all-prices-zero':{type:'boolean'}, 'expected-catalog-sha256':{type:'string'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
   const modelKey = values['model-key'];
@@ -256,10 +258,14 @@ export async function surveyProviderLeads(args) {
   if (inputModalities.some(type => !['text','image','audio','video','pdf'].includes(type))) {
     throw Error('--input-modality requires text, image, audio, video or pdf.');
   }
+  const expectedSha256 = values['expected-catalog-sha256'];
+  if (expectedSha256 !== undefined && (expectedSha256.length !== 64 || /[^a-f0-9]/i.test(expectedSha256))) {
+    throw Error('--expected-catalog-sha256 requires 64 hexadecimal characters.');
+  }
   const previousFile = values['since-catalog'];
   const saveFile = values['save-catalog'];
   if (positionals.length > 1 || previousFile === '' || saveFile === '' || values.provider?.includes('')) {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--all-prices-zero] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--all-prices-zero] [--expected-catalog-sha256 HEX] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registryBytes = await readFile(new URL('./providers.json',import.meta.url));
   const registrySha256 = createHash('sha256').update(registryBytes).digest('hex');
@@ -289,7 +295,7 @@ export async function surveyProviderLeads(args) {
   const excludeDeprecated = values['exclude-deprecated'] === true;
   const providerIds = new Set(values.provider);
   const selection = {registrySha256, allPricesZero:values['all-prices-zero'], known, excludeDeprecated, hostMatches, showUpdates:values['show-model-updates'], providerIds, inputModalities, tokenBudget, modelKey};
-  const current = survey(bytes, selection);
+  const current = survey(bytes, selection, expectedSha256);
   let report = current;
   if (previousFile) {
     const previous = survey(await readFile(previousFile), selection);
