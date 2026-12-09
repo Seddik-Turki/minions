@@ -63,6 +63,7 @@
     "bench/count-history-blocks.cjs",
     "bench/replay-airport-outages.py",
     "bench/median-worker.py",
+    "bench/check-partition-threshold.py",
     "bench/sample-csv-ids.py",
     "bench/LONG-SESSION.md",
     "bench/SUMMARY.md",
