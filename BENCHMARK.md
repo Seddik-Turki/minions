@@ -6396,6 +6396,42 @@ for item in papers.values():
 assert recovered == 32
 ```
 
+### How many figure fetches can research workers share?
+
+The 459 marked figure and table evidence entries above refer to **289 distinct (paper ID, filename) pairs** across 188 papers. With one fetch per question and figure, the workload falls to 322 fetches. A coordinator caching across questions can avoid another 33, for 170 fewer fetches than one per evidence entry. For example, four questions about paper `2004.02334` cite `6-Table2-1.png` nine times altogether. Workers can reuse the image while answering each question separately.
+
+Using the filename alone would produce only 103 cache keys. Of these names, 48 occur in multiple papers, and every one has at least two different captions. For example, `4-Table2-1.png` identifies tables in 15 papers. Scope the cache to the archive revision and use the paper ID with the filename. This counts potential fetches from the annotations. The test archive supplies image references; image bytes, latency and token usage were unmeasured.
+
+Continue the pinned QASPER replay:
+
+```python
+from collections import Counter, defaultdict
+
+requests = Counter()
+per_question = set()
+captions_by_name = defaultdict(set)
+for paper, item in papers.items():
+    files = defaultdict(list)
+    for figure in item["figures_and_tables"]:
+        files[figure["caption"]].append(figure["file"])
+    for q in item["qas"]:
+        for annotation in q["answers"]:
+            for text in annotation["answer"]["evidence"]:
+                if text.startswith("FLOAT SELECTED: "):
+                    caption = text.removeprefix("FLOAT SELECTED: ")
+                    filename, = files[caption]
+                    requests[paper, filename] += 1
+                    per_question.add((paper, q["question_id"], filename))
+                    captions_by_name[filename].add(caption)
+
+assert (sum(requests.values()), len(per_question), len(requests)) == (459, 322, 289)
+papers_per_name = Counter(filename for paper, filename in requests)
+assert len(papers_per_name) == 103
+reused_names = {name for name, count in papers_per_name.items() if count > 1}
+assert len(reused_names) == 48
+assert all(len(captions_by_name[name]) > 1 for name in reused_names)
+```
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
