@@ -112,6 +112,7 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
   assert.ok(!output.includes(input.file));
   const [{results}]=JSON.parse(output);
   const [measured,empty,...incomplete]=results.map(r=>r.parentToolTraffic);
+  assert.deepEqual(results[0].calls.map(call=>call.insideChild),[false,false,true]);
   const argumentBytes=Buffer.byteLength(JSON.stringify(input))+2;
   assert.deepEqual(measured,{argumentBytes,resultTextBytes:7,maxResultTextBytes:5,totalBytes:argumentBytes+7,complete:true});
   assert.deepEqual(empty,{argumentBytes:0,resultTextBytes:0,maxResultTextBytes:0,totalBytes:0,complete:true});
@@ -133,7 +134,7 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
   const cmd={id:'shell',type:'command_execution',command:'echo 東',aggregated_output:'é\n',exit_code:0,status:'completed'};
   const mcp={id:'lookup',type:'mcp_tool_call',server:'test',tool:'find',arguments:{q:'東'},result:{content:[{type:'text',text:'é'}],structured_content:null},status:'completed'};
   const done=item=>({type:'item.completed',item}),begin=item=>({type:'item.started',item});
-  const records=[start,begin({...cmd,aggregated_output:'',status:'in_progress'}),done(cmd),done(cmd),done(mcp),end,
+  const records=[start,begin({...cmd,aggregated_output:'',status:'in_progress'}),done(cmd),done(cmd),done(mcp),begin(mcp),done(mcp),end,
     start,done({...mcp,result:null,error:{message:'missing'},status:'failed'}),end,
     start,end,start,done({...mcp,result:{content:mcp.result.content,structured_content:{extra:1}}}),end,
     start,begin(cmd),end,start,done({id:'web',type:'web_search',query:'q'}),end,
@@ -144,6 +145,8 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
   const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [{results}]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'}));
   const [both,error,empty,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
+  assert.deepEqual(results[0].calls.map(call=>call.tool),['command_execution','mcp__test__find']);
+  assert.equal(results[1].calls.length,1); // same item ID in a new turn
   const mcpBytes=Buffer.byteLength(JSON.stringify(mcp.arguments));
   const args=mcpBytes+Buffer.byteLength(cmd.command);
   assert.deepEqual(both,{argumentBytes:args,resultTextBytes:5,maxResultTextBytes:3,totalBytes:args+5,complete:true});

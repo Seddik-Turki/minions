@@ -114,6 +114,7 @@ function recordToolUse(traffic,block) {
   const seen=traffic.uses.get(block.id);
   if(!seen) traffic.uses.set(block.id,{bytes,hash,name:block.name});
   else if(seen.hash!==hash || seen.name!==block.name) traffic.reasons.add('conflicting_call');
+  else return true; // replay of the same tool use
 }
 function recordToolResult(traffic,block) {
   if(typeof block.tool_use_id!=='string' || !block.tool_use_id) {traffic.reasons.add('missing_result_id');return;}
@@ -189,7 +190,7 @@ function measureCodexItem(item) {
     else incomplete=true;
   }
   return {argumentBytes,resultTextBytes,incomplete,hash:digest(JSON.stringify([item.type,item.command,item.aggregated_output,
-    item.server,item.tool,item.arguments,item.result,item.error]))};
+    item.server,item.tool,item.arguments,item.result,item.error,item.status==='failed']))};
 }
 function recordCodexItem(traffic,eventType,item) {
   if(!item || typeof item!=='object') {traffic.incomplete=true;return;}
@@ -202,6 +203,7 @@ function recordCodexItem(traffic,eventType,item) {
   // The same ID must keep its type and command or tool identity across start, completion and replays.
   if(entry.type!==item.type || entry.identity!==identity || identity===null) traffic.incomplete=true;
   if(eventType!=='item.completed') {
+    if(entry.measured && entry.identity===identity && identity!==null) return true; // replayed start after completion
     const input=item.type==='command_execution'?item.command:JSON.stringify(item.arguments);
     if(typeof input==='string') entry.startedBytes=utf8Bytes(input);
     return;
@@ -209,6 +211,7 @@ function recordCodexItem(traffic,eventType,item) {
   const measured=measureCodexItem(item);
   if(!entry.measured) entry.measured=measured;
   else if(entry.measured.hash!==measured.hash) traffic.incomplete=true; // conflicting completion replay
+  else return true; // identical completion already counted
 }
 function codexTrafficReport(traffic,incompleteTurn) {
   let incomplete=traffic.incomplete || incompleteTurn;
@@ -260,7 +263,8 @@ export async function summarize(file,allowPartial=false,historyPath) {
       }
       if(codex && ['item.started','item.completed'].includes(event.type)) {
         const item=event.item;
-        recordCodexItem(codexTraffic,event.type,item);
+        const replayed=recordCodexItem(codexTraffic,event.type,item);
+        if(replayed || !item) continue;
         if(item.type==='agent_message' && event.type==='item.completed') lastMessage=item.text;
         if(item.type==='mcp_tool_call') {
           const call=pendingWorkers.get(item.id)??{tool:`mcp__${item.server}__${item.tool}`};
@@ -291,7 +295,7 @@ export async function summarize(file,allowPartial=false,historyPath) {
         turnOpen=true;
         for(const block of event.message.content) {
           if(block?.type!=='tool_use') continue;
-          if(!event.parent_tool_use_id) recordToolUse(traffic,block);
+          if(!event.parent_tool_use_id && recordToolUse(traffic,block)) continue;
           const call={tool:block.name,insideChild:Boolean(event.parent_tool_use_id)};
           calls.push(call);
           if(/^mcp__free-sidekick__(delegate|spawn|wait|wait_many|follow_up|cancel|review_answer)$/.test(block.name)) pendingWorkers.set(block.id,call);
