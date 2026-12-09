@@ -175,6 +175,24 @@ test('ordinary delegation reports why its only configured local worker is unavai
   }
 });
 
+test('two missing local models share a reconnect command and each names its runtime', async t => {
+  const lmstudio = await startRuntime(t, {kind: 'lmstudio', models: ['other-lm']});
+  const llamacpp = await startRuntime(t, {kind: 'llamacpp', models: ['other-cpp']});
+  setEnv(t, {
+    SIDEKICK_LMSTUDIO_MODEL: 'missing-lm', SIDEKICK_LMSTUDIO_URL: lmstudio.url,
+    SIDEKICK_LLAMACPP_MODEL: 'missing-cpp', SIDEKICK_LLAMACPP_URL: llamacpp.url
+  });
+  const worker = await freshWorker();
+  worker.routes.splice(0, worker.routes.length);
+  const result = await worker.delegate({task: 'Read the code', terminalOutput: 'code 777'});
+  assert.equal(result.reasonCode, 'no_routes_configured');
+  assert.match(result.reason, /does not list model missing-lm/);
+  assert.match(result.reason, /does not list model missing-cpp/);
+  assert.match(result.reason, /run free-sidekick connect local\.$/);
+  assert.deepEqual(result.attempts, []);
+  assert.equal(lmstudio.chats().length + llamacpp.chats().length, 0);
+});
+
 test('a runtime that stalls after sending headers times out instead of hanging', async t => {
   const stalled = await startRuntime(t, {kind: 'lmstudio', hang: 'chat'});
   const lists = await startRuntime(t, {kind: 'llamacpp', hang: 'models'});
