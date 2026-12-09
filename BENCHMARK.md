@@ -9549,3 +9549,7 @@ for sites in months.values():
     assert (at_most < rank) == (sorted(x for w in sites.values() for x in w)[rank-1] > 60)
 print(subprocess.check_output(["node", "-e", counter], input=json.dumps(bodies), text=True).strip())
 ```
+
+### Can a live worker explain a one-rank percentile boundary?
+
+A synthetic six-row airport handoff gave January and February the same count of 95 arrivals at or below 60 minutes. January had 100 observations and February had 101. Groq served one tool-backed assignment on openai/gpt-oss-120b. The worker correctly reported nearest ranks 95 and 96, concluded that only February exceeded the threshold, and cited all six rows. The attempt recorded five requests, 3,081 input tokens and 828 output tokens. This is one correctness trial with no matched baseline. [Task, worker answer, source lines and usage](bench/receipts/airport-percentile-threshold.json)

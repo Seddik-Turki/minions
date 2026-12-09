@@ -1,0 +1,71 @@
+{
+  "task": "Using the synthetic airport counts in the capture, decide for each month whether the nearest-rank 95th percentile is strictly above 60 minutes. Give the rank and the total at or below 60, with terminal:N citations. Keep it under 75 words.",
+  "terminalOutput": "Each row is month airport observations at_or_below_60. All three airport partitions are complete and disjoint.\nJan A 20 19\nJan B 39 37\nJan C 41 39\nFeb A 20 19\nFeb B 40 38\nFeb C 41 38",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "- Jan – 95th‑percentile ≤ 60 min (rank 95, ≤ 60 count = 95) 【<terminal>:2】【<terminal>:3】【<terminal>:4】  \n- Feb – 95th‑percentile > 60 min (rank 96, ≤ 60 count = 95) 【<terminal>:5】【<terminal>:6】【<terminal>:7】",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "Jan A 20 19"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "Jan B 39 37"
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "Jan C 41 39"
+    },
+    {
+      "file": "<terminal>",
+      "line": 5,
+      "text": "Feb A 20 19"
+    },
+    {
+      "file": "<terminal>",
+      "line": 6,
+      "text": "Feb B 40 38"
+    },
+    {
+      "file": "<terminal>",
+      "line": 7,
+      "text": "Feb C 41 38"
+    }
+  ],
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 5,
+      "httpAttempts": 5,
+      "inputTokens": 3081,
+      "outputTokens": 828,
+      "tools": [
+        "read_file",
+        "read_file",
+        "search_text",
+        "search_text"
+      ],
+      "usageComplete": true
+    }
+  ],
+  "expected": {
+    "Jan": {
+      "rank": 95,
+      "atOrBelow": 95,
+      "above": false
+    },
+    "Feb": {
+      "rank": 96,
+      "atOrBelow": 95,
+      "above": true
+    }
+  },
+  "review": "accepted"
+}
