@@ -2735,6 +2735,71 @@ for m in (3, 4, 9):
 assert (roster_total, supported) == (19632, 15524)
 ```
 
+### Does asking for extra precision save tokens on weekly carrier reports?
+
+On the 2013 flights export, 177 airport-week workers each sent one report. With whole counts, nine monthly winners were already certain. For the other three months the coordinator requested just the first decimal digit for each remaining candidate pair, visiting workers in sorted assignment order until the leading pair was certain. Both policies certified the same 12 monthly winners against the exact scores.
+
+| Policy | Initial reply tokens | Follow-up request tokens | Follow-up reply tokens | Total tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Tenths from every worker | 117,144 | 0 | 0 | 117,144 |
+| Whole counts, then 25 targeted requests | 104,480 | 475 | 300 | 105,255 |
+
+The targeted requests saved 11,889 serialized tokens (10.1%) and added 50 messages. This comparison counts compact JSON bodies with a final LF, tokenized separately using o200k_base. It excludes initial assignment instructions, message envelopes, model reasoning and billing. The extra round also requires workers to retain or recompute their weekly scores.
+
+Run this after the weekly carrier calculation and the monthly handoff replay above. A follow-up request carries the airport, month, week and ordered candidate pairs. The reply echoes the assignment and sends one digit per pair in request order.
+
+```python
+def compact(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+def token_sum(messages):
+    return int(subprocess.check_output(["node", "-e", measure], input=json.dumps(messages).encode()))
+
+def receive(scale):
+    bodies = [packet(k, v, scale) for k, v in sorted(weekly.items())]
+    reports = defaultdict(dict)
+    for wire in bodies:
+        a, m, b, rows = json.loads(wire)
+        reports[m][a, m, b] = Counter({(x, y): n for x, y, n in rows})
+    assert {k for blocks in reports.values() for k in blocks} == set(weekly)
+    return token_sum(bodies), reports
+
+whole_tokens, whole = receive(1)
+tenth_tokens, tenths = receive(10)
+requests, replies = [], []
+for m, workers in sorted(whole.items()):
+    n = len(workers)
+    coarse = sum(workers.values(), Counter())
+    floor = max(coarse.values())
+    assert floor >= n
+    candidates = sorted(p for p in coarse if coarse[p] + n > floor)
+    fine = sum(tenths[m].values(), Counter())
+    (lead, top), (_, second) = fine.most_common(2)
+    assert top >= second + n and leaders(truth[m]) == {lead}
+    lower = {p: 10 * coarse[p] for p in candidates}
+    start_count = len(replies)
+    for received, key in enumerate(sorted(workers)):
+        if len(lower) == 1:
+            break
+        best, runner = sorted(lower, key=lower.get, reverse=True)[:2]
+        if lower[best] - lower[runner] >= 10*n - 9*received:
+            break
+        request = compact([*key, candidates])
+        *origin, pairs = json.loads(request)
+        response = compact([*origin, [int(weekly[tuple(origin)][tuple(p)] * 10) % 10 for p in pairs]])
+        *returned, digits = json.loads(response)
+        assert tuple(returned) == key
+        for p, digit in zip(candidates, digits, strict=True):
+            lower[p] += digit
+        requests.append(request)
+        replies.append(response)
+    received_count = len(replies) - start_count
+    ranked = sorted(lower.values(), reverse=True)
+    assert len(ranked) == 1 or ranked[0] - ranked[1] >= 10*n - 9*received_count
+    assert leaders(lower) == {lead}
+print(whole_tokens, tenth_tokens, len(requests), token_sum(requests), token_sum(replies))
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
