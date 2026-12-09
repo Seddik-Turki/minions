@@ -7644,6 +7644,47 @@ for size in (32768, 229376, 229377, 922000):
     print(size, host_outage_range(size))
 ```
 
+### Can splitting a PDF and screenshot between workers remove a provider dependency?
+
+Suppose a host needs a figure caption checked in a PDF and a value transcribed from a separate screenshot. It can send both inputs to one capable worker or ask two workers for evidence and reconcile their answers. For this catalog comparison, each potential assignment must fit 32,768 input and 4,096 output tokens. Both approaches require advertised tool support, zero base token prices and an eligible nondeprecated listing.
+
+| Assignment | Eligible listings | Provider IDs |
+| --- | ---: | ---: |
+| PDF alone | 9 | 1 |
+| Screenshot alone | 14 | 4 |
+| PDF and screenshot together | 9 | 1 |
+
+All nine PDF listings also advertised image input. Splitting the work yields 126 ordered pairs of listings, including 27 with different provider IDs. For example, the PDF could go to GitLab's `duo-chat-gpt-5-4` listing and the screenshot to `kimi-k2.7-code` at `alibaba-token-plan`. Every one of the 27 pairs still uses GitLab for the PDF. Removing any one of the three screenshot-only provider IDs leaves 18 cross-provider pairs. Removing GitLab leaves zero complete assignments. For a host, the screenshot can proceed during that outage while the PDF check stays pending.
+
+Replay against the earlier 10,051-listing catalog. A pair counts a PDF role and an image role in that order. The study tests published metadata. It does not measure document ingestion, answer quality or the cost of reconciling two replies.
+
+```python
+import json, subprocess, sys
+from collections import Counter
+
+def modality_pairs(*types):
+    args = ["node", "bench/survey-provider-leads.mjs", "--exclude-deprecated",
+            "--token-budget", "32768,4096"]
+    for modality in types:
+        args.extend(["--input-modality", modality])
+    report = json.loads(subprocess.check_output(args + [sys.argv[1]]))
+    assert report["sha256"] == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+    return {(lead["catalogProviderId"], key) for lead in report["leads"] for key in lead["models"]}
+
+pdf = modality_pairs("pdf")
+image = modality_pairs("image")
+joint = modality_pairs("pdf", "image")
+assert joint == pdf & image
+split = [(p, i) for p in pdf for i in image]
+distinct = [(p, i) for p, i in split if p[0] != i[0]]
+for group in (pdf, image, joint):
+    print(len(group), sorted(Counter(provider for provider, _ in group).items()))
+print(len(split), len(distinct), sorted({p[0] for p, _ in distinct}))
+for offline in sorted({p for p, _ in pdf | image}):
+    print(offline, sum(p[0] != offline and i[0] != offline for p, i in distinct))
+print("example", min(distinct))
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
