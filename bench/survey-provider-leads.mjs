@@ -1,4 +1,6 @@
-import {readFile} from 'node:fs/promises';
+import {readFile, writeFile, mkdtemp, link, rm} from 'node:fs/promises';
+import {dirname, join} from 'node:path';
+import {parseArgs} from 'node:util';
 import {createHash} from 'node:crypto';
 
 const catalogUrl = 'https://models.dev/api.json';
@@ -35,18 +37,20 @@ function difference(left, right) {
 }
 
 try {
-  const args = process.argv.slice(2);
-  const compare = args[0] === '--since-catalog';
-  if (compare) args.shift();
-  const previousFile = compare ? args.shift() : undefined;
-  if ((compare && !previousFile) || args.length > 1 || args.some(arg => arg.startsWith('--'))) {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--since-catalog PREVIOUS.json] [CURRENT.json]');
+  const {values, positionals} = parseArgs({
+    options: {'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    allowPositionals:true,
+  });
+  const previousFile = values['since-catalog'];
+  const saveFile = values['save-catalog'];
+  if (positionals.length > 1 || previousFile === '' || saveFile === '') {
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registry = JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
   const known = new Set(registry.map(provider => provider.id));
   let bytes;
-  if (args.length) {
-    bytes = await readFile(args[0]);
+  if (positionals.length) {
+    bytes = await readFile(positionals[0]);
   } else {
     const response = await fetch(catalogUrl, {
       headers: {'User-Agent':'Minions-provider-research/0.3'},
@@ -56,15 +60,26 @@ try {
     bytes = Buffer.from(await response.arrayBuffer());
   }
   const current = survey(bytes, known);
+  let report = current;
   if (previousFile) {
     const previous = survey(await readFile(previousFile), known);
     const {leads, ...summary} = current;
-    console.log(JSON.stringify({...summary, previousSha256:previous.sha256,
+    report = {...summary, previousSha256:previous.sha256,
       added:difference(leads, previous.leads), removed:difference(previous.leads, leads),
-    },null,2));
-  } else {
-    console.log(JSON.stringify(current,null,2));
+    };
   }
+  if (saveFile) {
+    // Publish complete bytes without overwriting a baseline from another scan.
+    const scratch = await mkdtemp(join(dirname(saveFile), '.minions-catalog-'));
+    try {
+      const snapshot = join(scratch,'catalog');
+      await writeFile(snapshot,bytes);
+      await link(snapshot,saveFile);
+    } finally {
+      await rm(scratch,{recursive:true,force:true});
+    }
+  }
+  console.log(JSON.stringify(report,null,2));
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

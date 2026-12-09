@@ -834,3 +834,30 @@ test('provider catalog comparison reports changed eligibility per provider and m
   assert.equal(same.previousSha256,same.sha256);
   assert.deepEqual([same.added,same.removed],[[],[]]);
 });
+
+test('provider discovery saves the validated raw catalog without replacing an earlier scan', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-save-catalog-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const run = (...args) => spawnSync(process.execPath,[script,...args],{cwd:dir,encoding:'utf8'});
+  const raw = '{ "example": {"models":{}} }\r\n';
+  await writeFile(join(dir,'input'),raw);
+  const initial = run('--save-catalog','baseline','input');
+  assert.equal(initial.status,0,initial.stderr);
+  assert.equal(await readFile(join(dir,'baseline'),'utf8'),raw);
+  await writeFile(join(dir,'input'),raw.trim());
+  const conflict = run('input','--save-catalog','baseline');
+  assert.equal(conflict.status,1);
+  assert.equal(conflict.stdout,'');
+  assert.equal(await readFile(join(dir,'baseline'),'utf8'),raw);
+  const next = run('--since-catalog','baseline','input','--save-catalog','next');
+  assert.equal(next.status,0,next.stderr);
+  const delta = JSON.parse(next.stdout);
+  assert.equal(delta.previousSha256,JSON.parse(initial.stdout).sha256);
+  assert.notEqual(delta.sha256,delta.previousSha256);
+  assert.deepEqual([delta.added,delta.removed],[[],[]]);
+  await writeFile(join(dir,'input'),'{}');
+  const invalid = run('--save-catalog','bad','input');
+  assert.equal(invalid.status,1);
+  await assert.rejects(readFile(join(dir,'bad')),{code:'ENOENT'});
+});
