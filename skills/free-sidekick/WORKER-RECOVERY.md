@@ -10,6 +10,12 @@ Workload choice matters. In the Blue Gene/L log replay, using the previous month
 
 Before switching rules after one outage replay, score that choice on a later month. In the BGL all-row workload, the previous month's winning rule gave the lowest peak in only 3 of 32 subsequent outages. Add `--previous-winner` to the BGL replay to inspect the decisions.
 
+## Sizing shared calls for retries
+
+Count the assignments that must return to the queue if a whole call fails. If the coordinator must recover from any two failed calls, add the sizes of the two largest calls. For example, a queue with four free slots can absorb any two calls of two assignments each. Count only calls that can be outstanding together. If one worker can lose several calls at once, add up the assignments exposed to that worker outage.
+
+For QASPER figures, `--shared-figure-calls 2` fits this four-slot limit across the 205 planned calls. Save each assignment's paper ID, full question ID and one-based batch number before dispatch. Keep verified answers from a partial reply and retry each missing batch with `python bench/plan-qasper-figure-batches.py ARCHIVE --retry-figure-batch PAPER_ID QUESTION_ID BATCH_NUMBER`. The replacement packet contains that batch's question and image roster. Interpret image offsets against the replacement packet.
+
 ## Counting changes across consecutive log slices
 
 Give each worker a numbered range of physical lines from the same log. Specify which records qualify and how to extract the tag. Ask for the slice number, its counts of ordered tag changes, and its first and last qualifying tag. A worker that finishes with no qualifying records must return an explicit empty result.
