@@ -4077,3 +4077,53 @@ for mode, (requests, replies) in traffic.items():
     req, ans = token_cost(requests), token_cost(replies)
     print(mode, len(requests), req, ans, req + ans)
 ```
+
+### How much evidence does a returning airport need to settle first place?
+
+The full candidate batch recovers each contender's exact count. When the question asks only for the top destination and its count, a coordinator can ask for the highest upper bounds first. Once a reply raises the best known count above every remaining upper bound, stop. Keep equality eligible so a tied winner can still be found.
+
+| Destinations per batch | Counts recovered | Request/reply exchanges | Most exchanges in one outage | Body tokens |
+|---|---:|---:|---:|---:|
+| 1 | 63 | 63 | 4 | 58,812 |
+| 2 | 83 | 43 | 2 | 77,377 |
+| 4 | 139 | 36 | 1 | 125,221 |
+| All candidates | 234 | 36 | 1 | 192,794 |
+
+Across the 36 simulated outages, a first request for up to four destinations settled every case in one exchange and saved 67,573 tokens relative to asking for all contenders. One destination per request saved a further 66,409 tokens at the cost of 27 additional exchanges. All four strategies returned the full-scan winner and exact winning count. Four is an observed batch size for this dataset. Other inputs can require another round.
+
+Run after the preceding recovery exchange with the same pinned export and tokenizer. The final width of 100 covers the largest candidate set (13).
+
+```python
+def staged_recovery(month, offline, inventory, visible, counts, width):
+    upper = {d: len(visible[d]) + counts.get(d, 0) for d in counts.keys() | visible.keys()}
+    floor = max(max(len(visible[d]), counts.get(d, 0)) for d in upper)
+    remaining = sorted(upper, key=lambda d: (-upper[d], d))
+    exact, messages, queried = {}, [], 0
+    while remaining and upper[remaining[0]] >= floor:
+        batch = [d for d in remaining[:width] if upper[d] >= floor]
+        req, ans, recovered = recover_exchange(month, offline, batch, visible, counts, inventory, "shorter")
+        exact.update(recovered)
+        messages.extend((req, ans))
+        queried += len(batch)
+        remaining = remaining[len(batch):]
+        floor = max(floor, max(recovered.values()))
+    return exact, messages, queried
+
+for width in (1, 2, 4, 100):
+    bodies, asked, max_rounds = [], 0, 0
+    for month, airports in sorted(months.items()):
+        for offline, inventory in sorted(airports.items()):
+            visible = defaultdict(set)
+            for origin, destinations in airports.items():
+                if origin != offline:
+                    for d, ids in destinations.items():
+                        visible[d].update(ids)
+            counts = {d: len(ids) for d, ids in inventory.items()}
+            exact, messages, n = staged_recovery(month, offline, inventory, visible, counts, width)
+            truth = {d: len(visible[d].union(inventory.get(d, ()))) for d in counts.keys() | visible.keys()}
+            assert leaders(exact) == leaders(truth) and max(exact.values()) == max(truth.values())
+            asked += n
+            bodies.extend(messages)
+            max_rounds = max(max_rounds, len(messages) // 2)
+    print(width, asked, len(bodies) // 2, max_rounds, token_cost(bodies))
+```
