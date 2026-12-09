@@ -1335,7 +1335,7 @@ test('installed host instructions match the skill on targeted search and the lea
     // The repository's tracked host copies are what a fresh install writes.
     for (const file of ['CLAUDE.md', 'AGENTS.md'])
       assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);
-    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md', 'WORKER-RECOVERY.md']) {
+    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md', 'WORKER-RECOVERY.md','validate-batch.mjs']) {
       const installed = await readFile(path.join(workspace, host, 'skills', 'free-sidekick', name), 'utf8');
       const tracked = await readFile(new URL(`./${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
       assert.equal(tracked.replace(/\r\n/g, '\n'), installed.replace(/\r\n/g, '\n'), host + '/' + name);

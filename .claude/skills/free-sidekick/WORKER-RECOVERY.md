@@ -90,3 +90,5 @@ When a worker exhausts its inspection allowance, have it report the group, the i
 ## Carrying release findings forward
 
 For a byte-local check, carry a verified finding or clear verdict forward when the content digest and check definition match. An unchanged file that nobody inspected stays pending. A changed file that previously had a finding also stays pending, with the prior finding available to prioritize its review. Calculate the lower bound from confirmed affected paths and the upper bound by adding pending paths. Keep review priority separate from those counts.
+
+Before counting worker verdicts, write a JSON specification with an ordered list of assigned path strings in `ids` and permitted verdicts in `labels` (for example, finding, clear and pending). Run `node validate-batch.mjs --strict-json SPEC.json REPLY.txt` from this skill directory. Use the validated pairs on stdout after exit 0. Missing, repeated or foreign IDs require a corrected reply. Validate the evidence for each verdict separately.

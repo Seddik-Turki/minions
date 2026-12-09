@@ -1,0 +1,146 @@
+import { readFileSync } from 'node:fs';
+
+function strings(values) {
+  return Array.isArray(values) && values.every(v => typeof v === 'string' && v.length > 0);
+}
+
+// Compare decimal values without expanding exponent notation. The JSON parser has
+// already checked the syntax. An out-of-range exponent can only round to zero
+// or infinity for a nonzero coefficient; neither can match its original value.
+function decimalKey(literal) {
+  const [mantissa, exponent = '0'] = literal.toLowerCase().split('e');
+  const [whole, fraction = ''] = mantissa.replace(/^-/, '').split('.');
+  const digits = (whole + fraction).replace(/^0+/, '');
+  if (!digits) return '0';
+  const significant = digits.replace(/0+$/, '');
+  const power = Number(exponent) - fraction.length + digits.length - significant.length;
+  return (mantissa.startsWith('-') ? '-' : '') + significant + 'e' + power;
+}
+
+function parseLabels(text) {
+  return JSON.parse(text, (_key, value, context) => {
+    if (typeof value === 'number') {
+      const output = JSON.stringify(value);
+      if (!Number.isFinite(value) || decimalKey(context.source) !== decimalKey(output)) {
+        throw Error('Numeric label loses precision in JSON output. Use a string for this label.');
+      }
+    }
+    return value;
+  });
+}
+
+try {
+  const args = process.argv.slice(2);
+  const strictJson = args[0] === '--strict-json';
+  if (strictJson) args.shift();
+  const mode = ['--check-spec', '--check-selective-key', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const checkSelectiveKey = mode === '--check-selective-key';
+  const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
+  const scoring = mode === '--score' || (selective && !checkSelectiveKey);
+  const specFile = args.shift();
+  const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
+  const replyFiles = args;
+  if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
+      (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
+      (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
+      (mode === 'validate' && replyFiles.length !== 1)) {
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+  }
+  if (replyFiles.filter(file => file === '-').length > 1) {
+    throw Error('Standard input can supply only one reply.');
+  }
+  const replyInputs = replyFiles.map(file => file === '-' ? 0 : file);
+  const read = file => {
+    const bytes = readFileSync(file);
+    const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0;
+    const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8';
+    return new TextDecoder(encoding, {fatal: true}).decode(bytes);
+  };
+  const specText = read(specFile);
+  const { ids, labels, abstainLabel } = parseLabels(specText);
+  // JSON.parse has checked syntax but retains only the last value for repeated keys.
+  let depth = 0;
+  const ruleNames = new Set();
+  for (const [, quoted, colon, bracket] of specText.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|([{}\[\]])/g)) {
+    if (bracket) depth += bracket === '{' || bracket === '[' ? 1 : -1;
+    else if (depth === 1 && colon) {
+      const key = JSON.parse(quoted);
+      if (key !== 'ids' && key !== 'labels' && !(selective && key === 'abstainLabel')) continue;
+      if (ruleNames.has(key)) throw Error('Duplicate batch specification field: ' + key);
+      ruleNames.add(key);
+    }
+  }
+  if (!strings(ids)) throw Error('Expected nonempty source ID strings.');
+  const expected = new Set();
+  for (const id of ids) {
+    if (expected.has(id)) throw Error('Duplicate source ID in spec: ' + JSON.stringify(id));
+    expected.add(id);
+  }
+  if (!Array.isArray(labels) || !labels.length || !labels.every(label =>
+    typeof label === 'string' || typeof label === 'boolean' || Number.isFinite(label))) {
+    throw Error('Expected allowed string, number or boolean labels.');
+  }
+  const allowed = new Set(labels);
+  if (selective && !allowed.has(abstainLabel)) throw Error('Expected abstainLabel to be an allowed label in the spec.');
+  function validatedLabels(files) {
+    const result = new Map();
+    for (const replyFile of files) {
+      const raw = read(replyFile);
+      const text = strictJson ? raw : raw.trim();
+      const fence = !strictJson && /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
+      const rows = parseLabels(fence ? fence[1] : text);
+      if (!Array.isArray(rows)) throw Error('Expected an array of [ID, label] pairs.');
+      for (const row of rows) {
+        if (!Array.isArray(row) || row.length !== 2) throw Error('Expected one [ID, label] pair per item.');
+        const [id, label] = row;
+        if (!expected.has(id)) throw Error('Unexpected source ID: ' + JSON.stringify(id));
+        if (result.has(id)) throw Error('Duplicate source ID: ' + JSON.stringify(id));
+        if (!allowed.has(label)) throw Error('Invalid label for ' + JSON.stringify(id));
+        result.set(id, label);
+      }
+    }
+    const missing = ids.filter(id => !result.has(id));
+    if (missing.length) throw Error('Missing source IDs: ' + JSON.stringify(missing));
+    return result;
+  }
+  function validatedKey() {
+    const key = validatedLabels([keyFile]);
+    if (selective && ids.some(id => key.get(id) === abstainLabel)) throw Error('Answer key contains the abstention label.');
+    return key;
+  }
+  if (mode === '--check-spec') {
+    console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
+  } else if (checkSelectiveKey) {
+    const key = validatedKey();
+    console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size, keyedIds: key.size}));
+  } else if (scoring) {
+    const result = validatedLabels(replyInputs);
+    const key = validatedKey();
+    let correct = 0;
+    for (const id of ids) if (result.get(id) === key.get(id)) correct++;
+    if (selective) {
+      let abstained = 0;
+      for (const label of result.values()) if (label === abstainLabel) abstained++;
+      const answered = ids.length - abstained;
+      const report = {total: ids.length, answered, correct, incorrect: answered - correct, abstained,
+        coverage: ids.length ? answered / ids.length : null, accuracyAmongAnswered: answered ? correct / answered : null};
+      if (mode === '--score-selective') {
+        report.abstainedIds = ids.filter(id => result.get(id) === abstainLabel);
+        report.mismatches = ids.filter(id => result.get(id) !== abstainLabel && result.get(id) !== key.get(id))
+          .map(id => ({id, expected: key.get(id), actual: result.get(id)}));
+      }
+      console.log(JSON.stringify(report));
+    } else {
+      const mismatches = ids.filter(id => result.get(id) !== key.get(id))
+        .map(id => ({id, expected: key.get(id), actual: result.get(id)}));
+      console.log(JSON.stringify({total: ids.length, correct, mismatches}));
+    }
+    if (correct !== ids.length) process.exitCode = 2;
+  } else {
+    const result = validatedLabels(replyInputs);
+    console.log(JSON.stringify(ids.map(id => [id, result.get(id)])));
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}
