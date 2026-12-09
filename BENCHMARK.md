@@ -1782,6 +1782,50 @@ for slots in (64, 128, 256, 512, 3911):
     print(slots, review_cost(slots, False), review_cost(slots, True))
 ```
 
+### Can the coordinator use cached findings before new reviews evict them?
+
+At the start of each release the coordinator has the current wheel's ordered path-to-digest inventory and the worker's resident finding keys. Group paths with identical bytes into one review. Consume all resident findings first, then dispatch the uncached bodies in first-path order. A second policy sorts the uncached bodies by increasing length so that larger bodies tend to remain resident for the next release. Both policies use only the current inventory and cache.
+
+| Slots | Grouped in first-path order, bytes | Cached first, bytes | Cached first and largest misses last, bytes |
+| ---: | ---: | ---: | ---: |
+| 64 | 133,180,889 | 121,152,681 | 100,432,617 |
+| 128 | 133,180,889 | 104,978,579 | 92,517,355 |
+| 256 | 133,180,889 | 85,306,871 | 84,995,436 |
+| 512 | 55,457,066 | 55,033,538 | 54,858,015 |
+| 3,911 | 52,563,186 | 52,563,186 | 52,563,186 |
+
+With 64 slots, serving hits first and leaving the largest misses until last sends 20,720,064 fewer bytes than serving hits first alone, even though it requires 298 more body reviews (10,408 versus 10,110). This matters when deciding whether to optimize worker invocations or bytes transferred. Metadata exchange and review latency are outside the replay. Cache membership must describe the worker that will actually handle the release.
+
+Replay with `releases` and `OrderedDict` from the preceding block.
+
+```python
+def grouped_cost(slots, hot_first, large_last=False):
+    cache = OrderedDict()
+    misses = sent = 0
+    for rows in releases:
+        # Group identical digests before scheduling. One result serves all their paths.
+        unique = dict(rows)
+        hot = [key for key in unique if hot_first and key in cache]
+        cold = [key for key in unique if not hot_first or key not in cache]
+        if large_last:
+            cold.sort(key=unique.get)
+        for key in hot:
+            cache.move_to_end(key)
+        for key in cold:
+            if key in cache:
+                cache.move_to_end(key)
+                continue
+            misses += 1
+            sent += unique[key]
+            cache[key] = None
+            if len(cache) > slots:
+                cache.popitem(last=False)
+    return misses, sent
+
+for slots in (64, 128, 256, 512, 3911):
+    print(slots, grouped_cost(slots, False), grouped_cost(slots, True), grouped_cost(slots, True, True))
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
