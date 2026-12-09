@@ -4293,3 +4293,57 @@ for messages, queries in zip(bodies, lookups):
     print(sum(queries), len(messages) // 2, token_cost(messages))
 print(Counter((b > a) - (b < a) for a, b in zip(*lookups)))
 ```
+
+### Can four log workers certify the three alert tags that reached the most nodes?
+
+With five cyclic date shards and one shard's node IDs unavailable, the coordinator certified the entire top-three membership in **22 of 30 outages**. It could also certify the rank of every member in eight. In September, every outage still identified APPSEV, KERNMNTF and KERNTERM as the three tags to report, while their exact ranking remained unresolved in all five.
+
+| Month in 2005 | Tags in the full-scan top three, including ties | Outages certifying membership (of 5) | Also certifying all member ranks |
+|---|---:|---:|---:|
+| July | 3 | 5 | 5 |
+| August | 4 | 2 | 0 |
+| September | 3 | 5 | 0 |
+| October | 3 | 2 | 0 |
+| November | 3 | 3 | 1 |
+| December | 3 | 5 | 2 |
+
+Each worker has already reported complete per-tag distinct-node counts from the same snapshot. The coordinator has the four surviving workers' node IDs. Apply the preceding rank-interval rule to the union of those IDs and the unavailable worker's counts. Membership is settled when the sets of guaranteed and possible members agree. Certifying rank also requires equal best and worst rank for each member. August exercises a real tie at the cutoff.
+
+Run with the preceding `rank_interval` function and the pinned BGL ZIP as the first script argument (Python 3.11+).
+
+```python
+import hashlib, sys, zipfile
+from collections import defaultdict
+
+months = defaultdict(lambda: [defaultdict(set) for _ in range(5)])
+with open(sys.argv[1], "rb") as source:
+    assert hashlib.file_digest(source, "sha256").hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+    source.seek(0)
+    with zipfile.ZipFile(source) as archive, archive.open("BGL.log") as log:
+        for line in log:
+            tag, _, date, node, _ = line.split(None, 4)
+            if b"2005.07" <= date[:7] <= b"2005.12" and tag != b"-" and node not in (b"-", b"NULL"):
+                months[date[:7]][(int(date[-2:]) - 1) % 5][tag].add(node)
+
+for month, shards in sorted(months.items()):
+    tags = set().union(*(s.keys() for s in shards))
+    truth = {t: len(set().union(*(s.get(t, ()) for s in shards))) for t in tags}
+    actual = {t for t in tags if sum(n > truth[t] for n in truth.values()) < 3}
+    complete = ordered = 0
+    for offline, shard in enumerate(shards):
+        bounds = {}
+        for t in tags:
+            v = len(set().union(*(s.get(t, ()) for i, s in enumerate(shards) if i != offline)))
+            m = len(shard.get(t, ()))
+            bounds[t] = max(v, m), v + m
+        ranks = {t: rank_interval(t, bounds) for t in tags}
+        sure = {t for t in tags if ranks[t][1] <= 3}
+        possible = {t for t in tags if ranks[t][0] <= 3}
+        assert sure <= actual <= possible
+        for t in tags:
+            rank = 1 + sum(n > truth[t] for n in truth.values())
+            assert ranks[t][0] <= rank <= ranks[t][1]
+        complete += sure == possible
+        ordered += sure == possible and all(ranks[t][0] == ranks[t][1] for t in sure)
+    print(month.decode(), sorted(t.decode() for t in actual), complete, ordered)
+```
