@@ -4,6 +4,8 @@
 
 Minions teaches Claude Code and Codex to hand off focused tasks to free workers. For a failed build, a worker can read the log and return the missing filename, the failed stage and the lines that support both findings. Your main agent keeps the raw log out of its conversation, checks the evidence and makes the change.
 
+[Set up Minions in your project](#ask-your-coding-agent)
+
 ![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
 
 **Try the build-log pilot.** In the two Claude Code runs shown here, Minions used 48,091 host tokens and a native subagent used 169,836. Both identified the missing `pause.svg` file, the failed `asset-manifest` stage and the skipped `package-web` step. Counting the free worker attempts adds 2,027 tokens to the Minions total. The measured reduction was 72% for host tokens and 70.5% including worker tokens. Billing and plan credits were unmeasured. [Read the build log](demo/asset-build.log#L7-L10) and [inspect both saved answers and token counts](build-log-pilot.json). In a separate 54-session Claude Code study, delegation used fewer combined tokens in 6 of 16 matched pairs where both approaches passed strict grading. [Compare direct reads and delegation](#what-the-benchmarks-show).
@@ -62,7 +64,39 @@ Inspect the saved results with `node bin/free-sidekick.mjs capabilities summary`
 
 When a provider announces an update under the same model ID, add `--since YYYY-MM-DDTHH:mm:ssZ` to `probe --unreviewed-openrouter` with the actual update time. A matching review dated at or after that instant counts toward the requested check. Older and undated reviews leave the candidate eligible for a fresh probe. To use the same review window when delegating, pass the task's `preferProbe` together with `preferProbeSince`, for example `{"preferProbe":"sample_cutoff","preferProbeSince":"2026-12-01T00:00:00Z"}`. This applies the cutoff to every candidate's check-specific quality score for this assignment and its follow-ups. Candidates without fresh reviews receive neutral quality weight. Completion history, task fit and availability still influence selection.
 
-To include newly listed models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the free key and restart the host. Eligible requests refresh the catalog on demand. For a bounded foreground watch, run `free-sidekick discover watch-leads --cycles 3 --interval-seconds 3600 --exclude-deprecated`. It prints the initial leads immediately and one JSON line of changes after each subsequent scan. Each interval begins after the preceding scan. For counts without the model roster, add `--summary` to either discovery command. Each provider/model pair counts as one listing. Use `--provider ID` on either command to return leads for one exact catalog provider. Repeat `--provider ID` to check several IDs in one catalog read. The report includes a status for each distinct requested ID. The lookup status distinguishes an absent ID, a provider already in the registry, and a listed provider with or without eligible models. Add `--show-model-updates` to include catalog `last_updated` dates on the initial scan and date changes for still-eligible provider/model pairs on subsequent scans. Use a changed date as a prompt to recheck a model. Catalog edits alone do not establish a capability change. A failed catalog read stops the watch with a nonzero exit. This command uses only catalog reads. For leads beyond OpenRouter, run `free-sidekick discover leads` or supply a saved Models.dev API JSON file as its argument. Use `--save-catalog baseline.json` to save the exact bytes from that scan to a new file. Add `--show-api-host` to see the catalog API hostname and any Minions provider IDs using that hostname. A shared host can serve several plans or endpoints. Add `--exclude-deprecated` to omit models explicitly marked deprecated in the catalog. Models with no published status remain candidates. On later scans, pass `--since-catalog PREVIOUS.json` before the optional current catalog file to list provider/model pairs that entered or left the selection. PREVIOUS.json is a saved copy of the raw Models.dev API catalog. The report lists catalog provider IDs absent from the Minions registry where at least one model advertises tool calls and zero input and output prices. Check provider aliases, account requirements, quotas and other charges against official terms before connecting a route. Adding an entirely new provider involves checking its terms and connecting a supported route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
+To include newly listed OpenRouter models in ordinary delegations, set `SIDEKICK_OPENROUTER_DISCOVERY=1` alongside the free key and restart the host. Eligible requests refresh the catalog on demand.
+
+### Find and monitor external provider leads
+
+Ask your agent to find candidate providers, or run the commands below. These commands read the Models.dev catalog without using inference quota. A lead must list tool support and zero input and output token prices, and its provider ID must be absent by exact name from the Minions registry. Confirm account eligibility, other charges, and quota limits with the provider before connecting a route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
+
+**Scan once.** Save the raw catalog to a new file and see how many candidates qualify.
+
+```sh
+free-sidekick discover leads --exclude-deprecated --summary --save-catalog first.json
+```
+
+**Inspect a shortlist.** Use the saved snapshot to review specific providers without fetching it again.
+
+```sh
+free-sidekick discover leads --exclude-deprecated --provider zai-coding-plan --show-api-host first.json
+```
+
+Repeat `--provider ID` to look up several IDs together. Each gets a status indicating whether it is absent, already integrated, or listed with or without eligible models. A shared API hostname can cover multiple plans. The deprecation filter omits only listings explicitly marked deprecated.
+
+**Check what changed.** Compare a later live scan with the saved catalog. To compare two saved catalogs offline, supply the current file as the last argument.
+
+```sh
+free-sidekick discover leads --exclude-deprecated --since-catalog first.json --save-catalog second.json
+```
+
+**Watch during a work session.** This example runs immediately, then twice more at one-hour intervals after each completed scan.
+
+```sh
+free-sidekick discover watch-leads --cycles 3 --interval-seconds 3600 --exclude-deprecated --show-model-updates
+```
+
+Keep the process running to receive one JSON line per cycle. The first line lists candidates and their catalog update dates. Later lines report additions, removals, and date changes for continuing provider/model pairs. A changed date is a reason to recheck capability. A failed catalog read stops the watch with a nonzero exit. Add `--summary` for counts when you do not need the model IDs.
 
 ## Quickstart
 
