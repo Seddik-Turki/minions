@@ -9453,3 +9453,47 @@ for width in (1, 5, 15, 30, 60):
     tokens = subprocess.check_output(["node","-e",counter], input=json.dumps(bodies), text=True)
     print(width, len(bodies), tokens.strip(), answers)
 ```
+
+### Which delay questions survive a missing airport detail reply?
+
+After collecting all bucket counts in the preceding percentile study, withhold one airport's exact within-bucket histogram. There are 36 outages per width (three airports times twelve months). To bound the residual one-based rank, assign that airport's known number of missing observations first to the bottom and then to the top of the target bucket. Both assignments preserve every received count, so these bounds are attainable for integer-minute delays.
+
+| Bucket width (minutes) | Exact percentiles out of 36 | Settled “over 60 minutes?” out of 36 | Widest interval (upper minus lower, minutes) |
+| ---: | ---: | ---: | ---: |
+| 5 | 12 | 36 | 3 |
+| 15 | 6 | 36 | 9 |
+| 30 | 6 | 36 | 25 |
+| 60 | 0 | 34 | 50 |
+
+For September at width 30, losing any one detailed reply leaves a range of 57 through 59 minutes. The full-data answer is 58. All three partial reports suffice to answer the threshold question. At width 5 the coordinator also gets twelve exact percentiles, compared with six at width 30, at the higher healthy-run message cost shown above.
+
+Append this block to the preceding replay:
+
+```python
+for width in (5, 15, 30, 60):
+    spans, exact, settled = [], 0, 0
+    for month, sites in sorted(months.items()):
+        coarse = {a: Counter(x//width for x in rows) for a, rows in sites.items()}
+        totals = sum(coarse.values(), Counter())
+        rank = (95*sum(totals.values())+99)//100
+        for bucket, count in sorted(totals.items()):
+            if rank <= count:
+                break
+            rank -= count
+        low, high = bucket*width, (bucket+1)*width-1
+        full = sorted(x for rows in sites.values() for x in rows)
+        truth = full[(95*len(full)+99)//100-1]
+        for offline in sorted(sites):
+            missing = coarse[offline][bucket]
+            received = sorted(x for a, rows in sites.items() if a != offline
+                              for x in rows if low <= x <= high)
+            lower = low if rank <= missing else received[rank-missing-1]
+            upper = received[rank-1] if rank <= len(received) else high
+            assert lower <= truth <= upper
+            exact += lower == upper
+            settled += lower > 60 or upper <= 60
+            spans.append(upper-lower)
+            if width == 30 and month == 9:
+                print(offline, lower, upper, truth)
+    print(width, exact, settled, max(spans), sum(spans))
+```
