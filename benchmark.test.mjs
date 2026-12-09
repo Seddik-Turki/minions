@@ -861,3 +861,19 @@ test('provider discovery saves the validated raw catalog without replacing an ea
   assert.equal(invalid.status,1);
   await assert.rejects(readFile(join(dir,'bad')),{code:'ENOENT'});
 });
+
+test('provider discovery can compare both snapshots with deprecated listings excluded', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-provider-status-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const listing = status => ({status,tool_call:true,cost:{input:0,output:0}});
+  const write = (name,models) => writeFile(join(dir,name),JSON.stringify({example:{models}}));
+  await write('old',{retired:listing('deprecated'),changing:listing(),kept:listing('beta')});
+  await write('new',{retired:listing('deprecated'),changing:listing('deprecated'),kept:listing('beta'),fresh:listing()});
+  const run = (...args) => JSON.parse(execFileSync(process.execPath,[script,...args],{cwd:dir}));
+  const delta = run('--exclude-deprecated','--since-catalog','old','new');
+  assert.deepEqual(delta.removed[0].models,['changing']);
+  assert.deepEqual(delta.added[0].models,['fresh']);
+  assert.deepEqual(run('--exclude-deprecated','new').leads[0].models,['fresh','kept']);
+  assert.deepEqual(run('--since-catalog','old','new').removed,[]);
+});
