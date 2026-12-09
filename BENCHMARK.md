@@ -6297,6 +6297,10 @@ Groq's `openai/gpt-oss-120b` read the capture and correctly returned 62 and S7P2
 
 Each turn made two requests and used `read_file`. The first recorded 1,172 input and 280 output tokens. The repair added 1,511 input and 225 output tokens, bringing the worker total to 3,188. This was one two-turn trial with no alternative prompt or host-token baseline.
 
+Two fresh delegations then tested putting the format in the first prompt, on the same Groq model with the same three rows in the same order. With field names and citation syntax specified, the first reply parsed as JSON and reported the correct number, terminal row and exact quote. Its `passageId` was the number `2`; the label at the start of that row was `S7P2`. The host rejected this reply. It took two requests and 1,595 worker tokens (1,229 input, 366 output).
+
+A second prompt explicitly required four strings and instructed the worker to copy the passage label. That attempt ended in HTTP 400 without a final answer. The attempt reported partial usage (265 input, 46 output, `usageComplete: false`), so its total is unknown. Across these trials a JSON parser alone would accept a wrong identifier. A host can catch it locally by comparing the returned passage ID with the label on the cited row. These two fresh runs yielded no fully verified first-turn answer.
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
