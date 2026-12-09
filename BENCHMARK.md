@@ -1464,6 +1464,51 @@ console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).map(s=>e.encode(s).
 subprocess.run(['node','-e',js], input=json.dumps(bodies), text=True, check=True)
 ```
 
+### Does the previous release help a worker choose which changed files to inspect?
+
+Assume the previous release had a complete trailing-whitespace audit. On the next release, open one ticket for each new or changed Python path. A worker can inspect a limited number of tickets. One queue starts with the smallest current files. The other first checks paths with a finding in the previous release, then uses the same size and path ordering. Current file sizes and digests come from the new manifest. Both queues are frozen before scoring against the new release.
+
+| Tickets allowed per upgrade | Tickets inspected over 26 upgrades | Findings with smallest first | Findings with prior findings first |
+| ---: | ---: | ---: | ---: |
+| 1 | 26 | 0 | 8 |
+| 5 | 130 | 0 | 9 |
+| 20 | 520 | 0 | 9 |
+
+There were 3,759 new or changed path tickets, of which 19 contained trailing whitespace. At five inspections per upgrade, prior findings helped on eight upgrades and tied on the other 18. The guided queue caught all nine cases where the same path was flagged in the previous release. **All ten findings at previously unflagged or absent paths were missed**, even with 20 inspections per upgrade. The prior report supplies a useful first queue for repeat findings. A clean release verdict still requires evidence about the remaining paths.
+
+This is a retrospective replay with a complete prior report supplied independently for each upgrade. A sequence of budget-limited audits could have less history available. The counts represent affected path tickets, so a file with several flagged lines contributes one finding.
+
+Continue the whitespace-citation replay above.
+
+```python
+from collections import Counter, defaultdict
+
+inventories = defaultdict(dict)
+for release, path, key in jobs:
+    inventories[release][path] = key
+
+for cap in (1, 5, 20):
+    counts = Counter()
+    for old_wheel, new_wheel in zip(wheels, wheels[1:]):
+        old = inventories[old_wheel.name]
+        new = inventories[new_wheel.name]
+        # The previous audit was complete. Each changed or added path is one ticket.
+        tickets = [p for p in new if old.get(p) != new[p]]
+        old_flagged = {p for p, key in old.items() if key in by_hash}
+        def size_order(p):
+            return size_by_digest[new[p]], p
+        plain = sorted(tickets, key=size_order)[:cap]
+        guided = sorted(tickets, key=lambda p: (p not in old_flagged, *size_order(p)))[:cap]
+        # Read current verdicts only after both queues are frozen.
+        actual = {p for p in tickets if new[p] in by_hash}
+        base_hits = len(actual.intersection(plain))
+        guide_hits = len(actual.intersection(guided))
+        counts.update(tickets=len(tickets), flagged=len(actual), reviews=len(plain),
+                      plain=base_hits, guided=guide_hits, better=int(guide_hits > base_hits),
+                      worse=int(guide_hits < base_hits), new_findings=len(actual - old_flagged))
+    print(cap, dict(counts))
+```
+
 ### Does a one-line source citation fit in a worker reply?
 
 A host reviewing a package upgrade can ask for the changed line as evidence. Even a reply containing just that line can exceed the available bytes. Across the same 27 wheels, the 11,548 Python member occurrences contain 3,955,481 physical lines. The counts below include repeated source across releases. Each line keeps its original terminator, if present. The allowance applies to the raw excerpt alone.
