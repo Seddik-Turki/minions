@@ -1470,6 +1470,60 @@ assert (len(groups), exact_at_setup, totals) == (185, 67, [1571, 3479, 543, 1547
 print(len(groups), exact_at_setup, totals)
 ```
 
+### Should an airport worker count several delay thresholds in one reply?
+
+With one threshold per request, the longest search for a citywide 95th percentile took seven rounds. Asking up to three thresholds at once shortened that to four, and seven shortened it to three. The wider requests collected counts the coordinator sometimes had no further use for. Across the same 185 airline-months, all three searches recovered every recorded percentile.
+
+| Thresholds per request | Rounds summed across groups | Worker replies | Counts returned | Request and reply bytes | Most rounds in one group |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 543 | 1,547 | 1,547 | 17,974 | 7 |
+| 3 | 299 | 851 | 2,230 | 20,375 | 4 |
+| 7 | 225 | 639 | 3,262 | 27,397 | 3 |
+
+Each round splits the remaining integer interval into nearly equal parts. Every airport receives the same ascending cut points and returns its cumulative counts in that order. The byte column charges each airport its own copy of the request and its own reply, each a compact JSON array followed by LF. It assumes the assignment and response order are already known. All widths use the same setup from the preceding replay. Round counts measure sequential dependencies within a group. Elapsed time depends on how the host schedules calls.
+
+Append to the preceding replay.
+
+```python
+import json
+
+def body_size(values):
+    return len(json.dumps(values, separators=(',', ':')).encode()) + 1
+
+def batched(workers, width):
+    target = rank(sum(map(len, workers)))
+    local = [v[rank(len(v))-1] for v in workers]
+    lo, hi = min(local), max(local)
+    rounds = replies = counts = wire_bytes = 0
+    while lo < hi:
+        size = hi - lo + 1
+        parts = min(width + 1, size)
+        cuts = [lo + (i * size - 1)//parts for i in range(1, parts)]
+        packets = [[bisect_right(v, cut) for cut in cuts] for v in workers]
+        wire_bytes += len(workers)*body_size(cuts) + sum(map(body_size, packets))
+        rounds += 1
+        replies += len(packets)
+        counts += len(cuts) * len(packets)
+        for cut, column in zip(cuts, zip(*packets)):
+            if sum(column) >= target:
+                hi = cut
+                break
+            lo = cut + 1
+    return lo, rounds, replies, counts, wire_bytes
+
+for width in (1, 3, 7):
+    totals = [0, 0, 0, 0]
+    longest = 0
+    for airports in groups.values():
+        workers = [sorted(v) for v in airports.values()]
+        pooled = sorted(v for rows in workers for v in rows)
+        value, rounds, replies, counts, wire_bytes = batched(workers, width)
+        assert value == pooled[rank(len(pooled))-1]
+        longest = max(longest, rounds)
+        totals = [a+b for a,b in zip(totals, (rounds, replies, counts, wire_bytes))]
+    print(width, *totals, longest)
+```
+
 ### How many late departures recovered by arrival?
 
 For a before-and-after dashboard, have each airport worker classify departure and arrival **on the same flight**. The threshold here is at least 15 minutes late, and both delays must be recorded. Of 327,346 qualifying flights, **14,543 departed late and arrived under the threshold**, while 22,223 crossed the threshold in the other direction. The net increase of 7,680 late flights hides both transitions.
