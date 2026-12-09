@@ -5714,3 +5714,28 @@ for draft, files in sorted(drafts.items()):
     print(draft, len(rows), negative, total, round(float(100 * case_share), 2),
           round(float(100 * file_share), 2), differing)
 ```
+
+### Can the coordinator recover exact counts from rounded file percentages?
+
+Assume each keyword worker returns its exact case count and the negative share rounded to the nearest whole percent, with exact halves rounded upward. Enumerate the integer counts from zero through that file's case count and keep those that reproduce its display. All 267 file reports on these seven drafts identify a single count. Summing those counts recovers each draft's exact total and settles all 700 whole-percent decisions from the previous replay.
+
+The result depends on the file sizes and observed percentages. With 200 cases and a display of 40%, both 79 and 80 negatives fit: 39.5% rounds up and 40% stays at 40%. At a target of 80 negatives those possibilities give different answers. The coordinator can ask whether the file has at least 80 negatives if it needs only that verdict.
+
+Run with the same `drafts` mapping. The script prints the number of ambiguous files, lower and upper totals, and unresolved targets for each draft.
+
+```python
+for draft, files in sorted(drafts.items()):
+    low = high = ambiguous = 0
+    for size, negative in files.values():
+        # Nearest whole percent, with exact halves rounded upward.
+        shown = (200 * negative + size) // (2 * size)
+        matches = [n for n in range(size + 1) if (200 * n + size) // (2 * size) == shown]
+        assert negative in matches
+        low += min(matches)
+        high += max(matches)
+        ambiguous += len(matches) > 1
+    total = sum(n for n, _ in files.values())
+    unresolved = [p for p in range(1, 101) if 100 * low < p * total <= 100 * high]
+    print(draft, ambiguous, low, high, unresolved)
+assert [n for n in range(201) if (200 * n + 200) // 400 == 40] == [79, 80]
+```
