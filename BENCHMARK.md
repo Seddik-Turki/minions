@@ -6150,14 +6150,14 @@ A December 9 Models.dev scan contained 10,055 model listings under 329 provider 
 
 The 304 listings used **232 distinct catalog model keys**. Of these, 48 appeared at more than one provider. For example, five providers listed `glm-5.4`, including coding plans. Six of the 63 providers had no API hostname in their catalog entry. The other 57 named 54 distinct hosts, including three providers on the loopback address 127.0.0.1. Count a provider and model as a pair when assigning a verification task. A shared name alone establishes neither identical service nor independent free quota.
 
-To reproduce the counts, run `free-sidekick discover leads --exclude-deprecated --show-api-host --save-catalog catalog.json` and save its stdout to `leads.json`. The digest identifies the snapshot used here. Later catalogs can change.
+Run the replay from the package root with the [saved provider lookup](bench/receipts/models-dev-shortlist-2026-12-09.json). Its `sha256` identifies the original catalog bytes. To compare against a later catalog, run `free-sidekick discover leads --exclude-deprecated --show-api-host --save-catalog catalog.json` and keep the new report separately.
 
 ```python
 import json
 from collections import Counter
 from pathlib import Path
 
-report = json.loads(Path("leads.json").read_text(encoding="utf-8-sig"))
+report = json.loads(Path("bench/receipts/models-dev-shortlist-2026-12-09.json").read_text(encoding="utf-8"))
 assert report["sha256"] == "8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89"
 leads = report["leads"]
 names = Counter(key for lead in leads for key in lead["models"])

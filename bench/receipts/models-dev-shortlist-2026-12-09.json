@@ -1,0 +1,818 @@
+{
+  "catalogUrl": "https://models.dev/api.json",
+  "sha256": "8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89",
+  "providers": 329,
+  "modelListings": 10055,
+  "leads": [
+    {
+      "catalogProviderId": "agnes",
+      "documentation": "https://agnes-ai.com/en/docs/overview",
+      "models": [
+        "agnes-2.5-flash",
+        "agnes-3.0-flash"
+      ],
+      "apiHostname": "apihub.agnes-ai.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "aihubmix",
+      "documentation": "https://docs.aihubmix.com",
+      "models": [
+        "coding-glm-5.1-free",
+        "coding-glm-5.2-free",
+        "coding-glm-5.3-flash-free",
+        "coding-glm-5.3-free",
+        "coding-minimax-m2.7-free",
+        "gemma-4-26b-a4b-it-free",
+        "gemma-4-31b-it-free",
+        "glm-4.7-flash-free",
+        "ling-3.0-flash-free",
+        "nemotron-3-nano-omni-30b-a3b-reasoning-free",
+        "nemotron-3-super-120b-a12b-free",
+        "nemotron-3-ultra-550b-a55b-free",
+        "nemotron-3.5-lightning-free",
+        "qwen3.8-flash-free",
+        "qwen3.8-max-free"
+      ],
+      "apiHostname": null,
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "alibaba-coding-plan",
+      "documentation": "https://www.alibabacloud.com/help/en/model-studio/coding-plan",
+      "models": [
+        "qwen3.6-plus",
+        "qwen3.7-plus"
+      ],
+      "apiHostname": "coding-intl.dashscope.aliyuncs.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "alibaba-coding-plan-cn",
+      "documentation": "https://help.aliyun.com/zh/model-studio/coding-plan",
+      "models": [
+        "qwen3.6-plus",
+        "qwen3.7-plus"
+      ],
+      "apiHostname": "coding.dashscope.aliyuncs.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "alibaba-token-plan",
+      "documentation": "https://www.alibabacloud.com/help/en/model-studio/token-plan-overview",
+      "models": [
+        "deepseek-v4-flash-0731",
+        "deepseek-v4-pro",
+        "deepseek-v4-pro-0813",
+        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1017",
+        "glm-5.1",
+        "glm-5.2",
+        "glm-5.3",
+        "glm-5.4",
+        "kimi-k2.6",
+        "kimi-k2.7-code",
+        "kimi-k3.1-pro",
+        "qwen3.6-flash",
+        "qwen3.6-plus",
+        "qwen3.7-max",
+        "qwen3.7-plus",
+        "qwen3.8-flash",
+        "qwen3.8-max",
+        "qwen4-max"
+      ],
+      "apiHostname": "token-plan.maas.qwencloudapi.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "alibaba-token-plan-cn",
+      "documentation": "https://www.alibabacloud.com/help/zh/model-studio/token-plan-overview",
+      "models": [
+        "deepseek-v4-flash-0731",
+        "deepseek-v4-pro",
+        "deepseek-v4-pro-0813",
+        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-1017",
+        "glm-5.1",
+        "glm-5.2",
+        "glm-5.3",
+        "glm-5.4",
+        "kimi-k2.6",
+        "kimi-k2.7-code",
+        "kimi-k3.1-pro",
+        "qwen3.6-flash",
+        "qwen3.6-plus",
+        "qwen3.7-max",
+        "qwen3.7-plus",
+        "qwen3.8-flash",
+        "qwen3.8-max",
+        "qwen4-max"
+      ],
+      "apiHostname": "token-plan.maas.qianwenaiapi.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "amd",
+      "documentation": "https://developer.amd.com.cn/radeon/tokenfactory",
+      "models": [
+        "DeepSeek-V4-Flash",
+        "DeepSeek-V4.1-Flash",
+        "GLM-5.3-Flash",
+        "Gemma-4-31B-IT",
+        "MiMo-V2.6-Flash",
+        "MiniCPM-V-4.7-1B",
+        "MiniCPM-V-4.7-35B-A3B",
+        "MiniCPM5-2B",
+        "Qwen3.8-27B",
+        "Qwen3.8-Flash-Next"
+      ],
+      "apiHostname": "developer.amd.com.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "amd-tokenlab",
+      "documentation": "https://notebooks.amd.com/tokenlab",
+      "models": [
+        "DeepSeek-V4-Flash",
+        "DeepSeek-V4.1-Flash",
+        "Gemma-4-31B-IT",
+        "MiniCPM-V-4.7-1B",
+        "MiniCPM-V-4.7-35B-A3B",
+        "MiniCPM5-2B",
+        "Qwen3.8-27B"
+      ],
+      "apiHostname": "api.tokenlab.amd.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "atomic-chat",
+      "documentation": "https://atomic.chat",
+      "models": [
+        "Meta-Llama-3_1-8B-Instruct-GGUF",
+        "Qwen3_5-9B-MLX-4bit",
+        "Qwen3_5-9B-Q4_K_M"
+      ],
+      "apiHostname": "127.0.0.1",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "bothub",
+      "documentation": "https://bothub.ru/models",
+      "models": [
+        "gemma-4-31b-it:free",
+        "nemotron-3-ultra-550b-a55b:free"
+      ],
+      "apiHostname": "openai.bothub.ru",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "cheapllm",
+      "documentation": "https://cheapllm.shop/docs",
+      "models": [
+        "deepseek-v4.1-flash-1017"
+      ],
+      "apiHostname": "cheapllm.shop",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "cohere",
+      "documentation": "https://docs.cohere.com/docs/models",
+      "models": [
+        "command-a-plus-05-2026",
+        "north-mini-code-1-0",
+        "north-mini-code-1.0"
+      ],
+      "apiHostname": null,
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "commandcode",
+      "documentation": "https://commandcode.ai/docs/provider",
+      "models": [
+        "stealth/glyph-cluster:free"
+      ],
+      "apiHostname": "api.commandcode.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "concentrate",
+      "documentation": "https://concentrate.ai/docs",
+      "models": [
+        "muse-ember-1.1"
+      ],
+      "apiHostname": "api.concentrate.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "edenai",
+      "documentation": "https://docs.edenai.co",
+      "models": [
+        "command-a-translate-08-2025",
+        "command-a-vision-07-2025"
+      ],
+      "apiHostname": "api.edenai.run",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "empiriolabs",
+      "documentation": "https://docs.empiriolabs.ai",
+      "models": [
+        "glm-4-5-flash",
+        "glm-4-6v-flash",
+        "glm-4-7-flash"
+      ],
+      "apiHostname": "api.empiriolabs.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "gitlab",
+      "documentation": "https://docs.gitlab.com/user/duo_agent_platform/",
+      "models": [
+        "duo-chat-fable-5",
+        "duo-chat-fable-5-1",
+        "duo-chat-gpt-5-2",
+        "duo-chat-gpt-5-4",
+        "duo-chat-gpt-5-4-mini",
+        "duo-chat-gpt-5-5",
+        "duo-chat-gpt-5-6-luna",
+        "duo-chat-gpt-5-6-sol",
+        "duo-chat-gpt-5-6-terra",
+        "duo-chat-gpt-6-1-sol",
+        "duo-chat-gpt-6-astra",
+        "duo-chat-gpt-6-luna",
+        "duo-chat-gpt-6-sol",
+        "duo-chat-haiku-4-5",
+        "duo-chat-haiku-5-5",
+        "duo-chat-opus-4-5",
+        "duo-chat-opus-4-6",
+        "duo-chat-opus-4-7",
+        "duo-chat-opus-4-8",
+        "duo-chat-opus-5",
+        "duo-chat-opus-5-5",
+        "duo-chat-sonnet-4-6",
+        "duo-chat-sonnet-5",
+        "duo-chat-sonnet-5-5"
+      ],
+      "apiHostname": null,
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "google",
+      "documentation": "https://ai.google.dev/gemini-api/docs/models",
+      "models": [
+        "gemma-4-26b-a4b-it",
+        "gemma-4-31b-it"
+      ],
+      "apiHostname": null,
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "inferall",
+      "documentation": "https://inferall.ai/docs",
+      "models": [
+        "nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b"
+      ],
+      "apiHostname": "api.inferall.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "inferx",
+      "documentation": "https://model.inferx.net/catalog/endpoints",
+      "models": [
+        "Agents-A1",
+        "Devstral-2-123B-Instruct-2512-int4-AutoRound",
+        "Ornith-1.0-35B-FP8",
+        "Qwen3-Coder-Next-FP8",
+        "Qwen3-Coder-Next-FP8-no-thinking",
+        "Qwen3.6-27B-FP8",
+        "Qwen3.6-35B-A3B-FP8",
+        "Qwen3.6-35B-A3B-fp8-no-thinking",
+        "deepseek-v4-flash",
+        "gemma-4-31B-it-fp8",
+        "mimo-v25"
+      ],
+      "apiHostname": "model.inferx.net",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "kenari",
+      "documentation": "https://kenari.id/docs",
+      "models": [
+        "glm-4-6v-flash:free",
+        "glm-4-7-flash:free",
+        "nemotron-3-ultra-550b-a55b:free",
+        "solar-mini-4-5:free"
+      ],
+      "apiHostname": "kenari.id",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "kilo",
+      "documentation": "https://kilo.ai",
+      "models": [
+        "google/gemma-4-31b-it:free",
+        "kilo-auto/free",
+        "liquid/lfm-3-1.7b:free",
+        "meta/muse-ember-1.1",
+        "meta/muse-ember-1.1:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "openrouter/auto",
+        "openrouter/free",
+        "particle-ai/particle-1:free",
+        "recursive/flint-v1.1",
+        "recursive/flint-v1.1:free",
+        "reflection/beam-contributor",
+        "scaledown/toolcall",
+        "scaledown/toolcall:free",
+        "stealth/glyph-cluster",
+        "subquadratic/subq-savant-1.4"
+      ],
+      "apiHostname": "api.kilo.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "kimi-code-plan-cn",
+      "documentation": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+      "models": [
+        "k3.1-pro",
+        "k3.1-pro-highspeed",
+        "kimi-for-coding",
+        "kimi-for-coding-highspeed"
+      ],
+      "apiHostname": "api.kimi.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "kimi-code-plan-global",
+      "documentation": "https://www.kimi.com/code/docs/en/kimi-code/models.html",
+      "models": [
+        "k3.1-pro",
+        "k3.1-pro-highspeed",
+        "kimi-for-coding",
+        "kimi-for-coding-highspeed"
+      ],
+      "apiHostname": "api.kimi.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "kuae-cloud-coding-plan",
+      "documentation": "https://docs.mthreads.com/kuaecloud/kuaecloud-doc-online/coding_plan/",
+      "models": [
+        "GLM-4.7"
+      ],
+      "apiHostname": "coding-plan-endpoint.kuaecloud.net",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "llmgateway",
+      "documentation": "https://llmgateway.io/docs",
+      "models": [
+        "auto",
+        "custom"
+      ],
+      "apiHostname": "api.llmgateway.io",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "lmstudio",
+      "documentation": "https://lmstudio.ai/models",
+      "models": [
+        "openai/gpt-oss-20b",
+        "qwen/qwen3-30b-a3b-2507",
+        "qwen/qwen3-coder-30b"
+      ],
+      "apiHostname": "127.0.0.1",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "lynkr",
+      "documentation": "https://github.com/Fast-Editor/Lynkr",
+      "models": [
+        "lynkr-auto"
+      ],
+      "apiHostname": "127.0.0.1",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "meganova",
+      "documentation": "https://docs.meganova.ai",
+      "models": [
+        "mistralai/Mistral-Small-3.2-24B-Instruct-2506"
+      ],
+      "apiHostname": "api.meganova.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "merge-gateway",
+      "documentation": "https://docs.merge.dev/merge-gateway",
+      "models": [
+        "nvidia/nemotron-3.5-lightning-30b-a3b"
+      ],
+      "apiHostname": "api-gateway.merge.dev",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "minimax-cn-coding-plan",
+      "documentation": "https://platform.minimaxi.com/docs/token-plan/intro",
+      "models": [
+        "MiniMax-M3.1-Flash",
+        "MiniMax-M4"
+      ],
+      "apiHostname": "api.minimax.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "minimax-coding-plan",
+      "documentation": "https://platform.minimax.io/docs/token-plan/intro",
+      "models": [
+        "MiniMax-M3.1-Flash",
+        "MiniMax-M4"
+      ],
+      "apiHostname": "api.minimax.io",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "modelscope",
+      "documentation": "https://modelscope.cn/docs/model-service/API-Inference/intro",
+      "models": [
+        "Qwen/Qwen3-235B-A22B-Instruct-2507",
+        "Qwen/Qwen3-235B-A22B-Thinking-2507",
+        "Qwen/Qwen3-30B-A3B-Instruct-2507",
+        "Qwen/Qwen3-30B-A3B-Thinking-2507",
+        "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "ZhipuAI/GLM-4.5",
+        "ZhipuAI/GLM-4.6"
+      ],
+      "apiHostname": "api-inference.modelscope.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "nan",
+      "documentation": "https://nan.builders/docs/models",
+      "models": [
+        "gemma4",
+        "qwen3.6"
+      ],
+      "apiHostname": "api.nan.builders",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "nano-gpt",
+      "documentation": "https://docs.nano-gpt.com",
+      "models": [
+        "auto-model"
+      ],
+      "apiHostname": "nano-gpt.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "nova",
+      "documentation": "https://nova.amazon.com/dev/documentation",
+      "models": [
+        "nova-2-lite-v1",
+        "nova-2-pro-v1"
+      ],
+      "apiHostname": "api.nova.amazon.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "obscurify",
+      "documentation": "https://obscurify.ai/api-docs",
+      "models": [
+        "deepseek/deepseek-v4-flash"
+      ],
+      "apiHostname": "obscurify.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "opencode-go",
+      "documentation": "https://opencode.ai/v2/docs/console/go/",
+      "models": [
+        "beam-contributor",
+        "iceman-contributor-free",
+        "muse-ember-1.1-free",
+        "subq-savant-1.4-free"
+      ],
+      "apiHostname": "opencode.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "orcarouter",
+      "documentation": "https://docs.orcarouter.ai",
+      "models": [
+        "deepseek/deepseek-v4-flash-free",
+        "orcarouter/auto",
+        "orcarouter/free",
+        "tencent/hy3-free",
+        "z-ai/glm-5.3-flash-free"
+      ],
+      "apiHostname": "api.orcarouter.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "pendra",
+      "documentation": "https://pendra.ai/docs/integrations/opencode",
+      "models": [
+        "deepseek-v4-flash",
+        "glm-4.7-flash",
+        "gpt-oss:120b",
+        "llama3.3:70b",
+        "qwen3-coder:30b",
+        "qwen3.6:27b"
+      ],
+      "apiHostname": "api.pendra.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "poe",
+      "documentation": "https://creator.poe.com/docs/external-applications/openai-compatible-api",
+      "models": [
+        "google/gemma-4-31b",
+        "openai/gpt-5.3-codex-spark"
+      ],
+      "apiHostname": "api.poe.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "poolside",
+      "documentation": "https://platform.poolside.ai",
+      "models": [
+        "poolside/laguna-m.1",
+        "poolside/laguna-s-2.1",
+        "poolside/laguna-xs-2.1"
+      ],
+      "apiHostname": "inference.poolside.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "qvac",
+      "documentation": "https://www.npmjs.com/package/@qvac/ai-sdk-provider",
+      "models": [
+        "gemma4-31b",
+        "gpt-oss-20b",
+        "qwen3.5-0.8b",
+        "qwen3.5-2b",
+        "qwen3.5-4b",
+        "qwen3.5-9b",
+        "qwen3.6-27b",
+        "qwen3.6-35b-a3b"
+      ],
+      "apiHostname": null,
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "reflection",
+      "documentation": "https://developers.reflection.ai/models",
+      "models": [
+        "Beam-1.0-501B-A23B"
+      ],
+      "apiHostname": "api.reflection.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "regolo-ai",
+      "documentation": "https://docs.regolo.ai/",
+      "models": [
+        "brick-v1-beta"
+      ],
+      "apiHostname": "api.regolo.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "requesty",
+      "documentation": "https://requesty.ai/solution/llm-routing/models",
+      "models": [
+        "gemma-4-31b-it",
+        "nemotron-3-nano-omni-30b-a3b-reasoning",
+        "nemotron-3-ultra-550b-a55b",
+        "nemotron-3.5-lightning-30b-a3b"
+      ],
+      "apiHostname": "router.requesty.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "scnet-token-plan",
+      "documentation": "https://www.scnet.cn/ac/openapi/doc/2.0/moduleapi/plans/token-plan.html",
+      "models": [
+        "DeepSeek-V4-Flash",
+        "DeepSeek-V4-Flash-0731",
+        "DeepSeek-V4-Pro",
+        "DeepSeek-V4-Pro-0813",
+        "DeepSeek-V4.1-Flash",
+        "GLM-5",
+        "GLM-5.1",
+        "GLM-5.2",
+        "GLM-5.3",
+        "GLM-5.3-Flash",
+        "Kimi-K2.5",
+        "Kimi-K2.6",
+        "Kimi-K2.7-Code",
+        "Kimi-K3",
+        "MiniMax-M2.5",
+        "MiniMax-M2.7",
+        "MiniMax-M3",
+        "Qwen3.8-Flash",
+        "Qwen3.8-Max"
+      ],
+      "apiHostname": "api.scnet.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "sensenova",
+      "documentation": "https://platform.sensenova.cn/docs",
+      "models": [
+        "deepseek-flash",
+        "deepseek-v4-flash",
+        "deepseek-v4-pro",
+        "glm-5.2",
+        "kimi-k3",
+        "sensenova-6.8-flash-lite"
+      ],
+      "apiHostname": "token.sensenova.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "siliconflow-cn",
+      "documentation": "https://cloud.siliconflow.com/models",
+      "models": [
+        "Qwen/Qwen2.5-7B-Instruct",
+        "Qwen/Qwen3-8B",
+        "Qwen/Qwen3.5-4B"
+      ],
+      "apiHostname": "api.siliconflow.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "tencent-coding-plan",
+      "documentation": "https://cloud.tencent.com/document/product/1772/128947",
+      "models": [
+        "tc-code-latest"
+      ],
+      "apiHostname": "api.lkeap.cloud.tencent.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "tokenharbor",
+      "documentation": "https://tokenharbor.ai/docs",
+      "models": [
+        "deepseek-v4-flash:free",
+        "deepseek-v4.1-flash:free",
+        "mimo-v2.5:free",
+        "mimo-v2.6-flash:free"
+      ],
+      "apiHostname": "tokenharbor.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "tokenrouter",
+      "documentation": "https://www.tokenrouter.com/docs/tokenrouter-feature-guide/",
+      "models": [
+        "z-ai/glm-5.3-free"
+      ],
+      "apiHostname": "api.tokenrouter.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "umans-ai-coding-plan",
+      "documentation": "https://app.umans.ai/offers/code/docs",
+      "models": [
+        "umans-coder",
+        "umans-deepseek-v4.1-flash",
+        "umans-deepseek-v4.1-flash-1017",
+        "umans-flash",
+        "umans-glm-5.3",
+        "umans-kimi-k3.1-pro"
+      ],
+      "apiHostname": "api.code.umans.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "vercel",
+      "documentation": "https://github.com/vercel/ai/tree/5eb85cc45a259553501f535b8ac79a77d0e79223/packages/gateway",
+      "models": [
+        "meta/muse-ember-1.1",
+        "nvidia/nemotron-3.5-lightning-free",
+        "recursive/flint-v1.1",
+        "reflection/beam-contributor",
+        "scaledown/toolcall",
+        "stealth/glyph-cluster",
+        "subquadratic/subq-savant-1.4"
+      ],
+      "apiHostname": null,
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "volcengine-coding-plan",
+      "documentation": "https://www.volcengine.com/docs/82379/1928261",
+      "models": [
+        "deepseek-v4-flash",
+        "deepseek-v4-pro",
+        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-economy",
+        "doubao-seed-2.0-mini",
+        "doubao-seed-2.1-lite",
+        "doubao-seed-2.1-pro",
+        "doubao-seed-evolving",
+        "glm-5.3",
+        "glm-5.3-flash",
+        "glm-5.4",
+        "kimi-k2.8-preview",
+        "kimi-k3.1-pro"
+      ],
+      "apiHostname": "ark.cn-beijing.volces.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "xiaomi-token-plan-ams",
+      "documentation": "https://platform.xiaomimimo.com/#/docs",
+      "models": [
+        "mimo-v2.6-flash",
+        "mimo-v2.6-pro",
+        "mimo-v2.6-pro-ultraspeed"
+      ],
+      "apiHostname": "token-plan-ams.xiaomimimo.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "xiaomi-token-plan-cn",
+      "documentation": "https://platform.xiaomimimo.com/#/docs",
+      "models": [
+        "mimo-v2.6-flash",
+        "mimo-v2.6-pro",
+        "mimo-v2.6-pro-ultraspeed"
+      ],
+      "apiHostname": "token-plan-cn.xiaomimimo.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "xiaomi-token-plan-sgp",
+      "documentation": "https://platform.xiaomimimo.com/#/docs",
+      "models": [
+        "mimo-v2.6-flash",
+        "mimo-v2.6-pro",
+        "mimo-v2.6-pro-ultraspeed"
+      ],
+      "apiHostname": "token-plan-sgp.xiaomimimo.com",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "zai-coding-plan",
+      "documentation": "https://docs.z.ai/devpack/overview",
+      "models": [
+        "glm-5.3",
+        "glm-5.3-flash",
+        "glm-5.4"
+      ],
+      "apiHostname": "api.z.ai",
+      "sameHostRegistryIds": [
+        "zai"
+      ]
+    },
+    {
+      "catalogProviderId": "zeldoc",
+      "documentation": "https://docs.zeldoc.ai",
+      "models": [
+        "zdev"
+      ],
+      "apiHostname": "api.zeldoc.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "zenmux",
+      "documentation": "https://docs.zenmux.ai",
+      "models": [
+        "z-ai/glm-4.6v-flash-free",
+        "z-ai/glm-4.7-flash-free"
+      ],
+      "apiHostname": "zenmux.ai",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "zhipuai",
+      "documentation": "https://docs.bigmodel.cn/cn/guide/start/pricing",
+      "models": [
+        "glm-4.5-flash",
+        "glm-4.6v-flash",
+        "glm-4.7-flash"
+      ],
+      "apiHostname": "open.bigmodel.cn",
+      "sameHostRegistryIds": []
+    },
+    {
+      "catalogProviderId": "zhipuai-coding-plan",
+      "documentation": "https://docs.bigmodel.cn/cn/coding-plan/overview",
+      "models": [
+        "glm-5.3",
+        "glm-5.3-flash",
+        "glm-5.4"
+      ],
+      "apiHostname": "open.bigmodel.cn",
+      "sameHostRegistryIds": []
+    }
+  ]
+}

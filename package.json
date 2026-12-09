@@ -16,6 +16,7 @@
     "probe-fixture.mjs",
     "bench/replay-log-probes.mjs",
     "bench/receipts/matched-coverage-probe-seed-7.json",
+    "bench/receipts/models-dev-shortlist-2026-12-09.json",
     "bench/receipts/openrouter-free-endpoint-providers.json",
     "bench/receipts/whitespace-packet-lines.json",
     "bench/receipts/sample-cutoff-groq.json",
