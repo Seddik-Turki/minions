@@ -2,23 +2,8 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const catalogUrl = 'https://models.dev/api.json';
-try {
-  const args = process.argv.slice(2);
-  if (args.length > 1) throw Error('Usage: node bench/survey-provider-leads.mjs [models-dev-api.json]');
-  let bytes;
-  if (args.length) {
-    bytes = await readFile(args[0]);
-  } else {
-    const response = await fetch(catalogUrl, {
-      headers: {'User-Agent':'Minions-provider-research/0.3'},
-      signal: AbortSignal.timeout(30000),
-    });
-    if (!response.ok) throw Error('Models.dev catalog returned HTTP ' + response.status);
-    bytes = Buffer.from(await response.arrayBuffer());
-  }
+function survey(bytes, known) {
   const catalog = JSON.parse(bytes);
-  const registry = JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
-  const known = new Set(registry.map(provider => provider.id));
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
   let modelListings = 0;
@@ -34,10 +19,52 @@ try {
     }).sort();
     if (models.length) leads.push({catalogProviderId:id, documentation:provider.doc ?? null, models});
   }
-  console.log(JSON.stringify({
+  return {
     catalogUrl, sha256:createHash('sha256').update(bytes).digest('hex'),
     providers:Object.keys(catalog).length, modelListings, leads,
-  },null,2));
+  };
+}
+
+function difference(left, right) {
+  const indexed = new Map(right.map(lead => [lead.catalogProviderId, new Set(lead.models)]));
+  return left.flatMap(lead => {
+    const previous = indexed.get(lead.catalogProviderId);
+    const models = lead.models.filter(model => !previous?.has(model));
+    return models.length ? [{...lead, models}] : [];
+  });
+}
+
+try {
+  const args = process.argv.slice(2);
+  const compare = args[0] === '--since-catalog';
+  if (compare) args.shift();
+  const previousFile = compare ? args.shift() : undefined;
+  if ((compare && !previousFile) || args.length > 1 || args.some(arg => arg.startsWith('--'))) {
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--since-catalog PREVIOUS.json] [CURRENT.json]');
+  }
+  const registry = JSON.parse(await readFile(new URL('../providers.json',import.meta.url),'utf8'));
+  const known = new Set(registry.map(provider => provider.id));
+  let bytes;
+  if (args.length) {
+    bytes = await readFile(args[0]);
+  } else {
+    const response = await fetch(catalogUrl, {
+      headers: {'User-Agent':'Minions-provider-research/0.3'},
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw Error('Models.dev catalog returned HTTP ' + response.status);
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  const current = survey(bytes, known);
+  if (previousFile) {
+    const previous = survey(await readFile(previousFile), known);
+    const {leads, ...summary} = current;
+    console.log(JSON.stringify({...summary, previousSha256:previous.sha256,
+      added:difference(leads, previous.leads), removed:difference(previous.leads, leads),
+    },null,2));
+  } else {
+    console.log(JSON.stringify(current,null,2));
+  }
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

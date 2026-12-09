@@ -814,3 +814,23 @@ test('saved JSON Lines answer has five correct verdicts and four confirmed rows'
     assert.equal(reply.stdout,'');
   }
 });
+
+test('provider catalog comparison reports changed eligibility per provider and model', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-provider-catalog-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const model = input => ({tool_call:true,cost:{input,output:0}});
+  const before = {one:{models:{old:model(0),same:model(0),changed:model(1)}},two:{models:{same:model(0)}}};
+  const after = {one:{models:{same:model(0),changed:model(0),unknown:model(null)}},groq:{models:{new:model(0)}}};
+  const save = (name,value) => writeFile(join(dir,name),JSON.stringify(value));
+  await save('before',before);
+  await save('after',after);
+  const run = name => JSON.parse(execFileSync(process.execPath,[script,'--since-catalog','before',name],{cwd:dir}));
+  const ids = leads => leads.map(({catalogProviderId,models}) => [catalogProviderId,models]);
+  const changed = run('after');
+  assert.deepEqual(ids(changed.added),[['one',['changed']]]);
+  assert.deepEqual(ids(changed.removed),[['one',['old']],['two',['same']]]);
+  const same = run('before');
+  assert.equal(same.previousSha256,same.sha256);
+  assert.deepEqual([same.added,same.removed],[[],[]]);
+});
