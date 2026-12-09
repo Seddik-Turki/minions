@@ -877,3 +877,22 @@ test('provider discovery can compare both snapshots with deprecated listings exc
   assert.deepEqual(run('--exclude-deprecated','new').leads[0].models,['fresh','kept']);
   assert.deepEqual(run('--since-catalog','old','new').removed,[]);
 });
+
+test('malformed model listings cannot produce a removal report or a saved baseline', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-malformed-listing-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const before = {example:{models:{same:{tool_call:true,cost:{input:0,output:0}}}}};
+  await writeFile(join(dir,'before'),JSON.stringify(before));
+  for (const [id,value] of [['example',null],['example',[]],['groq','truncated']]) {
+    await writeFile(join(dir,'bad'),JSON.stringify({[id]:{models:{same:value}}}));
+    for (const [previous,current] of [['before','bad'],['bad','before']]) {
+      const result = spawnSync(process.execPath,[script,'--since-catalog',previous,current,'--save-catalog','saved'],
+        {cwd:dir,encoding:'utf8'});
+      assert.equal(result.status,1);
+      assert.equal(result.stdout,'');
+      assert.ok(result.stderr.includes(JSON.stringify([id,'same'])));
+      await assert.rejects(readFile(join(dir,'saved')),{code:'ENOENT'});
+    }
+  }
+});

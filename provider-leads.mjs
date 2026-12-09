@@ -13,13 +13,14 @@ function survey(bytes, known, excludeDeprecated) {
   for (const id of Object.keys(catalog).sort()) {
     const provider = catalog[id];
     if (!record(provider?.models)) throw Error('Missing model listings for ' + id);
-    modelListings += Object.keys(provider.models).length;
-    if (known.has(id)) continue;
-    const models = Object.keys(provider.models).filter(key => {
-      const model = provider.models[key];
-      return model?.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0 &&
-        !(excludeDeprecated && model.status === 'deprecated');
-    }).sort();
+    const models = [];
+    for (const [key, model] of Object.entries(provider.models)) {
+      if (!record(model)) throw Error('Invalid model listing for ' + JSON.stringify([id,key]));
+      modelListings++;
+      if (!known.has(id) && model.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0 &&
+          !(excludeDeprecated && model.status === 'deprecated')) models.push(key);
+    }
+    models.sort();
     if (models.length) leads.push({catalogProviderId:id, documentation:provider.doc ?? null, models});
   }
   return {
