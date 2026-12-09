@@ -3972,3 +3972,49 @@ for width, (requests, replies) in strategies.items():
     req, ans = token_cost(requests), token_cost(replies)
     print(width, len(initial) + len(requests) + len(replies), first, req, ans, first + req + ans)
 ```
+
+### Can two airports certify the destination with the most distinct aircraft?
+
+Across the 12 months of the pinned flights export, **none of the 36 single-airport outages yielded a unique winner from these bounds**. This models an outage after all three airports sent destination counts. The coordinator still has complete aircraft ID lists from both surviving airports. If their union contains V aircraft and the offline airport reported M, the citywide count is between max(V, M) and V + M inclusive. Keep every destination whose upper bound reaches the largest lower bound so a possible tie survives.
+
+| Airport whose IDs are missing | Months certified out of 12 | Remaining destinations per month | Overlap counts across 12 months |
+|---|---:|---:|---:|
+| EWR | 0 | 4-13 | 91 |
+| JFK | 0 | 3-6 | 51 |
+| LGA | 0 | 6-11 | 92 |
+
+Once the airport reconnects, it can return one overlap count per remaining destination if it receives or already holds the surviving airports' union of IDs for that destination. Subtracting the overlap from V + M recovered ORD and its exact aircraft count in all 36 scenarios. The 234 counts measure reply contents only. Supplying the visible IDs to the returning airport also incurs traffic.
+
+Run this continuation after loading the pinned export into `months` and defining `leaders` in the preceding aircraft-ranking replay.
+
+```python
+for offline in ("EWR", "JFK", "LGA"):
+    certified = []
+    candidate_counts = []
+    for month, airports in sorted(months.items()):
+        visible = defaultdict(set)
+        for origin, inventory in airports.items():
+            if origin != offline:
+                for dest, ids in inventory.items():
+                    visible[dest].update(ids)
+        counts = {dest: len(ids) for dest, ids in airports[offline].items()}
+        bounds = {}
+        for dest in counts.keys() | visible.keys():
+            seen, missing = len(visible[dest]), counts.get(dest, 0)
+            bounds[dest] = (max(seen, missing), seen + missing)
+        floor = max(lo for lo, hi in bounds.values())
+        candidates = sorted(dest for dest, (lo, hi) in bounds.items() if hi >= floor)
+        truth = {dest: len(set().union(*(inv.get(dest, ()) for inv in airports.values())))
+                 for dest in bounds}
+        assert set(leaders(truth)).issubset(candidates)
+        if len(candidates) == 1:
+            certified.append(month)
+        candidate_counts.append(len(candidates))
+        recovered = {}
+        for dest in candidates:
+            # Offline airport, once reachable, checks the coordinator's visible ID set.
+            overlap = len(visible[dest].intersection(airports[offline].get(dest, ())))
+            recovered[dest] = bounds[dest][1] - overlap
+        assert leaders(recovered) == leaders(truth) and max(recovered.values()) == max(truth.values())
+    print(offline, len(certified), min(candidate_counts), max(candidate_counts), sum(candidate_counts))
+```
