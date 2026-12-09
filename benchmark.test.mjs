@@ -1026,3 +1026,23 @@ test('provider modality lookup requires an explicit input and compares like-for-
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');
 });
+
+test('provider token budget requires all three explicit limits including combined context',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-provider-capacity-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const model=limit=>({tool_call:true,cost:{input:0,output:0},limit});
+  const exact={context:30,input:20,output:10};
+  const models={exact:model(exact),unknown:model({context:30,output:10}),string:model({...exact,input:'20'})};
+  for (const field of Object.keys(exact)) models[field]=model({...exact,[field]:exact[field]-1});
+  await writeFile(join(dir,'catalog'),JSON.stringify({p:{models}}));
+  const run=cap=>spawnSync(process.execPath,[script,'--token-budget',cap,'catalog'],{cwd:dir,encoding:'utf8'});
+  const fit=run('20,10');
+  assert.equal(fit.status,0,fit.stderr);
+  assert.deepEqual(JSON.parse(fit.stdout).leads[0].models,['exact']);
+  for (const cap of ['20','20,0','1.5,10','20,10,1','9007199254740991,1']) {
+    const result=run(cap);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+  }
+});
