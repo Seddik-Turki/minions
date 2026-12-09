@@ -65,6 +65,7 @@
     "bench/replay-flight-dispatch.py",
     "bench/replay-aircraft-recovery.py",
     "bench/survey-provider-leads.mjs",
+    "bench/merge-log-transitions.py",
     "bench/replay-bgl-recovery.py",
     "bench/replay-bgl-tag-leaders.py",
     "bench/replay-bgl-node-owners.py",

@@ -4194,6 +4194,8 @@ byte_cost = sum(row[int(len(pair[1].encode()) < len(pair[0].encode()))]
 print("choose by bytes:", byte_cost)
 ```
 
+To merge saved replies, put one complete packet on each JSONL line and run `python bench/merge-log-transitions.py replies.jsonl --slices 48`. Slice IDs start at zero and replies may arrive in any order. The output reports sorted transition counts, missing slice IDs and whether the counts are exact or lower bounds.
+
 ### Can a timed-out log worker create a false alert sequence?
 
 Withhold one of the 48 slice replies in turn. If the coordinator treats the timeout as an empty slice and joins the surviving neighbors, **19 of 48 outages overcount at least one ordered tag pair**. Six invent a pair that never occurs anywhere in the 4,747,963-record archive. For example, withholding slice 4 (physical lines 300,001 through 400,000) makes `KERNDTLB` appear to lead directly into `KERNSTOR`.

@@ -1,0 +1,103 @@
+"""Merge complete JSONL slice replies from a distributed tag-transition count."""
+
+import argparse
+from collections import Counter, defaultdict
+from itertools import pairwise
+import json
+from pathlib import Path
+
+
+def tags_valid(tags):
+    return isinstance(tags, list) and all(isinstance(tag, str) and tag for tag in tags)
+
+
+def read_summary(ends, rows):
+    if not tags_valid(ends) or len(ends) not in (0, 2) or not isinstance(rows, list):
+        raise ValueError("expected endpoints and transition rows")
+    counts = Counter()
+    balance = Counter()
+    neighbors = defaultdict(set)
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 3 or not tags_valid(row[:2]):
+            raise ValueError("expected [fromTag,toTag,count]")
+        left, right, count = row
+        if left == right or type(count) is not int or count < 1 or (left, right) in counts:
+            raise ValueError("expected a distinct change with a positive integer count")
+        counts[left, right] = count
+        balance[left] += count
+        balance[right] -= count
+        neighbors[left].add(right)
+        neighbors[right].add(left)
+    if not ends:
+        if rows:
+            raise ValueError("empty slice has transitions")
+        return ends, counts
+    first, last = ends
+    balance[first] -= 1
+    balance[last] += 1
+    seen = {first}
+    todo = [first]
+    while todo:
+        for tag in neighbors[todo.pop()] - seen:
+            seen.add(tag)
+            todo.append(tag)
+    if any(balance.values()) or set(neighbors) - seen:
+        raise ValueError("transition counts cannot form a walk with those endpoints")
+    return ends, counts
+
+
+def merge(lines, slices):
+    replies = {}
+    for number, line in enumerate(lines, 1):
+        try:
+            packet = json.loads(line)
+            if not isinstance(packet, list) or len(packet) not in (2, 3):
+                raise ValueError("expected [slice,runs] or [slice,endpoints,counts]")
+            i = packet[0]
+            if type(i) is not int or not 0 <= i < slices or i in replies:
+                raise ValueError("duplicate or out-of-range slice ID")
+            if len(packet) == 3:
+                replies[i] = read_summary(packet[1], packet[2])
+            else:
+                runs = packet[1]
+                if not tags_valid(runs) or any(a == b for a, b in pairwise(runs)):
+                    raise ValueError("expected consecutive distinct tag runs")
+                ends = [runs[0], runs[-1]] if runs else []
+                replies[i] = ends, Counter(pairwise(runs))
+        except ValueError as exc:
+            raise ValueError(f"reply line {number}: {exc}") from exc
+    missing = []
+    total = Counter()
+    last = None
+    for i in range(slices):
+        if i not in replies:
+            missing.append(i)
+            last = None
+            continue
+        ends, counts = replies[i]
+        total.update(counts)
+        if ends:
+            if last is not None and last != ends[0]:
+                total[last, ends[0]] += 1
+            last = ends[-1]
+    return {"status": "lower_bound" if missing else "exact", "missingSlices": missing,
+            "transitions": [[a, b, n] for (a, b), n in sorted(total.items())]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("replies", type=Path, help="UTF-8 JSONL file of complete replies in any order")
+    parser.add_argument("--slices", required=True, type=int, help="number of slices, numbered from zero")
+    args = parser.parse_args()
+    if args.slices < 1:
+        parser.error("--slices must be positive")
+    try:
+        with args.replies.open(encoding="utf-8-sig") as source:
+            result = merge(source, args.slices)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{exc}\n")
+    print(json.dumps(result, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()
