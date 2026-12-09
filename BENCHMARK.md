@@ -7780,3 +7780,48 @@ for arm in ('direct', 'neutral'):
                  direction(combined(e), combined(b))] += 1
     print(arm, dict(sizes), dict(outcomes))
 ```
+
+## Would previous runs on the same fixture tell the host when to delegate?
+
+Using the 54 saved Claude Code sessions, compare explicit delegation with a baseline on the same fixture and repeat. Choose delegation when its combined token total was lower across the available pairs where both arms passed strict grading. Use the baseline on ties or with no qualifying history. Score the selected arm on every held-out repeat, including failures. The table counts host and worker tokens, including host cache usage.
+
+| Baseline and available history | Delegations on small / large / late fixtures | Strict passes out of 18 | Selected tokens | Always using the baseline |
+|---|---:|---:|---:|---:|
+| Direct inspection, other five repeats | 0 / 0 / 6 | 18 | 2,100,165 | 2,186,067 |
+| Direct inspection, earlier repeats only | 0 / 0 / 5 | 18 | 2,137,176 | 2,186,067 |
+| Host chooses tools, other five repeats | 0 / 0 / 0 | 17 | 1,252,673 | 1,252,673 |
+| Host chooses tools, earlier repeats only | 0 / 0 / 0 | 17 | 1,252,673 | 1,252,673 |
+
+Starting with direct inspection, the earlier-repeat rule saved 48,891 tokens across the 18 selected sessions. All five delegations were on the late-evidence fixture after its first repeat. Starting with the host choosing tools, the same rule kept that baseline on every repeat. This retrospective comparison assumes paired calibration runs and their grades are already available. Their collection cost is outside the selected totals. The three fixtures repeat the same tasks, so the study does not establish how accurately a router could recognize a similar task in a new project.
+
+```python
+import json
+from collections import Counter
+from pathlib import Path
+
+runs = json.loads(Path('bench/receipts/matched-direct-vs-minions-2026-11-29.json').read_bytes())['runs']
+def cost(r):
+    w = r['worker']
+    assert w['incompleteUsageTurns'] == 0 and w['turns'] == r['workerCalls']
+    return r['tokens']['total'] + w['inputTokens'] + w['outputTokens']
+
+from itertools import product
+
+for baseline, history in product(('direct', 'neutral'), ('held-out', 'earlier')):
+    scores = Counter()
+    choices = Counter()
+    for size in ('small', 'large', 'late'):
+        rows = {(r['arm'], r['repeat']): r for r in runs if r['size'] == size}
+        repeats = range(1, 7)
+        for held in repeats:
+            available = [i for i in repeats if i != held] if history == 'held-out' else range(1, held)
+            train = [i for i in available if all(
+                rows[a, i]['strict']['passed'] for a in (baseline, 'explicit'))]
+            delegate = sum(cost(rows['explicit', i]) - cost(rows[baseline, i]) for i in train) < 0
+            chosen = rows['explicit' if delegate else baseline, held]
+            choices[size] += delegate
+            for label, r in [('policy', chosen), ('baseline', rows[baseline, held])]:
+                scores[label, 'pass'] += r['strict']['passed']
+                scores[label, 'tokens'] += cost(r)
+    print(baseline, history, dict(choices), dict(scores))
+```
