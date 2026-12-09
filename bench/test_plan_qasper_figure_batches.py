@@ -39,6 +39,17 @@ class FigurePlannerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     planner["plan"]({"paper1": paper})
 
+    def test_shared_calls_reorder_batches_to_reduce_image_loads(self):
+        batches = [
+            {"questionId": q, "batchNumber": 1, "question": q, "images": list(images)}
+            for q, images in zip(("q1", "q2", "q3", "q4"), ("ab", "bc", "ba", "cb"))
+        ]
+        calls = list(planner["shared_calls"]("paper", batches, 2))
+        self.assertEqual(calls, [
+            ["paper", ["a", "b"], [["q1", 1, "q1", [0, 1]], ["q3", 1, "q3", [1, 0]]]],
+            ["paper", ["b", "c"], [["q2", 1, "q2", [0, 1]], ["q4", 1, "q4", [1, 0]]]],
+        ])
+
     def test_inline_retry_preserves_second_batch_filenames(self):
         captions = ["a", "b", "c", "d", "e"]
         question = {"question_id": "q", "question": "Compare.", "answers": [
