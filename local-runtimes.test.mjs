@@ -156,6 +156,21 @@ test('a model the runtime does not list is not registered at all', async t => {
   assert.equal(fixture.chats().length, 0);
 });
 
+test('ordinary delegation reports why its only configured local worker is unavailable', async t => {
+  for (const listed of [false, true]) {
+    const fixture = await startRuntime(t, {kind:'lmstudio', models:listed ? ['selected'] : [], toolCalls:false});
+    setEnv(t, {SIDEKICK_LMSTUDIO_MODEL:'selected', SIDEKICK_LMSTUDIO_URL:fixture.url});
+    const worker = await freshWorker();
+    // Keep the fixture's configured runtime and remove unrelated hosted routes.
+    worker.routes.splice(0, worker.routes.length, ...worker.routes.filter(r => r.platform === 'lmstudio'));
+    const result = await worker.delegate({task:'Read the code', terminalOutput:'code 777'});
+    assert.equal(result.reasonCode, listed ? 'routes_exhausted' : 'no_routes_configured');
+    assert.match(result.reason, listed ? /did not make the requested tool call/ : /does not list model selected/);
+    assert.match(result.reason, /free-sidekick connect local/);
+    assert.equal(fixture.chats().length, 0);
+  }
+});
+
 test('a runtime that stalls after sending headers times out instead of hanging', async t => {
   const stalled = await startRuntime(t, {kind: 'lmstudio', hang: 'chat'});
   const lists = await startRuntime(t, {kind: 'llamacpp', hang: 'models'});

@@ -1505,6 +1505,14 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     reasonCode='retry_after_reset';
     reason=`${resets.length} eligible route(s) are cooling down; ${inertIds.size} cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.`;
   }
+  if (!onlyRoute && (reasonCode === 'no_routes_configured' || reasonCode === 'routes_exhausted')) {
+    const localErrors = Object.entries(localSetupErrors);
+    if (localErrors.length) {
+      const details = localErrors.map(([id, error]) => localRuntimes[id].label + ': ' + error);
+      reason = (reasonCode === 'no_routes_configured' ? 'No worker is connected.' : reason + '.') +
+        ' ' + details.join(' ') + ' Retry free-sidekick connect local after checking the runtime.';
+    }
+  }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
   if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (OpenCode reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
