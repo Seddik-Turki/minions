@@ -5922,3 +5922,42 @@ for rows in groups.values():
     totals[1] += b
 print(len(groups), positive, no_clock_witness, *totals, faster, slower)
 ```
+
+### Which carrier-days need a follow-up after eight inspections?
+
+Give each worker up to eight arrival-delay inspections per carrier-day. The worker reports `found` when it sees a blank, `clear` when it exhausts the roster without one, and `pending` when the allowance runs out with rows still unread. The coordinator can queue only the pending carrier-days. Reuse the departure-clock index and within-group order defined above.
+
+| Order | Verified alerts | Verified clear | Pending | Actual alerts among pending | Inspections |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Export | 165 | 1,488 | 3,779 | 1,770 | 34,015 |
+| Blank departure clock first | 1,653 | 1,488 | 2,291 | 282 | 23,268 |
+
+The index removes 1,488 follow-ups and saves 10,747 inspections in the first pass. Both orders clear exactly the same carrier-days because a negative requires checking the entire roster. After the indexed pass, the coordinator can certify between **1,653 and 3,944** positive carrier-days from the returned verdicts alone. The full scan finds 1,935. Treating every pending response as clear would miss 282 alerts. Even at 128 inspections per carrier-day, the indexed pass leaves 515 pending, including 23 actual alerts.
+
+Continue the preceding replay. The full roster supplies the truth for scoring each bounded review.
+
+```python
+def review_prefix(rows, cap):
+    for i, (_, missing) in enumerate(rows[:cap], 1):
+        if missing:
+            return 'found', i
+    return ('clear' if len(rows) <= cap else 'pending'), min(len(rows), cap)
+
+assert review_prefix([(False, False), (False, True)], 1) == ('pending', 1)
+assert review_prefix([(False, False)], 1) == ('clear', 1)
+assert review_prefix([(False, False), (False, True)], 2) == ('found', 2)
+for cap in (1, 8, 32, 128):
+    for policy in ('export', 'clock'):
+        counts = dict.fromkeys(('found', 'clear', 'pending'), 0)
+        hidden = reads = 0
+        for rows in groups.values():
+            roster = rows if policy == 'export' else sorted(rows, key=lambda row: not row[0])
+            verdict, inspected = review_prefix(roster, cap)
+            truth = any(missing for _, missing in rows)
+            assert verdict == 'pending' or (verdict == 'found') == truth
+            counts[verdict] += 1
+            hidden += verdict == 'pending' and truth
+            reads += inspected
+        assert sum(counts.values()) == 5432 and counts['found'] + hidden == 1935
+        print(cap, policy, counts['found'], counts['clear'], counts['pending'], hidden, reads)
+```
