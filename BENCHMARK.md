@@ -1538,6 +1538,49 @@ For integer minutes, the worker correctly identified 59. The cumulative count ri
 
 Asked about tenth-minute measurements on the same table, the worker correctly identified all ten feasible values from 58.1 through 59.0. One of its examples nevertheless assigned rank 190 to 59.0 when the two values were 58.9 and 59.0. Sorting puts 58.9 first. Two values of 59.0 do attain the upper endpoint. This follow-up used two requests, 1,394 input tokens and 1,348 output tokens. The parent accepted the integer answer and marked the follow-up incorrect for its faulty example. Both turns used the worker's file-reading tool. The [two-turn receipt](bench/receipts/airport-percentile-precision.json) includes the table, prompts, answers and per-turn usage. These are recorded worker tokens from one conversation.
 
+### What can a coordinator certify after losing an airport percentile worker?
+
+Suppose an airport sends its observed flight count and local nearest-rank 95th percentile, then goes offline. The surviving airports still have their recorded delays. Across 118 multi-airport airline-months, withholding each participating airport in turn produced 332 outages. With only the missing airport's count, the coordinator could decide whether the pooled percentile exceeded 60 minutes in 129 outages. Keeping its percentile as well settled 284: 63 at or below 60 and 221 above. The other 48 could go either way. Only 15 outages fixed the exact pooled percentile.
+
+For example, January AA's JFK worker reported 1,230 flights and a local percentile of 66 minutes. With JFK offline, the surviving data narrowed the citywide percentile to 58 through 66 minutes. The full-data value was 59. Substituting that full-data value in an outage report would overstate what the coordinator knew.
+
+The bounds use just two facts about the missing sorted rows: the value at local rank k is q, and the rows are ordered. For the lowest possible pooled percentile, put the first k−1 missing observations below every surviving value and q, then put the rest at q. For the highest, put the first k at q and the rest above every surviving value and q. Both completions keep the reported local percentile. The replay uses infinities as ordering sentinels. Finite integers beyond the observed range give the same pooled endpoints here. The counts measure conclusions justified by the data, with complete survivor information and no assumed delay range.
+
+Append to the exact citywide percentile replay.
+
+```python
+from collections import Counter
+
+outcomes = Counter()
+for (month, carrier), airports in groups.items():
+    if len(airports) < 2:
+        continue
+    ordered = {a: sorted(v) for a, v in airports.items()}
+    pooled = sorted(v for rows in ordered.values() for v in rows)
+    target = rank(len(pooled))
+    actual = pooled[target-1]
+    for offline, omitted in ordered.items():
+        survivors = [v for a, rows in ordered.items() if a != offline for v in rows]
+        n = len(omitted)
+        k = rank(n)
+        q = omitted[k-1]
+        low_fill = [float("-inf")]*(k-1) + [q]*(n-k+1)
+        high_fill = [q]*k + [float("inf")]*(n-k)
+        low = sorted(survivors + low_fill)[target-1]
+        high = sorted(survivors + high_fill)[target-1]
+        assert low <= actual <= high
+        known = sum(v <= 60 for v in survivors)
+        outcomes["count_only_decided"] += known >= target or known + n < target
+        outcomes["outages"] += 1
+        outcomes["exact"] += low == high
+        outcomes["at_most_60"] += high <= 60
+        outcomes["above_60"] += low > 60
+        outcomes["undecided"] += low <= 60 < high
+        if (month, carrier) == (1, "AA"):
+            print(offline, n, q, low, high, actual)
+print(sorted(outcomes.items()))
+```
+
 ### How many late departures recovered by arrival?
 
 For a before-and-after dashboard, have each airport worker classify departure and arrival **on the same flight**. The threshold here is at least 15 minutes late, and both delays must be recorded. Of 327,346 qualifying flights, **14,543 departed late and arrived under the threshold**, while 22,223 crossed the threshold in the other direction. The net increase of 7,680 late flights hides both transitions.
