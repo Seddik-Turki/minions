@@ -4347,3 +4347,46 @@ for month, shards in sorted(months.items()):
         ordered += sure == possible and all(ranks[t][0] == ranks[t][1] for t in sure)
     print(month.decode(), sorted(t.decode() for t in actual), complete, ordered)
 ```
+
+### Does triaging the most frequent alerts find the tags affecting the most nodes?
+
+On six months of Blue Gene/L logs, the monthly top-three lists agreed in four months. Across all six months, ranking by event rows retrieved 17 of the 19 month/tag entries that qualified by distinct affected nodes. Both rankings include ties at the cutoff and use the same tagged rows with a known node ID.
+
+- In August, APPUNAV appeared exactly once on each of 1,024 nodes. It ranked fifth by event count and tied for second by node count. Four tags qualified for the top three by reach.
+- In October, KERNMNTF ranked second by frequency (1,667 events) but fourth by reach (979 nodes). KERNREC had fewer events (1,024), each on a different node, and ranked second by reach. A worker asked only for the three most frequent tags would omit KERNREC.
+
+For a triage handoff, specify whether the question is about alert volume or affected machines before the worker trims its list. Even adding node counts to the three most frequent tags leaves the two omitted tags unavailable to the coordinator.
+
+Replay on the pinned BGL ZIP with Python 3.11 or later:
+
+```python
+import hashlib, sys, zipfile
+from collections import Counter, defaultdict
+
+rows = defaultdict(Counter)
+nodes = defaultdict(lambda: defaultdict(set))
+with open(sys.argv[1], "rb") as source:
+    assert hashlib.file_digest(source, "sha256").hexdigest() == "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
+    source.seek(0)
+    with zipfile.ZipFile(source) as archive, archive.open("BGL.log") as log:
+        for line in log:
+            tag, _, date, node, _ = line.split(None, 4)
+            month = date[:7]
+            if tag == b"-" or node in (b"-", b"NULL") or not b"2005.07" <= month <= b"2005.12":
+                continue
+            rows[month][tag] += 1
+            nodes[month][tag].add(node)
+
+def top_tags(scores, k):
+    cutoff = sorted(scores.values(), reverse=True)[k-1]
+    return {tag for tag, score in scores.items() if score >= cutoff}
+
+for month, events in sorted(rows.items()):
+    reach = {tag: len(ids) for tag, ids in nodes[month].items()}
+    frequent, widespread = top_tags(events, 3), top_tags(reach, 3)
+    missing = sorted(widespread - frequent)
+    print(month.decode(), len(frequent), len(widespread), len(frequent & widespread),
+          [(tag.decode(), events[tag], reach[tag]) for tag in missing])
+    for tag in sorted(frequent ^ widespread):
+        print(tag.decode(), events[tag], reach[tag], 1 + sum(n > events[tag] for n in events.values()), 1 + sum(n > reach[tag] for n in reach.values()))
+```
