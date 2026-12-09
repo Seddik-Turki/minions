@@ -50,6 +50,20 @@ class FigurePlannerTests(unittest.TestCase):
             ["paper", ["b", "c"], [["q2", 1, "q2", [0, 1]], ["q4", 1, "q4", [1, 0]]]],
         ])
 
+    def test_missing_figure_rebuilds_offsets_and_keeps_deferred_batch_numbers(self):
+        figures = [{"caption": c, "file": c} for c in "ABCD"]
+        question = {"question_id": "q", "question": "Compare.", "answers": [
+            {"answer": {"evidence": ["FLOAT SELECTED: " + c for c in "ABCD"]}}
+        ]}
+        paper = {"figures_and_tables": figures, "qas": [question]}
+        recover = planner["missing_figure_plan"]
+        report = recover({"p": paper, "other": paper}, "p", "C", 2)
+        self.assertEqual([(b["batchNumber"], b["batchCount"], b["images"])
+                          for b in report["deferredBatches"]], [(1, 2, ["A", "B", "C"])])
+        self.assertEqual(report["readyCalls"], [["p", ["D"], [["q", 2, "Compare.", [0]]]]])
+        with self.assertRaisesRegex(ValueError, "No figure batch"):
+            recover({"p": paper}, "p", "absent", 2)
+
     def test_inline_retry_preserves_second_batch_filenames(self):
         captions = ["a", "b", "c", "d", "e"]
         question = {"question_id": "q", "question": "Compare.", "answers": [

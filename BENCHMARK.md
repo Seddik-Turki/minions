@@ -7859,6 +7859,8 @@ for limit in range(1, 5):
 
 Suppose a coordinator knows before dispatch that one paper-local image is unavailable. Holding every call that mentions the image also holds batches that only need the remaining attachments. A coordinator with the original numbered roster can build a fresh call from those unaffected batches, preserving each task's image order and rebuilding offsets into the smaller roster.
 
+Run `python bench/plan-qasper-figure-batches.py ARCHIVE --shared-figure-calls 4 --missing-figure 1903.10318 5-Table3-1.png` before dispatch. The JSON report covers that paper only. Send the packets in `readyCalls` and retain `deferredBatches` for retry when the file returns.
+
 The pinned archive has 289 distinct paper-local images. With each image withheld in turn, count a question as blocked if any of its batches is held. The last two columns sum over separate outage scenarios.
 
 | Maximum batches per call | Outages where splitting frees a question | Additional batches ready | Additional complete questions ready |

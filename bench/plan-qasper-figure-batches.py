@@ -191,6 +191,21 @@ def shared_calls(paper, batches, limit, inline_image_names=False):
         yield figure_call(paper, [batches[i] for i in group], inline_image_names)
 
 
+def missing_figure_plan(papers, paper, filename, limit, inline_image_names=False):
+    if paper not in papers:
+        raise ValueError(f"Unknown paper ID: {paper}")
+    ready, deferred = [], []
+    for batch in plan({paper: papers[paper]}, number_batches=True):
+        if filename in batch["images"]:
+            deferred.append(batch)
+        else:
+            ready.append(batch)
+    if not deferred:
+        raise ValueError(f"No figure batch in paper {paper} uses {filename!r}")
+    return {"paperId": paper, "missingImage": filename, "deferredBatches": deferred,
+            "readyCalls": list(shared_calls(paper, ready, limit, inline_image_names))}
+
+
 def retry_figure_batch(papers, paper_id, question_id, number, inline_image_names=False):
     if paper_id not in papers:
         raise ValueError(f"Unknown paper ID: {paper_id}")
@@ -224,11 +239,15 @@ def main():
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     parser.add_argument("--shared-figure-calls", type=int, metavar="MAX_BATCHES",
                         help="export one JSON line per shared call with at most three distinct images")
+    parser.add_argument("--missing-figure", nargs=2, metavar=("PAPER", "FILENAME"),
+                        help="with --shared-figure-calls, report ready calls and deferred batches for this paper only")
     parser.add_argument("--inline-image-names", action="store_true",
                         help="in shared calls and retries, put filenames in each task and derive attachment order by first use")
     parser.add_argument("--include-image-roster", action="store_true",
                         help="include distinct requested filenames per paper in the figure plan")
     args = parser.parse_args()
+    if args.missing_figure and args.shared_figure_calls is None:
+        parser.error("--missing-figure requires --shared-figure-calls")
     if args.include_image_roster and (args.shared_figure_calls is not None or args.retry_figure_batch or args.mixed_evidence_jsonl):
         parser.error("--include-image-roster applies only to figure batch plans")
     if args.inline_image_names and args.shared_figure_calls is None and not args.retry_figure_batch:
@@ -284,6 +303,13 @@ def main():
         if missing:
             parser.exit(1, f"Unknown paper ID: {', '.join(sorted(missing))}\n")
         papers = {key: value for key, value in papers.items() if key in selected}
+    if args.missing_figure:
+        try:
+            report = missing_figure_plan(papers, *args.missing_figure, args.shared_figure_calls, args.inline_image_names)
+        except ValueError as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(report, separators=(",", ":")))
+        return
     mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
     try:
         batches = plan(papers, mixed_evidence, number_batches=args.number_batches or args.shared_figure_calls is not None)
