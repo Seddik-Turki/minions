@@ -8068,3 +8068,44 @@ negative_dates = [date for date in dates if all((site, *date) not in positive fo
 print(negative_dates, sum(inspect(s, d)[0] for s in sites for d in negative_dates))
 print(sum(inspect(s, d)[0] for s in sites for d in dates))
 ```
+
+### Should a worker yield an unfinished airport scan?
+
+Keep the same LGA, JFK, EWR order, but give each airport a bounded turn. After a turn with no match, save the next row position. Visit the next airport and return to unfinished scans in rotation. Stop the entire date on the first witness. For a negative date, finish every airport. Each turn below is a logical handoff with one worker. The model assumes the snapshot and row order remain fixed and that the worker can resume at the saved position.
+
+| Maximum rows per turn | Handoffs | Rows inspected |
+|---:|---:|---:|
+| 1 | 3,537 | 3,537 |
+| 4 | 1,195 | 3,687 |
+| 16 | 609 | 4,268 |
+| 64 | 455 | 6,495 |
+| 256 | 405 | 11,780 |
+| Finish each airport before switching | 399 | 12,033 |
+
+All five bounded policies recover all 365 verdicts. A 16-row turn saved 7,765 inspections at the cost of 210 additional handoffs compared with finishing each airport. In a serial cost model, that trade pays off when an extra handoff costs less than about 37 row inspections (7,765 / 210). Live setup costs and lookup time determine which policy is cheaper on a real system.
+
+Replay after the citywide audit above.
+
+```python
+from collections import deque
+
+for width in (1, 4, 16, 64, 256):
+    calls = inspected = hits = 0
+    for date in dates:
+        queue = deque((site, len(days[site, *date])) for site in ('LGA', 'JFK', 'EWR'))
+        found = False
+        while queue and not found:
+            site, end = queue.popleft()
+            calls += 1
+            start = max(0, end - width)
+            for i in range(end - 1, start - 1, -1):
+                inspected += 1
+                if days[site, *date][i]:
+                    found = True
+                    break
+            if start and not found:
+                queue.append((site, start))
+        assert found == any((site, *date) in positive for site in sites)
+        hits += found
+    print(width, calls, inspected, hits)
+```
