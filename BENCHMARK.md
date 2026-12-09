@@ -5619,3 +5619,65 @@ for threshold in (100, 150, 200):
                 raise AssertionError("stale partition accepted")
     print(threshold, false_yes, false_no, rejected, first)
 ```
+
+### Can a test-suite coverage audit finish with one keyword file offline?
+
+A maintainer asks whether at least half the cases in a JSON Schema draft are negative examples. Give one worker each top-level test file. The coordinator has the complete per-file case counts from the same revision, and each available worker returns the number of cases labeled `valid: false`. Count case occurrences within each draft, excluding optional subdirectories. This measures the composition of the fixtures. It requires no validator execution.
+
+The pinned JSON Schema Test Suite archive has 267 top-level draft/file assignments across seven drafts, including draft-next. Withhold each file in turn and decide the threshold for its own draft. Round the required count up to the next integer when the percentage gives a fraction.
+
+| Required negative share | Certified yes | Certified no | Needs the missing worker |
+|---:|---:|---:|---:|
+| 40% | 177 | 21 | 69 |
+| 50% | 0 | 260 | 7 |
+| 60% | 0 | 267 | 0 |
+
+At 40% in draft-next, the target is 501 of 1,251 cases. With `additionalProperties.json` offline, the other files establish 495 negative examples. The worker only needs to confirm whether at least 6 of its 24 cases are negative. Its actual count is 12, so the draft passes. At 50%, a missing `format.json` leaves a different question: are at least 119 of its 133 cases negative? Its actual count is zero. A coordinator receiving either answer still needs the exact count if the next task asks for the precise share.
+
+Run from the Minions package root with the pinned archive path as the first argument. The replay checks each verdict against every possible negative count for the missing file and verifies the final question against its recorded labels.
+
+```python
+import hashlib
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from runpy import run_path
+from zipfile import ZipFile
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7"
+decide = run_path("bench/check-partition-threshold.py")["decide"]
+drafts = defaultdict(dict)
+with ZipFile(archive) as z:
+    for name in sorted(z.namelist()):
+        parts = name.split("/")
+        if len(parts) != 4 or parts[1] != "tests" or not name.endswith(".json"):
+            continue
+        groups = json.loads(z.read(name))
+        flags = [case["valid"] for group in groups for case in group["tests"]]
+        assert all(type(flag) is bool for flag in flags)
+        drafts[parts[2]][parts[3]] = (len(flags), flags.count(False))
+
+for percent in (40, 50, 60):
+    decisions = Counter()
+    first = None
+    for draft, files in sorted(drafts.items()):
+        total = sum(n for n, _ in files.values())
+        invalid = sum(k for _, k in files.values())
+        threshold = (percent * total + 99) // 100
+        roster = [(name, n) for name, (n, _) in files.items()]
+        for offline, (size, hidden) in files.items():
+            replies = [(name, k) for name, (_, k) in files.items() if name != offline]
+            result = decide(roster, replies, threshold)
+            verdict = result["verdict"]
+            possible = {invalid - hidden + n >= threshold for n in range(size + 1)}
+            assert possible == {"yes": {True}, "no": {False}, "unresolved": {False, True}}[verdict]
+            decisions[verdict] += 1
+            if verdict == "unresolved":
+                needed = result["lastWorkerQuestion"]["atLeast"]
+                assert (hidden >= needed) == (invalid >= threshold)
+                if first is None:
+                    first = draft, offline, total, invalid, threshold, size, hidden, needed
+    print(percent, dict(decisions), first)
+```
