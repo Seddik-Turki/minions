@@ -1072,6 +1072,27 @@ test('numbered reads report the first omitted position and permit the next tool 
   assert.equal(tail.column,9898);
   assert.equal(tail.text,'remainder'+'!'.repeat(110));
 });
+test('overview keeps complete characters in regular samples and the final sample',async t=>{
+  const emoji=String.fromCodePoint(0x1f680);
+  const rows=Array(20).fill('plain');
+  rows[0]='a'.repeat(159)+emoji;
+  rows[2]='b'.repeat(158)+emoji+'tail';
+  rows[19]='z'.repeat(159)+emoji;
+  const file='overview-unicode.txt';
+  await writeFile(path.join(root,file),rows.join('\n'));
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const last=messages.at(-1);
+    const message=last.role==='tool' ? {role:'assistant',content:last.content}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'overview',arguments:JSON.stringify({file})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Report the sampled source lines.',files:[file],onlyRoute:'groq'});
+  const {samples}=JSON.parse(result.answer);
+  assert.equal(samples[0],'1: '+'a'.repeat(159));
+  assert.equal(samples[1],'3: '+'b'.repeat(158)+emoji);
+  assert.equal(samples.at(-1),'20: '+'z'.repeat(159));
+});
 test('a search position leads to consecutive reads deep inside a long line',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'column-memory');
