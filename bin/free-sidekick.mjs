@@ -882,6 +882,8 @@ else switch (command) {
     const file=path.join(packageRoot,'BENCHMARK.md');
     const lines=readFileSync(file,'utf8').split(/\r?\n/);
     const matches=[];
+    const lastLine=lines.length-(lines.at(-1)===''?1:0);
+    let openMatch;
     let total=0, more=false;
     let fence='';
     for(const [index,line] of lines.entries()) {
@@ -892,11 +894,18 @@ else switch (command) {
       }
       if(marker) { fence=marker[1]; continue; }
       const heading=/^ {0,3}#{1,6}\s+(.+?)\s*$/.exec(line);
-      if(!heading || !terms.every(term=>heading[1].toLowerCase().includes(term))) continue;
+      if(!heading) continue;
+      if(openMatch) {
+        openMatch.endLine=index;
+        openMatch=undefined;
+      }
+      if(!terms.every(term=>heading[1].toLowerCase().includes(term))) continue;
       total++;
       if(index+1<=afterLine) continue;
-      if(matches.length<20) matches.push({line:index+1,heading:heading[1]});
-      else more=true;
+      if(matches.length<20) {
+        openMatch={line:index+1,heading:heading[1],endLine:lastLine};
+        matches.push(openMatch);
+      } else more=true;
     }
     console.log(JSON.stringify({file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})}));
     break;

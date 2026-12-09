@@ -33,7 +33,10 @@ test('research search locates real headings in the bundled benchmark', () => {
   assert.equal(found.status,0,found.stderr);
   const report = JSON.parse(found.stdout);
   const lines = readFileSync(report.file,'utf8').split(/\r?\n/);
-  assert.ok(report.matches.some(m=>m.heading.includes('rounded ranking exchange')));
+  const ranking=report.matches.find(m=>m.heading.includes('rounded ranking exchange'));
+  assert.ok(ranking);
+  assert.match(lines[ranking.endLine],/^### Can a coordinator stop asking airports/);
+  assert.match(lines.slice(ranking.line-1,ranking.endLine).join('\n'),/subprocess.run/);
   for(const match of report.matches) assert.equal(lines[match.line-1].replace(/^#+\s+/,''),match.heading);
   assert.equal(JSON.parse(run('no-such-heading-zzzz').stdout).total,0);
   assert.equal(run().status,1);
