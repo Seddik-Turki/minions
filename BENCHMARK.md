@@ -4903,3 +4903,34 @@ for banded in (False, True):
                 stats["sure" if worst <= 3 else "out" if best > 3 else "pending"] += 1
     print(banded, dict(stats), len(messages), token_cost(messages))
 ```
+
+### How much does it cost to preserve exact counts before an airport outage?
+
+Given the complete schedule, sort each airport's served destinations by destination ID for each month. Sending the missing-delay counts in that order cost **4,842 tokens** across 36 monthly packets. Sending only nonzero counts with their zero-based roster positions cost **6,804 tokens**. Of 2,313 scheduled destination entries, 1,629 had a nonzero count. Omitting the other 684 entries saved fewer tokens than it cost to identify the remaining positions.
+
+The dense packet costs 3,958 tokens more than the preceding route-size bounds (884 tokens). In exchange, it preserves every numerator and lets the coordinator compute all eligible rates and ties with its saved denominators. The 884-token summary left 629 membership decisions pending. Both comparisons assume that the complete packets were cached before the outage and both sides share the same schedule snapshot and roster order. The figures measure separate compact JSON bodies including month and origin.
+
+Run with the preceding flight-rate data, JSON body and tokenizer helpers:
+
+```python
+messages = defaultdict(list)
+positions = nonzero = 0
+for m in range(1, 13):
+    for o in ("EWR", "JFK", "LGA"):
+        roster = sorted(d for (month, d), cells in parts.items()
+                        if month == m and cells[o, True] + cells[o, False] > 0)
+        counts = [parts[m, d][o, True] for d in roster]
+        dense = body(m, o, counts)
+        sparse = body(m, o, [[i, n] for i, n in enumerate(counts) if n])
+        messages["dense"].append(dense)
+        messages["sparse"].append(sparse)
+        recovered = [0] * len(roster)
+        for i, n in json.loads(sparse)[2]:
+            recovered[i] = n
+        assert recovered == json.loads(dense)[2] == counts
+        positions += len(roster)
+        nonzero += sum(n > 0 for n in counts)
+print(positions, nonzero)
+for label, bodies in messages.items():
+    print(label, len(bodies), token_cost(bodies))
+```
