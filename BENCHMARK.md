@@ -8819,6 +8819,66 @@ for (const fallback of ['null', 'last']) {
 subprocess.run(['node','-e',codec],input=json.dumps(packets),text=True,check=True)
 ```
 
+### What does a field count catch in a sparse witness reply?
+
+If a complete five-digit exception disappears, the uncounted string still has valid syntax. The parent silently restores the default for that date. Prefix the exception list with its two-digit field count and check that length before accepting any verdict. Require strictly increasing date slots and a witness position below that roster's default last row, with zero reserved for null. An empty exception list is the explicit JSON string `"00"`.
+
+Across the same 906 airport windows, the counted replies reconstructed all positions. Deleting each exception in turn, keeping the original count and valid JSON quotes, produced **11,999 rejected replies**. The count added 641 tokens across the sweep: 22,722 body tokens versus 22,081 without it. The largest counted reply used 50 tokens, and every one stayed below the dense format's 66.
+
+The count can detect loss after encoding. A worker that overlooks a witness before writing its count can still return a consistent but incorrect reply. For example, with roster lengths 8 and 9, `"020100502007"` sets positions 5 and 7. Dropping the second entry and updating the count to `"0101005"` passes validation and yields 5 and 9. This check therefore cannot establish that a worker found every exception.
+
+Append to the preceding sparse replay, using the same tokenizer.
+
+```python
+checked_codec = r"""
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const data = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const two = n => String(n).padStart(2,'0');
+function decode(wire, lengths) {
+    const s = JSON.parse(wire);
+    if (typeof s !== 'string' || /[^0-9]/.test(s) || s.length < 2 ||
+        s.length !== 2 + 5 * Number(s.slice(0,2))) throw Error('count or format');
+    const result = lengths.slice();
+    let prev = 0;
+    for (let i=2; i<s.length; i+=5) {
+        const slot = Number(s.slice(i,i+2)), value = Number(s.slice(i+2,i+5));
+        if (slot <= prev || slot > lengths.length || value >= lengths[slot-1])
+            throw Error('invalid exception');
+        result[slot-1] = value || null;
+        prev = slot;
+    }
+    return result;
+}
+// One of two valid exceptions disappears and the reported count is also changed.
+assert.deepEqual(decode('"020100502007"',[8,9]),[5,7]);
+assert.deepEqual(decode('"0101005"',[8,9]),[5,9]);
+let tokens=0, peak=0, rejected=0, smaller=0;
+for (const days of Object.values(data)) {
+    for (let i=0; i+64<=days.length; i++) {
+        const batch=days.slice(i,i+64);
+        const lengths=batch.map(([n])=>n), truth=batch.map(([,v])=>v);
+        const fields=[];
+        for (const [j,v] of truth.entries()) {
+            if (v !== lengths[j]) fields.push(two(j+1)+String(v??0).padStart(3,'0'));
+        }
+        const digits=two(fields.length)+fields.join('');
+        const wire=JSON.stringify(digits)+'\n';
+        assert.deepEqual(decode(wire,lengths),truth);
+        const cost=enc.encode(wire).length;
+        tokens+=cost; peak=Math.max(peak,cost); smaller+=cost<66;
+        for (let j=0; j<fields.length; j++) {
+            const k=2+5*j;
+            assert.throws(()=>decode(JSON.stringify(digits.slice(0,k)+digits.slice(k+5)),lengths), /count or format/);
+            rejected++;
+        }
+    }
+}
+console.log(tokens,peak,rejected,smaller);
+"""
+subprocess.run(['node','-e',checked_codec],input=json.dumps(packets),text=True,check=True)
+```
+
 ### Can reopening witnesses detect a swap between dates?
 
 Take the last blank arrival-delay row of every airport-day, using null when the group has no blank. Swap two replies from the same airport, then check each non-null position against the intended date. Across all 199,290 pairs of dates, 5,330 swaps exchanged identical values. Of the 193,960 changed pairs, 165,649 had an out-of-range position and 28,311 had positions in range but cited a flight with a recorded delay. Checking just adjacent calendar dates gave 96 unchanged, 835 out of range and 161 rejected by the delay check. Range checks alone missed those 161.
