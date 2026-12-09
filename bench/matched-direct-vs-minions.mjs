@@ -95,7 +95,7 @@ async function run(args) {
   writeFileSync(file, JSON.stringify(merged, null, 2));
 }
 
-const sum = list => list.reduce((a, b) => a + b, 0);
+const tokenCount = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const median = list => { const s = [...list].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 // The shared scorer knows lines 7-9 of the original trace; a fixture that moves the trace shifts cited lines back.
@@ -121,9 +121,10 @@ function summarize(file, size) {
   if (result.status !== 0 || !end) return {incomplete: true, reason: (result.stderr || 'no result event').split('\n')[0].slice(0, 160)};
   const [report] = JSON.parse(result.stdout);
   const turn = report.results[0], usage = end.usage ?? {};
-  const tokens = {input: usage.input_tokens ?? 0, cacheCreation: usage.cache_creation_input_tokens ?? 0,
-    cacheRead: usage.cache_read_input_tokens ?? 0, output: usage.output_tokens ?? 0};
-  tokens.total = sum(Object.values(tokens));
+  const tokens = {input: tokenCount(usage.input_tokens), cacheCreation: tokenCount(usage.cache_creation_input_tokens),
+    cacheRead: tokenCount(usage.cache_read_input_tokens), output: tokenCount(usage.output_tokens)};
+  const components = Object.values(tokens);
+  tokens.total = components.includes(null) ? null : tokenCount(components.reduce((a, b) => a + b, 0));
   let answer;
   try { answer = JSON.parse(turn.answer); } catch { /* strict scoring fails an unparseable answer */ }
   const tools = {};
@@ -162,6 +163,10 @@ function report(args) {
       const format = n => n.toLocaleString('en-US');
       return `${format(median(values))} (${format(Math.min(...values))}–${format(Math.max(...values))})`;
     };
+    const hostStat = field => {
+      const measured = ok.filter(r => r.tokens[field] !== null);
+      return `${stat(r => r.tokens[field], measured)} [${measured.length}/${ok.length}]`;
+    };
     const measured = ok.filter(r => r.trafficComplete && Number.isSafeInteger(r.parentToolResultBytes));
     const toolBytes = stat(r => r.parentToolResultBytes, measured);
     const workerMeasured = ok.filter(({worker, workerCalls}) =>
@@ -169,9 +174,9 @@ function report(args) {
       Number.isSafeInteger(worker.inputTokens) && Number.isSafeInteger(worker.outputTokens) &&
       Number.isSafeInteger(worker.inputTokens + worker.outputTokens));
     const workerTokens = stat(r => r.worker.inputTokens + r.worker.outputTokens, workerMeasured);
-    rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${stat(r => r.tokens.total)} | ${stat(r => r.tokens.output)} | ${toolBytes} [${measured.length}/${ok.length}] | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${workerTokens} [${workerMeasured.length}/${ok.length}] |`);
+    rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${hostStat('total')} | ${hostStat('output')} | ${toolBytes} [${measured.length}/${ok.length}] | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${workerTokens} [${workerMeasured.length}/${ok.length}] |`);
   }
-  console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) | Output | Tool-result bytes [measured/finished] | Host turns | Seconds | Runs with a worker call | Worker tokens [measured/finished] |');
+  console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) [measured/finished] | Output [measured/finished] | Tool-result bytes [measured/finished] | Host turns | Seconds | Runs with a worker call | Worker tokens [measured/finished] |');
   console.log('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   console.log(rows.join('\n'));
   const receiptFile = option(args, '--receipts');

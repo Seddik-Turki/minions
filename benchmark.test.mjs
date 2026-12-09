@@ -1267,3 +1267,22 @@ test('provider token budget requires all three explicit limits including combine
     assert.equal(result.stdout,'');
   }
 });
+
+test('matched report keeps host output when the cache-inclusive total is unknown', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sidekick-host-coverage-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  const complete = {input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 3, output_tokens: 5};
+  const usageRows = [complete, {output_tokens: 1}, {...complete, input_tokens: -2},
+    {...complete, cache_read_input_tokens: Number.MAX_SAFE_INTEGER}, {...complete, output_tokens: null}];
+  const manifest = usageRows.map((usage, i) => ({name: String(i), size: 'small', arm: 'direct'}));
+  await writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
+  for (const [i, usage] of usageRows.entries()) {
+    const result = {type: 'result', subtype: 'success', result: '{}', duration_ms: 10, num_turns: 1, usage};
+    await writeFile(join(dir, i + '.jsonl'), JSON.stringify(result));
+  }
+  const script = fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs', import.meta.url));
+  const text = execFileSync(process.execPath, [script, 'report', '--out', dir], {
+    encoding: 'utf8', env: {...process.env, SIDEKICK_MEMORY: join(dir, 'absent-history')}
+  });
+  assert.ok(text.includes('10 (10–10) [1/5] | 5 (1–5) [4/5]'));
+});
