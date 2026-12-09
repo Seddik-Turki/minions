@@ -1999,6 +1999,61 @@ for slots in (64, 128, 256, 512, 1024, 3911):
     print(slots, peak_storage(slots, tab_lines), peak_storage(slots, trailing_lines))
 ```
 
+### What does enforcing the cache byte limit cost in repeated reviews?
+
+At 512 slots the trailing-whitespace cache reached 37,112 bytes. Enforcing a 36,864-byte limit still produced exactly the same set of source bodies to review on every release. At 256 slots the equivalent byte limit changed the work on 14 of the 27 releases, adding 27 reviews and 112,917 source bytes overall.
+
+Use the same priority order as the spare-slot replay. For the byte-limited worker, admit a complete verified record only when it fits in the remaining space, then continue considering lower-priority records. The comparison worker keeps a fixed number of records. Each byte budget equals the number of slots times the 72 bytes needed for a clear verdict.
+
+| Cache budget (bytes) | Peak retained bytes | Extra reviews | Extra source bytes | Releases with different review sets |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,608 | 4,608 | 3 | 65,628 | 3 |
+| 9,216 | 9,216 | 5 | 52,751 | 5 |
+| 18,432 | 18,432 | 27 | 112,917 | 14 |
+| 36,864 | 36,864 | 0 | 0 | 0 |
+| 73,728 | 73,726 | 0 | 0 | 0 |
+| 281,592 | 281,565 | 0 | 0 | 0 |
+
+These budgets apply to the serialized findings retained between releases. A finding dropped after its last use has no effect on the remaining reviews in this replay. A future release could need it again.
+
+Replay with `trailing_lines` and `releases` from above.
+
+```python
+def admit_findings(order, records, cap):
+    kept = []
+    remaining = cap
+    for key in order:
+        size = len(records[key])
+        if size <= remaining:
+            kept.append(key)
+            remaining -= size
+    return kept
+
+def replay_retention(slots, byte_limit=None):
+    resident = {}
+    missing_by_release = []
+    source_bytes = peak_bytes = 0
+    for rows in releases:
+        current = dict(rows)
+        missing = current.keys() - resident.keys()
+        missing_by_release.append(missing)
+        source_bytes += sum(current[k] for k in missing)
+        candidates = {**resident, **current}
+        order = sorted(candidates, key=lambda k: (k not in current, -candidates[k], k))
+        kept = order[:slots] if byte_limit is None else admit_findings(order, trailing_lines, byte_limit)
+        resident = {k: candidates[k] for k in kept}
+        stored = len(b"".join(trailing_lines[k] for k in kept))
+        assert byte_limit is None or stored <= byte_limit
+        peak_bytes = max(peak_bytes, stored)
+    return missing_by_release, source_bytes, peak_bytes
+
+for slots in (64, 128, 256, 512, 1024, 3911):
+    baseline, base_bytes, _ = replay_retention(slots)
+    actual, sent, peak = replay_retention(slots, 72 * slots)
+    print(72 * slots, peak, sum(map(len, actual)) - sum(map(len, baseline)),
+          sent - base_bytes, sum(a != b for a, b in zip(actual, baseline, strict=True)))
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
