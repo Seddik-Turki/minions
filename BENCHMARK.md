@@ -1556,6 +1556,49 @@ for width in (3911, 256, 64, 16):
     print(width, n, clean, min(totals), float(Fraction(sum(totals), n)), max(totals))
 ```
 
+### How many verdicts can the host keep when a single audit reply stops midstream?
+
+Use one reply for the entire 3,911-body wheel audit. Compare a compact JSON array with one compact JSON pair per LF-terminated line. The complete array costs 22,468 tokens and the complete JSON Lines reply costs 22,466 with o200k_base. For each simulated interruption, cut immediately after the same pair's closing bracket, before its next delimiter. The host issues one request listing all outstanding IDs and receives the requested verdicts as a compact array.
+
+| Pair at interruption | JSON Lines verdicts retained | IDs requested again with JSON Lines | Array exchange tokens | JSON Lines exchange tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 3,911 | 33,208 | 33,207 |
+| 1,955 | 1,954 | 1,957 | 43,933 | 28,346 |
+| 3,911 | 3,910 | 1 | 55,669 | 22,478 |
+
+At the last cut, the host already has a complete-looking final pair. Its missing LF keeps that last ID in the retry request. The planner recovers the preceding 3,910 rows in assignment order. At the first cut neither format has a confirmed row to reuse. These totals include the received prefix, ID request and replacement reply. They assume the host receives the partial text and the retry succeeds. They exclude initial task prompts, tool envelopes and model reasoning.
+
+Continue the preceding retry-cost replay from the checkout root.
+
+```python
+array_body = wire(rows)
+lines_body = ''.join(wire(row) for row in rows)
+def body_tokens(body):
+    return token_lengths([body])[0]
+
+print('complete', body_tokens(array_body), body_tokens(lines_body))
+with TemporaryDirectory() as directory:
+    spec = Path(directory)/'spec.json'
+    spec.write_text(wire({'ids': ids, 'labels': ['clear', 'finding']}), encoding='utf-8')
+    for k in (1, len(rows)//2, len(rows)):
+        # The kth pair is complete but the next framing byte has not arrived.
+        array_prefix = '[' + ','.join(wire(row).rstrip('\n') for row in rows[:k])
+        lines_prefix = ''.join(wire(row) for row in rows[:k])[:-1]
+        assert array_body.startswith(array_prefix) and lines_body.startswith(lines_prefix)
+        def recover(mode, prefix):
+            return subprocess.run(['node', str(checker), mode, str(spec), '-'],
+                                  input=prefix.encode(), capture_output=True)
+        rejected = recover('--plan-retry', array_prefix)
+        assert rejected.returncode == 1 and not rejected.stdout
+        planned = recover('--plan-jsonl-retry', lines_prefix)
+        planned.check_returncode()
+        result = json.loads(planned.stdout)
+        assert result['kept'] == rows[:k-1] and result['retryIds'] == ids[k-1:]
+        array_tokens = sum(token_lengths([array_prefix, wire(ids), array_body]))
+        lines_tokens = sum(token_lengths([lines_prefix, wire(result['retryIds']), wire(rows[k-1:])]))
+        print(k, len(result['kept']), len(result['retryIds']), array_tokens, lines_tokens)
+```
+
 ### Does the previous release help a worker choose which changed files to inspect?
 
 Assume the previous release had a complete trailing-whitespace audit. On the next release, open one ticket for each new or changed Python path. A worker can inspect a limited number of tickets. One queue starts with the smallest current files. The other first checks paths with a finding in the previous release, then uses the same size and path ordering. Current file sizes and digests come from the new manifest. Both queues are frozen before scoring against the new release.
