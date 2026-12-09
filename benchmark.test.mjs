@@ -1000,3 +1000,23 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.equal(run('toString').lookup.status,'absent');
   assert.deepEqual(run('example','--summary').leads,{providers:1,modelListings:1});
 });
+
+test('provider modality lookup requires an explicit input and compares like-for-like snapshots',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-modality-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const model=input=>({tool_call:true,cost:{input:0,output:0},modalities:{input,output:['image']}});
+  for(const [name,images] of [['old',['text']],['new',['text','image']]]) {
+    await writeFile(join(dir,name),JSON.stringify({example:{models:{
+      updated:model(images),outputOnly:model(['text']),unknown:model(undefined),malformed:model('image'),
+    }}}));
+  }
+  const run=(...args)=>spawnSync(process.execPath,[script,...args,'new'],{cwd:dir,encoding:'utf8'});
+  const scanned=run('--input-modality','image','--since-catalog','old');
+  assert.equal(scanned.status,0,scanned.stderr);
+  assert.deepEqual(JSON.parse(scanned.stdout).added[0].models,['updated']);
+  assert.equal(JSON.parse(run('--summary').stdout).leads.modelListings,4);
+  const invalid=run('--input-modality','imgae');
+  assert.equal(invalid.status,1);
+  assert.equal(invalid.stdout,'');
+});

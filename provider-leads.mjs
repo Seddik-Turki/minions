@@ -11,7 +11,7 @@ function apiHostname(value) {
   return ['https:', 'http:'].includes(url.protocol) ? url.hostname : null;
 }
 
-function survey(bytes, known, excludeDeprecated, hostMatches, showUpdates, providerIds) {
+function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModality}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -27,7 +27,8 @@ function survey(bytes, known, excludeDeprecated, hostMatches, showUpdates, provi
       if (!record(model)) throw Error('Invalid model listing for ' + JSON.stringify([id,key]));
       modelListings++;
       if (candidate && model.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0 &&
-          !(excludeDeprecated && model.status === 'deprecated')) models.push(key);
+          !(excludeDeprecated && model.status === 'deprecated') &&
+          (!inputModality || (Array.isArray(model.modalities?.input) && model.modalities.input.includes(inputModality)))) models.push(key);
     }
     models.sort();
     if (models.length) {
@@ -103,7 +104,7 @@ function summarize(report) {
 
 export async function* watchProviderLeads(args) {
   const {values} = parseArgs({args, options:{
-    provider:{type:'string',multiple:true}, cycles:{type:'string'}, 'interval-seconds':{type:'string'},
+    'input-modality':{type:'string'}, provider:{type:'string',multiple:true}, cycles:{type:'string'}, 'interval-seconds':{type:'string'},
     summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'},
   }});
   const integer = key => {
@@ -116,6 +117,7 @@ export async function* watchProviderLeads(args) {
   const cycles = integer('cycles');
   const interval = integer('interval-seconds');
   const filters = ['show-model-updates','show-api-host','exclude-deprecated'].filter(key => values[key]).map(key => '--' + key);
+  if (values['input-modality'] !== undefined) filters.push('--input-modality=' + values['input-modality']);
   for (const id of values.provider ?? []) filters.push('--provider=' + id);
   let previous;
   for (let cycle = 1; cycle <= cycles; cycle++) {
@@ -135,13 +137,17 @@ export async function* watchProviderLeads(args) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {'input-modality':{type:'string'}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
+  const inputModality = values['input-modality'];
+  if (inputModality !== undefined && !['text','image','audio','video','pdf'].includes(inputModality)) {
+    throw Error('--input-modality requires text, image, audio, video or pdf.');
+  }
   const previousFile = values['since-catalog'];
   const saveFile = values['save-catalog'];
   if (positionals.length > 1 || previousFile === '' || saveFile === '' || values.provider?.includes('')) {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registry = JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
   const known = new Set(registry.map(provider => provider.id));
@@ -168,10 +174,11 @@ export async function surveyProviderLeads(args) {
   }
   const excludeDeprecated = values['exclude-deprecated'] === true;
   const providerIds = new Set(values.provider);
-  const current = survey(bytes, known, excludeDeprecated, hostMatches, values['show-model-updates'], providerIds);
+  const selection = {known, excludeDeprecated, hostMatches, showUpdates:values['show-model-updates'], providerIds, inputModality};
+  const current = survey(bytes, selection);
   let report = current;
   if (previousFile) {
-    const previous = survey(await readFile(previousFile), known, excludeDeprecated, hostMatches, values['show-model-updates'], providerIds);
+    const previous = survey(await readFile(previousFile), selection);
     report = compareSurveys(current,previous);
   }
   if (saveFile) {
