@@ -3274,3 +3274,28 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   const reply=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...opts,input}));
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
 });
+test('probe-watch refreshes the catalog each cycle with a zero chat budget', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-watch-');
+  const mock = path.join(dir, 'catalog.mjs');
+  const log = path.join(dir, 'catalog-count');
+  await writeFile(mock, `import {existsSync, appendFileSync} from 'node:fs';
+    const free = {supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
+    globalThis.fetch = async target => {
+      if (target === 'https://openrouter.ai/api/v1/models') {
+        const models = existsSync(process.env.WATCH_CALLS) ? ['a','b'] : ['a'];
+        appendFileSync(process.env.WATCH_CALLS, '1');
+        return Response.json({data:models.map(id => ({...free,id:'test/'+id+':free'}))});
+      }
+      if (target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
+      throw Error('Unexpected request '+target);
+    };`);
+  const args = [bin,'probe-watch','--cycles','2','--interval-seconds','1','--requests-per-cycle','0'];
+  const env = {...process.env, NODE_OPTIONS:'--import='+pathToFileURL(mock).href,
+    SIDEKICK_MEMORY:path.join(dir,'history.ndjson'), WATCH_CALLS:log};
+  const output = execFileSync(process.execPath, args, {env,cwd:dir,encoding:'utf8'});
+  assert.equal(await readFile(log,'utf8'), '11');
+  assert.equal(output.match(/"requestsUsed": 0/g)?.length, 2);
+  assert.deepEqual([...output.matchAll(/"pendingChecksAtStart": (\d+)/g)].map(match => Number(match[1])), [3,6]);
+  assert.notEqual(spawnSync(process.execPath, [...args,'--cycles','1'], {env,cwd:dir}).status, 0);
+  assert.equal(await readFile(log,'utf8'), '11');
+});

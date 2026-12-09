@@ -852,7 +852,9 @@ Commands:
   providers changes                            Show what the last refresh added, removed or changed
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
-  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
+  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route
+  probe-watch --cycles N --interval-seconds N --requests-per-cycle N
+                                               Periodically check new OpenRouter models`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
@@ -1406,6 +1408,31 @@ else switch (command) {
     const inventory = await discoverOpenRouter(options.model).catch(error => fail(error.message));
     console.log(JSON.stringify(inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
+    break;
+  }
+  case 'probe-watch': {
+    const names = ['cycles', 'interval-seconds', 'requests-per-cycle'];
+    const valid = names.every(name => {
+      const value = options[name];
+      return typeof value === 'string' && /^(0|[1-9][0-9]*)$/.test(value) &&
+        Number.isSafeInteger(Number(value)) && rest.filter(arg => arg.split('=')[0] === '--'+name).length === 1;
+    });
+    const cycles = Number(options.cycles), interval = Number(options['interval-seconds']);
+    const requests = Number(options['requests-per-cycle']);
+    if (!valid || options._.length || Object.keys(options).some(k => k !== '_' && !names.includes(k)) ||
+        cycles < 1 || interval < 1 || interval > 2147483 || !Number.isSafeInteger(cycles * requests))
+      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N');
+    for (let cycle = 0; cycle < cycles; cycle++) {
+      if (cycle) await new Promise(resolve => setTimeout(resolve, interval * 1000));
+      const child = spawnSync(process.execPath, [binPath, 'probe', '--unreviewed-openrouter',
+        '--check', 'auto', '--fixture-seed', '0', '--max-checks', '1', '--max-requests',
+        String(requests), '--summary'], {stdio:'inherit', windowsHide:true});
+      if (child.error) fail(child.error.message);
+      if (child.status !== 0) {
+        process.exitCode = child.status ?? 1;
+        break;
+      }
+    }
     break;
   }
   case 'probe': {
