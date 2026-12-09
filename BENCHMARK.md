@@ -9648,3 +9648,37 @@ print(fixed_best, fixed)
 print([(p,trios[tuple(q for q in winners[0] if q != p)]) for p in winners[0]])
 assert (best, len(winners), fixed_best, fixed) == (57, 2, 57, ["scnet-token-plan"])
 ```
+
+### How many exact model keys have a backup after any one catalog ID is lost?
+
+Both four-provider shortlists in the preceding study contain 81 distinct keys. Every key appears in exactly one of the four catalogs. Thus at least 57 keys remain after each loss, but **zero specific keys** survive every possible single-provider loss. A task pinned to a particular model key needs that key listed by at least two members.
+
+Counting keys listed by two or more members across all 595,665 quartets produced a unique maximum: `alibaba-token-plan`, `alibaba-token-plan-cn`, `amd`, and `amd-tokenlab` listed 29 distinct keys and duplicated 26. This is a shortlist for researching alternate listings. Matching catalog keys alone cannot establish equivalent model versions, working credentials or independent infrastructure.
+
+Append to the preceding offline replay:
+
+```python
+keys = sorted(set.union(*models.values()))
+masks = {p: sum(1 << i for i, k in enumerate(keys) if k in v) for p, v in models.items()}
+def coverage_with_backup(providers):
+    seen = duplicated = 0
+    for p in providers:
+        duplicated |= seen & masks[p]
+        seen |= masks[p]
+    return duplicated.bit_count(), seen.bit_count()
+
+best_count, tied = -1, []
+for four in combinations(sorted(models), 4):
+    duplicate, total = coverage_with_backup(four)
+    if duplicate > best_count:
+        best_count, tied = duplicate, []
+    if duplicate == best_count:
+        tied.append((four, total))
+print("breadth winners:", [coverage_with_backup(four) for four in winners])
+print("backup winners:", best_count, tied)
+assert [coverage_with_backup(four) for four in winners] == [(0, 81), (0, 81)]
+assert best_count == 26 and len(tied) == 1 and tied[0][1] == 29
+for four in [winners[0], tied[0][0]]:
+    survivors = [set.union(*(models[q] for q in four if q != p)) for p in four]
+    assert len(set.intersection(*survivors)) == coverage_with_backup(four)[0]
+```
