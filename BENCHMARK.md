@@ -994,6 +994,7 @@ Append this block to the mean-delay ranking replay. It assumes nearest rounding 
 ```python
 from math import ceil
 
+followups = {}
 for scale in (1, 10, 100):
     intervals = {}
     for key in exact:
@@ -1020,11 +1021,74 @@ for scale in (1, 10, 100):
             else:
                 pending.append((a, b))
     requested = {key for pair in pending for key in pair}
+    followups[scale] = requested
     replies = sum(len(groups[k]) for k in requested)
     refined = {k: Fraction(sum(s for s, n in groups[k]), sum(n for s, n in groups[k]))
                for k in requested}
     assert all(order(refined[a], refined[b]) == order(exact[a], exact[b]) for a, b in pending)
     print(scale, comparisons - len(pending), len(pending), len(requested), replies, pending[:1])
+```
+
+### How many tokens does the rounded ranking exchange use?
+
+Starting without the reports changes the tradeoff. Each airport sends one body containing its full list of month, carrier, value and recorded-flight count. For exact reports the value is the signed sum of minutes. For rounded reports it is an integer in the agreed display unit (for example, 35 means 3.5 minutes at tenths precision). If follow-up is needed, the parent sends one list of one-based row positions to each affected airport. The worker returns exact sums in request order.
+
+| First report | Initial tokens | Request tokens | Reply tokens | Total |
+|---|---:|---:|---:|---:|
+| Exact sums | 3,693 | 0 | 0 | 3,693 |
+| Whole minutes | 3,408 | 379 | 515 | 4,302 |
+| Tenths | 3,409 | 59 | 82 | 3,550 |
+| Hundredths | 3,565 | 0 | 0 | 3,565 |
+
+Whole minutes produced the smallest first report, then spent 894 tokens resolving uncertain pairs. Tenths used 143 fewer tokens than exact sums overall, but needed a second round. Hundredths settled the ranking in one round for this export. Exact sums also support later requests for the precise means. The comparison counts each compact JSON body separately with its final LF using `js-tiktoken@1.0.21` and `o200k_base`. Both sides already know the precision, report identity and row-order convention. Prompts, tool envelopes and billing are outside these counts.
+
+Append this block to the two mean-delay replays above, with Node able to resolve the pinned tokenizer.
+
+```python
+import subprocess
+
+def body(obj):
+    return json.dumps(obj, separators=(",", ":")) + "\n"
+
+def packets(scale):
+    initial, requests, replies = [], [], []
+    decoded = defaultdict(list)
+    for airport in ("EWR", "JFK", "LGA"):
+        roster = sorted((m, c) for a, m, c in local if a == airport)
+        rows = []
+        for m, c in roster:
+            s, n = local[airport, m, c]
+            value = s if scale == 0 else (2 * scale * s + n) // (2 * n)
+            rows.append([m, c, value, n])
+        initial.append(body(rows))
+        received = json.loads(initial[-1])
+        if scale:
+            ids = [i for i, (m, c, _, _) in enumerate(received, 1)
+                   if (m, c) in followups[scale]]
+            if ids:
+                requests.append(body(ids))
+                replies.append(body([local[(airport,) + roster[i-1]][0] for i in json.loads(requests[-1])]))
+                for i, s in zip(ids, json.loads(replies[-1]), strict=True):
+                    received[i-1][2] = s
+        for m, c, value, n in received:
+            if scale == 0 or (m, c) in followups[scale]:
+                decoded[m, c].append((value, n))
+    for key in (followups[scale] if scale else exact):
+        rows = decoded[key]
+        assert Fraction(sum(s for s, n in rows), sum(n for s, n in rows)) == exact[key]
+    return [initial, requests, replies]
+
+counter = """
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const variants = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const [scale, groups] of Object.entries(variants)) {
+  const sums = groups.map(bodies => bodies.reduce((n, s) => n + enc.encode(s).length, 0));
+  console.log(scale, ...sums, sums.reduce((a, b) => a + b, 0));
+}
+"""
+variants = {s: packets(s) for s in (0, 1, 10, 100)}
+subprocess.run(["node", "-e", counter], input=json.dumps(variants), text=True, check=True)
 ```
 
 ### Can workers merge airport medians the same way as means?
