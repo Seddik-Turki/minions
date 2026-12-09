@@ -7825,3 +7825,33 @@ for baseline, history in product(('direct', 'neutral'), ('held-out', 'earlier'))
                 scores[label, 'tokens'] += cost(r)
     print(baseline, history, dict(choices), dict(scores))
 ```
+
+### Did one paid-in-tokens calibration pair per fixture recover its cost?
+
+For the first repeat of each fixture, deliver the baseline answer and also run explicit delegation to compare the two. Both arms passed strict grading on every calibration pair. Pick the cheaper arm for repeats two through six and freeze that choice. This replay charges seven sessions per fixture for six delivered answers. It uses the saved host and worker token counts and assumes access to the strict grades. Grading overhead is outside the totals.
+
+| Baseline | Choice for small / large / late | Extra tokens for three calibration runs | Total including calibration | Baseline alone | Strict passes among 18 delivered answers |
+|---|---|---:|---:|---:|---:|
+| Direct inspection | Direct / direct / delegate | 453,456 | 2,590,632 | 2,186,067 | 18 (baseline 17) |
+| Host chooses tools | Host / host / host | 453,456 | 1,706,129 | 1,252,673 | 17 (baseline 17) |
+
+Even on the late fixture, where the first pair favored delegation over direct inspection, the extra trial cost 110,172 tokens. The next five choices recovered 48,891 of those tokens, leaving a 61,281-token deficit for that fixture. Across all three fixtures, calibration increased usage by 404,565 tokens over direct inspection. Existing paired history and commissioning new trials therefore have different costs over this six-repeat horizon.
+
+Replay after the previous block using its saved runs and cost function.
+
+```python
+for baseline in ('direct', 'neutral'):
+    totals = Counter()
+    for size in ('small', 'large', 'late'):
+        rows = {(r['arm'], r['repeat']): r for r in runs if r['size'] == size}
+        first, trial = rows[baseline, 1], rows['explicit', 1]
+        assert first['strict']['passed'] and trial['strict']['passed']
+        chosen = 'explicit' if cost(trial) < cost(first) else baseline
+        base = sum(cost(rows[baseline, i]) for i in range(1, 7))
+        selected = [rows[chosen, i] for i in range(2, 7)]
+        charged = cost(first) + cost(trial) + sum(map(cost, selected))
+        passes = int(first['strict']['passed']) + sum(r['strict']['passed'] for r in selected)
+        print(baseline, size, chosen, cost(trial), charged - base)
+        totals.update(baseline=base, extra_trial=cost(trial), charged=charged, passed=passes)
+    print(dict(totals))
+```
