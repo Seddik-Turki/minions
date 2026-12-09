@@ -117,9 +117,9 @@ You'll need Node.js 22+ and access to a free inference route. Hosted workers use
 
 ### Ask your coding agent
 
-Open your project in Codex or Claude Code and paste this message. If you already have a Minions checkout, append its absolute path.
+Open your project in Codex or Claude Code. Paste the Minions repository URL you received and the message below together. Keep any branch or commit in the URL. If you already have the checkout, you can supply its absolute path instead.
 
-> Use Minions in this project. Follow the setup guide at https://github.com/seddik-degla-ai/minions/tree/codex/launch-build-log-replay or in my local Minions checkout. Set up free workers only and show me one verified delegation.
+> Use Minions in this project. Follow the README at the revision I supplied. Set up free workers only and show me one verified tool-backed delegation.
 
 If GitHub returns 404 while signed out, use a checkout you already have or sign in with a GitHub account that has repository access. A new reader needs access before this quickstart can work.
 
