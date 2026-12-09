@@ -191,18 +191,24 @@ def shared_calls(paper, batches, limit, inline_image_names=False):
         yield figure_call(paper, [batches[i] for i in group], inline_image_names)
 
 
-def missing_figure_plan(papers, paper, filename, limit, inline_image_names=False):
+def missing_figure_plan(papers, paper, filenames, limit, inline_image_names=False):
     if paper not in papers:
         raise ValueError(f"Unknown paper ID: {paper}")
+    missing = set(filenames)
+    matched = set()
     ready, deferred = [], []
     for batch in plan({paper: papers[paper]}, number_batches=True):
-        if filename in batch["images"]:
+        blocked = missing.intersection(batch["images"])
+        if blocked:
+            matched.update(blocked)
             deferred.append(batch)
         else:
             ready.append(batch)
-    if not deferred:
-        raise ValueError(f"No figure batch in paper {paper} uses {filename!r}")
-    return {"paperId": paper, "missingImage": filename, "deferredBatches": deferred,
+    unknown = missing - matched
+    if unknown:
+        raise ValueError(f"No figure batch in paper {paper} uses {sorted(unknown)[0]!r}")
+    image_fields = {"missingImage": next(iter(missing))} if len(missing) == 1 else {"missingImages": sorted(missing)}
+    return {"paperId": paper, **image_fields, "deferredBatches": deferred,
             "readyCalls": list(shared_calls(paper, ready, limit, inline_image_names))}
 
 
@@ -239,8 +245,8 @@ def main():
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     parser.add_argument("--shared-figure-calls", type=int, metavar="MAX_BATCHES",
                         help="export one JSON line per shared call with at most three distinct images")
-    parser.add_argument("--missing-figure", nargs=2, metavar=("PAPER", "FILENAME"),
-                        help="with --shared-figure-calls, report ready calls and deferred batches for this paper only")
+    parser.add_argument("--missing-figure", action="append", nargs=2, metavar=("PAPER", "FILENAME"),
+                        help="with --shared-figure-calls, report ready calls and deferred batches (repeat for images in the same paper)")
     parser.add_argument("--inline-image-names", action="store_true",
                         help="in shared calls and retries, put filenames in each task and derive attachment order by first use")
     parser.add_argument("--include-image-roster", action="store_true",
@@ -305,7 +311,11 @@ def main():
         papers = {key: value for key, value in papers.items() if key in selected}
     if args.missing_figure:
         try:
-            report = missing_figure_plan(papers, *args.missing_figure, args.shared_figure_calls, args.inline_image_names)
+            paper, _ = args.missing_figure[0]
+            if any(p != paper for p, _ in args.missing_figure):
+                parser.error("all --missing-figure arguments must name the same paper")
+            filenames = [name for _, name in args.missing_figure]
+            report = missing_figure_plan(papers, paper, filenames, args.shared_figure_calls, args.inline_image_names)
         except ValueError as exc:
             parser.exit(1, f"{exc}\n")
         print(json.dumps(report, separators=(",", ":")))
