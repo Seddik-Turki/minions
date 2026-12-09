@@ -6401,3 +6401,58 @@ for literal, original_bitmap in zip(messages[::3], messages[2::3], strict=True):
 subprocess.run(['node', '-e', js], input=json.dumps(variants), text=True, check=True)
 subprocess.run(['node', '-e', js], input=json.dumps(tagged), text=True, check=True)
 ```
+
+### Can a replacement worker catch a reordered review roster before resuming?
+
+At the 128-row handoff, swap the settled 9E January 3 entry with the pending B6 January 2 entry in the worker's 1,598-entry roster. The unmodified 122-token bitmap still decodes to 515 assignments. One wrong carrier-day replaces a required one, so checking the count cannot catch the error.
+
+Append a full SHA-256 checksum of the ordered base roster, cumulative cursor and Base64 bitmap, serialized together as compact JSON with a final LF. The receiving worker computes the checksum using its local roster before interpreting any bit. On the three handoffs the checked replies use **494, 189 and 161 tokens**, versus 458, 157 and 122 without the checksum. The total increases from 737 to 844 body tokens. All three original assignments round-trip. The checked decoder rejects the roster swap and, at every stage, rejects both a changed cursor and a single flipped bitmap bit.
+
+Both ends still need the same flight snapshot and within-day ordering. This checksum detects accidental disagreement over the encoded values. A sender can compute a valid checksum for an incorrect assignment, so a review of the underlying decisions remains a separate task.
+
+Continue the pending-roster packet replay with its `full_roster`, `messages` and tokenizer script.
+
+```python
+def review_checksum(base, cap, bits):
+    material = wire([base, cap, bits]).encode('utf-8')
+    return hashlib.sha256(material).hexdigest()
+
+def checked_advance(base, packet):
+    cap, bits, checksum = json.loads(packet)
+    if review_checksum(base, cap, bits) != checksum:
+        raise ValueError('Review roster, cursor or bitmap differs')
+    return advance(base, wire([cap, bits]))
+
+def must_reject(base, packet):
+    try:
+        checked_advance(base, packet)
+    except ValueError:
+        return
+    raise AssertionError('Accepted a mismatched review packet')
+
+base = full_roster
+checked_messages = []
+for literal, bitmap in zip(messages[::3], messages[1::3], strict=True):
+    cap, keys = json.loads(literal)
+    pending = list(map(tuple, keys))
+    _, bits = json.loads(bitmap)
+    checksum = review_checksum(base, cap, bits)
+    packet = wire([cap, bits, checksum])
+    assert checked_advance(base, packet) == (cap, pending)
+    must_reject(base, wire([cap + 1, bits, checksum]))
+    changed = bytearray(base64.b64decode(bits))
+    changed[0] ^= 1
+    must_reject(base, wire([cap, base64.b64encode(changed).decode(), checksum]))
+    if cap == 128:
+        swapped = base.copy()
+        i, j = swapped.index(('9E', 1, 3)), swapped.index(('B6', 1, 2))
+        swapped[i], swapped[j] = swapped[j], swapped[i]
+        _, wrong = advance(swapped, bitmap)
+        assert set(wrong) - set(pending) == {('9E', 1, 3)}
+        assert set(pending) - set(wrong) == {('B6', 1, 2)}
+        must_reject(swapped, packet)
+    checked_messages.append(packet)
+    base = pending
+
+subprocess.run(['node', '-e', js], input=json.dumps(checked_messages), text=True, check=True)
+```
