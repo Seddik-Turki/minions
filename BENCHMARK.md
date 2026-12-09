@@ -8073,39 +8073,42 @@ print(sum(inspect(s, d)[0] for s in sites for d in dates))
 
 Keep the same LGA, JFK, EWR order, but give each airport a bounded turn. After a turn with no match, save the next row position. Visit the next airport and return to unfinished scans in rotation. Stop the entire date on the first witness. For a negative date, finish every airport. Each turn below is a logical handoff with one worker. The model assumes the snapshot and row order remain fixed and that the worker can resume at the saved position.
 
-| Maximum rows per turn | Handoffs | Rows inspected |
+| Rows per turn | Handoffs | Rows inspected |
 |---:|---:|---:|
 | 1 | 3,537 | 3,537 |
 | 4 | 1,195 | 3,687 |
 | 16 | 609 | 4,268 |
 | 64 | 455 | 6,495 |
 | 256 | 405 | 11,780 |
+| Start at 1, double on each return | 558 | 3,578 |
+| Start at 4, double on each return | 516 | 3,707 |
+| Start at 16, double on each return | 476 | 4,279 |
 | Finish each airport before switching | 399 | 12,033 |
 
-All five bounded policies recover all 365 verdicts. A 16-row turn saved 7,765 inspections at the cost of 210 additional handoffs compared with finishing each airport. In a serial cost model, that trade pays off when an extra handoff costs less than about 37 row inspections (7,765 / 210). Live setup costs and lookup time determine which policy is cheaper on a real system.
+All eight rotating policies recover all 365 verdicts. Starting at one row and doubling each airport’s allowance on every return used 558 handoffs and 3,578 inspections. Compared with fixed 16-row turns, this saved both 51 handoffs and 690 inspections. Compared with fixed one-row turns, it saved 2,979 handoffs at the cost of 41 extra inspections. A 16-row turn saved 7,765 inspections at the cost of 210 additional handoffs compared with finishing each airport. In a serial cost model, that trade pays off when an extra handoff costs less than about 37 row inspections (7,765 / 210). Live setup costs and lookup time determine which policy is cheaper on a real system.
 
 Replay after the citywide audit above.
 
 ```python
 from collections import deque
 
-for width in (1, 4, 16, 64, 256):
+for width, growth in [(w, 1) for w in (1, 4, 16, 64, 256)] + [(1, 2), (4, 2), (16, 2)]:
     calls = inspected = hits = 0
     for date in dates:
-        queue = deque((site, len(days[site, *date])) for site in ('LGA', 'JFK', 'EWR'))
+        queue = deque((site, len(days[site, *date]), width) for site in ('LGA', 'JFK', 'EWR'))
         found = False
         while queue and not found:
-            site, end = queue.popleft()
+            site, end, allowance = queue.popleft()
             calls += 1
-            start = max(0, end - width)
+            start = max(0, end - allowance)
             for i in range(end - 1, start - 1, -1):
                 inspected += 1
                 if days[site, *date][i]:
                     found = True
                     break
             if start and not found:
-                queue.append((site, start))
+                queue.append((site, start, allowance * growth))
         assert found == any((site, *date) in positive for site in sites)
         hits += found
-    print(width, calls, inspected, hits)
+    print(width, growth, calls, inspected, hits)
 ```
