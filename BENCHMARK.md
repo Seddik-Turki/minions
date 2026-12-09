@@ -6067,3 +6067,54 @@ const bodies=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 console.log(bodies.map(body=>enc.encode(body).length).join(' '));"""
 subprocess.run(['node', '-e', js], input=json.dumps(messages), text=True, check=True)
 ```
+
+### Should a replacement worker receive ranges or a compressed bitmap?
+
+Keep the same original 5,432-entry roster at both ends. For each pending queue, compare a list of contiguous runs (zero-based start and length), a Base64 bitmap, and the same bitmap compressed with zlib level 9 before Base64 encoding. Each message includes the cumulative inspection limit. Each of these fixed-format comparisons assumes the receiver already knows the format.
+
+| Cursor | Pending runs | Run list tokens | Raw bitmap tokens | Compressed bitmap tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 649 | 3,112 | 458 | 465 |
+| 32 | 624 | 2,985 | 425 | 415 |
+| 128 | 256 | 1,285 | 243 | 182 |
+| Total | | 7,382 | 1,126 | 1,062 |
+
+Compression shrinks all three 679-byte bitmaps to 506, 453 and 201 bytes. At cursor 8 the compressed message nevertheless costs seven extra tokens. The long repeated regions in the raw Base64 text affect tokenization, so byte length alone does not settle this choice.
+
+What if the coordinator chooses the cheaper encoding at each stage? With a literal `raw` or `zlib` field in each message, the cheapest choices cost 460, 418 and 185 tokens, or **1,063** in total. Agreeing on zlib once and using it throughout costs **1,062**. The one-token difference depends on this tokenizer, tag spelling and serialization. Roster setup and any negotiation of the fixed format are outside the totals.
+
+Continue the preceding replay. Every decoded run list and decompressed bitmap must reproduce the exact ordered assignments. Tokenization uses the same compact JSON and trailing LF as the preceding table.
+
+```python
+from itertools import groupby
+import zlib
+
+variants = []
+tagged = []
+for literal, original_bitmap in zip(messages[::3], messages[2::3], strict=True):
+    cap, keys = json.loads(literal)
+    pending = list(map(tuple, keys))
+    selected = set(pending)
+    spans = []
+    for included, run in groupby(enumerate(full_roster), key=lambda item: item[1] in selected):
+        if included:
+            indices = [i for i, _ in run]
+            spans.append([indices[0], len(indices)])
+    range_packet = wire([cap, spans])
+    range_cap, received = json.loads(range_packet)
+    restored = [key for start, count in received for key in full_roster[start:start+count]]
+    assert (range_cap, restored) == (cap, pending)
+
+    _, encoded = json.loads(original_bitmap)
+    packed = zlib.compress(base64.b64decode(encoded), level=9)
+    compressed_packet = wire([cap, base64.b64encode(packed).decode('ascii')])
+    received_cap, received_body = json.loads(compressed_packet)
+    raw = zlib.decompress(base64.b64decode(received_body, validate=True))
+    restored_packet = wire([received_cap, base64.b64encode(raw).decode('ascii')])
+    assert advance(full_roster, restored_packet) == (cap, pending)
+    variants.extend([range_packet, original_bitmap, compressed_packet])
+    tagged.extend([wire([cap, 'raw', encoded]), wire([cap, 'zlib', received_body])])
+    print(cap, len(spans), len(raw), len(packed))
+subprocess.run(['node', '-e', js], input=json.dumps(variants), text=True, check=True)
+subprocess.run(['node', '-e', js], input=json.dumps(tagged), text=True, check=True)
+```
