@@ -1250,6 +1250,28 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.deepEqual(run('example','--summary').leads,{providers:1,modelListings:1});
 });
 
+test('provider model-key lookup requires an exact eligible listing in each snapshot',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-model-key-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
+  const free={tool_call:true,cost:{input:0,output:0}};
+  const key='vendor/Model:v1';
+  const other={'vendor/model:v1':free,'vendor/Model:v10':free};
+  for(const [name,extra] of [['old',{}],['new',{[key]:free}]]) {
+    await writeFile(join(dir,name),JSON.stringify({alpha:{models:{...other,...extra}},
+      beta:{models:{[key]:{...free,tool_call:false}}},gamma:{models:{[key]:{...free,cost:{input:1,output:0}}}}}));
+  }
+  const run=(...args)=>spawnSync(process.execPath,[cli,'discover','leads',...args,'new'],{cwd:dir,encoding:'utf8'});
+  const result=run('--model-key',key,'--since-catalog','old');
+  assert.equal(result.status,0,result.stderr);
+  const delta=JSON.parse(result.stdout);
+  assert.deepEqual(delta.added.map(p=>[p.catalogProviderId,p.models]),[['alpha',[key]]]);
+  assert.deepEqual(delta.removed,[]);
+  const empty=run('--model-key=');
+  assert.equal(empty.status,1);
+  assert.equal(empty.stdout,'');
+});
+
 test('provider modality lookup requires an explicit input and compares like-for-like snapshots',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-modality-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
