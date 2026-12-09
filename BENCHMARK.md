@@ -7513,6 +7513,36 @@ for paper in example[:2]:
     print(paper, example[2], matches)
 ```
 
+### How much of a caption would expose a wrong-paper cache hit?
+
+Suppose the coordinator knows the requested figure's caption and the cache returns the caption stored with its asset. Compare exact prefixes in Unicode code points, including spaces and punctuation. In the first-owner cache replay above, an eight-character preview agreed on 171 of the 204 wrong-paper hits. Even 20 characters left one or more undetected. A 21-character preview distinguished all 204 in that request order.
+
+A different fetch order could expose other collisions. Across the cited assets there are 755 unordered pairs with the same filename and different paper IDs. A 21-character check would still accept one of these pairs: `4-Table2-1.png` in `1907.05338` and `1908.10461`. Width 22 distinguishes all 755 pairs in this archive. Full captions also distinguish all pairs. These are metadata checks on the pinned archive; authenticating image content would require evidence about the image bytes.
+
+| Caption prefix length | Wrong-paper hits passing in archive order (of 204) | Same-filename asset pairs passing (of 755) |
+| ---: | ---: | ---: |
+| 8 | 171 | 568 |
+| 12 | 4 | 14 |
+| 16 | 4 | 12 |
+| 21 | 0 | 1 |
+| 22 | 0 | 0 |
+
+Append this to the preceding cache replay. The first column of counts weights repeated requests. The second counts each distinct pair once.
+
+```python
+from itertools import combinations
+
+captions = {(p, f["file"]): f["caption"] for p in source for f in source[p]["figures_and_tables"]}
+observed = [(captions[first_owner[name], name], captions[b["paperId"], name])
+            for b in plan["batches"] for name in b["images"] if first_owner[name] != b["paperId"]]
+possible = [(captions[p, name], captions[q, name]) for name, papers in owners.items()
+            for p, q in combinations(sorted(papers), 2)]
+assert (len(observed), len(possible)) == (204, 755)
+for width in (8, 12, 16, 20, 21, 22):
+    print(width, *(sum(a[:width] == b[:width] for a, b in pairs) for pairs in (observed, possible)))
+assert all(a != b for a, b in possible)
+```
+
 ### Can several figure questions share one three-image call?
 
 The one-question planner produces 257 batches from 188 papers. Keep each batch intact, but let questions from the same paper share a call when their combined image roster fits the three-attachment limit. Every question still receives its original wording, batch number and ordered list of relevant images. The coordinator retains the complete assignment roster.
