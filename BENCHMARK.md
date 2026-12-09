@@ -7820,6 +7820,41 @@ for limit in (1, 2, 3, 4):
           sum(c < len(b) for (c, _), b in zip(results, by_paper.values())))
 ```
 
+### How large a retry queue can two failed figure calls create?
+
+Suppose two distinct calls return no usable answer and every other call succeeds. Each question batch in either failed call goes back on the queue. Enumerating every unordered pair of calls gives the following results for the pinned QASPER plan. The 95th percentile weights each pair equally.
+
+| Maximum batches per call | Initial calls | Possible failed pairs | 95th percentile batches to retry | Maximum batches to retry | Pairs needing at least five retries |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 257 | 32,896 | 2 | 2 | 0 |
+| 2 | 205 | 20,910 | 4 | 4 | 0 |
+| 3 | 198 | 19,503 | 4 | 6 | 405 |
+| 4 | 195 | 18,915 | 4 | 8 | 873 |
+
+For a coordinator with room for four pending batch retries, a two-batch cap saves 52 initial calls and fits every pair of failures in this archive. Raising the cap to four saves ten more initial calls. The 95th percentile stays at four, yet 873 pairs overflow the queue. These counts describe possible failures under the stated scenario. They do not estimate live failure rates.
+
+Run from the package root with `archive` set to the pinned archive path.
+
+```python
+from collections import Counter
+from itertools import combinations
+from math import ceil
+import json
+import subprocess
+import sys
+
+script = "bench/plan-qasper-figure-batches.py"
+for limit in range(1, 5):
+    output = subprocess.check_output([sys.executable, script, str(archive),
+                                      "--shared-figure-calls", str(limit)])
+    sizes = [len(json.loads(line)[2]) for line in output.splitlines()]
+    losses = sorted(a + b for a, b in combinations(sizes, 2))
+    assert sum(sizes) == 257
+    print(limit, sorted(Counter(sizes).items()), len(losses),
+          losses[ceil(0.95 * len(losses)) - 1], max(losses),
+          sum(n >= 5 for n in losses))
+```
+
 ### Which image does a question-local citation identify in a shared call?
 
 The grouped packet contains one ordered attachment list and an ordered list of offsets for each question. Suppose a worker cites the first, second or third image *for its question*. Resolve that one-based ordinal by looking up `images[offsets[ordinal - 1]]` after checking `1 <= ordinal <= len(offsets)`. Using the ordinal directly against the call's attachment list can select a different table. Both lookups are always in bounds for valid question-local ordinals in these packets.
