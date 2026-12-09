@@ -9392,3 +9392,64 @@ for i, m in enumerate(months):
     assert answers[m] == median(counts.elements())
 subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
 ```
+
+### Can workers refine just one histogram bucket to recover the monthly 95th percentile?
+
+For each airport-month, send counts in fixed-width delay buckets. The coordinator adds the counts, locates the bucket containing the nearest-rank 95th percentile, and asks each airport for its exact delay histogram in that bucket alone. Subtract the counts in all earlier buckets before looking up the rank in the combined replies. Use floor division for negative delays so an early arrival stays below the zero-minute bucket.
+
+| Bucket width (minutes) | Messages across twelve months | Serialized body tokens |
+| ---: | ---: | ---: |
+| 1 (complete histogram) | 36 | 45,676 |
+| 5 | 108 | 13,208 |
+| 15 | 108 | 7,334 |
+| 30 | 108 | 7,301 |
+| 60 | 108 | 10,418 |
+
+All five widths recovered every monthly value from the pinned flights CSV. January was 79 minutes and June was 131 minutes. Thirty minutes used the fewest tokens among the widths tested, only 33 fewer than fifteen minutes. Wider buckets shorten the initial histogram but can make the requested detail larger. Each of the 108-message runs counts 36 initial replies, 36 individual bucket requests and 36 detail replies. The encoding assumes the workers already know the width and month. Sizes exclude setup, envelopes and model reasoning.
+
+Run with the pinned CSV path as the first argument and js-tiktoken 1.0.21 available to Node:
+
+```python
+from collections import Counter
+import csv, json, sys, subprocess
+
+months = {}
+with open(sys.argv[1], encoding="utf-8-sig", newline="") as f:
+    for r in csv.DictReader(f):
+        if r["arr_delay"]:
+            months.setdefault(int(r["month"]), {}).setdefault(r["origin"], []).append(int(r["arr_delay"]))
+
+counter = """const fs=require('node:fs'), e=require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.parse(fs.readFileSync(0,'utf8')).reduce((n,s)=>n+e.encode(s).length,0));"""
+for width in (1, 5, 15, 30, 60):
+    bodies, answers = [], []
+    def send(value):
+        body = json.dumps(value, separators=(",", ":")) + "\n"
+        bodies.append(body)
+        return json.loads(body)
+    for month, sites in sorted(months.items()):
+        coarse = Counter()
+        for rows in sites.values():
+            coarse.update(dict(send(sorted(Counter(x//width for x in rows).items()))))
+        rank = (95*sum(coarse.values()) + 99)//100
+        for bucket, count in sorted(coarse.items()):
+            if rank <= count:
+                break
+            rank -= count
+        if width == 1:
+            answer = bucket
+        else:
+            fine = Counter()
+            for rows in sites.values():
+                target = send(bucket)
+                fine.update(dict(send(sorted(Counter(x for x in rows if x//width == target).items()))))
+            for answer, count in sorted(fine.items()):
+                if rank <= count:
+                    break
+                rank -= count
+        truth = sorted(x for rows in sites.values() for x in rows)
+        assert answer == truth[(95*len(truth)+99)//100-1]
+        answers.append(answer)
+    tokens = subprocess.check_output(["node","-e",counter], input=json.dumps(bodies), text=True)
+    print(width, len(bodies), tokens.strip(), answers)
+```
