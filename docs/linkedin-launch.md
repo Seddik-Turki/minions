@@ -16,7 +16,9 @@ Open your project in Claude Code or Codex, paste the Minions repository link bel
 
 ## Before publishing
 
-December 9 launch check. Both offline demos passed locally at `ddc9d1dec691b50743efc57c753279863f8e1e13`. Signed-out requests to the repository homepage and GitHub repository API both returned HTTP 404. The public walkthrough is still blocked at its first link. Once that revision is publicly accessible, verify this candidate checkout from a signed-out session before copying it into the post. [Tested checkout](https://github.com/seddik-degla-ai/minions/tree/ddc9d1dec691b50743efc57c753279863f8e1e13)
+December 10 launch check. A signed-out request to the exact candidate checkout below returned HTTP 404. Both demos passed from a fresh local export of that commit. On December 9 the repository homepage and repository API also returned 404. The public walkthrough is still blocked at its first link. Once that revision is publicly accessible, verify this candidate checkout from a signed-out session before copying it into the post. [Tested checkout](https://github.com/seddik-degla-ai/minions/tree/ddc9d1dec691b50743efc57c753279863f8e1e13)
+
+If the checkout still returns 404 at posting time, the post can end after the paragraph about comparing recorded usage. Omit the final setup paragraph and repository link for that version. Readers can still see the pilot result and the larger comparison.
 
 Append the GitHub checkout URL that a reader should paste into Claude Code or Codex. Use a link to the tested commit so that the setup instructions and receipts stay together. Open that link while signed out and follow the README setup link in the same session. A 404 on either link blocks the public walkthrough.
 
