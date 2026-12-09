@@ -7350,12 +7350,67 @@ Run after the inventory and byte-allowance blocks above.
 tickets = []
 for i, current in enumerate(inventories[1:], 1):
     previous = inventories[i - 1]
-    for path, (digest, _) in current.items():
-        if path not in previous or previous[path][0] != digest:
+    for path, (content_digest, _) in current.items():
+        if path not in previous or previous[path][0] != content_digest:
             tickets.append((sizes[i][path], wheels[i].name, path))
 assert len(tickets) == 3326
 for kib in (64, 256, 1024):
     blocked = [row for row in tickets if row[0] > kib * 1024]
     print(kib, len(blocked), len({row[1] for row in blocked}), len({row[2] for row in blocked}))
 print(max(tickets))
+```
+
+### Can a split source review preserve original line citations?
+
+With a 64 KiB source-body allowance, all 80 oversized path-release occurrences fit into 194 assignments split at LF boundaries. This equals the sum of the per-file minimum packet counts even if arbitrary byte cuts were allowed. At 256 KiB, the pip 20.1 pyparsing file splits into 262,095 bytes starting at line 1 and 11,299 bytes starting at line 6,837. In both runs concatenating each file's packets reproduced its original bytes. The cap covers uncompressed source bodies only. Workers also need the release, path and first line number to report a citation.
+
+None of the oversized files contained a trailing-whitespace finding. The synthetic check below therefore places a finding at the first line of the second packet and checks a final unterminated line. Append this block to the preceding replay.
+
+```python
+from io import BytesIO
+
+def line_packets(raw, cap):
+    first, body = 1, bytearray()
+    for number, line in enumerate(BytesIO(raw), 1):
+        if len(line) > cap:
+            raise ValueError(f'line {number} exceeds {cap} bytes')
+        if len(body) + len(line) > cap:
+            yield first, bytes(body)
+            first, body = number, bytearray()
+        body.extend(line)
+    if body:
+        yield first, bytes(body)
+
+def cited_lines(parts):
+    cited = []
+    for first, body in parts:
+        for offset, line in enumerate(BytesIO(body)):
+            if line.replace(b'\r\n', b'\n').removesuffix(b'\n').endswith((b' ', b'\t')):
+                cited.append(first + offset)
+    return cited
+
+fixture = b'ok\r\nx \r\ny\t'
+assert cited_lines(line_packets(fixture, 5)) == [2, 3]
+assert cited_lines(line_packets(b'x \r', 5)) == []
+
+for kib in (64, 256):
+    cap = kib * 1024
+    files = packets = extra = findings = 0
+    for size, release, path in tickets:
+        if size <= cap:
+            continue
+        with zipfile.ZipFile(wheels[0].parent / release) as archive:
+            raw = archive.read(path)
+        parts = list(line_packets(raw, cap))
+        assert b''.join(body for _, body in parts) == raw
+        assert all(0 < len(body) <= cap for _, body in parts)
+        cited = cited_lines(parts)
+        assert tuple(cited) == fingerprint(raw)[1]
+        files += 1
+        packets += len(parts)
+        extra += len(parts) - (size + cap - 1) // cap
+        findings += len(cited)
+        if kib == 256:
+            print([(first, len(body)) for first, body in parts])
+    print(kib, files, packets, extra, findings)
 ```
