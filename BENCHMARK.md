@@ -7801,6 +7801,53 @@ for wheel in wheels:
 print(dict(counts), example)
 ```
 
+## When do two call-review tickets open at the same byte?
+
+Across the same 27 pip wheels, 36,572 of 620,379 Python call occurrences shared their start with another call in the same file and release. There were 17,681 such starts. For 16,429 of them, adding only the ending line still left at least two calls indistinguishable. The full start and end positions distinguished every call in this corpus.
+
+In pip 20.0, `pip/_internal/cache.py` line 36 has two calls at zero-based byte offset 11. The span ending at exclusive offset 44 selects `hashlib.sha224(s.encode("ascii"))`. Extending it to 56 selects the call to `.hexdigest()` on that digest object. Both tickets open at `byteColumn: 12`. For one review per call, keep the ending line and exclusive byte offset from the AST with each ticket so that a worker can identify the requested expression. End lines use Python's one-based line numbering and end byte offsets are zero-based and exclusive.
+
+Replay with the same pinned `wheels` list. Count each wheel separately, including files repeated across releases.
+
+```python
+import ast
+import hashlib
+import warnings
+import zipfile
+from collections import Counter, defaultdict
+
+def call_groups(raw):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(raw)
+    groups = defaultdict(list)
+    for call in ast.walk(tree):
+        if isinstance(call, ast.Call):
+            groups[call.lineno, call.col_offset].append((call.end_lineno, call.end_col_offset))
+    tally = Counter()
+    for ends in groups.values():
+        tally["calls"] += len(ends)
+        if len(ends) > 1:
+            tally["shared_starts"] += 1
+            tally["calls_at_shared_starts"] += len(ends)
+            tally["same_end_line"] += len({line for line, col in ends}) < len(ends)
+            tally["duplicate_full_spans"] += len(ends) - len(set(ends))
+    return tally
+
+cache = {}
+total = Counter()
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            if path.startswith("pip/") and path.endswith(".py"):
+                raw = archive.read(path)
+                digest = hashlib.sha256(raw).digest()
+                if digest not in cache:
+                    cache[digest] = call_groups(raw)
+                total.update(cache[digest])
+print(dict(total))
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
