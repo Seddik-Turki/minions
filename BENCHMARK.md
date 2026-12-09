@@ -7475,6 +7475,44 @@ assert (dropped, incomplete) == (5, 4)
 assert sum(((n + 2) // 3) * count for n, count in widths.items()) == 257
 ```
 
+### Can a coordinator cache figures by filename across papers?
+
+In archive order, the 257 figure batches request 322 attachments. An initially empty cache keyed by (paper ID, filename) has 289 misses and 33 hits. The same stream contains only 103 distinct filenames, 48 of which occur in multiple papers. An unbounded cache that keeps the first paper's asset for each filename appears to hit 219 times. Of those apparent hits, 204 return a different paper's asset identity and only 15 return the requested identity.
+
+The first collision is `3-Table1-1.png`. Paper `1911.10742` uses that filename for a table about intent annotation in the ANTISCAM and PERSUASIONFORGOOD datasets. Paper `1909.04387` uses it for a table about system responses after user abuse. A worker can cite the expected filename while reading the wrong paper's table. Preserve the paper ID when resolving the attachment or reusing a fetch. The replay checks archive identities and captions. It does not compare image bytes or model answers.
+
+Run this with `archive` set to the pinned Qasper test archive and `plan` loaded from the figure planner's default JSON output.
+
+```python
+from collections import defaultdict
+import json, tarfile
+
+with tarfile.open(archive) as tar:
+    source = json.load(tar.extractfile("qasper-test-v0.3.json"))
+owners = defaultdict(set)
+first_owner = {}
+scoped = set()
+hits = wrong = 0
+example = None
+for batch in plan["batches"]:
+    paper = batch["paperId"]
+    for name in batch["images"]:
+        owners[name].add(paper)
+        identity = paper, name
+        if identity in scoped:
+            hits += 1
+        scoped.add(identity)
+        cached = first_owner.setdefault(name, paper)
+        if cached != paper:
+            wrong += 1
+            if example is None:
+                example = cached, paper, name
+print(len(scoped), len(owners), sum(len(ps) > 1 for ps in owners.values()), hits, wrong)
+for paper in example[:2]:
+    matches = [f["caption"] for f in source[paper]["figures_and_tables"] if f["file"] == example[2]]
+    print(paper, example[2], matches)
+```
+
 ### Can several figure questions share one three-image call?
 
 The one-question planner produces 257 batches from 188 papers. Keep each batch intact, but let questions from the same paper share a call when their combined image roster fits the three-attachment limit. Every question still receives its original wording, batch number and ordered list of relevant images. The coordinator retains the complete assignment roster.
