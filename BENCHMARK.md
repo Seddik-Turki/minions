@@ -4969,3 +4969,31 @@ for dense in messages["dense"]:
     assert restored == [parts[month, d][airport, True] for d in roster]
 print(sorted(widths.items()), len(packed), token_cost(packed))
 ```
+
+### What does it cost to check the destination order before decoding?
+
+Reversing the host's destination roster for each airport-month preserved every packet's length and padding. It assigned a different count to **1,914 of the 2,313 destination entries**. A worker can include the SHA-256 digest of its ordered roster so the host can compare it with a digest computed from its own schedule before assigning counts. All 36 reversed rosters failed that comparison.
+
+Including the full digest as a Base64 string in each reply increased the total from **1,487 to 2,612 tokens** (1,125 extra). This checks agreement on month, airport and ordered destination IDs. Changes to flight totals or count payloads require separate checks. The measurement assumes each reply carries its own digest and uses the same tokenizer and message boundaries as the preceding replay.
+
+```python
+from hashlib import sha256
+
+def roster_tag(month, origin, destinations):
+    canonical = body(month, origin, destinations).encode("utf-8")
+    return base64.b64encode(sha256(canonical).digest()).decode("ascii")
+
+tagged = []
+changed_slots = 0
+for packet in packed:
+    month, origin, bits, encoded = json.loads(packet)
+    destinations = sorted(d for (m, d), cells in parts.items()
+                          if m == month and cells[origin, True] + cells[origin, False])
+    tag = roster_tag(month, origin, destinations)
+    tagged.append(body(month, origin, bits, encoded, tag))
+    swapped = destinations[::-1]
+    assert len(swapped) == len(destinations) and roster_tag(month, origin, swapped) != tag
+    counts = [parts[month, d][origin, True] for d in destinations]
+    changed_slots += sum(a != b for a, b in zip(counts, reversed(counts)))
+print(len(tagged), changed_slots, token_cost(tagged))
+```
