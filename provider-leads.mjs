@@ -68,6 +68,28 @@ function fallbackCoverage(leads) {
   };
 }
 
+function hostnameOutageBounds(leads) {
+  const known = new Map();
+  const unlisted = [];
+  for (const lead of leads) {
+    if (!lead.apiHostname) {
+      unlisted.push(lead);
+      continue;
+    }
+    if (!known.has(lead.apiHostname)) known.set(lead.apiHostname, new Set());
+    const keys = known.get(lead.apiHostname);
+    for (const model of lead.models) keys.add(model);
+  }
+  const hosts = Array.from(known.values(), keys => ({models:[...keys]}));
+  // For the lower bound, all unlisted endpoints can share the failed host.
+  // For the upper bound, each can occupy a separate hostname.
+  return {
+    listedHostnames:hosts.length, providersWithoutHostname:unlisted.length,
+    lower:fallbackCoverage(hosts).minModelKeysAfterOneProviderLoss,
+    upper:fallbackCoverage([...hosts, ...unlisted]).minModelKeysAfterOneProviderLoss
+  };
+}
+
 function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -132,6 +154,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
   });
   return {
     ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts, fallbackCoverage:fallbackCoverage(leads)} : {}),
+    ...(tokenBudget && hostMatches ? {hostnameOutageBounds:hostnameOutageBounds(leads)} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),

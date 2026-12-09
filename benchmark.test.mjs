@@ -1349,6 +1349,16 @@ test('provider token budget requires all three explicit limits including combine
     c:{models:{shared:model(exact),beta:model({context:29})}}
   }));
   assert.deepEqual(coverage('20,10'),{providerIds:3,modelKeys:4,modelKeysWithMultipleProviders:1,minModelKeysAfterOneProviderLoss:2});
+  const hosts = () => JSON.parse(execFileSync(process.execPath,[script,'--token-budget','20,10','--show-api-host','catalog'],{cwd:dir})).hostnameOutageBounds;
+  assert.deepEqual(hosts(),{listedHostnames:0,providersWithoutHostname:3,lower:0,upper:2});
+  const snapshot=JSON.parse(await readFile(join(dir,'catalog'),'utf8'));
+  snapshot.a.api='https://shared.example/a';
+  snapshot.b.api='https://shared.example/b';
+  await writeFile(join(dir,'catalog'),JSON.stringify(snapshot));
+  assert.deepEqual(hosts(),{listedHostnames:1,providersWithoutHostname:1,lower:0,upper:1});
+  snapshot.c.api='https://other.example';
+  await writeFile(join(dir,'catalog'),JSON.stringify(snapshot));
+  assert.deepEqual(hosts(),{listedHostnames:2,providersWithoutHostname:0,lower:1,upper:1});
   for (const cap of ['20','20,0','1.5,10','20,10,1','9007199254740991,1']) {
     const result=run(cap);
     assert.equal(result.status,1);
