@@ -3263,3 +3263,17 @@ Rounding retains safe certificates because it only enlarges the set of possible 
 In one synthetic tool-backed trial, the worker saw four cases with complete surviving counts of 119 red and 112 blue. The missing day's cap varied. At six rows, blue could reach only 118, so red was guaranteed to win outright. At seven a tie was possible, at eight blue could win, and with unknown volume even an unseen tag could win.
 
 Groq's `openai/gpt-oss-120b` returned all four verdicts in order as raw JSON. Its four `terminal:N` references pointed to the correct input rows. The receipt records one worker turn using `read_file`, two provider requests, 950 input tokens and 862 output tokens. The citation check resolves the references against the saved table. This single trial tests the boundary rule on supplied counts. Measuring end-to-end token savings would require a comparable host-only run. [Saved task, table and answer](bench/receipts/alert-outage-boundaries.json)
+
+### How many dates should one alert worker own?
+
+Run `python bench/replay-bgl-tag-leaders.py BGL.zip --days-per-worker 7 --tokens` for the healthy case and replace `--tokens` with `--missing-worker` for the outage case. Assign consecutive dates starting on the first of each month and shorten the final block at month end. Each reply identifies the block by its first date. The coordinator already knows the assignment width and calendar. A worker sends its block's leading tag, count and highest omitted count. If the coordinator needs the exact winning count, it follows up with the blocks where that tag was omitted and the cap was positive.
+
+| Maximum days per worker | Initial replies | Exact-count follow-ups | Healthy message tokens | One missing block: certified from short survivors | Certified from full survivors |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 184 | 90 | 5,131 | 176/184 | 181/184 |
+| 2 | 94 | 48 | 2,737 | 87/94 | 89/94 |
+| 7 | 30 | 12 | 817 | 20/30 | 22/30 |
+| 14 | 18 | 7 | 491 | 8/18 | 9/18 |
+| 31 (whole month) | 6 | 0 | 116 | 0/6 | 0/6 |
+
+All five widths recovered the six exact monthly leaders and counts with every worker available. Seven-day blocks used 817 message-body tokens compared with 5,131 for daily assignments. One missing seven-day assignment left ten of 30 scenarios unresolved from the initial replies. The outage calculation assumes an independently known total alert volume for the missing block. Each denominator counts possible missing assignments for that width, and the longer assignments lose more source data per failure. These counts describe the cost and coverage of the tested layouts. They do not estimate failure probabilities, worker runtime or provider billing.

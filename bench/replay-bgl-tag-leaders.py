@@ -6,14 +6,18 @@ pin = "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
 parser = argparse.ArgumentParser(description="Replay BGL monthly alert-tag leaders from daily worker counts.")
 parser.add_argument("archive")
 mode = parser.add_mutually_exclusive_group()
-mode.add_argument("--missing-day", action="store_true",
+mode.add_argument("--missing-day", "--missing-worker", action="store_true",
                   help="withhold each daily reply with its total alert rows known independently")
 mode.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
 parser.add_argument("--full-through", type=int, metavar="N",
                     help="send complete counts on dates with at most N distinct alert tags")
 parser.add_argument("--round-volume", action="store_true",
                     help="round the missing day's volume upward to a power of two, preserving zero")
+parser.add_argument("--days-per-worker", type=int, default=1, metavar="D",
+                    help="group up to D consecutive dates per reply, restarting at each month boundary")
 args = parser.parse_args()
+if not 1 <= args.days_per_worker <= 31:
+    parser.error("--days-per-worker must be between 1 and 31")
 if args.round_volume and not args.missing_day:
     parser.error("--round-volume requires --missing-day")
 if args.full_through is not None and args.full_through < 0:
@@ -53,9 +57,18 @@ bodies = []
 for month in range(7, 13):
     full, short, requests, answers = [], [], [], []
     complete_replies = 0
-    for day in range(1, monthrange(2005, month)[1] + 1):
+    assignments = {}
+    ends = {}
+    final_day = monthrange(2005, month)[1]
+    for day in range(1, final_day + 1, args.days_per_worker):
         date = f"2005.{month:02}.{day:02}"
-        items = sorted(daily.get(date, {}).items(), key=lambda item: (-item[1], item[0]))
+        last = min(day + args.days_per_worker - 1, final_day)
+        counts = Counter()
+        for d in range(day, last + 1):
+            counts.update(daily.get(f"2005.{month:02}.{d:02}", {}))
+        assignments[date] = counts
+        ends[date] = f"2005.{month:02}.{last:02}"
+        items = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
         full.append(body(date, dict(items)))
         if args.full_through is not None and len(items) <= args.full_through:
             short.append(full[-1])
@@ -85,13 +98,18 @@ for month in range(7, 13):
             assert not after or after == truth
             row = {"date": date, "missingAlertRows": amount,
                    "initialLeaders": first, "completeSurvivorLeaders": after}
+            if args.days_per_worker != 1:
+                row["throughDate"] = ends[date]
             if args.round_volume:
                 row["volumeUpperBound"] = cap
             results.append(row)
         continue
     leaders = certify([(counts, cap) for date, counts, cap in received])
     if len(leaders) != 1:
-        raise ValueError(f"Month {month}: unique winner required for exact-count follow-up")
+        results.append({"month": month, "leader": None, "count": None, "followups": 0,
+                        "initialReplies": len(received), "status": "unresolved"})
+        bodies.append([full, short, requests, answers])
+        continue
     leader = leaders[0]
     total = 0
     for date, counts, cap in received:
@@ -100,7 +118,7 @@ for month in range(7, 13):
             requests.append(body(date, leader))
     for request in requests:
         date, tag = json.loads(request)
-        answers.append(body(date, daily[date][tag]))
+        answers.append(body(date, assignments[date][tag]))
     total += sum(json.loads(answer)[1] for answer in answers)
     truth = Counter()
     for message in full:
@@ -108,6 +126,8 @@ for month in range(7, 13):
     assert [leader] == [tag for tag in truth if truth[tag] == max(truth.values())]
     assert total == truth[leader]
     results.append({"month": month, "leader": leader, "count": total, "followups": len(requests)})
+    if args.days_per_worker != 1:
+        results[-1]["initialReplies"] = len(received)
     if args.full_through is not None:
         results[-1].update(fullThrough=args.full_through, fullReplies=complete_replies)
     bodies.append([full, short, requests, answers])
