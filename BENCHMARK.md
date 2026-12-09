@@ -7906,6 +7906,48 @@ for limit in range(1, 5):
     print(limit, len(assets), sorted(histogram.items()), extra_batches, extra_questions, worst)
 ```
 
+### Which missing image should a coordinator restore first?
+
+Suppose two distinct images from one paper are unavailable, and either can be restored at the same cost. Score a repair by the number of previously blocked questions whose **entire** image roster becomes available. The numbered figure plan has 140 such pairs across the archive. In 23 scenarios the choice of file changes how many questions become ready; the other 117 tie. Picking the file used by more batches, breaking ties by filename, attains the best question count for all 140 pairs on this archive.
+
+In 72 scenarios neither single repair makes a whole question ready. In 12 of those, it still frees at least one batch. For paper `1802.09233`, losing `6-Table3-1.png` and `7-Table6-1.png` blocks two batches of the same question. Either repair frees one batch. The coordinator needs both before it can release the question as complete.
+
+Use the numbered planner output as `plan`. Gains below are summed over independent two-file outage scenarios. They measure input availability before inference.
+
+```python
+from itertools import combinations
+from collections import Counter, defaultdict
+
+papers = defaultdict(list)
+for batch in plan["batches"]:
+    papers[batch["paperId"]].append((batch["questionId"], set(batch["images"])))
+
+totals = Counter()
+for paper, rows in sorted(papers.items()):
+    assets = sorted(set.union(*(images for _, images in rows)))
+    def stalled(missing):
+        batches = [(q, imgs) for q, imgs in rows if missing & imgs]
+        return len(batches), len({q for q, _ in batches})
+    for a, b in combinations(assets, 2):
+        initial = stalled({a, b})
+        gains = {img: tuple(x-y for x,y in zip(initial, stalled({other})))
+                 for img, other in ((a,b),(b,a))}
+        if max(g[0] for g in gains.values()) and max(g[1] for g in gains.values()) == 0:
+            totals["batchOnly"] += 1
+        popularity = {img: sum(img in imgs for _, imgs in rows) for img in (a,b)}
+        first = max((a,b), key=popularity.get)
+        most_batches = max((a,b), key=lambda img: gains[img][0])
+        best = max(g[1] for g in gains.values())
+        totals["pairs"] += 1
+        totals["ties"] += gains[a][1] == gains[b][1]
+        totals["zero"] += best == 0
+        totals["optimalQuestions"] += best
+        totals["popularQuestions"] += gains[first][1]
+        totals["batchQuestions"] += gains[most_batches][1]
+
+print(dict(totals))
+```
+
 ### Which image does a question-local citation identify in a shared call?
 
 The grouped packet contains one ordered attachment list and an ordered list of offsets for each question. Suppose a worker cites the first, second or third image *for its question*. Resolve that one-based ordinal by looking up `images[offsets[ordinal - 1]]` after checking `1 <= ordinal <= len(offsets)`. Using the ordinal directly against the call's attachment list can select a different table. Both lookups are always in bounds for valid question-local ordinals in these packets.
