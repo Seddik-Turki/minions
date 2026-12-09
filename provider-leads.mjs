@@ -85,6 +85,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     return {providerId,status};
   });
   return {
+    ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
     catalogUrl, sha256:createHash('sha256').update(bytes).digest('hex'),

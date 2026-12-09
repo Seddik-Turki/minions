@@ -75,7 +75,7 @@ To include newly listed OpenRouter models in ordinary delegations, set `SIDEKICK
 
 ### Find and monitor external provider leads
 
-Use `free-sidekick discover leads --model-key KEY` to look for the same case-sensitive catalog key across candidate providers. The usual zero-price and tool-support checks still apply. The filter also works with `discover watch-leads` and when comparing saved snapshots. Matching listings are candidates for a tool probe and a check of the provider's terms.
+Use `free-sidekick discover leads --model-key KEY` to look for the same case-sensitive catalog key across candidate providers. The usual zero-price and tool-support checks still apply. The filter also works with `discover watch-leads` and when comparing saved snapshots. Each filtered report includes `modelKey`, including empty results and summary updates. Matching listings are candidates for a tool probe and a check of the provider's terms.
 
 Ask your agent to find candidate providers, or run the commands below. These commands read the Models.dev catalog without using inference quota. A lead must list tool support and zero input and output token prices, and its provider ID must be absent by exact name from the Minions registry. Confirm account eligibility, other charges, and quota limits with the provider before connecting a route. [Provider research and integration](skills/free-sidekick/REFERENCE.md#provider-research-and-integration)
 

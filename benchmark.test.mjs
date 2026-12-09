@@ -1152,10 +1152,13 @@ test('provider lead watch compares successive scans and stops on a failed read',
   assert.deepEqual(second.added[0].models,['b']);
   assert.deepEqual(third.removed[0].models,['a']);
   assert.equal(third.previousSha256,second.sha256);
-  const compact = run('2','--summary','--show-model-updates');
+  assert.equal(Object.hasOwn(first,'modelKey'),false);
+  const compact = run('2','--summary','--show-model-updates','--model-key','b');
   assert.equal(compact.status,0,compact.stderr);
   const [initial,delta] = compact.stdout.trim().split('\n').map(line=>JSON.parse(line));
-  assert.deepEqual(initial.leads,{providers:1,modelListings:1});
+  assert.equal(initial.modelKey,'b');
+  assert.equal(delta.modelKey,'b');
+  assert.deepEqual(initial.leads,{providers:0,modelListings:0});
   assert.equal(initial.sha256,first.sha256);
   assert.deepEqual(delta.added,{providers:1,modelListings:1});
   assert.deepEqual(delta.removed,{providers:0,modelListings:0});
