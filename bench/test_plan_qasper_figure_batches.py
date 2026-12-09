@@ -1,3 +1,4 @@
+import json
 import runpy
 import unittest
 from pathlib import Path
@@ -42,6 +43,27 @@ class FigurePlannerTests(unittest.TestCase):
             {"paperId": "p", "questionId": "q", "annotationId": "b",
              "images": ["B.png"], "textEvidence": ["paragraph two"]},
         ])
+
+    def test_packet_selection_uses_utf8_bytes_and_keeps_literal_on_ties(self):
+        for passage, indexed_wins in [("\u6c34" * 4, True), ("\U0001f642" * 3, True),
+                                      ("a" * 11, False)]:
+            with self.subTest(passage=passage):
+                annotation = {"questionId": "q", "annotationId": "a", "images": ["A.png"],
+                              "textEvidence": [passage, passage]}
+                row = {"paperId": "p", **annotation}
+                literal = {"paperId": "p", "annotations": [annotation]}
+                indexed = {"paperId": "p", "texts": [passage],
+                           "annotations": [dict(annotation, textEvidence=[0, 0])]}
+                plain, packed = [json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+                                 for body in (literal, indexed)]
+                if indexed_wins:
+                    self.assertLess(len(plain), len(packed))
+                    self.assertEqual(len(plain.encode()) - len(packed.encode()), 1)
+                else:
+                    self.assertEqual(len(plain.encode()), len(packed.encode()))
+                expected = packed if indexed_wins else plain
+                self.assertEqual(list(planner["mixed_packet_lines"]([row])),
+                                 [expected.encode("utf-8") + b"\n"])
 
     def test_balancing_changes_ownership_and_keeps_both_batches_of_one_paper_together(self):
         roster = [("A", ["a"]), ("A", ["b"]), ("B", ["a", "b", "c"]),
