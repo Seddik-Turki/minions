@@ -64,8 +64,7 @@ export async function listLocalEntries(id, signal) {
   catch (error) {
     if (signal?.aborted || /must be a plain|not a valid URL/.test(error.message)) throw error;
     if (timedOut(error)) throw Error(runtime.label + ' did not answer the model list request in time.');
-    throw Error(id === 'ollama' ? 'Start Ollama and install a tool-capable model, then retry.'
-      : runtime.label + ' is not reachable at ' + localBase(id) + '. Start it, then retry.');
+    throw Error(runtime.label + ' is not reachable at ' + localBase(id) + '. Start it, then retry.');
   }
   if (!result.ok) throw Error(runtime.label + (id === 'ollama' ? ' inventory' : ' model list') + ' returned HTTP ' + result.status);
   if (id === 'ollama') return (await readOllamaInventory({json: async () => result.body})).map(({name, size}) => ({name, size}));
