@@ -7748,6 +7748,59 @@ for wheel in wheels:
 print(dict(totals), first_alias)
 ```
 
+## Can a Python AST call-site ticket be opened at the worker's column?
+
+A coordinator scanning the 27 pinned wheels with Python's `ast` can hand a worker a file, line and call position. Of 620,379 `ast.Call` occurrences in the `pip/` Python files, 272 have a different one-based UTF-8 byte column and UTF-16 column. Each release contributes its own occurrences. Adding one to `node.col_offset` gives the byte column. For the worker's `read_file`, decode the line prefix up to that byte offset, count its UTF-16 code units and add one.
+
+In pip 20.0, `pip/_vendor/webencodings/tests.py` line 77 contains a euro sign before `lookup('latin1')`. The call starts at byte column 49 and worker column 47. Passing column 49 directly to `read_file` starts the excerpt at `okup`. When this literal occurs once on the line, the worker can also use `search_text` with `includeByteColumn` and compare the returned byte column to the AST ticket.
+
+Replay with the pinned `wheels` list used above. The cache avoids reparsing identical files across releases.
+
+```python
+import ast
+import hashlib
+import warnings
+import zipfile
+from collections import Counter
+
+cache = {}
+counts = Counter()
+example = None
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            raw = archive.read(path)
+            digest = hashlib.sha256(raw).digest()
+            if digest not in cache:
+                source = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+                lines = source.split("\n")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    tree = ast.parse(source)
+                tally = Counter()
+                first = None
+                for node in ast.walk(tree):
+                    if not isinstance(node, ast.Call):
+                        continue
+                    tally["calls"] += 1
+                    line = lines[node.lineno - 1]
+                    if line.isascii():
+                        continue
+                    prefix = line.encode("utf-8")[:node.col_offset].decode("utf-8")
+                    units = len(prefix.encode("utf-16-le")) // 2
+                    if units != node.col_offset:
+                        tally["shifted"] += 1
+                        first = first or (node.lineno, units + 1, node.col_offset + 1, line.strip())
+                cache[digest] = tally, first
+            tally, first = cache[digest]
+            counts.update(tally)
+            if first and example is None:
+                example = (wheel.name, path, *first)
+print(dict(counts), example)
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
