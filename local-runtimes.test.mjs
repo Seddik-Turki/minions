@@ -54,9 +54,10 @@ async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = tr
 }
 
 function setEnv(t, values) {
-  const saved = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
-  Object.assign(process.env, {SIDEKICK_ROOT: tmpdir(), SIDEKICK_ROUTES: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0',
-    SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia'}, values);
+  const overrides = {SIDEKICK_ROOT: tmpdir(), SIDEKICK_ROUTES: '', SIDEKICK_OVH_ANONYMOUS: '0', SIDEKICK_OPENCODE_CLI: '0',
+    SIDEKICK_GROQ_FREE_KEY: 'synthetic-groq', SIDEKICK_NVIDIA_FREE_KEY: 'synthetic-nvidia', ...values};
+  const saved = Object.fromEntries(Object.keys(overrides).map(key => [key, process.env[key]]));
+  Object.assign(process.env, overrides);
   t.after(() => { for (const [key, value] of Object.entries(saved)) value === undefined ? delete process.env[key] : process.env[key] = value; });
 }
 // Hosted providers are configured, so any request that is not to a loopback fixture is a leak.
@@ -220,7 +221,8 @@ test('onlyRoute local fails over between local runtimes and never reaches a host
   const hosted = forbidHosted(t);
   const worker = await freshWorker();
   assert.deepEqual(worker.routes.filter(r => r.tier === 'local').map(r => r.id).sort(), ['llamacpp', 'lmstudio']);
-  const result = await worker.delegate({...ask, onlyRoute: 'local', prefer: undefined, nativeFallback: true});
+  const task = {task: ask.task, terminalOutput: ask.terminalOutput, onlyRoute: 'local', nativeFallback: true};
+  const result = await worker.delegate(task);
   assert.equal(result.status, 'completed');
   // LM Studio refuses every request, so the answer must come from llama.cpp, whichever was tried first.
   assert.equal(result.served.provider, 'llamacpp');
@@ -232,7 +234,7 @@ test('onlyRoute local fails over between local runtimes and never reaches a host
   const failing = await startRuntime(t, {kind: 'llamacpp', chatStatus: 503});
   process.env.SIDEKICK_LLAMACPP_URL = failing.url;
   const worker2 = await freshWorker();
-  const failed = await worker2.delegate({...ask, onlyRoute: 'local', nativeFallback: true});
+  const failed = await worker2.delegate(task);
   assert.equal(failed.status, 'unavailable');
   assert.notEqual(failed.status, 'native_fallback');
   assert.deepEqual(hosted, []);
