@@ -771,6 +771,14 @@ test('successive JSON Lines retries preserve each file boundary and assignment o
     return JSON.parse(result.stdout);
   };
   assert.deepEqual(plan('first'),{kept:rows.slice(0,2),retryIds:['c','d','e']});
+  for (const data of [JSON.stringify(rows.slice(0,2)), JSON.stringify(rows.slice(0,2))+'\n',
+    '\uFEFF'+JSON.stringify(rows.slice(0,2),null,2)]) {
+    await save('array',data);
+    const rejected = run('--plan-jsonl-retry','spec','array','second');
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+    assert.match(rejected.stderr,/Expected JSON Lines/);
+  }
   const {kept,retryIds} = plan('first','second');
   assert.deepEqual(kept,rows.slice(0,4));
   assert.deepEqual(retryIds,['e']);

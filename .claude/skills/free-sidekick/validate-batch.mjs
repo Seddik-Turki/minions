@@ -88,6 +88,18 @@ try {
   function replyRows(file) {
     if (mode === '--plan-jsonl-retry' || mode === '--validate-jsonl') {
       const bytes = readFileSync(file);
+      // A saved kept array starts with two brackets. A JSONL verdict starts with
+      // one bracket followed by a quoted ID. Detect the mix-up before trimming.
+      if (planning) {
+        let pos = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? 3 : 0;
+        const nextToken = () => {
+          while ([9, 10, 13, 32].includes(bytes[pos])) pos++;
+          return bytes[pos++];
+        };
+        if (nextToken() === 91 && nextToken() === 91) {
+          throw Error('Expected JSON Lines. Supply the original JSONL replies or write each kept pair on its own line ending in LF.');
+        }
+      }
       // In recovery mode a partial UTF-8 character can follow the last confirmed line.
       const end = planning ? bytes.lastIndexOf(10) + 1 : bytes.length;
       const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, end));
