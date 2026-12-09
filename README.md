@@ -15,7 +15,7 @@ node bin/free-sidekick.mjs demo --build-log-pilot
 node bin/free-sidekick.mjs demo --trace-study
 ```
 
-Both commands run without a provider key. In the request-trace study, explicit delegation used fewer combined tokens than direct inspection in 6 of the 16 pairs where both answers passed strict grading. It took longer in all 16.
+Both commands run without a provider key. In the request-trace study, explicit delegation used fewer combined tokens than direct inspection in 6 of the 16 pairs where both answers passed strict grading. It took longer in all 16 and used 14.2% more combined tokens across those pairs. Each approach passed strict grading in 17 of its 18 sessions.
 
 The build-log pilot shows one saved run per approach through the same free gateway. In the native-subagent run, the child read the log and the parent read it twice. In a separate comparison on this 11-line log, reading it directly used 48,067 tokens. A second Minions run used 48,182 host and 1,098 worker tokens, or 49,280 combined (2.5% more). [Direct-read evidence](BENCHMARK.md#direct-parent-read-versus-free-delegation)
 
@@ -102,7 +102,7 @@ Ask “investigate what went wrong with Minions and draft a GitHub issue for my 
 
 The first successful delegation proves one route works. Ask your agent “show my provider coverage and help me add more free workers.” Run `free-sidekick providers coverage` locally after setup. It lists integrated direct providers, keyless OpenCode routes, missing credentials and private setup commands. For credential setup, hosts can run the returned `localInvocation.command` with its `args` array from any directory. Replace an `<id>` argument with the account ID when requested and use an interactive terminal for private key entry. Keys saved on another laptop stay there. Groq and Cloudflare have independent accounts and quotas. Cerebras trial access can expire. A key alone cannot establish remaining allowance.
 
-For each provider the user chooses, check current free terms and overage controls, guide private sign-in or key entry, and run a synthetic `probe <route-id>`. Report which model answered. The parent can delegate to eligible workers across providers. Its own Codex or Claude Code balance stays separate. Quotas measured in requests, credits and Cloudflare Neurons have no common monthly token total. For a new or changed provider, follow the [integration workflow](skills/free-sidekick/REFERENCE.md#provider-research-and-integration).
+For each provider the user chooses, check current free terms and overage controls, guide private sign-in or key entry, and run a synthetic `probe <route-id>`. Report which model answered. The parent can delegate to eligible workers across providers. Its own Codex or Claude Code balance stays separate. Quotas measured in requests, credits and Cloudflare Neurons have no common monthly token total. Model discovery queries supported catalogs such as OpenRouter. Connecting a previously unsupported provider requires an integration and a verified route. For a new or changed provider, follow the [integration workflow](skills/free-sidekick/REFERENCE.md#provider-research-and-integration).
 
 Free capacity depends on the provider account you connect. Examples checked December 8, 2026:
 
@@ -158,7 +158,7 @@ node bin/free-sidekick.mjs usage compare baseline.jsonl minions.jsonl --worker-h
 
 The command reads transcripts and worker history locally as UTF-8 or BOM-marked UTF-16 (little- or big-endian). If you already saved a paired summary, pass its JSON file as the single input. Supply the worker history from the Minions session when reading raw transcripts. A positive `baselineMinusMinionsCacheInclusivePercent` means delegation used fewer combined host and worker tokens. A negative value means it used more. A null percentage means usage was incomplete or the baseline was zero. A comparison rejects conflicting initial prompt digests. If either summary lacks the digest, the default output reports `initialUserTextMatch: null`. Add `--require-prompt-match` to require evidence that both initial user texts match before printing token differences. Check both answers against the same task requirements before interpreting the difference.
 
-The panel shows completed delegations, retry attempts, reported worker tokens, OpenCode cost coverage, and bytes removed by output capture. Parent token equivalents are estimates. To see measured comparisons with direct reads and searches, see the [benchmarks](BENCHMARK.md).
+The panel shows completed delegations, retry attempts, reported worker tokens, OpenCode cost coverage, and bytes removed by output capture. The panel estimates how many tokens of captured text stayed out of the parent conversation. To measure a net token change, use `usage compare` with a comparable baseline run and include worker usage. To see measured comparisons with direct reads and searches, see the [benchmarks](BENCHMARK.md).
 
 ## What the benchmarks show
 
