@@ -323,6 +323,38 @@ test('connect local --runtime verifies a real delegation and saves the selection
   }
 });
 
+test('local reconnect recovers from a removed model using the saved endpoint', async t => {
+  const models = ['old-model'];
+  const fixture = await startRuntime(t, {kind: 'lmstudio', models});
+  const home = await profile(t);
+  const args = ['connect', 'local', '--runtime', 'lmstudio'];
+  const first = await runCli(home, args, {SIDEKICK_LMSTUDIO_URL: fixture.url});
+  assert.equal(first.status, 0, first.stderr);
+  const settingsPath = path.join(home, '.free-sidekick', 'settings.json');
+  const original = await readFile(settingsPath, 'utf8');
+
+  models.length = 0;
+  fixture.seen.length = 0;
+  const empty = await runCli(home, args);
+  assert.equal(empty.status, 1, empty.stderr);
+  assert.equal(await readFile(settingsPath, 'utf8'), original);
+  assert.ok(fixture.seen.some(r => r.url === '/v1/models'));
+  assert.ok(fixture.seen.every(r => r.method === 'GET'));
+
+  models.push('new-model');
+  fixture.seen.length = 0;
+  const recovered = await runCli(home, args);
+  assert.equal(recovered.status, 0, recovered.stderr);
+  const receipt = JSON.parse(recovered.stdout.slice(recovered.stdout.indexOf('{')));
+  assert.equal(receipt.verified, true);
+  assert.equal(receipt.worker.model, 'new-model');
+  const selected = JSON.parse(await readFile(settingsPath, 'utf8'));
+  assert.equal(selected.SIDEKICK_LMSTUDIO_URL, fixture.url);
+  assert.equal(selected.SIDEKICK_LMSTUDIO_MODEL, 'new-model');
+  assert.ok(fixture.chats().length > 0);
+  assert.ok(fixture.seen.filter(r => r.body).every(r => r.body.model === 'new-model'));
+});
+
 test('local reconnect checks the saved model first and replaces it after a failed tool probe', async t => {
   let working = 'beta';
   const fixture = await startRuntime(t, {kind: 'lmstudio', models: ['alpha', 'beta'], toolCalls: model => model === working});
