@@ -2339,6 +2339,55 @@ In [one saved tool-backed trial](bench/receipts/probe-hint-selection.json), Groq
 
 The single worker turn used `read_file`, two requests, 893 input tokens and 526 output tokens. All three assignments appeared together in a single prompt. This measures explicit classification with the definitions supplied. Testing spontaneous tool use by a Claude Code or Codex host with the installed skill requires a separate session.
 
+### Does a scheduled departure minute identify the leading carrier transition?
+
+Suppose each worker gets one airport-day and reports the most frequent ordered change between carriers in scheduled departure order. Across all 336,776 rows in the pinned 2013 NYC flights CSV, compare two orders that both respect every scheduled minute: sort flights tied within a minute by numeric row ID ascending, then repeat with those IDs descending. Count only adjacent flights whose carrier changes. Keep every tied leader and start a fresh count each airport-day.
+
+The two orders produce different transition counts on **all 1,095 airport-days**. The set of leading pairs changes on **831**, and on **654** the two leader sets have no pair in common. At Newark on January 2 the unique leader under ascending IDs is UA to EV (49 occurrences). Under descending IDs it is EV to UA (50). This difference arises entirely within tied minutes and their boundaries; both workers used identical rows.
+
+For a reproducible assignment, give workers the tie rule and ask them to identify it with their result. If the question concerns actual departure order, scheduled minutes and row IDs alone cannot establish it. Agreement between these two policies also leaves other within-minute permutations untested.
+
+Run this independent Python replay with the pinned flights CSV as its argument.
+
+```python
+import csv
+import hashlib
+import sys
+from collections import Counter, defaultdict
+from itertools import pairwise
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+days = defaultdict(list)
+with path.open(encoding="utf-8-sig", newline="") as stream:
+    for r in csv.DictReader(stream):
+        key = r["origin"], int(r["month"]), int(r["day"])
+        days[key].append((int(r["sched_dep_time"]), int(r["rownames"]), r["carrier"]))
+
+def transitions(rows, direction):
+    ordered = sorted(rows, key=lambda r: (r[0], direction * r[1]))
+    return Counter((a[2], b[2]) for a, b in pairwise(ordered) if a[2] != b[2])
+
+def leaders(counts):
+    peak = max(counts.values(), default=0)
+    return {pair for pair, n in counts.items() if n == peak}
+
+changed = different_leaders = disjoint = 0
+example = None
+for key, rows in sorted(days.items()):
+    asc, desc = (transitions(rows, direction) for direction in (1, -1))
+    a, b = leaders(asc), leaders(desc)
+    changed += asc != desc
+    different_leaders += a != b
+    disjoint += a.isdisjoint(b)
+    if example is None and a.isdisjoint(b) and len(a) == len(b) == 1:
+        example = key, sorted(a), max(asc.values()), sorted(b), max(desc.values())
+print(sum(map(len, days.values())), len(days), changed, different_leaders, disjoint)
+print(example)
+assert (len(days), changed, different_leaders, disjoint) == (1095, 1095, 831, 654)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
