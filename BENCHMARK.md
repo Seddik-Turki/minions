@@ -34,6 +34,38 @@ Including worker attempts, the Sidekick arm used **50,118 reported tokens** agai
 
 The same four Claude Code result events also contain a per-model usage breakdown. In the native-child run, `modelUsage["auto:claude-free"]` reports 173,060 input and 1,161 output tokens (174,221 total), 4,385 above the final `usage` total. The two fields agree in the other three runs (48,091, 48,067 and 48,182 host tokens). Using the per-model field throughout gives a 71.2% reduction for the pilot pair, calculated as 1 − 50,118 / 174,221. The published 70.5% uses the final `usage` field throughout. Both calculations include the same 2,027 worker tokens.
 
+### How much tool output reached the parent in the build-log and retry-delay pilots?
+
+In the build-log comparison with a native subagent, delegating to Minions reduced total parent-visible tool output by 436 bytes. The largest individual reply grew by 1,065 bytes. In the separate direct-read comparison on that same log, the single Minions reply exceeded the direct read by 928 bytes. On the retry-delay diagnosis, the Minions reply was 1,703 bytes. The two direct file reads together returned 357 bytes.
+
+| Task and approach | Run start (UTC, November 20) | Total parent tool-result text (UTF-8 bytes) | Largest parent tool result (UTF-8 bytes) |
+|---|---|---:|---:|
+| Build log, Minions paired with native | 18:31:34 | 2,139 | 2,139 |
+| Build log, native subagent | 18:32:06 | 2,575 | 1,074 |
+| Build log, direct read | 18:49:03 | 523 | 523 |
+| Build log, Minions paired with direct | 18:49:29 | 1,451 | 1,451 |
+| Retry delay, Minions | 18:52:50 | 1,703 | 1,703 |
+| Retry delay, direct read | 18:53:51 | 357 | 234 |
+| Retry delay, native subagent | 18:54:10 | 1,534 | 1,074 |
+
+The native retry-delay acknowledgement contributed zero additional tool-result bytes. These measurements cover tool-result text visible to the parent. A claim about peak context usage would also require the messages retained at each model call. A claim about answer quality requires grading the answer against the fixture.
+
+With the original local transcripts available, run this Python block from the checkout, supplying the benchmark transcript directory as the first argument. The saved pilot receipts contain the answers and usage. Rebuilding the byte counts requires the transcripts.
+
+```python
+import json, subprocess, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+for stamp in ('183134','183206','184903','184929','185250','185351','185410'):
+    path, = root.glob(f'20261120T{stamp}Z-*/sidekick-controlled-*.jsonl')
+    report, = json.loads(subprocess.check_output(['node','scripts/Summarize-Benchmark.mjs',path]))
+    traffic = [turn['parentToolTraffic'] for turn in report['results']]
+    total = sum(turn['resultTextBytes'] for turn in traffic)
+    peak = max(turn['maxResultTextBytes'] for turn in traffic)
+    print(stamp, total, peak)
+```
+
 ## Other live checks
 
 ### UTF-8 quota repair
