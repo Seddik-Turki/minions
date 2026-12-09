@@ -3229,3 +3229,20 @@ The worker can count its distinct alert tags before sending the first reply. Wit
 On these six months, sending complete histograms through two tags used the fewest total tokens among the six tested cutoffs. Raising the cutoff from one to two spent 205 extra tokens up front and saved 846 follow-up tokens. Raising it again to three avoided 16 more follow-ups but increased the total by 67 tokens. This matters when the coordinator needs the exact winning count and the additional round of worker calls has its own latency or request limit.
 
 Reproduce a row with `python bench/replay-bgl-tag-leaders.py BGL.zip --full-through 2 --tokens`. The thresholds were compared on the same pinned archive. They establish a trade-off for this workload. A different distribution of daily tags can change which cutoff is cheapest.
+
+### Can the monthly alert leader survive a missing daily reply?
+
+Run `python bench/replay-bgl-tag-leaders.py BGL.zip --missing-day` to withhold each calendar date in turn. Assume the coordinator independently knows the missing day's total tagged rows. That total bounds what any one tag can contribute on the missing day. The replay uses an empty count map and that bound in place of the withheld reply. It first evaluates the surviving initial summaries, then repeats the check with full histograms from every surviving day. An empty leader list means the supplied bounds leave the result unresolved.
+
+| Month | Missing-day cases | Certified with top-one survivors | Certified with full survivors |
+| --- | ---: | ---: | ---: |
+| July | 31 | 31 | 31 |
+| August | 31 | 27 | 28 |
+| September | 30 | 30 | 30 |
+| October | 31 | 29 | 31 |
+| November | 30 | 28 | 30 |
+| December | 31 | 31 | 31 |
+
+The top-one replies certified 176 of 184 outages. Fetching complete surviving histograms settled five more. Starting with `--full-through 2` settled one additional November case immediately (177 of 184) and reached the same 181 with complete survivors. For August 15, 17 and 23, recovering more detail from the surviving dates cannot identify a unique leader. On August 17, the surviving counts were APPSEV 7,808, KERNTERM 7,382 and KERNMNTF 3,783. Assigning all 4,063 missing rows to any one of those three makes that tag the unique winner. The same surviving histograms and known missing row count support all three completions.
+
+Without an independent upper bound on the missing day's volume, even a tag absent from every surviving reply can overtake the leader. Thus the 176 certificates rely on the daily volume manifest as well as the short replies. The archive supplies the manifest for this simulation.

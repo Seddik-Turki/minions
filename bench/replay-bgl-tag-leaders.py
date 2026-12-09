@@ -5,7 +5,10 @@ from calendar import monthrange
 pin = "d67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8"
 parser = argparse.ArgumentParser(description="Replay BGL monthly alert-tag leaders from daily worker counts.")
 parser.add_argument("archive")
-parser.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--missing-day", action="store_true",
+                  help="withhold each daily reply with its total alert rows known independently")
+mode.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
 parser.add_argument("--full-through", type=int, metavar="N",
                     help="send complete counts on dates with at most N distinct alert tags")
 args = parser.parse_args()
@@ -59,6 +62,24 @@ for month in range(7, 13):
     for message in short:
         date, counts, *omission = json.loads(message)
         received.append((date, counts, omission[0] if omission else 0))
+    if args.missing_day:
+        complete = [json.loads(message)[1] for message in full]
+        daily_totals = [sum(counts.values()) for counts in complete]
+        monthly = sum((Counter(counts) for counts in complete), Counter())
+        truth = sorted(tag for tag in monthly if monthly[tag] == max(monthly.values()))
+        for lost, (date, _, _) in enumerate(received):
+            unknown = ({}, daily_totals[lost])
+            initial = [unknown if i == lost else (counts, cap)
+                       for i, (_, counts, cap) in enumerate(received)]
+            expanded = [unknown if i == lost else (counts, 0)
+                        for i, counts in enumerate(complete)]
+            first = certify(initial)
+            after = certify(expanded)
+            assert not first or first == after == truth
+            assert not after or after == truth
+            results.append({"date": date, "missingAlertRows": daily_totals[lost],
+                            "initialLeaders": first, "completeSurvivorLeaders": after})
+        continue
     leaders = certify([(counts, cap) for date, counts, cap in received])
     if len(leaders) != 1:
         raise ValueError(f"Month {month}: unique winner required for exact-count follow-up")
