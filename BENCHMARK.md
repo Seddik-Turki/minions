@@ -1908,6 +1908,39 @@ for slots in (64, 128, 256, 512, 3911):
     print(slots, retain_largest(slots, False), retain_largest(slots, True))
 ```
 
+### Can a worker use spare cache slots when source files return after a gap?
+
+Keep findings for current bodies first, ordered by decreasing source size. When slots remain, fill them with the largest older findings still resident. This uses only the current manifest and the worker's retained findings. It requires no fetch of an evicted finding. At 512 slots, this rule avoided 38 repeat reviews and 1,751,032 source bytes across the 27 pinned wheels compared with discarding every finding absent from the current release.
+
+| Slots | Current only, reviews | With spares, reviews | Current only, source bytes | With spares, source bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 256 | 7,300 | 7,300 | 60,373,296 | 60,373,296 |
+| 384 | 4,978 | 4,967 | 56,004,841 | 55,004,812 |
+| 512 | 4,114 | 4,076 | 55,457,066 | 53,706,034 |
+| 768 | 4,114 | 4,026 | 55,457,066 | 52,806,808 |
+| 1,024 | 4,114 | 3,964 | 55,457,066 | 52,613,410 |
+| 3,911 | 4,114 | 3,911 | 55,457,066 | 52,563,186 |
+
+At 64 and 128 slots both rules also gave identical totals. With current findings ranked first and the same digest tie-break, retaining an older finding in a spare slot can only add a hit on the next release. This comparison charges only reviewed source bytes and assumes findings have equal slot cost.
+
+```python
+def retain_with_spares(slots):
+    resident = {}
+    reviews = sent = 0
+    for rows in releases:
+        current = dict(rows)
+        missing = current.keys() - resident.keys()
+        reviews += len(missing)
+        sent += sum(current[key] for key in missing)
+        candidates = {**resident, **current}
+        order = sorted(candidates, key=lambda k: (k not in current, -candidates[k], k))
+        resident = {k: candidates[k] for k in order[:slots]}
+    return reviews, sent
+
+for slots in (64, 128, 256, 384, 512, 768, 1024, 3911):
+    print(slots, retain_largest(slots, True), retain_with_spares(slots))
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
