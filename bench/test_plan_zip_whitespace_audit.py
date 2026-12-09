@@ -1,10 +1,13 @@
+import hashlib
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 import warnings
+from io import BytesIO
 from pathlib import Path
+from runpy import run_path
 from zipfile import ZipFile
 
 
@@ -36,6 +39,15 @@ class WhitespaceQueueTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, b"")
                 self.assertIn(b"duplicate member name", result.stderr)
+
+    def test_streamed_digest_matches_whole_member_normalization(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        digest = run_path(str(script))["normalized_digest"]
+        for padding in (0, 65534, 65535, 65536, 131071):
+            for tail in (b"", b"\r", b"\r\r", b"\r\n", b"\r\r\n", b" \r\n\r", b"\rx\n"):
+                data = b"x" * padding + tail
+                with self.subTest(padding=padding, tail=tail):
+                    self.assertEqual(digest(BytesIO(data)), hashlib.sha256(data.replace(b"\r\n", b"\n")).digest())
 
     def test_partial_reply_reuses_only_confirmed_previous_paths(self):
         script = Path(__file__).with_name("plan-zip-whitespace-audit.py")

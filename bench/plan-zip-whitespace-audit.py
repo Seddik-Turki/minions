@@ -8,6 +8,21 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 
+def normalized_digest(stream):
+    digest = hashlib.sha256()
+    pending = b""
+    while chunk := stream.read(64 * 1024):
+        chunk = pending + chunk
+        # A trailing CR may belong to a CRLF split across two reads.
+        if chunk.endswith(b"\r"):
+            chunk, pending = chunk[:-1], b"\r"
+        else:
+            pending = b""
+        digest.update(chunk.replace(b"\r\n", b"\n"))
+    digest.update(pending)
+    return digest.digest()
+
+
 def inventory(path, pattern):
     digests = {}
     with ZipFile(path) as archive:
@@ -17,8 +32,8 @@ def inventory(path, pattern):
                 continue
             if name in digests:
                 raise ValueError(f"{path}: duplicate member name {name!r}")
-            payload = archive.read(member)
-            digests[name] = hashlib.sha256(payload.replace(b"\r\n", b"\n")).digest()
+            with archive.open(member) as stream:
+                digests[name] = normalized_digest(stream)
     return digests
 
 
