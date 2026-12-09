@@ -7728,6 +7728,8 @@ In one synthetic six-row trial, the host supplied before-and-after catalog evide
 
 The worker used `read_file` and made two requests, reporting 924 input and 782 output tokens. The host can compute eligibility locally and use a worker to explain a change when a reviewer needs supporting lines. This trial measured neither host usage nor a direct-read baseline. [Task, answer, evidence and usage](bench/receipts/catalog-tier-worker-review.json)
 
+A follow-up to the same model asked for six lines in source order with literal citations and plain ASCII. It preserved all six decisions and used the correct `terminal:1` through `terminal:6` citations. Two nonbreaking hyphens (U+2011) violated the added ASCII requirement. The citation repair succeeded and the full follow-up format check failed. The follow-up used two requests and 1,682 input plus 503 output tokens, bringing the two-turn worker total to 3,891. ASCII was an additional test condition on the follow-up.
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.

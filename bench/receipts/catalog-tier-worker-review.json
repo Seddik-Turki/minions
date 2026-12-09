@@ -59,5 +59,36 @@
     "eligibilityTotal": 6,
     "excerptsVerified": 6,
     "requestedCitationSyntax": false
+  },
+  "followUp": {
+    "task": "Keep the six eligibility decisions. Return exactly six lines in the source's order. Each line should have the model name, snapshot letter, eligible or ineligible, decisive fact, and literal terminal:N with N replaced by the source line number. Use plain ASCII; omit brackets, headings and bullet markers.",
+    "answer": "larch A eligible all prices zero terminal:1  \nlarch B ineligible tier_output=1 non‑zero price terminal:2  \nelm A eligible all prices zero terminal:3  \nelm B ineligible tools=false terminal:4  \nash A ineligible cache_write=1 non‑zero price terminal:5  \nash B eligible all prices zero terminal:6",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "attempts": [
+      {
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "platform": "groq",
+        "requests": 2,
+        "inputTokens": 1682,
+        "outputTokens": 503,
+        "tools": [
+          "read_file"
+        ],
+        "usageComplete": true,
+        "elapsedMs": 1567
+      }
+    ],
+    "review": {
+      "verdict": "incorrect",
+      "eligibilityCorrect": 6,
+      "eligibilityTotal": 6,
+      "requestedCitationSyntax": true,
+      "literalCitationsVerified": 6,
+      "asciiOnly": false
+    }
   }
 }
