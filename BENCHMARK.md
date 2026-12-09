@@ -7894,3 +7894,44 @@ for cap in (2, 4, 8, 16, 32):
     assert head | tail | split <= positive
     print(cap, len(head), len(tail), len(split), len(split-head), len(head-split))
 ```
+
+### What does it cost to settle every airport-day?
+
+Stop on the first blank arrival delay encountered. A day with no blank requires checking its entire group. Moving in either direction is possible once the worker has the ordered rows for each day. All three orders settle the same 967 positive and 128 negative days on the pinned export.
+
+| Scan order | Rows inspected on positive days | Rows inspected on negative days | Total rows inspected | Witness was the earliest blank in source order |
+|---|---:|---:|---:|---:|
+| Front to back | 195,375 | 36,730 | 232,105 | 967 of 967 |
+| Back to front | 13,271 | 36,730 | 50,001 | 196 of 967 |
+| Alternate front, back, front, back | 14,194 | 36,730 | 50,924 | 208 of 967 |
+
+The reverse scan saved 182,104 row inspections against the forward scan for the existence question. On 771 positive days it returned a later flight than a request for the earliest blank would allow. Specify which witness the parent needs before assigning the scan. These counts exclude loading and grouping the CSV and the full-scan checks used for grading.
+
+Run after the preceding replay with the same ordered groups.
+
+```python
+from collections import Counter
+
+for order in ('front', 'back', 'alternating'):
+    totals = Counter()
+    for key, rows in days.items():
+        n = len(rows)
+        for step in range(n):
+            if order == 'front':
+                index = step
+            elif order == 'back':
+                index = n - 1 - step
+            else:
+                index = step // 2 if step % 2 == 0 else n - 1 - step // 2
+            if rows[index]:
+                assert key in positive
+                totals['found'] += 1
+                totals['positive rows inspected'] += step + 1
+                totals['first witness'] += index == rows.index(True)
+                break
+        else:
+            assert key not in positive
+            totals['clear'] += 1
+            totals['negative rows inspected'] += n
+    print(order, dict(totals))
+```
