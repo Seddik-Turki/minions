@@ -6199,6 +6199,41 @@ assert after_one_loss(resilient) == 38
 print(breadth, resilient)
 ```
 
+### Which providers have the most tool-capable listings awaiting price research?
+
+Of 10,055 model listings in the December 9 catalog, 428 omitted the input price, output price, or both. Of those, 212 advertised tool calling. Removing the 12 provider IDs in the Minions registry and explicitly deprecated listings left **188 provider/model pairs across 28 providers** for a pricing review.
+
+With time to investigate five providers, sorting by the number of such pairs puts AnyAPI (27), Poe (19), SteadyRouter (19), The Grid AI (17), and Model Oracle AI (14) first. Those five account for 96 of the 188 listings. AnyAPI's individual lookup diagnostic counts 28 tool-capable listings with unpublished pricing before optional filters. One of the 28 is marked deprecated, which explains its queue count of 27. The ranking assumes equal investigation effort per provider and counts listings that a review could address. A provider may publish different terms for each model.
+
+Run this replay from the checkout root with the pinned raw Models.dev snapshot saved as `catalog.json`. The compact shortlist receipt contains only models with published zero input and output prices, so this audit needs the original catalog.
+
+```python
+import hashlib, json
+from collections import Counter
+from pathlib import Path
+raw = Path("catalog.json").read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89"
+catalog = json.loads(raw)
+known = {p["id"] for p in json.loads(Path("providers.json").read_text(encoding="utf8"))}
+queue = Counter()
+missing = tools = 0
+for provider, entry in catalog.items():
+    for model in entry["models"].values():
+        cost = model.get("cost") or {}
+        if cost.get("input") is not None and cost.get("output") is not None:
+            continue
+        missing += 1
+        if model.get("tool_call") is True:
+            tools += 1
+            if provider not in known and model.get("status") != "deprecated":
+                queue[provider] += 1
+order = sorted(queue, key=lambda p: (-queue[p], p))
+print(missing, tools, len(order), sum(queue.values()))
+print([(p, queue[p]) for p in order[:5]])
+assert (missing, tools, len(order), sum(queue.values())) == (428, 212, 28, 188)
+assert sum(queue[p] for p in order[:5]) == 96
+```
+
 ### How much context does a provider discovery count need?
 
 The December 9 Models.dev snapshot with SHA-256 `c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e` contains 10,051 model listings under 329 provider IDs. On Minions revision `32fd7f07`, excluding explicitly deprecated listings leaves 302 candidate provider/model pairs under 63 provider IDs absent by exact ID from the registry. For a host deciding whether the review queue is empty, the summary gives the same counts and snapshot digest as the full output.
