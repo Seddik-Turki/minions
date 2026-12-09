@@ -742,7 +742,7 @@ test('feedback evidence previews only whitelisted fields of the selected delegat
   assert.deepEqual(JSON.parse(run.stdout).attempts,[{route:'uncatalogued',outcome:'failed',reason:'unclassified',requests:1}]);
 });
 test('provider coverage separates local credentials, trials and catalog routes without leaking values',()=>{
-  const settings={...env,SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-private-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:''};
+  const settings={...env,SIDEKICK_MISTRAL_LEGACY_FREE:'0',MISTRAL_API_KEY:'synthetic-legacy-key',SIDEKICK_CLOUDFLARE_FREE_KEY:'synthetic-private-cf',SIDEKICK_CLOUDFLARE_ACCOUNT_ID:''};
   const run=spawnSync(process.execPath,[bin,'providers','coverage'],{env:settings,encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
   assert.doesNotMatch(run.stdout,/synthetic-private-cf|synthetic-groq/);
@@ -753,6 +753,14 @@ test('provider coverage separates local credentials, trials and catalog routes w
   assert.equal(row('opencode').state,'cli_disabled');
   assert.ok(row('opencode').routeIds.includes('oc-nemotron'));
   assert.equal(row('cloudflare').state,'account_id_missing');
+  assert.equal(row('groq').access,'free_key');
+  assert.equal(row('ovh').access,'anonymous_opt_in');
+  assert.equal(row('opencode').access,'cli');
+  assert.equal(row('cerebras').access,'free_trial_key');
+  assert.equal(row('mistral').access,'legacy_free_key');
+  assert.equal(row('mistral').state,'legacy_only');
+  assert.equal(row('mistral').localInvocation,undefined);
+  assert.match(row('mistral').termsSource,/^https:\/\/docs\.mistral\.ai\//);
   assert.match(row('cerebras').terms,/trial/i);
   assert.match(row('cerebras').setup,/keys set cerebras/);
   assert.deepEqual(row('cerebras').localInvocation,{command:process.execPath,args:[bin,'keys','set','cerebras']});

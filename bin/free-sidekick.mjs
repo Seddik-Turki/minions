@@ -1141,6 +1141,7 @@ else switch (command) {
       loadSavedKeys();
       const routes=JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
       const openCode=await openCodeState();
+      const {providerAccess} = await import('../discovery.mjs');
       const rows=providerCatalog.map(p=>{
         const routeIds=routes.filter(r=>r.platform===p.id && ['cli','direct','direct-or-gateway'].includes(r.transport)).map(r=>r.id);
         let state='configured';
@@ -1159,7 +1160,7 @@ else switch (command) {
         const localInvocation = setup?.startsWith('free-sidekick ')
           ? {command:process.execPath,args:[binPath,...setup.split(' ').slice(1)]}
           : undefined;
-        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup,localInvocation};
+        return {provider:p.id,label:p.label,state,routeIds,access:providerAccess(p),termsSource:p.termsSource,terms:p.freeTier,signup:p.signup,setup,localInvocation};
       });
       console.log(JSON.stringify({scope:'Catalogued direct providers and keyless OpenCode on this machine. Configuration alone does not verify current access or remaining quota.',providers:rows},null,2));
       break;

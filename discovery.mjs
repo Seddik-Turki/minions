@@ -409,6 +409,12 @@ async function localResearch(id) {
     note:'Recorded locally from public pages; not verified access. These notes do not change support, activation or routing.'};
 }
 
+export function providerAccess(provider) {
+  if (provider.cli) return 'cli';
+  if (provider.anonymous) return 'anonymous_opt_in';
+  return provider.keyEnv ? provider.access ?? 'free_key' : null;
+}
+
 export async function providerDossier(id,{offline=false}={}) {
   if(!validProviderId(id)) throw Error('Provider IDs are lowercase letters, digits, ".", "_" or "-".');
   const notes=await localResearch(id);
@@ -460,7 +466,7 @@ export async function providerDossier(id,{offline=false}={}) {
   }
   return {id,status,...(curated?.catalogId?{platform,catalogId}:{}),
     curated:curated?{label:curated.label,signup:curated.signup??null,freeTier:curated.freeTier??null,trainsOnData:curated.trainsOnData??null,
-      access:curated.cli?'cli':curated.anonymous?'anonymous_opt_in':curated.keyEnv?(curated.access??'free_key'):null,
+      access:providerAccess(curated),
       officialSources:[...new Set([curated.termsSource,...selectable.map(r=>r.source)].filter(Boolean))]}:null,
     routes:selectable,catalog,
     verification:{
