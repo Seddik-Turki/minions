@@ -7693,3 +7693,36 @@ for wheel in wheels:
                     examples['largest'] = sample
 print(dict(counts), examples)
 ```
+
+## Can a column check accept the wrong closing parenthesis?
+
+Across the same 27 pinned pip wheels, 1,119,189 lines under `pip/` in `.py` files contain `)`. For each line, a worker selected the last `)` and reported its one-based UTF-16 column. A reader using that number as a one-based UTF-8 byte column missed the intended occurrence on 120,204 lines. Checking for `)` at that byte would catch 118,274 misses and accept the wrong parenthesis on **1,930**. The counts include repeated source across releases and punctuation inside strings.
+
+In pip 20.0, `pip/_vendor/idna/uts46data.py` line 3137 contains a tuple with a Unicode string inside it. Byte column 25 closes a parenthesis inside the string. Byte column 27 closes the tuple. Both contain `)`, and 25 is the UTF-16 column of the tuple's closing parenthesis. A coordinator with the same source line can reproduce the worker's selection by searching from the right, or convert the UTF-16 column before checking the literal. A single matching byte cannot confirm which occurrence was selected.
+
+Replay with `wheels` and `audit_rows` from the preceding study.
+
+```python
+from collections import Counter
+totals = Counter()
+first_alias = None
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith('pip/') and path.endswith('.py')):
+                continue
+            for line, row in enumerate(audit_rows(archive.read(path)), 1):
+                end = row.rfind(b')')
+                if end < 0:
+                    continue
+                totals['lines'] += 1
+                prefix = row[:end].decode('utf-8')
+                guessed = len(prefix.encode('utf-16-le')) // 2
+                if guessed != end:
+                    totals['shifted'] += 1
+                    if row[guessed:guessed + 1] == b')':
+                        totals['wrong_parenthesis'] += 1
+                        if first_alias is None:
+                            first_alias = (wheel.name, path, line, guessed + 1, end + 1)
+print(dict(totals), first_alias)
+```
