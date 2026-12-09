@@ -77,7 +77,7 @@ Settings supplied by the launching process take precedence over the checkout con
 
 ### Find another listing when a model price is missing
 
-Save one catalog snapshot so the price and capacity checks use the same listings. Record both report digests: `sha256` identifies the raw catalog and `registrySha256` identifies the installed `providers.json` bytes. The registry controls which providers count as already integrated. A `--since-catalog` comparison applies the installed registry to both raw snapshots. Watch comparisons also report `previousRegistrySha256`, so a registry change between cycles is visible. From the Minions checkout, the first command fetches the public catalog and writes it to a new file. The following commands read that file offline.
+Save one catalog snapshot so the price and capacity checks use the same listings. Record both report digests: `sha256` identifies the raw catalog and `registrySha256` identifies the installed `providers.json` bytes. The registry controls which providers count as already integrated. When used, the `inputModalities` and `excludeDeprecated` fields record the required input types and deprecation filter, including on empty summaries. Reapply these filters as well as the recorded model key, pricing and token-budget options when reproducing a scan. A `--since-catalog` comparison applies the installed registry to both raw snapshots. Watch comparisons also report `previousRegistrySha256`, so a registry change between cycles is visible. From the Minions checkout, the first command fetches the public catalog and writes it to a new file. The following commands read that file offline.
 
 ```sh
 node bin/free-sidekick.mjs discover leads --summary --save-catalog catalog.json

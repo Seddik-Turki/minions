@@ -1339,13 +1339,22 @@ test('provider modality lookup requires an explicit input and compares like-for-
   const scanned=run('--input-modality','image','--since-catalog','old');
   assert.equal(scanned.status,0,scanned.stderr);
   assert.deepEqual(JSON.parse(scanned.stdout).added[0].models,['updated']);
-  assert.equal(JSON.parse(run('--summary').stdout).leads.modelListings,4);
+  assert.deepEqual(JSON.parse(scanned.stdout).inputModalities,['image']);
+  const unfiltered=JSON.parse(run('--summary').stdout);
+  assert.equal(unfiltered.leads.modelListings,4);
+  assert.equal(Object.hasOwn(unfiltered,'inputModalities'),false);
+  assert.equal(Object.hasOwn(unfiltered,'excludeDeprecated'),false);
   const mixed={example:{models:{both:model(['audio','pdf']),audio:model(['audio']),pdf:model(['pdf'])}},
     split:{models:{audio:model(['audio']),pdf:model(['pdf'])}}};
   await writeFile(join(dir,'new'),JSON.stringify(mixed));
   const result=run('--input-modality','audio','--input-modality','pdf','--input-modality','audio');
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).leads.map(row=>[row.catalogProviderId,row.models]),[['example',['both']]]);
+  assert.deepEqual(JSON.parse(result.stdout).inputModalities,['audio','pdf']);
+  const empty=JSON.parse(run('--input-modality','video','--exclude-deprecated','--summary').stdout);
+  assert.equal(empty.leads.modelListings,0);
+  assert.equal(empty.excludeDeprecated,true);
+  assert.deepEqual(empty.inputModalities,['video']);
   const invalid=run('--input-modality','imgae');
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');

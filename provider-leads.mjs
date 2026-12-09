@@ -159,6 +159,8 @@ function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, s
     ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts, fallbackCoverage:fallbackCoverage(leads)} : {}),
     ...(tokenBudget && hostMatches ? {hostnameOutageBounds:hostnameOutageBounds(leads)} : {}),
     ...(allPricesZero ? {allPricesZero:true} : {}),
+    ...(excludeDeprecated ? {excludeDeprecated:true} : {}),
+    ...(inputModalities.length ? {inputModalities} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
