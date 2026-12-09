@@ -2552,8 +2552,8 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   await mkdir(folder, {recursive: true}); // a directory where the launcher should be is not usable
   const claudeFile = path.join(project, '.mcp.json'), projectToml = path.join(project, '.codex', 'config.toml'), userToml = path.join(codexHome, 'config.toml');
   const claudeEntry = (command, args) => JSON.stringify({mcpServers: {'free-sidekick': {command, args}}});
-  const tomlEntry = launcher => ['# free-sidekick:start (managed by `free-sidekick install`)', '[mcp_servers.free-sidekick]',
-    'command = "node"', `args = ${JSON.stringify([launcher, 'serve', '--workspace', project])}`, '# free-sidekick:end', ''].join('\n');
+  const tomlEntry = (launcher, target = project) => ['# free-sidekick:start (managed by `free-sidekick install`)', '[mcp_servers.free-sidekick]',
+    'command = "node"', `args = ${JSON.stringify([launcher, 'serve', '--workspace', target])}`, '# free-sidekick:end', ''].join('\n');
   async function doctor(files) {
     for (const [file, text] of Object.entries(files)) text === null ? await rm(file, {force: true}) : await writeFile(file, text);
     const out = execFileSync(process.execPath, [bin, 'doctor', '--workspace', project], {cwd:dir, encoding: 'utf8', env: {...env,
@@ -2597,6 +2597,13 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);
+  const copiedFrom = path.join(dir, 'old project');
+  out = await doctor({[claudeFile]:claudeEntry('node',[bin,'serve','--workspace',copiedFrom]),
+    [projectToml]:tomlEntry(bin, copiedFrom)});
+  for (const name of [claude,codexProject]) {
+    assert.ok(out.includes(` !! ${name} launches Minions in a different workspace: ${copiedFrom}`), out);
+    assert.ok(!out.includes(` ok ${name}: launcher found`), out);
+  }
   // The reverse, and a directory in place of the launcher.
   out = await doctor({[projectToml]: tomlEntry(folder), [userToml]: tomlEntry(bin)});
   assert.ok(out.includes(staleLine(codexProject, folder)) && out.includes(` ok ${codexUser}: launcher found`), out);

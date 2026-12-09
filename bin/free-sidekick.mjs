@@ -13,7 +13,7 @@
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
 import {appendObservation, historyPath, observations} from './history.mjs';
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, realpathSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -769,7 +769,7 @@ async function doctor(options) {
   //   verified: the launcher `install` writes (node <absolute .../bin/free-sidekick.mjs> serve) is a regular file;
   //   stale:    that launcher is missing or not a regular file (the checkout moved or was deleted);
   //   unknown:  an entry Minions did not write in that form, or a file that cannot be read. Not judged.
-  const registration = (file, read) => {
+  const registration = (file, read, project) => {
     if (!existsSync(file)) return {state: 'absent'};
     let entry;
     try { entry = read(readFileSync(file, 'utf8')); } catch { return {state: 'unknown', note: 'could not be read; not checked'}; }
@@ -783,23 +783,32 @@ async function doctor(options) {
       try { if (statSync(launcher).isFile()) continue; } catch {}
       return {state:'stale',script:launcher};
     }
+    const target = entry.args[3];
+    if (project && entry.args.length === 4 && entry.args[2] === '--workspace' &&
+        typeof target === 'string' && path.isAbsolute(target) && path.relative(project, target)) {
+      try {
+        if (!path.relative(realpathSync.native(project), realpathSync.native(target))) return {state:'verified',script};
+      } catch { /* A missing copied workspace also needs repair. */ }
+      return {state:'wrongWorkspace', target};
+    }
     return {state:'verified',script};
   };
   const showRegistration = (what, status, reinstall) => {
     if (status.state === 'verified') line(true, `${what}: launcher found`);
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
-    else if (status.state === 'stale') {
-      line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
-      console.log(`     Node or the checkout may have moved. From this directory, run: ${reinstall}`);
+    else if (status.state === 'stale' || status.state === 'wrongWorkspace') {
+      if (status.state === 'wrongWorkspace') line(false, `${what} launches Minions in a different workspace: ${status.target}`);
+      else line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);
+      console.log(`     From this directory, run: ${reinstall}`);
       console.log('     (Leave out --fallback to keep the saved fallback choice.)');
     }
   };
   const projectArg = ' --workspace ' + shellArgument(workspace);
-  const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
+  const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null, workspace);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
   else showRegistration('Claude Code project registration (.mcp.json)', claude, launcher + ' install --host claude' + projectArg);
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
-  const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
+  const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration, workspace);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
   showRegistration('Codex project registration (.codex/config.toml)', codexProject, launcher + ' install --host codex' + projectArg);
