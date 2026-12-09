@@ -5739,3 +5739,47 @@ for draft, files in sorted(drafts.items()):
     print(draft, ambiguous, low, high, unresolved)
 assert [n for n in range(201) if (200 * n + 200) // 400 == 40] == [79, 80]
 ```
+
+### Did the negative-test share rise in files present in both drafts?
+
+For a cross-draft review, have each worker return the draft, filename, total cases and negative cases. Join top-level files by exact filename. Recompute the case-weighted share twice: once for each entire draft and once using only the filenames present in both. The table gives the newer share minus the older share in percentage points. These are fixture populations from one pinned archive revision. A shared filename can contain different cases or have different semantics across drafts.
+
+| Draft pair | Shared filenames | Whole-draft change (pp) | Change within shared filenames (pp) |
+|---|---:|---:|---:|
+| 3 → 4 | 22 | +5.677 | +4.942 |
+| 4 → 6 | 30 | +1.093 | −0.022 |
+| 6 → 7 | 36 | −2.603 | −2.302 |
+| 7 → 2019-09 | 35 | +0.280 | −0.050 |
+| 2019-09 → 2020-12 | 44 | −0.105 | −0.400 |
+| 2020-12 → next | 46 | −0.597 | −0.230 |
+
+Two of the six comparisons reverse direction. Draft 4 had 259 negative cases among 610. The same 30 filenames in draft 6 had 303 among 714, a slightly lower share despite the higher count. Six additional files contributed 55 negatives among 108 cases, including 30 among the 50 in `const.json`. Counting those files brings draft 6 to 358 among 822, above the draft 4 share. A coordinator that receives only one total per draft can report the overall change but cannot answer the shared-file question from those totals alone.
+
+Run with the preceding `drafts` mapping. The replay reconciles the added, removed and shared totals in both directions and compares shares using exact fractions.
+
+```python
+from fractions import Fraction
+
+def totals(files, names):
+    return (sum(files[n][0] for n in names), sum(files[n][1] for n in names))
+
+def share(counts):
+    cases, negatives = counts
+    return Fraction(negatives, cases)
+
+order = ["draft3", "draft4", "draft6", "draft7", "draft2019-09", "draft2020-12", "draft-next"]
+for left, right in zip(order, order[1:]):
+    before, after = drafts[left], drafts[right]
+    common = before.keys() & after.keys()
+    added = totals(after, after.keys() - common)
+    removed = totals(before, before.keys() - common)
+    old_common, new_common = totals(before, common), totals(after, common)
+    old_all, new_all = totals(before, before), totals(after, after)
+    for i in range(2):
+        assert old_all[i] == old_common[i] + removed[i]
+        assert new_all[i] == new_common[i] + added[i]
+    full_change = share(new_all) - share(old_all)
+    common_change = share(new_common) - share(old_common)
+    print(left, right, len(common), removed, added, old_common, new_common,
+          round(float(100 * full_change), 3), round(float(100 * common_change), 3))
+```
