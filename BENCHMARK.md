@@ -6847,3 +6847,60 @@ with tempfile.TemporaryDirectory() as scratch:
         assert retry == dict(kept=kept, retryIds=[i for i in ids if i not in confirmed])
         print(cap, len(batches), len(pieces), cut, len(kept), len(rows)-len(kept))
 ```
+
+### Can the coordinator turn a worker output-token limit into a byte cap?
+
+On these same 5,432 carrier-days, multiplying the output-token cap by four and feeding that byte allowance to the planner leaves over 2,000 IDs to retry at each tested cap. Here the coordinator knows the IDs and both permitted labels before dispatch. It can tokenize each possible compact row, budget the larger count per ID, and group consecutive IDs by that sum. We then encoded each **whole reply** with its actual verdicts to check the plan.
+
+| Output-token cap | Planning rule | Initial batches | Replies over cap | Largest reply (tokens) | IDs to retry after clipping |
+|---:|---|---:|---:|---:|---:|
+| 256 | Four bytes per token | 124 | 123 | 440 | 2,062 |
+| 256 | Tokenize both labels per ID | 201 | 0 | 255 | 0 |
+| 1,024 | Four bytes per token | 31 | 30 | 1,780 | 2,030 |
+| 1,024 | Tokenize both labels per ID | 50 | 0 | 1,024 | 0 |
+| 2,048 | Four bytes per token | 16 | 15 | 3,560 | 2,016 |
+| 2,048 | Tokenize both labels per ID | 25 | 0 | 2,048 | 0 |
+
+At 1,024 tokens the second plan spends 19 extra initial batches and recovers all verdicts in the first round. The simulation clips the encoded reply at the token cap and counts only LF-terminated rows as confirmed. It measures compact JSONL with `o200k_base`. A worker using another tokenizer, additional prose, or tokens for reasoning needs a separate budget.
+
+Append this block to the preceding Python replay. Make `js-tiktoken@1.0.21` available to Node when running it.
+
+```python
+js = r"""
+const fs = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+const wire = row => JSON.stringify(row) + '\n';
+const length = text => enc.encode(text).length;
+const maximum = rows.map(([id]) => Math.max(...['clear','missing'].map(label => length(wire([id,label])))));
+for (const cap of [256,1024,2048]) {
+  for (const policy of ['four-bytes','per-row']) {
+    let start = 0, used = 0, batches = 0, over = 0, peak = 0, retry = 0;
+    function finish(end) {
+      const part = rows.slice(start,end);
+      const text = part.map(wire).join('');
+      const tokens = enc.encode(text);
+      batches++;
+      peak = Math.max(peak,tokens.length);
+      if (tokens.length > cap) {
+        over++;
+        const prefix = enc.decode(tokens.slice(0,cap));
+        retry += part.length - prefix.split('\n').length + 1;
+      }
+      start = end;
+      used = 0;
+    }
+    for (const [index,[id]] of rows.entries()) {
+      const size = policy === 'four-bytes' ? Buffer.byteLength(wire([id,'missing'])) : maximum[index];
+      const limit = policy === 'four-bytes' ? 4*cap : cap;
+      if (used + size > limit) finish(index);
+      used += size;
+    }
+    finish(rows.length);
+    console.log(cap,policy,batches,over,peak,retry);
+  }
+}
+"""
+subprocess.run(['node', '-e', js], input=json.dumps(rows), text=True, check=True)
+```
