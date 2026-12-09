@@ -45,6 +45,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const manifest=JSON.parse(await readFile(path.join(installed,'package.json'),'utf8'));
     const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
     assert.equal(plugin.version,manifest.version);
+    const benchmark = await readFile(path.join(installed,'BENCHMARK.md'),'utf8');
+    for (const [,receipt] of benchmark.matchAll(/\]\(([^\s)#:\/][^\s)#:]*\.json)(?:#[^)]*)?\)/g)) {
+      JSON.parse(await readFile(path.join(installed,receipt),'utf8'));
+    }
     const readme=await readFile(path.join(installed,'README.md'),'utf8');
     for(const [,markdown,image] of readme.matchAll(/\]\(([^)]+)\)|<img\b[^>]*?\bsrc="([^"]+)"/gi)) {
       const target=(markdown ?? image).split('#')[0];
