@@ -7161,3 +7161,58 @@ for (const width of [1,2,16,64,1000]) {
 """
 subprocess.run(['node','-e',js],input=json.dumps(releases),text=True,check=True)
 ```
+
+### Which old whitespace citations can the coordinator reuse after a release change?
+
+Assume a complete trailing-whitespace audit of the previous wheel and a coordinator with access to both wheels. Across the 10,866 shared paths in 26 upgrades, 7,418 had byte-identical contents at the same path. Converting CRLF to LF before hashing identified **433 additional reusable reports**. This left 3,015 shared-path reports to obtain, down from 3,448 with raw hashes. All 7,851 reused reports agreed with an independent scan of the new file on both the verdict and the complete list of affected line numbers. In pip 21.0 and 21.1, for example, the raw bytes of `pip/_vendor/requests/sessions.py` differed, but line 509 still had trailing whitespace.
+
+The audit treats CRLF and LF as line endings. This conversion preserves the number of lines and the spaces or tabs immediately before each terminator. It also preserves a final unterminated line. The lookup key includes the member path, and the coordinator attaches reused findings to the current release. Hashing still requires reading the files locally. These counts measure avoided repeat reports on shared paths; newly added files require their own audit.
+
+Trimming trailing spaces before hashing found **zero additional matches** in this corpus. Dropping empty lines as well found 53 more, all coincidentally correct here. The synthetic checks below show why those rules cannot guarantee the verdict or citation: trimming hides a new trailing space, and inserting a blank line moves a finding from line 1 to line 2.
+
+Run with the pinned wheel directory as the first argument.
+
+```python
+import hashlib, re, sys, zipfile
+from pathlib import Path
+from collections import Counter
+
+def digest(data):
+    return hashlib.sha256(data).digest()
+wheels = sorted(Path(sys.argv[1]).glob('pip-*.whl'))
+manifest = ''.join(f'{p.name} {digest(p.read_bytes()).hex()}\n' for p in wheels)
+assert digest(manifest.encode()).hex() == '717287d71e0be2ac6f31fbd966d6cd889185fc801c5fac2c7f904e5e7ce9009f'
+def fingerprint(data):
+    normalized = data.replace(b'\r\n', b'\n')
+    trimmed = re.sub(rb'[ \t]+(?=\n|\Z)', b'', normalized)
+    hits = tuple(i for i, line in enumerate(normalized.split(b'\n'),1) if line.endswith((b' ',b'\t')))
+    nonblank = b'\n'.join(line for line in trimmed.split(b'\n') if line)
+    return (digest(data),digest(normalized),digest(trimmed),digest(nonblank)), hits
+counts = Counter()
+previous = {}
+first = {}
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as z:
+        current = {p:fingerprint(z.read(p)) for p in z.namelist() if p.startswith('pip/') and p.endswith('.py')}
+    for path in sorted(previous.keys() & current.keys()):
+        old, hits = previous[path]
+        new, actual = current[path]
+        counts['shared'] += 1
+        for i,method in enumerate(('raw','lf','trim','nonblank')):
+            if old[i] != new[i]: continue
+            counts[method] += 1
+            if method == 'lf' and old[0] != new[0] and actual:
+                first.setdefault('newline-only finding',(version,wheel.name,path,actual))
+            if hits != actual:
+                counts[method+' wrong lines'] += 1
+                counts[method+' wrong verdict'] += bool(hits) != bool(actual)
+                first.setdefault(method,(version,wheel.name,path,hits,actual))
+    previous,version = current,wheel.name
+print(dict(counts))
+print(first)
+clean, no_hits = fingerprint(b'x\n')
+dirty, one_hit = fingerprint(b'x \n')
+shifted, later_hit = fingerprint(b'\nx \n')
+assert clean[2] == dirty[2] and no_hits == () and one_hit == (1,)
+assert dirty[3] == shifted[3] and later_hit == (2,)
+```
