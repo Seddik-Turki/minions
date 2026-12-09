@@ -13,6 +13,8 @@ Read this only when you need a detail the short skill does not cover.
 
 Read [Worker recovery](WORKER-RECOVERY.md) for assignment choices, workload estimates, retry sizes, threshold decisions, global leaders, pooled percentiles and distinct-ID rankings. The same guide is available at `sidekick://guides/worker-recovery`. The guide links the packaged replay and pinned input.
 
+For a paper excerpt packet, put one passage on each numbered row and keep the ordered paper and passage IDs with the exact packet sent. Ask for the answer, a one-based integer row and a short verbatim quote. Check the row is in bounds and the nonblank quote occurs in its passage text. Recover the paper and passage IDs from that row, then check whether the cited text supports the answer. Use the original row order when a reply arrives after a retry or a rebuilt packet.
+
 ## Captured command output
 If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.
 
