@@ -454,6 +454,12 @@ test('usage compare requires matching worker history to price a compact receipt'
   }
   await writeHistory(row);
   assert.equal(compare('--worker-history', history)[metric], -15);
+  const events = (await readFile(files[1], 'utf8')).split('\n').map(line => JSON.parse(line));
+  for (const [last, expected] of [[row,-15], [{...row,model:'other'},null], [{...row,platform:'other'},null]]) {
+    events[1].item.result.content[0].text = JSON.stringify({...receipt, attempts:[first,last]});
+    await writeFile(files[1], events.map(event => JSON.stringify(event)).join('\n'));
+    assert.equal(compare()[metric], expected);
+  }
 });
 
 test('usage compare reads raw Claude and Codex transcripts with the paired-summary accounting',async t=>{

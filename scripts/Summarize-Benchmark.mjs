@@ -54,13 +54,6 @@ async function workerUsage(results,historyPath) {
     } finally {stream.destroy();}
     for(const [key,attempts] of matched) {
       const turn=turns.get(key);
-      const last=attempts.at(-1);
-      if(attempts.length===turn.count && turn.served &&
-          ((turn.served.model && last.model!==turn.served.model) ||
-           (turn.served.provider && last.provider!==turn.served.provider))) {
-        turn.historyConflict=true;
-        continue;
-      }
       if(attempts.length===turn.count || (!turn.attempts.length && attempts.length<turn.count)) turn.attempts=attempts;
     }
   }
@@ -71,8 +64,14 @@ async function workerUsage(results,historyPath) {
     return total + value;
   }
   let reportedInputTokens=0,reportedOutputTokens=0,turnsWithIncompleteUsage=0;
-  for(const {attempts,count,finished,historyConflict} of turns.values()) {
-    let incomplete=historyConflict || !finished || count!==attempts.length;
+  for(const {attempts,count,finished,served} of turns.values()) {
+    const last=attempts.at(-1);
+    if(count===attempts.length && served &&
+        ((served.model && last?.model!==served.model) || (served.provider && last?.provider!==served.provider))) {
+      turnsWithIncompleteUsage++;
+      continue;
+    }
+    let incomplete=!finished || count!==attempts.length;
     for(const attempt of attempts) {
       if(attempt.reason==='cooldown' && attempt.inputTokens===null && attempt.outputTokens===null) continue;
       reportedInputTokens=addCount(reportedInputTokens,attempt.inputTokens);
