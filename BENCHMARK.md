@@ -10902,6 +10902,20 @@ for arm in ("direct", "neutral"):
     print(arm, dict(counts))
 ```
 
+Pooling bytes answers a different question from counting pairs. Against the host choosing tools, the 16 passing delegated runs returned at least **159,689 bytes** to the parent. The complete baseline returned 25,324. Even before the missing traffic is counted, delegation returned 134,365 additional bytes, with the large fixture alone contributing a lower-bound difference of 149,226. Against direct inspection the corresponding totals are at least 208,571 and exactly 644,279. The 435,708-byte gap in that direction is only headroom: the unrecorded text could consume it, so aggregate savings are unresolved. The two comparisons include different delegated repeats because their baselines passed strict grading on different runs.
+
+```python
+for arm in ("direct", "neutral"):
+    pairs = [(e, by_id[size, repeat, arm]) for (size, repeat, method), e in by_id.items()
+             if method == "explicit" and e["strict"]["passed"] and by_id[size, repeat, arm]["strict"]["passed"]]
+    for size in ("small", "large", "late", "all"):
+        selected = [(e, b) for e, b in pairs if size == "all" or e["size"] == size]
+        assert all(b["trafficComplete"] for _, b in selected)
+        observed = sum(e["parentToolResultBytes"] for e, _ in selected)
+        baseline = sum(b["parentToolResultBytes"] for _, b in selected)
+        print(arm, size, len(selected), observed, baseline, observed - baseline)
+```
+
 ## Would previous runs on the same fixture tell the host when to delegate?
 
 Using the 54 saved Claude Code sessions, compare explicit delegation with a baseline on the same fixture and repeat. Choose delegation when its combined token total was lower across the available pairs where both arms passed strict grading. Use the baseline on ties or with no qualifying history. Score the selected arm on every held-out repeat, including failures. The table counts host and worker tokens, including host cache usage.
