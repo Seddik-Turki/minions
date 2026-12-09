@@ -878,7 +878,7 @@ else switch (command) {
       if(action==='read') {
         if(query.length!==1 || Object.keys(options).some(key=>!['_','expected-sha256','max-bytes'].includes(key)))
           fail('Usage: free-sidekick research read <heading-line> [--expected-sha256 HEX] [--max-bytes N]');
-        process.stdout.write(await readSection(query[0],options['expected-sha256'],options['max-bytes']));
+        process.stdout.write(await readSection(query[0],options['expected-sha256'],options['max-bytes'],'--max-bytes'));
       } else {
         if(action!=='search' || !query.length || Object.keys(options).some(key=>!['_','after-line'].includes(key)))
           fail('Usage: free-sidekick research search <heading words> [--after-line N] | research read <heading-line>');

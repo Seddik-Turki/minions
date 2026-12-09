@@ -68,6 +68,7 @@ test('research search locates real headings in the bundled benchmark', () => {
   const answers=new Map(server.stdout.trim().split('\n').map(s=>JSON.parse(s)).map(r=>[r.id,r]));
   assert.equal(answers.get(0).result.contents[0].text,found.stdout.trimEnd());
   assert.equal(answers.get(1).result.contents[0].text,run('worker','--after-line',String(firstPage.nextAfterLine)).stdout.trimEnd());
+  assert.match(answers.get(16).error.message,/maxBytes requires a nonnegative safe integer/);
   const opened=answers.get(6).result.contents[0];
   assert.equal(opened.mimeType,'text/markdown');
   assert.equal(ranking.bytes,Buffer.byteLength(opened.text));
@@ -85,6 +86,7 @@ test('research search locates real headings in the bundled benchmark', () => {
   assert.ok(under.stderr.includes(`Section requires ${ranking.bytes} bytes (limit ${ranking.bytes-1})`));
   for(const invalid of ['-1','1.5','9007199254740992','']) {
     const rejected=capped(invalid);
+    if (invalid === '1.5') assert.match(rejected.stderr,/--max-bytes requires a nonnegative safe integer/);
     assert.equal(rejected.status,1);
     assert.equal(rejected.stdout,'');
   }

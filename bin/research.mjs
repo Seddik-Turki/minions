@@ -52,9 +52,9 @@ export async function searchBenchmark(query, after='0') {
   return {file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})};
 }
 
-export async function readSection(start, expected, maxBytes) {
+export async function readSection(start, expected, maxBytes, limitName = 'maxBytes') {
   if(maxBytes!==undefined && (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(Number(maxBytes))))
-    throw new RangeError('--max-bytes requires a nonnegative safe integer');
+    throw new RangeError(limitName + ' requires a nonnegative safe integer');
   if(!/^[1-9]\d*$/.test(start) || !Number.isSafeInteger(Number(start)))
     throw new RangeError('Expected a positive benchmark heading line');
   const lines=await benchmarkLines();
