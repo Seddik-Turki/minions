@@ -8112,3 +8112,48 @@ for width, growth in [(w, 1) for w in (1, 4, 16, 64, 256)] + [(1, 2), (4, 2), (1
         hits += found
     print(width, growth, calls, inspected, hits)
 ```
+
+### How many tokens carry a scan request and its witness?
+
+Assume the worker and coordinator share the pinned 2013 flight snapshot, its ordered airport-day rosters and the missing-delay rule. Send `[airport,month,day,end,start]` and search zero-based positions `end-1` down through `start`. Reply with the one-based position of a matching row, or JSON `null` after checking the whole requested range. Only one request is outstanding, so the reply inherits its airport, date and range. The coordinator can reopen the row at that position. An absent response leaves the range pending.
+
+| Policy | Turns | Rows inspected | Request tokens | Reply tokens | Body tokens |
+|---|---:|---:|---:|---:|---:|
+| Fixed 16-row turns | 609 | 4,268 | 7,308 | 1,218 | 8,526 |
+| Start at one row and double | 558 | 3,578 | 6,696 | 1,116 | 7,812 |
+| Finish each airport before switching | 399 | 12,033 | 4,788 | 798 | 5,586 |
+
+Doubling saved 714 body tokens and 690 inspections against fixed 16-row turns. Against finishing each airport, doubling saved 8,455 inspections but added 2,226 body tokens. Tokenize each compact JSON body with its own final LF using `js-tiktoken` 1.0.21 and `o200k_base`. These counts exclude model instructions, tool envelopes and any cost of storing or retrieving the indexed rows. Run after the citywide replay with Node able to resolve `js-tiktoken`.
+
+```python
+from collections import deque
+import json, subprocess
+
+tokenize = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+for (const [name, turns] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+    const tokens = body => enc.encode(JSON.stringify(body) + '\\n').length;
+    const request = turns.reduce((n, [q]) => n + tokens(q), 0);
+    const reply = turns.reduce((n, [,a]) => n + tokens(a), 0);
+    console.log(name, turns.length, request, reply, request + reply);
+}
+"""
+strategies = []
+for name, initial, growth in [('fixed16', 16, 1), ('double1', 1, 2), ('finish', None, 1)]:
+    turns = []
+    for m, d in dates:
+        queue = deque((s, len(days[s, m, d]), initial) for s in ('LGA', 'JFK', 'EWR'))
+        witness = None
+        while queue and witness is None:
+            site, end, budget = queue.popleft()
+            start = 0 if budget is None else max(0, end-budget)
+            rows = days[site, m, d]
+            witness = next((i+1 for i in range(end-1, start-1, -1) if rows[i]), None)
+            turns.append(([site, int(m), int(d), end, start], witness))
+            if start and witness is None:
+                queue.append((site, start, budget * growth))
+        assert (witness is not None) == any((s, m, d) in positive for s in sites)
+    strategies.append((name, turns))
+subprocess.run(['node', '-e', tokenize], input=json.dumps(strategies), text=True, check=True)
+```
