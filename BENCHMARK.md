@@ -7539,6 +7539,45 @@ for limit in (1, 2, 3, 4):
           sum(c < len(b) for (c, _), b in zip(results, by_paper.values())))
 ```
 
+### Which image does a question-local citation identify in a shared call?
+
+The grouped packet contains one ordered attachment list and an ordered list of offsets for each question. Suppose a worker cites the first, second or third image *for its question*. Resolve that one-based ordinal by looking up `images[offsets[ordinal - 1]]` after checking `1 <= ordinal <= len(offsets)`. Using the ordinal directly against the call's attachment list can select a different table. Both lookups are always in bounds for valid question-local ordinals in these packets.
+
+| Maximum batches per call | Possible question-local image citations | Wrong filename under direct lookup | Wrong filename still assigned to that task | Affected question batches |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 322 | 0 | 0 | 0 |
+| 2 | 322 | 39 | 8 | 34 |
+| 3 | 322 | 45 | 7 | 40 |
+| 4 | 322 | 48 | 7 | 43 |
+
+For paper `1911.04474`, question `cb4086ad022197da79f28dc609d0de90108c4543` receives offsets `[1,2]` into a call carrying Tables 1, 2 and 4. Its second image is Table 4. Direct lookup gives Table 2, which also belongs to that question, so checking membership alone accepts the wrong citation. These counts enumerate possible single-image citations, with no assumption about which images a model would actually cite.
+
+Append this to the shared-call replay.
+
+```python
+for limit in (1, 2, 3, 4):
+    packets = []
+    for paper, batches in by_paper.items():
+        assign(paper, batches, limit, packets)
+    shifted = within = affected = total = 0
+    first = None
+    for paper, images, tasks in packets:
+        for qid, number, _, offsets in tasks:
+            wrong = 0
+            for local, packet_index in enumerate(offsets):
+                total += 1
+                if local != packet_index:
+                    assert images[local] != images[packet_index]
+                    shifted += 1
+                    wrong += 1
+                    within += local in offsets
+                    if first is None:
+                        first = (paper, qid, number, local + 1, packet_index + 1,
+                                 images[local], images[packet_index])
+            affected += wrong > 0
+    print(limit, total, shifted, within, affected, first)
+```
+
 ### What should a replacement figure worker receive after one answer is missing?
 
 Keep the verified replies from a shared figure call. Use the missing (paper ID, question ID, batch number) to select its original question and ordered image filenames. Rebuild the image offsets against that smaller roster. This works when the missing task is known and the replacement can access the paper's image files.
