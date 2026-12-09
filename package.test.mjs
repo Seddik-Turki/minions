@@ -94,9 +94,18 @@ test('a fresh install of the tarball can start MCP and open the README reference
     install('--scope','project','--workspace',dir);
     const referencePath=path.join('skills','free-sidekick','REFERENCE.md');
     const sourceReference=await readFile(path.join(root,referencePath));
+    const audit=JSON.parse(await readFile(path.join(installed,'bench','receipts','partial-release-audit.json'),'utf8'));
+    const verdicts=JSON.parse(audit.structuredRun.answer);
+    const auditSpec=path.join(dir,'audit-spec.json');
+    await writeFile(auditSpec,JSON.stringify({ids:verdicts.map(([id])=>id),labels:['finding','clear','pending']}));
     for (const host of ['.claude','.agents']) {
       const projectReference=await readFile(path.join(dir,host,referencePath));
       assert.deepEqual(projectReference,sourceReference,host+' project guide differs from the release source');
+      const validator=path.join(dir,host,'skills','free-sidekick','validate-batch.mjs');
+      const validateAudit=mode=>JSON.parse(execFileSync(process.execPath,[validator,mode,auditSpec,'-'],
+        {env:isolated,cwd:dir,input:audit.jsonLinesRun.answer,encoding:'utf8'}));
+      assert.deepEqual(validateAudit('--validate-jsonl'),verdicts);
+      assert.deepEqual(validateAudit('--plan-jsonl-retry'),{kept:verdicts.slice(0,4),retryIds:['e']});
     }
     assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
       await readFile(path.join(installed,'commands','sidekick-usage.md'),'utf8'));
