@@ -7475,6 +7475,27 @@ assert (dropped, incomplete) == (5, 4)
 assert sum(((n + 2) // 3) * count for n, count in widths.items()) == 257
 ```
 
+### Which figures should a worker prefetch for its assigned papers?
+
+Use `--include-image-roster` with the Qasper figure planner to include `imageRoster` alongside the batches. Each key is a paper ID, and each value lists the requested filenames once in first-use order within that paper. If workers are assigned papers with `--workers`, each worker can select the roster entries for its own papers.
+
+The 188 papers in the plan contain 1,399 figures and tables, of which the assignments request 289. Fetching the requested roster avoids 1,110 unused assets compared with preloading every figure of each assigned paper. Only three papers require their entire figure inventory. Paper `1809.02208` has 26 filenames and needs two, the largest difference. These are asset counts; image sizes and transfer times were unmeasured.
+
+To replay, load the planner's JSON with `--include-image-roster` as `plan`, and the archive's `qasper-test-v0.3.json` as `source`.
+
+```python
+from collections import defaultdict
+needed = defaultdict(set)
+for batch in plan["batches"]:
+    needed[batch["paperId"]].update(batch["images"])
+stock = {p: {f["file"] for f in source[p]["figures_and_tables"]} for p in needed}
+assert all(needed[p] <= stock[p] for p in needed)
+print(len(needed), sum(map(len, stock.values())), sum(map(len, needed.values())),
+      sum(needed[p] == stock[p] for p in needed))
+print(max((len(stock[p]) - len(needed[p]), p, len(stock[p]), len(needed[p])) for p in needed))
+assert {p: set(names) for p, names in plan["imageRoster"].items()} == needed
+```
+
 ### Can a coordinator cache figures by filename across papers?
 
 In archive order, the 257 figure batches request 322 attachments. An initially empty cache keyed by (paper ID, filename) has 289 misses and 33 hits. The same stream contains only 103 distinct filenames, 48 of which occur in multiple papers. An unbounded cache that keeps the first paper's asset for each filename appears to hit 219 times. Of those apparent hits, 204 return a different paper's asset identity and only 15 return the requested identity.

@@ -225,7 +225,11 @@ def main():
                         help="export one JSON line per shared call with at most three distinct images")
     parser.add_argument("--inline-image-names", action="store_true",
                         help="in shared calls and retries, put filenames in each task and derive attachment order by first use")
+    parser.add_argument("--include-image-roster", action="store_true",
+                        help="include distinct requested filenames per paper in the figure plan")
     args = parser.parse_args()
+    if args.include_image_roster and (args.shared_figure_calls is not None or args.retry_figure_batch or args.mixed_evidence_jsonl):
+        parser.error("--include-image-roster applies only to figure batch plans")
     if args.inline_image_names and args.shared_figure_calls is None and not args.retry_figure_batch:
         parser.error("--inline-image-names requires --shared-figure-calls or --retry-figure-batch")
     if args.shared_figure_calls is not None:
@@ -300,6 +304,11 @@ def main():
     if args.workers is not None:
         assign_workers(batches, args.workers, args.balance_images)
     report = {"archiveSha256": ARCHIVE_SHA256, "batches": batches}
+    if args.include_image_roster:
+        roster = defaultdict(dict)
+        for batch in batches:
+            roster[batch["paperId"]].update(dict.fromkeys(batch["images"]))
+        report["imageRoster"] = {paper: list(names) for paper, names in roster.items()}
     if mixed_evidence is not None:
         report["mixedEvidence"] = mixed_evidence
     print(json.dumps(report, separators=(",", ":")))
