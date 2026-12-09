@@ -8255,3 +8255,42 @@ for (const width of [63,64]) {
 subprocess.run(['node','-e',counter], input=json.dumps(dict(calendar=calendar,windows=windows)),
                text=True, check=True)
 ```
+
+### Can a 64-date reply fit without splitting the assignment?
+
+In the pinned export every airport-day roster fits in 999 rows. Use one three-digit decimal field per requested date, with `000` for an exhausted roster and `001` through `999` for a one-based witness position. Return the concatenated fields as one quoted JSON string with a final LF. For example, the three dates answered by `[null,1,42]` become `"000001042"`. The request supplies the date order and snapshot. The coordinator needs the same roster to reopen each witness.
+
+Across all 906 contiguous 64-date windows, every string reply used **66 tokens** under `o200k_base` and decoded to exactly the original 64 positions, including nulls. The JSON arrays ranged up to 129 tokens. Across this overlapping-window sweep the strings used 59,796 reply tokens versus 109,998 for arrays. This format leaves 62 tokens of headroom under the 128-token body limit on this corpus. The comparison excludes instructions for the format and any live worker formatting errors. A longer roster needs a wider field or another encoding.
+
+Run after constructing `windows` in the preceding replay.
+
+```python
+assert max(map(len, days.values())) <= 999
+codec = r"""
+const assert = require('node:assert/strict');
+const data = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+let tested = 0, peak = 0, arrayTokens = 0, stringTokens = 0;
+for (const values of Object.values(data)) {
+    for (let i = 0; i + 64 <= values.length; i++) {
+        const slice = values.slice(i, i + 64);
+        const digits = slice.map(n => {
+            assert(n === null || (Number.isInteger(n) && n >= 1 && n <= 999));
+            return String(n ?? 0).padStart(3, '0');
+        }).join('');
+        const body = JSON.stringify(digits) + '\n';
+        const received = JSON.parse(body);
+        assert.match(received, /^[0-9]{192}$/);
+        const decoded = received.match(/.{3}/g).map(s => Number(s) || null);
+        assert.deepEqual(decoded, slice);
+        const tokens = enc.encode(body).length;
+        peak = Math.max(peak, tokens);
+        stringTokens += tokens;
+        arrayTokens += enc.encode(JSON.stringify(slice) + '\n').length;
+        tested++;
+    }
+}
+console.log(tested, peak, stringTokens, arrayTokens);
+"""
+subprocess.run(['node', '-e', codec], input=json.dumps(windows), text=True, check=True)
+```
