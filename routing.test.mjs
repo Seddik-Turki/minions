@@ -12,7 +12,7 @@ test('upstream summary counts distinct provider names for each model', () => {
   assert.deepEqual(groupByUpstream({models:rows}), {eligibleModels:3, providers:[
     {provider:'A',models:['one','two'],onlyNamedProviderFor:['one']},
     {provider:'B',models:['two'],onlyNamedProviderFor:[]}
-  ], unnamedModels:['three']});
+  ], unnamedModels:['three'], partiallyNamedModels:[]});
 });
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;

@@ -30,9 +30,11 @@ export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
 export function groupByUpstream({models, ...metadata}) {
   const groups = new Map();
   const unnamedModels = [];
+  const partiallyNamedModels = [];
   for (const row of models) {
     const names = new Set(row.providers);
     if (!names.size) unnamedModels.push(row.model);
+    else if (row.unnamedEndpoints > 0) partiallyNamedModels.push(row.model);
     for (const name of names) {
       if (!groups.has(name)) groups.set(name, {provider:name, models:[], onlyNamedProviderFor:[]});
       const group = groups.get(name);
@@ -40,7 +42,7 @@ export function groupByUpstream({models, ...metadata}) {
       if (names.size === 1) group.onlyNamedProviderFor.push(row.model);
     }
   }
-  return {...metadata, eligibleModels:models.length, providers:[...groups.values()].sort((a,b) => a.provider.localeCompare(b.provider)), unnamedModels};
+  return {...metadata, eligibleModels:models.length, providers:[...groups.values()].sort((a,b) => a.provider.localeCompare(b.provider)), unnamedModels, partiallyNamedModels};
 }
 
 export async function discoverOpenRouter(onlyModel,signal) {
@@ -67,10 +69,12 @@ export async function discoverOpenRouter(onlyModel,signal) {
       if(!Array.isArray(detail?.endpoints)) throw Error('Expected endpoint list');
       // Malformed endpoint rows are skipped without failing the model's healthy endpoints.
       const endpoints=detail.endpoints.filter(e=>plainObject(e) && supportsTools(e) && freeInference(e.pricing));
+      const providers=endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.trim().length);
+      const unnamedEndpoints=endpoints.length-providers.length;
       if(endpoints.length) models.push({model:model.id,route:routes.find(r=>r.platform==='openrouter' && r.model===model.id)?.id??null,
         // Lowercase, de-duplicated and sorted; [] when the catalog publishes no list (unknown, not "text only").
         inputModalities:modalityList(model.architecture?.input_modalities),contextLength:model.context_length??null,
-        providers:endpoints.map(e=>e.provider_name).filter(name=>typeof name==='string' && name.length),source:url});
+        providers,...(unnamedEndpoints ? {unnamedEndpoints} : {}),source:url});
     } catch(error) { lookupErrors.push({model:model.id,error:error.message}); }
   }
   for(let start=0;start<candidates.length;start+=3) await Promise.all(candidates.slice(start,start+3).map(inspect));

@@ -45,7 +45,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       if (target === url+'/test/c:free/endpoints' && process.env.TEST_PARTIAL_PLAN) return new Response('',{status:503});
       if (target.startsWith(url+'/') && target.endsWith('/endpoints')) {
         const endpoint = target.includes('/test/b:free/') ? {...free,provider_name:'Fixture Host'} : free;
-        return Response.json({data:{endpoints:[endpoint]}});
+        return Response.json({data:{endpoints:endpoint.provider_name ? [endpoint,{...free,provider_name:'  '}] : [endpoint]}});
       }
       if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
         const {messages,model} = JSON.parse(options.body);
@@ -138,6 +138,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   const grouped = JSON.parse(upstream.result.content[0].text);
   assert.deepEqual(grouped.providers,[{provider:'Fixture Host',models:['test/b:free'],onlyNamedProviderFor:['test/b:free']}]);
   assert.deepEqual(grouped.unnamedModels,['test/a:free','test/c:free']);
+  assert.deepEqual(grouped.partiallyNamedModels,['test/b:free']);
   assert.equal(grouped.eligibleModels,3);
   const invalidGrouping = rpc('tools/call',{name:'discover_openrouter',arguments:{byProvider:'false'}});
   assert.equal(invalidGrouping.result.isError,true);
