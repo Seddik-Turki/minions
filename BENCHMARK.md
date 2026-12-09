@@ -4761,3 +4761,50 @@ for m in range(1, 13):
 for label, messages in traffic.items():
     print(label, len(messages), token_cost(messages))
 ```
+
+### Can the host rank missing-delay rates while one airport's event counts are unavailable?
+
+Suppose every airport has already sent its scheduled flight counts, so the host knows exactly which destination-months meet the 100-flight minimum. One airport's missing-delay counts are unavailable. Across 36 single-airport outages, these bounds ruled out **231 of 1,944** destination-month/outage combinations for the top three. They guaranteed a top-three place in none. The remaining 1,713 require more evidence to settle with this rule.
+
+| Unavailable airport | Guaranteed top-three memberships | Pending | Ruled out |
+|---|---:|---:|---:|
+| EWR | 0 | 634 | 14 |
+| JFK | 0 | 593 | 55 |
+| LGA | 0 | 486 | 162 |
+
+For each destination, let V be the number of known missing delays, U the unavailable airport's scheduled flight count and N the known citywide total. The full rate lies between V/N and (V+U)/N. A destination is outside the top three if at least three rivals' lower rates strictly exceed its upper rate. Equality at the cutoff keeps it eligible. This study assumes no further information about the missing airport's numerator. A known denominator alone settles eligibility but can leave substantial ranking uncertainty.
+
+Run after the citywide rate setup. The assertions check every interval and every reported membership against the complete data.
+
+```python
+for offline in ("EWR", "JFK", "LGA"):
+    certain, undecided, outside = 0, 0, 0
+    months_with_member = 0
+    for m in range(1, 13):
+        bounds, truth = {}, {}
+        for (month, d), cells in parts.items():
+            flights = sum(cells.values())
+            if month != m or flights < 100:
+                continue
+            visible = sum(n for (o, missing), n in cells.items() if o != offline and missing)
+            unknown = cells[offline, True] + cells[offline, False]
+            bounds[d] = Fraction(visible, flights), Fraction(visible + unknown, flights)
+            truth[d] = Fraction(raw[(m, d), True], flights)
+        guaranteed = set()
+        possible = set()
+        for d, (low, high) in bounds.items():
+            best = 1 + sum(lo > high for t, (lo, hi) in bounds.items() if t != d)
+            worst = 1 + sum(hi > low for t, (lo, hi) in bounds.items() if t != d)
+            actual = 1 + sum(rate > truth[d] for rate in truth.values())
+            assert best <= actual <= worst and low <= truth[d] <= high
+            if best <= 3:
+                possible.add(d)
+            if worst <= 3:
+                guaranteed.add(d)
+        assert guaranteed <= top_three(truth) <= possible
+        months_with_member += bool(guaranteed)
+        certain += len(guaranteed)
+        undecided += len(possible - guaranteed)
+        outside += len(bounds.keys() - possible)
+    print(offline, months_with_member, certain, undecided, outside)
+```
