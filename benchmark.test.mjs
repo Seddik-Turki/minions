@@ -1181,6 +1181,35 @@ test('provider lead watch compares successive scans and stops on a failed read',
   assert.equal(invalid.stdout,'');
 });
 
+test('strict price watch removes and restores an exact model when only a tier price changes', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'sidekick-watch-tier-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const mock = join(dir, 'catalog.mjs');
+  await writeFile(mock, `
+    let cycle = 0;
+    globalThis.fetch = async url => {
+      if (url !== 'https://models.dev/api.json') throw Error('unexpected URL');
+      const tier = {input:0, output:[0, 1, 0][cycle++], tier:{type:'context',size:32000}};
+      return Response.json({example:{models:{worker:{tool_call:true,
+        cost:{input:0,output:0,tiers:[tier]},last_updated:'2026-01-01'}}}});
+    };`);
+  const cli = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, ['--import',pathToFileURL(mock).href,cli,
+    'discover','watch-leads','--cycles','3','--interval-seconds','1','--all-prices-zero',
+    '--provider','example','--model-key','worker'], {cwd:dir, encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  const [initial, paid, restored] = result.stdout.trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(initial.leads[0].models,['worker']);
+  assert.deepEqual(paid.removed,initial.leads);
+  assert.deepEqual(paid.added,[]);
+  assert.equal(paid.lookup.modelCounts.toolCallingWithZeroTokenPrices,1);
+  assert.equal(paid.lookup.modelCounts.toolCallingWithAllPricesZero,0);
+  assert.deepEqual(restored.added,initial.leads);
+  assert.deepEqual(restored.removed,[]);
+  assert.equal(restored.sha256,initial.sha256);
+  assert.equal(restored.previousSha256,paid.sha256);
+});
+
 test('provider lead watch tracks capacity changes with a stable model ID and date', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'sidekick-watch-capacity-'));
   t.after(() => rm(dir, {recursive: true, force: true}));
