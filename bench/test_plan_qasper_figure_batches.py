@@ -64,6 +64,10 @@ class FigurePlannerTests(unittest.TestCase):
         both = recover({"p": paper}, "p", ["D", "C", "D"], 2)
         self.assertEqual(both["missingImages"], ["C", "D"])
         self.assertEqual(both["readyCalls"], [])
+        self.assertEqual(both["repairGains"], [
+            {"image": "C", "batches": 1, "questions": 0},
+            {"image": "D", "batches": 1, "questions": 0},
+        ])
         self.assertEqual([b["batchNumber"] for b in both["deferredBatches"]], [1, 2])
         with self.assertRaisesRegex(ValueError, "No figure batch"):
             recover({"p": paper}, "p", ["C", "absent"], 2)

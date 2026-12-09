@@ -195,19 +195,29 @@ def missing_figure_plan(papers, paper, filenames, limit, inline_image_names=Fals
     if paper not in papers:
         raise ValueError(f"Unknown paper ID: {paper}")
     missing = set(filenames)
-    matched = set()
+    question_blockers = defaultdict(set)
+    batch_gains = Counter()
     ready, deferred = [], []
     for batch in plan({paper: papers[paper]}, number_batches=True):
         blocked = missing.intersection(batch["images"])
         if blocked:
-            matched.update(blocked)
+            question_blockers[batch["questionId"]].update(blocked)
+            if len(blocked) == 1:
+                batch_gains.update(blocked)
             deferred.append(batch)
         else:
             ready.append(batch)
-    unknown = missing - matched
+    unknown = missing.difference(*question_blockers.values())
     if unknown:
         raise ValueError(f"No figure batch in paper {paper} uses {sorted(unknown)[0]!r}")
     image_fields = {"missingImage": next(iter(missing))} if len(missing) == 1 else {"missingImages": sorted(missing)}
+    if len(missing) > 1:
+        question_gains = Counter(image for blockers in question_blockers.values()
+                                 if len(blockers) == 1 for image in blockers)
+        image_fields["repairGains"] = [
+            {"image": image, "batches": batch_gains[image], "questions": question_gains[image]}
+            for image in sorted(missing)
+        ]
     return {"paperId": paper, **image_fields, "deferredBatches": deferred,
             "readyCalls": list(shared_calls(paper, ready, limit, inline_image_names))}
 

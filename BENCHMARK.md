@@ -7908,7 +7908,7 @@ for limit in range(1, 5):
 
 ### Which missing image should a coordinator restore first?
 
-Suppose two distinct images from one paper are unavailable, and either can be restored at the same cost. Score a repair by the number of previously blocked questions whose **entire** image roster becomes available. The numbered figure plan has 140 such pairs across the archive. In 23 scenarios the choice of file changes how many questions become ready; the other 117 tie. Picking the file used by more batches, breaking ties by filename, attains the best question count for all 140 pairs on this archive.
+Suppose two distinct images from one paper are unavailable, and either can be restored at the same cost. For multiple missing files the planner reports `repairGains` in filename order. Each entry counts newly ready batches and newly ready complete questions if only that file returns. Score a repair by the number of previously blocked questions whose **entire** image roster becomes available. The numbered figure plan has 140 such pairs across the archive. In 23 scenarios the choice of file changes how many questions become ready; the other 117 tie. Picking the file used by more batches, breaking ties by filename, attains the best question count for all 140 pairs on this archive.
 
 In 72 scenarios neither single repair makes a whole question ready. In 12 of those, it still frees at least one batch. For paper `1802.09233`, losing `6-Table3-1.png` and `7-Table6-1.png` blocks two batches of the same question. Either repair frees one batch. The coordinator needs both before it can release the question as complete.
 
