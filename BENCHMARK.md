@@ -9249,3 +9249,45 @@ for site in ('EWR', 'JFK', 'LGA'):
         examples.setdefault(outcome, (site, calendar[i].isoformat(), calendar[k].isoformat(), a, b))
 print(dict(counts), dict(adjacent), examples)
 ```
+
+### Can three airport workers certify a citywide median without sending the delay lists?
+
+Using the pinned 2013 flights CSV, each airport sorted its recorded arrival delays by month, omitting blank delays. The coordinator took the middle of the three local medians as a proposed citywide median. It matched the full scan in six of twelve months: April, July, August, September, October and November.
+
+A worker can check a proposed value by returning two counts: observations strictly below it and observations at or below it. With the sample sizes already known, the coordinator sums each count across airports. If both middle ranks lie in the resulting interval, the proposed value is exact. In January, 12,599 delays were below the proposal of −4 minutes and 13,143 were at or below it. The middle ranks were 13,199 and 13,200 (one-based), so both were above that interval. The next proposal, −3 minutes, covered both ranks. In all six unresolved months in this sample, a single one-minute step toward the uncovered ranks sufficed. Other distributions may require more probes. For an even sample whose middle ranks fall on different values, recover both values and average them.
+
+Replay with the pinned CSV as the first argument:
+
+```python
+import csv, sys
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
+from statistics import median
+
+groups = defaultdict(lambda: defaultdict(list))
+with open(sys.argv[1], newline="", encoding="utf-8-sig") as source:
+    for row in csv.DictReader(source):
+        if row["arr_delay"]:
+            groups[int(row["month"])][row["origin"]].append(int(row["arr_delay"]))
+
+for month, airports in sorted(groups.items()):
+    workers = [sorted(delays) for delays in airports.values()]
+    n = sum(map(len, workers))
+    left, right = (n - 1) // 2, n // 2
+    proposal = median(map(median, workers))
+
+    def rank_interval(value):
+        return (sum(bisect_left(w, value) for w in workers),
+                sum(bisect_right(w, value) for w in workers))
+
+    below, through = rank_interval(proposal)
+    settled = below <= left and right < through
+    answer = proposal
+    if not settled:
+        assert left >= through or right < below
+        answer += 1 if left >= through else -1
+        below, through = rank_interval(answer)
+        assert below <= left and right < through
+    assert answer == median(x for w in workers for x in w)
+    print(month, proposal, settled, answer)
+```
