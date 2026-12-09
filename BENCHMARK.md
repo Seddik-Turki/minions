@@ -7637,7 +7637,10 @@ for wheel in wheels:
             for number, row in enumerate(audit_rows(raw), 1):
                 units = row.decode('utf-8').encode('utf-16-le')
                 long = len(units) > 600
-                shown = units[:600].endswith((b' \x00', b'\t\x00'))
+                prefix = units[:600]
+                if long and 0xd800 <= int.from_bytes(prefix[-2:], 'little') <= 0xdbff:
+                    prefix = prefix[:-2]
+                shown = prefix.endswith((b' \x00', b'\t\x00'))
                 flagged = number in actual
                 coverage['lines'] += 1
                 coverage['findings'] += flagged
