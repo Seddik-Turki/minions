@@ -7711,6 +7711,8 @@ In pip 20.0, `pip/_vendor/idna/uts46data.py` line 3137 contains a tuple with a U
 
 Including the byte immediately before the closing parenthesis distinguishes all 1,930 false matches in these wheels. This check depends on the source text. On the synthetic line `é)))`, the last parenthesis has UTF-16 column 4 and UTF-8 byte column 5. Both byte positions end in the same two bytes, `))`. Reopen the same source revision and convert the column using the stated unit when the exact occurrence matters.
 
+Minions' `search_text` selects the first literal on each matching line, even when scanning lines in reverse. Repeating the comparison for the first `)` shifts 120,017 of the same 1,119,189 hits. Of those, 80,989 guessed offsets fall inside a UTF-8 character. Checking the literal catches every shifted first hit here: the mistaken offset is earlier on the line, where the first `)` cannot already have occurred. The last-hit results above apply to workers that select a later occurrence.
+
 Replay with `wheels` and `audit_rows` from the preceding study.
 
 ```python
@@ -7727,6 +7729,12 @@ for wheel in wheels:
                 if end < 0:
                     continue
                 totals['lines'] += 1
+                first = row.index(b')')
+                first_guess = len(row[:first].decode('utf-8').encode('utf-16-le')) // 2
+                if first_guess != first:
+                    totals['first_shifted'] += 1
+                    totals['first_inside_utf8'] += (row[first_guess] & 0xc0) == 0x80
+                    assert row[first_guess:first_guess + 1] != b')'
                 prefix = row[:end].decode('utf-8')
                 guessed = len(prefix.encode('utf-16-le')) // 2
                 if guessed != end:

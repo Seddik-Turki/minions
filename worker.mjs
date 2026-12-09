@@ -551,7 +551,7 @@ const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with nod
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Supply a one-based UTF-16 column to read up to 1024 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
-  fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. Continue with the same direction at the returned continuation line. Hits start with file:line:column.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
+  fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. Continue with the same direction at the returned continuation line. Hits give file:line:column at the first literal on each line. Columns are one-based UTF-16 units, as in read_file.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
   return !path.isAbsolute(rel) && !rel.split(path.sep).some(s=>s.startsWith('.') || /^(?:credentials|secrets?)(?:[.-]|$)/i.test(s)) && !/\.(?:pem|key|dpapi|pfx|db)$/i.test(rel);
