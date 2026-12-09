@@ -132,7 +132,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       input:JSON.stringify({jsonrpc:'2.0',id:1,method,params})+'\n'
     }));
   assert.ok(rpc('resources/list',{}).result.resources.some(r=>r.uri===planUri));
-  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'{/seed}{?since,check}'));
+  assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'{/seed}{?since,check,model}'));
   assert.equal(rpc('resources/read',{uri:planUri+'/007'}).error.code,-32602);
   const readPlan = suffix => rpc('resources/read',{uri:planUri+suffix}).result.contents[0].text;
   assert.equal(readPlan(''), JSON.stringify(run('--check','auto','--plan'),null,2));
@@ -189,6 +189,11 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     assert.equal(cycle.selection.since, flags.length ? cutoff : null);
     assert.equal(cycle.requestsUsed, 0);
   }
+  for (const model of ['test/b:free','test/absent:free']) {
+    const expected = run(...planFlags,'--model',model,'--since',cutoff);
+    const query = new URLSearchParams({model,since:cutoff});
+    assert.equal(readPlan('/7?'+query), JSON.stringify(expected,null,2));
+  }
   const focused = watchPlan('--since',cutoff,'--model','test/b:free');
   assert.equal(focused.pendingChecksAtStart, 2);
   assert.deepEqual(focused.exactLookup,{model:'test/b:free',status:'eligible_endpoint'});
@@ -196,7 +201,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   assert.equal(absent.pendingChecksAtStart, 0);
   assert.equal(absent.exactLookup.status, 'not_listed');
   assert.ok(watchPlan('--since',cutoff).pendingChecksAtStart > watchPlan().pendingChecksAtStart);
-  for (const query of ['since=', 'since=bad', 'since=2999-01-01T00:00:00Z',
+  for (const query of ['model=', 'model=test%2Fb', 'model=test%2Fb%3Afree&model=test%2Fc%3Afree', 'since=', 'since=bad', 'since=2999-01-01T00:00:00Z',
     'since='+cutoff+'&since='+cutoff, 'other='+cutoff, 'since='+cutoff+'#ignored']) {
     assert.equal(rpc('resources/read',{uri:planUri+'/7?'+query}).error.code,-32602);
   }
@@ -2300,7 +2305,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://providers/openrouter/probe-plan{/seed}{?since,check}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
