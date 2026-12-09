@@ -8,18 +8,23 @@ Minions teaches Claude Code and Codex to hand off focused tasks to free workers.
 
 ![Host tokens in two matched Claude Code pilots. Build log: 169,836 with a native child, 48,091 with Side-Kicks, both scored 3/3. Retry bug: 97,488 versus 48,424, and only the Side-Kicks fix preserved the helper.](assets/mission-results.svg)
 
-**Try the build-log pilot.** In the two Claude Code runs shown here, Minions used 48,091 host tokens and a native subagent used 169,836. Both identified the missing `pause.svg` file, the failed `asset-manifest` stage and the skipped `package-web` step. Counting the free worker attempts adds 2,027 tokens to the Minions total. The measured reduction was 72% for host tokens and 70.5% including worker tokens. Billing and plan credits were unmeasured. [Read the build log](demo/asset-build.log#L7-L10) and [inspect both saved answers and token counts](build-log-pilot.json). In a separate 54-session Claude Code study, delegation used fewer combined tokens in 6 of 16 matched pairs where both approaches passed strict grading. [Compare direct reads and delegation](#what-the-benchmarks-show).
+**Would delegating this build log save tokens?** We tried the same 11-line log in two separate Claude Code comparisons. Each table row shows one saved run per approach through the same free gateway. Totals include reported worker tokens and retries.
 
-With Node.js 22 or newer, run these offline replays from the checkout. The first shows both saved answers beside the original build log. The second shows how often delegation helped across 54 Claude Code sessions on three request-trace fixtures.
+| How the parent handled the log | Baseline tokens | Minions tokens | What the answers found |
+|---|---:|---:|---|
+| Native subagent read it, then the parent read it twice | 169,836 | 50,118 (70.5% fewer) | Both found the missing `pause.svg`, failed `asset-manifest` stage and skipped `package-web` step. |
+| Parent read it directly | 48,067 | 49,280 (2.5% more) | The second Minions answer omitted the stage exit and misquoted line 10. |
+
+In the native-subagent comparison, the Minions total includes 48,091 host tokens and 2,027 worker tokens. The 72% reduction applies to host tokens. Billing and plan credits were unmeasured. [Original log](demo/asset-build.log#L7-L10) · [Pilot receipt](build-log-pilot.json) · [Direct-read comparison](BENCHMARK.md#direct-parent-read-versus-free-delegation)
+
+**How often did delegation help?** A separate study ran 54 Claude Code sessions on three request-trace fixtures. Direct inspection, letting the host choose its tools, and explicit delegation each passed strict answer and citation grading in 17 of 18 sessions. Among the 16 matched pairs where direct inspection and delegation both passed, delegation used fewer combined tokens in 6, used 14.2% more across the pairs in total, and took longer in all 16. [Study and paired totals](#what-the-benchmarks-show)
+
+Replay both comparisons offline from the checkout with Node.js 22 or newer. Neither command needs a provider key.
 
 ```sh
 node bin/free-sidekick.mjs demo --build-log-pilot
 node bin/free-sidekick.mjs demo --trace-study
 ```
-
-Both commands run without a provider key. In the request-trace study, explicit delegation used fewer combined tokens than direct inspection in 6 of the 16 pairs where both answers passed strict grading. It took longer in all 16 and used 14.2% more combined tokens across those pairs. Each approach passed strict grading in 17 of its 18 sessions.
-
-The build-log pilot shows one saved run per approach through the same free gateway. In the native-subagent run, the child read the log and the parent read it twice. In a separate comparison on this 11-line log, reading it directly used 48,067 tokens. A second Minions run used 48,182 host and 1,098 worker tokens, or 49,280 combined (2.5% more). [Direct-read evidence](BENCHMARK.md#direct-parent-read-versus-free-delegation)
 
 If you would use this on your next failed build, star Minions to find it again. To try it on your own log, follow the setup below.
 
