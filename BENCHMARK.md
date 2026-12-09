@@ -5783,3 +5783,56 @@ for left, right in zip(order, order[1:]):
     print(left, right, len(common), removed, added, old_common, new_common,
           round(float(100 * full_change), 3), round(float(100 * common_change), 3))
 ```
+
+### Can a coordinator reuse a test verdict by fixture label across drafts?
+
+A test description can survive a draft change even when the worker would receive a different schema or input. In the same pinned top-level fixtures, 1,337 distinct (filename, group description, case description) labels appear in multiple drafts. Of those, 1,273 refer to more than one schema/input pair. For example, the `dependencies.json` group `dependencies` and case `neither` use the empty object as input in drafts 3 and 4. The schema changes from `{"dependencies":{"bar":"foo"}}` to `{"dependencies":{"bar":["foo"]}}`. Both fixtures expect the input to pass, so comparing just the answer would miss the changed assignment.
+
+Across all seven drafts there are 4,703 distinct schema/input pairs and 829 recur across drafts. None of those 829 pairs has conflicting recorded verdicts. That observation describes this fixture archive. It gives no guarantee for unseen inputs, changed reference documents or different dialects. For repeatable worker assignments, include the intended draft, pinned suite revision and the actual schema and input in the reuse check. Use the labels to locate candidate matches.
+
+Run with the pinned `archive` from the outage replay. The comparison ignores object member order and preserves array order, JSON types and number spelling. It includes dialect declarations embedded in the schema.
+
+```python
+import json
+from collections import defaultdict
+from zipfile import ZipFile
+
+def identity(value):
+    if isinstance(value, dict):
+        return ("object", tuple((k, identity(v)) for k, v in sorted(value.items())))
+    if isinstance(value, list):
+        return ("array", tuple(map(identity, value)))
+    # JSON numbers were parsed into tagged tuples; keep booleans distinct.
+    return (type(value).__name__, value)
+
+def number(text):
+    return ("number", text)
+
+observations = defaultdict(lambda: defaultdict(set))
+labels = defaultdict(dict)
+with ZipFile(archive) as z:
+    for name in sorted(z.namelist()):
+        parts = name.split("/")
+        if len(parts) != 4 or parts[1] != "tests" or not name.endswith(".json"):
+            continue
+        draft, filename = parts[2:]
+        for group in json.loads(z.read(name), parse_int=number, parse_float=number):
+            for case in group["tests"]:
+                key = (identity(group["schema"]), identity(case["data"]))
+                verdict = case["valid"]
+                observations[key][draft].add(verdict)
+                label = (filename, group["description"], case["description"])
+                labels[label].setdefault(draft, set()).add(key)
+
+shared = {k: by_draft for k, by_draft in observations.items() if len(by_draft) > 1}
+internal = [(k, d) for k, ds in observations.items() for d, vs in ds.items() if len(vs) > 1]
+mixed = {k: ds for k, ds in shared.items() if len(set.union(*ds.values())) > 1}
+print(len(observations), len(shared), len(mixed), len(internal))
+shared_labels = {k: ds for k, ds in labels.items() if len(ds) > 1}
+changed = {k: ds for k, ds in shared_labels.items() if len(set.union(*ds.values())) > 1}
+print(len(labels), len(shared_labels), len(changed))
+example = ("dependencies.json", "dependencies", "neither")
+assert len(set.union(*changed[example].values())) == 2
+for d, keys in sorted(changed[example].items()):
+    print(d, [sorted(observations[k][d]) for k in keys])
+```
