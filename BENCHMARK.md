@@ -5682,3 +5682,35 @@ for percent in (40, 50, 60):
                     first = draft, offline, total, invalid, threshold, size, hidden, needed
     print(percent, dict(decisions), first)
 ```
+
+### Does averaging worker percentages preserve a test coverage decision?
+
+At a 40% negative-example requirement, six of the seven drafts pass when each test case has one vote. Averaging the negative percentages of the individual keyword files gives zero passes. Both calculations use all 267 file replies from the same fixture set. The discrepancy comes entirely from the weight each file receives.
+
+| Draft | Negative / total cases | Case-weighted share | Mean of file shares | Whole-percent targets with different verdicts |
+|---|---:|---:|---:|---|
+| draft3 | 160 / 435 | 36.78% | 35.33% | 36 |
+| draft4 | 259 / 610 | 42.46% | 36.97% | 37–42 |
+| draft6 | 358 / 822 | 43.55% | 39.48% | 40–43 |
+| draft7 | 371 / 906 | 40.95% | 39.25% | 40 |
+| draft2019-09 | 503 / 1,220 | 41.23% | 39.58% | 40–41 |
+| draft2020-12 | 512 / 1,245 | 41.12% | 39.64% | 40–41 |
+| draft-next | 507 / 1,251 | 40.53% | 39.09% | 40 |
+
+For a case-level gate, request a negative count and a total case count from each worker, sum each column, then divide once. Use equal file weights when the requested measure is the average keyword-file share. The table rounds percentages for display. Exact fractions determine all 700 decisions (seven drafts at targets 1% through 100%), including the 17 that change with the weighting rule.
+
+Run after building `drafts` from the pinned archive in the preceding replay.
+
+```python
+from fractions import Fraction
+
+for draft, files in sorted(drafts.items()):
+    rows = list(files.values())
+    total = sum(n for n, _ in rows)
+    negative = sum(k for _, k in rows)
+    case_share = Fraction(negative, total)
+    file_share = sum(Fraction(k, n) for n, k in rows) / len(rows)
+    differing = [p for p in range(1, 101) if (100 * case_share >= p) != (100 * file_share >= p)]
+    print(draft, len(rows), negative, total, round(float(100 * case_share), 2),
+          round(float(100 * file_share), 2), differing)
+```
