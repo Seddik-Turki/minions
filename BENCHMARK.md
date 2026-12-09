@@ -7046,3 +7046,57 @@ with tempfile.TemporaryDirectory() as scratch:
             plans.append(dict(cap=cap, **plan))
     subprocess.run(['node','-e',js], input=json.dumps(dict(rows=rows, plans=plans)), text=True, check=True)
 ```
+
+### Can an old worker reply pass validation against a pinned current assignment?
+
+Across 26 adjacent pip upgrades, we assigned the same question about every Python path present in both releases: does any line end in a space or tab? For each upgrade the coordinator pinned the current specification at dispatch, then received a complete reply from the preceding wheel. With bare paths as IDs, all 26 stale replies passed the ID and label checks.
+
+Across 10,866 shared path occurrences, 15 historical verdicts were wrong for the new release. Six missed newly introduced whitespace and nine reported an issue that had cleared. Eleven of the 26 upgrades had at least one changed verdict. For example, `pip/_vendor/__init__.py` was clean in pip 20.1 and flagged in 20.2. The current specification digest matched throughout because the coordinator used the correct file; the mix-up occurred when selecting the worker reply.
+
+Qualifying each ID with its wheel filename made the validator reject all 26 preceding-release replies with empty stdout. This detects a reply that still carries its original IDs. A worker can still attach a current ID to an incorrect answer, which requires checking the source. Added and removed paths were excluded to isolate cases where the entire path roster and allowed labels agree.
+
+Run from the repository root with the same 27-wheel directory used by the whitespace-citation replay.
+
+```python
+import hashlib, json, re, subprocess, sys, tempfile, zipfile
+from pathlib import Path
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+wheels = sorted(Path(sys.argv[1]).glob('pip-*.whl'))
+manifest = ''.join(f'{p.name} {digest(p.read_bytes())}\n' for p in wheels)
+assert digest(manifest.encode()) == '717287d71e0be2ac6f31fbd966d6cd889185fc801c5fac2c7f904e5e7ce9009f'
+inventory = []
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as z:
+        inventory.append({p: bool(re.search(rb'[ \t](?:\r?\n|\Z)', z.read(p)))
+                          for p in z.namelist() if p.startswith('pip/') and p.endswith('.py')})
+totals = [0,0,0,0]
+first = None
+with tempfile.TemporaryDirectory() as tmp:
+    spec = Path(tmp, 'spec.json')
+    for i, (old, new) in enumerate(zip(inventory, inventory[1:])):
+        paths = sorted(old.keys() & new.keys())
+        gained = [p for p in paths if new[p] and not old[p]]
+        cleared = [p for p in paths if old[p] and not new[p]]
+        if first is None and (gained or cleared):
+            p = min(gained + cleared)
+            first = (wheels[i].name, wheels[i+1].name, p, old[p], new[p])
+        for n,v in enumerate([len(paths),len(gained),len(cleared),bool(gained or cleared)]):
+            totals[n] += v
+        for scoped in (False,True):
+            def key(version,p):
+                return f'{wheels[version].name}/{p}' if scoped else p
+            ids = [key(i+1,p) for p in paths]
+            spec.write_bytes(json.dumps(dict(ids=ids, labels=[False,True])).encode())
+            stale = [[key(i,p),old[p]] for p in paths]
+            run = subprocess.run(['node','skills/free-sidekick/validate-batch.mjs','--expect-spec-sha256',
+                                  digest(spec.read_bytes()),'--strict-json',spec,'-'],
+                                 input=json.dumps(stale), text=True, capture_output=True)
+            if scoped:
+                assert run.returncode == 1 and not run.stdout and 'Unexpected source ID' in run.stderr
+            else:
+                assert run.returncode == 0 and json.loads(run.stdout) == stale
+                assert sum(label != new[p] for p,label in stale) == len(gained)+len(cleared)
+print(totals,first)
+```
