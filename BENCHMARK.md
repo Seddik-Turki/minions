@@ -7948,6 +7948,39 @@ for paper, rows in sorted(papers.items()):
 print(dict(totals))
 ```
 
+### Does restoring the most frequently used figure still help with larger outages?
+
+Across all 61 within-paper outages of three or more images, restoring the image cited by the most batches (ties by filename) misses the best immediate question count in nine cases: seven of 49 three-file outages and two of 11 four-file outages. It attains the best count in the one five-file outage. In 29 of the 61 cases no single repair completes any newly blocked question.
+
+Paper `2003.00864` shows why the two-file result does not generalize. Suppose Tables I, IV and V are missing. Both questions that cite Table IV also need Table V. Restoring either of those popular files releases zero questions. Table I appears in just one batch and is the only image its question needs. Restoring it releases that question immediately. With equal repair costs, the planner's `repairGains[].questions` measures this objective directly.
+
+Replay using the `papers` mapping constructed in the preceding two-file study.
+
+```python
+from collections import Counter, defaultdict
+from itertools import combinations
+
+results = defaultdict(Counter)
+for paper, rows in sorted(papers.items()):
+    questions = defaultdict(set)
+    uses = Counter()
+    for question, images in rows:
+        questions[question].update(images)
+        uses.update(images)
+    for size in range(3, len(uses) + 1):
+        for outage in combinations(sorted(uses), size):
+            lost = set(outage)
+            gains = {f: sum(images & lost == {f} for images in questions.values()) for f in outage}
+            popular = max(outage, key=uses.get)
+            best = max(gains.values())
+            totals = results[size]
+            totals["outages"] += 1
+            totals["shortfalls"] += gains[popular] < best
+            totals["noImmediateGain"] += best == 0
+for size, totals in sorted(results.items()):
+    print(size, dict(totals))
+```
+
 ### Which image does a question-local citation identify in a shared call?
 
 The grouped packet contains one ordered attachment list and an ordered list of offsets for each question. Suppose a worker cites the first, second or third image *for its question*. Resolve that one-based ordinal by looking up `images[offsets[ordinal - 1]]` after checking `1 <= ordinal <= len(offsets)`. Using the ordinal directly against the call's attachment list can select a different table. Both lookups are always in bounds for valid question-local ordinals in these packets.
