@@ -55,7 +55,7 @@ const usagePanelPrefix='sidekick://usage/panel/';
 import {readSection,sectionPrefix} from './bin/research.mjs';
 const researchUri='sidekick://research/search';
 const resourceTemplates=[
-  {uriTemplate:sectionPrefix+'{line}{?sha256}',name:'research-section',title:'Read one bundled benchmark section',mimeType:'text/markdown'},
+  {uriTemplate:sectionPrefix+'{line}{?sha256,maxBytes}',name:'research-section',title:'Read one bundled benchmark section',mimeType:'text/markdown'},
   {uriTemplate:researchUri+'{?q,afterLine}',name:'research-search',title:'Search bundled benchmark headings',
     description:'Return local source ranges. Pass nextAfterLine as afterLine for another page.',mimeType:'application/json'},
   {uriTemplate:probePlanUri+'{/seed}{?since,check,model}',name:'openrouter-probe-plan',title:'Missing model checks by fixture seed and review date',
@@ -147,9 +147,13 @@ async function respond(msg){
       if(typeof uri==='string' && uri.startsWith(sectionPrefix)) {
         try {
           const suffix=uri.slice(sectionPrefix.length);
-          const parts=/^([1-9][0-9]*)(?:\?sha256=([0-9a-f]{64}))?$/.exec(suffix);
-          if(!parts || parts[0]!==suffix) throw new RangeError('Expected a heading line with an optional SHA-256 digest');
-          result={contents:[{uri,mimeType:'text/markdown',text:await readSection(parts[1],parts[2])}]};
+          const [line,...query]=suffix.split('?');
+          const params=new URLSearchParams(query[0]);
+          if(query.length>1 || uri.includes('#') || [...params.keys()].some(key=>
+            !['sha256','maxBytes'].includes(key) || params.getAll(key).length!==1))
+            throw new RangeError('Expected a heading line with optional sha256 and maxBytes');
+          const text=await readSection(line,params.get('sha256') ?? undefined,params.get('maxBytes') ?? undefined);
+          result={contents:[{uri,mimeType:'text/markdown',text}]};
         } catch(error) {
           if(!(error instanceof RangeError)) throw error;
           return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:error.message}};
