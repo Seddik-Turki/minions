@@ -2578,6 +2578,23 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   assert.ok(out.includes(`${repair} --host codex --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexUser, gone)));
   assert.ok(out.includes(`${repair} --scope user --host codex`));
+  const printedRepairs = out.split(/\r?\n/).filter(line => line.includes('From this directory, run: '))
+    .map(line => line.split('From this directory, run: ')[1]);
+  assert.equal(printedRepairs.length, 3);
+  const shell = process.platform === 'win32' ? 'powershell.exe' : '/bin/sh';
+  const shellArgs = process.platform === 'win32' ? ['-NoProfile','-NonInteractive','-Command'] : ['-c'];
+  const repairEnv = {...env, HOME:home, USERPROFILE:home, CODEX_HOME:codexHome,
+    PATH:path.dirname(process.execPath) + path.delimiter + (process.env.PATH ?? '')};
+  for (const command of printedRepairs) {
+    execFileSync(shell, [...shellArgs, command], {cwd:dir, env:repairEnv, stdio:'pipe'});
+  }
+  out = await doctor({});
+  for (const registration of [claude,codexProject,codexUser]) {
+    assert.ok(out.includes(` ok ${registration}: launcher found`), out);
+  }
+  assert.deepEqual(JSON.parse(await readFile(claudeFile,'utf8')).mcpServers['free-sidekick'].args,
+    [bin,'serve','--workspace',project]);
+  assert.equal(existsSync(path.join(dir,'.mcp.json')), false);
   // Healthy project, stale user: both reported, the healthy one does not hide the other.
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
