@@ -16,6 +16,8 @@ To try it, open Claude Code or Codex in your own project, paste the Minions repo
 
 ## Before publishing
 
+December 9 launch check. Both offline demos passed locally at `ddc9d1dec691b50743efc57c753279863f8e1e13`. Signed-out requests to the repository homepage and GitHub repository API both returned HTTP 404. The public walkthrough is still blocked at its first link. Once that revision is publicly accessible, verify this candidate checkout from a signed-out session before copying it into the post. [Tested checkout](https://github.com/seddik-degla-ai/minions/tree/ddc9d1dec691b50743efc57c753279863f8e1e13)
+
 Append the GitHub checkout URL that a reader should paste into Claude Code or Codex. Use a link to the tested commit so that the setup instructions and receipts stay together. Open that link while signed out and follow the README setup link in the same session. A 404 on either link blocks the public walkthrough.
 
 Clone from the public repository into a fresh directory and check out the commit in the post URL. Confirm that `git rev-parse HEAD` matches that commit, then replay these two commands offline with Node.js 22 or newer.
