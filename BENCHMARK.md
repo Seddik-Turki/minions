@@ -3290,3 +3290,11 @@ Five workers each receive six or seven dates per month from July through Decembe
 August remained unresolved under both layouts even with all five initial replies. The token totals include August's initial replies and cover the five exact answers each layout delivered. Round-robin saved 56 serialized message-body tokens while leaving three more single outages unresolved at the initial stage. With complete surviving counts both layouts certified 22 outages. These scenarios assume the coordinator knows how many alert rows the missing worker held. Equal date counts can still give workers different numbers of alert rows.
 
 Run `python bench/replay-bgl-tag-leaders.py BGL.zip --workers-per-month 5 --tokens` for consecutive dates and add `--round-robin` for cyclic assignments. Replace `--tokens` with `--missing-worker` to inspect every missing worker's dates and certified leaders.
+
+### What does it cost to finish the unresolved month?
+
+Add `--resolve-ambiguous` to either five-worker token replay above. If the initial replies leave the winner unresolved, the coordinator requests the remaining tag counts from each worker with a positive omission bound. Each request contains only the assignment's first date in a JSON array. The reply contains that date and the omitted counts. The coordinator adds these to the counts already received.
+
+August needed all five follow-ups in both layouts. Both recovered KERNTERM with 11,349 alerts. Requests cost 40 tokens in each layout. Including initial replies and answers, August cost 491 tokens for consecutive assignments and 520 for round-robin. Sending full counts immediately cost 393 and 422 respectively, saving 98 tokens in August either way.
+
+Across all six months, following up as needed recovered all six exact counts in 1,173 tokens for consecutive assignments and 1,146 for round-robin. Always sending complete counts cost 1,837 and 2,004 tokens respectively for the same answers. Totals count each serialized message body separately with o200k_base.
