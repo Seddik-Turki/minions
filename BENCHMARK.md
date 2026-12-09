@@ -4194,6 +4194,49 @@ byte_cost = sum(row[int(len(pair[1].encode()) < len(pair[0].encode()))]
 print("choose by bytes:", byte_cost)
 ```
 
+### Can a timed-out log worker create a false alert sequence?
+
+Withhold one of the 48 slice replies in turn. If the coordinator treats the timeout as an empty slice and joins the surviving neighbors, **19 of 48 outages overcount at least one ordered tag pair**. Six invent a pair that never occurs anywhere in the 4,747,963-record archive. For example, withholding slice 4 (physical lines 300,001 through 400,000) makes `KERNDTLB` appear to lead directly into `KERNSTOR`.
+
+For a partial result, count the transitions inside each responding slice and across uninterrupted sequences of replies. A confirmed empty reply preserves the preceding tag. A missing reply clears it. This gave a valid lower bound for every pair in every outage. The lower bounds matched the entire archive in only two outages. Treating timeouts as empty happened to give the exact result in 11 outages, but a coordinator cannot identify those successes from the replies alone.
+
+Append this Python check to the two preceding replays. It scores each policy against the full scan after constructing its counts from the surviving slices.
+
+```python
+def surviving_counts(missing, bridge_timeout):
+    pairs = Counter()
+    last = None
+    for shard, tags in enumerate(runs):
+        if shard == missing:
+            if not bridge_timeout:
+                last = None
+            continue
+        if not tags:
+            continue
+        pairs.update(pairwise(tags))
+        if last is not None and last != tags[0]:
+            pairs[last, tags[0]] += 1
+        last = tags[-1]
+    return pairs
+
+exact_safe = exact_splice = over = invented = 0
+examples = []
+for missing in range(len(runs)):
+    safe = surviving_counts(missing, False)
+    splice = surviving_counts(missing, True)
+    assert not (safe - direct)
+    exact_safe += safe == direct
+    exact_splice += splice == direct
+    excess = splice - direct
+    if excess:
+        over += 1
+        invented += any(pair not in direct for pair in excess)
+        examples.append((missing + 1, excess))
+print(exact_safe, exact_splice, over, invented)
+print(examples[:3])
+assert (exact_safe, exact_splice, over, invented) == (2, 11, 19, 6)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
