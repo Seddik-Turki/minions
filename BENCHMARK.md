@@ -4127,3 +4127,72 @@ for width in (1, 2, 4, 100):
             max_rounds = max(max_rounds, len(messages) // 2)
     print(width, asked, len(bodies) // 2, max_rounds, token_cost(bodies))
 ```
+
+### Can a returning airport recover a top-five list with the same request budget as first place?
+
+A request for up to four destinations settled first place in one round in all 36 airport outages. For the top three, the same batch size needed up to two rounds. For the top five it needed up to three. The coordinator can stop once every unresolved group's upper bound falls strictly below the kth-largest lower bound. Groups with equal upper and lower bounds already have exact counts.
+
+| Ranks requested | Destinations per request | Destination lookups | Exchanges | Maximum rounds per outage | Recovery body tokens |
+|---|---|---:|---:|---:|---:|
+| Top 3 | 4 | 204 | 65 | 2 | 177,792 |
+| Top 3 | All candidates | 405 | 36 | 1 | 307,732 |
+| Top 5 | 4 | 278 | 77 | 3 | 230,355 |
+| Top 5 | All candidates | 505 | 36 | 1 | 358,225 |
+
+Across the 36 top-five recoveries, batching four saved 127,870 request and reply tokens and required 41 extra exchanges. The ordered destination names and exact counts matched a full scan in every case. None of the 12 months had a tie across the third- or fifth-place boundary. The final synthetic example exercises equality: even after finding B in second place, the coordinator must check C, which can still tie B.
+
+Run after the preceding recovery exchange with the same pinned inputs and tokenizer. Here k is between one and the number of observed destinations.
+
+```python
+def top_with_ties(scores, k):
+    cutoff = sorted(scores.values(), reverse=True)[k - 1]
+    return sorted(((d, n) for d, n in scores.items() if n >= cutoff), key=lambda item: (-item[1], item[0]))
+
+def recover_ranking(month, origin, inventory, visible, counts, k, width):
+    groups = counts.keys() | visible.keys()
+    lower = {d: max(len(visible[d]), counts.get(d, 0)) for d in groups}
+    upper = {d: len(visible[d]) + counts.get(d, 0) for d in groups}
+    pending = sorted((d for d in groups if lower[d] < upper[d]), key=lambda d: (-upper[d], d))
+    messages, asked = [], 0
+    while pending:
+        floor = sorted(lower.values(), reverse=True)[k - 1]
+        batch = [d for d in pending[:width] if upper[d] >= floor]
+        if not batch:
+            break
+        req, ans, decoded = recover_exchange(month, origin, batch, visible, counts, inventory, "shorter")
+        messages.extend((req, ans))
+        lower.update(decoded)
+        asked += len(batch)
+        pending = pending[len(batch):]
+    return top_with_ties(lower, k), messages, asked
+
+for k in (3, 5):
+    for width in (4, 100):
+        bodies, asked, most_rounds, tied_months = [], 0, 0, set()
+        for month, airports in sorted(months.items()):
+            truth = defaultdict(set)
+            for destinations in airports.values():
+                for d, ids in destinations.items():
+                    truth[d].update(ids)
+            target = top_with_ties({d: len(ids) for d, ids in truth.items()}, k)
+            if len(target) > k:
+                tied_months.add(month)
+            for offline, inventory in airports.items():
+                visible = defaultdict(set)
+                for origin, destinations in airports.items():
+                    if origin != offline:
+                        for d, ids in destinations.items():
+                            visible[d].update(ids)
+                counts = {d: len(ids) for d, ids in inventory.items()}
+                ranking, messages, n = recover_ranking(month, offline, inventory, visible, counts, k, width)
+                assert ranking == target
+                bodies.extend(messages)
+                asked += n
+                most_rounds = max(most_rounds, len(messages) // 2)
+        print(k, width, asked, len(bodies) // 2, most_rounds, token_cost(bodies), sorted(tied_months))
+
+visible = {"A": {"p", "q"}, "B": {"p"}, "C": {"p"}}
+inventory = {d: {"r"} for d in visible}
+ranking, messages, asked = recover_ranking(1, "example", inventory, visible, dict.fromkeys(visible, 1), 2, 1)
+assert ranking == [("A", 3), ("B", 2), ("C", 2)] and asked == 3
+```
