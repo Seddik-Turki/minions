@@ -287,6 +287,8 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 | Keep completed verdicts and retry missing IDs after a worker reply is cut short | [Worker recovery guide](skills/free-sidekick/WORKER-RECOVERY.md#carrying-release-findings-forward) |
 | Inspect the implementation | [MCP server](server.mjs) · [Worker tools and routing](worker.mjs) |
 
+From a source checkout, run `npm test` for the Node.js suite and `python -B -m unittest discover -s bench` for the Python benchmark tools. The Python tests build small fixtures locally and can run without downloading the research archives.
+
 ## License
 
 All rights reserved. A license has yet to be selected.
