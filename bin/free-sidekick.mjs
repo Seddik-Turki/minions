@@ -901,7 +901,9 @@ else switch (command) {
           baselineTokens += before;
           delegatedTokens += after;
         }
-        return {baseline, pairs, fewerTokens, slower, baselineTokens, delegatedTokens};
+        const changeTokens = delegatedTokens - baselineTokens;
+        const changePercent = 100 * changeTokens / baselineTokens;
+        return {baseline, pairs, fewerTokens, slower, baselineTokens, delegatedTokens, changeTokens, changePercent};
       });
       if (rest.includes('--json')) {
         console.log(JSON.stringify({receiptFile, sessions:study.runs.length, quality, comparisons}, null, 2));
@@ -912,7 +914,7 @@ else switch (command) {
         console.log('Token and time comparisons include pairs where both answers passed strict grading.');
         for (const row of comparisons) {
           const label = labels[row.baseline];
-          console.log(`${label}: delegation used fewer tokens in ${row.fewerTokens}/${row.pairs} pairs and took longer in ${row.slower}/${row.pairs}. Combined tokens: ${row.delegatedTokens} delegated vs ${row.baselineTokens} baseline.`);
+          console.log(`${label}: delegation used fewer tokens in ${row.fewerTokens}/${row.pairs} pairs and took longer in ${row.slower}/${row.pairs}. Combined tokens: ${row.delegatedTokens} delegated vs ${row.baselineTokens} baseline (aggregate change ${row.changePercent > 0 ? "+" : ""}${row.changePercent.toFixed(1)}%).`);
         }
         console.log('Totals include host cache usage and reported worker tokens.');
       }
