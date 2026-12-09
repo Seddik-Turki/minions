@@ -698,3 +698,19 @@ test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cu
     assert.equal(reply.stdout,'');
   }
 });
+
+test('saved JSON Lines answer has five correct verdicts and four confirmed rows', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-live-jsonl-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const receipt = JSON.parse(await readFile(new URL('./bench/receipts/partial-release-audit.json',import.meta.url),'utf8'));
+  const run = receipt.jsonLinesRun;
+  assert.equal(run.terminalOutput,receipt.terminalOutput);
+  assert.deepEqual(run.served,receipt.structuredRun.served);
+  const expected = JSON.parse(receipt.structuredRun.answer);
+  assert.deepEqual(run.answer.split('\n').map(line => JSON.parse(line)),expected);
+  const spec = join(dir,'spec.json');
+  await writeFile(spec,JSON.stringify({ids:expected.map(([id]) => id),labels:['finding','clear','pending']}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const output = execFileSync(process.execPath,[checker,'--plan-jsonl-retry',spec,'-'],{input:run.answer,encoding:'utf8'});
+  assert.deepEqual(JSON.parse(output),{kept:expected.slice(0,4),retryIds:['e']});
+});
