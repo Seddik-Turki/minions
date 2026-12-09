@@ -7588,6 +7588,47 @@ for caps in ((42,46,37),(43,46,37),(42,47,37),(42,46,38)):
     print(caps, [i for i in range(1,9) if can_recover(i,caps)])
 ```
 
+### Can the least-loaded worker take the next paper after an outage?
+
+Keep the surviving paper assignments from the eight-worker figure plan above. Each survivor can handle 42 distinct paper-local images, 47 attachments and 37 batches. The feasibility replay finds a placement for every single-worker outage at those limits. A coordinator that assigns one paper at a time can still get stuck.
+
+Send the missing papers in decreasing attachment count, breaking ties by decreasing distinct images, decreasing batches and then paper ID. Among workers that can fit the paper, pick the one with the fewest attachments, then fewest distinct images, fewest batches and lowest worker number. For outages 1 through 8 this places **20/24, 19/22, 20/23, 21/23, 20/23, 22/24, 21/24 and 23/25** papers before the first rejection. When worker 1 drops out, the coordinator stops at paper `1909.06708` with nine image slots, eleven attachment slots and six batch slots left across the survivors. No single survivor has room for that paper across all three limits.
+
+Holding paper order fixed and trying all six ways to prioritize the three worker loads completes just one of the 48 runs. For outage 8, comparing distinct images first, batches second and attachments third places all 25 papers. The other seven outages need a different placement strategy at these limits. A coordinator can use the exact feasibility search above before treating a greedy rejection as a capacity shortage.
+
+Replay after the eight-worker assignment block. The first two numbers returned for an outage give the number placed and the number to recover.
+
+```python
+caps = (42, 47, 37)
+
+def greedy_recovery(offline, priority):
+    placed = {p: i for p, i in owner.items() if i != offline}
+    loads = {i: [sum(weights[p][j] for p in placed if placed[p] == i)
+                 for j in range(3)] for i in range(1, 9) if i != offline}
+    queue = sorted(set(owner) - set(placed),
+                   key=lambda p: (-weights[p][1], -weights[p][0], -weights[p][2], p))
+    for index, paper in enumerate(queue):
+        eligible = [i for i, used in loads.items()
+                    if all(u + w <= c for u, w, c in zip(used, weights[paper], caps))]
+        if not eligible:
+            return index, len(queue), paper, tuple(sum(c - used[j] for used in loads.values())
+                                                   for j, c in enumerate(caps))
+        i = min(eligible, key=lambda i: tuple(loads[i][j] for j in priority) + (i,))
+        placed[paper] = i
+        loads[i] = [u + w for u, w in zip(loads[i], weights[paper])]
+    assert placed.keys() == owner.keys()
+    assert all(placed[p] == i for p, i in owner.items() if i != offline)
+    for i in loads:
+        assert all(sum(weights[p][j] for p in placed if placed[p] == i) <= c
+                   for j, c in enumerate(caps))
+    return len(queue), len(queue), None, None
+
+
+from itertools import permutations
+for priority in permutations(range(3)):
+    print(priority, [greedy_recovery(i, priority)[0] for i in range(1, 9)])
+```
+
 ### Can a coordinator cache figures by filename across papers?
 
 In archive order, the 257 figure batches request 322 attachments. An initially empty cache keyed by (paper ID, filename) has 289 misses and 33 hits. The same stream contains only 103 distinct filenames, 48 of which occur in multiple papers. An unbounded cache that keeps the first paper's asset for each filename appears to hit 219 times. Of those apparent hits, 204 return a different paper's asset identity and only 15 return the requested identity.
