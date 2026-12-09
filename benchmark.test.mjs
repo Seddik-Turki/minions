@@ -896,3 +896,16 @@ test('malformed model listings cannot produce a removal report or a saved baseli
     }
   }
 });
+
+test('provider host evidence matches exact hostnames and leaves missing hosts unknown', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-provider-host-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const models = {a:{tool_call:true,cost:{input:0,output:0}}};
+  const file = join(dir,'catalog.json');
+  await writeFile(file,JSON.stringify({alias:{api:'https://API.GROQ.COM:443/another-plan',models},
+    different:{api:'https://api.groq.com.example.org/',models},unknown:{models}}));
+  const report = JSON.parse(execFileSync(process.execPath,[script,'--show-api-host',file]));
+  assert.deepEqual(report.leads.map(({apiHostname,sameHostRegistryIds}) => [apiHostname,sameHostRegistryIds]),
+    [['api.groq.com',['groq']],['api.groq.com.example.org',[]],[null,[]]]);
+});

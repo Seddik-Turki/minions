@@ -4,7 +4,14 @@ import {parseArgs} from 'node:util';
 import {createHash} from 'node:crypto';
 
 const catalogUrl = 'https://models.dev/api.json';
-function survey(bytes, known, excludeDeprecated) {
+function apiHostname(value) {
+  if (typeof value !== 'string') return null;
+  if (!URL.canParse(value)) return null;
+  const url = new URL(value);
+  return ['https:', 'http:'].includes(url.protocol) ? url.hostname : null;
+}
+
+function survey(bytes, known, excludeDeprecated, hostMatches) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -21,7 +28,14 @@ function survey(bytes, known, excludeDeprecated) {
           !(excludeDeprecated && model.status === 'deprecated')) models.push(key);
     }
     models.sort();
-    if (models.length) leads.push({catalogProviderId:id, documentation:provider.doc ?? null, models});
+    if (models.length) {
+      const lead = {catalogProviderId:id, documentation:provider.doc ?? null, models};
+      if (hostMatches) {
+        lead.apiHostname = apiHostname(provider.api);
+        lead.sameHostRegistryIds = hostMatches.get(lead.apiHostname) ?? [];
+      }
+      leads.push(lead);
+    }
   }
   return {
     catalogUrl, sha256:createHash('sha256').update(bytes).digest('hex'),
@@ -41,16 +55,26 @@ function difference(left, right) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
   const previousFile = values['since-catalog'];
   const saveFile = values['save-catalog'];
   if (positionals.length > 1 || previousFile === '' || saveFile === '') {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registry = JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
   const known = new Set(registry.map(provider => provider.id));
+  let hostMatches;
+  if (values['show-api-host']) {
+    hostMatches = new Map();
+    for (const {id,url} of registry) {
+      const host = apiHostname(url);
+      if (!host) continue;
+      if (!hostMatches.has(host)) hostMatches.set(host,[]);
+      hostMatches.get(host).push(id);
+    }
+  }
   let bytes;
   if (positionals.length) {
     bytes = await readFile(positionals[0]);
@@ -63,10 +87,10 @@ export async function surveyProviderLeads(args) {
     bytes = Buffer.from(await response.arrayBuffer());
   }
   const excludeDeprecated = values['exclude-deprecated'] === true;
-  const current = survey(bytes, known, excludeDeprecated);
+  const current = survey(bytes, known, excludeDeprecated, hostMatches);
   let report = current;
   if (previousFile) {
-    const previous = survey(await readFile(previousFile), known, excludeDeprecated);
+    const previous = survey(await readFile(previousFile), known, excludeDeprecated, hostMatches);
     const {leads, ...summary} = current;
     report = {...summary, previousSha256:previous.sha256,
       added:difference(leads, previous.leads), removed:difference(previous.leads, leads),
