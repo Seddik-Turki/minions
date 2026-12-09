@@ -6520,6 +6520,8 @@ With a 2,048-byte input allowance for the evidence body, 91 of the 111 papers fi
 
 The replay retains annotation order and charges the final LF on every packet. A paper with even one oversized annotation is omitted in full from the packet count. The cap covers serialized evidence, including image filenames. An actual worker request also needs room for its instructions and attachments.
 
+For a complete export, add `--max-packet-bytes 5000` to `--mixed-evidence-jsonl`. This produces 112 packets on the pinned archive, the largest 4,640 bytes. If a single annotation exceeds the limit, the command exits with empty stdout and names the paper, annotation and required bytes.
+
 From the checkout root, use the same `plan.json` as above. The replay checks every contiguous split point to find the fewest packets per admitted paper.
 
 ```python

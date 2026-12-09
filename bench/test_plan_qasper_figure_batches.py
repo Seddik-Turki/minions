@@ -65,6 +65,16 @@ class FigurePlannerTests(unittest.TestCase):
                 self.assertEqual(list(planner["mixed_packet_lines"]([row])),
                                  [expected.encode("utf-8") + b"\n"])
 
+    def test_capped_packets_split_at_annotations_and_charge_the_final_lf(self):
+        rows = [{"paperId": "p", "annotationId": aid, "textEvidence": ["one"]} for aid in "abc"]
+        export = planner["mixed_packet_lines"]
+        pair, = export(rows[:2])
+        single, = export(rows[2:])
+        self.assertEqual(list(export(rows, len(pair))), [pair, single])
+        self.assertEqual(len(list(export(rows, len(pair) - 1))), 3)
+        with self.assertRaisesRegex(ValueError, "p annotation a requires"):
+            list(export(rows, len(single) - 1))
+
     def test_balancing_changes_ownership_and_keeps_both_batches_of_one_paper_together(self):
         roster = [("A", ["a"]), ("A", ["b"]), ("B", ["a", "b", "c"]),
                   ("C", ["a", "b"]), ("D", ["a"])]

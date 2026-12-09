@@ -73,20 +73,42 @@ def assign_workers(batches, workers, balance_images=False):
         batch["worker"] = owner[batch["paperId"]]
 
 
-def mixed_packet_lines(rows):
+def mixed_packet(paper, annotations):
+    texts = list(dict.fromkeys(text for row in annotations for text in row["textEvidence"]))
+    indices = {text: i for i, text in enumerate(texts)}
+    indexed = [dict(row, textEvidence=[indices[t] for t in row["textEvidence"]])
+               for row in annotations]
+    candidates = ({"paperId": paper, "annotations": annotations},
+                  {"paperId": paper, "texts": texts, "annotations": indexed})
+    bodies = (json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+              for body in candidates)
+    return min(bodies, key=len) + b"\n"
+
+
+def mixed_packet_lines(rows, max_bytes=None):
     papers = defaultdict(list)
     for row in rows:
         papers[row["paperId"]].append({k: v for k, v in row.items() if k != "paperId"})
     for paper, annotations in papers.items():
-        texts = list(dict.fromkeys(text for row in annotations for text in row["textEvidence"]))
-        indices = {text: i for i, text in enumerate(texts)}
-        indexed = [dict(row, textEvidence=[indices[t] for t in row["textEvidence"]])
-                   for row in annotations]
-        candidates = ({"paperId": paper, "annotations": annotations},
-                      {"paperId": paper, "texts": texts, "annotations": indexed})
-        bodies = (json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-                  for body in candidates)
-        yield min(bodies, key=len) + b"\n"
+        packet = mixed_packet(paper, annotations)
+        if max_bytes is None or len(packet) <= max_bytes:
+            yield packet
+            continue
+        start = 0
+        while start < len(annotations):
+            end = start + 1
+            packet = mixed_packet(paper, annotations[start:end])
+            if len(packet) > max_bytes:
+                aid = annotations[start]["annotationId"]
+                raise ValueError(f"{paper} annotation {aid} requires {len(packet)} bytes (limit {max_bytes})")
+            while end < len(annotations):
+                candidate = mixed_packet(paper, annotations[start:end + 1])
+                if len(candidate) > max_bytes:
+                    break
+                packet = candidate
+                end += 1
+            yield packet
+            start = end
 
 
 def main():
@@ -100,7 +122,11 @@ def main():
                         help="include the text and images cited together by each mixed annotation")
     parser.add_argument("--mixed-evidence-jsonl", action="store_true",
                         help="emit one UTF-8 evidence packet per paper, choosing the smaller byte length")
+    parser.add_argument("--max-packet-bytes", type=int,
+                        help="split JSONL packets between annotations, including the final LF in the limit")
     args = parser.parse_args()
+    if args.max_packet_bytes is not None and (not args.mixed_evidence_jsonl or args.max_packet_bytes < 1):
+        parser.error("--max-packet-bytes requires --mixed-evidence-jsonl and a positive integer")
     if args.mixed_evidence_jsonl and (args.include_mixed_evidence or args.workers is not None or args.balance_images):
         parser.error("--mixed-evidence-jsonl produces standalone packets and cannot combine with plan options")
     if args.balance_images and args.workers is None:
@@ -119,7 +145,11 @@ def main():
     mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
     batches = plan(papers, mixed_evidence)
     if args.mixed_evidence_jsonl:
-        sys.stdout.buffer.writelines(mixed_packet_lines(mixed_evidence))
+        try:
+            packets = list(mixed_packet_lines(mixed_evidence, args.max_packet_bytes))
+        except ValueError as exc:
+            parser.exit(1, f"{exc}\n")
+        sys.stdout.buffer.writelines(packets)
         return
     if args.workers is not None:
         assign_workers(batches, args.workers, args.balance_images)
