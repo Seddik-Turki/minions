@@ -7848,6 +7848,65 @@ for wheel in wheels:
 print(dict(total))
 ```
 
+## Which call-span inventories can a release coordinator reuse?
+
+For a worker asked to extract Python call spans, cache the complete sorted list of start and end coordinates by source payload SHA-256, including an empty list for files without calls. Keep the parser version and extraction rule fixed. Attach the current release and path when issuing review tickets. Across the 27 pinned pip wheels, a cold-start coordinator needed 3,911 extractions for 11,548 file occurrences. Reading cached inventories supplied 361,615 of the 620,379 call occurrences.
+
+| Where the coordinator obtained the inventory | File occurrences | Call occurrences |
+|---|---:|---:|
+| New payload, requiring extraction | 3,911 | 258,764 |
+| Same path and payload in the preceding wheel | 7,418 | 344,419 |
+| Same path and payload seen earlier, then changed or absent | 202 | 17,099 |
+| Payload previously seen only under another path | 17 | 97 |
+
+The last two rows quantify the benefit of keeping more than the previous release's path map: another 219 file extractions avoided. Reuse here applies to syntactic coordinates. A judgment about what a call resolves to may depend on imports, the current path and other files. The coordinator still reads and hashes each payload. The counts measure extraction work and carry no token or billing estimate.
+
+Replay with the same pinned `wheels` in release order. Within a wheel, process paths in sorted order. The replay reparses every occurrence to verify the full cached span list against fresh extraction.
+
+```python
+import ast
+import hashlib
+import warnings
+import zipfile
+from collections import Counter
+
+previous = {}
+history = {}
+seen_at_path = set()
+files, calls = Counter(), Counter()
+for wheel in wheels:
+    current = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for path in sorted(archive.namelist()):
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            raw = archive.read(path)
+            digest = hashlib.sha256(raw).digest()
+            if previous.get(path) == digest:
+                bucket = "unchanged_at_path"
+            elif (path, digest) in seen_at_path:
+                bucket = "older_at_path"
+            elif digest in history:
+                bucket = "seen_at_other_path"
+            else:
+                bucket = "new_payload"
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(raw)
+            direct = sorted((n.lineno, n.col_offset, n.end_lineno, n.end_col_offset)
+                            for n in ast.walk(tree) if isinstance(n, ast.Call))
+            if digest in history:
+                assert history[digest] == direct
+            else:
+                history[digest] = direct
+            files[bucket] += 1
+            calls[bucket] += len(direct)
+            current[path] = digest
+            seen_at_path.add((path, digest))
+    previous = current
+print(dict(files), dict(calls))
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
