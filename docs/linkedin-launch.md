@@ -22,3 +22,15 @@ node bin/free-sidekick.mjs demo --trace-study
 ```
 
 The build-log figure compares one saved run per approach through a free gateway. A separate direct-read comparison on the same log used 48,067 tokens for the direct read and 49,280 for Minions. [Build-log receipt](../build-log-pilot.json) · [54-session receipt](../bench/receipts/matched-direct-vs-minions-2026-11-29.json)
+
+## Answers for readers
+
+**How well has this been tested on Claude Code?** The build-log pilot showed a 70.5% reduction in recorded tokens against a native child plus two parent reads. In a separate 54-session study across three log fixtures, each approach passed strict grading in 17 of 18 runs. Delegation used 14.2% more combined tokens overall across the 16 passing pairs matched to direct inspection and took longer in all 16. The best choice depends on the task and how the parent would otherwise handle it. [Pilot receipt](../build-log-pilot.json) / [Matched study](../bench/receipts/matched-direct-vs-minions-2026-11-29.json)
+
+**What stays out of the main conversation?** A worker can read the full log and send the host selected lines and a finding. The host still spends tokens on the assignment, the reply and checking the evidence. The usage panel estimates how much captured text stayed out. For a measured token difference, compare two runs of the same task and include worker usage. [Usage commands](../README.md#check-your-minions-usage)
+
+**Can it find providers and learn which model fits a task?** A running catalog watch can surface new provider candidates. For eligible OpenRouter models, a budgeted probe can test a sample task and record its result for routing. Those results are scoped to the tested task type. A newly discovered provider still needs its terms checked and a working connection. [Provider discovery](../README.md#find-and-monitor-external-provider-leads)
+
+**Can I use a local model?** Yes. In recorded Windows trials, Qwen2.5-1.5B-Instruct used the file-reading tool on Ollama, LM Studio and llama.cpp. Request local-only worker routing to keep the delegated request on your machine. Your Claude Code or Codex host still uses its configured model. [Local trial results](MANUAL.md#verified-local-tool-calls)
+
+**How many free tokens do I get?** Each provider sets the allowance for your account. Some publish token limits, others count requests or credits, and some require a paid plan. We have no verified monthly total of 10 billion model tokens available to a user.
