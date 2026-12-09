@@ -5303,3 +5303,41 @@ for refresh_slots in (0, 1, 2):
             inspected += scheduled[month, d]
     print(refresh_slots, len(visited), inspected, found)
 ```
+
+### Is it worth collecting January counts before assigning the first audit?
+
+Keep the five-audit monthly budget and vary only what the coordinator knows when February starts. In every arm, rank by last observed missing count (zero for unseen destinations), then current scheduled volume, then destination ID. Using volume to break ties gives the cold-start worker a schedule-based first assignment. This tie rule differs from the preceding replay. Each arm learns only from its own assignments after initialization.
+
+| January initialization | January rows inspected | January missing found | February–December rows inspected | February–December missing found |
+|---|---:|---:|---:|---:|
+| No audit | 0 | 0 | 70,271 | 1,776 |
+| Audit five busiest January destinations | 6,246 | 109 | 70,271 | 1,776 |
+| Audit all 94 January destinations | 27,004 | 606 | 58,085 | 2,308 |
+
+The five busiest January audits contributed 109 January findings but left every subsequent monthly assignment identical to the cold start. Complete initialization found 532 more missing values in February–December while reducing the later workload by 12,186 rows. Charging the full January scan brings its total to 85,089 rows, or 14,818 more than the cold start. These comparisons measure inspected rows and findings. They do not estimate agent tokens.
+
+Run with the preceding `scheduled`, `missing` and `shortlist` definitions.
+
+```python
+january = sorted(d for m, d in scheduled if m == 1)
+assignments = {}
+for label, starting_ids in (("none", []), ("five busiest", shortlist(january, scheduled, 1)),
+                            ("all", january)):
+    last_seen = {d: missing[1, d] for d in starting_ids}
+    startup_rows = sum(scheduled[1, d] for d in starting_ids)
+    startup_hits = sum(last_seen.values())
+    rows = hits = 0
+    visited = set()
+    assignments[label] = []
+    for month in range(2, 13):
+        roster = [d for m, d in scheduled if m == month]
+        chosen = sorted(roster, key=lambda d: (-last_seen.get(d, 0), -scheduled[month, d], d))[:5]
+        assignments[label].append(set(chosen))
+        for d in chosen:
+            last_seen[d] = missing[month, d]
+            visited.add(d)
+            rows += scheduled[month, d]
+            hits += last_seen[d]
+    print(label, len(starting_ids), startup_rows, startup_hits, len(visited), rows, hits)
+assert assignments['none'] == assignments['five busiest']
+```
