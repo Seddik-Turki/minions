@@ -7935,3 +7935,52 @@ for order in ('front', 'back', 'alternating'):
             totals['negative rows inspected'] += n
     print(order, dict(totals))
 ```
+
+### How should eight workers share an audit that stops at the first match?
+
+Assign whole airport-days to eight workers at the start of each month. Each worker scans its assigned days backward to find any missing arrival delay, exhausting a group when it has none. Compare three estimates of work per day: one unit per day, the scheduled flight count, and the mean number of inspections for that airport and weekday in the previous month. Use January as history and evaluate all three rules from February through December.
+
+For each rule, assign the largest estimated jobs first to the worker with the smallest estimated load. Break job ties by date then airport and worker ties by worker number. Grade the assignment by counting actual inspected rows on its busiest worker each month.
+
+| Estimate used for assignment | February peak | April peak | Sum of 11 monthly peaks |
+|---|---:|---:|---:|
+| One unit per airport-day | 667 | 1,465 | 10,786 |
+| Scheduled flights | 377 | 912 | 11,153 |
+| Previous month's airport-weekday mean | 885 | 843 | 12,275 |
+
+Equal day counts had the lowest sum of peaks among these three assignments. The other rules each won individual months: schedule size worked best in February and previous-month history in April. A large scheduled group can finish after one inspection, so schedule size and audit work can differ substantially. The totals model parallel work in row inspections with a barrier after each month. They exclude data indexing, worker startup and network time. Replay after constructing `days` above.
+
+```python
+from datetime import date
+from fractions import Fraction
+
+jobs = {}
+for (airport, month, day), rows in days.items():
+    when = date(2013, int(month), int(day))
+    work = next((i for i, blank in enumerate(reversed(rows), 1) if blank), len(rows))
+    jobs[when, airport] = (len(rows), work)
+
+for rule in ('equal days', 'scheduled flights', 'previous month'):
+    peaks = []
+    for month in range(2, 13):
+        history = defaultdict(list)
+        for (when, airport), (_, work) in jobs.items():
+            if when.month == month - 1:
+                history[airport, when.weekday()].append(work)
+        estimates = {}
+        for key, (scheduled, _) in jobs.items():
+            when, airport = key
+            if when.month != month:
+                continue
+            prior = history[airport, when.weekday()]
+            estimates[key] = {'equal days': 1, 'scheduled flights': scheduled,
+                              'previous month': Fraction(sum(prior), len(prior))}[rule]
+        assigned, actual = [0] * 8, [0] * 8
+        for key in sorted(estimates, key=lambda k: (-estimates[k], k)):
+            worker = min(range(8), key=assigned.__getitem__)
+            assigned[worker] += estimates[key]
+            actual[worker] += jobs[key][1]
+        assert sum(actual) == sum(jobs[key][1] for key in estimates)
+        peaks.append(max(actual))
+    print(rule, peaks, sum(peaks))
+```
