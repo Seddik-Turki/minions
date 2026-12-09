@@ -4148,7 +4148,7 @@ def top_with_ties(scores, k):
     cutoff = sorted(scores.values(), reverse=True)[k - 1]
     return sorted(((d, n) for d, n in scores.items() if n >= cutoff), key=lambda item: (-item[1], item[0]))
 
-def recover_ranking(month, origin, inventory, visible, counts, k, width):
+def recover_ranking(month, origin, inventory, visible, counts, k, width, previous=None):
     groups = counts.keys() | visible.keys()
     lower = {d: max(len(visible[d]), counts.get(d, 0)) for d in groups}
     upper = {d: len(visible[d]) + counts.get(d, 0) for d in groups}
@@ -4156,7 +4156,10 @@ def recover_ranking(month, origin, inventory, visible, counts, k, width):
     messages, asked = [], 0
     while pending:
         floor = sorted(lower.values(), reverse=True)[k - 1]
-        batch = [d for d in pending[:width] if upper[d] >= floor]
+        pending = [d for d in pending if upper[d] >= floor]
+        if previous is not None:
+            pending.sort(key=lambda d: (-previous.get(d, 0), -upper[d], d))
+        batch = pending[:width]
         if not batch:
             break
         req, ans, decoded = recover_exchange(month, origin, batch, visible, counts, inventory, "shorter")
@@ -4247,4 +4250,46 @@ for offline in ("EWR", "JFK", "LGA"):
 
 tied = {d: (n, n) for d, n in zip("ABCDEF", (9, 8, 7, 6, 5, 5))}
 assert rank_interval("E", tied) == rank_interval("F", tied) == (5, 5)
+```
+
+### Does last month's ranking help decide which destinations to query first?
+
+A coordinator that retains the previous month's exact aircraft counts can use them to order follow-ups. In 33 airport outages from February through December, this cost **8,203 extra recovery tokens** compared with prioritizing the largest current upper bound. Both policies used batches of four, applied the same current-month bounds before every request, and recovered the identical exact top five, including counts.
+
+| Order of eligible destinations | Destination lookups | Request/reply exchanges | Recovery body tokens |
+|---|---:|---:|---:|
+| Current upper bound, descending | 256 | 71 | 212,713 |
+| Previous count, then current upper bound, descending | 273 | 81 | 220,916 |
+
+Historical ordering requested fewer destinations in one outage, the same number in 18, and more in 14. Both policies break remaining ties by destination ID. A destination absent last month receives a historical count of zero and remains eligible under the current bounds. January supplies the first reference month. The comparison assumes those historical counts were already available to the coordinator.
+
+Run this continuation after the top-five replay with the pinned flights data and tokenizer.
+
+```python
+previous = {}
+bodies = [[], []]
+lookups = [[], []]
+for month, airports in sorted(months.items()):
+    union = defaultdict(set)
+    for destinations in airports.values():
+        for d, ids in destinations.items():
+            union[d].update(ids)
+    truth = {d: len(ids) for d, ids in union.items()}
+    if previous:
+        for offline, inventory in sorted(airports.items()):
+            visible = defaultdict(set)
+            for origin, destinations in airports.items():
+                if origin != offline:
+                    for d, ids in destinations.items():
+                        visible[d].update(ids)
+            counts = {d: len(ids) for d, ids in inventory.items()}
+            for i, history in enumerate((None, previous)):
+                ranking, messages, n = recover_ranking(month, offline, inventory, visible, counts, 5, 4, history)
+                assert ranking == top_with_ties(truth, 5)
+                bodies[i].extend(messages)
+                lookups[i].append(n)
+    previous = truth
+for messages, queries in zip(bodies, lookups):
+    print(sum(queries), len(messages) // 2, token_cost(messages))
+print(Counter((b > a) - (b < a) for a, b in zip(*lookups)))
 ```
