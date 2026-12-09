@@ -87,6 +87,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(firstCatalog.leads,[{catalogProviderId:'example',documentation:null,models:['test']}]);
     const sameCatalog=discover('--since-catalog',snapshot,catalogPath);
     assert.deepEqual([sameCatalog.added,sameCatalog.removed],[[],[]]);
+    await writeFile(catalogPath,JSON.stringify({example:{models:{
+      test:{...example.models.test,status:'deprecated'},replacement:example.models.test,
+    }}}));
+    const nextCatalog=discover('--exclude-deprecated','--since-catalog',snapshot,'--save-catalog',
+      path.join(dir,'second.json'),catalogPath);
+    assert.deepEqual(nextCatalog.added.map(lead=>lead.models),[['replacement']]);
+    assert.deepEqual(nextCatalog.removed.map(lead=>lead.models),[['test']]);
+    assert.equal(nextCatalog.previousSha256,firstCatalog.sha256);
     const firstRun=spawnSync(process.execPath,[cli,'connect','--host','codex','--workspace',dir],
       {env:isolated,cwd:dir,encoding:'utf8',timeout:20000});
     assert.equal(firstRun.status,1,firstRun.stderr);
