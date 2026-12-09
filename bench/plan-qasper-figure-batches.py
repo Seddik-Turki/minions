@@ -159,6 +159,17 @@ def mixed_packet_lines(rows, max_bytes=None, minimize_bytes=False):
             start = end
 
 
+def retry_figure_batch(papers, paper_id, question_id, number):
+    if paper_id not in papers:
+        raise ValueError(f"Unknown paper ID: {paper_id}")
+    for batch in plan({paper_id: papers[paper_id]}, number_batches=True):
+        if batch["questionId"] == question_id and batch["batchNumber"] == number:
+            images = batch["images"]
+            task = [question_id, number, batch["question"], list(range(len(images)))]
+            return [paper_id, images, [task]]
+    raise ValueError(f"No figure batch {number} for paper {paper_id} question {question_id}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
@@ -166,6 +177,8 @@ def main():
                         help="assign each paper to one numbered worker, largest batch counts first")
     parser.add_argument("--number-batches", action="store_true",
                         help="include the one-based batch number and total per question")
+    parser.add_argument("--retry-figure-batch", nargs=3, metavar=("PAPER", "QUESTION", "NUMBER"),
+                        help="export one numbered task and its ordered images as a retry packet")
     parser.add_argument("--balance-images", action="store_true",
                         help="schedule papers with extra attachments first and balance image counts")
     parser.add_argument("--include-mixed-evidence", action="store_true",
@@ -179,6 +192,16 @@ def main():
     parser.add_argument("--paper-id", action="append", metavar="ID",
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     args = parser.parse_args()
+    if args.retry_figure_batch:
+        paper_id, question_id, raw_number = args.retry_figure_batch
+        try:
+            number = int(raw_number)
+        except ValueError:
+            parser.error("figure batch number must be a positive integer")
+        if number < 1:
+            parser.error("figure batch number must be a positive integer")
+        if args.workers is not None or args.include_mixed_evidence or args.mixed_evidence_jsonl:
+            parser.error("--retry-figure-batch produces a standalone packet and cannot combine with plan options")
     if args.number_batches and args.mixed_evidence_jsonl:
         parser.error("--number-batches applies only to figure batch plans")
     if args.minimize_bytes and args.max_packet_bytes is None:
@@ -202,6 +225,13 @@ def main():
                 papers = json.load(source)
     except OSError as exc:
         parser.exit(1, f"{exc}\n")
+    if args.retry_figure_batch:
+        try:
+            packet = retry_figure_batch(papers, paper_id, question_id, number)
+        except ValueError as exc:
+            parser.exit(1, f"{exc}\n")
+        sys.stdout.buffer.write((json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+        return
     if args.paper_id:
         selected = set(args.paper_id)
         missing = selected.difference(papers)
