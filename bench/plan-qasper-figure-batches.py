@@ -74,15 +74,19 @@ def assign_workers(batches, workers, balance_images=False):
 
 
 def mixed_packet(paper, annotations):
+    def encode(body):
+        return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+
+    literal = encode({"paperId": paper, "annotations": annotations})
     texts = list(dict.fromkeys(text for row in annotations for text in row["textEvidence"]))
+    if len(texts) == sum(len(row["textEvidence"]) for row in annotations):
+        # Every string would still be sent once, plus its index and the dictionary header.
+        return literal
+
     indices = {text: i for i, text in enumerate(texts)}
     indexed = [dict(row, textEvidence=[indices[t] for t in row["textEvidence"]])
                for row in annotations]
-    candidates = ({"paperId": paper, "annotations": annotations},
-                  {"paperId": paper, "texts": texts, "annotations": indexed})
-    bodies = (json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-              for body in candidates)
-    return min(bodies, key=len) + b"\n"
+    return min(literal, encode({"paperId": paper, "texts": texts, "annotations": indexed}), key=len)
 
 
 def mixed_packet_lines(rows, max_bytes=None):
