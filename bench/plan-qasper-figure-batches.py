@@ -89,7 +89,35 @@ def mixed_packet(paper, annotations):
     return min(literal, encode({"paperId": paper, "texts": texts, "annotations": indexed}), key=len)
 
 
-def mixed_packet_lines(rows, max_bytes=None):
+def minimum_byte_packets(paper, annotations, cap):
+    # Each prefix keeps its cheapest (packet count, total bytes) and last cut.
+    costs = [(0, 0)]
+    cuts = []
+    for end in range(1, len(annotations) + 1):
+        options = []
+        for start in range(end - 1, -1, -1):
+            size = len(mixed_packet(paper, annotations[start:end]))
+            if size > cap:
+                if start == end - 1:
+                    aid = annotations[start]["annotationId"]
+                    raise ValueError(f"{paper} annotation {aid} requires {size} bytes (limit {cap})")
+                continue
+            count, total = costs[start]
+            options.append((count + 1, total + size, start))
+        count, total, cut = min(options)
+        costs.append((count, total))
+        cuts.append(cut)
+
+    parts = []
+    end = len(annotations)
+    while end:
+        start = cuts[end - 1]
+        parts.append(mixed_packet(paper, annotations[start:end]))
+        end = start
+    yield from reversed(parts)
+
+
+def mixed_packet_lines(rows, max_bytes=None, minimize_bytes=False):
     papers = defaultdict(list)
     for row in rows:
         papers[row["paperId"]].append({k: v for k, v in row.items() if k != "paperId"})
@@ -97,6 +125,9 @@ def mixed_packet_lines(rows, max_bytes=None):
         packet = mixed_packet(paper, annotations)
         if max_bytes is None or len(packet) <= max_bytes:
             yield packet
+            continue
+        if minimize_bytes:
+            yield from minimum_byte_packets(paper, annotations, max_bytes)
             continue
         start = 0
         while start < len(annotations):
@@ -128,9 +159,13 @@ def main():
                         help="emit one UTF-8 evidence packet per paper, choosing the smaller byte length")
     parser.add_argument("--max-packet-bytes", type=int,
                         help="split JSONL packets between annotations, including the final LF in the limit")
+    parser.add_argument("--minimize-bytes", action="store_true",
+                        help="among plans with the fewest packets, minimize total serialized bytes")
     parser.add_argument("--paper-id", action="append", metavar="ID",
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     args = parser.parse_args()
+    if args.minimize_bytes and args.max_packet_bytes is None:
+        parser.error("--minimize-bytes requires --max-packet-bytes")
     if args.paper_id and not args.mixed_evidence_jsonl:
         parser.error("--paper-id requires --mixed-evidence-jsonl")
     if args.max_packet_bytes is not None and (not args.mixed_evidence_jsonl or args.max_packet_bytes < 1):
@@ -160,7 +195,7 @@ def main():
     batches = plan(papers, mixed_evidence)
     if args.mixed_evidence_jsonl:
         try:
-            packets = list(mixed_packet_lines(mixed_evidence, args.max_packet_bytes))
+            packets = list(mixed_packet_lines(mixed_evidence, args.max_packet_bytes, args.minimize_bytes))
         except ValueError as exc:
             parser.exit(1, f"{exc}\n")
         sys.stdout.buffer.writelines(packets)

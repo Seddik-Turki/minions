@@ -7580,6 +7580,8 @@ At caps of 1,024, 2,048, 4,096, 5,000 and 8,192 bytes, the planner's longest-fit
 
 The largest aggregate saving at any one cap was 1,849 bytes. At 3,427 bytes, paper `1801.04433` has four annotations. Filling the first packet takes three annotations and costs 3,427 + 2,066 = 5,493 bytes. Splitting after the second annotation costs 1,402 + 2,242 = 3,644 bytes. Both plans preserve the original order and send two independently decodable packets.
 
+To export the smaller two-packet plan, run `python bench/plan-qasper-figure-batches.py ARCHIVE --mixed-evidence-jsonl --paper-id 1801.04433 --max-packet-bytes 3427 --minimize-bytes`. The optional search compares contiguous annotation ranges within each paper.
+
 Append this to the preceding packet-limit replay. Each interval between consecutive candidate packet sizes has the same feasible splits. Below the largest singleton size the paper cannot be admitted, and at or above the whole-paper size a single packet suffices. The calculation uses the shipped serializer, including the final LF, and compares bytes only.
 
 ```python
