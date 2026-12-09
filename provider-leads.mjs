@@ -41,13 +41,14 @@ function zeroTokenPrices(model) {
   return model.cost?.input === 0 && model.cost?.output === 0;
 }
 
-function priceCounts(listings) {
+function priceCounts(listings, allPricesZero) {
   const tools = listings.filter(model => model.tool_call === true);
   const priced = tools.filter(model => model.cost?.input != null && model.cost?.output != null);
   const unreadable = priced.filter(({cost}) =>
     ![cost.input, cost.output].every(price => Number.isFinite(price) && price >= 0));
   return {listed:listings.length, toolCalling:tools.length,
     toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
+    ...(allPricesZero ? {toolCallingWithAllPricesZero:tools.filter(model => zeroCost(model.cost)).length} : {}),
     toolCallingWithoutPublishedPrice:tools.length - priced.length,
     toolCallingWithUnreadablePrice:unreadable.length};
 }
@@ -147,10 +148,10 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
       const listings = Object.values(catalog[providerId].models);
       const models = catalog[providerId].models;
       const scoped = modelKey === undefined ? {} : {
-        modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [])
+        modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [], allPricesZero)
       };
       const documentation = catalog[providerId].doc;
-      return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings), ...scoped};
+      return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings, allPricesZero), ...scoped};
     }
     return {providerId,status};
   });

@@ -1286,6 +1286,13 @@ test('strict price discovery excludes a newly charged tier while base prices sta
   const run=(...args)=>JSON.parse(execFileSync(process.execPath,[script,...args,'new'],{cwd:dir}));
   assert.deepEqual(run().leads[0].models,['cached','flat','tiered']);
   assert.deepEqual(run('--all-prices-zero').leads[0].models,['flat']);
+  const scoped=run('--all-prices-zero','--provider','example','--model-key','tiered','--summary').lookup;
+  assert.equal(scoped.status,'no-eligible-listings');
+  assert.equal(scoped.modelCounts.toolCallingWithZeroTokenPrices,1);
+  assert.equal(scoped.modelCounts.toolCallingWithAllPricesZero,0);
+  assert.equal(scoped.counts.toolCallingWithAllPricesZero,1);
+  const absent=run('--provider','example','--model-key','missing').lookup;
+  assert.equal(Object.hasOwn(absent.counts,'toolCallingWithAllPricesZero'),false);
   const delta=run('--all-prices-zero','--since-catalog','old');
   assert.equal(delta.allPricesZero,true);
   assert.deepEqual(delta.removed[0].models,['tiered']);
