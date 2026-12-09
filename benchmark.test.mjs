@@ -425,6 +425,35 @@ test('matched-run fixtures keep the evidence where the scorer expects it, and ci
   for (const arm of ['direct', 'neutral', 'explicit']) assert.equal(positions[arm].size, 3, arm);
 });
 
+test('usage compare requires matching worker history to price a compact receipt', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'minions-compact-usage-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const files = ['baseline.jsonl', 'minions.jsonl'].map(name => join(dir, name));
+  const history = join(dir, 'history.ndjson');
+  const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+  const receipt = {delegationId:'job', turn:2, status:'completed', attemptCount:1};
+  const item = {id:'worker', type:'mcp_tool_call', server:'free-sidekick', tool:'wait', arguments:{delegationId:'job', turn:2},
+    result:{content:[{type:'text', text:JSON.stringify(receipt)}]}};
+  for (const [index, file] of files.entries()) {
+    const events = [{type:'turn.started'}];
+    if (index) events.push({type:'item.completed', item});
+    events.push({type:'turn.completed', usage:{input_tokens:index ? 50 : 100, cached_input_tokens:0, output_tokens:0}});
+    await writeFile(file, events.map(event => JSON.stringify(event)).join('\n'));
+  }
+  const compare = (...args) => JSON.parse(execFileSync(process.execPath, [bin, 'usage', 'compare', ...files, ...args],
+    {encoding:'utf8', stdio:['ignore','pipe','pipe']}));
+  const row = {delegationId:'job', turn:2, model:'fixture', inputTokens:40, outputTokens:20, usageComplete:true};
+  const metric = 'baselineMinusMinionsCacheInclusivePercent';
+  assert.equal(compare()[metric], null);
+  assert.throws(() => compare('--worker-history', history), /ENOENT/);
+  for (const unrelated of [{...row, delegationId:'other'}, {...row, turn:1}]) {
+    await writeFile(history, JSON.stringify(unrelated));
+    assert.equal(compare('--worker-history', history)[metric], null);
+  }
+  await writeFile(history, JSON.stringify(row));
+  assert.equal(compare('--worker-history', history)[metric], -10);
+});
+
 test('usage compare reads raw Claude and Codex transcripts with the paired-summary accounting',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'minions-direct-compare-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
