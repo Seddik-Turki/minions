@@ -970,3 +970,23 @@ test('provider comparisons attribute changed catalog dates to continuing model I
   assert.deepEqual(report.removed[0].models,['gone']);
   assert.equal(Object.hasOwn(run(),'updated'),false);
 });
+
+test('provider lookup distinguishes exact IDs and filters both catalog snapshots', async t => {
+  const dir=await mkdtemp(join(tmpdir(),'sidekick-exact-provider-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const model={tool_call:true,cost:{input:0,output:0}};
+  const old={example:{models:{old:model}},'example-plus':{models:{other:model}}};
+  const current={example:{models:{next:model}},empty:{models:{}}};
+  for (const [name,value] of Object.entries({old,current})) await writeFile(join(dir,name),JSON.stringify(value));
+  const run=(id,...args)=>JSON.parse(execFileSync(process.execPath,[script,'--provider',id,...args,'current'],{cwd:dir}));
+  const report=run('example','--since-catalog','old');
+  assert.deepEqual(report.lookup,{providerId:'example',status:'eligible-listings'});
+  assert.deepEqual(report.added.map(row=>row.models),[['next']]);
+  assert.deepEqual(report.removed.map(row=>row.models),[['old']]);
+  assert.equal(run('Example').lookup.status,'absent');
+  assert.equal(run('empty').lookup.status,'no-eligible-listings');
+  assert.equal(run('groq').lookup.status,'already-integrated');
+  assert.equal(run('toString').lookup.status,'absent');
+  assert.deepEqual(run('example','--summary').leads,{providers:1,modelListings:1});
+});

@@ -843,8 +843,8 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
-  discover watch-leads --cycles N --interval-seconds N [--exclude-deprecated] [--summary] [--show-model-updates] [--show-api-host]  Watch external leads
-  discover leads [--summary] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]  Survey external provider leads
+  discover watch-leads --cycles N --interval-seconds N [--exclude-deprecated] [--summary] [--provider ID] [--show-model-updates] [--show-api-host]  Watch external leads
+  discover leads [--summary] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]  Survey external provider leads
   discover openrouter [--model ID] [--by-provider]  List free tool-capable endpoints, optionally for one exact :free model
   capabilities summary [--workspace DIR]   Show enabled routes and saved model evidence by task and probe
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation

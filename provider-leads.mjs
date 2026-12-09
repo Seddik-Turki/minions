@@ -11,7 +11,7 @@ function apiHostname(value) {
   return ['https:', 'http:'].includes(url.protocol) ? url.hostname : null;
 }
 
-function survey(bytes, known, excludeDeprecated, hostMatches, showUpdates) {
+function survey(bytes, known, excludeDeprecated, hostMatches, showUpdates, providerId) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -21,11 +21,12 @@ function survey(bytes, known, excludeDeprecated, hostMatches, showUpdates) {
   for (const id of Object.keys(catalog).sort()) {
     const provider = catalog[id];
     if (!record(provider?.models)) throw Error('Missing model listings for ' + id);
+    const candidate = !known.has(id) && (providerId === undefined || id === providerId);
     const models = [];
     for (const [key, model] of Object.entries(provider.models)) {
       if (!record(model)) throw Error('Invalid model listing for ' + JSON.stringify([id,key]));
       modelListings++;
-      if (!known.has(id) && model.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0 &&
+      if (candidate && model.tool_call === true && model.cost?.input === 0 && model.cost?.output === 0 &&
           !(excludeDeprecated && model.status === 'deprecated')) models.push(key);
     }
     models.sort();
@@ -44,7 +45,16 @@ function survey(bytes, known, excludeDeprecated, hostMatches, showUpdates) {
       }
     }
   }
+  let lookup;
+  if (providerId !== undefined) {
+    let status = 'absent';
+    if (known.has(providerId)) status = 'already-integrated';
+    else if (leads.length) status = 'eligible-listings';
+    else if (Object.hasOwn(catalog,providerId)) status = 'no-eligible-listings';
+    lookup = {providerId,status};
+  }
   return {
+    ...(lookup ? {lookup} : {}),
     catalogUrl, sha256:createHash('sha256').update(bytes).digest('hex'),
     providers:Object.keys(catalog).length, modelListings, leads, ...(showUpdates ? {modelUpdateDates} : {}),
   };
@@ -92,7 +102,7 @@ function summarize(report) {
 
 export async function* watchProviderLeads(args) {
   const {values} = parseArgs({args, options:{
-    cycles:{type:'string'}, 'interval-seconds':{type:'string'},
+    provider:{type:'string'}, cycles:{type:'string'}, 'interval-seconds':{type:'string'},
     summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'},
   }});
   const integer = key => {
@@ -105,6 +115,7 @@ export async function* watchProviderLeads(args) {
   const cycles = integer('cycles');
   const interval = integer('interval-seconds');
   const filters = ['show-model-updates','show-api-host','exclude-deprecated'].filter(key => values[key]).map(key => '--' + key);
+  if (values.provider !== undefined) filters.push('--provider=' + values.provider);
   let previous;
   for (let cycle = 1; cycle <= cycles; cycle++) {
     const current = await surveyProviderLeads(filters);
@@ -123,13 +134,13 @@ export async function* watchProviderLeads(args) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {provider:{type:'string'}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
   const previousFile = values['since-catalog'];
   const saveFile = values['save-catalog'];
-  if (positionals.length > 1 || previousFile === '' || saveFile === '') {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
+  if (positionals.length > 1 || previousFile === '' || saveFile === '' || values.provider === '') {
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registry = JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
   const known = new Set(registry.map(provider => provider.id));
@@ -155,10 +166,10 @@ export async function surveyProviderLeads(args) {
     bytes = Buffer.from(await response.arrayBuffer());
   }
   const excludeDeprecated = values['exclude-deprecated'] === true;
-  const current = survey(bytes, known, excludeDeprecated, hostMatches, values['show-model-updates']);
+  const current = survey(bytes, known, excludeDeprecated, hostMatches, values['show-model-updates'], values.provider);
   let report = current;
   if (previousFile) {
-    const previous = survey(await readFile(previousFile), known, excludeDeprecated, hostMatches, values['show-model-updates']);
+    const previous = survey(await readFile(previousFile), known, excludeDeprecated, hostMatches, values['show-model-updates'], values.provider);
     report = compareSurveys(current,previous);
   }
   if (saveFile) {
