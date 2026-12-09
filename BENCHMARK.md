@@ -4447,7 +4447,7 @@ assert (upfront, sum(full_cost), sum(saved), max(saved)) == (617, 4835, 3292, 49
 
 ### What if only the replacement log worker sends a header?
 
-Wait until a detail reply goes missing. Ask its replacement for the header of that one slice. All other slices' headers can be reconstructed from their surviving run lists or count tables. If the header settles the leader, stop. Otherwise request the shortlisted counts or full summary using the preceding policy. The replacement needs access to the original slice for both requests.
+Wait until a detail reply goes missing. Ask its replacement for the header of that one slice. Run `python bench/summarize-log-transitions.py --slice ID --header` on the same slice input. This streams the header using only the endpoints and a counter. Keep it separate from the full replies passed to the merger. All other slices' headers can be reconstructed from their surviving run lists or count tables. If the header settles the leader, stop. Otherwise request the shortlisted counts or full summary using the preceding policy. The replacement needs access to the original slice for both requests.
 
 Across the same 48 single-outage scenarios, the on-demand header requests and replies cost 857 tokens, followed by 1,543 tokens of detail exchanges. That totals **2,400 tokens versus 4,835 for immediate full retries**. The aggregate conceals a tradeoff: the header-first policy was cheaper in 18 outages, tied in nine and cost more in 21. Its largest loss was 24 tokens on slice 8.
 
