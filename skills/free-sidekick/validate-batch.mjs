@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 
 function strings(values) {
@@ -33,21 +34,22 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--plan-jsonl-batches', '--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--plan-jsonl-token-batches', '--plan-jsonl-batches', '--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
   const planning = mode === '--plan-retry' || mode === '--plan-jsonl-retry';
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
   const scoring = mode === '--score' || (selective && !checkSelectiveKey);
   const specFile = args.shift();
   const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
-  const batchPlan = mode === '--plan-jsonl-batches';
+  const tokenPlan = mode === '--plan-jsonl-token-batches';
+  const batchPlan = tokenPlan || mode === '--plan-jsonl-batches';
   const capText = batchPlan ? args.shift() : undefined;
   const replyFiles = args;
   if (!specFile || ((mode === '--check-spec' || mode === '--jsonl-row-budget' || batchPlan) && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -144,23 +146,38 @@ try {
     if (batchPlan) {
       const cap = Number(capText);
       if (!/^\d+$/.test(capText ?? '') || !Number.isSafeInteger(cap) || cap < 1) {
-        throw Error('Expected a positive safe integer byte cap.');
+        throw Error('Expected a positive safe integer ' + (tokenPlan ? 'token' : 'byte') + ' cap.');
       }
+      let rowSize = id => overhead + valueBytes(id);
+      if (tokenPlan) {
+        const require = createRequire(import.meta.url);
+        let tokenizerPath;
+        try {
+          tokenizerPath = require.resolve('js-tiktoken', {paths:[process.cwd()]});
+        } catch (error) {
+          if (error.code !== 'MODULE_NOT_FOUND') throw error;
+          throw Error('Token planning needs js-tiktoken. Run from a directory with js-tiktoken@1.0.21 installed.');
+        }
+        const encoding = require(tokenizerPath).getEncoding('o200k_base');
+        rowSize = id => labels.reduce((max, label) => Math.max(max,
+          encoding.encode(JSON.stringify([id,label]) + '\n', [], []).length), 0);
+      }
+      const sizeField = tokenPlan ? 'plannedReplyTokens' : 'maxReplyBytes';
       const batches = [];
       let start = 0;
-      let maxReplyBytes = 0;
+      let batchSize = 0;
       for (const [index, id] of ids.entries()) {
-        const size = overhead + valueBytes(id);
-        if (size > cap) throw Error('ID ' + JSON.stringify(id) + ' requires ' + size + ' reply bytes.');
-        if (size > cap - maxReplyBytes) {
-          batches.push({start, endExclusive:index, maxReplyBytes});
+        const size = rowSize(id);
+        if (size > cap) throw Error('ID ' + JSON.stringify(id) + ' requires ' + size + (tokenPlan ? ' reply tokens.' : ' reply bytes.'));
+        if (size > cap - batchSize) {
+          batches.push({start, endExclusive:index, [sizeField]:batchSize});
           start = index;
-          maxReplyBytes = 0;
+          batchSize = 0;
         }
-        maxReplyBytes += size;
+        batchSize += size;
       }
-      if (start < ids.length) batches.push({start, endExclusive:ids.length, maxReplyBytes});
-      console.log(JSON.stringify({batches}));
+      if (start < ids.length) batches.push({start, endExclusive:ids.length, [sizeField]:batchSize});
+      console.log(JSON.stringify(tokenPlan ? {encoding:'o200k_base',batches} : {batches}));
     } else {
       const maxRowBytes = ids.reduce((max, id) => Math.max(max, overhead + valueBytes(id)), 0);
       console.log(JSON.stringify({maxRowBytes}));

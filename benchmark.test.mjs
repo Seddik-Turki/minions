@@ -1,3 +1,4 @@
+import {createRequire} from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawnSync} from 'node:child_process';
@@ -730,6 +731,46 @@ test('JSON Lines batch planner covers the ordered roster within the byte cap', a
     assert.equal(result.stdout,'');
     if (cap === '18') assert.match(result.stderr,/ID "1000" requires 19/);
   }
+});
+
+test('JSON Lines token batches use the longest encoded verdict per ID', async t => {
+  const require = createRequire(import.meta.url);
+  let tokenizer;
+  try { tokenizer = require.resolve('js-tiktoken', {paths:[process.cwd()]}); }
+  catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    return t.skip('optional js-tiktoken unavailable');
+  }
+  const enc = require(tokenizer).getEncoding('o200k_base');
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-token-plan-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const ids = ['plain','<|endoftext|>','quote"','é'];
+  const labels = [true,0,'missing delay'];
+  const spec = join(dir,'spec');
+  await writeFile(spec,JSON.stringify({ids,labels}));
+  const sizes = ids.map(id => Math.max(...labels.map(label =>
+    enc.encode(JSON.stringify([id,label])+'\n', [], []).length)));
+  const cap = Math.max(...sizes);
+  const run = limit => spawnSync(process.execPath,[checker,'--plan-jsonl-token-batches',spec,String(limit)],{encoding:'utf8'});
+  const result = run(cap);
+  assert.equal(result.status,0,result.stderr);
+  const {encoding,batches} = JSON.parse(result.stdout);
+  assert.equal(encoding,'o200k_base');
+  let next = 0;
+  for (const {start,endExclusive,plannedReplyTokens} of batches) {
+    assert.equal(start,next);
+    assert.ok(endExclusive > start && endExclusive <= ids.length);
+    assert.equal(plannedReplyTokens,sizes.slice(start,endExclusive).reduce((a,b) => a+b,0));
+    assert.ok(plannedReplyTokens <= cap);
+    assert.ok(endExclusive === ids.length || plannedReplyTokens + sizes[endExclusive] > cap);
+    next = endExclusive;
+  }
+  assert.equal(next,ids.length);
+  const short = run(cap-1);
+  assert.equal(short.status,1);
+  assert.equal(short.stdout,'');
+  assert.match(short.stderr,/requires .* reply tokens/);
 });
 
 test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cut', async t => {
