@@ -1434,10 +1434,15 @@ else switch (command) {
     if (options['fixture-seed'] === undefined) selection.push('--fixture-seed','0');
     if (!valid || options._.length || (options.jsonl !== undefined && options.jsonl !== true) ||
         Object.keys(options).some(k => k !== '_' && k !== 'jsonl' && !selectors.includes(k) && !names.includes(k)) ||
-        cycles < 1 || interval < 1 || interval > 2147483 || !Number.isSafeInteger(cycles * requests))
+        cycles < 1 || interval < 1 || !Number.isSafeInteger(cycles * requests))
       fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID] [--check log|coverage|sample|auto]');
     for (let cycle = 0; cycle < cycles; cycle++) {
-      if (cycle) await new Promise(resolve => setTimeout(resolve, interval * 1000));
+      // Node timers take a signed 32-bit millisecond delay. Keep the remaining time in seconds.
+      for (let remaining = cycle === 0 ? 0 : interval; remaining > 0;) {
+        const seconds = Math.min(remaining, 2_147_483);
+        await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+        remaining -= seconds;
+      }
       const child = spawnSync(process.execPath, [binPath, 'probe', '--unreviewed-openrouter',
         ...selection, '--max-checks', '1', '--max-requests',
         String(requests), '--summary'], {stdio:['inherit','pipe','inherit'], encoding:'utf8', windowsHide:true});

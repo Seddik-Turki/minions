@@ -3371,6 +3371,12 @@ test('probe-watch refreshes the catalog each cycle with a zero chat budget', asy
   const mock = path.join(dir, 'catalog.mjs');
   const log = path.join(dir, 'catalog-count');
   await writeFile(mock, `import {existsSync, appendFileSync} from 'node:fs';
+    if (process.argv[2] === 'probe-watch' && process.env.WATCH_TIMERS) {
+      globalThis.setTimeout = (callback, ms) => {
+        appendFileSync(process.env.WATCH_TIMERS, ms + ' ');
+        return setImmediate(callback);
+      };
+    }
     const free = {supported_parameters:['tools'],pricing:{prompt:'0',completion:'0'}};
     globalThis.fetch = async target => {
       if (target === 'https://openrouter.ai/api/v1/models') {
@@ -3397,6 +3403,13 @@ test('probe-watch refreshes the catalog each cycle with a zero chat budget', asy
   assert.deepEqual(reports[0].lookupErrors, []);
   assert.equal(reports[1].lookupErrors[0].model, 'test/b:free');
   assert.deepEqual(reports.map(row => row.requestsUsed), [0,0]);
+  const monthlyArgs = [...args];
+  monthlyArgs[monthlyArgs.indexOf('--interval-seconds') + 1] = String(30 * 86400);
+  const timers = path.join(dir,'monthly-timers');
+  const monthlyCalls = path.join(dir,'monthly-catalog');
+  execFileSync(process.execPath, monthlyArgs, {env:{...env,WATCH_TIMERS:timers,WATCH_CALLS:monthlyCalls},cwd:dir});
+  assert.equal(await readFile(timers,'utf8'), '2147483000 444517000 ');
+  assert.equal(await readFile(monthlyCalls,'utf8'), '11');
   assert.notEqual(spawnSync(process.execPath, [...args,'--cycles','1'], {env,cwd:dir}).status, 0);
   assert.equal(await readFile(log,'utf8'), '11');
 });
