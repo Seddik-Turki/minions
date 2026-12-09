@@ -6462,6 +6462,48 @@ assert (dropped, incomplete) == (5, 4)
 assert sum(((n + 2) // 3) * count for n, count in widths.items()) == 257
 ```
 
+### Can eight workers reuse figures with only three cached images each?
+
+Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.
+
+With **eight private three-slot caches**, distributing successive batches round-robin requires 322 fetches. Assigning each whole paper to the worker with the fewest batches already assigned requires 289. Resolve ties by worker index and preserve the planner's order within each paper. The busiest worker receives 34 batches under the paper rule versus 33 round-robin. This models a host or executor that retains images between assignments; ordinary model requests may still require resending attachments. Fetch counts do not establish token or elapsed-time savings.
+
+Save the figure planner's JSON as `plan.json`, then run:
+
+```python
+import json
+from collections import OrderedDict
+from itertools import groupby
+from pathlib import Path
+
+batches = json.loads(Path("plan.json").read_bytes())["batches"]
+
+def fetches(stream, slots):
+    cache = OrderedDict()
+    total = 0
+    for batch in stream:
+        for name in batch["images"]:
+            key = (batch["paperId"], name)
+            if key in cache:
+                cache.move_to_end(key)
+            else:
+                total += 1
+                cache[key] = None
+                if len(cache) > slots:
+                    cache.popitem(last=False)
+    return total
+
+assert [fetches(batches, slots) for slots in range(4)] == [322, 303, 293, 289]
+round_robin = [batches[i::8] for i in range(8)]
+by_paper = [[] for _ in range(8)]
+for _, group in groupby(batches, key=lambda batch: batch["paperId"]):
+    min(by_paper, key=len).extend(group)
+for streams in (round_robin, by_paper):
+    print(sum(fetches(stream, 3) for stream in streams), max(map(len, streams)))
+# 322 33
+# 289 34
+```
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
