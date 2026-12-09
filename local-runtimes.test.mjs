@@ -337,9 +337,18 @@ test('local reconnect recovers from a removed model using the saved endpoint', a
   fixture.seen.length = 0;
   const empty = await runCli(home, args);
   assert.equal(empty.status, 1, empty.stderr);
+  assert.match(empty.stderr, /LM Studio returned an empty model list/);
+  assert.match(empty.stderr, /Load a chat model that supports tool calls/);
   assert.equal(await readFile(settingsPath, 'utf8'), original);
   assert.ok(fixture.seen.some(r => r.url === '/v1/models'));
   assert.ok(fixture.seen.every(r => r.method === 'GET'));
+
+  models.push('text-embedding-only');
+  const embeddings = await runCli(home, args);
+  assert.equal(embeddings.status, 1, embeddings.stderr);
+  assert.match(embeddings.stderr, /listed models, but none qualified for an automatic chat probe/);
+  assert.ok(fixture.seen.every(r => r.method === 'GET'));
+  assert.equal(await readFile(settingsPath, 'utf8'), original);
 
   models.push('new-model');
   fixture.seen.length = 0;

@@ -1269,6 +1269,10 @@ else switch (command) {
           const preferSaved = mode === 'local' && id !== 'ollama' && chosen && !options.model && !pinnedLocalModels.has(id);
           if(chosen && !preferSaved) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
           const listed=await listLocalEntries(id,AbortSignal.timeout(5000));
+          if(!listed.length) {
+            localReasons[id]=rt.label+' returned an empty model list. Load a chat model that supports tool calls, then rerun the same command.';
+            continue;
+          }
           if(id==='ollama') {
             const {inspectLocalModel}=await import('../ollama.mjs');
             for(const m of listed.sort((x,y)=>x.size-y.size)) {
@@ -1320,7 +1324,7 @@ else switch (command) {
             }
           }
           if(local) break;
-          localReasons[id]??='No installed tool-capable model found.';
+          localReasons[id]??=rt.label+' listed models, but none qualified for an automatic chat probe. Load a tool-capable chat model or select a listed chat model with --model.';
         } catch(error) { localReasons[id]=error.message; }
       }
       if(!local && mode==='local') {
