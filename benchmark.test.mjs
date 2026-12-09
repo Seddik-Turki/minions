@@ -942,3 +942,22 @@ test('provider lead watch compares successive scans and stops on a failed read',
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');
 });
+
+test('provider comparisons attribute changed catalog dates to continuing model IDs', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-provider-updates-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  const model = last_updated => ({tool_call:true,cost:{input:0,output:0},last_updated});
+  const save = (name,one) => writeFile(join(dir,name),JSON.stringify({one:{models:one},two:{models:{a:model('old')}}}));
+  await save('old',{a:model('old'),b:model(),gone:model('old')});
+  await save('new',{a:model('new'),b:model('new'),fresh:model('new')});
+  const run = (...args) => JSON.parse(execFileSync(process.execPath,[script,...args,'--since-catalog','old','new'],{cwd:dir}));
+  const report = run('--show-model-updates');
+  assert.deepEqual(report.updated,[
+    {catalogProviderId:'one',model:'a',before:'old',after:'new'},
+    {catalogProviderId:'one',model:'b',before:null,after:'new'},
+  ]);
+  assert.deepEqual(report.added[0].models,['fresh']);
+  assert.deepEqual(report.removed[0].models,['gone']);
+  assert.equal(Object.hasOwn(run(),'updated'),false);
+});
