@@ -3441,3 +3441,48 @@ console.log(groups.map(g => g.reduce((n, s) => n + enc.encode(s).length, 0)).joi
     costs = subprocess.check_output(["node", "-e", script], input=json.dumps(groups), text=True)
     print(k, len(requests), costs.strip())
 ```
+
+
+### How does a year-end review change the cost of airport follow-ups?
+
+When all twelve months are available together, each airport can send one annual reply. Keep the month on each row and the origin on each message. After reading the three summaries, the coordinator groups the missing counts it needs by airport and sends one request to each affected worker. On this export, the fourteen individual count requests went to JFK and LGA. EWR needed no follow-up.
+
+| Annual strategy | Initial replies | Requests and answers | Initial tokens | Request tokens | Answer tokens | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full counts | 3 | 0 | 1,601 | 0 | 0 | 1,601 |
+| Top three | 3 | 2 + 2 | 650 | 80 | 124 | 854 |
+
+Both recover the same twelve winners and exact totals. The top-three protocol saves 747 body tokens with four extra messages. Under a flat overhead per message it still saves three tokens at 186 tokens of overhead and costs one extra token at 187. For separate monthly reviews, the corresponding crossover was between 23 and 24. Annual batching assumes the coordinator can wait for all twelve months and that each annual body fits its worker's message limit.
+
+Append this block after the token replay above. Its last iteration retains the top-three messages in `groups`. The check decodes every annual body with airports and rows visited in reverse order, then compares the payload for each month and airport to the verified monthly exchange.
+
+```python
+def pack_year(messages):
+    airports = defaultdict(list)
+    for message in messages:
+        month, airport, *payload = json.loads(message)
+        airports[airport].append([month, *payload])
+    return [json.dumps([airport, sorted(rows)], separators=(",", ":")) + "\n"
+            for airport, rows in sorted(airports.items())]
+
+def unpack_year(messages):
+    restored = {}
+    for message in reversed(messages):
+        airport, rows = json.loads(message)
+        for month, *payload in reversed(rows):
+            key = (month, airport)
+            assert key not in restored
+            restored[key] = payload
+    return restored
+
+annual = []
+for messages in groups:
+    bodies = pack_year(messages)
+    original = [json.loads(message) for message in messages]
+    decoded = unpack_year(bodies)
+    assert len(decoded) == len(original)
+    assert all(decoded[month, airport] == payload for month, airport, *payload in original)
+    annual.append(bodies)
+print([len(bodies) for bodies in annual])
+print(subprocess.check_output(["node", "-e", script], input=json.dumps(annual), text=True).strip())
+```
