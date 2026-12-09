@@ -1941,6 +1941,64 @@ for slots in (64, 128, 256, 384, 512, 768, 1024, 3911):
     print(slots, retain_largest(slots, True), retain_with_spares(slots))
 ```
 
+### How much storage do the verified line findings occupy?
+
+The leading-tab audit returned an empty line list for every one of the 3,911 distinct Python bodies. Its source-transfer results therefore exercise reuse of clear verdicts only. A second check on the same bodies found 19 distinct bodies with lines ending in a space or tab after CRLF normalization. Under either check, every distinct body still needs a verdict before its result can be reused.
+
+Store each verified result as a compact JSON Lines pair containing the lowercase SHA-256 digest and its ordered list of one-based line numbers. The empty list costs 72 bytes including LF. The largest trailing-whitespace record costs 279 bytes. The following peaks are measured after each release using the preceding spare-slot policy.
+
+| Finding slots | Leading-tab cache, peak bytes | Trailing-whitespace cache, peak bytes |
+| ---: | ---: | ---: |
+| 64 | 4,608 | 4,622 |
+| 128 | 9,216 | 9,230 |
+| 256 | 18,432 | 18,677 |
+| 512 | 36,864 | 37,112 |
+| 1,024 | 73,728 | 74,005 |
+| 3,911 | 281,592 | 282,357 |
+
+A 36 KiB serialized-cache allowance fits the 512-slot leading-tab run exactly. The trailing-whitespace run exceeds it by 248 bytes. Use the serialized size of the actual verdicts when a worker has a hard byte cap. These figures cover a separate store per check with the check definition held by the coordinator. They exclude manifests, indexing, filesystem overhead and process memory.
+
+Replay with `wheels`, `digest` and `releases` from the preceding release studies.
+
+```python
+import json
+tab_lines = {}
+trailing_lines = {}
+def record(key, lines):
+    return (json.dumps([key, lines], separators=(",", ":")) + "\n").encode()
+
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for name in archive.namelist():
+            if name.startswith("pip/") and name.endswith(".py"):
+                data = archive.read(name)
+                key = digest(data)
+                if key in tab_lines:
+                    continue
+                lines = data.replace(b"\r\n", b"\n").split(b"\n")
+                tab_lines[key] = record(key, [i for i, line in enumerate(lines, 1)
+                                              if line.startswith(b"\t")])
+                trailing_lines[key] = record(key, [i for i, line in enumerate(lines, 1)
+                                                   if line.endswith((b" ", b"\t"))])
+
+def peak_storage(slots, records):
+    resident = {}
+    peak = 0
+    for rows in releases:
+        current = dict(rows)
+        candidates = {**resident, **current}
+        order = sorted(candidates, key=lambda k: (k not in current, -candidates[k], k))
+        resident = {k: candidates[k] for k in order[:slots]}
+        peak = max(peak, sum(len(records[k]) for k in resident))
+    return peak
+
+for records in (tab_lines, trailing_lines):
+    print(sum(bool(json.loads(row)[1]) for row in records.values()),
+          sum(map(len, records.values())), max(map(len, records.values())))
+for slots in (64, 128, 256, 512, 1024, 3911):
+    print(slots, peak_storage(slots, tab_lines), peak_storage(slots, trailing_lines))
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
