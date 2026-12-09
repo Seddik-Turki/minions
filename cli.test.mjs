@@ -58,6 +58,22 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
       }
       throw Error('Unexpected inference or metadata call: '+target);
     };`);
+  // A new history starts with log triage. Echoing the whole log earns an incorrect review.
+  const watched = spawnSync(process.execPath, [bin,'probe-watch','--cycles','2','--interval-seconds','1',
+    '--requests-per-cycle','2'], {cwd:dir,encoding:'utf8',env:{...process.env,
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href, SIDEKICK_MEMORY:path.join(dir,'watch.ndjson'),
+      SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',ALLOW_TEST_PROBE:'1',TEST_COMPARE_MODELS:'1',TEST_ECHO_LOG:'1'}});
+  assert.equal(watched.status, 0, watched.stdout + watched.stderr);
+  const cycles = JSON.parse('[' + watched.stdout.trim().split(/\n}\s*\n(?={)/).join('},') + ']');
+  assert.deepEqual(cycles.map(cycle => cycle.requestsUsed), [2,2]);
+  assert.equal(cycles[0].runs[0].verdict, 'incorrect');
+  assert.equal(cycles[1].pendingChecksAtStart, cycles[0].pendingChecksAtStart - 1);
+  const partialWatch = spawnSync(process.execPath, [bin,'probe-watch','--cycles','2','--interval-seconds','1',
+    '--requests-per-cycle','0'], {cwd:dir,encoding:'utf8',env:{...process.env,
+      NODE_OPTIONS:'--import='+pathToFileURL(mock).href, SIDEKICK_MEMORY:path.join(dir,'watch.ndjson'),
+      TEST_PARTIAL_PLAN:'1'}});
+  assert.equal(partialWatch.status, 1);
+  assert.equal(JSON.parse(partialWatch.stdout).lookupErrors[0].model, 'test/c:free');
   let partialPlan = '';
   let compareModels = '';
   let callLog = '';
