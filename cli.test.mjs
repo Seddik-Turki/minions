@@ -43,7 +43,10 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
     globalThis.fetch = async (target, options) => {
       if (target === url) return Response.json({data:['a','b','c'].map(x => ({...free,id:'test/'+x+':free'}))});
       if (target === url+'/test/c:free/endpoints' && process.env.TEST_PARTIAL_PLAN) return new Response('',{status:503});
-      if (target.startsWith(url+'/') && target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
+      if (target.startsWith(url+'/') && target.endsWith('/endpoints')) {
+        const endpoint = target.includes('/test/b:free/') ? {...free,provider_name:'Fixture Host'} : free;
+        return Response.json({data:{endpoints:[endpoint]}});
+      }
       if (target === 'https://openrouter.ai/api/v1/chat/completions' && process.env.ALLOW_TEST_PROBE) {
         const {messages,model} = JSON.parse(options.body);
         if (process.env.TEST_CALL_LOG) (await import('node:fs')).appendFileSync(process.env.TEST_CALL_LOG,model+'\\n');
@@ -131,6 +134,13 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
         TEST_PARTIAL_PLAN:partialPlan,ALLOW_TEST_PROBE:''},
       input:JSON.stringify({jsonrpc:'2.0',id:1,method,params})+'\n'
     }));
+  const upstream = rpc('tools/call',{name:'discover_openrouter',arguments:{byProvider:true}});
+  const grouped = JSON.parse(upstream.result.content[0].text);
+  assert.deepEqual(grouped.providers,[{provider:'Fixture Host',models:['test/b:free'],onlyNamedProviderFor:['test/b:free']}]);
+  assert.deepEqual(grouped.unnamedModels,['test/a:free','test/c:free']);
+  assert.equal(grouped.eligibleModels,3);
+  const invalidGrouping = rpc('tools/call',{name:'discover_openrouter',arguments:{byProvider:'false'}});
+  assert.equal(invalidGrouping.result.isError,true);
   assert.ok(rpc('resources/list',{}).result.resources.some(r=>r.uri===planUri));
   assert.ok(rpc('resources/templates/list',{}).result.resourceTemplates.some(r=>r.uriTemplate===planUri+'{/seed}{?since,check,model}'));
   assert.equal(rpc('resources/read',{uri:planUri+'/007'}).error.code,-32602);

@@ -7,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {delegate,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter,openRouterFreeModelId,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
+import {discoverOpenRouter,groupByUpstream,openRouterFreeModelId,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
@@ -89,7 +89,7 @@ const handle={type:'string',description:'ID returned by delegate or spawn'};
 tools.push(
   {name:'list_workspace',description:'List immediate filenames and subdirectories locally, optionally filtering by a filename substring. Pass selected authorized paths to delegate in files. Returns at most 100 entries.',inputSchema:{type:'object',additionalProperties:false,properties:{directory:{type:'string',default:'.'},query:{type:'string',maxLength:200}}}},
   {name:'discover_docs',description:'Find readable document paths in one public GitHub repository. All space-separated query terms must appear in the path. Pass returned commit URLs to delegate in publicDocs.',inputSchema:{type:'object',required:['repository'],additionalProperties:false,properties:{repository:{type:'string'},query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:10,default:3}}}},
-  {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{type:'object',properties:{model:{type:'string',description:'Optional exact publisher/model:free ID'}},additionalProperties:false}},
+  {name:'discover_openrouter',description:'Look up explicit free model variants with tool support and zero listed inference prices at OpenRouter endpoints. Returns published metadata and matching route IDs. No key or inference call needed.',inputSchema:{type:'object',properties:{model:{type:'string',description:'Optional exact publisher/model:free ID'},byProvider:{type:'boolean',description:'Group models by named upstream provider'}},additionalProperties:false}},
   {name:'session_usage',description:'List active workers and their current routes, worker tokens for this MCP process, and the latest observed Groq daily request and per-minute token quotas by model.',inputSchema:{type:'object',properties:{},additionalProperties:false}},
   {name:'review_answer',description:'Record an independently checked answer as accepted or incorrect. Identify its delegation and turn. A revised verdict replaces the earlier one in route scoring.',inputSchema:{type:'object',required:['delegationId','turn','verdict'],additionalProperties:false,properties:{delegationId:handle,turn:{type:'integer',minimum:1},verdict:{type:'string',enum:['accepted','incorrect']}}}},
   {name:'spawn',description:'Start an independent free worker and return its ID immediately. Use for parallel work while the parent continues.',inputSchema:tools[0].inputSchema},
@@ -232,7 +232,12 @@ async function respond(msg){
         else if(msg.params.name==='remember_capability') value=await remember(msg.params.arguments);
         else if(msg.params.name==='review_answer') value=await reviewAnswer(msg.params.arguments);
         else if(msg.params.name==='capabilities') value=await capabilityReport(msg.params.arguments);
-        else if(msg.params.name==='discover_openrouter') value=await discoverOpenRouter(msg.params.arguments?.model);
+        else if(msg.params.name==='discover_openrouter') {
+          const {model,byProvider=false}=msg.params.arguments ?? {};
+          if(typeof byProvider!=='boolean') throw Error('Expected byProvider to be a boolean');
+          const inventory=await discoverOpenRouter(model);
+          value=byProvider ? groupByUpstream(inventory) : inventory;
+        }
         else if(msg.params.name==='discover_docs') value=await discoverDocs(msg.params.arguments);
         else if(msg.params.name==='list_workspace') value=await listWorkspace(msg.params.arguments);
         else throw Error('Unknown tool');

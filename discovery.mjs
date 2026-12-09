@@ -27,7 +27,7 @@ async function metadata(url,signal) {
 // An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
 // selects it only after a live check; the provider dossier shows the same IDs. No g flag: test() stays stateless.
 export const openRouterFreeModelId=/^[\w.-]+\/[\w.-]+:free$/;
-export function groupByUpstream(models) {
+export function groupByUpstream({models, ...metadata}) {
   const groups = new Map();
   const unnamedModels = [];
   for (const row of models) {
@@ -40,7 +40,7 @@ export function groupByUpstream(models) {
       if (names.size === 1) group.onlyNamedProviderFor.push(row.model);
     }
   }
-  return {providers:[...groups.values()].sort((a,b) => a.provider.localeCompare(b.provider)), unnamedModels};
+  return {...metadata, eligibleModels:models.length, providers:[...groups.values()].sort((a,b) => a.provider.localeCompare(b.provider)), unnamedModels};
 }
 
 export async function discoverOpenRouter(onlyModel,signal) {

@@ -9,7 +9,7 @@ import {discoverOpenRouter, groupByUpstream} from './discovery.mjs';
 
 test('upstream summary counts distinct provider names for each model', () => {
   const rows = [{model:'one',providers:['A','A']},{model:'two',providers:['A','B']},{model:'three',providers:[]}];
-  assert.deepEqual(groupByUpstream(rows), {providers:[
+  assert.deepEqual(groupByUpstream({models:rows}), {eligibleModels:3, providers:[
     {provider:'A',models:['one','two'],onlyNamedProviderFor:['one']},
     {provider:'B',models:['two'],onlyNamedProviderFor:[]}
   ], unnamedModels:['three']});

@@ -1407,10 +1407,7 @@ else switch (command) {
       fail('Usage: free-sidekick discover openrouter [--model publisher/model:free] [--by-provider]');
     const {discoverOpenRouter, groupByUpstream} = await import('../discovery.mjs');
     const inventory = await discoverOpenRouter(options.model).catch(error => fail(error.message));
-    if (options['by-provider']) {
-      const {models, ...metadata} = inventory;
-      console.log(JSON.stringify({...metadata, eligibleModels:models.length, ...groupByUpstream(models)}, null, 2));
-    } else console.log(JSON.stringify(inventory, null, 2));
+    console.log(JSON.stringify(options['by-provider'] ? groupByUpstream(inventory) : inventory, null, 2));
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;
   }
