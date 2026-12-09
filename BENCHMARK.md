@@ -6144,6 +6144,19 @@ node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --request
 node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --model google/gemma-4-26b-a4b-it:free --check log --jsonl
 ```
 
+### When does a catalog refresh change a worker shortlist without adding a model?
+
+Two December 9 Models.dev snapshots held 10,051 and 10,055 listings. Joining by (provider ID, model key) gave seven additions, three removals and 67 retained keys with changed model records. The cost field changed in 58 retained records, the limit field in seven and the last_updated field in only one. A date-only monitor would miss at least 66 record changes.
+
+For an assignment requiring evidence of room for 64,000 input and 65,536 output tokens, six retained Volcengine coding-plan entries newly passed the Minions budget filter. The earlier listing for deepseek-v4-flash gave a context limit of 1,000,000 and output limit of 384,000 but omitted the input limit. The refreshed entry explicitly listed 1,048,576 input, 393,216 output and 1,048,576 context. This establishes a change in the available documentation. Runtime capacity, free access and answer quality require separate evidence.
+
+Given the two raw files as before.json and after.json, compare the same provider with and without the assignment's token budget. The first command reports zero additions and removals for that provider. The second reports six additions to the filtered shortlist and zero removals. Confirm that previousSha256 and sha256 are respectively c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e and 8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89.
+
+```sh
+free-sidekick discover leads --provider volcengine-coding-plan --since-catalog before.json after.json
+free-sidekick discover leads --provider volcengine-coding-plan --token-budget 64000,65536 --since-catalog before.json after.json
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
