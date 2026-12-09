@@ -7855,6 +7855,55 @@ for limit in range(1, 5):
           sum(n >= 5 for n in losses))
 ```
 
+### Which questions can still run when a shared figure is missing?
+
+Suppose a coordinator knows before dispatch that one paper-local image is unavailable. Holding every call that mentions the image also holds batches that only need the remaining attachments. A coordinator with the original numbered roster can build a fresh call from those unaffected batches, preserving each task's image order and rebuilding offsets into the smaller roster.
+
+The pinned archive has 289 distinct paper-local images. With each image withheld in turn, count a question as blocked if any of its batches is held. The last two columns sum over separate outage scenarios.
+
+| Maximum batches per call | Outages where splitting frees a question | Additional batches ready | Additional complete questions ready |
+| ---: | ---: | ---: | ---: |
+| 1 | 0 | 0 | 0 |
+| 2 | 70 | 70 | 70 |
+| 3 | 78 | 86 | 86 |
+| 4 | 81 | 97 | 97 |
+
+For paper `1903.10318`, one four-batch call uses three images. Only the first task needs `5-Table3-1.png`. If that attachment is missing, two other tasks can use Figure 1 and a third can use Table 1. All three questions still have their complete image inputs. These counts measure dispatch readiness; answer quality and recovery time require a worker trial.
+
+Run from the package root with `archive` set to the pinned archive path.
+
+```python
+script = "bench/plan-qasper-figure-batches.py"
+import json
+import subprocess
+import sys
+from collections import Counter
+
+def export(*flags):
+    return subprocess.check_output([sys.executable, script, str(archive), *flags])
+
+batches = json.loads(export("--number-batches"))["batches"]
+required = {(b["paperId"], b["questionId"], b["batchNumber"]): set(b["images"])
+            for b in batches}
+assets = sorted({(paper, image) for (paper, _, _), images in required.items() for image in images})
+for limit in range(1, 5):
+    calls = [json.loads(line) for line in export("--shared-figure-calls", str(limit)).splitlines()]
+    extra_batches = extra_questions = 0
+    histogram = Counter()
+    worst = (0, "", "")
+    for paper, image in assets:
+        blocked = {key for key, images in required.items() if key[0] == paper and image in images}
+        held = {(p, q, n) for p, names, tasks in calls if p == paper and image in names
+                for q, n, _, _ in tasks}
+        assert blocked <= held
+        extra = len(held - blocked)
+        histogram[extra] += 1
+        extra_batches += extra
+        extra_questions += len({key[:2] for key in held} - {key[:2] for key in blocked})
+        worst = max(worst, (extra, paper, image))
+    print(limit, len(assets), sorted(histogram.items()), extra_batches, extra_questions, worst)
+```
+
 ### Which image does a question-local citation identify in a shared call?
 
 The grouped packet contains one ordered attachment list and an ordered list of offsets for each question. Suppose a worker cites the first, second or third image *for its question*. Resolve that one-based ordinal by looking up `images[offsets[ordinal - 1]]` after checking `1 <= ordinal <= len(offsets)`. Using the ordinal directly against the call's attachment list can select a different table. Both lookups are always in bounds for valid question-local ordinals in these packets.
