@@ -5072,3 +5072,38 @@ for i in (0, 1):
     print(min(totals), max(totals), sum(totals))
 print(Counter(len(exchange) // 2 for _, exchange in trials))
 ```
+
+### Can a worker update next month's roster from last month's schedule?
+
+Across 33 consecutive airport-month transitions in the pinned 2013 flights export, 31 destination rosters changed. Three changed membership while retaining the same length. A coordinator checking only the number of destinations would miss those three changes.
+
+With the exact previous month's roster held by both sides, workers sent 74 additions and 55 removals over the year. One update per airport-month cost **646 tokens** across the 33 replies, compared with **6,153 tokens** for 33 complete replacement rosters. Applying each update and sorting the destination IDs reproduced the complete new roster in every case. Both formats include the target month and airport, charge a reply even for an unchanged roster, and exclude the January starting rosters, request messages and integrity checks. A coordinator that skips an update needs to establish a common baseline again before applying later changes.
+
+Run with the flight-rate `parts`, compact JSON `body` and `token_cost` helpers above.
+
+```python
+full_updates, patches = [], []
+changed = equal_length_changes = added_count = removed_count = 0
+for origin in ("EWR", "JFK", "LGA"):
+    previous = None
+    for month in range(1, 13):
+        current = sorted(d for (m, d), cells in parts.items()
+                         if m == month and cells[origin, True] + cells[origin, False])
+        if previous is not None:
+            added = sorted(set(current) - set(previous))
+            removed = sorted(set(previous) - set(current))
+            added_count += len(added)
+            removed_count += len(removed)
+            changed += previous != current
+            equal_length_changes += previous != current and len(previous) == len(current)
+            full_updates.append(body(month, origin, current))
+            packet = body(month, origin, removed, added)
+            patches.append(packet)
+            m, airport, drop, include = json.loads(packet)
+            assert (m, airport) == (month, origin)
+            restored = sorted((set(previous) - set(drop)) | set(include))
+            assert restored == current
+        previous = current
+print(len(patches), changed, equal_length_changes, added_count, removed_count)
+print(token_cost(full_updates), token_cost(patches))
+```
