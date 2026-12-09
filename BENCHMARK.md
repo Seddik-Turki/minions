@@ -8157,3 +8157,55 @@ for name, initial, growth in [('fixed16', 16, 1), ('double1', 1, 2), ('finish', 
     strategies.append((name, turns))
 subprocess.run(['node', '-e', tokenize], input=json.dumps(strategies), text=True, check=True)
 ```
+
+### Can the coordinator batch dates and keep the same witnesses?
+
+Send LGA a batch of dates. For each date, its worker finishes the backward scan and returns a one-based row position or `null`. Send only unresolved dates to JFK, then to EWR. The request is `[airport,[[month,day],...]]` in calendar order. Each worker looks up its local roster length and scans the entire group. Reply positions follow the order of dates in that request. The shared snapshot and the scan rule are already known to each worker.
+
+| Maximum dates per request | Request/reply pairs | Request tokens | Reply tokens | Total body tokens | Largest reply in tokens |
+|---|---:|---:|---:|---:|---:|
+| One date, explicit scan range (previous replay) | 399 | 4,788 | 798 | 5,586 | 2 |
+| 16 dates, whole groups | 26 | 1,752 | 792 | 2,544 | 33 |
+| 64 dates, whole groups | 8 | 1,644 | 771 | 2,415 | 127 |
+| 365 dates, whole groups | 3 | 1,614 | 765 | 2,379 | 701 |
+
+All three batch sizes preserved the airport and row position for each of the 363 witnesses and the same two negative dates. Batching 64 dates cost 36 more tokens in total than issuing one request per airport, while reducing the largest reply from 701 to 127 tokens. The comparison with single-date requests includes the effect of omitting explicit bounds. The comparison among batched policies keeps the wire format fixed. Figures use compact JSON with a final LF per body and exclude instructions and envelopes.
+
+Replay after the previous block.
+
+```python
+truth = {(q[1], q[2]): (q[0], a) for q, a in dict(strategies)['finish'] if a is not None}
+batches = []
+for cap in (16, 64, 365):
+    pending = sorted((int(m), int(d)) for m, d in dates)
+    turns, recovered = [], {}
+    for site in ('LGA', 'JFK', 'EWR'):
+        unresolved = []
+        for i in range(0, len(pending), cap):
+            request = [site, pending[i:i+cap]]
+            airport, group = json.loads(json.dumps(request))
+            reply = []
+            for m, d in group:
+                rows = days[airport, str(m), str(d)]
+                reply.append(next((j for j in range(len(rows), 0, -1) if rows[j-1]), None))
+            turns.append((request, reply))
+            for date, witness in zip(group, json.loads(json.dumps(reply)), strict=True):
+                if witness is None:
+                    unresolved.append(tuple(date))
+                else:
+                    recovered[tuple(date)] = (airport, witness)
+        pending = unresolved
+    assert recovered == truth and set(pending) == {(5, 17), (11, 28)}
+    batches.append((cap, turns))
+count_batches = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const size = body => enc.encode(JSON.stringify(body) + '\\n').length;
+for (const [cap, turns] of JSON.parse(require('node:fs').readFileSync(0, 'utf8'))) {
+    const requests = turns.reduce((total, [q]) => total + size(q), 0);
+    const replies = turns.map(([,a]) => size(a));
+    const replyTotal = replies.reduce((a,b) => a+b, 0);
+    console.log(cap, turns.length, requests, replyTotal, requests + replyTotal, Math.max(...replies));
+}
+"""
+subprocess.run(['node', '-e', count_batches], input=json.dumps(batches), text=True, check=True)
+```
