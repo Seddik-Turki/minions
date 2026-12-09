@@ -130,6 +130,14 @@ If GitHub returns 404 while signed out, use a checkout you already have or sign 
 3. **Check the receipt.** Look for `verified: true`, the serving provider and model, and the current host in `registeredHosts`. If the probe fails, use the reported reason and `node bin/free-sidekick.mjs doctor --workspace "<project>"` to choose the next step.
 4. **Verify from the host.** If registration succeeded but the delegation tool is missing, report the successful probe and ask the user to reopen the project. Once the tool appears, delegate a short synthetic log from that project. Check the returned citation against its source line before reporting setup complete.
 
+For a repeatable first delegation, set `compact: false` to see tool use and pass the three lines below as `terminalOutput`. Ask the worker to read the capture, name the failed stage, quote the failure line and cite its line number. Keep the expected result in the host. Check that the receipt records a `read_file` call and the answer quotes `bundle failed exit 17` at `terminal:3`.
+
+```text
+cache retry started
+cache retry succeeded
+bundle failed exit 17
+```
+
 <details>
 <summary>GitHub returns 404 or asks for credentials</summary>
 
