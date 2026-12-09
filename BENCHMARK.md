@@ -5475,3 +5475,44 @@ for threshold in (100, 150, 200):
             totals[i] += n
     print(threshold, positives, *totals)
 ```
+
+### Does stopping early change next month's audit roster?
+
+Let the coordinator choose the five destinations again each month using only its own reply history. It starts February with no counts. A destination skipped this month retains its last observed count. For an unseen destination the scheduling score starts at zero. Ask the busiest selected destination first and stop once the preceding bounds settle the threshold. A full-audit control updates all five counts every month.
+
+| Threshold | Replies | Flight rows audited | Missing delays in received counts | Months with a different roster vs. control | Monthly verdicts changed vs. control |
+|---|---:|---:|---:|---:|---:|
+| Full audit control | 55 | 70,271 | 1,776 | 0 | — |
+| 100 | 36 | 50,464 | 1,216 | 9 | 0 |
+| 150 | 46 | 62,950 | 1,507 | 9 | 0 |
+| 200 | 49 | 63,832 | 1,620 | 0 | 0 |
+
+At 100, early stopping saved 19 replies and audited 19,807 fewer flight rows. The full-count control recorded 560 more missing delays. The first roster change came in April, when the coordinator chose LAX in place of FLL. Allowing the roster to change took 36 replies across the eleven months, two more than stopping on the fixed rosters in the preceding table. Every threshold decision was exact for its assigned roster. Agreement with the control across different rosters is an observation on this export and could change on another schedule.
+
+Run with the preceding stopping rule and cold-start assignments.
+
+```python
+for threshold in (100, 150, 200):
+    last_seen = {}
+    replies = rows = found = changed = flipped = 0
+    first_change = None
+    for month, full_roster in enumerate(assignments["none"], 2):
+        available = [d for m, d in scheduled if m == month]
+        chosen = sorted(available, key=lambda d: (-last_seen.get(d, 0), -scheduled[month, d], d))[:5]
+        order = sorted(chosen, key=lambda d: (-scheduled[month, d], d))
+        used, verdict = requests_until_decided(month, order, threshold)
+        for d in order[:used]:
+            last_seen[d] = missing[month, d]
+            rows += scheduled[month, d]
+            found += last_seen[d]
+        replies += used
+
+        # Full counts below are for scoring only.
+        assert verdict == (sum(missing[month, d] for d in chosen) >= threshold)
+        flipped += verdict != (sum(missing[month, d] for d in full_roster) >= threshold)
+        if set(chosen) != full_roster:
+            changed += 1
+            if first_change is None:
+                first_change = (month, sorted(full_roster - set(chosen)), sorted(set(chosen) - full_roster))
+    print(threshold, replies, rows, found, changed, flipped, first_change)
+```
