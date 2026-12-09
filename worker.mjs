@@ -741,7 +741,9 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
     const record=lines[index];
-    const entry={file,line,text:record.slice(0,300),...(record.length>300?{truncated:true}:{})};
+    // A code point beginning at index 299 can extend past the excerpt boundary.
+    const end=record.codePointAt(299)>0xffff ? 299 : 300;
+    const entry={file,line,text:record.slice(0,end),...(record.length>300?{truncated:true}:{})};
     const size=JSON.stringify(entry).length+1;
     if(excerpts.length>=6 && size>extraSpace) continue;
     excerpts.push(entry);

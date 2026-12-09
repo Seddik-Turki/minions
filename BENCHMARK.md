@@ -7612,7 +7612,7 @@ In one live five-line synthetic capture, a Groq worker (openai/gpt-oss-120b) ide
 
 ### When does a citation excerpt preserve the end of a source line?
 
-The worker's citation extractor retains the first 300 JavaScript UTF-16 code units and marks longer records as truncated. Across the 1,324,123 source lines in the pinned upgrade tickets, 163 exceeded that limit. All 199 trailing-whitespace findings fit in full. Reading the last character of each excerpt happened to give the correct verdict for every line in this corpus, including the 163 long ones.
+The worker's citation extractor retains up to 300 JavaScript UTF-16 code units and marks longer records as truncated. If a surrogate pair straddles the cutoff, the excerpt ends before that character. Across the 1,324,123 source lines in the pinned upgrade tickets, 163 exceeded that limit. All 199 trailing-whitespace findings fit in full. Reading the last character of each excerpt happened to give the correct verdict for every line in this corpus, including the 163 long ones.
 
 A coordinator can verify a line-ending claim from a complete excerpt. For a truncated excerpt, request the original record or its exact final character, bound to the same release, file and line. Two 301-character records show why: 299 copies of `x`, a space and `y` yield an excerpt ending in a space although the line is clean. Conversely, 300 copies of `x` followed by a tab hide the finding. At exactly 300 code units the full record is available. The count below applies the extractor's width to each source line independently, before any limit on the number of cited lines per answer.
 

@@ -920,6 +920,15 @@ test('saved JSON terminal citations resolve to the captured records', async t =>
     const result=await delegate({task:'Check blank records',terminalOutput:['first','','last',''].join(ending),onlyRoute:'groq'});
     assert.deepEqual(result.sourceLines.map(({line,text})=>[line,text]),[[2,''],[3,'last']]);
   }
+  answer='terminal:1 terminal:2 terminal:3';
+  const emoji=String.fromCodePoint(0x1f680);
+  const exact='x'.repeat(298)+emoji, split='x'.repeat(299)+emoji;
+  const unicode=await delegate({task:'Check the cited records',onlyRoute:'groq',terminalOutput:[exact,split,exact+'y'].join('\n')});
+  assert.deepEqual(unicode.sourceLines,[
+    {file:'<terminal>',line:1,text:exact},
+    {file:'<terminal>',line:2,text:'x'.repeat(299),truncated:true},
+    {file:'<terminal>',line:3,text:exact,truncated:true}
+  ]);
   answer='other/terminal:1 preterminal:2 terminal:99 terminal:4oops';
   assert.deepEqual((await run()).sourceLines ?? [],[]);
 });
