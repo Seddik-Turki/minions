@@ -1091,6 +1091,76 @@ variants = {s: packets(s) for s in (0, 1, 10, 100)}
 subprocess.run(["node", "-e", counter], input=json.dumps(variants), text=True, check=True)
 ```
 
+### Can a coordinator stop asking airports once the ranking is certain?
+
+After the rounded reports arrive, each unresolved carrier pair nominates one airport sum to fetch. Choose the sum whose allowed range contributes the most uncertainty to its carrier's citywide mean: divide its integer-sum interval width by that carrier's total recorded flights. Break ties by airport and then report row. Combine duplicate requests, send one list per affected airport, update the bounds and repeat. The parent chooses requests from the reports and replies it holds. The raw sums are used by the simulated workers to answer and by the replay to check the final order.
+
+| Display precision | Exact sums returned per successive round | Request bodies | Request tokens | Reply tokens | Total including initial reports |
+|---|---|---:|---:|---:|---:|
+| Whole minutes | 38, 25, 13, 5, 3, 2 | 16 | 188 | 263 | 3,859 |
+| Tenths | 5, 3, 1, 1 | 6 | 26 | 35 | 3,470 |
+| Hundredths | None | 0 | 0 | 0 | 3,565 |
+
+All 513 comparisons were certified. At tenths precision this policy fetched 10 airport sums instead of 28 and saved 80 body tokens against the one-round follow-up. It required four sequential follow-up rounds. With whole-minute displays it fetched 86 sums instead of 188, yet sending exact sums from the start was still 166 tokens cheaper. The replay measures no wall-clock latency and makes no optimality claim.
+
+Append to the preceding token replay:
+
+```python
+def selective(scale):
+    initial = variants[scale][0]
+    cells = defaultdict(list)
+    ordered = {}
+    for airport, packet in zip(("EWR", "JFK", "LGA"), initial, strict=True):
+        ordered[airport] = []
+        for i, (m, c, shown, n) in enumerate(json.loads(packet), 1):
+            low = ceil(Fraction(n * (2 * shown - 1), 2 * scale))
+            high = ceil(Fraction(n * (2 * shown + 1), 2 * scale)) - 1
+            cell = [airport, i, low, high, n]
+            cells[m, c].append(cell)
+            ordered[airport].append((m, c))
+    requests, replies, sizes = [], [], []
+    while True:
+        wanted = defaultdict(set)
+        settled = 0
+        for m in range(1, 13):
+            eligible = sorted(k for k in cells if k[0] == m and len(cells[k]) >= 2
+                              and sum(row[4] for row in cells[k]) >= 100)
+            for a, b in combinations(eligible, 2):
+                limits, choices = [], []
+                for k in (a, b):
+                    rows = cells[k]
+                    count = sum(row[4] for row in rows)
+                    limits.append(tuple(Fraction(sum(row[j] for row in rows), count) for j in (2, 3)))
+                    choices.extend((Fraction(high-low, count), airport, i)
+                                   for airport, i, low, high, n in rows)
+                (al, ah), (bl, bh) = limits
+                if ah < bl or bh < al or al == ah == bl == bh:
+                    verdict = -1 if ah < bl else 1 if bh < al else 0
+                    settled += 1
+                    assert verdict == order(exact[a], exact[b])
+                    continue
+                width, airport, i = min(choices, key=lambda v: (-v[0], v[1], v[2]))
+                assert width > 0
+                wanted[airport].add(i)
+        if not wanted:
+            assert settled == comparisons
+            break
+        sizes.append(sum(map(len, wanted.values())))
+        for airport, ids in sorted(wanted.items()):
+            requests.append(body(sorted(ids)))
+            keys = [ordered[airport][i-1] for i in json.loads(requests[-1])]
+            replies.append(body([local[(airport,) + k][0] for k in keys]))
+            for k, s in zip(keys, json.loads(replies[-1]), strict=True):
+                row = next(row for row in cells[k] if row[0] == airport)
+                assert row[2] <= s <= row[3]
+                row[2] = row[3] = s
+    print(scale, sizes, len(requests))
+    return [initial, requests, replies]
+
+subset = {s: selective(s) for s in (1, 10, 100)}
+subprocess.run(["node", "-e", counter], input=json.dumps(subset), text=True, check=True)
+```
+
 ### Can workers merge airport medians the same way as means?
 
 For the same 117 airline-months, the median of the reporting airports' median delays agreed with the median flight delay in **44 groups** and differed in **73**. For 9E in January, the airport medians were −1, −4 and 0 minutes. Their middle value was −1 minute. The median across individual flights was −4 minutes.
