@@ -39,13 +39,20 @@ def plan(papers):
     return batches
 
 
-def assign_workers(batches, workers):
+def assign_workers(batches, workers, balance_images=False):
     sizes = Counter(batch["paperId"] for batch in batches)
-    loads = [0] * min(workers, len(sizes))
+    extra = Counter()
+    if balance_images:
+        for batch in batches:
+            extra[batch["paperId"]] += len(batch["images"]) - 1
+    order = sorted(sizes, key=lambda paper: (extra[paper], sizes[paper]), reverse=True)
+    loads = [(0, 0)] * min(workers, len(sizes))
     owner = {}
-    for paper, size in sizes.most_common():
+    for paper in order:
         worker = min(range(len(loads)), key=loads.__getitem__)
-        loads[worker] += size
+        weight, count = loads[worker]
+        size = sizes[paper]
+        loads[worker] = (weight + size + extra[paper], count + size)
         owner[paper] = worker + 1
     for batch in batches:
         batch["worker"] = owner[batch["paperId"]]
@@ -56,7 +63,11 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--workers", type=int,
                         help="assign each paper to one numbered worker, largest batch counts first")
+    parser.add_argument("--balance-images", action="store_true",
+                        help="schedule papers with extra attachments first and balance image counts")
     args = parser.parse_args()
+    if args.balance_images and args.workers is None:
+        parser.error("--balance-images requires --workers")
     if args.workers is not None and args.workers < 1:
         parser.error("--workers must be a positive integer")
     try:
@@ -70,7 +81,7 @@ def main():
         parser.exit(1, f"{exc}\n")
     batches = plan(papers)
     if args.workers is not None:
-        assign_workers(batches, args.workers)
+        assign_workers(batches, args.workers, args.balance_images)
     print(json.dumps({"archiveSha256": ARCHIVE_SHA256, "batches": batches},
                      separators=(",", ":")))
 

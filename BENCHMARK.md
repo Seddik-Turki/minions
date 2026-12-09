@@ -6470,6 +6470,8 @@ With **eight private three-slot caches**, distributing successive batches round-
 
 To balance this workload offline, pass `--workers 8` to the figure planner. It assigns papers in descending batch count to the least-loaded worker, breaking paper ties in archive order and worker ties by ascending worker number. Each batch retains its original position and gains a one-based `worker` field. On this archive the eight workers receive 33, 32, 32, 32, 32, 32, 32 and 32 batches and still fetch 289 images in total with three slots apiece. Both counts attain their lower bounds: 257 batches across eight workers require one to receive at least 33, and the assignments reference 289 distinct paper images.
 
+The batch-balanced plan gives two workers 43 image attachments apiece. With `--workers 8 --balance-images`, schedule papers first by attachments beyond the first in each batch, then by batch count, both descending. Assign each paper to the worker with the fewest attachments so far, then the fewest batches, then lowest worker number. The resulting maxima are 41 attachments and 33 batches. Both attain the ceiling of their respective averages (322 attachments and 257 batches across eight workers). This counts an attachment each time a question requests it, regardless of whether the executor has cached the image.
+
 Save the figure planner's JSON as `plan.json`, then run:
 
 ```python
