@@ -7600,6 +7600,50 @@ print(shared)
 assert shared == {"kimi-k2.7-code": [(229376, "alibaba-token-plan"), (229376, "alibaba-token-plan-cn")]}
 ```
 
+### Does a second catalog provider identify a second API hostname?
+
+At 922,000 input tokens with 4,096 reserved for the reply, nine eligible model keys belong to GitLab and one to Nano-GPT. Only Nano-GPT publishes an API hostname in this catalog snapshot. Losing either provider ID leaves at least one model key. Losing one hostname could leave **zero or one** in the worst case, depending on where the unlisted endpoint belongs.
+
+| Input tokens | Published distinct API hostnames | Eligible GitLab keys with unknown hostname | Worst single-host outage, possible surviving key counts (min–max) |
+| ---: | ---: | ---: | ---: |
+| 32,768 | 6 | 11 | 4–5 |
+| 229,376 | 4 | 11 | 2–3 |
+| 229,377 | 1 | 11 | 0–1 |
+| 922,000 | 1 | 9 | 0–1 |
+
+The scenario assumes one API hostname per catalog provider and removes every listing assigned to a failed hostname. GitLab is the only eligible provider without a published hostname at these budgets. Assign its listings in turn to each observed hostname and to one new hostname. For each assignment, remove each hostname in turn and count the distinct surviving model keys. Both endpoints of each reported range occur in this enumeration. Actual services may route through several hosts or share upstream infrastructure. For a task requiring an independently reachable fallback, verify the endpoints and exercise failover before relying on the shortlist.
+
+Replay against the same earlier raw catalog as the preceding study.
+
+```python
+import json, subprocess, sys
+from collections import defaultdict
+
+def host_outage_range(inputs):
+    raw = subprocess.check_output(["node", "bench/survey-provider-leads.mjs",
+        "--show-api-host", "--exclude-deprecated", "--token-budget", f"{inputs},4096", sys.argv[1]])
+    report = json.loads(raw)
+    assert report["sha256"] == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+    known = defaultdict(set)
+    unknown = []
+    for lead in report["leads"]:
+        if lead["apiHostname"] is None:
+            unknown.append(lead)
+        else:
+            known[lead["apiHostname"]].update(lead["models"])
+    assert [lead["catalogProviderId"] for lead in unknown] == ["gitlab"]
+    results = []
+    for location in [*known, None]:
+        groups = {host: set(keys) for host, keys in known.items()}
+        groups.setdefault(location, set()).update(unknown[0]["models"])
+        results.append(min(len(set().union(*(keys for host, keys in groups.items() if host != lost)))
+                           for lost in groups))
+    return len(known), len(unknown[0]["models"]), min(results), max(results)
+
+for size in (32768, 229376, 229377, 922000):
+    print(size, host_outage_range(size))
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
