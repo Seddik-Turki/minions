@@ -4390,3 +4390,44 @@ for month, events in sorted(rows.items()):
     for tag in sorted(frequent ^ widespread):
         print(tag.decode(), events[tag], reach[tag], 1 + sum(n > events[tag] for n in events.values()), 1 + sum(n > reach[tag] for n in reach.values()))
 ```
+
+### How many distinct-node counts does the host need if event totals are already available?
+
+Across six months, the coordinator recovered all 19 entries in the monthly top-three lists by requesting **23 of the 99** distinct-node counts. Start with complete per-tag event totals over rows with known nodes. Ask for exact node counts in descending order of event total. After at least three answers, stop when the next tag's event total is strictly below the third-largest measured node count. Each remaining tag can have at most one distinct node per event. Equality requires another lookup to preserve ties.
+
+| Month | Tags with events | Exact counts requested | Third-place node count | Largest event total among skipped tags |
+|---|---:|---:|---:|---:|
+| July | 17 | 3 | 512 | 207 |
+| August | 16 | 5 | 1,024 | 720 |
+| September | 16 | 3 | 1,024 | 478 |
+| October | 17 | 4 | 1,024 | 65 |
+| November | 21 | 5 | 1,024 | 230 |
+| December | 12 | 3 | 816 | 47 |
+
+In August, the fifth lookup recovered APPUNAV and completed the four-member result. The 76 avoided lookups count month/tag values. The number of physical log scans depends on how the worker obtains an exact monthly count. The replay uses sets from the preceding full scan to answer and verify each lookup.
+
+Run after the preceding alert-volume replay:
+
+```python
+def query_top_reach(events, distinct_count, k):
+    measured = {}
+    cutoff = 0
+    for tag in sorted(events, key=lambda t: (-events[t], t)):
+        if len(measured) >= k and events[tag] < cutoff:
+            break
+        measured[tag] = distinct_count(tag)
+        if len(measured) >= k:
+            cutoff = sorted(measured.values(), reverse=True)[k - 1]
+    return {tag: n for tag, n in measured.items() if n >= cutoff}, list(measured)
+
+for month, events in sorted(rows.items()):
+    reach = {tag: len(ids) for tag, ids in nodes[month].items()}
+    winners, asked = query_top_reach(events, reach.__getitem__, 3)
+    assert winners == {tag: reach[tag] for tag in top_tags(reach, 3)}
+    print(month.decode(), len(events), len(asked), min(winners.values()),
+          max((events[t] for t in events.keys() - set(asked)), default=0))
+
+winners, asked = query_top_reach({"A": 4, "B": 3, "C": 3, "D": 2},
+                                {"A": 3, "B": 3, "C": 3, "D": 1}.__getitem__, 2)
+assert winners == {"A": 3, "B": 3, "C": 3} and asked == ["A", "B", "C"]
+```
