@@ -6285,6 +6285,18 @@ assert counts == {(True, True): 454, (False, False): 8504, (False, True): 3, "mi
 assert len(output_only) == 457
 ```
 
+### Can a worker repair a research citation without changing its answer?
+
+A live trial on December 9, 2026 used paper `1802.03052` from the QASPER test v0.3 archive (SHA-256 `72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72`). Question `7d34cdd9cb1c988e218ce0fd59ba6a3b5de2024a` asks how many tables are in the tablestore. Annotation `8604bcc30a9b73a3263733f4583b6acce9849124` gives 62. The host supplied three paper paragraphs in order, S1P1, S7P2 and S14P1, one per terminal row, with the expected answer held back. This tests attribution with the evidence already present.
+
+Groq's `openai/gpt-oss-120b` read the capture and correctly returned 62 and S7P2. It rendered the line number as a formatted label and inserted Markdown emphasis into the quote. The host rejected that turn under the requested literal citation and exact-quote criteria. A follow-up on the same delegation asked for a raw JSON object with four fields and a contiguous quote. The reply parsed, its answer matched the annotation, its passage ID matched the supplied row, and its quote occurred verbatim on line 2:
+
+```json
+{"answer":"62","passageId":"S7P2","citation":"terminal:2","quote":"Our tablestore includes 62 such tables"}
+```
+
+Each turn made two requests and used `read_file`. The first recorded 1,172 input and 280 output tokens. The repair added 1,511 input and 225 output tokens, bringing the worker total to 3,188. This was one two-turn trial with no alternative prompt or host-token baseline.
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
