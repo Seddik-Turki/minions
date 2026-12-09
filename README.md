@@ -36,7 +36,7 @@ If you would use this on your next failed build, star Minions to find it again. 
 
 The orchestrator gives each worker a bounded task and the files it needs. It can start several with `delegate({ background: true, ... })` and collect the first finished results with `wait_many`. Each server supports **eight active workers at a time**. As workers finish, the parent can send more missions, subject to provider quotas.
 
-This keeps raw logs, screenshots and intermediate searches in worker sessions. The parent sees a finding it can check, leaving more context for the decisions that depend on earlier work.
+How much reaches the parent depends on what it would have read itself. In the 54-session Claude Code study, 16 explicit-delegation and direct-inspection pairs both passed strict grading. Seven pairs also had complete tool traffic on both sides. Delegation returned fewer tool-result bytes to the parent in five of those seven. Four of the five also used fewer combined host and worker tokens. Against the host choosing its own tools, delegation returned more bytes and used more combined tokens in all seven complete, passing pairs. Nine passing pairs per comparison lacked complete tool traffic. These byte counts measure text returned by tools, one part of the parent conversation. [Session receipt](bench/receipts/matched-direct-vs-minions-2026-11-29.json)
 
 
 ### How does Minions choose a worker for my task?
