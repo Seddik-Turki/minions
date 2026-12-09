@@ -45,14 +45,15 @@ function summarizeArm(report) {
   const combinedReportedTokens = sum([input, output, workerTokenBreakdown?.total]);
   const cacheReadTokens = tokens('cacheReadTokens');
   const cacheCreationTokens = tokens('cacheCreationTokens');
-  const combinedCacheInclusiveTokens = host === 'claude'
-    ? sum([combinedReportedTokens, cacheReadTokens, cacheCreationTokens]) : combinedReportedTokens;
+  const hostCacheInclusiveTokens = host === 'claude'
+    ? sum([input, output, cacheReadTokens, cacheCreationTokens]) : sum([input, output]);
+  const combinedCacheInclusiveTokens = sum([hostCacheInclusiveTokens, workerTokenBreakdown?.total]);
   return {
     host, completed, quality: score(answer), workerTokenBreakdown,
     maxToolResultTextBytes: hasPeaks ? turns.reduce((peak, turn) => Math.max(peak, turn[metric].maxResultTextBytes), 0) : null,
     toolResultTextBytes: completeTraffic ? sum(turns.map(turn => turn[metric].resultTextBytes)) : null,
     toolTrafficBytes: completeTraffic ? sum(turns.map(turn => turn[metric].totalBytes)) : null,
-    reportedInputTokens: input, reportedOutputTokens: output, combinedReportedTokens, combinedCacheInclusiveTokens,
+    reportedInputTokens: input, reportedOutputTokens: output, combinedReportedTokens, hostCacheInclusiveTokens, combinedCacheInclusiveTokens,
     ...(host === 'codex' && {uncachedInputTokens: completed ? sum(turns.map(turn => {
       const {inputTokens, cacheReadTokens} = turn;
       return Number.isSafeInteger(inputTokens) && Number.isSafeInteger(cacheReadTokens) && cacheReadTokens >= 0
@@ -69,6 +70,7 @@ function summarizeArm(report) {
 function difference(baseline, capture) {
   const delta = key => baseline[key] === null || capture[key] === null ? null : baseline[key] - capture[key];
   return {
+    hostCacheInclusiveTokens: delta('hostCacheInclusiveTokens'),
     combinedReportedTokens: delta('combinedReportedTokens'),
     combinedCacheInclusiveTokens: delta('combinedCacheInclusiveTokens'),
     maxToolResultTextBytes: delta('maxToolResultTextBytes'),

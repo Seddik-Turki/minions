@@ -592,6 +592,8 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
     assert.equal(incomplete.minions.workerTokenBreakdown,null);
     assert.equal(incomplete.baselineMinusMinionsCacheInclusivePercent,null);
     assert.equal(incomplete.minions.reportedInputTokens,8);
+    assert.equal(incomplete.minions.hostCacheInclusiveTokens,12);
+    assert.equal(incomplete.baselineMinusMinionsHostCacheInclusiveTokens,20);
   }
   workerCall.workerReceipts = [{legacyCallId:'original-tool-call',turn:null}];
   await writeFile(file, JSON.stringify([baseline,minions]));
@@ -617,6 +619,7 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   await writeFile(file, JSON.stringify([baseline,minions]));
   assert.equal(read().baselineMinusMinionsReportedTokens,null);
   assert.equal(read().initialUserTextMatch,null);
+  assert.equal(read().baselineMinusMinionsHostCacheInclusiveTokens,2);
   assert.throws(() => read('--require-prompt-match'), /initial user text digest in both summaries/);
   assert.equal(read().minions.workerTokenBreakdown,null);
   minions.initialUserTextSha256='b'.repeat(64);

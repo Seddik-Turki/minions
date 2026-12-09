@@ -1045,12 +1045,14 @@ else switch (command) {
           reportedOutputTokens: arm.reportedOutputTokens, cacheReadTokens: arm.cacheReadTokens,
           toolResultTextBytes: arm.toolResultTextBytes, maxToolResultTextBytes: arm.maxToolResultTextBytes,
           cacheCreationTokens: arm.cacheCreationTokens, combinedReportedTokens: arm.combinedReportedTokens,
+          hostCacheInclusiveTokens: arm.hostCacheInclusiveTokens,
           combinedCacheInclusiveTokens: arm.combinedCacheInclusiveTokens, workerTokenBreakdown: arm.workerTokenBreakdown
         });
         const percent = metric => baseline[metric] > 0 && baselineMinusCapture[metric] !== null
           ? 100 * baselineMinusCapture[metric] / baseline[metric] : null;
         console.log(JSON.stringify({host:baseline.host, initialUserTextMatch, baseline:usage(baseline),
           minions:usage(capture), baselineMinusMinionsReportedTokens:baselineMinusCapture.combinedReportedTokens,
+          baselineMinusMinionsHostCacheInclusiveTokens:baselineMinusCapture.hostCacheInclusiveTokens,
           baselineMinusMinionsCacheInclusiveTokens:baselineMinusCapture.combinedCacheInclusiveTokens,
           baselineMinusMinionsToolResultTextBytes:baselineMinusCapture.toolResultTextBytes,
           baselineMinusMinionsMaxToolResultTextBytes:baselineMinusCapture.maxToolResultTextBytes,
