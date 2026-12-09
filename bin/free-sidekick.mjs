@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {historyPath} from './history.mjs';
+import {appendObservation, historyPath, observations} from './history.mjs';
 import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
@@ -1239,7 +1239,7 @@ else switch (command) {
     let local;
     const localReasons={};
     if(usesLocal) {
-      const {listLocalEntries,inspectLocalRuntimeModel,isLocalServerModelId,probeToolUse}=await import('../local-runtimes.mjs');
+      const {listLocalEntries,inspectLocalRuntimeModel,isLocalServerModelId,localBase,probeToolUse}=await import('../local-runtimes.mjs');
       // --model without --runtime is the original Ollama flag: it names an Ollama model and never selects another runtime.
       const order=options.runtime ? [options.runtime] : options.model && mode==='local' ? ['ollama'] : localRuntimeIds;
       for(const id of order) {
@@ -1266,10 +1266,33 @@ else switch (command) {
             const names=listed.map(entry=>entry.name).filter(name=>isLocalServerModelId(name) && !/embed/i.test(name));
             // Recheck the saved selection first, sharing the same three-probe budget with replacements.
             const preferred = preferSaved && listed.some(entry => entry.name === chosen) && isLocalServerModelId(chosen) ? [chosen] : [];
+            const endpoint = localBase(id);
+            const memory = historyPath(workspace);
+            const failures = new Map();
+            for (const row of await observations(memory)) {
+              if (row.kind !== 'local_probe' || row.runtime !== id || row.endpoint !== endpoint || row.check !== 'record_marker') continue;
+              if (row.outcome === 'missing_tool_call') failures.set(row.model, Date.parse(row.time));
+              else if (row.outcome === 'passed') failures.delete(row.model);
+            }
+            const retryOrder = name => failures.get(name) || 0;
+            names.sort((a,b) => retryOrder(a) - retryOrder(b));
             const candidates=[...new Set([...preferred, ...names])];
             const batch=candidates.slice(0,3);
             for(const name of batch) {
-              try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
+              let outcome = 'passed';
+              try {
+                await probeToolUse(id,name);
+                local={id,model:name};
+              } catch(error) {
+                localReasons[id]=error.message;
+                outcome = error.code === 'missing_tool_call' ? 'missing_tool_call' : 'probe_error';
+              }
+              try {
+                await appendObservation(memory,{kind:'local_probe',runtime:id,endpoint,model:name,check:'record_marker',outcome});
+              } catch(error) {
+                process.stderr.write('free-sidekick: could not save local probe history (' + (error.code ?? error.message) + ')\n');
+              }
+              if(local) break;
             }
             if(!local && candidates.length>batch.length) {
               localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length]+'.';

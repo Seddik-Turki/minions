@@ -107,7 +107,7 @@ export async function probeToolUse(id, model, signal) {
   let args = call?.arguments;
   if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = null; } }
   if (call?.name !== 'record_marker' || args?.value !== marker)
-    throw Error('Model ' + model + ' on ' + runtime.label + ' did not make the requested tool call.');
+    throw Object.assign(Error('Model ' + model + ' on ' + runtime.label + ' did not make the requested tool call.'), {code:'missing_tool_call'});
 }
 // Verify a selection: reachable, listed, and able to call tools. Returns the capabilities Minions may claim.
 export async function connectLocalRuntime(id, model, signal) {

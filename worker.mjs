@@ -1,6 +1,6 @@
 import {probeNames} from './probe-fixture.mjs';
-import {currentSession, observations, annotateQuotaFreshness, probeReviewCutoff, utcTimestamp} from './bin/history.mjs';
-import {readFile, realpath, stat, mkdir, appendFile, opendir} from 'node:fs/promises';
+import {appendObservation, observations, annotateQuotaFreshness, probeReviewCutoff, utcTimestamp} from './bin/history.mjs';
+import {readFile, realpath, stat, opendir} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
@@ -533,8 +533,7 @@ export async function remember({model,capability,supported,source}) {
   return {recorded:true,model,capability,supported};
 }
 async function record(route, details) {
-  await mkdir(path.dirname(memory),{recursive:true});
-  await appendFile(memory,JSON.stringify({time:new Date().toISOString(),sessionId:currentSession(),route:route.profile,model:route.model,...details})+'\n');
+  await appendObservation(memory,{route:route.profile,model:route.model,...details});
 }
 // Routing history is advisory. A locked, full or read-only history file must never
 // turn a finished worker answer into a failed delegation.

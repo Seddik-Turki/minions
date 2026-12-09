@@ -1,7 +1,7 @@
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import {readFile} from 'node:fs/promises';
+import {appendFile, mkdir, readFile} from 'node:fs/promises';
 
 export function historyPath(workspace) {
   if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
@@ -39,6 +39,11 @@ export function annotateQuotaFreshness(limits, now = Date.now()) {
     if (Number.isFinite(reset)) snapshot[window] = {...value, resetPassed: reset <= now};
   }
   return snapshot;
+}
+
+export async function appendObservation(memory, fields) {
+  await mkdir(path.dirname(memory), {recursive:true});
+  await appendFile(memory, JSON.stringify({time:new Date().toISOString(), sessionId:currentSession(), ...fields})+'\n');
 }
 
 export async function observations(memory, {strict=false}={}) {
