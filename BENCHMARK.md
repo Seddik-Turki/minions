@@ -6964,3 +6964,53 @@ with tempfile.TemporaryDirectory() as scratch:
             assert worst == b['maxReplyBytes'] <= 1024
         print(pair, len(batches))
 ```
+
+### Can a coordinator reuse the batch boundaries with a different tokenizer?
+
+At 1,024 tokens both encodings need 50 batches for these 5,432 flight verdicts. Their boundaries differ: five replies from the o200k_base plan exceed the cap when counted with cl100k_base. Even the compact row for `VX/01/01` with label `clear` and a final LF takes nine tokens under o200k_base and ten under cl100k_base.
+
+| Planning encoding | Cap | Batches | Replies over cap under the other encoding | Peak under the other encoding |
+|---|---:|---:|---:|---:|
+| o200k_base | 256 | 201 | 14 | 280 |
+| o200k_base | 1,024 | 50 | 5 | 1,130 |
+| o200k_base | 2,048 | 25 | 3 | 2,270 |
+| cl100k_base | 256 | 202 | 0 | 255 |
+| cl100k_base | 1,024 | 50 | 0 | 1,022 |
+| cl100k_base | 2,048 | 25 | 0 | 2,048 |
+
+All six plans fit their selected encoding when the complete recorded verdict bodies were encoded. These counts cover the flight roster and the two allowed word labels. To reproduce, append this block to the flight-audit Python replay above with the same study tokenizer installed.
+
+```python
+js = r"""
+const fs = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const {rows, plans} = JSON.parse(fs.readFileSync(0,'utf8'));
+const enc = Object.fromEntries(['o200k_base','cl100k_base'].map(name => [name,getEncoding(name)]));
+for (const {cap,encoding,batches} of plans) {
+  const other = encoding === 'o200k_base' ? 'cl100k_base' : 'o200k_base';
+  let over = 0, peak = 0, next = 0;
+  for (const {start,endExclusive} of batches) {
+    if (start !== next || endExclusive <= start) throw Error('invalid batch range');
+    next = endExclusive;
+    const body = rows.slice(start,next).map(row => JSON.stringify(row)+'\n').join('');
+    if (enc[encoding].encode(body).length > cap) throw Error('budget exceeded with selected encoding');
+    const count = enc[other].encode(body).length;
+    over += Number(count > cap);
+    peak = Math.max(peak,count);
+  }
+  if (next !== rows.length) throw Error('incomplete plan');
+  console.log(encoding,cap,batches.length,over,peak);
+}
+"""
+with tempfile.TemporaryDirectory() as scratch:
+    spec = Path(scratch, 'spec.json')
+    spec.write_text(json.dumps(dict(ids=ids, labels=labels)), encoding='utf-8')
+    plans = []
+    for encoding in ('o200k_base', 'cl100k_base'):
+        for cap in (256, 1024, 2048):
+            cmd = ['node', checker, '--plan-jsonl-token-batches', spec, str(cap), encoding]
+            plan = json.loads(subprocess.check_output(cmd))
+            assert plan['encoding'] == encoding
+            plans.append(dict(cap=cap, **plan))
+    subprocess.run(['node','-e',js], input=json.dumps(dict(rows=rows, plans=plans)), text=True, check=True)
+```

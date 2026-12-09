@@ -771,6 +771,23 @@ test('JSON Lines token batches use the longest encoded verdict per ID', async t 
   assert.equal(short.status,1);
   assert.equal(short.stdout,'');
   assert.match(short.stderr,/requires .* reply tokens/);
+  await writeFile(spec,JSON.stringify({ids:['VX/01/01'],labels:['clear']}));
+  const plan = (...suffix) => spawnSync(process.execPath,
+    [checker,'--plan-jsonl-token-batches',spec,'9',...suffix],{encoding:'utf8'});
+  assert.equal(plan('o200k_base').stdout,plan().stdout);
+  assert.equal(JSON.parse(plan().stdout).batches[0].plannedReplyTokens,9);
+  const other = plan('cl100k_base');
+  assert.equal(other.status,1);
+  assert.equal(other.stdout,'');
+  assert.match(other.stderr,/requires 10 reply tokens/);
+  const larger = JSON.parse(execFileSync(process.execPath,
+    [checker,'--plan-jsonl-token-batches',spec,'10','cl100k_base'],{encoding:'utf8'}));
+  assert.equal(larger.encoding,'cl100k_base');
+  assert.equal(larger.batches[0].plannedReplyTokens,10);
+  const invalid = plan('unknown');
+  assert.equal(invalid.status,1);
+  assert.equal(invalid.stdout,'');
+  assert.match(invalid.stderr,/Expected token encoding/);
 });
 
 test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cut', async t => {

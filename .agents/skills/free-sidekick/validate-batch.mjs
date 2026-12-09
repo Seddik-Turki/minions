@@ -44,12 +44,16 @@ try {
   const tokenPlan = mode === '--plan-jsonl-token-batches';
   const batchPlan = tokenPlan || mode === '--plan-jsonl-batches';
   const capText = batchPlan ? args.shift() : undefined;
+  const encodingName = tokenPlan ? (args.shift() ?? 'o200k_base') : undefined;
+  if (tokenPlan && !['o200k_base', 'cl100k_base'].includes(encodingName)) {
+    throw Error('Expected token encoding o200k_base or cl100k_base.');
+  }
   const replyFiles = args;
   if (!specFile || ((mode === '--check-spec' || mode === '--jsonl-row-budget' || batchPlan) && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --plan-jsonl-token-batches SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -158,7 +162,7 @@ try {
           if (error.code !== 'MODULE_NOT_FOUND') throw error;
           throw Error('Token planning needs js-tiktoken. Run from a directory with js-tiktoken@1.0.21 installed.');
         }
-        const encoding = require(tokenizerPath).getEncoding('o200k_base');
+        const encoding = require(tokenizerPath).getEncoding(encodingName);
         rowSize = id => labels.reduce((max, label) => Math.max(max,
           encoding.encode(JSON.stringify([id,label]) + '\n', [], []).length), 0);
       }
@@ -177,7 +181,7 @@ try {
         batchSize += size;
       }
       if (start < ids.length) batches.push({start, endExclusive:ids.length, [sizeField]:batchSize});
-      console.log(JSON.stringify(tokenPlan ? {encoding:'o200k_base',batches} : {batches}));
+      console.log(JSON.stringify(tokenPlan ? {encoding:encodingName,batches} : {batches}));
     } else {
       const maxRowBytes = ids.reduce((max, id) => Math.max(max, overhead + valueBytes(id)), 0);
       console.log(JSON.stringify({maxRowBytes}));
