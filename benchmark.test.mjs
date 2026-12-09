@@ -480,6 +480,16 @@ test('usage compare reports a signed worker-inclusive difference and preserves u
   const pair = read();
   assert.deepEqual([pair.baseline.toolResultTextBytes,pair.minions.toolResultTextBytes,pair.baselineMinusMinionsToolResultTextBytes],[100,80,20]);
   assert.deepEqual([pair.baseline.maxToolResultTextBytes,pair.minions.maxToolResultTextBytes,pair.baselineMinusMinionsMaxToolResultTextBytes],[50,80,-30]);
+  const codexTurn = {...minions.results[0], codexItemTraffic:minions.results[0].parentToolTraffic};
+  delete codexTurn.parentToolTraffic;
+  for (const [results, message] of [
+    [[codexTurn], /Compare runs from the same host/],
+    [[minions.results[0], codexTurn], /mixed host traffic fields/],
+    [[{...codexTurn, parentToolTraffic:baseline.results[0].parentToolTraffic}], /mixed host traffic fields/]
+  ]) {
+    await writeFile(file, JSON.stringify([baseline, {...minions, results}]));
+    assert.throws(read, error => error.status === 1 && error.stdout === '' && message.test(error.stderr));
+  }
   const withBom = '\uFEFF' + JSON.stringify([baseline,minions]);
   for (const bytes of [Buffer.from(withBom), Buffer.from(withBom,'utf16le'), Buffer.from(withBom,'utf16le').swap16()]) {
     await writeFile(file, bytes);

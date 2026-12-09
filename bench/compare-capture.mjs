@@ -7,7 +7,8 @@ function summarizeArm(report) {
   if (!Array.isArray(turns) || !turns.length) throw Error('Expected a run with at least one turn');
   const host = turns[0].parentToolTraffic ? 'claude' : 'codex';
   const metric = host === 'claude' ? 'parentToolTraffic' : 'codexItemTraffic';
-  if (turns.some(turn => !turn[metric])) throw Error('Missing or mixed host traffic fields');
+  const otherMetric = host === 'claude' ? 'codexItemTraffic' : 'parentToolTraffic';
+  if (turns.some(turn => !turn[metric] || turn[otherMetric])) throw Error('Missing or mixed host traffic fields');
   const completed = turns.every(turn => turn.status === 'success');
   const sum = values => {
     if (!values.every(n => Number.isSafeInteger(n) && n >= 0)) return null;
