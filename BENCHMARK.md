@@ -7486,6 +7486,8 @@ The one-question planner produces 257 batches from 188 papers. Keep each batch i
 | 3 | 198 | 290 | 49 |
 | 4 | 195 | 289 | 49 |
 
+Export the shared calls with `python bench/plan-qasper-figure-batches.py ARCHIVE --shared-figure-calls 2`. Each JSON line includes the paper ID, ordered image filenames and tasks. Each task carries its question ID, one-based batch number, wording and zero-based offsets into that call's image list.
+
 Allowing two batches per call removes 52 planned calls. With four allowed, the plan sends each of the 289 distinct paper-local images once. The search minimizes calls first and attachments second, with no cross-paper grouping. These are input assignments. Whether a worker answers every question correctly in a shared call requires a separate inference trial.
 
 Run `python bench/plan-qasper-figure-batches.py ARCHIVE --number-batches` and load its JSON output as `plan`. The following replay searches every grouping per paper and checks that every question's original image list can be reconstructed from the combined packet. No paper in this archive has more than four batches.

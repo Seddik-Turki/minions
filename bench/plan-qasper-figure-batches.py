@@ -2,6 +2,8 @@
 
 import argparse
 from collections import Counter, defaultdict
+from functools import lru_cache
+from itertools import combinations
 import hashlib
 import io
 import json
@@ -159,14 +161,40 @@ def mixed_packet_lines(rows, max_bytes=None, minimize_bytes=False):
             start = end
 
 
+def figure_call(paper, group):
+    images = list(dict.fromkeys(image for batch in group for image in batch["images"]))
+    tasks = [[batch["questionId"], batch["batchNumber"], batch["question"],
+              [images.index(image) for image in batch["images"]]] for batch in group]
+    return [paper, images, tasks]
+
+
+def shared_calls(paper, batches, limit):
+    @lru_cache(None)
+    def best(pending):
+        if not pending:
+            return 0, 0, ()
+        options = []
+        for size in range(1, min(limit, len(pending)) + 1):
+            for others in combinations(pending[1:], size - 1):
+                group = (pending[0], *others)
+                images = {image for i in group for image in batches[i]["images"]}
+                if len(images) <= 3:
+                    rest = tuple(i for i in pending if i not in group)
+                    calls, loads, groups = best(rest)
+                    options.append((calls + 1, loads + len(images), (group,) + groups))
+        return min(options)
+
+    _, _, groups = best(tuple(range(len(batches))))
+    for group in groups:
+        yield figure_call(paper, [batches[i] for i in group])
+
+
 def retry_figure_batch(papers, paper_id, question_id, number):
     if paper_id not in papers:
         raise ValueError(f"Unknown paper ID: {paper_id}")
     for batch in plan({paper_id: papers[paper_id]}, number_batches=True):
         if batch["questionId"] == question_id and batch["batchNumber"] == number:
-            images = batch["images"]
-            task = [question_id, number, batch["question"], list(range(len(images)))]
-            return [paper_id, images, [task]]
+            return figure_call(paper_id, [batch])
     raise ValueError(f"No figure batch {number} for paper {paper_id} question {question_id}")
 
 
@@ -191,7 +219,14 @@ def main():
                         help="among plans with the fewest packets, minimize total serialized bytes")
     parser.add_argument("--paper-id", action="append", metavar="ID",
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
+    parser.add_argument("--shared-figure-calls", type=int, metavar="MAX_BATCHES",
+                        help="export one JSON line per shared call with at most three distinct images")
     args = parser.parse_args()
+    if args.shared_figure_calls is not None:
+        if args.shared_figure_calls < 1:
+            parser.error("--shared-figure-calls requires a positive batch limit")
+        if args.retry_figure_batch or args.workers is not None or args.include_mixed_evidence or args.mixed_evidence_jsonl:
+            parser.error("--shared-figure-calls exports standalone packets and cannot combine with other output modes")
     if args.retry_figure_batch:
         paper_id, question_id, raw_number = args.retry_figure_batch
         try:
@@ -240,13 +275,21 @@ def main():
         papers = {key: value for key, value in papers.items() if key in selected}
     mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
     try:
-        batches = plan(papers, mixed_evidence, number_batches=args.number_batches)
+        batches = plan(papers, mixed_evidence, number_batches=args.number_batches or args.shared_figure_calls is not None)
         if args.mixed_evidence_jsonl:
             packets = list(mixed_packet_lines(mixed_evidence, args.max_packet_bytes, args.minimize_bytes))
     except ValueError as exc:
         parser.exit(1, f"{exc}\n")
     if args.mixed_evidence_jsonl:
         sys.stdout.buffer.writelines(packets)
+        return
+    if args.shared_figure_calls is not None:
+        by_paper = defaultdict(list)
+        for batch in batches:
+            by_paper[batch["paperId"]].append(batch)
+        for paper, group in by_paper.items():
+            for packet in shared_calls(paper, group, args.shared_figure_calls):
+                sys.stdout.buffer.write((json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
         return
     if args.workers is not None:
         assign_workers(batches, args.workers, args.balance_images)
