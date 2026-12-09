@@ -197,6 +197,21 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   const focused = watchPlan('--since',cutoff,'--model','test/b:free');
   assert.equal(focused.pendingChecksAtStart, 2);
   assert.deepEqual(focused.exactLookup,{model:'test/b:free',status:'eligible_endpoint'});
+  for (const [check, pending] of [['coverage',0],['log',1],['sample',1]]) {
+    const cycle = watchPlan('--model','test/b:free','--since',cutoff,'--check',check);
+    assert.equal(cycle.selection.check, check);
+    assert.equal(cycle.pendingChecksAtStart, pending);
+  }
+  const logWatchArgs = [bin,'probe-watch','--cycles','2','--interval-seconds','1','--requests-per-cycle','2',
+    '--model','test/b:free','--check','log','--jsonl'];
+  const logWatch = execFileSync(process.execPath, logWatchArgs, {cwd:dir,encoding:'utf8',
+    env:{...process.env,NODE_OPTIONS:'--import='+pathToFileURL(mock).href,SIDEKICK_MEMORY:path.join(dir,'log-watch.ndjson'),
+      SIDEKICK_OPENROUTER_FREE_KEY:'fixture-key',TEST_LOG_MODEL:'test/b:free',ALLOW_TEST_PROBE:'1'}});
+  const [initialCycle, resumedCycle] = logWatch.trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(initialCycle.runs.map(r => [r.model,r.check,r.verdict]), [['test/b:free','log','accepted']]);
+  assert.equal(initialCycle.requestsUsed, 2);
+  assert.equal(resumedCycle.pendingChecksAtStart, 0);
+  assert.equal(resumedCycle.requestsUsed, 0);
   const absent = watchPlan('--model','test/absent:free');
   assert.equal(absent.pendingChecksAtStart, 0);
   assert.equal(absent.exactLookup.status, 'not_listed');

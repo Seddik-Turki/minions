@@ -853,7 +853,7 @@ Commands:
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route
-  probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID]
+  probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID] [--check log|coverage|sample|auto]
                                                Periodically check new OpenRouter models`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
@@ -1420,22 +1420,24 @@ else switch (command) {
     const cycles = Number(options.cycles), interval = Number(options['interval-seconds']);
     const requests = Number(options['requests-per-cycle']);
     const selection = [];
-    for (const name of ['since','fixture-seed','model']) {
+    const selectors = ['since','fixture-seed','model','check'];
+    for (const name of selectors) {
       if (options[name] === undefined) continue;
       if (typeof options[name] !== 'string' || !options[name].trim() ||
           rest.filter(arg => arg.split('=')[0] === '--'+name).length !== 1)
         fail('Supply one value for --'+name);
       selection.push('--'+name, options[name]);
     }
+    if (options.check === undefined) selection.push('--check','auto');
     if (options['fixture-seed'] === undefined) selection.push('--fixture-seed','0');
     if (!valid || options._.length || (options.jsonl !== undefined && options.jsonl !== true) ||
-        Object.keys(options).some(k => k !== '_' && !['jsonl','since','fixture-seed','model'].includes(k) && !names.includes(k)) ||
+        Object.keys(options).some(k => k !== '_' && k !== 'jsonl' && !selectors.includes(k) && !names.includes(k)) ||
         cycles < 1 || interval < 1 || interval > 2147483 || !Number.isSafeInteger(cycles * requests))
-      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID]');
+      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl] [--since UTC] [--fixture-seed N] [--model ID] [--check log|coverage|sample|auto]');
     for (let cycle = 0; cycle < cycles; cycle++) {
       if (cycle) await new Promise(resolve => setTimeout(resolve, interval * 1000));
       const child = spawnSync(process.execPath, [binPath, 'probe', '--unreviewed-openrouter',
-        '--check', 'auto', ...selection, '--max-checks', '1', '--max-requests',
+        ...selection, '--max-checks', '1', '--max-requests',
         String(requests), '--summary'], {stdio:['inherit','pipe','inherit'], encoding:'utf8', windowsHide:true});
       if (child.error) fail(child.error.message);
       const batch = child.stdout ? JSON.parse(child.stdout) : null;
