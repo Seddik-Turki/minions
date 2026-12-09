@@ -840,6 +840,7 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage history-path [--workspace DIR]  Print the resolved worker history path
+  research search <heading words>               Find up to 20 matching benchmark headings and their source lines
   usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json]  Local worker and capture usage
@@ -869,6 +870,29 @@ const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isH
 const options = parseArgs(rest);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'research': {
+    const [action,...query]=options._;
+    const terms=query.join(' ').trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if(action!=='search' || !terms.length || Object.keys(options).some(key=>key!=='_'))
+      fail('Usage: free-sidekick research search <heading words>');
+    const file=path.join(packageRoot,'BENCHMARK.md');
+    const lines=readFileSync(file,'utf8').split(/\r?\n/);
+    const matches=[];
+    let fence='';
+    for(const [index,line] of lines.entries()) {
+      const marker=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if(fence) {
+        if(marker && marker[1].startsWith(fence) && !marker[2].trim()) fence='';
+        continue;
+      }
+      if(marker) { fence=marker[1]; continue; }
+      const heading=/^ {0,3}#{1,6}\s+(.+?)\s*$/.exec(line);
+      if(heading && terms.every(term=>heading[1].toLowerCase().includes(term)))
+        matches.push({line:index+1,heading:heading[1]});
+    }
+    console.log(JSON.stringify({file,total:matches.length,matches:matches.slice(0,20)}));
+    break;
+  }
   case 'demo': {
     if (!(rest.includes('--build-log-pilot') || rest.includes('--trace-study')) || !(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
       fail('Usage: free-sidekick demo --build-log-pilot | --trace-study [--json]');

@@ -27,6 +27,18 @@ test('usage history-path resolves project history and explicit overrides without
   assert.equal(invalid.stdout, '');
 });
 
+test('research search locates real headings in the bundled benchmark', () => {
+  const run = (...terms) => spawnSync(process.execPath,[bin,'research','search',...terms],{encoding:'utf8'});
+  const found = run('rounded','RANKING');
+  assert.equal(found.status,0,found.stderr);
+  const report = JSON.parse(found.stdout);
+  const lines = readFileSync(report.file,'utf8').split(/\r?\n/);
+  assert.ok(report.matches.some(m=>m.heading.includes('rounded ranking exchange')));
+  for(const match of report.matches) assert.equal(lines[match.line-1].replace(/^#+\s+/,''),match.heading);
+  assert.equal(JSON.parse(run('no-such-heading-zzzz').stdout).total,0);
+  assert.equal(run().status,1);
+});
+
 test('probe rejects unsupported selectors before preparing a live route', () => {
   for (const args of [['--model', 'mistyped'], ['groq', 'other'], ['--workspace'], ['--workspace='], [''], ['--summary'],
     ['--check','log'], ['groq','--check','unknown'], ['groq','--check','auto'], ['--plan'], ['groq','--plan','--check','log'], ['--unreviewed-openrouter','--max-checks','2'], ['groq','--fixture-seed','0'],
