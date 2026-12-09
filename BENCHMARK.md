@@ -6291,6 +6291,8 @@ Suppose a researcher wants a worker to read a PDF, use tools to check a citation
 
 The other 39 listings published sufficient output and context limits but lacked an explicit input limit. Thirteen belonged to GitLab itself. A researcher looking for a second provider could investigate the other **26 listings across 14 provider IDs**. None used the exact catalog key of any of the nine fits. Before assigning a paper, check account eligibility and test PDF ingestion and citation accuracy on a known passage. This replay measures catalog coverage only.
 
+GitLab's terms narrow the result further. On December 9, 2026, its documentation said the Duo Agent Platform requires GitLab Credits. Free namespaces can buy credits, and eligible evaluators can request temporary credits valid for 30 days. The nine listings therefore establish zero verified recurring free routes for a new Free namespace in this PDF study. [Duo access requirements](https://docs.gitlab.com/user/duo_agent_platform/turn_on_off/) and [GitLab credit terms](https://docs.gitlab.com/subscriptions/gitlab_credits/)
+
 From the package root, use the raw `catalog.json` with SHA-256 `8134896cbe6226b484d0833b5b0de4313fcb1d2eb489368c4fcbd8570faabf89`. The first command lists the candidates. The second narrows them to the nine with sufficient documented limits and reports the 39 missing input limits.
 
 ```sh
