@@ -4373,6 +4373,8 @@ assert certified == [13, 13, 15] and extra == [11, 45]
 
 For the 33 single-slice outages still unresolved, ask the replacement worker for the local count of every ordered pair that could reach the current leader's confirmed count. Include ties at the cutoff. A pair absent from all surviving counts can contribute at most ceil(k/2) occurrences from a slice with k internal changes. If that could reach the current lead, this policy requests the full slice summary.
 
+For a selective request, save `[slice,[[fromTag,toTag],...]]` as UTF-8 JSON. Pipe that slice into `python bench/summarize-log-transitions.py --slice ID --count-request request.json`. The reply is `[slice,[count,...]]` in request order.
+
 Of the 33 follow-ups, 24 needed two pair counts, six needed three, one needed five, one needed six, and one used the full summary. All 32 selective replies recovered the winning pair and its exact count of 194. Including the full fallback, the requests cost 777 tokens and replies cost 766, for **1,543 tokens**. Always asking for the full summary cost 165 request tokens and 4,483 reply tokens, or **4,648 tokens**. The selective policy used fewer tokens in 29 of the 33 individual exchanges.
 
 The comparison charges one compact JSON request and one reply per outage, including the slice ID, zero counts and final LFs. Full retries use the shorter-by-bytes format tested above. Both policies start from the same advance headers and surviving replies. Each outage is a separate scenario; the measurement covers follow-up message bodies only.
