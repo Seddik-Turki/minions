@@ -32,6 +32,7 @@ async function workerUsage(results,historyPath) {
       if(receipt.attemptCount!==null) turn.count=Math.max(turn.count??0,receipt.attemptCount);
       if(!turn.finished || receipt.status!=='running') turn.status=receipt.status;
       if(receipt.status!=='running') turn.finished=true;
+      if(receipt.status==='completed' && receipt.served) turn.served=receipt.served;
       turns.set(key,turn);
     }
   }
@@ -47,12 +48,19 @@ async function workerUsage(results,historyPath) {
         const turn=turns.get(key);
         if(!turn?.finished || turn.hasDetails) continue;
         const attempts=matched.get(key)??[];
-        attempts.push({reason:row.reason,inputTokens:row.inputTokens??null,outputTokens:row.outputTokens??null,usageComplete:row.usageComplete});
+        attempts.push({model:row.model,provider:row.platform,reason:row.reason,inputTokens:row.inputTokens??null,outputTokens:row.outputTokens??null,usageComplete:row.usageComplete});
         matched.set(key,attempts);
       }
     } finally {stream.destroy();}
     for(const [key,attempts] of matched) {
       const turn=turns.get(key);
+      const last=attempts.at(-1);
+      if(attempts.length===turn.count && turn.served &&
+          ((turn.served.model && last.model!==turn.served.model) ||
+           (turn.served.provider && last.provider!==turn.served.provider))) {
+        turn.historyConflict=true;
+        continue;
+      }
       if(attempts.length===turn.count || (!turn.attempts.length && attempts.length<turn.count)) turn.attempts=attempts;
     }
   }
@@ -63,8 +71,8 @@ async function workerUsage(results,historyPath) {
     return total + value;
   }
   let reportedInputTokens=0,reportedOutputTokens=0,turnsWithIncompleteUsage=0;
-  for(const {attempts,count,finished} of turns.values()) {
-    let incomplete=!finished || count!==attempts.length;
+  for(const {attempts,count,finished,historyConflict} of turns.values()) {
+    let incomplete=historyConflict || !finished || count!==attempts.length;
     for(const attempt of attempts) {
       if(attempt.reason==='cooldown' && attempt.inputTokens===null && attempt.outputTokens===null) continue;
       reportedInputTokens=addCount(reportedInputTokens,attempt.inputTokens);

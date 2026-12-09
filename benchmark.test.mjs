@@ -431,7 +431,7 @@ test('usage compare requires matching worker history to price a compact receipt'
   const files = ['baseline.jsonl', 'minions.jsonl'].map(name => join(dir, name));
   const history = join(dir, 'history.ndjson');
   const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
-  const receipt = {delegationId:'job', turn:2, status:'completed', attemptCount:1};
+  const receipt = {delegationId:'job', turn:2, status:'completed', attemptCount:2, served:{provider:'fixture-provider', model:'fixture'}};
   const item = {id:'worker', type:'mcp_tool_call', server:'free-sidekick', tool:'wait', arguments:{delegationId:'job', turn:2},
     result:{content:[{type:'text', text:JSON.stringify(receipt)}]}};
   for (const [index, file] of files.entries()) {
@@ -442,16 +442,18 @@ test('usage compare requires matching worker history to price a compact receipt'
   }
   const compare = (...args) => JSON.parse(execFileSync(process.execPath, [bin, 'usage', 'compare', ...files, ...args],
     {encoding:'utf8', stdio:['ignore','pipe','pipe']}));
-  const row = {delegationId:'job', turn:2, model:'fixture', inputTokens:40, outputTokens:20, usageComplete:true};
+  const row = {delegationId:'job', turn:2, platform:'fixture-provider', model:'fixture', inputTokens:40, outputTokens:20, usageComplete:true};
   const metric = 'baselineMinusMinionsCacheInclusivePercent';
   assert.equal(compare()[metric], null);
   assert.throws(() => compare('--worker-history', history), /ENOENT/);
-  for (const unrelated of [{...row, delegationId:'other'}, {...row, turn:1}]) {
-    await writeFile(history, JSON.stringify(unrelated));
+  const first = {...row, platform:'other-provider', model:'fallback-predecessor', inputTokens:3, outputTokens:2};
+  const writeHistory = last => writeFile(history, [first,last].map(value => JSON.stringify(value)).join('\n'));
+  for (const unrelated of [{...row, delegationId:'other'}, {...row, turn:1}, {...row, model:'other'}, {...row, platform:'other'}]) {
+    await writeHistory(unrelated);
     assert.equal(compare('--worker-history', history)[metric], null);
   }
-  await writeFile(history, JSON.stringify(row));
-  assert.equal(compare('--worker-history', history)[metric], -10);
+  await writeHistory(row);
+  assert.equal(compare('--worker-history', history)[metric], -15);
 });
 
 test('usage compare reads raw Claude and Codex transcripts with the paired-summary accounting',async t=>{
