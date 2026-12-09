@@ -79,10 +79,21 @@ function compareSurveys(current, previous) {
   };
 }
 
+function summarize(report) {
+  const {leads, modelUpdateDates, added, removed, updated, ...metadata} = report;
+  const counts = groups => ({
+    providers:groups.length,
+    modelListings:groups.reduce((sum, group) => sum + group.models.length, 0),
+  });
+  if (leads) return {...metadata, leads:counts(leads)};
+  return {...metadata, added:counts(added), removed:counts(removed),
+    ...(updated ? {updatedModelListings:updated.length} : {})};
+}
+
 export async function* watchProviderLeads(args) {
   const {values} = parseArgs({args, options:{
     cycles:{type:'string'}, 'interval-seconds':{type:'string'},
-    'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'},
+    summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'},
   }});
   const integer = key => {
     const n = Number(values[key]);
@@ -97,7 +108,8 @@ export async function* watchProviderLeads(args) {
   let previous;
   for (let cycle = 1; cycle <= cycles; cycle++) {
     const current = await surveyProviderLeads(filters);
-    yield {cycle, ...(previous ? compareSurveys(current,previous) : current)};
+    const report = previous ? compareSurveys(current,previous) : current;
+    yield {cycle, ...(values.summary ? summarize(report) : report)};
     previous = current;
     if (cycle < cycles) {
       // Node timers have a signed 32-bit millisecond limit.
@@ -111,7 +123,7 @@ export async function* watchProviderLeads(args) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
   const previousFile = values['since-catalog'];
@@ -160,5 +172,5 @@ export async function surveyProviderLeads(args) {
       await rm(scratch,{recursive:true,force:true});
     }
   }
-  return report;
+  return values.summary ? summarize(report) : report;
 }

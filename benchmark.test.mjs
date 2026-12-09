@@ -925,8 +925,8 @@ test('provider lead watch compares successive scans and stops on a failed read',
       return Response.json({example:{models}});
     };`);
   const cli = fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
-  const run = cycles => spawnSync(process.execPath,['--import',pathToFileURL(mock).href,cli,'discover','watch-leads',
-    '--cycles',cycles,'--interval-seconds','1'],{cwd:dir,encoding:'utf8'});
+  const run = (cycles,...flags) => spawnSync(process.execPath,['--import',pathToFileURL(mock).href,cli,'discover','watch-leads',
+    '--cycles',cycles,'--interval-seconds','1',...flags],{cwd:dir,encoding:'utf8'});
   const result = run('5');
   assert.equal(result.status,1);
   assert.match(result.stderr,/503/);
@@ -937,6 +937,15 @@ test('provider lead watch compares successive scans and stops on a failed read',
   assert.deepEqual(second.added[0].models,['b']);
   assert.deepEqual(third.removed[0].models,['a']);
   assert.equal(third.previousSha256,second.sha256);
+  const compact = run('2','--summary','--show-model-updates');
+  assert.equal(compact.status,0,compact.stderr);
+  const [initial,delta] = compact.stdout.trim().split('\n').map(line=>JSON.parse(line));
+  assert.deepEqual(initial.leads,{providers:1,modelListings:1});
+  assert.equal(initial.sha256,first.sha256);
+  assert.deepEqual(delta.added,{providers:1,modelListings:1});
+  assert.deepEqual(delta.removed,{providers:0,modelListings:0});
+  assert.equal(delta.updatedModelListings,0);
+  assert.equal(delta.previousSha256,initial.sha256);
   assert.equal(run('1').status,0);
   const invalid=run('0');
   assert.equal(invalid.status,1);
