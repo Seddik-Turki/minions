@@ -8,6 +8,28 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
+test('airport percentile receipt matches the captured counts and cited rows', async () => {
+  const path = 'bench/receipts/airport-percentile-threshold.json';
+  const receipt = JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
+  const manifest = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'));
+  assert.ok(manifest.files.includes(path));
+  const rows = receipt.terminalOutput.split('\n').slice(1);
+  assert.deepEqual(receipt.sourceLines, rows.map((text, index) => ({file:'<terminal>', line:index+2, text})));
+  const totals = new Map();
+  for (const row of rows) {
+    const [month, , observations, atOrBelow] = row.split(' ');
+    const tally = totals.get(month) ?? {size:0, count:0};
+    tally.size += Number(observations);
+    tally.count += Number(atOrBelow);
+    totals.set(month, tally);
+  }
+  assert.deepEqual(Object.keys(receipt.expected).sort(), [...totals.keys()].sort());
+  for (const [month, {size, count}] of totals) {
+    const rank = Math.ceil(95*size/100);
+    assert.deepEqual(receipt.expected[month], {rank, atOrBelow:count, above:rank>count});
+  }
+});
+
 test('Codex transcripts retain a completed worker and an interrupted follow-up',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-codex-benchmark-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
