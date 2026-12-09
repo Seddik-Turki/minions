@@ -82,3 +82,7 @@ These simulations measure assigned rows and serialized reply bodies. Worker spee
 Keep the last applied revision alongside the roster. When a worker returns additions and removals, check that the update starts from that revision before applying it. For consecutive monthly packets, compare the target month with the expected next month. If an update is missing, fetch it and apply the updates in order, or request the complete current roster. Save the resulting roster and its revision together.
 
 In the flights replay, skipping one monthly update left 28 of 30 rosters incorrect after the next update. In 14 of those cases, every requested removal existed and every addition was new. Those checks alone cannot establish that the worker and coordinator started from the same roster.
+
+## Resuming a bounded scan
+
+When a worker exhausts its inspection allowance, have it report the group, the input snapshot, the row ordering and the number of consecutive rows it verified. Mark the group pending until a worker supplies a witness or exhausts the roster. A replacement worker can skip that prefix if it has the same snapshot and ordering, including the tie-break. If a reply is lost, resume from the last acknowledged position. A changed roster or ordering requires a fresh scan.

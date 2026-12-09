@@ -5961,3 +5961,46 @@ for cap in (1, 8, 32, 128):
         assert sum(counts.values()) == 5432 and counts['found'] + hidden == 1935
         print(cap, policy, counts['found'], counts['clear'], counts['pending'], hidden, reads)
 ```
+
+### When a worker hands a pending scan to another worker, where should the next scan start?
+
+Use the indexed order above. Give each carrier-day cumulative limits of 8, 32 and 128 rows, then finish any outstanding roster. Both policies issue the same number of roster reviews per stage and produce the same first witness within each carrier-day, or exhaust the same roster to certify it clear.
+
+| Cumulative limit | Rosters to review | Inspections starting over | Inspections resuming |
+| --- | ---: | ---: | ---: |
+| 8 | 5,432 | 23,268 | 23,268 |
+| 32 | 2,291 | 61,852 | 43,524 |
+| 128 | 1,598 | 137,869 | 86,733 |
+| Finish | 515 | 77,031 | 11,111 |
+| Total | 9,836 | 300,020 | 164,636 |
+
+Resuming saves 135,384 repeated inspections (45.1%). The total also follows from the prior completed prefixes: 2,291 × 8 + 1,598 × 32 + 515 × 128. The cursor is the number of consecutive rows already checked. It applies to the same carrier-day, snapshot and deterministic ordering, including the tie-break within each departure-clock group. A worker can return that count only after inspecting every row in the prefix. A timeout with no acknowledged progress leaves the last confirmed cursor in force. This comparison counts row inspections and assumes the next worker can seek to that position.
+
+Continue the replay above. The original zero-based position inside each carrier-day identifies a witness even when two rows have the same flags.
+
+```python
+# Limit is cumulative: after eight clean rows, a limit of 32 allows 24 more.
+stages = [8, 32, 128, None]
+for resume in (False, True):
+    visits = [0] * len(stages)
+    inspections = [0] * len(stages)
+    for rows in groups.values():
+        roster = sorted(enumerate(rows), key=lambda item: not item[1][0])
+        expected = next((row_id for row_id, (_, missing) in roster if missing), None)
+        start = 0
+        for stage, cap in enumerate(stages):
+            visits[stage] += 1
+            end = len(roster) if cap is None else min(cap, len(roster))
+            witness = None
+            for position in range(start, end):
+                inspections[stage] += 1
+                row_id, (_, missing) = roster[position]
+                if missing:
+                    witness = row_id
+                    break
+            if witness is not None or end == len(roster):
+                assert witness == expected
+                break
+            start = end if resume else 0
+    print(resume, visits, inspections, sum(inspections))
+```
