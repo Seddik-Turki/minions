@@ -4476,3 +4476,52 @@ for month, raw_events in sorted(rows.items()):
 for label, messages in traffic.items():
     print(label, len(messages), token_cost(messages))
 ```
+
+### When does a widening alert ranking justify fetching the full inventory?
+
+Suppose the analyst asks for the top tag, then the top two, then the top three, continuing one rank at a time for each of six months. Returning a fresh ranking each time exceeded the **725-token** cost of fetching all monthly counts at rank four. When the coordinator cached prior replies and requested just the additional entries, it crossed that same cost at rank six.
+
+| Last rank requested | Cumulative tokens, fresh rankings | Cumulative tokens, extensions | Monthly extension requests at this rank |
+|---:|---:|---:|---:|
+| 1 | 151 | 163 | 6 |
+| 2 | 375 | 331 | 5 |
+| 3 | 612 | 382 | 2 |
+| 4 | 884 | 512 | 5 |
+| 5 | 1,192 | 662 | 6 |
+| 6 | 1,540 | 816 | 6 |
+| 7 | 1,958 | 1,000 | 6 |
+| 8 | 2,429 | 1,148 | 5 |
+
+The extension request carries the month, number of entries already held and desired rank. Each reply includes every tie at its cutoff. If a previous tie already covers the next rank, the coordinator can answer locally. At rank three only two months needed another request. This requires a fixed snapshot, a complete cached prefix and the same ranking rule at both ends. With one worker per month, each request and reply is a separate compact JSON body. Costs accumulate only for the stated sequence of questions.
+
+Run after the preceding BGL exchange and tokenizer setup.
+
+```python
+import json
+costs = defaultdict(list)
+for month, memberships in sorted(nodes.items()):
+    m = month.decode()
+    reach = {tag.decode(): len(ids) for tag, ids in sorted(memberships.items())}
+    costs["inventory", 0].extend((body(m, "all"), body(m, reach)))
+    cached = {}
+    for k in range(1, 9):
+        winners = {t: reach[t] for t in sorted(top_tags(reach, k))}
+        costs["repeat", k].extend((body(m, "top", k), body(m, winners)))
+        if len(cached) < k:
+            req = body(m, "extend", len(cached), k)
+            _, _, start, stop = json.loads(req)
+            ordered = sorted(reach, key=lambda t: (-reach[t], t))
+            cutoff = reach[ordered[stop - 1]]
+            delta = {t: reach[t] for t in sorted(ordered[start:]) if reach[t] >= cutoff}
+            reply = body(m, delta)
+            assert cached.keys().isdisjoint(delta)
+            cached.update(json.loads(reply)[1])
+            costs["extend", k].extend((req, reply))
+        assert cached == winners
+print("inventory", token_cost(costs["inventory", 0]))
+totals = Counter()
+for k in range(1, 9):
+    for mode in ("repeat", "extend"):
+        totals[mode] += token_cost(costs[mode, k]) if costs[mode, k] else 0
+    print(k, totals["repeat"], totals["extend"], len(costs["extend", k]) // 2)
+```
