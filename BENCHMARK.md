@@ -2704,6 +2704,37 @@ for month in range(1, 13):
         raise AssertionError("one extra digit did not resolve the month")
 ```
 
+### Can a schedule roster eliminate weekly precision requests?
+
+Knowing which carriers served an airport-week leaves 19,632 candidate (block, directed carrier pair) combinations over the year. The coordinator can rule out more combinations if it already knows the carriers present at each occupied scheduled minute. A change from X to Y is possible within a minute containing both, or across successive occupied minutes when X is in the earlier one and Y in the later one. Restart the check each airport-day.
+
+This finer check eliminates **4,108 of 19,632 combinations**. Its remaining 15,524 combinations match the positive entries of the exact weekly expected-count tables. But it removes **zero** of the precision follow-ups for March, April and September: every one of the 15 weekly assignments in each month admits both finalist transitions, EV to UA and UA to EV. The sequential policy still needs 25 replies. Sharing minute-level rosters just to prune these finalist requests would add traffic without reducing the reply count.
+
+Append the check to the weekly precision replay above. It uses only carrier presence and minute order to derive the feasible pairs; exact scores verify the result.
+
+```python
+from itertools import permutations
+rosters = defaultdict(set)
+possible = defaultdict(set)
+for (a, m, d), flights in days.items():
+    key = a, m, (d-1)//7
+    previous = set()
+    for _, block in groupby(sorted(flights), key=lambda r:r[0]):
+        current = {r[2] for r in block}
+        rosters[key].update(current)
+        possible[key].update(permutations(current, 2))
+        possible[key].update((x,y) for x in previous for y in current if x != y)
+        previous = current
+assert all(possible[k] == set(weekly[k]) for k in weekly)
+roster_total = sum(len(v)*(len(v)-1) for v in rosters.values())
+supported = sum(map(len, possible.values()))
+print(roster_total, supported, roster_total-supported)
+for m in (3, 4, 9):
+    keys = [k for k in weekly if k[1] == m]
+    assert len(keys) == 15 and all({("EV","UA"), ("UA","EV")} <= possible[k] for k in keys)
+assert (roster_total, supported) == (19632, 15524)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
