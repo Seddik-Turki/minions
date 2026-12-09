@@ -975,6 +975,58 @@ for m in range(1, 13):
 print(len(exact), comparisons, flipped)
 ```
 
+### Can a coordinator rank carriers from rounded airport delay reports?
+
+Suppose an airport already reports its arrival-delay mean and flight count, and the coordinator needs the citywide **order** of two carriers. For each airport, use its displayed mean and count to bound the integer sum of delay minutes. Add the lower bounds and upper bounds separately, then divide by the combined count. Disjoint intervals settle the comparison. For overlapping intervals, ask the contributing airports for the exact sums for those two carrier-months, reusing each reply across comparisons.
+
+Across the same 117 eligible carrier-months, the required follow-up depended on the precision already available:
+
+| Airport mean precision | Comparisons settled from displays | Comparisons needing follow-up | Distinct carrier-months queried | Exact airport sums returned |
+|---|---:|---:|---:|---:|
+| Whole minute | 458 | 55 | 66 | 188 |
+| Tenth of a minute | 508 | 5 | 10 | 28 |
+| Hundredth of a minute | 513 | 0 | 0 | 0 |
+
+January AA versus US still needed exact sums with whole-minute displays. With tenths, the first unresolved pair in month and carrier order was February US versus WN. Hundredths settled every pair on this export; closer means in another dataset could still overlap. Counts measure follow-up when the display reports are already held. A worker creating a fresh report from raw flights can send its exact sum and count directly.
+
+Append this block to the mean-delay ranking replay. It assumes nearest rounding with exact half steps going toward positive infinity, including for negative delays. Each endpoint uses the integer-minute precision of the underlying records.
+
+```python
+from math import ceil
+
+for scale in (1, 10, 100):
+    intervals = {}
+    for key in exact:
+        low = high = count = 0
+        for minutes, n in groups[key]:
+            shown = (2 * scale * minutes + n) // (2 * n)
+            # The inclusive lower and exclusive upper rounding edges bound an integer sum.
+            low += ceil(Fraction(n * (2 * shown - 1), 2 * scale))
+            high += ceil(Fraction(n * (2 * shown + 1), 2 * scale)) - 1
+            count += n
+        intervals[key] = Fraction(low, count), Fraction(high, count)
+        assert intervals[key][0] <= exact[key] <= intervals[key][1]
+    pending = []
+    for month in range(1, 13):
+        for a, b in combinations(sorted(k for k in exact if k[0] == month), 2):
+            al, ah = intervals[a]
+            bl, bh = intervals[b]
+            if ah < bl:
+                assert exact[a] < exact[b]
+            elif bh < al:
+                assert exact[b] < exact[a]
+            elif al == ah == bl == bh:
+                assert exact[a] == exact[b]
+            else:
+                pending.append((a, b))
+    requested = {key for pair in pending for key in pair}
+    replies = sum(len(groups[k]) for k in requested)
+    refined = {k: Fraction(sum(s for s, n in groups[k]), sum(n for s, n in groups[k]))
+               for k in requested}
+    assert all(order(refined[a], refined[b]) == order(exact[a], exact[b]) for a, b in pending)
+    print(scale, comparisons - len(pending), len(pending), len(requested), replies, pending[:1])
+```
+
 ### Can workers merge airport medians the same way as means?
 
 For the same 117 airline-months, the median of the reporting airports' median delays agreed with the median flight delay in **44 groups** and differed in **73**. For 9E in January, the airport medians were −1, −4 and 0 minutes. Their middle value was −1 minute. The median across individual flights was −4 minutes.
