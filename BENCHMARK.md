@@ -7722,6 +7722,49 @@ for matches in (lookup(), lookup("--token-budget", "32768,4096")):
     print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
 ```
 
+### Can the host reuse a zero-price lookup across providers for the same model key?
+
+A coordinator caching a worker's catalog lookup by model key alone can assign a zero price to a route that lists a positive charge. On the pinned models.dev snapshot below, 3,668 distinct model keys advertised tool calling somewhere. For 101 keys, at least one provider listed zero for every published charge and another listed a positive input or output price. Those keys accounted for 182 all-zero listings and 830 positive-price listings. For example, `amd-tokenlab` listed zero input, output and cache-read prices for `DeepSeek-V4-Flash`. For that exact key, `ebcloud` listed input at 0.143 and output at 0.2857.
+
+Keep the catalog snapshot, provider ID and exact model key together when caching a price check. The 830 counts potential misclassifications if a host copies any observed zero to all providers of that key. It measures catalog records. Account eligibility, free credits and actual charges require separate evidence.
+
+Run from the package root with the pinned catalog file as the argument to Node.
+
+```sh
+node --input-type=module - "$CATALOG" <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {zeroCost} from './catalog-prices.mjs';
+const bytes = readFileSync(process.argv[2]);
+const digest = createHash('sha256').update(bytes).digest('hex');
+if (digest !== 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e') throw Error('Catalog snapshot differs');
+const catalog = JSON.parse(bytes);
+const byKey = new Map();
+for (const [provider, {models}] of Object.entries(catalog)) {
+  for (const [key, model] of Object.entries(models)) {
+    if (model.tool_call !== true) continue;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push({provider, cost:model.cost});
+  }
+}
+let mixedKeys = 0, pricedRows = 0, zeroRows = 0;
+let example;
+for (const key of [...byKey.keys()].sort()) {
+  const rows = byKey.get(key);
+  const free = rows.filter(row => zeroCost(row.cost));
+  const paid = rows.filter(({cost}) => [cost?.input, cost?.output].some(v => Number.isFinite(v) && v > 0));
+  if (!free.length || !paid.length) continue;
+  mixedKeys++;
+  pricedRows += paid.length;
+  zeroRows += free.length;
+  example ??= {key, zero:free[0], positive:paid[0]};
+}
+
+console.log(byKey.size, mixedKeys, zeroRows, pricedRows);
+console.log(JSON.stringify(example));
+JS
+```
+
 ### Can a worker explain why a model left a strict-price shortlist?
 
 In one synthetic six-row trial, the host supplied before-and-after catalog evidence for three models. Larch gained a paid context tier, Elm lost tool support, and Ash dropped its last nonzero cache charge. Groq's `openai/gpt-oss-120b` correctly explained all six eligibility decisions. All six returned excerpts matched the source text and line numbers. The answer used numbered source markers where the task explicitly requested `terminal:N`, so the format check failed and the recorded overall grade was incorrect.
