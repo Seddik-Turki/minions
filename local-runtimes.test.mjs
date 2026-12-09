@@ -315,8 +315,16 @@ test('connect local reports the bounded model search when candidates remain', as
   assert.equal(run.status, 1, run.stderr);
   assert.deepEqual(fixture.seen.filter(r => r.body?.tools).map(r => r.body.model), ['first', 'second', 'third']);
   assert.match(run.stderr, /Tried 3 of 4 candidates/);
-  assert.match(run.stderr, /fourth/);
+  assert.match(run.stderr, /Candidate outside this batch: fourth/);
   assert.match(run.stderr, /did not make the requested tool call/);
+  fixture.seen.length = 0;
+  const retry = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio'], {SIDEKICK_LMSTUDIO_URL:fixture.url});
+  assert.equal(retry.status, 1, retry.stderr);
+  const retried = fixture.seen.filter(r => r.body?.tools).map(r => r.body.model);
+  assert.equal(retried.length, 3);
+  assert.equal(retried[0], 'fourth');
+  const skipped = ['first', 'second', 'third'].find(model => !retried.includes(model));
+  assert.ok(retry.stderr.includes('Previously failed candidate available to retry: ' + skipped + '.'));
 });
 
 for (const [kind, outcome] of [['lmstudio', 'missing_tool_call'], ['llamacpp', 'probe_error']]) {

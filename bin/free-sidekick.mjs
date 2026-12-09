@@ -1295,7 +1295,9 @@ else switch (command) {
               if(local) break;
             }
             if(!local && candidates.length>batch.length) {
-              localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length]+'.';
+              const next = candidates[batch.length];
+              const hint = failures.has(next) ? 'Previously failed candidate available to retry' : 'Candidate outside this batch';
+              localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. '+hint+': '+next+'.';
             }
           }
           if(local) break;
