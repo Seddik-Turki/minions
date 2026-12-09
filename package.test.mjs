@@ -46,8 +46,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const plugin=JSON.parse(await readFile(path.join(installed,'.claude-plugin','plugin.json'),'utf8'));
     assert.equal(plugin.version,manifest.version);
     const readme=await readFile(path.join(installed,'README.md'),'utf8');
-    for(const [,link] of readme.matchAll(/\]\(([^)]+)\)/g)) {
-      const target=link.split('#')[0];
+    for(const [,markdown,image] of readme.matchAll(/\]\(([^)]+)\)|<img\b[^>]*?\bsrc="([^"]+)"/gi)) {
+      const target=(markdown ?? image).split('#')[0];
       if(target && !/^\w+:/.test(target)) await access(path.join(installed,target));
     }
     const env={HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,XDG_CONFIG_HOME:dir,SIDEKICK_ENV_FILE:path.join(dir,'empty.env')};
@@ -63,6 +63,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     isolated.NODE_OPTIONS='--import='+pathToFileURL(offline).href;
     const replay=JSON.parse(execFileSync(process.execPath,[cli,'demo','--build-log-pilot','--json'],
       {env:isolated,cwd:dir,encoding:'utf8'}));
+    const trace=JSON.parse(execFileSync(process.execPath,[cli,'demo','--trace-study','--json'],
+      {env:isolated,cwd:dir,encoding:'utf8'}));
+    assert.equal(trace.sessions,54);
+    assert.deepEqual(trace.comparisons.map(row=>[row.baseline,row.pairs,row.fewerTokens]),
+      [['direct',16,6],['neutral',16,1]]);
     const nestedDoctor = execFileSync(process.execPath,[cli,'doctor','--workspace',dir],
       {env:isolated,cwd:installed,encoding:'utf8'});
     assert.match(nestedDoctor,/node bin\/free-sidekick\.mjs keys set groq/);
