@@ -156,10 +156,17 @@ function report(args) {
   const rows = [];
   for (const [key, list] of groups) {
     const ok = list.filter(run => !run.incomplete);
-    const stat = pick => ok.length ? `${median(ok.map(pick)).toLocaleString('en-US')} (${Math.min(...ok.map(pick)).toLocaleString('en-US')}–${Math.max(...ok.map(pick)).toLocaleString('en-US')})` : 'n/a';
-    rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${stat(r => r.tokens.total)} | ${stat(r => r.tokens.output)} | ${stat(r => r.parentToolResultBytes ?? 0)} | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${stat(r => (r.worker.inputTokens ?? 0) + (r.worker.outputTokens ?? 0))} |`);
+    const stat = (pick, group = ok) => {
+      const values = group.map(pick);
+      if (!values.length) return 'n/a';
+      const format = n => n.toLocaleString('en-US');
+      return `${format(median(values))} (${format(Math.min(...values))}–${format(Math.max(...values))})`;
+    };
+    const measured = ok.filter(r => r.trafficComplete && Number.isSafeInteger(r.parentToolResultBytes));
+    const toolBytes = stat(r => r.parentToolResultBytes, measured);
+    rows.push(`| ${key.replace('/', ' · ')} | ${ok.length}/${list.length} | ${ok.filter(r => r.strict.passed).length} / ${ok.filter(r => r.lenient.passed).length} | ${stat(r => r.tokens.total)} | ${stat(r => r.tokens.output)} | ${toolBytes} [${measured.length}/${ok.length}] | ${stat(r => r.turns ?? 0)} | ${stat(r => Math.round(r.durationMs / 100) / 10)} | ${ok.filter(r => r.workerCalls > 0).length} | ${stat(r => (r.worker.inputTokens ?? 0) + (r.worker.outputTokens ?? 0))} |`);
   }
-  console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) | Output | Tool-result bytes | Host turns | Seconds | Runs with a worker call | Worker tokens |');
+  console.log('| Size · arm | Runs finished | Strict / lenient pass | Host tokens, median (range) | Output | Tool-result bytes [measured/finished] | Host turns | Seconds | Runs with a worker call | Worker tokens |');
   console.log('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   console.log(rows.join('\n'));
   const receiptFile = option(args, '--receipts');
