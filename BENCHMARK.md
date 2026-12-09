@@ -1734,6 +1734,54 @@ print(occurrences, len(path_seen), len(seen))
 print(raw_bytes, path_bytes, shared_bytes)
 ```
 
+### Does changing the review order help a worker with a bounded finding cache?
+
+Keep a single worker across the same 27 pip releases, processing the wheels in release order. It caches a byte-local finding by source digest and evicts the least recently used finding when all slots are occupied. Compare scanning paths alphabetically in every wheel with reversing the path order in every second wheel. The parent can still attach a cached finding to its original path and release.
+
+| Finding slots | Alphabetical misses | Alternating misses | Alphabetical source bytes sent | Alternating source bytes sent |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 11,322 | 10,549 | 133,180,889 | 127,152,325 |
+| 128 | 11,269 | 9,655 | 133,180,889 | 120,107,929 |
+| 256 | 11,247 | 7,773 | 133,180,889 | 95,496,401 |
+| 512 | 4,114 | 4,660 | 55,457,066 | 59,284,344 |
+| 3,911 | 3,911 | 3,911 | 52,563,186 | 52,563,186 |
+
+At 256 slots, every alphabetical cache hit is on an empty file. Reversing every other wheel saves 37,684,488 source bytes at that capacity, but costs an extra 3,827,278 bytes at 512 slots. With room for every distinct finding, both orders reach the same minimum. Slots count stored findings; the byte totals charge the uncompressed source body on each miss. They exclude cache metadata, digest calculation, instructions, replies and inference costs.
+
+Run after the wheel-manifest check above.
+
+```python
+from collections import OrderedDict
+
+releases = []
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        rows = []
+        for name in sorted(archive.namelist()):
+            if name.startswith("pip/") and name.endswith(".py"):
+                data = archive.read(name)
+                rows.append((digest(data), len(data)))
+        releases.append(rows)
+
+def review_cost(slots, alternate):
+    cache = OrderedDict()
+    misses = sent = 0
+    for index, rows in enumerate(releases):
+        for key, size in (reversed(rows) if alternate and index % 2 else rows):
+            if key in cache:
+                cache.move_to_end(key)
+                continue
+            misses += 1
+            sent += size
+            cache[key] = None
+            if len(cache) > slots:
+                cache.popitem(last=False)
+    return misses, sent
+
+for slots in (64, 128, 256, 512, 3911):
+    print(slots, review_cost(slots, False), review_cost(slots, True))
+```
+
 ### How should two release-audit workers divide repeated source files?
 
 Two workers have private caches. Both check which LF-delimited lines start with a tab. The coordinator needs the line numbers for all 11,548 wheel/path occurrences. How much source data does each assignment send?
