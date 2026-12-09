@@ -677,6 +677,25 @@ test('release audit retries missing and invalid verdicts and merges in roster or
   }
 });
 
+test('JSON Lines row budget fits every allowed pair including its final LF', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-row-budget-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  for (const spec of [
+    {ids:[],labels:[false]},
+    {ids:['quoted"','snow\u2603','line\nfeed','\ud800'],labels:[false,1.25,'tab\tquote"']},
+    {ids:Array.from({length:3911},(_,i) => String(i)),labels:['finding','clear']},
+  ]) {
+    const path = join(dir,'spec.json');
+    await writeFile(path,JSON.stringify(spec));
+    const sizes = spec.ids.flatMap(id => spec.labels.map(label =>
+      Buffer.byteLength(JSON.stringify([id,label])+'\n')));
+    const expected = sizes.reduce((max,size) => Math.max(max,size),0);
+    const output = execFileSync(process.execPath,[checker,'--jsonl-row-budget',path]);
+    assert.deepEqual(JSON.parse(output),{maxRowBytes:expected});
+  }
+});
+
 test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cut', async t => {
   const dir = await mkdtemp(join(tmpdir(),'sidekick-jsonl-retry-'));
   t.after(() => rm(dir,{recursive:true,force:true}));

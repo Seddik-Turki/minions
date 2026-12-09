@@ -33,7 +33,7 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
   const planning = mode === '--plan-retry' || mode === '--plan-jsonl-retry';
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
@@ -41,11 +41,11 @@ try {
   const specFile = args.shift();
   const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
   const replyFiles = args;
-  if (!specFile || (mode === '--check-spec' && replyFiles.length !== 0) ||
+  if (!specFile || ((mode === '--check-spec' || mode === '--jsonl-row-budget') && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -123,7 +123,13 @@ try {
     if (selective && ids.some(id => key.get(id) === abstainLabel)) throw Error('Answer key contains the abstention label.');
     return key;
   }
-  if (mode === '--check-spec') {
+  if (mode === '--jsonl-row-budget') {
+    const largestValue = values => values.reduce((max, value) =>
+      Math.max(max, Buffer.byteLength(JSON.stringify(value))), 0);
+    // Two brackets, a comma and the terminating LF.
+    const maxRowBytes = ids.length ? largestValue(ids) + largestValue(labels) + 4 : 0;
+    console.log(JSON.stringify({maxRowBytes}));
+  } else if (mode === '--check-spec') {
     console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
   } else if (checkSelectiveKey) {
     const key = validatedKey();
