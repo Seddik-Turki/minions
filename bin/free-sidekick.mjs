@@ -1204,7 +1204,9 @@ else switch (command) {
     if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
-    loadEnvFile();loadSettings();
+    loadEnvFile();
+    const pinnedLocalModels = new Set(localRuntimeIds.filter(id => process.env[localRuntimes[id].modelEnv]));
+    loadSettings();
     const openRouterKeyFromConfig=Boolean(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
     // OpenCode's free routes need no saved provider keys.
     if(!opencode) loadSavedKeys();
@@ -1245,7 +1247,8 @@ else switch (command) {
         const chosen=options.model && id===(options.runtime ?? 'ollama') ? options.model : process.env[rt.modelEnv];
         if(mode==='auto' && id!=='ollama' && !chosen) continue;
         try {
-          if(chosen) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
+          const preferSaved = mode === 'local' && id !== 'ollama' && chosen && !options.model && !pinnedLocalModels.has(id);
+          if(chosen && !preferSaved) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
           const listed=await listLocalEntries(id,AbortSignal.timeout(5000));
           if(id==='ollama') {
             const {inspectLocalModel}=await import('../ollama.mjs');
@@ -1261,7 +1264,9 @@ else switch (command) {
           } else {
             // Each candidate costs one real inference request, so only a few models are tried.
             const names=listed.map(entry=>entry.name).filter(name=>isLocalServerModelId(name) && !/embed/i.test(name));
-            const candidates=[...new Set(names)];
+            // Recheck the saved selection first, sharing the same three-probe budget with replacements.
+            const preferred = preferSaved && listed.some(entry => entry.name === chosen) && isLocalServerModelId(chosen) ? [chosen] : [];
+            const candidates=[...new Set([...preferred, ...names])];
             const batch=candidates.slice(0,3);
             for(const name of batch) {
               try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}

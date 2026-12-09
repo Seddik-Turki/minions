@@ -282,6 +282,29 @@ test('connect local --runtime verifies a real delegation and saves the selection
   }
 });
 
+test('local reconnect checks the saved model first and replaces it after a failed tool probe', async t => {
+  let working = 'beta';
+  const fixture = await startRuntime(t, {kind: 'lmstudio', models: ['alpha', 'beta'], toolCalls: model => model === working});
+  const home = await profile(t);
+  const args = ['connect', 'local', '--runtime', 'lmstudio'];
+  const first = await runCli(home, args, {SIDEKICK_LMSTUDIO_URL: fixture.url});
+  assert.equal(first.status, 0, first.stderr);
+  fixture.seen.length = 0;
+  const reconnect = await runCli(home, args);
+  assert.equal(reconnect.status, 0, reconnect.stderr);
+  assert.ok(fixture.seen.filter(r => r.body).every(r => r.body.model === 'beta'));
+  working = 'alpha';
+  const pinned = await runCli(home, [...args, '--model', 'beta']);
+  assert.equal(pinned.status, 1, pinned.stderr);
+  fixture.seen.length = 0;
+  const replacement = await runCli(home, args);
+  assert.equal(replacement.status, 0, replacement.stderr);
+  const probes = fixture.seen.filter(r => r.body?.tools?.some(tool => tool.function.name === 'record_marker'));
+  assert.deepEqual(probes.slice(0, 2).map(r => r.body.model), ['beta', 'alpha']);
+  const settings = JSON.parse(await readFile(path.join(home, '.free-sidekick', 'settings.json'), 'utf8'));
+  assert.equal(settings.SIDEKICK_LMSTUDIO_MODEL, 'alpha');
+});
+
 test('connect local reports the bounded model search when candidates remain', async t => {
   const models = ['text-embedding-only', 'first', 'first', 'second', 'third', 'fourth'];
   const fixture = await startRuntime(t, {kind: 'lmstudio', toolCalls: false, models});
