@@ -4365,6 +4365,53 @@ print(winner, runner, certified, extra, pending)
 assert certified == [13, 13, 15] and extra == [11, 45]
 ```
 
+### How much does it cost to resolve the remaining alert leaders?
+
+For the 33 single-slice outages still unresolved, ask the replacement worker for the local count of every ordered pair that could reach the current leader's confirmed count. Include ties at the cutoff. A pair absent from all surviving counts can contribute at most ceil(k/2) occurrences from a slice with k internal changes. If that could reach the current lead, this policy requests the full slice summary.
+
+Of the 33 follow-ups, 24 needed two pair counts, six needed three, one needed five, one needed six, and one used the full summary. All 32 selective replies recovered the winning pair and its exact count of 194. Including the full fallback, the requests cost 777 tokens and replies cost 766, for **1,543 tokens**. Always asking for the full summary cost 165 request tokens and 4,483 reply tokens, or **4,648 tokens**. The selective policy used fewer tokens in 29 of the 33 individual exchanges.
+
+The comparison charges one compact JSON request and one reply per outage, including the slice ID, zero counts and final LFs. Full retries use the shorter-by-bytes format tested above. Both policies start from the same advance headers and surviving replies. Each outage is a separate scenario; the measurement covers follow-up message bodies only.
+
+Append this Python block to the preceding leader replay, using the packet choices and tokenizer from the tag-run comparison.
+
+```python
+messages = []
+shortlists = Counter()
+for number in pending:
+    i = number - 1
+    known = boundaries.copy()
+    for j, tags in enumerate(runs):
+        if j != i:
+            known.update(pairwise(tags))
+    floor = max(known.values())
+    allowance = (headers[i][2] + 1) // 2
+    full_request = body([i, "full"])
+    full_reply = min(choices[i], key=lambda s: len(s.encode()))
+    if allowance >= floor:
+        # Even a pair absent from the surviving details could reach the lead.
+        shortlists["full"] += 1
+        messages.append([full_request, full_reply, full_request, full_reply])
+        continue
+    candidates = sorted(pair for pair, count in known.items() if count + allowance >= floor)
+    request = body([i, [[a.decode(), b.decode()] for a, b in candidates]])
+    worker_id, ordered = json.loads(request)
+    local = Counter(pairwise(runs[worker_id]))
+    reply = body([i, [local[a.encode(), b.encode()] for a, b in ordered]])
+    returned_id, counts = json.loads(reply)
+    assert returned_id == i
+    scored = {p: known[p] + n for p, n in zip(candidates, counts, strict=True)}
+    leaders = {p for p in scored if scored[p] == max(scored.values())}
+    assert leaders == {winner[0]} and max(scored.values()) == winner[1]
+    shortlists[len(candidates)] += 1
+    messages.append([request, reply, full_request, full_reply])
+tokens = json.loads(subprocess.check_output(["node", "-e", tokenizer],
+                   input=json.dumps(messages).encode()))
+print(shortlists, [sum(column) for column in zip(*tokens)])
+print(sum(a+b < c+d for a,b,c,d in tokens), "focused exchanges cheaper")
+assert [sum(column) for column in zip(*tokens)] == [777, 766, 165, 4483]
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
