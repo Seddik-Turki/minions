@@ -1074,6 +1074,11 @@ test('provider discovery saves the validated raw catalog without replacing an ea
   const next = run('--since-catalog','baseline','input','--save-catalog','next');
   assert.equal(next.status,0,next.stderr);
   const delta = JSON.parse(next.stdout);
+  const registryBytes = await readFile(new URL('./providers.json',import.meta.url));
+  const registrySha256 = createHash('sha256').update(registryBytes).digest('hex');
+  assert.equal(JSON.parse(initial.stdout).registrySha256,registrySha256);
+  assert.equal(delta.registrySha256,registrySha256);
+  assert.equal(delta.previousRegistrySha256,registrySha256);
   assert.equal(delta.previousSha256,JSON.parse(initial.stdout).sha256);
   assert.notEqual(delta.sha256,delta.previousSha256);
   assert.deepEqual([delta.added,delta.removed],[[],[]]);

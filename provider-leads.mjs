@@ -92,7 +92,7 @@ function hostnameOutageBounds(leads) {
   };
 }
 
-function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}) {
+function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -162,7 +162,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
-    catalogUrl, sha256:createHash('sha256').update(bytes).digest('hex'),
+    catalogUrl, registrySha256, sha256:createHash('sha256').update(bytes).digest('hex'),
     providers:Object.keys(catalog).length, modelListings, leads, ...(showUpdates ? {modelUpdateDates} : {}),
   };
 }
@@ -190,7 +190,7 @@ function compareSurveys(current, previous) {
       }
     }
   }
-  return {...summary, previousSha256:previous.sha256,
+  return {...summary, previousSha256:previous.sha256, previousRegistrySha256:previous.registrySha256,
     added:difference(leads, previous.leads), removed:difference(previous.leads, leads),
     ...(updated ? {updated} : {}),
   };
@@ -259,7 +259,9 @@ export async function surveyProviderLeads(args) {
   if (positionals.length > 1 || previousFile === '' || saveFile === '' || values.provider?.includes('')) {
     throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--all-prices-zero] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
   }
-  const registry = JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
+  const registryBytes = await readFile(new URL('./providers.json',import.meta.url));
+  const registrySha256 = createHash('sha256').update(registryBytes).digest('hex');
+  const registry = JSON.parse(registryBytes.toString('utf8'));
   const known = new Set(registry.map(provider => provider.id));
   let hostMatches;
   if (values['show-api-host']) {
@@ -284,7 +286,7 @@ export async function surveyProviderLeads(args) {
   }
   const excludeDeprecated = values['exclude-deprecated'] === true;
   const providerIds = new Set(values.provider);
-  const selection = {allPricesZero:values['all-prices-zero'], known, excludeDeprecated, hostMatches, showUpdates:values['show-model-updates'], providerIds, inputModalities, tokenBudget, modelKey};
+  const selection = {registrySha256, allPricesZero:values['all-prices-zero'], known, excludeDeprecated, hostMatches, showUpdates:values['show-model-updates'], providerIds, inputModalities, tokenBudget, modelKey};
   const current = survey(bytes, selection);
   let report = current;
   if (previousFile) {
