@@ -1581,6 +1581,60 @@ for (month, carrier), airports in groups.items():
 print(sorted(outcomes.items()))
 ```
 
+### Which airports need a follow-up to settle a delay threshold?
+
+Suppose the coordinator already has all 399 local count and percentile summaries. These alone settled whether the citywide 95th percentile exceeded 60 minutes in 150 of 185 airline-months. For the remaining 35 groups, asking every airport in parallel would take 100 replies. Asking first for the exact count from the airport with the widest uncertainty interval and stopping as soon as the result was certain took 74 replies. The sequential policy required up to three rounds. Both policies agreed with every full-data verdict.
+
+For an airport with n flights and local target rank k, a local percentile at or below 60 puts its count at or below 60 in the interval [k, n]. A local percentile above 60 puts the count in [0, k−1]. Add the endpoints across airports, replacing both endpoints with the exact count as each worker replies. In January AA, the widest-first order was JFK, EWR, LGA. After the first two replies the lower bound was 1,166 + 265 + 1,148 = 2,579, short of the 2,588 needed. LGA's exact count of 1,161 raised the total to 2,592 and settled the question.
+
+With the exact replies available retrospectively, exhaustive subset search found certificates totaling 60 replies. That is a lower bound for these fixed starting summaries and exact-count follow-ups. It assumes the coordinator can pick a smallest sufficient subset for each realized outcome. The replay charges one reply per airport per airline-month and excludes the shared setup.
+
+Append to the exact citywide percentile replay.
+
+```python
+from collections import Counter
+from itertools import combinations
+
+calls = Counter()
+minimum = Counter()
+all_unresolved = 0
+for key, airports in sorted(groups.items()):
+    bounds, actual = {}, {}
+    for a, rows in airports.items():
+        n = len(rows)
+        k = rank(n)
+        q = sorted(rows)[k-1]
+        bounds[a] = (k, n) if q <= 60 else (0, k-1)
+        actual[a] = sum(v <= 60 for v in rows)
+    target = rank(sum(map(len, airports.values())))
+    truth = sum(actual.values()) >= target
+
+    def verdict(opened):
+        low = sum(actual[a] if a in opened else pair[0] for a, pair in bounds.items())
+        high = sum(actual[a] if a in opened else pair[1] for a, pair in bounds.items())
+        if low >= target:
+            return True
+        if high < target:
+            return False
+        return None
+
+    if verdict(()) is None:
+        all_unresolved += len(airports)
+    order = sorted(bounds, key=lambda a: (bounds[a][0] - bounds[a][1], a))
+    for used in range(len(order)+1):
+        answer = verdict(order[:used])
+        if answer is not None:
+            assert answer == truth
+            calls[used] += 1
+            break
+    best = next(size for size in range(len(order)+1)
+                if any(verdict(subset) == truth for subset in combinations(order, size)))
+    minimum[best] += 1
+    if key == (1, "AA"):
+        print(key, order[:used], bounds, actual, target)
+print(sorted(calls.items()), sorted(minimum.items()), all_unresolved)
+```
+
 ### How many late departures recovered by arrival?
 
 For a before-and-after dashboard, have each airport worker classify departure and arrival **on the same flight**. The threshold here is at least 15 minutes late, and both delays must be recorded. Of 327,346 qualifying flights, **14,543 departed late and arrived under the threshold**, while 22,223 crossed the threshold in the other direction. The net increase of 7,680 late flights hides both transitions.
