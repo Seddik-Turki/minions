@@ -10,6 +10,14 @@ Workload choice matters. In the Blue Gene/L log replay, using the previous month
 
 Before switching rules after one outage replay, score that choice on a later month. In the BGL all-row workload, the previous month's winning rule gave the lowest peak in only 3 of 32 subsequent outages. Add `--previous-winner` to the BGL replay to inspect the decisions.
 
+## Counting changes across consecutive log slices
+
+Give each worker a numbered range of physical lines from the same log. Specify which records qualify and how to extract the tag. Ask for the slice number, its counts of ordered tag changes, and its first and last qualifying tag. A worker that finishes with no qualifying records must return an explicit empty result.
+
+Merge in slice order. Add each slice's local counts once. When the previous nonempty slice ends with a different tag from the next one's first tag, count that transition once. Carry the last tag across confirmed empty slices. At a missing reply, clear the last tag and report the counts as lower bounds. For example, if the left slice ends in A and the right starts in B, a confirmed empty middle slice establishes A to B. A timed-out middle slice could contain C, giving A to C and C to B instead.
+
+Retry the missing slice by number. Replace its missing entry and recompute the merge from the saved replies, including both boundaries. In the Blue Gene/L replay, treating a timeout as empty invented a tag pair absent from the entire log in six of 48 single-slice outages.
+
 ## Deciding whether a total reaches a threshold
 
 Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. When partition names recur, include the reporting period and snapshot in the assignment ID and have the worker return that ID unchanged. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.
