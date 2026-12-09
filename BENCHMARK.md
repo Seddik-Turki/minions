@@ -3571,3 +3571,50 @@ In the daily Blue Gene/L replay, 81 of the 90 requests for the monthly winner's 
 | 64 | 9 | 0 | 3,937 | 108 | 91 | 4,136 |
 
 All six monthly leaders and totals matched the full log scan at every width. On these dates 32 bits eliminated every zero answer, saving 1,318 serialized tokens overall. The wider mask saved no additional requests. With `--full-through 2 --presence-bits 32`, sending complete counts on days with at most two tags reduced the total to 3,805 tokens and seven follow-ups. Other tag sets can collide at any of these widths. The totals cover serialized bodies, including the masks and zero answers.
+
+
+### Does the preceding month's cheapest tag filter work the following month?
+
+Assume a coordinator retains enough daily history to replay all five widths at month end. For each month from August through December, select the width that cost the fewest serialized tokens in the preceding month. Use July only to choose August's width. A tie goes to the narrower width, with zero meaning no filter. The current month's worker counts first enter the calculation when scoring the chosen width.
+
+| Review month | Width chosen from prior month | Actual tokens | Cheapest width in hindsight | Hindsight tokens |
+| --- | ---: | ---: | ---: | ---: |
+| August | 8 | 663 | 8 | 663 |
+| September | 8 | 604 | 8 | 604 |
+| October | 8 | 787 | 32 | 589 |
+| November | 32 | 646 | 32 | 646 |
+| December | 32 | 659 | 0 | 608 |
+
+The prior-month rule picked a cheapest width in three of five reviews. It used 3,359 tokens versus 4,294 with no filter throughout. Keeping the width fixed at 8, 16, 32 or 64 bits used 3,542, 3,597, 3,211 or 3,486 tokens respectively on those same five months. The 148-token disadvantage against fixed 32 bits matters when interpreting adaptive results. Reporting 3,110 tokens would assume the coordinator knew each month's costs before sending the replies. Historical replay and retention costs are outside these message totals.
+
+From the package root, save this as `prior_filter.py` and run `python prior_filter.py BGL.zip` with the preceding replay's tokenizer available to Node.
+
+```python
+import json, subprocess, sys
+
+widths = (0, 8, 16, 32, 64)
+cost = {}
+truth = None
+for width in widths:
+    cmd = [sys.executable, "bench/replay-bgl-tag-leaders.py", sys.argv[1], "--tokens"]
+    if width:
+        cmd.extend(["--presence-bits", str(width)])
+    reports = json.loads(subprocess.check_output(cmd))
+    answers = [(r["month"], r["leader"], r["count"]) for r in reports]
+    if truth is None:
+        truth = answers
+    assert answers == truth and all(leader is not None for _, leader, _ in answers)
+    for r in reports:
+        cost[r["month"], width] = sum(r["tokens"][key] for key in ("short", "requests", "answers"))
+
+months = range(8, 13)
+previous_total = hindsight = 0
+for month in months:
+    chosen = min(widths, key=lambda w: (cost[month-1, w], w))
+    best = min(widths, key=lambda w: (cost[month, w], w))
+    previous_total += cost[month, chosen]
+    hindsight += cost[month, best]
+    print(month, chosen, cost[month, chosen], best, cost[month, best])
+print("previous month", previous_total, "monthly hindsight", hindsight)
+print("fixed widths", [sum(cost[m, w] for m in months) for w in widths])
+```
