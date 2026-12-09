@@ -36,3 +36,30 @@ class WhitespaceQueueTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, b"")
                 self.assertIn(b"duplicate member name", result.stderr)
+
+    def test_partial_reply_reuses_only_confirmed_previous_paths(self):
+        script = Path(__file__).with_name("plan-zip-whitespace-audit.py")
+        with tempfile.TemporaryDirectory() as tmp:
+            before, after = Path(tmp, "old.zip"), Path(tmp, "new.zip")
+            for path in (before, after):
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("a", "same")
+                    archive.writestr("b", "same")
+                    archive.writestr("c", path.name)
+            first, second = Path(tmp, "one"), Path(tmp, "two")
+            header = '{"release":"old.zip"}\n'
+            def run(*files):
+                cmd = [sys.executable, str(script), str(before), str(after), "--members", "*"]
+                for file in files:
+                    cmd.extend(["--previous-reply", str(file)])
+                return subprocess.run(cmd, capture_output=True)
+            first.write_text(header + '["a","clear"]\n["c","finding"]', encoding="utf-8")
+            second.write_text(header, encoding="utf-8")
+            self.assertEqual(json.loads(run(first, second).stdout)["ids"], ["b", "c"])
+            self.assertEqual(json.loads(run(second).stdout)["ids"], ["a", "b", "c"])
+            for invalid in ['{"release":"new.zip"}\n', header+'["a","clear"]', header+'["z","clear"]',
+                            header+'["b","pending"]', header+'["b",']:
+                second.write_text(invalid, encoding="utf-8")
+                result = run(first, second)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")

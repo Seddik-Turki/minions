@@ -1,9 +1,10 @@
-"""Plan a trailing-whitespace review given a complete audit of the previous ZIP."""
+"""Plan a trailing-whitespace review using available verdicts from the previous ZIP."""
 import argparse
 import hashlib
 import json
 import sys
 from fnmatch import fnmatchcase
+from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 
@@ -21,14 +22,38 @@ def inventory(path, pattern):
     return digests
 
 
+def reviewed_paths(files, previous, prior):
+    reviewed = set()
+    header = json.dumps({"release": Path(previous).name}, ensure_ascii=False, separators=(",", ":"))
+    for path in files:
+        with open(path, encoding="utf-8-sig", newline="\n") as reply:
+            if reply.readline().removesuffix("\n").removesuffix("\r") != header:
+                raise ValueError(f"{path}: expected release header {header}")
+            for number, line in enumerate(reply, 2):
+                row = json.loads(line)
+                if not (isinstance(row, list) and len(row) == 2 and isinstance(row[0], str)
+                        and row[1] in ("clear", "finding")):
+                    raise ValueError(f"{path}:{number}: expected a [path, verdict] pair")
+                name = row[0]
+                if name not in prior or name in reviewed:
+                    raise ValueError(f"{path}:{number}: unknown or repeated previous path {name!r}")
+                reviewed.add(name)
+    return reviewed
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous")
     parser.add_argument("current")
     parser.add_argument("--members", required=True, metavar="GLOB", help="case-sensitive archive path pattern")
+    parser.add_argument("--previous-reply", action="append", metavar="JSONL",
+                        help="reuse only paths in these complete release-headed replies; repeat for more files")
     args = parser.parse_args()
     try:
         prior = inventory(args.previous, args.members)
+        if args.previous_reply:
+            reviewed = reviewed_paths(args.previous_reply, args.previous, prior)
+            prior = {name: prior[name] for name in reviewed}
         current = inventory(args.current, args.members)
     except (OSError, BadZipFile, RuntimeError, ValueError) as error:
         sys.exit(str(error))
