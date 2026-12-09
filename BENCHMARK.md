@@ -2658,6 +2658,52 @@ for width in range(1, 32):
     print(width, jobs, undecided)
 ```
 
+### Can a seven-day worker settle a close monthly ranking with one more digit?
+
+Keep the 177 airport-week assignments from the width sweep. The first whole-count replies settle nine months. In each remaining month, only EV to UA and UA to EV can still win. Keep every pair whose strict upper bound exceeds the highest confirmed lower bound. A pair omitted from every packet has a total strictly below the number of workers, which is already below or equal to the confirmed lead in every month here.
+
+Ask each worker for the first decimal digit discarded from its two candidate counts, in the requested order. Starting with whole reports scaled by ten, add these digits as they arrive. For n workers and r replies, a candidate's remaining error is strictly below r + 10(n-r) tenths. The coordinator may stop when the leading lower bound exceeds the runner-up's lower bound by at least that amount.
+
+| Month | Available workers | Replies needed in airport then block order | Lead in tenths at stop | Remaining error below (tenths) |
+| --- | ---: | ---: | ---: | ---: |
+| March | 15 | 10 | 70 | 60 |
+| April | 15 | 8 | 78 | 78 |
+| September | 15 | 7 | 88 | 87 |
+
+All three certified leaders matched the unrounded replay. This used **25 follow-up replies carrying 50 digits** across the three months. In April the values in the last two columns are equal: rounding down gives a strict upper endpoint, so the runner-up still cannot tie. The count assumes sequential requests with early stopping; sending all requests concurrently can incur all 45 replies. The digit count excludes requests, IDs and serialization.
+
+Append this Python replay to the assignment-width calculation above.
+
+```python
+weekly = defaultdict(Counter)
+for (a, m, d), scores in daily_scores.items():
+    weekly[a, m, (d-1)//7].update(scores)
+for month in range(1, 13):
+    blocks = {k: v for k, v in weekly.items() if k[1] == month}
+    n = len(blocks)
+    coarse = Counter()
+    for scores in blocks.values():
+        coarse.update({p: int(v) for p, v in scores.items() if v >= 1})
+    floor = max(coarse.values())
+    assert floor >= n  # an omitted pair has total below n
+    candidates = sorted(p for p, v in coarse.items() if v + n > floor)
+    if len(candidates) == 1:
+        continue
+    lower = {p: 10 * coarse[p] for p in candidates}
+    for received, key in enumerate(sorted(blocks), 1):
+        scores = blocks[key]
+        for p in candidates:
+            lower[p] += int(10 * scores[p]) % 10
+        first, second = sorted(lower, key=lower.get, reverse=True)[:2]
+        uncertainty = received + 10 * (n - received)
+        if lower[first] >= lower[second] + uncertainty:
+            assert leaders(truth[month]) == {first}
+            print(month, n, candidates, received, lower[first]-lower[second], uncertainty)
+            break
+    else:
+        raise AssertionError("one extra digit did not resolve the month")
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
