@@ -5024,3 +5024,51 @@ for origin in ("EWR", "JFK", "LGA"):
         detected += 1
 print(detected, token_cost(annual), token_cost(packed + annual))
 ```
+
+### How much does locating a stale month cost after the annual check fails?
+
+With one reversed monthly roster at a reachable airport, the coordinator can request all twelve monthly digests in one round or query the digest of half the remaining months each round. Both methods identified the affected month in all 36 trials. The one-round exchange cost **377–393 tokens per trial**. The range queries cost **128–179 tokens**, with three rounds in 12 trials and four in 24. These are additional request and reply body tokens after the annual mismatch. Neither exchange transfers the corrected roster.
+
+The coordinator compares each reply against its local schedule. A matching half lets it continue in the other half. A mismatching half contains at least one discrepancy. If several months differ, this search can locate one of them, while the twelve-digest reply can identify all of them. Both exchanges assume a single outstanding request per session and an unchanged worker snapshot throughout diagnosis. Timing was unmeasured.
+
+```python
+trials = []
+for origin in ("EWR", "JFK", "LGA"):
+    months = [[m, sorted(d for (month, d), cells in parts.items()
+                         if month == m and cells[origin, True] + cells[origin, False])]
+              for m in range(1, 13)]
+    request_all = body(2013, origin, "monthly")
+    worker_tags = [roster_tag(m, origin, roster) for m, roster in months]
+    reply_all = body(worker_tags)
+    for damaged in range(12):
+        local = months.copy()
+        m, roster = local[damaged]
+        local[damaged] = [m, roster[::-1]]
+        assert [i for i, (month, ids) in enumerate(local)
+                if roster_tag(month, origin, ids) != json.loads(reply_all)[0][i]] == [damaged]
+        lo, hi = 0, 12
+        exchange = []
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            request = body(2013, origin, lo + 1, mid)
+            _, airport, first, last = json.loads(request)
+            reply = body(annual_roster_tag(airport, months[first - 1:last]))
+            exchange.extend([request, reply])
+            if annual_roster_tag(origin, local[lo:mid]) == json.loads(reply)[0]:
+                lo = mid
+            else:
+                hi = mid
+        assert lo == damaged
+        trials.append(([request_all, reply_all], exchange))
+# Count each distinct message once, then charge it each time it is sent.
+unique = sorted({s for trial in trials for exchange in trial for s in exchange})
+js = """const e=require('js-tiktoken').getEncoding('o200k_base');
+const rows=JSON.parse(require('fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(rows.map(s=>e.encode(s).length)));"""
+cost = dict(zip(unique, json.loads(subprocess.check_output(
+    ["node", "-e", js], input=json.dumps(unique), text=True)), strict=True))
+for i in (0, 1):
+    totals = [sum(cost[s] for s in trial[i]) for trial in trials]
+    print(min(totals), max(totals), sum(totals))
+print(Counter(len(exchange) // 2 for _, exchange in trials))
+```
