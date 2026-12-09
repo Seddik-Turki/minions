@@ -1464,6 +1464,58 @@ console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).map(s=>e.encode(s).
 subprocess.run(['node','-e',js], input=json.dumps(bodies), text=True, check=True)
 ```
 
+### How much of a release audit survives a truncated worker reply?
+
+Give each of the 3,911 distinct Python bodies in the pinned wheels a string ID from its zero-based position in the shared sorted digest roster. Require an explicit finding or clear verdict for every ID. This lets the coordinator distinguish a clean file from an unchecked one. The 19 finding IDs come from the preceding line audit.
+
+| Maximum verdicts per reply | Replies | Complete reply-body tokens | IDs to retry after one full-size reply is truncated | Valid verdicts retained |
+| ---: | ---: | ---: | ---: | ---: |
+| 3,911 | 1 | 22,468 | 3,911 | 0 |
+| 256 | 16 | 22,498 | 256 | 3,655 |
+| 64 | 62 | 22,590 | 64 | 3,847 |
+| 16 | 245 | 22,956 | 16 | 3,895 |
+
+At width 64, the extra message boundaries cost **122 serialized tokens** on a complete run. With one truncated full-size reply, the host can keep 3,847 verified-shape verdicts and request the other 64. This assumes all other messages arrive independently and the host knows which message was truncated. A stream that stops delivering subsequent messages can leave more outstanding. The table excludes request prompts, per-message envelopes, retry traffic and provider calls.
+
+Continue the whitespace-citation replay in the checkout root. Each JSON body includes a final LF. The replay removes the closing bracket and LF from a middle reply, checks that the shipped validator rejects the broken input, then verifies the exact retained rows and retry IDs against the original assignment order.
+
+```python
+from tempfile import TemporaryDirectory
+
+checker = Path('skills/free-sidekick/validate-batch.mjs').resolve()
+ids = [str(i) for i in range(len(digest_roster))]
+rows = [[i, 'finding' if key in by_hash else 'clear'] for i, key in zip(ids, digest_roster, strict=True)]
+for width in (len(rows), 256, 64, 16):
+    chunks = [rows[start:start + width] for start in range(0, len(rows), width)]
+    bodies = [wire(chunk) for chunk in chunks]
+    count_js = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+    const bodies=JSON.parse(require('fs').readFileSync(0,'utf8'));
+    console.log(bodies.reduce((sum,s)=>sum+enc.encode(s).length,0));"""
+    token_counts = subprocess.check_output(['node', '-e', count_js], input=json.dumps(bodies), text=True)
+    with TemporaryDirectory() as directory:
+        work = Path(directory)
+        (work/'spec').write_text(wire({'ids': ids, 'labels': ['finding', 'clear']}), encoding='utf-8')
+        files = []
+        for i, body in enumerate(bodies):
+            name = str(i)
+            (work/name).write_bytes(body.encode())
+            files.append(name)
+        dropped = (len(chunks) - 1) // 2
+        (work/files[dropped]).write_bytes(bodies[dropped].encode()[:-2])
+        def plan(names):
+            return subprocess.run(['node', str(checker), '--strict-json', '--plan-retry', 'spec', *names],
+                                  cwd=work, capture_output=True, text=True)
+        bad = plan(files)
+        assert bad.returncode == 1 and not bad.stdout
+        (work/'empty').write_text('[]', encoding='utf-8')
+        good = plan(files[:dropped] + files[dropped+1:] or ['empty'])
+        good.check_returncode()
+        result = json.loads(good.stdout)
+        assert result['retryIds'] == [i for i, _ in chunks[dropped]]
+        assert result['kept'] == [row for i, chunk in enumerate(chunks) if i != dropped for row in chunk]
+        print(width, len(chunks), token_counts.strip(), len(result['retryIds']), len(result['kept']))
+```
+
 ### Does the previous release help a worker choose which changed files to inspect?
 
 Assume the previous release had a complete trailing-whitespace audit. On the next release, open one ticket for each new or changed Python path. A worker can inspect a limited number of tickets. One queue starts with the smallest current files. The other first checks paths with a finding in the previous release, then uses the same size and path ordering. Current file sizes and digests come from the new manifest. Both queues are frozen before scoring against the new release.
