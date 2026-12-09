@@ -27,6 +27,18 @@ class FigurePlannerTests(unittest.TestCase):
                          [(1, 2), (2, 2), (1, 2), (2, 2)])
         self.assertEqual(numbered, batches)
 
+    def test_figure_caption_must_identify_one_entry_in_its_paper(self):
+        question = {"question_id": "q7", "question": "Which figure?",
+                    "answers": [{"answer": {"evidence": ["FLOAT SELECTED: Table IV"]}}]}
+        for files in ([], ["a.png", "b.png"]):
+            with self.subTest(files=files):
+                paper = {"qas": [question], "figures_and_tables": [
+                    {"caption": "Table IV", "file": name} for name in files
+                ]}
+                message = f"paper1 question q7: figure caption 'Table IV' matches {len(files)} figure entries"
+                with self.assertRaisesRegex(ValueError, message):
+                    planner["plan"]({"paper1": paper})
+
     def test_mixed_evidence_stays_with_its_own_annotation(self):
         question = {"question_id": "q", "question": "Compare the results.", "answers": [
             {"annotation_id": aid, "answer": {"evidence": citations}}

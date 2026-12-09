@@ -28,7 +28,14 @@ def plan(papers, mixed_evidence=None, *, number_batches=False):
                 cited_text = []
                 for evidence in annotation["answer"]["evidence"]:
                     if evidence.startswith(FIGURE_MARKER):
-                        filename, = files[evidence.removeprefix(FIGURE_MARKER)]
+                        caption = evidence.removeprefix(FIGURE_MARKER)
+                        matches = files.get(caption, [])
+                        if len(matches) != 1:
+                            raise ValueError(
+                                f"{paper_id} question {question['question_id']}: "
+                                f"figure caption {caption!r} matches {len(matches)} figure entries"
+                            )
+                        filename = matches[0]
                         images[filename] = None
                         if mixed_evidence is not None:
                             cited_images.append(filename)
@@ -202,12 +209,13 @@ def main():
             parser.exit(1, f"Unknown paper ID: {', '.join(sorted(missing))}\n")
         papers = {key: value for key, value in papers.items() if key in selected}
     mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
-    batches = plan(papers, mixed_evidence, number_batches=args.number_batches)
-    if args.mixed_evidence_jsonl:
-        try:
+    try:
+        batches = plan(papers, mixed_evidence, number_batches=args.number_batches)
+        if args.mixed_evidence_jsonl:
             packets = list(mixed_packet_lines(mixed_evidence, args.max_packet_bytes, args.minimize_bytes))
-        except ValueError as exc:
-            parser.exit(1, f"{exc}\n")
+    except ValueError as exc:
+        parser.exit(1, f"{exc}\n")
+    if args.mixed_evidence_jsonl:
         sys.stdout.buffer.writelines(packets)
         return
     if args.workers is not None:
