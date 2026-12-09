@@ -16,7 +16,7 @@ Open your project in Claude Code or Codex, paste the Minions repository link bel
 
 ## Before publishing
 
-December 10 launch check. A signed-out request to the exact candidate checkout below returned HTTP 404. Both demos passed from a fresh local export of that commit. On December 9 the repository homepage and repository API also returned 404. The public walkthrough is still blocked at its first link. Once that revision is publicly accessible, verify this candidate checkout from a signed-out session before copying it into the post. [Tested checkout](https://github.com/seddik-degla-ai/minions/tree/ddc9d1dec691b50743efc57c753279863f8e1e13)
+December 10 launch check. Signed-out requests to the repository homepage, GitHub repository API and exact checkout below each returned HTTP 404. The public community-directory link returned HTTP 200 in the same check. The candidate passed all 295 release tests across the clean-export run and a separate run of the optional tokenizer test. Both offline demos also passed from a fresh install of its tarball. Recheck public access before including the setup invitation. [Locally tested checkout](https://github.com/seddik-degla-ai/minions/tree/a185e3dfd912ad1aca002d42a293203040057ef0)
 
 If the checkout still returns 404 at posting time, the post can end after the paragraph about comparing recorded usage. Omit the final setup paragraph and repository link for that version. Readers can still see the pilot result and the larger comparison.
 
