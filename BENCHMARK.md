@@ -3557,3 +3557,17 @@ For independently delivered packets, add `--row-offset` after the token limit. E
 At the same 128-token limit, tagging the starting row gave 16 full-count packets at 1,711 tokens, or ten packets at 892 tokens for the top-three exchange (680 initial, 84 request, 128 answer). Reversing delivery within each phase restored all rows. The extra 32 and 20 tokens respectively paid for the offsets without increasing packet counts on this export. This layout also works when multiple input rows have identical values.
 
 To plan retries, run `node bench/pack-json-rows.cjs received.jsonl JFK 12 --coverage` on offset packets from one source and phase. Supply the expected row count from the original assignment. The command sorts packet intervals and returns missing ranges as zero-based pairs with an exclusive end. For example, receiving offsets 0 through 3 and 7 through 9 of a twelve-row assignment returns `"missing":[[4,7],[10,12]]`. This includes the missing tail even when no later reply reveals it. A complete stream exits 0. A valid partial stream prints its report and exits 3. Overlapping ranges, foreign source IDs and out-of-range packets exit 1 before any report is printed. This checks coverage only; validating row content requires separate evidence. The coverage command runs without a tokenizer.
+
+### Can workers prevent follow-up requests whose answer would be zero?
+
+In the daily Blue Gene/L replay, 81 of the 90 requests for the monthly winner's count returned zero. Add `--presence-bits 32` to `python bench/replay-bgl-tag-leaders.py BGL.zip --tokens` to let each daily worker append a presence mask when its first reply omits tags. For each omitted tag, take the first byte of its UTF-8 SHA-256 digest modulo the agreed width, and set that bit. Send the mask as a lowercase hexadecimal string without leading zeros. The coordinator still establishes the winner using count bounds. When a particular day's initial reply omits the winning tag, a clear bit establishes its count as zero. A set bit triggers a lookup because two tags can hash to the same position.
+
+| Bits | Follow-ups | Zero answers | Initial tokens | Request tokens | Answer tokens | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No filter | 90 | 81 | 3,116 | 1,114 | 901 | 5,131 |
+| 8 | 31 | 22 | 3,437 | 372 | 311 | 4,120 |
+| 16 | 31 | 22 | 3,500 | 372 | 311 | 4,183 |
+| 32 | 9 | 0 | 3,614 | 108 | 91 | 3,813 |
+| 64 | 9 | 0 | 3,937 | 108 | 91 | 4,136 |
+
+All six monthly leaders and totals matched the full log scan at every width. On these dates 32 bits eliminated every zero answer, saving 1,318 serialized tokens overall. The wider mask saved no additional requests. With `--full-through 2 --presence-bits 32`, sending complete counts on days with at most two tags reduced the total to 3,805 tokens and seven follow-ups. Other tag sets can collide at any of these widths. The totals cover serialized bodies, including the masks and zero answers.

@@ -23,7 +23,11 @@ layout.add_argument("--workers-per-month", type=int, metavar="K",
 parser.add_argument("--round-robin", action="store_true", help="deal dates cyclically to the K workers")
 parser.add_argument("--resolve-ambiguous", action="store_true",
                     help="request omitted tag counts when initial replies leave the monthly leader unresolved")
+parser.add_argument("--presence-bits", type=int, choices=(8, 16, 32, 64),
+                    help="attach a hashed presence mask for omitted tags to skip known-zero count requests")
 args = parser.parse_args()
+if args.presence_bits and args.missing_day:
+    parser.error("--presence-bits applies to follow-ups when all workers are available")
 if args.top_tags < 1:
     parser.error("--top-tags must be positive")
 if args.resolve_ambiguous and args.missing_day:
@@ -48,6 +52,10 @@ with open(args.archive, "rb") as source:
             tag, _, date, _ = line.split(None, 3)
             if tag != b"-" and b"2005.07" <= date[:7] <= b"2005.12":
                 daily.setdefault(date.decode(), Counter())[tag.decode()] += 1
+
+def presence_bit(tag, width):
+    return 1 << (hashlib.sha256(tag.encode("utf-8")).digest()[0] % width)
+
 
 def certify(packets):
     seen = set().union(*(counts for counts, cap in packets))
@@ -104,11 +112,20 @@ for month in range(7, 13):
             short.append(full[-1])
             complete_replies += 1
         else:
-            short.append(body(date, dict(items[:args.top_tags]),
-                              items[args.top_tags][1] if len(items) > args.top_tags else 0))
+            omitted = items[args.top_tags:]
+            fields = [date, dict(items[:args.top_tags]), omitted[0][1] if omitted else 0]
+            if args.presence_bits and omitted:
+                mask = 0
+                for tag, _ in omitted:
+                    mask |= presence_bit(tag, args.presence_bits)
+                fields.append(format(mask, "x"))
+            short.append(body(*fields))
     received = []
+    masks = {}
     for message in short:
         date, counts, *omission = json.loads(message)
+        if len(omission) == 2:
+            masks[date] = int(omission[1], 16)
         received.append((date, counts, omission[0] if omission else 0))
     if args.missing_day:
         complete = [json.loads(message)[1] for message in full]
@@ -173,6 +190,8 @@ for month in range(7, 13):
     total = 0
     for date, counts, cap in received:
         total += counts.get(leader, 0)
+        if date in masks and not (masks[date] & presence_bit(leader, args.presence_bits)):
+            continue
         if leader not in counts and cap:
             requests.append(body(date, leader))
     for request in requests:
