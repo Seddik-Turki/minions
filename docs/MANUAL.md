@@ -101,7 +101,13 @@ Use `node bin/free-sidekick.mjs account status antigravity` to check the officia
 
 ### Verified local tool calls
 
-On 29 November 2026, each runtime served the same Qwen2.5-1.5B-Instruct Q4_K_M weights on Windows. In a fresh test profile, `connect local --runtime <runtime> --model <id> --workspace <project> --host codex --fallback FreeOnly` registered the worker. A separate `probe <runtime> --workspace <project>` required the worker to read a fresh synthetic marker and return it exactly.
+On 29 November 2026, each runtime served the same Qwen2.5-1.5B-Instruct Q4_K_M weights on Windows. In a fresh test profile, `connect local --runtime <runtime> --model <id> --workspace <project> --host codex --fallback FreeOnly` registered the worker. A separate probe asked the worker to read a fresh synthetic marker and return it exactly. To repeat the check for a configured LM Studio worker, run this command from the Minions checkout:
+
+```sh
+node bin/free-sidekick.mjs probe lmstudio --workspace "/path/to/your/project"
+```
+
+Use `ollama` or `llamacpp` in place of `lmstudio` for those runtimes. Check the exit status and the JSON receipt. A successful probe exits 0 with `verified: true`. The default marker check accepts surrounding answer text. It requires the marker, a matching provider and model in the final attempt and served receipt, and an allowed read tool. The final attempt's `tools` array identifies which tool the worker used.
 
 | Runtime | Model ID served | Tool | Requests | Worker tokens (in / out) | Worker elapsed |
 |---|---|---|---:|---:|---:|
