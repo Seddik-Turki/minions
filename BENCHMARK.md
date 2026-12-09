@@ -3373,3 +3373,71 @@ for k in (1, 2, 3):
             assert lower[lead] + sum(airports[a][lead] for a in replies) == truth[lead]
     print(k, certified, len(needs_count), vote_disagrees)
 ```
+
+
+### Does sending more local carrier counts save tokens across the year?
+
+All four strategies below return the same citywide winner and its exact count in every month. If the initial counts establish the winner, the coordinator asks only for that carrier's missing counts. Otherwise it asks each airport with a positive omission bound for its remaining counts. The full-count baseline sends one histogram per airport and month.
+
+| Carriers per airport | Follow-up exchanges | Initial reply tokens | Request tokens | Answer tokens | Total body tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 0 | 1,691 | 0 | 0 | 1,691 |
+| 1 | 23 | 479 | 184 | 458 | 1,121 |
+| 2 | 18 | 630 | 144 | 292 | 1,066 |
+| 3 | 14 | 776 | 112 | 154 | 1,042 |
+
+Reporting three carriers saved 649 body tokens (38.4%) against full counts, but required 64 messages compared with 36. If every message incurred an equal integer overhead, 23 extra tokens per message would preserve a five-token saving and 24 would erase it. This calculation covers the replies and follow-ups shown. Host reasoning, initial task prompts, runtime and billing were unmeasured.
+
+Append this block to `carrier_leaders.py` above and run it with Node able to resolve `js-tiktoken` 1.0.21. Each compact JSON message includes the month, airport and final LF. A null request target means to return the omitted counts. The coordinator checks every winner and winning total against the decoded full-count baseline.
+
+```python
+import json, subprocess
+
+def send(bucket, *fields):
+    message = json.dumps(fields, separators=(",", ":")) + "\n"
+    bucket.append(message)
+    return json.loads(message)
+
+for k in (1, 2, 3):
+    full, initial, requests, answers = [], [], [], []
+    for month, airports in sorted(by_month.items()):
+        packets, ordered = {}, {}
+        total, baseline = Counter(), Counter()
+        for airport, counts in airports.items():
+            items = sorted(counts.items(), key=lambda x: (-x[1], x[0]))
+            ordered[airport] = items
+            _, _, histogram = send(full, month, airport, dict(items))
+            baseline.update(histogram)
+            cap = items[k][1] if len(items) > k else 0
+            _, origin, shown, cap = send(initial, month, airport, dict(items[:k]), cap)
+            packets[origin] = (shown, cap)
+            total.update(shown)
+        lead = max(total, key=total.get)
+        ceilings = [sum(cap for _, cap in packets.values())]
+        for rival in total.keys() - {lead}:
+            ceilings.append(sum(shown.get(rival, cap) for shown, cap in packets.values()))
+        certified = total[lead] > max(ceilings)
+        for airport, (shown, cap) in packets.items():
+            if not cap or (certified and lead in shown):
+                continue
+            _, origin, target = send(requests, month, airport, lead if certified else None)
+            if target is None:
+                payload = dict(ordered[origin][k:])
+            else:
+                payload = {target: airports[origin][target]}
+            _, _, counts = send(answers, month, origin, payload)
+            total.update(counts)
+        if not certified:
+            assert total == baseline
+        winners = {t for t in total if total[t] == max(total.values())}
+        assert winners == {t for t in baseline if baseline[t] == max(baseline.values())}
+        assert max(total.values()) == max(baseline.values())
+    script = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+console.log(groups.map(g => g.reduce((n, s) => n + enc.encode(s).length, 0)).join(' '));
+"""
+    groups = [full, initial, requests, answers]
+    costs = subprocess.check_output(["node", "-e", script], input=json.dumps(groups), text=True)
+    print(k, len(requests), costs.strip())
+```
