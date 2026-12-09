@@ -41,7 +41,7 @@ To repeat both comparisons with the original local transcripts, pass the two JSO
 | 18:32:06 native subagent | 18:31:34 | 119,718 | +70.49% |
 | 18:49:03 direct read | 18:49:29 | -1,213 | -2.52% |
 
-The transcripts include detailed worker attempts, so these commands need no separate worker history file. Both return `initialUserTextMatch: null` because the streams omit the opening user prompt. Task identity comes from the benchmark setup. A reader with only the checkout can replay the saved native comparison with `node bin/free-sidekick.mjs demo --build-log-pilot`.
+The transcripts include detailed worker attempts, so these commands need no separate worker history file. Both return `initialUserTextMatch: null` because the streams omit the opening user prompt. Task identity comes from the benchmark setup. From the checkout or extracted npm package, run `node bin/free-sidekick.mjs demo --build-log-pilot` to replay both saved comparisons offline. Add `--json` for the direct-read totals and answers under `directReadComparison` and the token increase under `directReadDelta`.
 
 ### How much tool output reached the parent in the build-log and retry-delay pilots?
 
