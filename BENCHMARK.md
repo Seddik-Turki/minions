@@ -7543,6 +7543,33 @@ for width in (8, 12, 16, 20, 21, 22):
 assert all(a != b for a, b in possible)
 ```
 
+### Does a 22-character caption check survive a preloaded figure cache?
+
+Suppose the coordinator requests the same 289 cited figures, but another worker has already indexed all 2,878 figure entries in the archive. Those entries use 393 filenames. There are 9,917 unordered, cross-paper pairs sharing a filename with at least one requested member. A 22-character caption preview agrees on 28 of those pairs. Restricting the comparison to pairs where both figures were requested had hidden all 28.
+
+At 32 characters one pair still agrees. Both papers call the file `2-Figure1-1.png`. The cited figure in `1903.10318` and the uncited figure in `1911.03353` have captions beginning with the same 39 characters. Their 40th characters differ, lowercase t and uppercase S respectively. A 40-character preview distinguishes every pair in this comparison. Pair counts measure possible cache collisions; a fetch trace is needed to measure how often one occurs.
+
+Append this to the filename-cache replay with `source` and `scoped` in scope:
+
+```python
+from itertools import combinations
+from collections import defaultdict
+
+inventory = defaultdict(dict)
+for p, paper in source.items():
+    for f in paper["figures_and_tables"]:
+        entries = inventory[f["file"]]
+        assert p not in entries
+        entries[p] = f["caption"]
+pairs = [(a, b, name, p, q) for name, entries in inventory.items()
+         for (p, a), (q, b) in combinations(entries.items(), 2)
+         if (p, name) in scoped or (q, name) in scoped]
+print(sum(map(len, inventory.values())), len(inventory), len(pairs))
+for w in (8, 16, 22, 32, 39, 40):
+    print(w, sum(a[:w] == b[:w] for a, b, *_ in pairs))
+print([(name, p, q) for a, b, name, p, q in pairs if a[:39] == b[:39]])
+```
+
 ### Can several figure questions share one three-image call?
 
 The one-question planner produces 257 batches from 188 papers. Keep each batch intact, but let questions from the same paper share a call when their combined image roster fits the three-attachment limit. Every question still receives its original wording, batch number and ordered list of relevant images. The coordinator retains the complete assignment roster.
