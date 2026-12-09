@@ -9497,3 +9497,55 @@ for width in (5, 15, 30, 60):
                 print(offline, lower, upper, truth)
     print(width, exact, settled, max(spans), sum(spans))
 ```
+
+### Can the first airport replies settle the 60-minute threshold?
+
+For a strict threshold on integer-minute delays, 60 belongs on the lower side and 61 on the upper side. Shifting the bucket origin from 0 to 1 puts an edge at 61 for each width below. Once all three initial reports arrive, summing the counts in buckets ending at or below 60 answers the question for any flight distribution. The 95th percentile exceeds 60 if that sum is smaller than the nearest rank.
+
+| Width | Months settled at origin 0 / 1 | Initial body tokens at origin 0 / 1 |
+| ---: | ---: | ---: |
+| 5 | 12 / 12 | 12,380 / 12,313 |
+| 15 | 12 / 12 | 5,066 / 5,028 |
+| 30 | 8 / 12 | 2,881 / 2,879 |
+| 60 | 5 / 12 | 1,718 / 1,718 |
+
+All rows used 36 initial replies. For this single question, the smaller assignment is to send only the local sample size and count at or below 60. Those 36 replies used **252 body tokens** and settled all twelve months. The aligned histogram also supports later questions at other bucket edges. These counts assume the workers already know the assignment, encoding and threshold.
+
+Append this block to the two-stage percentile replay:
+
+```python
+for width in (5, 15, 30, 60):
+    for offset in (0, 1):
+        bodies, unresolved = [], []
+        for month, sites in sorted(months.items()):
+            combined = Counter()
+            for rows in sites.values():
+                local = Counter((x-offset)//width for x in rows)
+                msg = json.dumps(sorted(local.items()), separators=(",", ":")) + "\n"
+                bodies.append(msg)
+                combined.update(dict(json.loads(msg)))
+            n = sum(combined.values())
+            rank = (95*n+99)//100
+            certain_le = sum(c for k, c in combined.items() if offset+(k+1)*width-1 <= 60)
+            possible_le = sum(c for k, c in combined.items() if offset+k*width <= 60)
+            if certain_le < rank <= possible_le:
+                unresolved.append(month)
+            else:
+                truth = sorted(x for rows in sites.values() for x in rows)[rank-1]
+                assert (possible_le < rank) == (truth > 60)
+        tokens = subprocess.check_output(["node", "-e", counter], input=json.dumps(bodies), text=True)
+        print(width, offset, unresolved, tokens.strip())
+
+bodies = []
+for sites in months.values():
+    size = at_most = 0
+    for rows in sites.values():
+        msg = json.dumps([len(rows), sum(x <= 60 for x in rows)], separators=(",", ":")) + "\n"
+        bodies.append(msg)
+        n, c = json.loads(msg)
+        size += n
+        at_most += c
+    rank = (95*size+99)//100
+    assert (at_most < rank) == (sorted(x for w in sites.values() for x in w)[rank-1] > 60)
+print(subprocess.check_output(["node", "-e", counter], input=json.dumps(bodies), text=True).strip())
+```
