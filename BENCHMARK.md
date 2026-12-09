@@ -6303,6 +6303,44 @@ A second prompt explicitly required four strings and instructed the worker to co
 
 A third prompt requested an answer, one integer row and a verbatim quote, leaving the passage ID lookup to the host. On the same three-row packet, Groq rejected the request after the tool call (236 input and 45 output tokens reported, incomplete usage). A fresh NVIDIA delegation to `nvidia/nemotron-3-ultra-550b-a55b` read the capture and returned `{"answer":"62","row":2,"quote":"Our tablestore includes 62 such tables"}`. The host parsed the object, recovered S7P2 from row 2 of the original packet, and matched the quote against that paragraph and the answer against the annotation. The successful NVIDIA turn recorded 1,700 input and 164 output tokens. The change of model and the incomplete Groq attempt preclude a same-model token comparison.
 
+### Can an evidence preview identify the paper after a handoff?
+
+In the same QASPER archive, 416 papers contained 19,817 nonblank body paragraphs. Of 5,744 nonblank evidence entries across annotations, 4,855 matched a whole paragraph in their assigned paper exactly. The other 889 had no exact body match anywhere. Entries count each appearance in an annotation, so repeated evidence contributes more than once.
+
+Suppose the coordinator loses the paper ID and retains just a fixed-width preview of the evidence. Using the first 16 Unicode characters as the lookup key, **1,227 of the 4,855** matched previews in multiple papers. At 32 characters that fell to 82. At 64 characters, 128 characters and full text, two entries still collided. Both cited the literal layout marker `[leftmargin=*]`, at S8P2 in paper `1901.09501` and S9P3 in `1905.10039`. Even the entire cited text gave no basis for choosing a paper. A coordinator retaining the paper and row assignment can locate the intended paragraph, then separately assess whether the text supports the answer.
+
+Replay from the v0.3 archive used above. Keys use exact characters and retain whitespace. Short paragraphs contribute their whole text. This counts equality of preview keys across papers.
+
+```python
+import hashlib
+import json
+import tarfile
+from collections import defaultdict
+from pathlib import Path
+
+archive = Path("minions-qasper-test-v03.tgz")
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as bundle:
+    member, = [name for name in bundle.getnames() if name.endswith(".json")]
+    papers = json.load(bundle.extractfile(member))
+
+owners = defaultdict(set)
+for paper, item in papers.items():
+    for section in item["full_text"]:
+        for paragraph in section["paragraphs"]:
+            if paragraph.strip():
+                owners[paragraph].add(paper)
+matched = [text for paper, item in papers.items() for q in item["qas"]
+           for annotation in q["answers"] for text in annotation["answer"]["evidence"]
+           if text.strip() and paper in owners.get(text, ())]
+assert len(matched) == 4855
+for width in (16, 32, 64, 128, None):
+    preview_owners = defaultdict(set)
+    for text, ids in owners.items():
+        preview_owners[text[:width]].update(ids)
+    print(width, sum(len(preview_owners[text[:width]]) > 1 for text in matched))
+```
+
 ### How many providers could handle a long PDF review?
 
 Suppose a researcher wants a worker to read a PDF, use tools to check a citation, and return an answer. Budget 32,768 input tokens and 4,096 output tokens. In the pinned December 9 snapshot, 48 nondeprecated candidate listings advertised both PDF input and tool calling at zero base input and output prices. Nine published sufficient input, output and combined context limits. **All nine came from one provider ID, `gitlab`.** An outage of that provider would leave zero candidates with documented capacity in this snapshot.
