@@ -5193,3 +5193,27 @@ node bin/free-sidekick.mjs discover openrouter
 node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --jsonl
 node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --model google/gemma-4-26b-a4b-it:free --check log --jsonl
 ```
+
+### How many free model options share the same upstream provider?
+
+The 9 December catalog observation contained **11 eligible model IDs and eight distinct upstream provider names**. Ten models listed one named provider each. Only `meta/muse-ember-1.1:free` listed two, Google and Meta. Four different Nemotron model IDs all listed Nvidia alone, so switching between those four would still rely on the same named upstream. Google AI Studio was the sole provider listed for both Gemma models.
+
+This is a dependency count over the catalog's exact provider names. It preserves the distinct labels Google and Google AI Studio. It makes no assumption about independent infrastructure, actual availability during an outage, free quota shared between IDs, or direct account access outside OpenRouter. A coordinator choosing a fallback can inspect both the model ID and its eligible endpoint providers.
+
+The [saved observation](bench/receipts/openrouter-free-endpoint-providers.json) retains the timestamp, catalog source, eligible model IDs, their provider names and endpoint sources. Save the following as `count-upstreams.cjs` and run `node count-upstreams.cjs bench/receipts/openrouter-free-endpoint-providers.json` from the checkout. The same counter accepts fresh `discover openrouter` JSON. A model with no published provider names contributes no association.
+
+```js
+const fs = require('node:fs');
+const snapshot = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
+const providers = new Map();
+for (const {model, providers: names} of snapshot.models) {
+  const distinct = new Set(names);
+  for (const name of distinct) {
+    if (!providers.has(name)) providers.set(name, {listed: 0, sole: 0});
+    const row = providers.get(name);
+    row.listed++;
+    if (distinct.size === 1) row.sole++;
+  }
+}
+console.table(Object.fromEntries(providers));
+```

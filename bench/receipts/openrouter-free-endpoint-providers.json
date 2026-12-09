@@ -1,0 +1,84 @@
+{
+  "observedAt": "2026-12-09T04:20:17.544Z",
+  "source": "https://openrouter.ai/api/v1/models",
+  "models": [
+    {
+      "model": "google/gemma-4-26b-a4b-it:free",
+      "providers": [
+        "Google AI Studio"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it:free/endpoints"
+    },
+    {
+      "model": "google/gemma-4-31b-it:free",
+      "providers": [
+        "Google AI Studio"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints"
+    },
+    {
+      "model": "liquid/lfm-3-1.7b:free",
+      "providers": [
+        "Liquid"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/liquid/lfm-3-1.7b:free/endpoints"
+    },
+    {
+      "model": "meta/muse-ember-1.1:free",
+      "providers": [
+        "Google",
+        "Meta"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/meta/muse-ember-1.1:free/endpoints"
+    },
+    {
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "providers": [
+        "Nvidia"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints"
+    },
+    {
+      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "providers": [
+        "Nvidia"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-ultra-550b-a55b:free/endpoints"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "providers": [
+        "Nvidia"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-lightning:free/endpoints"
+    },
+    {
+      "model": "nvidia/nemotron-3.5-super-vl:free",
+      "providers": [
+        "Nvidia"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints"
+    },
+    {
+      "model": "particle-ai/particle-1:free",
+      "providers": [
+        "Particle AI"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/particle-ai/particle-1:free/endpoints"
+    },
+    {
+      "model": "recursive/flint-v1.1:free",
+      "providers": [
+        "Recursive"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/recursive/flint-v1.1:free/endpoints"
+    },
+    {
+      "model": "scaledown/toolcall:free",
+      "providers": [
+        "ScaleDown"
+      ],
+      "source": "https://openrouter.ai/api/v1/models/scaledown/toolcall:free/endpoints"
+    }
+  ]
+}
