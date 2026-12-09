@@ -3302,6 +3302,7 @@ test('probe-watch refreshes the catalog each cycle with a zero chat budget', asy
         appendFileSync(process.env.WATCH_CALLS, '1');
         return Response.json({data:models.map(id => ({...free,id:'test/'+id+':free'}))});
       }
+      if (process.env.WATCH_FAIL_B && target.endsWith('/test/b:free/endpoints')) return new Response('',{status:503});
       if (target.endsWith('/endpoints')) return Response.json({data:{endpoints:[free]}});
       throw Error('Unexpected request '+target);
     };`);
@@ -3312,6 +3313,14 @@ test('probe-watch refreshes the catalog each cycle with a zero chat budget', asy
   assert.equal(await readFile(log,'utf8'), '11');
   assert.equal(output.match(/"requestsUsed": 0/g)?.length, 2);
   assert.deepEqual([...output.matchAll(/"pendingChecksAtStart": (\d+)/g)].map(match => Number(match[1])), [3,6]);
+  const failed = spawnSync(process.execPath, [...args,'--jsonl'], {env:{...env,
+    WATCH_CALLS:path.join(dir,'partial-count'), WATCH_FAIL_B:'1'},cwd:dir,encoding:'utf8'});
+  assert.equal(failed.status, 1);
+  const reports = failed.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+  assert.equal(reports.length, 2);
+  assert.deepEqual(reports[0].lookupErrors, []);
+  assert.equal(reports[1].lookupErrors[0].model, 'test/b:free');
+  assert.deepEqual(reports.map(row => row.requestsUsed), [0,0]);
   assert.notEqual(spawnSync(process.execPath, [...args,'--cycles','1'], {env,cwd:dir}).status, 0);
   assert.equal(await readFile(log,'utf8'), '11');
 });

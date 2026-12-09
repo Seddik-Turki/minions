@@ -853,7 +853,7 @@ Commands:
   providers note <id> --source URL --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route
-  probe-watch --cycles N --interval-seconds N --requests-per-cycle N
+  probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl]
                                                Periodically check new OpenRouter models`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
@@ -1419,19 +1419,23 @@ else switch (command) {
     });
     const cycles = Number(options.cycles), interval = Number(options['interval-seconds']);
     const requests = Number(options['requests-per-cycle']);
-    if (!valid || options._.length || Object.keys(options).some(k => k !== '_' && !names.includes(k)) ||
+    if (!valid || options._.length || (options.jsonl !== undefined && options.jsonl !== true) ||
+        Object.keys(options).some(k => k !== '_' && k !== 'jsonl' && !names.includes(k)) ||
         cycles < 1 || interval < 1 || interval > 2147483 || !Number.isSafeInteger(cycles * requests))
-      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N');
+      fail('Usage: free-sidekick probe-watch --cycles N --interval-seconds N --requests-per-cycle N [--jsonl]');
     for (let cycle = 0; cycle < cycles; cycle++) {
       if (cycle) await new Promise(resolve => setTimeout(resolve, interval * 1000));
       const child = spawnSync(process.execPath, [binPath, 'probe', '--unreviewed-openrouter',
         '--check', 'auto', '--fixture-seed', '0', '--max-checks', '1', '--max-requests',
         String(requests), '--summary'], {stdio:['inherit','pipe','inherit'], encoding:'utf8', windowsHide:true});
       if (child.error) fail(child.error.message);
-      if (child.stdout) process.stdout.write(child.stdout);
-      if (child.status === 1 && child.stdout) {
+      const batch = child.stdout ? JSON.parse(child.stdout) : null;
+      if (batch) {
+        if (options.jsonl) console.log(JSON.stringify(batch));
+        else process.stdout.write(child.stdout);
+      }
+      if (child.status === 1 && batch) {
         // A completed check can earn an incorrect grade. The review still advances the watch.
-        const batch = JSON.parse(child.stdout);
         if (batch.lookupErrors.length === 0 && batch.runs.length === 1 &&
             batch.runs[0].status === 'completed' && batch.runs[0].verdict === 'incorrect') continue;
       }
