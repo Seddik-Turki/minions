@@ -7500,3 +7500,52 @@ for width in (32, 128, 512):
                 counts['finding_files'] += found
     print(width, dict(counts))
 ```
+
+### Can workers reuse line verdicts after a source file changes?
+
+For a trailing-whitespace audit, the verdict depends only on the line's bytes after removing its line ending. A coordinator with the previous release's source and a complete list of affected lines can index that verdict by exact line text within each path. When the file changes, look up each current line in that path's prior index. Assign each unmatched occurrence to a worker and attach reused verdicts to the **current** line numbers. This also handles moved and repeated lines.
+
+Across the 26 pinned pip upgrades, the 3,326 added or changed Python file occurrences contained 1,324,123 lines. The coordinator reused 1,105,842 verdicts (83.5%) and requested 218,281 line checks. Of the 199 finding occurrences, 124 came from the previous release's line index and 75 from fresh checks. Every file's complete list of affected source lines matched the full scan. In 135 file occurrences there were no fresh checks, including seven empty files.
+
+The coordinator still reads both snapshots. The 83.5% measures worker line checks avoided and leaves out lookup costs and message sizes. Reuse requires complete prior line results and a rule whose verdict is independent of surrounding code. A file-level finding alone supplies too little information to populate the index.
+
+Run after the pinned whitespace fingerprint replay, with `BytesIO` imported from `io`.
+
+```python
+def audit_rows(raw):
+    return [line.removesuffix(b'\n') for line in BytesIO(raw.replace(b'\r\n', b'\n'))]
+
+previous = {}
+totals = Counter()
+for wheel in wheels:
+    current = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            if not (path.startswith('pip/') and path.endswith('.py')):
+                continue
+            raw = archive.read(path)
+            key = hashlib.sha256(raw.replace(b'\r\n', b'\n')).digest()
+            rows = audit_rows(raw)
+            truth = set(fingerprint(raw)[1])
+            current[path] = (key, {row: number in truth for number, row in enumerate(rows, 1)})
+            if not previous or (path in previous and previous[path][0] == key):
+                continue
+            known = previous[path][1] if path in previous else {}
+            found = set()
+            requests = 0
+            for number, row in enumerate(rows, 1):
+                if row in known:
+                    verdict = known[row]
+                    totals['reused_findings'] += verdict
+                else:
+                    requests += 1
+                    verdict = row.endswith((b' ', b'\t'))
+                    totals['fresh_findings'] += verdict
+                if verdict:
+                    found.add(number)
+            assert found == truth
+            totals.update(files=1, lines=len(rows), requested=requests,
+                          no_requests=int(requests == 0), empty_files=int(not rows))
+    previous = current
+print(dict(totals))
+```
