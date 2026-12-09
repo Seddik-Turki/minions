@@ -319,31 +319,34 @@ test('connect local reports the bounded model search when candidates remain', as
   assert.match(run.stderr, /did not make the requested tool call/);
 });
 
-test('tool-call failures leave probe slots for untested models on the next connection', async t => {
-  const models = ['a', 'b', 'c', 'd'];
-  const fixture = await startRuntime(t, {kind:'lmstudio', models, toolCalls:model => model === 'd'});
-  const home = await profile(t);
-  const args = ['connect', 'local', '--runtime', 'lmstudio'];
-  const env = {SIDEKICK_LMSTUDIO_URL:fixture.url};
-  const first = await runCli(home, args, env);
-  assert.equal(first.status, 1);
-  const readProbes = async () => (await readFile(path.join(home, 'memory'), 'utf8')).trim().split('\n')
-    .map(line => JSON.parse(line)).filter(row => row.kind === 'local_probe');
-  const failures = await readProbes();
-  assert.deepEqual(failures.map(row => row.model), ['a', 'b', 'c']);
-  assert.ok(failures.every(row => row.runtime === 'lmstudio' && row.endpoint === fixture.url &&
-    row.check === 'record_marker' && row.outcome === 'missing_tool_call' && Number.isFinite(Date.parse(row.time))));
-  // A second runtime with the same model names has its own probe history.
-  const other = await startRuntime(t, {kind:'lmstudio', models, toolCalls:false});
-  assert.equal((await runCli(home, args, {SIDEKICK_LMSTUDIO_URL:other.url})).status, 1);
-  assert.deepEqual(other.seen.filter(r => r.body).map(r => r.body.model), ['a', 'b', 'c']);
-  fixture.seen.length = 0;
-  const retry = await runCli(home, args, env);
-  assert.equal(retry.status, 0, retry.stderr);
-  assert.equal(fixture.seen.find(r => r.body)?.body.model, 'd');
-  const last = (await readProbes()).at(-1);
-  assert.deepEqual([last.model, last.endpoint, last.outcome], ['d', fixture.url, 'passed']);
-});
+for (const [kind, outcome] of [['lmstudio', 'missing_tool_call'], ['llamacpp', 'probe_error']]) {
+  test(kind + ' probe failures leave slots for untested models on reconnect', async t => {
+    const models = ['a', 'b', 'c', 'd'];
+    const fixture = await startRuntime(t, {kind, models, toolCalls:model => model === 'd'});
+    const home = await profile(t);
+    const args = ['connect', 'local', '--runtime', kind];
+    const urlEnv = kind === 'lmstudio' ? 'SIDEKICK_LMSTUDIO_URL' : 'SIDEKICK_LLAMACPP_URL';
+    const env = {[urlEnv]:fixture.url};
+    const first = await runCli(home, args, env);
+    assert.equal(first.status, 1);
+    const readProbes = async () => (await readFile(path.join(home, 'memory'), 'utf8')).trim().split('\n')
+      .map(line => JSON.parse(line)).filter(row => row.kind === 'local_probe');
+    const failures = await readProbes();
+    assert.deepEqual(failures.map(row => row.model), ['a', 'b', 'c']);
+    assert.ok(failures.every(row => row.runtime === kind && row.endpoint === fixture.url &&
+      row.check === 'record_marker' && row.outcome === outcome && Number.isFinite(Date.parse(row.time))));
+    // A second runtime with the same model names has its own probe history.
+    const other = await startRuntime(t, {kind, models, toolCalls:false});
+    assert.equal((await runCli(home, args, {[urlEnv]:other.url})).status, 1);
+    assert.deepEqual(other.seen.filter(r => r.body).map(r => r.body.model), ['a', 'b', 'c']);
+    fixture.seen.length = 0;
+    const retry = await runCli(home, args, env);
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.equal(fixture.seen.find(r => r.body)?.body.model, 'd');
+    const last = (await readProbes()).at(-1);
+    assert.deepEqual([last.model, last.endpoint, last.outcome], ['d', fixture.url, 'passed']);
+  });
+}
 
 test('automatic local discovery skips IDs that explicit selection cannot use', async t => {
   const invalid = ['contains a space', 'x'.repeat(201), 'has=a'];

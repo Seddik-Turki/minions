@@ -1271,7 +1271,7 @@ else switch (command) {
             const failures = new Map();
             for (const row of await observations(memory)) {
               if (row.kind !== 'local_probe' || row.runtime !== id || row.endpoint !== endpoint || row.check !== 'record_marker') continue;
-              if (row.outcome === 'missing_tool_call') failures.set(row.model, Date.parse(row.time));
+              if (row.outcome === 'missing_tool_call' || row.outcome === 'probe_error') failures.set(row.model, Date.parse(row.time));
               else if (row.outcome === 'passed') failures.delete(row.model);
             }
             const retryOrder = name => failures.get(name) || 0;
