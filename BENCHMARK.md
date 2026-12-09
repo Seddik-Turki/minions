@@ -7558,6 +7558,48 @@ for inputs in (32768, 16384, 8192, 4096, 2048):
 print(high["capacityCounts"], low["capacityCounts"], low["unknownLimitCounts"])
 ```
 
+### How large can the input get while keeping a second provider candidate?
+
+Reserve 4,096 tokens for the reply. On the same pinned catalog, an input of **922,000 tokens** fits ten listings across two provider IDs, `gitlab` and `nano-gpt`. One extra input token leaves just one listing, from `nano-gpt`. At 995,905 input tokens even that listing drops out.
+
+| Input tokens | Eligible listings | Distinct provider IDs |
+| ---: | ---: | ---: |
+| 100,000 | 17 | 7 |
+| 192,000 | 16 | 6 |
+| 229,376 | 15 | 5 |
+| 229,377 | 12 | 2 |
+| 922,000 | 10 | 2 |
+| 922,001 | 1 | 1 |
+| 995,904 | 1 | 1 |
+| 995,905 | 0 | 0 |
+
+If a fallback must advertise the **same exact model key**, the ceiling is lower. Among the 17 starting listings, only `kimi-k2.7-code` appears under two provider IDs, `alibaba-token-plan` and `alibaba-token-plan-cn`. Both reach 229,376 input tokens. Separate catalog IDs establish neither independent infrastructure nor account access.
+
+Replay after the preceding budget study. For each listing, the effective input ceiling is the smaller of its input limit and its context window minus the reserved reply. Increasing the input cannot bring an excluded listing into the shortlist. Grouping ceilings by provider avoids counting several models from one provider as fallback providers. The CLI checks both sides of every provider boundary.
+
+```python
+from pathlib import Path
+from collections import defaultdict
+catalog = json.loads(Path(sys.argv[1]).read_bytes())
+by_model = defaultdict(list)
+provider_max = {}
+for provider, key in base:
+    limits = catalog[provider]["models"][key]["limit"]
+    ceiling = min(limits["input"], limits["context"] - 4096)
+    by_model[key].append((ceiling, provider))
+    provider_max[provider] = max(provider_max.get(provider, 0), ceiling)
+print(sorted(provider_max.items(), key=lambda item: (-item[1], item[0])))
+for ceiling in sorted(set(provider_max.values())):
+    for size in (ceiling, ceiling + 1):
+        pairs, _ = budget_report(size, 4096)
+        actual = {provider for provider, _ in pairs}
+        assert actual == {p for p, limit in provider_max.items() if limit >= size}
+        print(size, len(pairs), len(actual))
+shared = {key: sorted(group) for key, group in by_model.items() if len(group) >= 2}
+print(shared)
+assert shared == {"kimi-k2.7-code": [(229376, "alibaba-token-plan"), (229376, "alibaba-token-plan-cn")]}
+```
+
 ### How many distinct model names are in a free-provider shortlist?
 
 A December 9 Models.dev scan contained 10,055 model listings under 329 provider IDs. After excluding Minions' 12 registry IDs and explicitly deprecated models, 304 listings across 63 providers advertised tool calling and numeric zero input and output prices. Inspection found no other nonzero numeric price in those 304 cost objects, including nested price tiers. Access requirements still depend on the provider's plan.
