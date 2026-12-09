@@ -1199,7 +1199,7 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   const model={tool_call:true,cost:{input:0,output:0}};
   const old={example:{models:{old:model}},'example-plus':{models:{other:model}}};
   const current={example:{models:{next:model}},empty:{models:{}},
-    priced:{models:{paid:{tool_call:true,cost:{input:1,output:0}}, other:{...model,tool_call:false},
+    priced:{doc:'https://example.test/pricing',models:{paid:{tool_call:true,cost:{input:1,output:0}}, other:{...model,tool_call:false},
       missing:{tool_call:true}, inputOnly:{tool_call:true,cost:{input:0}},
       outputOnly:{tool_call:true,cost:{input:null,output:0}}, noTools:{tool_call:false}}}};
   for (const [name,value] of Object.entries({old,current})) await writeFile(join(dir,name),JSON.stringify(value));
@@ -1219,6 +1219,7 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.deepEqual(multiple.added,report.added);
   assert.deepEqual(multiple.removed,report.removed);
   assert.equal(run('Example').lookup.status,'absent');
+  assert.equal(run('priced','--summary').lookup.documentation,'https://example.test/pricing');
   assert.deepEqual(run('priced').lookup.counts,{listed:6,toolCalling:4,toolCallingWithZeroTokenPrices:0,toolCallingWithoutPublishedPrice:3});
   assert.equal(run('groq').lookup.status,'already-integrated');
   assert.equal(run('toString').lookup.status,'absent');

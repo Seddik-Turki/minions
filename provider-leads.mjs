@@ -73,7 +73,8 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     if (status === 'no-eligible-listings') {
       const listings = Object.values(catalog[providerId].models);
       const tools = listings.filter(model => model.tool_call === true);
-      return {providerId, status, counts:{listed:listings.length, toolCalling:tools.length,
+      const documentation = catalog[providerId].doc;
+      return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:{listed:listings.length, toolCalling:tools.length,
         toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
         toolCallingWithoutPublishedPrice:tools.filter(model => model.cost?.input == null || model.cost?.output == null).length}};
     }
