@@ -4237,6 +4237,48 @@ print(examples[:3])
 assert (exact_safe, exact_splice, over, invented) == (2, 11, 19, 6)
 ```
 
+### Which of two timed-out log slices is worth retrying?
+
+Suppose the coordinator has an advance count from each slice, both detail replies time out, and one retry will succeed. The objective is to maximize the number of confirmed transition occurrences across the log. On the same BGL archive, consider all 741 pairs of the 39 nonempty slices. For each pair, score both possible retries by merging the recovered slice with the surviving replies and leaving a gap at the other timeout.
+
+| Advance count used to choose a retry | Choices below the best of two | Total confirmed transitions forgone across scenarios | Largest shortfall |
+| --- | ---: | ---: | ---: |
+| Tagged records in the slice | 194 | 7,309 | 348 |
+| Changes between successive tagged records inside the slice | 11 | 13 | 2 |
+
+Both rules retry the higher count and break ties by earlier slice. For slices 5 and 43, volume selects slice 5 (34,480 tagged records versus 20,021). Retrying it confirms 1,288 transitions across the archive. Retrying slice 43 confirms all 1,636, as verified against the full scan. The coordinator can report its verified lower bound in either case. An advance change count measures the local transitions a retry can recover directly. The retry can also confirm a transition at either boundary, which the advance count alone does not settle.
+
+This replay assumes the relevant count was already available before the detailed reply went missing. It models a successful retry of either slice and measures occurrences recovered. Append it to the preceding timeout replay.
+
+```python
+from itertools import combinations
+
+volume = [0] * len(runs)
+with ZipFile(path) as archive, archive.open("BGL.log") as log:
+    for i, line in enumerate(log):
+        volume[i // width] += line.split(None, 1)[0] != b"-"
+
+# Both policies have the same receipt header and can skip confirmed empty slices.
+eligible = [i for i, count in enumerate(volume) if count]
+known_if_missing = {i: sum(surviving_counts(i, False).values()) for i in eligible}
+stats = [[0, 0, 0], [0, 0, 0]]
+worst = None
+for a, b in combinations(eligible, 2):
+    # Retrying a leaves only b missing; reversing the choice leaves only a missing.
+    scores = {a: known_if_missing[b], b: known_if_missing[a]}
+    optimum = max(scores.values())
+    for j, choice in enumerate((max((a, b), key=volume.__getitem__),
+                                max((a, b), key=lambda i: len(runs[i])))):
+        loss = optimum - scores[choice]
+        stats[j][0] += loss > 0
+        stats[j][1] += loss
+        stats[j][2] = max(stats[j][2], loss)
+        if j == 0 and (worst is None or loss > worst[0]):
+            worst = loss, a + 1, b + 1, volume[a], volume[b], scores[a], scores[b]
+print(len(eligible), len(eligible) * (len(eligible) - 1) // 2, stats, worst)
+assert stats == [[194, 7309, 348], [11, 13, 2]]
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
