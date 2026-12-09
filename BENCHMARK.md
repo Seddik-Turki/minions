@@ -7602,6 +7602,19 @@ Read the synthetic shared figure packet. Each task has question ID, batch number
 
 For A, the second offset is 2 (reed). B's first offset is also 2. C's second offset is 0 (plum). Interpreting each ordinal directly against the shared roster would give jade, plum and jade, respectively.
 
+### How did the same worker route answer these figure tasks separately?
+
+We repeated the preceding trial with three fresh delegations pinned to Groq `openai/gpt-oss-120b`. Each received the same instruction and all three filenames in the original order, but its packet contained only its own task row. Each used `read_file`, made two requests on one attempt and reported complete worker usage. The host parsed the entire JSON reply and checked the question ID, batch number and filename.
+
+| Tasks in delegation | Returned filenames in task order | Correct rows | Input tokens | Output tokens |
+| --- | --- | ---: | ---: | ---: |
+| A, B, C together | reed.png, reed.png, plum.png | 3/3 | 841 | 693 |
+| A alone | jade.png | 0/1 | 874 | 471 |
+| B alone | reed.png | 1/1 | 821 | 679 |
+| C alone | plum.png | 1/1 | 815 | 454 |
+
+The shared call used 1,534 worker tokens. The three separate calls totaled 4,114 (2,510 input and 1,604 output), a difference of 2,580. On A the single-task reply chose the second shared filename, jade.png. A's second local offset points to reed.png. The erroneous filename is also one of A's assigned images, so membership alone would accept it. This was one grouping comparison on synthetic text, with no estimate of the frequency of that error. Host tokens, billing and image recognition were unmeasured.
+
 ### What should a replacement figure worker receive after one answer is missing?
 
 Keep the verified replies from a shared figure call. Use the missing (paper ID, question ID, batch number) to select its original question and ordered image filenames. Rebuild the image offsets against that smaller roster. This works when the missing task is known and the replacement can access the paper's image files.
