@@ -74,7 +74,8 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
       const listings = Object.values(catalog[providerId].models);
       const tools = listings.filter(model => model.tool_call === true);
       return {providerId, status, counts:{listed:listings.length, toolCalling:tools.length,
-        toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length}};
+        toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
+        toolCallingWithoutPublishedPrice:tools.filter(model => model.cost?.input == null || model.cost?.output == null).length}};
     }
     return {providerId,status};
   });
