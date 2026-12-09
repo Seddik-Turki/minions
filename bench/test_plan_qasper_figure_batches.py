@@ -1,0 +1,36 @@
+import runpy
+import unittest
+from pathlib import Path
+
+
+planner = runpy.run_path(str(Path(__file__).with_name("plan-qasper-figure-batches.py")))
+
+
+class FigurePlannerTests(unittest.TestCase):
+    def test_split_deduplicates_within_question_and_preserves_citation_order(self):
+        figures = [{"caption": c, "file": c + ".png"} for c in "ABCDE"]
+        answers = [{"answer": {"evidence": ["FLOAT SELECTED: " + c for c in group]}}
+                   for group in ("CAE", "CDB")]
+        question = {"question_id": "q", "question": "Compare the tables.", "answers": answers}
+        paper = {"figures_and_tables": figures, "qas": [question]}
+        batches = planner["plan"]({"paper-one": paper, "paper-two": paper})
+        self.assertEqual([(b["paperId"], b["questionId"], b["images"]) for b in batches], [
+            ("paper-one", "q", ["C.png", "A.png", "E.png"]),
+            ("paper-one", "q", ["D.png", "B.png"]),
+            ("paper-two", "q", ["C.png", "A.png", "E.png"]),
+            ("paper-two", "q", ["D.png", "B.png"]),
+        ])
+
+    def test_balancing_changes_ownership_and_keeps_both_batches_of_one_paper_together(self):
+        roster = [("A", ["a"]), ("A", ["b"]), ("B", ["a", "b", "c"]),
+                  ("C", ["a", "b"]), ("D", ["a"])]
+        for by_images, owners in [(False, [1, 1, 2, 2, 1]), (True, [2, 2, 1, 2, 1])]:
+            with self.subTest(by_images=by_images):
+                batches = [{"paperId": paper, "images": images} for paper, images in roster]
+                planner["assign_workers"](batches, 2, balance_images=by_images)
+                self.assertEqual([b["worker"] for b in batches], owners)
+                self.assertEqual([(b["paperId"], b["images"]) for b in batches], roster)
+
+
+if __name__ == "__main__":
+    unittest.main()
