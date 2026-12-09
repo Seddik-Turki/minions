@@ -66,3 +66,9 @@ Read the Python source through the MCP resource `sidekick://replays/aircraft-rec
 | `python bench/replay-aircraft-recovery.py flights.csv --history-packets` | Export the eleven monthly workload histories for the token counters in `BENCHMARK.md`. |
 
 These simulations measure assigned rows and serialized reply bodies. Worker speed, provider billing and elapsed recovery time require a live comparison.
+
+## Resuming a sequence of roster updates
+
+Keep the last applied revision alongside the roster. When a worker returns additions and removals, check that the update starts from that revision before applying it. For consecutive monthly packets, compare the target month with the expected next month. If an update is missing, fetch it and apply the updates in order, or request the complete current roster. Save the resulting roster and its revision together.
+
+In the flights replay, skipping one monthly update left 28 of 30 rosters incorrect after the next update. In 14 of those cases, every requested removal existed and every addition was new. Those checks alone cannot establish that the worker and coordinator started from the same roster.

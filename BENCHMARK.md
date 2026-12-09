@@ -5107,3 +5107,33 @@ for origin in ("EWR", "JFK", "LGA"):
 print(len(patches), changed, equal_length_changes, added_count, removed_count)
 print(token_cost(full_updates), token_cost(patches))
 ```
+
+### Will later updates repair a missed roster change?
+
+Starting from an accurate January roster, omit one update from February through November for each airport, then apply the remaining updates in order. Across 30 simulated omissions, the very next update left the coordinator with the wrong roster in 28 cases. In 14 of those 28, every removal was present and every addition was new. Checking those two conditions would have accepted the update silently. Across the 165 later airport-month observations, 120 rosters were wrong, and 19 of the 30 simulations still had the wrong roster in December. Each scenario carries its own stale state forward even when an operation would have failed a precondition check.
+
+The preceding packet already includes the target month. A coordinator holding an uninterrupted monthly series can detect all 30 omissions from the month gap before applying the next update. It can request the missing update or replace the roster from the current schedule. If two schedule revisions can share a month, include the base revision as well.
+
+```python
+updates = {(m, o): (set(drop), set(add)) for m, o, drop, add in map(json.loads, patches)}
+targets = {(m, o): set(ids) for m, o, ids in map(json.loads, full_updates)}
+outcomes = Counter()
+for airport in ("EWR", "JFK", "LGA"):
+    for skipped in range(2, 12):
+        # Undo the skipped update to recover the last roster the coordinator held.
+        drop, add = updates[skipped, airport]
+        held = (targets[skipped, airport] - add) | drop
+        for m in range(skipped + 1, 13):
+            drop, add = updates[m, airport]
+            applicable = drop <= held and held.isdisjoint(add)
+            held = (held - drop) | add
+            correct = held == targets[m, airport]
+            outcomes["correct" if correct else "wrong"] += 1
+            if m == skipped + 1:
+                outcomes["next correct" if correct else "next wrong"] += 1
+                if applicable and not correct:
+                    outcomes["next silently wrong"] += 1
+            if m == 12 and not correct:
+                outcomes["wrong in December"] += 1
+print(dict(sorted(outcomes.items())))
+```
