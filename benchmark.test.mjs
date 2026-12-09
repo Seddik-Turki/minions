@@ -4,7 +4,7 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 
 test('Codex transcripts retain a completed worker and an interrupted follow-up',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-codex-benchmark-'));
@@ -908,4 +908,37 @@ test('provider host evidence matches exact hostnames and leaves missing hosts un
   const report = JSON.parse(execFileSync(process.execPath,[script,'--show-api-host',file]));
   assert.deepEqual(report.leads.map(({apiHostname,sameHostRegistryIds}) => [apiHostname,sameHostRegistryIds]),
     [['api.groq.com',['groq']],['api.groq.com.example.org',[]],[null,[]]]);
+});
+
+test('provider lead watch compares successive scans and stops on a failed read', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-watch-leads-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const mock = join(dir,'catalog.mjs');
+  await writeFile(mock,`
+    let calls=0;
+    globalThis.fetch=async url=>{
+      if (url!=='https://models.dev/api.json') throw Error('unexpected URL');
+      calls++;
+      if (calls===4) return new Response(null,{status:503});
+      const model={tool_call:true,cost:{input:0,output:0}};
+      const models=calls===1?{a:model}:calls===2?{a:model,b:model}:{b:model};
+      return Response.json({example:{models}});
+    };`);
+  const cli = fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
+  const run = cycles => spawnSync(process.execPath,['--import',pathToFileURL(mock).href,cli,'discover','watch-leads',
+    '--cycles',cycles,'--interval-seconds','1'],{cwd:dir,encoding:'utf8'});
+  const result = run('5');
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/503/);
+  const [first,second,third,...extra] = result.stdout.trim().split('\n').map(line=>JSON.parse(line));
+  assert.deepEqual(extra,[]);
+  assert.deepEqual([first.cycle,second.cycle,third.cycle],[1,2,3]);
+  assert.deepEqual(first.leads[0].models,['a']);
+  assert.deepEqual(second.added[0].models,['b']);
+  assert.deepEqual(third.removed[0].models,['a']);
+  assert.equal(third.previousSha256,second.sha256);
+  assert.equal(run('1').status,0);
+  const invalid=run('0');
+  assert.equal(invalid.status,1);
+  assert.equal(invalid.stdout,'');
 });

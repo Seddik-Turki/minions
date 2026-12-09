@@ -843,6 +843,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
+  discover watch-leads --cycles N --interval-seconds N [--exclude-deprecated] [--show-api-host]  Watch external leads
   discover leads [--show-api-host] [--exclude-deprecated] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]  Survey external provider leads
   discover openrouter [--model ID] [--by-provider]  List free tool-capable endpoints, optionally for one exact :free model
   capabilities summary [--workspace DIR]   Show enabled routes and saved model evidence by task and probe
@@ -1403,6 +1404,13 @@ else switch (command) {
     break;
   }
   case 'discover': {
+    if (rest[0] === 'watch-leads') {
+      const {watchProviderLeads} = await import('../provider-leads.mjs');
+      try {
+        for await (const cycle of watchProviderLeads(rest.slice(1))) console.log(JSON.stringify(cycle));
+      } catch (error) { fail(error.message); }
+      break;
+    }
     if (rest[0] === 'leads') {
       const {surveyProviderLeads} = await import('../provider-leads.mjs');
       const report = await surveyProviderLeads(rest.slice(1)).catch(error => fail(error.message));

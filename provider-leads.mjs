@@ -52,6 +52,42 @@ function difference(left, right) {
   });
 }
 
+function compareSurveys(current, previous) {
+  const {leads, ...summary} = current;
+  return {...summary, previousSha256:previous.sha256,
+    added:difference(leads, previous.leads), removed:difference(previous.leads, leads),
+  };
+}
+
+export async function* watchProviderLeads(args) {
+  const {values} = parseArgs({args, options:{
+    cycles:{type:'string'}, 'interval-seconds':{type:'string'},
+    'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'},
+  }});
+  const integer = key => {
+    const n = Number(values[key]);
+    if (!/^\d+$/.test(values[key] ?? '') || !Number.isSafeInteger(n) || n < 1) {
+      throw Error('--' + key + ' requires a positive safe integer.');
+    }
+    return n;
+  };
+  const cycles = integer('cycles');
+  const interval = integer('interval-seconds');
+  const filters = ['show-api-host','exclude-deprecated'].filter(key => values[key]).map(key => '--' + key);
+  let previous;
+  for (let cycle = 1; cycle <= cycles; cycle++) {
+    const current = await surveyProviderLeads(filters);
+    yield {cycle, ...(previous ? compareSurveys(current,previous) : current)};
+    previous = current;
+    if (cycle < cycles) {
+      // Node timers have a signed 32-bit millisecond limit.
+      for (let left = interval; left > 0; left -= 86400) {
+        await new Promise(resolve => setTimeout(resolve,Math.min(left,86400)*1000));
+      }
+    }
+  }
+}
+
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
@@ -91,10 +127,7 @@ export async function surveyProviderLeads(args) {
   let report = current;
   if (previousFile) {
     const previous = survey(await readFile(previousFile), known, excludeDeprecated, hostMatches);
-    const {leads, ...summary} = current;
-    report = {...summary, previousSha256:previous.sha256,
-      added:difference(leads, previous.leads), removed:difference(previous.leads, leads),
-    };
+    report = compareSurveys(current,previous);
   }
   if (saveFile) {
     // Publish complete bytes without overwriting a baseline from another scan.
