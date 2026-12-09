@@ -4018,3 +4018,62 @@ for offline in ("EWR", "JFK", "LGA"):
         assert leaders(recovered) == leaders(truth) and max(recovered.values()) == max(truth.values())
     print(offline, len(certified), min(candidate_counts), max(candidate_counts), sum(candidate_counts))
 ```
+
+### Which airport should send aircraft IDs after an outage?
+
+For the same 36 recoveries and 234 candidate destinations, asking the returning airport for its IDs used **199,583 tokens**. Sending the coordinator's visible IDs and asking for overlap counts used **347,649 tokens**. The latter gave the smallest replies, but supplying the IDs made its requests more expensive than the entire first exchange.
+
+| Recovery rule | Request tokens | Reply tokens | Combined |
+|---|---:|---:|---:|
+| Returning airport sends IDs | 1,344 | 198,239 | 199,583 |
+| Coordinator sends IDs for an overlap count | 346,305 | 1,344 | 347,649 |
+| Send the shorter ID list for each destination | 26,658 | 166,136 | 192,794 |
+
+The coordinator can choose the shorter list before contacting the airport, since it already has both cardinalities. Ties request the returning airport's IDs. This rule saved another 6,789 tokens (3.4%) over always requesting IDs. All three rules recovered every candidate's exact distinct-aircraft count. Each rule exchanged one request and one reply per outage. Totals cover these 72 recovery bodies with the same JSON encoding and tokenizer as the earlier ranking study. Initial inventories and model prompts are outside the comparison.
+
+Run after the aircraft-ranking setup with `months`, `packet` and `token_cost` in scope.
+
+```python
+def recover_exchange(month, origin, candidates, visible, counts, inventory, mode):
+    # A null asks for IDs. A list asks for the size of its intersection.
+    query = {}
+    for d in candidates:
+        send_visible = mode == "overlap" or (mode == "shorter" and len(visible[d]) < counts.get(d, 0))
+        query[d] = sorted(visible[d]) if send_visible else None
+    request = packet(month, origin, query)
+    received = json.loads(request)[2]
+    answer = {}
+    for d, ids in received.items():
+        local = inventory.get(d, set())
+        answer[d] = sorted(local) if ids is None else len(local.intersection(ids))
+    reply = packet(month, origin, answer)
+    totals = {}
+    for d, value in json.loads(reply)[2].items():
+        if query[d] is None:
+            totals[d] = len(visible[d].union(value))
+        else:
+            totals[d] = len(visible[d]) + counts.get(d, 0) - value
+    return request, reply, totals
+
+traffic = {mode: ([], []) for mode in ("ids", "overlap", "shorter")}
+for month, airports in sorted(months.items()):
+    for offline, inventory in sorted(airports.items()):
+        visible = defaultdict(set)
+        for origin, destinations in airports.items():
+            if origin != offline:
+                for d, ids in destinations.items():
+                    visible[d].update(ids)
+        counts = {d: len(ids) for d, ids in inventory.items()}
+        destinations = visible.keys() | counts.keys()
+        floor = max(max(len(visible[d]), counts.get(d, 0)) for d in destinations)
+        candidates = sorted(d for d in destinations if len(visible[d]) + counts.get(d, 0) >= floor)
+        truth = {d: len(visible[d].union(inventory.get(d, ()))) for d in candidates}
+        for mode, (requests, replies) in traffic.items():
+            req, ans, decoded = recover_exchange(month, offline, candidates, visible, counts, airports[offline], mode)
+            assert decoded == {d: truth[d] for d in candidates}
+            requests.append(req)
+            replies.append(ans)
+for mode, (requests, replies) in traffic.items():
+    req, ans = token_cost(requests), token_cost(replies)
+    print(mode, len(requests), req, ans, req + ans)
+```
