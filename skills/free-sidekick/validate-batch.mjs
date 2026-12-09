@@ -33,19 +33,21 @@ try {
   const args = process.argv.slice(2);
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--plan-jsonl-batches', '--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
   const planning = mode === '--plan-retry' || mode === '--plan-jsonl-retry';
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
   const scoring = mode === '--score' || (selective && !checkSelectiveKey);
   const specFile = args.shift();
   const keyFile = scoring || checkSelectiveKey ? args.shift() : undefined;
+  const batchPlan = mode === '--plan-jsonl-batches';
+  const capText = batchPlan ? args.shift() : undefined;
   const replyFiles = args;
-  if (!specFile || ((mode === '--check-spec' || mode === '--jsonl-row-budget') && replyFiles.length !== 0) ||
+  if (!specFile || ((mode === '--check-spec' || mode === '--jsonl-row-budget' || batchPlan) && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl SPEC.json REPLY.jsonl or --plan-jsonl-retry SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches SPEC.json BYTES or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -123,12 +125,34 @@ try {
     if (selective && ids.some(id => key.get(id) === abstainLabel)) throw Error('Answer key contains the abstention label.');
     return key;
   }
-  if (mode === '--jsonl-row-budget') {
-    const largestValue = values => values.reduce((max, value) =>
-      Math.max(max, Buffer.byteLength(JSON.stringify(value))), 0);
-    // Two brackets, a comma and the terminating LF.
-    const maxRowBytes = ids.length ? largestValue(ids) + largestValue(labels) + 4 : 0;
-    console.log(JSON.stringify({maxRowBytes}));
+  if (mode === '--jsonl-row-budget' || batchPlan) {
+    const valueBytes = value => Buffer.byteLength(JSON.stringify(value));
+    // Every record adds two brackets, a comma and the terminating LF.
+    const overhead = 4 + labels.reduce((max, label) => Math.max(max, valueBytes(label)), 0);
+    if (batchPlan) {
+      const cap = Number(capText);
+      if (!/^\d+$/.test(capText ?? '') || !Number.isSafeInteger(cap) || cap < 1) {
+        throw Error('Expected a positive safe integer byte cap.');
+      }
+      const batches = [];
+      let start = 0;
+      let maxReplyBytes = 0;
+      for (const [index, id] of ids.entries()) {
+        const size = overhead + valueBytes(id);
+        if (size > cap) throw Error('ID ' + JSON.stringify(id) + ' requires ' + size + ' reply bytes.');
+        if (size > cap - maxReplyBytes) {
+          batches.push({start, endExclusive:index, maxReplyBytes});
+          start = index;
+          maxReplyBytes = 0;
+        }
+        maxReplyBytes += size;
+      }
+      if (start < ids.length) batches.push({start, endExclusive:ids.length, maxReplyBytes});
+      console.log(JSON.stringify({batches}));
+    } else {
+      const maxRowBytes = ids.reduce((max, id) => Math.max(max, overhead + valueBytes(id)), 0);
+      console.log(JSON.stringify({maxRowBytes}));
+    }
   } else if (mode === '--check-spec') {
     console.log(JSON.stringify({sourceIds: expected.size, allowedLabels: allowed.size}));
   } else if (checkSelectiveKey) {

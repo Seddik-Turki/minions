@@ -696,6 +696,42 @@ test('JSON Lines row budget fits every allowed pair including its final LF', asy
   }
 });
 
+test('JSON Lines batch planner covers the ordered roster within the byte cap', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'sidekick-batch-plan-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const path = join(dir,'spec.json');
+  const run = cap => spawnSync(process.execPath,[checker,'--plan-jsonl-batches',path,cap],{encoding:'utf8'});
+  for (const ids of [[],['a','é','x"'],Array.from({length:3911},(_,i) => String(i))]) {
+    const labels = ['clear','finding'];
+    await writeFile(path,JSON.stringify({ids,labels}));
+    const sizes = ids.map(id => Math.max(...labels.map(label =>
+      Buffer.byteLength(JSON.stringify([id,label])+'\n'))));
+    for (const cap of [19,64,128,256,512,1024,4096]) {
+      const result = run(String(cap));
+      assert.equal(result.status,0,result.stderr);
+      const {batches} = JSON.parse(result.stdout);
+      let next = 0;
+      for (const {start,endExclusive,maxReplyBytes} of batches) {
+        assert.equal(start,next);
+        assert.ok(endExclusive > start && endExclusive <= ids.length);
+        assert.equal(maxReplyBytes,sizes.slice(start,endExclusive).reduce((a,b) => a+b,0));
+        assert.ok(maxReplyBytes <= cap);
+        assert.ok(endExclusive === ids.length || maxReplyBytes + sizes[endExclusive] > cap);
+        next = endExclusive;
+      }
+      assert.equal(next,ids.length);
+      if (ids.length === 3911 && cap === 256) assert.equal(batches.length,295);
+    }
+  }
+  for (const cap of ['18','0','1.5','9007199254740992']) {
+    const result = run(cap);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    if (cap === '18') assert.match(result.stderr,/ID "1000" requires 19/);
+  }
+});
+
 test('JSON Lines retry keeps exactly the LF-terminated verdicts at every byte cut', async t => {
   const dir = await mkdtemp(join(tmpdir(),'sidekick-jsonl-retry-'));
   t.after(() => rm(dir,{recursive:true,force:true}));
