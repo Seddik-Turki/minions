@@ -1349,6 +1349,64 @@ positive_payloads = sum(bool(line_numbers) for line_numbers in seen.values())
 assert (len(wheels), occurrences, len(seen), positive_payloads) == (27, 11548, 3911, 0)
 ```
 
+### Can a release reviewer return exact whitespace citations once per source body?
+
+Across the same 27 pinned pip wheels, **41 release/path occurrences have 580 lines ending in a space or tab**. Only 19 distinct source bodies contain findings, with 200 cited lines between them. For example, the pip 20.2 wheel has findings on lines 36 and 38 of `pip/_vendor/__init__.py`. The rule uses LF-delimited physical lines, handles CRLF, and includes an unterminated last line.
+
+| One completed audit reply | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Wheel filename, member path and lines for every affected occurrence | 5,054 | 2,174 |
+| Full SHA-256 and lines once per affected body | 2,135 | 1,128 |
+| Zero-based index in the shared sorted digest roster and lines | 951 | 471 |
+
+All three replies reconstruct the same release, member and line citations. For the latter two, the coordinator already holds the full occurrence-to-digest manifest. The 471-token reply also requires agreement on the ordering of all 3,911 distinct digests. Each reply represents a finished scan of the agreed corpus. An omitted digest in a partial reply cannot establish that the corresponding file is clean. Counts include the final LF on one compact JSON body and exclude manifest exchange and model usage.
+
+Continue the two preceding wheel replays with Node.js and `js-tiktoken@1.0.21` available. The independent check reopens each member and locates its line endings with a regular expression.
+
+```python
+import json, re, subprocess
+
+def trailing_lines(data):
+    # CR belongs to the terminator only when followed by LF.
+    parts = data.split(b'\n')
+    return [i for i, line in enumerate(parts, 1)
+            if (line.removesuffix(b'\r') if i < len(parts) else line).endswith((b' ', b'\t'))]
+
+assert trailing_lines(b'x \r\ny\t\nz \r') == [1, 2]
+assert trailing_lines(b'x \nclean\nend\t') == [1, 3]
+by_hash = {key: hits for key, data in source.items() if (hits := trailing_lines(data))}
+occurrences = [[release, path, by_hash[key]] for release, path, key in jobs if key in by_hash]
+digest_reply = [[key, hits] for key, hits in sorted(by_hash.items())]
+def wire(rows):
+    return json.dumps(rows, separators=(',', ':')) + '\n'
+digest_roster = sorted(source)
+indexed_reply = [[i, by_hash[key]] for i, key in enumerate(digest_roster) if key in by_hash]
+bodies = [wire(occurrences), wire(digest_reply), wire(indexed_reply)]
+assert {digest_roster[i]: lines for i, lines in json.loads(bodies[2])} == by_hash
+received = dict(json.loads(bodies[1]))
+decoded = [[release, path, received[key]] for release, path, key in jobs if key in received]
+assert decoded == json.loads(bodies[0])
+# Independent line-end regex over each original wheel member.
+truth = []
+for wheel in wheels:
+    with zipfile.ZipFile(wheel) as archive:
+        for info in archive.infolist():
+            if info.filename.startswith('pip/') and info.filename.endswith('.py'):
+                data = archive.read(info)
+                hits = [data.count(b'\n', 0, m.start()) + 1 for m in
+                        re.finditer(rb'[ \t]+(?=\r?\n|\Z)', data)]
+                if hits:
+                    truth.append([wheel.name, info.filename, hits])
+assert decoded == truth
+print(len(occurrences), sum(len(row[2]) for row in occurrences),
+      len(digest_reply), sum(len(row[1]) for row in digest_reply))
+print([len(body.encode()) for body in bodies])
+print(truth[0])
+js = """const e=require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).map(s=>e.encode(s).length));"""
+subprocess.run(['node','-e',js], input=json.dumps(bodies), text=True, check=True)
+```
+
 ### Does a one-line source citation fit in a worker reply?
 
 A host reviewing a package upgrade can ask for the changed line as evidence. Even a reply containing just that line can exceed the available bytes. Across the same 27 wheels, the 11,548 Python member occurrences contain 3,955,481 physical lines. The counts below include repeated source across releases. Each line keeps its original terminator, if present. The allowance applies to the raw excerpt alone.
