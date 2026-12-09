@@ -4324,6 +4324,47 @@ print(certified, strict, 741 - certified, unresolved_loss)
 assert (certified, strict, unresolved_loss) == (680, 641, 11)
 ```
 
+### Can the coordinator name the most frequent alert transition before a retry?
+
+Suppose every worker sends an advance header with its first tag, last tag and internal change count, or confirms that its slice is empty. One detailed reply then goes missing. The headers still identify every cross-slice transition. The full archive has a one-occurrence margin: `APPRES → APPSEV` occurs 194 times and its reverse occurs 193 times.
+
+Across 48 single-reply outages, giving any challenger the entire missing change count certifies the winner in 13 cases. An ordered change from A to B cannot repeat on consecutive steps, so a missing slice with k changes contributes at most ceil(k/2) copies of a given pair. That tighter allowance certifies the same 13. **When k is one, the header identifies the missing transition exactly**: it goes from the first tag to the last. Applying that rule settles two more outages (slices 11 and 45), for **15 of 48**, including the nine confirmed empty slices. The remaining 33 stay unresolved under these checks.
+
+Append this replay after constructing `runs` and `direct` above. The winner test uses only the advance headers and surviving details. It awards a strict win only when the leading count exceeds the runner-up plus the missing allowance. The final assertion compares each certified result to the complete archive.
+
+```python
+headers = [(tags[0], tags[-1], len(tags) - 1) if tags else None for tags in runs]
+nonempty = [h for h in headers if h is not None]
+boundaries = Counter((a[1], b[0]) for a, b in pairwise(nonempty) if a[1] != b[0])
+winner, runner = direct.most_common(2)
+certified = [0, 0, 0]
+extra = []
+pending = []
+for missing, header in enumerate(headers):
+    known = boundaries.copy()
+    for i, tags in enumerate(runs):
+        if i != missing:
+            known.update(pairwise(tags))
+    (lead, count), (_, second) = known.most_common(2)
+    changes = header[2] if header else 0
+    decisions = [count > second + budget for budget in (changes, (changes + 1) // 2)]
+    initial_lead = lead
+    if changes == 1:
+        known[header[0], header[1]] += 1
+    (lead, count), (_, second) = known.most_common(2)
+    decisions.append(count > second + (0 if changes == 1 else (changes + 1) // 2))
+    for j, ok in enumerate(decisions):
+        if ok:
+            assert (lead if j == 2 else initial_lead) == winner[0] and winner[1] > runner[1]
+            certified[j] += 1
+    if decisions[2] and not decisions[1]:
+        extra.append(missing + 1)
+    if not decisions[2]:
+        pending.append(missing + 1)
+print(winner, runner, certified, extra, pending)
+assert certified == [13, 13, 15] and extra == [11, 45]
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
