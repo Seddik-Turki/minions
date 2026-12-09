@@ -5689,6 +5689,45 @@ node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --request
 node bin/free-sidekick.mjs probe-watch --cycles 1 --interval-seconds 1 --requests-per-cycle 0 --model google/gemma-4-26b-a4b-it:free --check log --jsonl
 ```
 
+### How much context does a provider discovery count need?
+
+The December 9 Models.dev snapshot with SHA-256 `c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e` contains 10,051 model listings under 329 provider IDs. On Minions revision `32fd7f07`, excluding explicitly deprecated listings leaves 302 candidate provider/model pairs under 63 provider IDs absent by exact ID from the registry. For a host deciding whether the review queue is empty, the summary gives the same counts and snapshot digest as the full output.
+
+| CLI output | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Full roster | 18,447 | 5,927 |
+| Counts only | 240 | 101 |
+| Full roster with API hostnames and model update dates | 59,119 | 19,712 |
+| Counts with those flags | 240 | 101 |
+
+A host that needs individual model IDs on every scan should request the roster directly. Fetching the summary and then the ordinary roster from the same saved snapshot sends 6,028 output tokens, 101 more than asking for the roster once. When counts answer the question on the first call, the host avoids 5,826 output tokens. This measures pretty-printed CLI stdout, including its final LF. It excludes prompts, provider requests and billing.
+
+To replay, run the following Node CommonJS script from the checkout with the saved raw catalog path as its argument and `js-tiktoken@1.0.21` available to the script. A newer live catalog can give different counts.
+
+```js
+const {execFileSync} = require('node:child_process');
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const file = process.argv[2];
+const args = ['bin/free-sidekick.mjs','discover','leads','--exclude-deprecated',file];
+const counts = report => ({
+  providers: report.leads.length,
+  modelListings: report.leads.reduce((n, lead) => n + lead.models.length, 0)
+});
+for (const flags of [[], ['--show-api-host','--show-model-updates']]) {
+  const run = extra => execFileSync(process.execPath, [...args,...flags,...extra]);
+  const full = run([]), summary = run(['--summary']);
+  const f = JSON.parse(full), s = JSON.parse(summary);
+  assert.equal(s.sha256, 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
+  assert.equal(s.sha256, f.sha256);
+  assert.deepEqual(s.leads, counts(f));
+  for (const bytes of [full,summary]) {
+    assert.equal(bytes.at(-1), 10);
+    console.log(bytes.length, enc.encode(bytes.toString('utf8')).length);
+  }
+}
+```
+
 ### How many free model options share the same upstream provider?
 
 The 9 December catalog observation contained **11 eligible model IDs and eight distinct upstream provider names**. Ten models listed one named provider each. Only `meta/muse-ember-1.1:free` listed two, Google and Meta. Four different Nemotron model IDs all listed Nvidia alone, so switching between those four would still rely on the same named upstream. Google AI Studio was the sole provider listed for both Gemma models.
