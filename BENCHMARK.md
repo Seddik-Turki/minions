@@ -3486,3 +3486,64 @@ for messages in groups:
 print([len(bodies) for bodies in annual])
 print(subprocess.check_output(["node", "-e", script], input=json.dumps(annual), text=True).strip())
 ```
+
+
+### What if the year-end airport replies exceed a worker's message limit?
+
+Split each airport's annual messages between monthly rows. Keep initial replies, follow-up requests and follow-up answers separate so that the coordinator can issue its requests after it receives the initial counts. The table counts every body needed to reproduce the twelve exact monthly answers.
+
+| Maximum tokens per body | Full-count messages | Full-count tokens | Top-three messages | Top-three tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 64 | 36 | 1,799 | 17 | 914 |
+| 128 | 16 | 1,679 | 10 | 872 |
+| 256 | 8 | 1,631 | 7 | 854 |
+| 512 | 5 | 1,613 | 7 | 854 |
+
+At 64 tokens the top-three protocol saved 885 body tokens and 19 messages, even after including the follow-ups. At 512 tokens it saved 759 body tokens but required two extra messages. The top-three totals at 256 already match the uncapped annual exchange. These are body limits with the same annual JSON envelope at every size. Allow additional space for the actual tool framing.
+
+Append the following to the annual replay. It tokenizes every contiguous slice, enumerates partitions by increasing message count and chooses the smallest total token count among equally short plans. Enumeration is practical here because each stream has at most twelve monthly rows. The decoder compares all month and airport payloads against the unpartitioned exchange.
+
+```python
+from itertools import combinations
+
+def cuts(message):
+    airport, rows = json.loads(message)
+    n = len(rows)
+    bodies = {(i, j): json.dumps([airport, rows[i:j]], separators=(",", ":")) + "\n"
+              for i in range(n) for j in range(i + 1, n + 1)}
+    return airport, n, bodies
+
+streams = [[cuts(message) for message in phase] for phase in annual]
+all_bodies = sorted({b for phase in streams for _, _, bodies in phase for b in bodies.values()})
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(bodies.map(body => enc.encode(body).length)));
+"""
+sizes = dict(zip(all_bodies, json.loads(subprocess.check_output(
+    ["node", "-e", counter], input=json.dumps(all_bodies), text=True)), strict=True))
+
+for cap in (64, 128, 256, 512):
+    results = []
+    for phase, originals in zip(streams, annual, strict=True):
+        packets = []
+        for airport, n, bodies in phase:
+            best = None
+            for count in range(1, n + 1):
+                for split in combinations(range(1, n), count - 1):
+                    edges = (0, *split, n)
+                    chunks = [bodies[i, j] for i, j in zip(edges, edges[1:])]
+                    lengths = [sizes[b] for b in chunks]
+                    if max(lengths) <= cap:
+                        candidate = (sum(lengths), split, chunks)
+                        if best is None or candidate < best:
+                            best = candidate
+                if best is not None:
+                    break
+            if best is None:
+                raise ValueError(f"{airport}: no feasible partition at {cap} tokens")
+            packets.extend(best[2])
+        assert unpack_year(packets) == unpack_year(originals)
+        results.append((len(packets), sum(sizes[b] for b in packets)))
+    print(cap, results[0], tuple(map(sum, zip(*results[1:]))))
+```
