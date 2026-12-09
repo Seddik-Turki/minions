@@ -7558,13 +7558,14 @@ from collections import Counter
 from functools import lru_cache
 from itertools import product
 
-def can_recover(offline, caps):
+def recovery_moves(offline, caps):
     counts = Counter(tuple(weights[p]) for p in owner if owner[p] == offline)
     types = sorted(counts)
     slots = [tuple(cap - sum(weights[p][j] for p in owner if owner[p] == i)
                    for j, cap in enumerate(caps)) for i in range(1,9) if i != offline]
     menus = []
-    for room in slots:
+    survivors = [i for i in range(1, 9) if i != offline]
+    for worker, room in zip(survivors, slots):
         choices = []
         for take in product(*(range(1 + min(counts[w], *(r // x for r,x in zip(room,w)))) for w in types)):
             used = tuple(sum(n*w[j] for n,w in zip(take,types)) for j in range(3))
@@ -7572,21 +7573,50 @@ def can_recover(offline, caps):
                 # Spare capacity in one slot cannot exceed total unused capacity.
                 if all(r-u <= 7*cap-total for r,u,cap,total in zip(room,used,caps,(289,322,257))):
                     choices.append(take)
-        menus.append(choices)
-    menus.sort(key=len)
+        menus.append((worker, choices))
+    menus.sort(key=lambda item: len(item[1]))
     @lru_cache(None)
     def fill(i, left):
         if i == len(menus):
-            return not any(left)
-        for take in menus[i]:
+            return None if any(left) else ()
+        for take in menus[i][1]:
             rest = tuple(a-b for a,b in zip(left,take))
-            if min(rest) >= 0 and fill(i+1, rest):
-                return True
-        return False
-    return fill(0, tuple(counts[w] for w in types))
+            if min(rest) < 0:
+                continue
+            suffix = fill(i+1, rest)
+            if suffix is not None:
+                return (take,) + suffix
+        return None
+
+    plan = fill(0, tuple(counts[w] for w in types))
+    if plan is None:
+        return None
+    papers = {w: iter(sorted(p for p in owner if owner[p] == offline and
+                             tuple(weights[p]) == w)) for w in types}
+    moves = {}
+    for (worker, _), take in zip(menus, plan):
+        for w, number in zip(types, take):
+            for _ in range(number):
+                moves[next(papers[w])] = worker
+    return moves
+
 for caps in ((42,46,37),(43,46,37),(42,47,37),(42,46,38)):
-    print(caps, [i for i in range(1,9) if can_recover(i,caps)])
+    recovered = []
+    for offline in range(1, 9):
+        moves = recovery_moves(offline, caps)
+        if moves is None:
+            continue
+        assert set(moves) == {p for p in owner if owner[p] == offline}
+        restored = {**owner, **moves}
+        assert set(restored.values()) == set(range(1, 9)) - {offline}
+        for worker in set(restored.values()):
+            assert all(sum(weights[p][j] for p in restored if restored[p] == worker) <= cap
+                       for j, cap in enumerate(caps))
+        recovered.append(offline)
+    print(caps, recovered)
 ```
+
+The replay returns the missing papers and their new worker numbers. For example, when worker 1 drops out at limits (42, 47, 37), its first three papers in ID order move to workers 6 (1603.09405), 8 (1707.06519) and 3 (1709.05295). The checks rebuild each surviving roster and sum all three loads from the individual papers.
 
 ### Can the least-loaded worker take the next paper after an outage?
 
