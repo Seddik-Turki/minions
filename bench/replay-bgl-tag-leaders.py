@@ -11,7 +11,11 @@ mode.add_argument("--missing-day", action="store_true",
 mode.add_argument("--tokens", action="store_true", help="measure serialized messages with js-tiktoken o200k_base")
 parser.add_argument("--full-through", type=int, metavar="N",
                     help="send complete counts on dates with at most N distinct alert tags")
+parser.add_argument("--round-volume", action="store_true",
+                    help="round the missing day's volume upward to a power of two, preserving zero")
 args = parser.parse_args()
+if args.round_volume and not args.missing_day:
+    parser.error("--round-volume requires --missing-day")
 if args.full_through is not None and args.full_through < 0:
     parser.error("--full-through must be nonnegative")
 with open(args.archive, "rb") as source:
@@ -68,7 +72,9 @@ for month in range(7, 13):
         monthly = sum((Counter(counts) for counts in complete), Counter())
         truth = sorted(tag for tag in monthly if monthly[tag] == max(monthly.values()))
         for lost, (date, _, _) in enumerate(received):
-            unknown = ({}, daily_totals[lost])
+            amount = daily_totals[lost]
+            cap = 1 << (amount - 1).bit_length() if args.round_volume and amount else amount
+            unknown = ({}, cap)
             initial = [unknown if i == lost else (counts, cap)
                        for i, (_, counts, cap) in enumerate(received)]
             expanded = [unknown if i == lost else (counts, 0)
@@ -77,8 +83,11 @@ for month in range(7, 13):
             after = certify(expanded)
             assert not first or first == after == truth
             assert not after or after == truth
-            results.append({"date": date, "missingAlertRows": daily_totals[lost],
-                            "initialLeaders": first, "completeSurvivorLeaders": after})
+            row = {"date": date, "missingAlertRows": amount,
+                   "initialLeaders": first, "completeSurvivorLeaders": after}
+            if args.round_volume:
+                row["volumeUpperBound"] = cap
+            results.append(row)
         continue
     leaders = certify([(counts, cap) for date, counts, cap in received])
     if len(leaders) != 1:

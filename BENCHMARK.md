@@ -3246,3 +3246,14 @@ Run `python bench/replay-bgl-tag-leaders.py BGL.zip --missing-day` to withhold e
 The top-one replies certified 176 of 184 outages. Fetching complete surviving histograms settled five more. Starting with `--full-through 2` settled one additional November case immediately (177 of 184) and reached the same 181 with complete survivors. For August 15, 17 and 23, recovering more detail from the surviving dates cannot identify a unique leader. On August 17, the surviving counts were APPSEV 7,808, KERNTERM 7,382 and KERNMNTF 3,783. Assigning all 4,063 missing rows to any one of those three makes that tag the unique winner. The same surviving histograms and known missing row count support all three completions.
 
 Without an independent upper bound on the missing day's volume, even a tag absent from every surviving reply can overtake the leader. Thus the 176 certificates rely on the daily volume manifest as well as the short replies. The archive supplies the manifest for this simulation.
+
+### How precise must a coordinator's daily volume bound be?
+
+Run `python bench/replay-bgl-tag-leaders.py BGL.zip --missing-day --round-volume`. Store zero for an empty day and round each positive daily total upward to the next power of two, keeping exact powers unchanged. The coordinator receives only this upper bound for the missing day. The output includes the actual volume for auditing. With dates already shared in calendar order, the largest actual total (5,301) needs 13 bits in a fixed-width exact ledger. Rounding reaches at most 8,192, so four bits can store zero or one plus the base-two exponent. Over 184 dates these two binary representations take 299 and 92 bytes, before any message framing.
+
+| Surviving replies | Outages certified using exact daily volume | Outages certified using rounded upper bound |
+| --- | ---: | ---: |
+| One tag plus omission cap per nonempty day | 176 | 170 |
+| Full daily histograms | 181 | 176 |
+
+Rounding retains safe certificates because it only enlarges the set of possible missing counts. Its effect depends on the margin between competing tags. With November 25 missing, the surviving short replies give APPSEV at least 9,542 rows. At the exact missing volume of 2,045, the strongest rival can reach 9,541. Rounding just three rows upward to 2,048 raises that ceiling to 9,544 and loses the certificate. This ledger comparison measures binary storage. It assumes the coordinator has received and retained the ledger before the outage.
