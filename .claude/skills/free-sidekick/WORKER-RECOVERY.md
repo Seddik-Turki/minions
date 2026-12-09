@@ -87,6 +87,10 @@ In the flights replay, skipping one monthly update left 28 of 30 rosters incorre
 
 When a worker exhausts its inspection allowance, have it report the group, the input snapshot, the row ordering and the number of consecutive rows it verified. Mark the group pending until a worker supplies a witness or exhausts the roster. A replacement worker can skip that prefix if it has the same snapshot and ordering, including the tie-break. If a reply is lost, resume from the last acknowledged position. A changed roster or ordering requires a fresh scan.
 
+State whether any matching row is sufficient or the parent needs the earliest in source order. For an existence check, a worker with indexed rows can start at either end. A match settles the group. To certify the earliest match, also verify every preceding row. In the pinned flights audit, scanning backward found a blank arrival delay on all 967 affected airport-days, but returned the earliest blank on only 196.
+
+For a scan from both ends, record the group length and counts of consecutive rows checked from the front and from the back. For example, after checking rows 1, 2, 9 and 10 of a ten-row group with no match, report two front and two back. The replacement inspects rows 3 through 8. Treat the group as clear only when the verified ranges cover it. For scans with gaps inside either range, pass the actual verified intervals.
+
 ## Carrying release findings forward
 
 For a byte-local check, carry a verified finding or clear verdict forward when the content digest and check definition match. An unchanged file that nobody inspected stays pending. A changed file that previously had a finding also stays pending, with the prior finding available to prioritize its review. Calculate the lower bound from confirmed affected paths and the upper bound by adding pending paths. Keep review priority separate from those counts.
