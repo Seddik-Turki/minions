@@ -7750,7 +7750,7 @@ print(dict(totals), first_alias)
 
 ## Can a Python AST call-site ticket be opened at the worker's column?
 
-A coordinator scanning the 27 pinned wheels with Python's `ast` can hand a worker a file, line and call position. Of 620,379 `ast.Call` occurrences in the `pip/` Python files, 272 have a different one-based UTF-8 byte column and UTF-16 column. Each release contributes its own occurrences. Adding one to `node.col_offset` gives the byte column. For the worker's `read_file`, decode the line prefix up to that byte offset, count its UTF-16 code units and add one.
+A coordinator scanning the 27 pinned wheels with Python's `ast` can hand a worker a file, line and call position. Of 620,379 `ast.Call` occurrences in the `pip/` Python files, 272 have a different one-based UTF-8 byte column and UTF-16 column. Each release contributes its own occurrences. Adding one to `node.col_offset` gives the byte column. Pass it as `byteColumn` to open the call directly. For the worker's `read_file`, decode the line prefix up to that byte offset, count its UTF-16 code units and add one.
 
 In pip 20.0, `pip/_vendor/webencodings/tests.py` line 77 contains a euro sign before `lookup('latin1')`. The call starts at byte column 49 and worker column 47. Passing column 49 directly to `read_file` starts the excerpt at `okup`. When this literal occurs once on the line, the worker can also use `search_text` with `includeByteColumn` and compare the returned byte column to the AST ticket.
 

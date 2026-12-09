@@ -1131,6 +1131,29 @@ test('a search position leads to consecutive reads deep inside a long line',asyn
   assert.equal(pages[1].column,16024);
   assert.equal(pages[1].nextColumn,null);
 });
+test('byte-position reads accept character starts and reject ambiguous positions',async t=>{
+  const file='byte-columns.txt';
+  await writeFile(path.join(root,file),'α🚀MARK');
+  const positions=[{byteColumn:1},{byteColumn:3},{byteColumn:7},{byteColumn:2},{byteColumn:5},
+    {byteColumn:11},{byteColumn:0},{byteColumn:7,column:4}];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const replies=messages.filter(m=>m.role==='tool');
+    const message=replies.length?{role:'assistant',content:JSON.stringify(replies.map(r=>r.content))}
+      :{role:'assistant',tool_calls:positions.map((pos,i)=>({id:String(i),type:'function',
+        function:{name:'read_file',arguments:JSON.stringify({file,...pos})}}))};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Check byte positions.',files:[file],onlyRoute:'groq'});
+  const replies=JSON.parse(result.answer);
+  assert.deepEqual(replies.slice(0,3).map(r=>JSON.parse(r)).map(p=>[p.column,p.text]),
+    [[1,'α🚀MARK'],[2,'🚀MARK'],[4,'MARK']]);
+  assert.match(replies[3],/splits a UTF-8 character/);
+  assert.match(replies[4],/splits a UTF-8 character/);
+  assert.match(replies[5],/outside line/);
+  assert.match(replies[6],/Invalid starting byte column/);
+  assert.match(replies[7],/either column or byteColumn/);
+});
 test('session usage retains observed Groq quota on 429 without inventing missing limits',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'quota-memory');

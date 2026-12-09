@@ -550,7 +550,7 @@ const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
-  fn('read_file','Read up to 80 numbered lines. Supply a one-based UTF-16 column to read up to 1024 code units on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
+  fn('read_file','Read up to 80 numbered lines. For a single line use one-based column (UTF-16) or byteColumn (UTF-8). Read up to 1024 code units and continue with nextColumn (UTF-16).',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1},byteColumn:{type:'integer',minimum:1}},['file']),
   fn('search_text','Find matching lines. Set limit=1 for one match and file with reverse=true for the latest first. With file, line is the inclusive starting line in either direction. Continue with the same direction at the returned continuation line. Hits give file:line:column at the first literal on each line. Columns are one-based UTF-16 units for read_file. Set includeByteColumn for the one-based UTF-8 byte column of the supplied line.',{text:str,file:str,line:{type:'integer',minimum:1},reverse:{type:'boolean'},includeByteColumn:{type:'boolean'},limit:{type:'integer',minimum:1,maximum:30,default:30}},['text']),
 ];
 function permittedRelativePath(rel) {
@@ -814,11 +814,22 @@ async function tool(name,args,items,lineStarts) {
     const start = args.line ?? first;
     if (!Number.isSafeInteger(start) || start < first) throw Error('Invalid starting line');
     const lines=sourceLinesFor(args.file,content);
-    if(args.column!==undefined) {
-      const column=args.column;
-      if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
+    if(args.column!==undefined || args.byteColumn!==undefined) {
       const line=lines[start-first];
-      if(line===undefined || column>Math.max(1,line.length)) throw Error('Position outside line');
+      if(line===undefined) throw Error('Position outside line');
+      let column=args.column;
+      if(args.byteColumn!==undefined) {
+        if(column!==undefined) throw Error('Supply either column or byteColumn');
+        const byteColumn=args.byteColumn;
+        if(!Number.isSafeInteger(byteColumn) || byteColumn<1) throw Error('Invalid starting byte column');
+        const bytes=Buffer.from(line,'utf8');
+        if(byteColumn>Math.max(1,bytes.length)) throw Error('Position outside line');
+        const offset=byteColumn-1;
+        if((bytes[offset] & 0xc0)===0x80) throw Error('Byte column splits a UTF-8 character');
+        column=bytes.toString('utf8',0,offset).length+1;
+      }
+      if(!Number.isSafeInteger(column) || column<1) throw Error('Invalid starting column');
+      if(column>Math.max(1,line.length)) throw Error('Position outside line');
       if(line.codePointAt(column-2)>0xffff) throw Error('Column splits a character; start at column '+(column-1));
       const text=line.slice(column-1,wholeCharacterEnd(line,column-1+1024));
       const next=column+text.length;
