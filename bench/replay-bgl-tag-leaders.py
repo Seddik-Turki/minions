@@ -19,7 +19,11 @@ layout.add_argument("--days-per-worker", type=int, default=1, metavar="D",
 layout.add_argument("--workers-per-month", type=int, metavar="K",
                     help="balance each month's dates across K workers, giving earlier workers the extra dates")
 parser.add_argument("--round-robin", action="store_true", help="deal dates cyclically to the K workers")
+parser.add_argument("--resolve-ambiguous", action="store_true",
+                    help="request omitted tag counts when initial replies leave the monthly leader unresolved")
 args = parser.parse_args()
+if args.resolve_ambiguous and args.missing_day:
+    parser.error("--resolve-ambiguous requires all workers to be available")
 if args.workers_per_month is not None and not 1 <= args.workers_per_month <= 30:
     parser.error("--workers-per-month must be between 1 and 30")
 if args.round_robin and args.workers_per_month is None:
@@ -129,6 +133,32 @@ for month in range(7, 13):
             results.append(row)
         continue
     leaders = certify([(counts, cap) for date, counts, cap in received])
+    if args.resolve_ambiguous and len(leaders) != 1:
+        combined = Counter()
+        for date, counts, cap in received:
+            combined.update(counts)
+            if cap:
+                requests.append(body(date))
+        for request in requests:
+            date, = json.loads(request)
+            items = sorted(assignments[date].items(), key=lambda item: (-item[1], item[0]))
+            answers.append(body(date, dict(items[1:])))
+        for answer in answers:
+            _, counts = json.loads(answer)
+            combined.update(counts)
+        truth = Counter()
+        for message in full:
+            truth.update(json.loads(message)[1])
+        assert combined == truth
+        maximum = max(combined.values(), default=0)
+        winners = sorted(tag for tag, count in combined.items() if count == maximum)
+        results.append({"month": month, "leader": winners[0] if len(winners) == 1 else None,
+                        "leaders": winners, "count": maximum, "followups": len(requests),
+                        "initialReplies": len(received), "status": "expanded"})
+        if args.full_through is not None:
+            results[-1].update(fullThrough=args.full_through, fullReplies=complete_replies)
+        bodies.append([full, short, requests, answers])
+        continue
     if len(leaders) != 1:
         results.append({"month": month, "leader": None, "count": None, "followups": 0,
                         "initialReplies": len(received), "status": "unresolved"})
