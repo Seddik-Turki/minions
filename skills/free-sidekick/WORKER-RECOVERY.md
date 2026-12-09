@@ -10,6 +10,14 @@ Workload choice matters. In the Blue Gene/L log replay, using the previous month
 
 Before switching rules after one outage replay, score that choice on a later month. In the BGL all-row workload, the previous month's winning rule gave the lowest peak in only 3 of 32 subsequent outages. Add `--previous-winner` to the BGL replay to inspect the decisions.
 
+## Deciding whether a total reaches a threshold
+
+Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.
+
+The lower bound is the sum of verified match counts. The upper bound is that sum plus the row counts of all outstanding partitions, including timeouts. Answer yes when the lower bound reaches the threshold and no when the upper bound is strictly below it. For example, 143 confirmed matches with 57 rows outstanding leaves 200 possible. At a threshold of 200, that still needs a reply.
+
+When response rounds matter, send a first group in parallel and hold the rest until the bounds require them. Across eleven monthly flight audits at a threshold of 200, asking the three busiest destinations first and keeping two in reserve took 19 rounds and 49 replies. Asking one at a time took 49 rounds and the same 49 replies. If next month's assignments also require exact counts for each destination, track which counts are still missing after settling the threshold.
+
 ## Finding a global leader from partial counts
 
 Assign disjoint shards of the same snapshot. Ask each worker for its shard ID, its top tags with exact counts, and the largest count among omitted tags (zero if complete). Settle local ties in alphabetical order. A tag can win globally without appearing in any worker's top slot. For example, one shard reports A with 3 and another reports B with 3. If each omitted C with 2, C wins with 4.
