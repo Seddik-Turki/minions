@@ -218,7 +218,8 @@ def main():
     parser.add_argument("--max-packet-bytes", type=int,
                         help="split JSONL packets between annotations, including the final LF in the limit")
     parser.add_argument("--minimize-bytes", action="store_true",
-                        help="among plans with the fewest packets, minimize total serialized bytes")
+                        help="with --mixed-evidence-jsonl and --max-packet-bytes, preserve annotation order and "
+                             "minimize packet count, then total UTF-8 bytes, then image attachments across packets")
     parser.add_argument("--paper-id", action="append", metavar="ID",
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     parser.add_argument("--shared-figure-calls", type=int, metavar="MAX_BATCHES",
