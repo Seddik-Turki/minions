@@ -6904,3 +6904,63 @@ for (const cap of [256,1024,2048]) {
 """
 subprocess.run(['node', '-e', js], input=json.dumps(rows), text=True, check=True)
 ```
+
+### Do shorter verdict labels reduce the number of worker batches?
+
+The 5,432 flight verdicts can be sent as words, booleans or integers. Under a hard 1,024-byte reply cap, integer labels let the planner cover the roster in 80 batches, down from 124 with words. For an output-token budget, all three encodings used exactly the same number of tokens in every corresponding reply. We checked consecutive batches of 1, 10, 100 and 1,000 IDs and decoded every verdict back to its original flight ID and label.
+
+| Labels for clear / missing | Total reply bytes | Batches at 1,024 bytes | Reply tokens at 100 IDs per batch | Extra mapping tokens for 55 batches |
+|---|---:|---:|---:|---:|
+| `"clear"` / `"missing"` | 117,942 | 124 | 50,296 | 0 |
+| `false` / `true` | 101,273 | 103 | 50,296 | 495 |
+| `0` / `1` | 81,480 | 80 | 50,296 | 495 |
+
+The token comparison holds batch boundaries fixed. It assumes the task already names the word verdicts. Sending an extra compact mapping such as `{"clear":0,"missing":1}` plus LF costs nine tokens as a separate message body per dispatch. If the worker already has the mapping, that incremental cost disappears. A byte-limited transport benefits from short labels here even when they offer no reply-token savings. Model accuracy when following the mapping was outside this serialization replay.
+
+Append this block to the flight-audit Python replay above, using the same tokenizer setup.
+
+```python
+js = r"""
+const {readFileSync} = require('node:fs');
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const rows = JSON.parse(readFileSync(0, 'utf8'));
+const wire = value => JSON.stringify(value) + '\n';
+for (const width of [1,10,100,1000]) {
+  for (const [name,labels] of Object.entries({words:['clear','missing'],boolean:[false,true],integer:[0,1]})) {
+    const legend = name === 'words' ? '' : wire({clear:labels[0],missing:labels[1]});
+    const legendTokens = enc.encode(legend).length;
+    let replyBytes = 0, replyTokens = 0, batches = 0;
+    for (let start = 0; start < rows.length; start += width) {
+      const part = rows.slice(start, start + width);
+      const body = part.map(([id,label]) => wire([id,labels[Number(label === 'missing')]])).join('');
+      const decoded = body.trimEnd().split('\n').map(line => {
+        const [id,value] = JSON.parse(line);
+        if (!labels.includes(value)) throw Error('unknown verdict');
+        return [id,['clear','missing'][labels.indexOf(value)]];
+      });
+      if (JSON.stringify(decoded) !== JSON.stringify(part)) throw Error('decoded rows differ');
+      const cost = enc.encode(body).length;
+      if (cost !== enc.encode(part.map(wire).join('')).length) throw Error('batch token counts differ');
+      batches++;
+      replyBytes += Buffer.byteLength(body);
+      replyTokens += cost;
+    }
+    console.log(width,name,batches,replyBytes,replyTokens,legendTokens*batches,replyTokens+legendTokens*batches);
+  }
+}
+"""
+subprocess.run(['node', '-e', js], input=json.dumps(rows), text=True, check=True)
+
+with tempfile.TemporaryDirectory() as scratch:
+    spec = Path(scratch, 'spec.json')
+    for pair in (labels, [False, True], [0, 1]):
+        spec.write_text(json.dumps(dict(ids=ids, labels=pair)), encoding='utf-8')
+        plan = json.loads(subprocess.check_output(['node', checker, '--plan-jsonl-batches', spec, '1024']))
+        batches = plan['batches']
+        assert [i for b in batches for i in range(b['start'], b['endExclusive'])] == list(range(len(ids)))
+        for b in batches:
+            worst = sum(max(len(wire([i, v])) for v in pair) for i in ids[b['start']:b['endExclusive']])
+            assert worst == b['maxReplyBytes'] <= 1024
+        print(pair, len(batches))
+```
