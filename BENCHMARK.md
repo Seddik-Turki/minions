@@ -1536,7 +1536,7 @@ In a live synthetic handoff, a Groq worker (openai/gpt-oss-120b) read this cumul
 
 For integer minutes, the worker correctly identified 59. The cumulative count rises from 189 to 191, so ranks 190 and 191 both lie in (58, 59]. The turn used two requests, 772 input tokens and 592 output tokens.
 
-Asked about tenth-minute measurements on the same table, the worker correctly identified all ten feasible values from 58.1 through 59.0. One of its examples nevertheless assigned rank 190 to 59.0 when the two values were 58.9 and 59.0. Sorting puts 58.9 first. Two values of 59.0 do attain the upper endpoint. This follow-up used two requests, 1,394 input tokens and 1,348 output tokens. The parent accepted the integer answer and marked the follow-up incorrect for its faulty example. Both turns used the worker's file-reading tool. These are recorded worker tokens from one conversation.
+Asked about tenth-minute measurements on the same table, the worker correctly identified all ten feasible values from 58.1 through 59.0. One of its examples nevertheless assigned rank 190 to 59.0 when the two values were 58.9 and 59.0. Sorting puts 58.9 first. Two values of 59.0 do attain the upper endpoint. This follow-up used two requests, 1,394 input tokens and 1,348 output tokens. The parent accepted the integer answer and marked the follow-up incorrect for its faulty example. Both turns used the worker's file-reading tool. The [two-turn receipt](bench/receipts/airport-percentile-precision.json) includes the table, prompts, answers and per-turn usage. These are recorded worker tokens from one conversation.
 
 ### How many late departures recovered by arrival?
 
