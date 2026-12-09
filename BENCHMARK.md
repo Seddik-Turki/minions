@@ -9342,3 +9342,53 @@ for(const [kind,rows] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8'))))
   console.log(kind, rows.length, rows.reduce((n,s)=>n+enc.encode(s).length,0));"""
 subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
 ```
+
+### Can the same three workers verify every month in fewer messages?
+
+Keep one worker per airport across months. The coordinator and workers share January-to-December order for the initial replies. Each follow-up request explicitly pairs a month with its proposed median, and each worker returns count pairs in that request's order. This lets the second round ask about just the six unresolved months.
+
+Across the same twelve medians, batching reduced the count protocol from 144 messages to 15 and from 840 to 825 body tokens. Three initial replies cost 219 tokens, six requests cost 276, and six replies cost 330. The alternative of batching the complete histograms used three replies and 45,679 tokens. Both decoders agreed in all twelve months. The token counts include the month IDs in the requests and exclude initial assignments, message envelopes and model reasoning. The large change here is the number of messages. This replay did not measure latency.
+
+Append to the preceding two monthly median blocks:
+
+```python
+bodies.clear()
+months = sorted(groups)
+airports = sorted(groups[months[0]])
+local = {a: {m: sorted(groups[m][a]) for m in months} for a in airports}
+initial = [send("initial", [[len(w[m]), median(w[m])] for m in months])
+           for w in local.values()]
+histograms = [send("histogram", [sorted(Counter(w[m]).items()) for m in months])
+              for w in local.values()]
+pending = {}
+sizes = {}
+for i, m in enumerate(months):
+    sizes[m] = sum(packet[i][0] for packet in initial)
+    pending[m] = median(packet[i][1] for packet in initial)
+
+answers = {}
+for attempt in range(2):
+    requests = list(pending.items())
+    packets = []
+    for w in local.values():
+        received = send("request", requests)
+        packets.append(send("reply", [[bisect_left(w[m], v), bisect_right(w[m], v)]
+                                      for m, v in received]))
+    pending = {}
+    for i, (m, v) in enumerate(requests):
+        lo = sum(packet[i][0] for packet in packets)
+        hi = sum(packet[i][1] for packet in packets)
+        left, right = (sizes[m]-1)//2, sizes[m]//2
+        if lo <= left and right < hi:
+            answers[m] = v
+        else:
+            assert left >= hi or right < lo
+            pending[m] = v + (1 if left >= hi else -1)
+assert not pending
+for i, m in enumerate(months):
+    counts = Counter()
+    for packet in histograms:
+        counts.update(dict(packet[i]))
+    assert answers[m] == median(counts.elements())
+subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
+```
