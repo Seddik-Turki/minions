@@ -984,6 +984,16 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.deepEqual(report.lookup,{providerId:'example',status:'eligible-listings'});
   assert.deepEqual(report.added.map(row=>row.models),[['next']]);
   assert.deepEqual(report.removed.map(row=>row.models),[['old']]);
+  const multiple=run('empty','--provider','example','--provider','missing','--provider','empty',
+    '--provider','groq','--since-catalog','old');
+  assert.deepEqual(multiple.lookups,[
+    {providerId:'empty',status:'no-eligible-listings'},
+    {providerId:'example',status:'eligible-listings'},
+    {providerId:'missing',status:'absent'},
+    {providerId:'groq',status:'already-integrated'},
+  ]);
+  assert.deepEqual(multiple.added,report.added);
+  assert.deepEqual(multiple.removed,report.removed);
   assert.equal(run('Example').lookup.status,'absent');
   assert.equal(run('empty').lookup.status,'no-eligible-listings');
   assert.equal(run('groq').lookup.status,'already-integrated');
