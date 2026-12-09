@@ -4525,3 +4525,40 @@ for k in range(1, 9):
         totals[mode] += token_cost(costs[mode, k]) if costs[mode, k] else 0
     print(k, totals["repeat"], totals["extend"], len(costs["extend", k]) // 2)
 ```
+
+### Can the length of a cached ranking identify the right continuation?
+
+The month in an extension request matters. Across five adjacent month changes, the replay deliberately reused the previous month's top-k cache while asking for the current month's top-(k+1), for k from one through seven. **All 35 reconstructed rankings were wrong.** Eight had a duplicate tag between the cache and the returned suffix. In 26 cases the suffix was disjoint and the reconstructed list even had the correct size. Five reconstructions had exactly the right tag names with outdated counts.
+
+For example, July's top tag KERNTERM reached 2,418 nodes. Extending that one-entry cache to August's top two returned three tags tied at 1,024. All four names belonged in the answer, but the cached value for KERNTERM should have been 2,666. An analyst could publish the wrong count without seeing a duplicate or a missing name.
+
+Store the month with the cached entries and check it before reusing a prefix, including when ties make a network request unnecessary. If a report can be revised within one month, bind the cache to its source revision as well. The following fault injection deliberately bypasses the month check. It also checks every same-month continuation against the full ranking.
+
+```python
+def cutoff_prefix(scores, k):
+    return {tag: scores[tag] for tag in top_tags(scores, k)}
+
+def extend_prefix(cached, current, k):
+    order = sorted(current, key=lambda tag: (-current[tag], tag))
+    winners = cutoff_prefix(current, k)
+    delta = {tag: current[tag] for tag in order[len(cached):] if tag in winners}
+    return cached | delta, bool(cached.keys() & delta.keys())
+
+series = [{tag.decode(): len(ids) for tag, ids in nodes[m].items()} for m in sorted(nodes)]
+report = Counter()
+for i, (before, current) in enumerate(zip(series, series[1:])):
+    for k in range(1, 8):
+        expected = cutoff_prefix(current, k + 1)
+        clean, duplicate = extend_prefix(cutoff_prefix(current, k), current, k + 1)
+        assert clean == expected and not duplicate
+        stale, duplicate = extend_prefix(cutoff_prefix(before, k), current, k + 1)
+        report["cases"] += 1
+        report["wrong"] += stale != expected
+        report["duplicate"] += duplicate
+        report["wrong despite no duplicate and correct size"] += (
+            stale != expected and not duplicate and len(stale) == len(expected))
+        report["right tags with stale counts"] += stale.keys() == expected.keys() and stale != expected
+        if i == 0 and k == 1:
+            print("July to August", stale, expected)
+print(dict(report))
+```
