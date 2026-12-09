@@ -7580,6 +7580,28 @@ for limit in (1, 2, 3, 4):
     print(limit, total, shifted, within, affected, first)
 ```
 
+### Did a worker resolve the question-local image citations?
+
+In one live synthetic trial on December 9, 2026, Groq served `openai/gpt-oss-120b`. It used `read_file` on a terminal capture and returned all three filenames with the correct question IDs and batch numbers. Its one attempt recorded two requests, 841 input tokens and 693 output tokens, with complete usage. The host graded the full JSON answer against the filename roster. This tests reference resolution from text. It provides no measurement of image recognition, general accuracy or savings over another approach.
+
+**Task**
+
+Read the synthetic shared figure packet. Each task has question ID, batch number, question, and zero-based offsets into the shared filenames. Answer the ordinal in each question relative to its own ordered offsets. Return only a JSON array of [questionId,batchNumber,filename] rows in task order.
+
+**Terminal capture**
+
+```json
+["demo",["plum.png","jade.png","reed.png"],[["A",1,"Which filename is my second image?",[1,2]],["B",2,"Which filename is my first image?",[2,0]],["C",1,"Which filename is my second image?",[1,0]]]]
+```
+
+**Worker answer**
+
+```json
+[["A",1,"reed.png"],["B",2,"reed.png"],["C",1,"plum.png"]]
+```
+
+For A, the second offset is 2 (reed). B's first offset is also 2. C's second offset is 0 (plum). Interpreting each ordinal directly against the shared roster would give jade, plum and jade, respectively.
+
 ### What should a replacement figure worker receive after one answer is missing?
 
 Keep the verified replies from a shared figure call. Use the missing (paper ID, question ID, batch number) to select its original question and ordered image filenames. Rebuild the image offsets against that smaller roster. This works when the missing task is known and the replacement can access the paper's image files.
