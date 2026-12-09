@@ -232,6 +232,7 @@ test('unreviewed OpenRouter probe selects by exact terminal history', async t =>
   const cappedCycles = cappedWatch.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
   assert.equal(cappedCycles.length, 1);
   assert.equal(cappedCycles[0].requestsUsed, 1);
+  assert.equal(cappedCycles[0].runs[0].reasonCode, 'request_budget_reached');
   assert.equal(cappedCycles[0].runs[0].attemptReason, 'request_budget_reached');
   assert.equal(cappedCycles[0].runs[0].verdict, null);
   const absent = watchPlan('--model','test/absent:free');
@@ -400,6 +401,8 @@ test('search coverage probe distinguishes a quoted ID from a bare ID', async t =
     assert.equal(data.runs.length,limit === 0 ? 0 : 1);
     assert.equal(data.reviewedChecks,limit === 2 ? 1 : 0);
     if (limit === 1) {
+      assert.equal(data.runs[0].receipt.reasonCode,'request_budget_reached');
+      assert.match(data.runs[0].receipt.reason,/Retry with a larger request budget/);
       assert.equal(data.runs[0].receipt.attemptReason,'request_budget_reached');
       const history = (await readFile(memory,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
       const {catalog} = await import('./worker.mjs');

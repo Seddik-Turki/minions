@@ -1514,7 +1514,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     }
   }
   const failedAttempt=onlyRoute && reasonCode==='routes_exhausted' ? attempts.findLast(a=>a.reason) : null;
-  if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
+  if (failedAttempt?.reason === 'request_budget_reached') {
+    reasonCode = 'request_budget_reached';
+    reason = 'The probe reached its chat request budget before completing. Retry with a larger request budget.';
+  } else if(failedAttempt) reason='Pinned route '+onlyRoute+' failed: '+(failedAttempt.error || failedAttempt.reason)+
     (failedAttempt.remediation ? ` (OpenCode reported a positive cost at ${failedAttempt.blockedSince}). Run ${failedAttempt.remediation} to use it again.` : '');
   if(attempts.length) await recordQuietly({},{kind:'turn_failed',delegationId,turn});
   return applyFallbackPolicy({delegationId,name,status:nativeFallback && !onlyRoute?'native_fallback':'unavailable',reasonCode,reason,...(failedAttempt?{attemptReason:failedAttempt.reason}:{}),...(onlyRoute?{onlyRoute}:{}),...retry,attempts});
