@@ -7538,6 +7538,56 @@ bounds = tuple((sum(column) + 7) // 8 for column in zip(*weights.values()))
 assert peaks() == bounds == (37, 41, 33)
 ```
 
+### How much spare capacity lets seven figure workers cover a missing eighth?
+
+Start from the preceding three-swap assignment. Suppose one worker becomes unavailable before processing its papers. Keep each surviving paper with its original worker and reassign each missing paper as a unit. With seven workers, the average-load lower bounds rise to 42 distinct image fetches, 46 attachments and 37 batches per worker. Only three of the eight outages can be recovered within all three limits.
+
+| Per-worker caps (distinct fetches, attachments, batches) | Offline worker IDs whose papers fit |
+| --- | --- |
+| 42, 46, 37 | 4, 5, 7 |
+| 43, 46, 37 | 1 through 7 |
+| 42, 47, 37 | All eight |
+| 42, 46, 38 | 2, 4, 5, 6, 7, 8 |
+
+Of the three ways to increase a single cap by one, increasing the attachment cap covers every outage. This is an allowance per surviving worker. Actual attachment demand stays at 322 across the plan.
+
+Append this exact feasibility check to the three-swap replay. Papers with identical resource counts are interchangeable for these limits. For each survivor enumerate how many missing papers of each type it can accept, then check whether one choice per survivor covers the whole missing roster.
+
+```python
+from collections import Counter
+from functools import lru_cache
+from itertools import product
+
+def can_recover(offline, caps):
+    counts = Counter(tuple(weights[p]) for p in owner if owner[p] == offline)
+    types = sorted(counts)
+    slots = [tuple(cap - sum(weights[p][j] for p in owner if owner[p] == i)
+                   for j, cap in enumerate(caps)) for i in range(1,9) if i != offline]
+    menus = []
+    for room in slots:
+        choices = []
+        for take in product(*(range(1 + min(counts[w], *(r // x for r,x in zip(room,w)))) for w in types)):
+            used = tuple(sum(n*w[j] for n,w in zip(take,types)) for j in range(3))
+            if all(u <= r for u,r in zip(used,room)):
+                # Spare capacity in one slot cannot exceed total unused capacity.
+                if all(r-u <= 7*cap-total for r,u,cap,total in zip(room,used,caps,(289,322,257))):
+                    choices.append(take)
+        menus.append(choices)
+    menus.sort(key=len)
+    @lru_cache(None)
+    def fill(i, left):
+        if i == len(menus):
+            return not any(left)
+        for take in menus[i]:
+            rest = tuple(a-b for a,b in zip(left,take))
+            if min(rest) >= 0 and fill(i+1, rest):
+                return True
+        return False
+    return fill(0, tuple(counts[w] for w in types))
+for caps in ((42,46,37),(43,46,37),(42,47,37),(42,46,38)):
+    print(caps, [i for i in range(1,9) if can_recover(i,caps)])
+```
+
 ### Can a coordinator cache figures by filename across papers?
 
 In archive order, the 257 figure batches request 322 attachments. An initially empty cache keyed by (paper ID, filename) has 289 misses and 33 hits. The same stream contains only 103 distinct filenames, 48 of which occur in multiple papers. An unbounded cache that keeps the first paper's asset for each filename appears to hit 219 times. Of those apparent hits, 204 return a different paper's asset identity and only 15 return the requested identity.
