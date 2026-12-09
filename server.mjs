@@ -52,8 +52,10 @@ async function savedChangesResource() {
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
 const usagePanelPrefix='sidekick://usage/panel/';
+import {readSection,sectionPrefix} from './bin/research.mjs';
 const researchUri='sidekick://research/search';
 const resourceTemplates=[
+  {uriTemplate:sectionPrefix+'{line}',name:'research-section',title:'Read one bundled benchmark section',mimeType:'text/markdown'},
   {uriTemplate:researchUri+'{?q,afterLine}',name:'research-search',title:'Search bundled benchmark headings',
     description:'Return local source ranges. Pass nextAfterLine as afterLine for another page.',mimeType:'application/json'},
   {uriTemplate:probePlanUri+'{/seed}{?since,check,model}',name:'openrouter-probe-plan',title:'Missing model checks by fixture seed and review date',
@@ -142,6 +144,15 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(typeof uri==='string' && uri.startsWith(sectionPrefix)) {
+        try {
+          result={contents:[{uri,mimeType:'text/markdown',text:await readSection(uri.slice(sectionPrefix.length))}]};
+        } catch(error) {
+          if(!(error instanceof RangeError)) throw error;
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:error.message}};
+        }
+        break;
+      }
       if(typeof uri==='string' && (uri===researchUri || uri.startsWith(researchUri+'?'))) {
         const params=new URLSearchParams(uri.slice(researchUri.length));
         if(uri.includes('#') || [...params.keys()].some(k=>!['q','afterLine'].includes(k) || params.getAll(k).length!==1))
