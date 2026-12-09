@@ -51,6 +51,23 @@ function priceCounts(listings) {
     toolCallingWithUnreadablePrice:unreadable.length};
 }
 
+function fallbackCoverage(leads) {
+  const counts = new Map();
+  for (const {models} of leads) {
+    for (const key of models) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  let largestLoss = 0;
+  for (const {models} of leads) {
+    const exclusive = models.filter(key => counts.get(key) === 1).length;
+    largestLoss = Math.max(largestLoss, exclusive);
+  }
+  return {
+    providerIds:leads.length, modelKeys:counts.size,
+    modelKeysWithMultipleProviders:[...counts.values()].filter(count => count > 1).length,
+    minModelKeysAfterOneProviderLoss:counts.size - largestLoss
+  };
+}
+
 function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey}) {
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -114,7 +131,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     return {providerId,status};
   });
   return {
-    ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts} : {}),
+    ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts, fallbackCoverage:fallbackCoverage(leads)} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),

@@ -1340,6 +1340,15 @@ test('provider token budget requires all three explicit limits including combine
   assert.deepEqual(JSON.parse(fit.stdout).capacityCounts,{fits:1,tooSmall:5,unknown:3});
   assert.deepEqual(JSON.parse(fit.stdout).shortLimitCounts,{input:2,output:3,context:2});
   assert.deepEqual(JSON.parse(fit.stdout).unknownLimitCounts,{input:2,output:1,context:1});
+  const coverage = cap => JSON.parse(run(cap).stdout).fallbackCoverage;
+  assert.deepEqual(coverage('21,11'),{providerIds:0,modelKeys:0,modelKeysWithMultipleProviders:0,minModelKeysAfterOneProviderLoss:0});
+  assert.deepEqual(coverage('20,10'),{providerIds:1,modelKeys:1,modelKeysWithMultipleProviders:0,minModelKeysAfterOneProviderLoss:0});
+  await writeFile(join(dir,'catalog'),JSON.stringify({
+    a:{models:{shared:model(exact),alpha:model(exact),beta:model(exact)}},
+    b:{models:{shared:model(exact),Shared:model(exact)}},
+    c:{models:{shared:model(exact),beta:model({context:29})}}
+  }));
+  assert.deepEqual(coverage('20,10'),{providerIds:3,modelKeys:4,modelKeysWithMultipleProviders:1,minModelKeysAfterOneProviderLoss:2});
   for (const cap of ['20','20,0','1.5,10','20,10,1','9007199254740991,1']) {
     const result=run(cap);
     assert.equal(result.status,1);
