@@ -5341,3 +5341,37 @@ for label, starting_ids in (("none", []), ("five busiest", shortlist(january, sc
     print(label, len(starting_ids), startup_rows, startup_hits, len(visited), rows, hits)
 assert assignments['none'] == assignments['five busiest']
 ```
+
+### What does batching five monthly audit assignments save on the wire?
+
+A worker with access to every destination assigned that month can receive all five destination IDs in one request and return five keyed missing-delay counts. Each request and reply includes the month. Keys allow the coordinator to match the results even when the worker returns the rows in a different order.
+
+| Prior history at February start | Separate request / reply tokens | Batched request / reply tokens | Total tokens saved |
+|---|---:|---:|---:|
+| None | 308 / 418 | 198 / 352 | 176 of 726 (24.2%) |
+| Complete January counts | 316 / 426 | 206 / 360 | 176 of 742 (23.7%) |
+
+The eleven months required 55 separate requests and 55 replies, or 11 batched requests and 11 replies. The five-busiest January initialization has exactly the same assignments as the cold start and therefore the same subsequent packet costs. These are compact JSON body tokens including one LF per message, measured with `js-tiktoken@1.0.21` and `o200k_base`. The comparison excludes January setup, prompts, tool envelopes, internal worker processing and retries. It assumes the same pinned export and the same audit question on both sides.
+
+Run with the assignment sets above and the earlier `body` and `token_cost` helpers.
+
+```python
+for label in ("none", "all"):
+    single_requests, single_replies, batch_requests, batch_replies = [], [], [], []
+    for month, destinations in enumerate(assignments[label], 2):
+        ids = sorted(destinations)
+        expected = {d: missing[month, d] for d in ids}
+        for d in ids:
+            single_requests.append(body(month, d))
+            single_replies.append(body(month, d, expected[d]))
+        request = body(month, ids)
+        m, requested = json.loads(request)
+        reply = body(m, [[d, missing[m, d]] for d in requested])
+        batch_requests.append(request)
+        batch_replies.append(reply)
+        received_month, pairs = json.loads(reply)
+        assert received_month == month and len(pairs) == len(ids)
+        assert dict(reversed(pairs)) == expected
+    print(label, [token_cost(rows) for rows in
+                  (single_requests, single_replies, batch_requests, batch_replies)])
+```
