@@ -2616,6 +2616,48 @@ for name, scale in (("daily", 100), ("monthly", 1), ("monthly", None)):
     print(name, scale, len(bodies), sum(len(b.encode()) for b in bodies), tokens)
 ```
 
+### How many days must an airport worker pool before rounding?
+
+Give each worker one airport and at most w consecutive days of one month, starting each month's first block on day 1. The worker computes transitions separately within each day, sums the exact expected counts, and rounds down once per carrier pair. The coordinator adds those integers and uses the number of blocks in the month to bound the combined rounding error.
+
+**Sixteen days was the smallest tested width that certified all 12 citywide monthly leaders**, using 72 worker replies over the year. Seven-day blocks used 177 replies and certified nine months, leaving March, April and September unresolved. Fifteen-day blocks used 93 replies and left March unresolved. Every width from 16 through 31 succeeded on this archive.
+
+Increasing the width changes which days share a rounding operation. For example, both 11-day and 12-day layouts used 108 replies and certified ten months. Moving to 12 days settled September but lost the certificate for March. This is a sweep of fixed-width, month-aligned assignments; it does not establish an optimum over arbitrary partitions.
+
+Append this replay to the exact expected-count calculation above. Each certificate is checked against unrounded counts.
+
+```python
+daily_scores = {}
+for key, flights in days.items():
+    groups = [[r[2] for r in g] for _, g in groupby(sorted(flights), key=lambda r: r[0])]
+    daily_scores[key] = expected_changes(groups)
+
+def score_width(width):
+    blocks = defaultdict(Counter)
+    for (airport, month, day), scores in daily_scores.items():
+        blocks[airport, month, (day - 1) // width].update(scores)
+    lower = defaultdict(Counter)
+    assignments = Counter()
+    for (_, month, _), counts in blocks.items():
+        lower[month].update({p: int(v) for p, v in counts.items()})
+        assignments[month] += 1
+    undecided = []
+    for month, scores in sorted(lower.items()):
+        (pair, first), (_, second) = scores.most_common(2)
+        if first - second < assignments[month]:
+            undecided.append(month)
+        else:
+            assert leaders(truth[month]) == {pair}
+    return len(blocks), undecided
+
+truth = defaultdict(Counter)
+for (_, month, _), scores in daily_scores.items():
+    truth[month].update(scores)
+for width in range(1, 32):
+    jobs, undecided = score_width(width)
+    print(width, jobs, undecided)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
