@@ -2508,6 +2508,49 @@ for p in (("B6", "DL"), ("EV", "UA")):
     print(p, votes["all", 3][p], round(float(totals["all", 3][p]), 3))
 ```
 
+### How precisely must workers report counts to certify a monthly carrier leader?
+
+Round each nonnegative expected transition count down after multiplying by a shared scale. Send the resulting integer for each carrier pair and omit zeros. Across n complete replies, a pair with summed integer L has an exact scaled count in [L, L+n), including pairs omitted by every worker. A lower-bound lead of at least n therefore proves a unique winner. This test certifies the identity of the leader; it leaves the winning expected count as an interval.
+
+| Unit rounded by each worker | Scale | Months certified out of 12 | Nonzero pair entries sent over the year |
+| --- | ---: | ---: | ---: |
+| Airport-day | 1 | 0 | 51,901 |
+| Airport-day | 10 | 11 | 84,448 |
+| Airport-day | 100 | 12 | 85,694 |
+| Airport-month | 1 | 12 | 3,251 |
+
+With daily tenths, April still needs more precision. With daily hundredths, all 12 certified leaders agree with exact rational arithmetic. If each airport worker first sums its daily fractions for the month and rounds once, **whole counts certify all 12 with 3,251 entries**. That layout requires the worker to have all of its airport's days and preserves day boundaries when computing transitions. Entries measure carrier-pair values; their serialized token cost depends on the packet format.
+
+Append this replay to the expected-count calculation above.
+
+```python
+daily = defaultdict(list)
+by_airport = defaultdict(Counter)
+for (airport, month, day), rows in days.items():
+    groups = [[r[2] for r in block] for _, block in groupby(sorted(rows), key=lambda r: r[0])]
+    scores = expected_changes(groups)
+    daily[month].append(scores)
+    by_airport[airport, month].update(scores)
+
+for layout in ("daily", "airport-month"):
+    for scale in (1, 10, 100, 1000):
+        certified = []
+        entries = 0
+        for month, local in sorted(daily.items()):
+            shards = local if layout == "daily" else [by_airport[a, month] for a in ("EWR","JFK","LGA")]
+            lower = Counter()
+            for shard in shards:
+                packet = {p: int(score * scale) for p, score in shard.items() if score * scale >= 1}
+                lower.update(packet)
+                entries += len(packet)
+            (pair, top), (_, second) = lower.most_common(2)
+            if top >= second + len(shards):
+                full = sum(shards, Counter())
+                assert leaders(full) == {pair}
+                certified.append(month)
+        print(layout, scale, len(certified), entries, certified)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
