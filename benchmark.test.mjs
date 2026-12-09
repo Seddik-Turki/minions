@@ -1180,14 +1180,21 @@ test('provider lead watch tracks capacity changes with a stable model ID and dat
       if (url !== 'https://models.dev/api.json') throw Error('unexpected URL');
       const model = {tool_call: true, cost: {input: 0, output: 0}, last_updated: '2026-01-01',
         modalities: {input: ['pdf'], output: ['text']}, limit: {input: 20, output: 10, context: 30}};
-      const changing = {...model, limit: [{context: 30, output: 10}, model.limit, {...model.limit, context: 29}][cycle++]};
-      return Response.json({example: {models: {stable: model, changing}}});
+      const changing = {...model, limit: [{context: 30, output: 10}, model.limit, {...model.limit, context: 29}, {...model.limit, context: 29}][cycle++]};
+      const pending = {...model, limit: {output:10, context:30, ...(cycle === 4 ? {input:19} : {})}};
+      return Response.json({example: {models: {stable: model, changing, pending}}});
     };`);
   const cli = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
   const stdout = execFileSync(process.execPath, ['--import', pathToFileURL(mock).href, cli,
-    'discover', 'watch-leads', '--cycles', '3', '--interval-seconds', '1',
+    'discover', 'watch-leads', '--cycles', '4', '--interval-seconds', '1',
     '--input-modality', 'pdf', '--token-budget', '20,10'], {cwd: dir, encoding: 'utf8'});
-  const [first, second, third] = stdout.trim().split('\n').map(line => JSON.parse(line));
+  const [first, second, third, fourth] = stdout.trim().split('\n').map(line => JSON.parse(line));
+  for (const cycle of [first, second, third, fourth])
+    assert.deepEqual(cycle.tokenBudget, {input:20, output:10, context:30});
+  assert.deepEqual(third.capacityCounts, {fits:1, tooSmall:1, unknown:1});
+  assert.deepEqual(fourth.capacityCounts, {fits:1, tooSmall:2, unknown:0});
+  assert.deepEqual(fourth.added, []);
+  assert.deepEqual(fourth.removed, []);
   assert.deepEqual(first.leads[0].models, ['stable']);
   assert.deepEqual(second.added[0].models, ['changing']);
   assert.deepEqual(second.removed, []);

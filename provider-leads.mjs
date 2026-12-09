@@ -100,7 +100,7 @@ function survey(bytes, {known, excludeDeprecated, hostMatches, showUpdates, prov
     return {providerId,status};
   });
   return {
-    ...(tokenBudget ? {capacityCounts, unknownLimitCounts} : {}),
+    ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts} : {}),
     ...(modelKey === undefined ? {} : {modelKey}),
     ...(lookups.length === 1 ? {lookup:lookups[0]} : {}),
     ...(lookups.length > 1 ? {lookups} : {}),
