@@ -3864,3 +3864,39 @@ for month, airports in sorted(months.items()):
     print(month, leaders(upper), leaders(exact), max(exact.values()), len(candidates), len(upper),
           sum(upper[d] for d in candidates), sum(upper.values()))
 ```
+
+
+### How many aircraft IDs must the airports return before the ranking settles?
+
+Once the initial airport counts arrive, order the shortlisted destinations by descending upper bound, breaking ties by destination code. Request all three airports' sets for up to a fixed number of destinations in parallel. After each batch, raise the threshold to the largest exact union seen so far if that exceeds the existing lower bound. Stop when every remaining upper bound is strictly below the threshold. Keeping equality ensures another destination tied for first would still be checked.
+
+| Maximum destinations per batch | Destination sets requested across 12 months (one union per destination) | Airport-local ID entries returned | Follow-up rounds summed over months | Most rounds in one month |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 32 | 21,556 | 32 | 4 |
+| 2 | 34 | 22,781 | 19 | 2 |
+| 4 | 48 | 30,986 | 12 | 1 |
+| Entire initial shortlist | 180 | 88,458 | 12 | 1 |
+
+Checking four destinations in parallel settled every month in a single follow-up round on this export. A wider initial shortlist therefore consumed 57,472 more ID entries without finishing any month sooner in rounds. Two at a time used 8,205 fewer entries than four at a time while adding seven monthly rounds. The stopping rule is data-dependent: another export could need more than one round at width four. The table excludes the common initial count round and measures logical rounds, not elapsed time.
+
+Append the following inside the month loop in `flight_destination_aircraft.py`. Only the current batch's ID unions influence the next request. The full-scan baseline scores the resulting winner and count.
+
+```python
+    ordered = sorted(candidates, key=lambda d: (-upper[d], d))
+    for batch_size in (1, 2, 4, len(ordered)):
+        threshold = max(lower.values())
+        position = rounds = entries = 0
+        observed = {}
+        while position < len(ordered) and upper[ordered[position]] >= threshold:
+            batch = [d for d in ordered[position:position + batch_size] if upper[d] >= threshold]
+            rounds += 1
+            for dest in batch:
+                entries += upper[dest]
+                ids = set().union(*(a.get(dest, set()) for a in airports.values()))
+                observed[dest] = len(ids)
+            position += len(batch)
+            threshold = max(threshold, max(observed.values()))
+        assert leaders(observed) == leaders(baseline)
+        assert max(observed.values()) == max(baseline.values())
+        print("batch", month, batch_size, rounds, len(observed), entries)
+```
