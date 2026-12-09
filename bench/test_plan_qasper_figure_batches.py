@@ -22,6 +22,11 @@ class FigurePlannerTests(unittest.TestCase):
             ("paper-two", "q", ["D.png", "B.png"]),
         ])
 
+        numbered = planner["plan"]({"paper-one": paper, "paper-two": paper}, number_batches=True)
+        self.assertEqual([(b.pop("batchNumber"), b.pop("batchCount")) for b in numbered],
+                         [(1, 2), (2, 2), (1, 2), (2, 2)])
+        self.assertEqual(numbered, batches)
+
     def test_mixed_evidence_stays_with_its_own_annotation(self):
         question = {"question_id": "q", "question": "Compare the results.", "answers": [
             {"annotation_id": aid, "answer": {"evidence": citations}}

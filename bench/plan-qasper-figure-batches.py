@@ -14,7 +14,7 @@ ARCHIVE_SHA256 = "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd
 FIGURE_MARKER = "FLOAT SELECTED: "
 
 
-def plan(papers, mixed_evidence=None):
+def plan(papers, mixed_evidence=None, *, number_batches=False):
     batches = []
     for paper_id, paper in papers.items():
         files = defaultdict(list)
@@ -45,12 +45,16 @@ def plan(papers, mixed_evidence=None):
 
             roster = list(images)
             for start in range(0, len(roster), 3):
-                batches.append({
+                batch = {
                     "paperId": paper_id,
                     "questionId": question["question_id"],
                     "question": question["question"],
                     "images": roster[start:start + 3],
-                })
+                }
+                if number_batches:
+                    batch["batchNumber"] = start // 3 + 1
+                    batch["batchCount"] = (len(roster) + 2) // 3
+                batches.append(batch)
     return batches
 
 
@@ -153,6 +157,8 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--workers", type=int,
                         help="assign each paper to one numbered worker, largest batch counts first")
+    parser.add_argument("--number-batches", action="store_true",
+                        help="include the one-based batch number and total per question")
     parser.add_argument("--balance-images", action="store_true",
                         help="schedule papers with extra attachments first and balance image counts")
     parser.add_argument("--include-mixed-evidence", action="store_true",
@@ -166,6 +172,8 @@ def main():
     parser.add_argument("--paper-id", action="append", metavar="ID",
                         help="export mixed evidence only for the selected paper (repeatable, archive order)")
     args = parser.parse_args()
+    if args.number_batches and args.mixed_evidence_jsonl:
+        parser.error("--number-batches applies only to figure batch plans")
     if args.minimize_bytes and args.max_packet_bytes is None:
         parser.error("--minimize-bytes requires --max-packet-bytes")
     if args.paper_id and not args.mixed_evidence_jsonl:
@@ -194,7 +202,7 @@ def main():
             parser.exit(1, f"Unknown paper ID: {', '.join(sorted(missing))}\n")
         papers = {key: value for key, value in papers.items() if key in selected}
     mixed_evidence = [] if args.include_mixed_evidence or args.mixed_evidence_jsonl else None
-    batches = plan(papers, mixed_evidence)
+    batches = plan(papers, mixed_evidence, number_batches=args.number_batches)
     if args.mixed_evidence_jsonl:
         try:
             packets = list(mixed_packet_lines(mixed_evidence, args.max_packet_bytes, args.minimize_bytes))
