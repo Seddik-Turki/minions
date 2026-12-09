@@ -7612,6 +7612,68 @@ for paper, rows in papers.items():
 print("affected caps", len(changed), "peak", savings.most_common(1))
 ```
 
+### Do minimum-byte evidence splits also minimize worker input tokens?
+
+On the pinned Qasper test archive, the byte planner also attained the smallest o200k_base body-token total among minimum-packet contiguous splits at all 200 distinct feasible paper-and-cap breakpoints. It used fewer tokens than the longest-fitting-prefix planner at eight breakpoints and tied at the other 192. For paper `1801.04433` at 3,427 bytes, the two packets dropped from 1,256 to 892 tokens. Each breakpoint represents one paper at one possible packet size. Between consecutive breakpoints the feasible splits remain the same.
+
+A three-annotation control shows where that result stops generalizing. The first annotation cites a passage of 64 lowercase a characters, the second cites that passage and 20 repetitions of qz, and the third cites only the qz passage. At a 240-byte cap both splits fit. Cutting after the first annotation costs 383 bytes and 114 tokens. Cutting after the second costs 359 bytes and 146 tokens. Deduplicating the longer passage saves more bytes, while deduplicating the one that takes more tokens saves more tokens. These measurements include each JSON body's final LF and exclude prompts, attachments and transport overhead.
+
+Run this after the packet-limit replay defining `papers` and `encode`, with `js-tiktoken@1.0.21` available to Node. The exhaustive split search is intended for this small set of mixed annotations per paper.
+
+```python
+from itertools import combinations
+import subprocess
+
+bodies = {}
+for paper, rows in papers.items():
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows) + 1):
+            bodies[paper, i, j], = encode(rows[i:j])
+measure = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(bodies.map(body => enc.encode(body).length)));"""
+body_list = list(bodies.values())
+counts = json.loads(subprocess.check_output(["node", "-e", measure],
+    input=json.dumps([body.decode() for body in body_list]).encode()))
+tokens = dict(zip(body_list, counts, strict=True))
+trials = suboptimal = fewer = more = 0
+for paper, rows in papers.items():
+    n = len(rows)
+    options = []
+    for k in range(n):
+        for cuts in combinations(range(1, n), k):
+            parts = [bodies[paper, i, j] for i, j in zip((0,) + cuts, cuts + (n,))]
+            options.append((max(map(len, parts)), len(parts), sum(tokens[b] for b in parts)))
+    minimum = max(len(bodies[paper, i, i+1]) for i in range(n))
+    caps = sorted({len(bodies[paper, i, j]) for i in range(n)
+                   for j in range(i+1, n+1) if len(bodies[paper, i, j]) >= minimum})
+    for cap in caps:
+        fewest, optimum = min((k, t) for size, k, t in options if size <= cap)
+        greedy = list(encode(rows, cap))
+        chosen = list(encode(rows, cap, minimize_bytes=True))
+        assert len(chosen) == len(greedy) == fewest
+        a, b = [sum(tokens[p] for p in parts) for parts in (greedy, chosen)]
+        trials += 1
+        fewer += b < a
+        more += b > a
+        suboptimal += b > optimum
+        if paper == "1801.04433" and cap == 3427:
+            print(paper, cap, a, b, optimum)
+        if b > optimum:
+            print("token gap", paper, cap, b, optimum)
+print(trials, fewer, more, suboptimal)
+
+paper = "fixture"
+rows = [{"paperId": paper, "annotationId": str(i), "textEvidence": text}
+        for i, text in enumerate([["a"*64], ["a"*64, "qz"*20], ["qz"*20]])]
+for cut in (1, 2):
+    parts = [next(encode(group)) for group in (rows[:cut], rows[cut:])]
+    toks = json.loads(subprocess.check_output(["node", "-e", measure],
+        input=json.dumps([p.decode() for p in parts]).encode()))
+    print(cut, list(map(len, parts)), sum(map(len, parts)), toks, sum(toks))
+print("whole",len(next(encode(rows))))
+```
+
 ### Can eight workers reuse figures with only three cached images each?
 
 Replay the 257 batches in planner order, counting a fetch each time an image is absent from an initially empty least-recently-used cache. One shared cache of zero, one, two or three images requires **322, 303, 293 or 289 fetches**, respectively. Three slots reach the one-fetch-per-paper-and-filename floor. Across the 33 repeat requests, 19 had no intervening distinct image, ten had one and four had two.
