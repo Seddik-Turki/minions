@@ -18,12 +18,17 @@ def read_pairs(path):
         yield key, count
 
 
-def decide(roster, replies, threshold):
+def decide(roster, replies, threshold, *, percent=None):
     sizes = {}
     for key, size in roster:
         if key in sizes:
             raise ValueError(f"Repeated roster ID: {key!r}")
         sizes[key] = size
+    if percent is not None:
+        total = sum(sizes.values())
+        if total == 0:
+            raise ValueError("A percentage target needs a nonzero total population")
+        threshold = (percent * total + 99) // 100
     received = {}
     for key, count in replies:
         if key not in sizes or count > sizes[key]:
@@ -41,6 +46,8 @@ def decide(roster, replies, threshold):
     elif upper < threshold:
         verdict = "no"
     result = dict(threshold=threshold, lower=lower, upper=upper, verdict=verdict, pending=pending)
+    if percent is not None:
+        result.update(percent=percent, population=total)
     if verdict == "unresolved" and len(pending) == 1:
         result["lastWorkerQuestion"] = {"partition": pending[0], "atLeast": threshold - lower}
     return result
@@ -48,15 +55,19 @@ def decide(roster, replies, threshold):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--threshold", required=True, type=int)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--threshold", type=int, help="minimum matching count")
+    target.add_argument("--percent", type=int, help="minimum whole percent of all rows; roster sizes must be exact")
     parser.add_argument("roster", type=Path, help="JSON pairs of partition ID and maximum match count")
     parser.add_argument("replies", nargs="*", type=Path, help="JSON pairs of partition ID and exact match count")
     args = parser.parse_args()
-    if args.threshold < 0:
+    if args.percent is not None and not 0 <= args.percent <= 100:
+        parser.error("--percent must be between 0 and 100")
+    if args.threshold is not None and args.threshold < 0:
         parser.error("--threshold must be nonnegative")
     try:
         replies = (pair for path in args.replies for pair in read_pairs(path))
-        result = decide(read_pairs(args.roster), replies, args.threshold)
+        result = decide(read_pairs(args.roster), replies, args.threshold, percent=args.percent)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

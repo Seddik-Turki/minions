@@ -5669,7 +5669,8 @@ for percent in (40, 50, 60):
         roster = [(name, n) for name, (n, _) in files.items()]
         for offline, (size, hidden) in files.items():
             replies = [(name, k) for name, (_, k) in files.items() if name != offline]
-            result = decide(roster, replies, threshold)
+            result = decide(roster, replies, None, percent=percent)
+            assert result["threshold"] == threshold and result["population"] == total
             verdict = result["verdict"]
             possible = {invalid - hidden + n >= threshold for n in range(size + 1)}
             assert possible == {"yes": {True}, "no": {False}, "unresolved": {False, True}}[verdict]
