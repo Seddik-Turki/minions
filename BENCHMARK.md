@@ -7216,3 +7216,58 @@ shifted, later_hit = fingerprint(b'\nx \n')
 assert clean[2] == dirty[2] and no_hits == () and one_hit == (1,)
 assert dirty[3] == shifted[3] and later_hit == (2,)
 ```
+
+### Which paths should workers take first when the release audit exceeds its budget?
+
+Start from a complete pip 20.0 report. At each of the 26 subsequent upgrades, carry forward verified same-path reports whose CRLF-normalized digest still matches. Workers inspect at most the specified number of remaining paths. Record the rest as unresolved. Under longest-waiting-first, a path keeps its place while it remains unreviewed and present, even when edited again. Alphabetical path order breaks age ties. Selection uses only the roster, hashes and review history. The replay uses the whitespace scan to grade coverage after selection.
+
+| Review cap per upgrade | Queue order | Reviews performed | Unresolved path-release occurrences | Of those, containing a finding | Longest unresolved streak (releases) | Unresolved in final release |
+|---:|---|---:|---:|---:|---:|---:|
+| 20 | Alphabetical | 520 | 8,741 | 41 | 26 | 362 |
+| 20 | Longest waiting first | 520 | 8,114 | 37 | 18 | 290 |
+| 100 | Alphabetical | 2,600 | 2,906 | 26 | 26 | 75 |
+| 100 | Longest waiting first | 2,557 | 1,952 | 20 | 3 | 71 |
+| 200 | Alphabetical | 3,299 | 61 | 1 | 1 | 0 |
+| 200 | Longest waiting first | 3,299 | 61 | 1 | 1 | 0 |
+
+At a cap of 100, prioritizing wait time cut the longest unresolved streak from 26 releases to three and left 954 fewer path-release occurrences unresolved. It used 43 fewer review slots because some later queues were smaller than the cap. At 200 both rules produced identical coverage totals. Each inspected path counts as one review regardless of length. A finding left unresolved across three releases counts three times.
+
+Append this block to the pip whitespace-citation reuse replay above.
+
+```python
+inventories = []
+for wheel in wheels:
+    current = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for p in archive.namelist():
+            if p.startswith('pip/') and p.endswith('.py'):
+                keys, lines = fingerprint(archive.read(p))
+                current[p] = keys[1], bool(lines)
+    inventories.append(current)
+
+def audit(cap, oldest):
+    # Start with a complete report for the first release.
+    verified = inventories[0].copy()
+    waiting = {}
+    unknown = missed = longest = reviews = 0
+    for release, current in enumerate(inventories[1:], 1):
+        kept = {p: report for p, report in verified.items()
+                if p in current and report[0] == current[p][0]}
+        queue = {p: waiting.get(p, release) for p in current if p not in kept}
+        order = sorted(queue, key=lambda p: (queue[p], p)) if oldest else sorted(queue)
+        for p in order[:cap]:
+            kept[p] = current[p]
+        reviews += min(cap, len(order))
+        waiting = {p: queue[p] for p in order[cap:]}
+        unknown += len(waiting)
+        missed += sum(current[p][1] for p in waiting)
+        if waiting:
+            longest = max(longest, release - min(waiting.values()) + 1)
+        assert all(current[p] == report for p, report in kept.items())
+        verified = kept
+    return reviews, unknown, missed, longest, len(waiting)
+
+for cap in (20, 100, 200):
+    for oldest in (False, True):
+        print(cap, 'oldest' if oldest else 'alphabetical', audit(cap, oldest))
+```
