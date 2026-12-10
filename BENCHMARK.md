@@ -53636,6 +53636,72 @@ print(len(edges), len(stale), len({k for k,t in stale}), len({t for k,t in stale
 assert (len(edges),len(stale),len({k for k,t in stale}),len({t for k,t in stale})) == (1083,34,5,34)
 ```
 
+### Can workers recover cross-page links in an offline npm manual?
+
+Each pinned npm release has 44 relative links in its generated HTML with both a path and a fragment and no query. None resolves literally to a unique element ID in the archived HTML. For 42 occurrences, moving the trailing `.html` from the fragment to the missing file path yields an existing page and exactly one matching ID. Those 42 occurrences share 20 distinct destinations. For example, the folders page links to `../using-npm/config#prefix.html`; the archive contains `../using-npm/config.html#prefix`.
+
+The remaining two occurrences both point to `../using-npm/config#tmp.html`. The proposed file exists but has no element with ID `tmp`. For an offline review, workers can group candidates by destination, verify the file and ID once, then report the result against each original link. A proposed spelling is a repair candidate; the original link still needs a correction. This check only concerns the shipped files and does not test website redirects.
+
+Run with the npm 11.0.0 and 11.1.0 tarballs in release order.
+
+```python
+import hashlib, posixpath, sys, tarfile
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = Counter()
+        self.hrefs = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.ids[attrs["id"]] += 1
+        if tag == "a" and attrs.get("href"):
+            self.hrefs.append(attrs["href"])
+
+def check(filename, expected):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == expected
+    pages = {}
+    with tarfile.open(filename) as archive:
+        names = set(archive.getnames())
+        for member in archive:
+            if member.name.startswith("package/docs/output/") and member.name.endswith(".html"):
+                page = Links()
+                page.feed(archive.extractfile(member).read().decode("utf-8"))
+                page.close()
+                pages[member.name] = page
+    counts, jobs = Counter(), set()
+    unresolved = []
+    for source,page in pages.items():
+        for href in page.hrefs:
+            u = urlsplit(href)
+            if u.scheme or u.netloc or u.query or not u.path or u.path.startswith("/") or not u.fragment:
+                continue
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(u.path)))
+            fragment = unquote(u.fragment)
+            counts["occurrences"] += 1
+            if path in pages and pages[path].ids[fragment] == 1:
+                counts["literal"] += 1
+            elif path not in names and fragment.endswith(".html"):
+                candidate = path + ".html"
+                if candidate in pages and pages[candidate].ids[fragment[:-5]] == 1:
+                    counts["verifiedCandidate"] += 1
+                    jobs.add((candidate, fragment[:-5]))
+                else:
+                    unresolved.append((source,href))
+    print(counts,len(jobs))
+    assert (counts["occurrences"], counts["literal"], counts["verifiedCandidate"], len(jobs)) == (44,0,42,20)
+    assert len(unresolved) == 2 and all(h.endswith("#tmp.html") for p,h in unresolved)
+    assert pages["package/docs/output/using-npm/config.html"].ids["tmp"] == 0
+
+check(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+check(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
