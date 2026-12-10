@@ -74648,3 +74648,45 @@ for name in sorted(pins, key=lambda x: tuple(map(int, x.split("-")[1].split(".")
 print(dict(counts))
 print(example)
 ```
+
+## How many importers share the same transitive change report?
+
+Across the 26 upgrade pairs above, 5,374 affected importers used 241 distinct ordered change lists when grouped within each upgrade. For pip 23.3 to 24.0, eight lists cover all 324 importers. To export one copy per list, add `--group-reports` to `--shared-deltas --absolute-imports --parent-initializers --transitive`. The first array is the usual changed-entry table. Each item in the second array is a pair containing ordered table indices and all importer paths assigned that list. Table indices are local to the packet.
+
+Total compact JSON size, including the LF on each packet, fell from 1,800,252 to 649,261 bytes (63.9%). Grouping produced a strictly smaller body on 24 of the 26 upgrades. Every decoded importer retained its ordered changes. A shared change list can support a single review of dependency edits; judgments about how an importer uses those edits can still differ by file.
+
+Run this replay with the directory of pinned pip wheels as its argument.
+
+```python
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = [directory / name for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."))))]
+assert all(sha256(w.read_bytes()).hexdigest() == pins[w.name] for w in wheels)
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+def body(packet):
+    return (json.dumps(packet, separators=(",", ":")) + "\n").encode()
+members = groups = plain_bytes = grouped_bytes = smaller = 0
+for before, after in zip(wheels, wheels[1:]):
+    opts = dict(package="pip", absolute_imports=True, parent_initializers=True,
+                shared_deltas=True, transitive=True)
+    plain = body(plan(before, after, **opts))
+    packed = body(plan(before, after, group_reports=True, **opts))
+    entries, roster = json.loads(plain)
+    table, bundles = json.loads(packed)
+    restored = {name: refs for refs, names in bundles for name in names}
+    assert entries == table and restored == roster
+    assert sum(len(names) for _, names in bundles) == len(roster)
+    assert len({tuple(refs) for refs, _ in bundles}) == len(bundles)
+    members += len(roster)
+    groups += len(bundles)
+    plain_bytes += len(plain)
+    grouped_bytes += len(packed)
+    smaller += len(packed) < len(plain)
+print(members, groups, plain_bytes, grouped_bytes, smaller)
+```

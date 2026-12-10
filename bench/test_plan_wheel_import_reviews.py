@@ -19,6 +19,19 @@ def wheel(members):
 
 
 class WheelReviewTests(unittest.TestCase):
+    def test_group_reports_retains_membership_and_distinct_reference_lists(self):
+        old = {"p/a.py": "from .x import v", "p/b.py": "from .y import v",
+               "p/c.py": "from .x import v", "p/x.py": "v=0", "p/y.py": "v=0"}
+        new = {**old, "p/x.py": "v=1", "p/y.py": "v=2"}
+        def packet(**options):
+            return json.loads(json.dumps(plan(wheel(old), wheel(new), "p", group_reports=True, **options)))
+        entries, groups = packet(shared_deltas=True)
+        self.assertEqual([entry[0] for entry in entries], ["p/x.py", "p/y.py"])
+        self.assertEqual(groups, [[[0], ["p/a.py", "p/c.py"]], [[1], ["p/b.py"]]])
+        self.assertEqual(packet(shared_deltas=True, shard=(4, 4)), [[], []])
+        with self.assertRaisesRegex(ValueError, "requires --shared-deltas"):
+            packet()
+
     def test_added_and_removed_targets_with_cycle(self):
         old = {"p/a.py":"from .b import x", "p/b.py":"from .a import y\nfrom .c import z"}
         new = {**old, "p/c.py":"z = 2"}

@@ -127,7 +127,9 @@ def report_payload(member, entries):
         for path, prior, latest in entries]}
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False, parent_initializers=False):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False, parent_initializers=False, group_reports=False):
+    if group_reports and not shared_deltas:
+        raise ValueError("--group-reports requires --shared-deltas")
     if digest_encoding is not None:
         if not report_digests or digest_encoding not in ("hex", "base64"):
             raise ValueError("--digest-encoding requires --report-digests and either hex or base64")
@@ -195,6 +197,11 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
                 by_member[member] = base64.b64encode(digest).decode("ascii") if digest_encoding == "base64" else digest.hex()
             else:
                 by_member[member] = [indices.setdefault(entry, len(indices)) for entry in entries]
+        if group_reports:
+            groups = defaultdict(list)
+            for member, references in by_member.items():
+                groups[tuple(references)].append(member)
+            return [list(indices), list(groups.items())]
         return by_member if report_digests else [list(indices), by_member]
     return {"addedOrModified": sorted(changed & new.keys()), "removed": sorted(old.keys() - new.keys()),
             "affectedImporters": sorted(affected)}
@@ -223,6 +230,8 @@ if __name__ == "__main__":
                         help="Export one contiguous share of sorted affected importers (workers start at 1)")
     parser.add_argument("--digest-encoding", choices=("hex", "base64"),
                         help="Encoding for --report-digests values (default: hex)")
+    parser.add_argument("--group-reports", action="store_true",
+                        help="With --shared-deltas, emit each ordered reference list once with its importer paths")
     parser.add_argument("--members-file", metavar="JSON",
                         help="Return shared deltas only for the listed importer paths")
     args = parser.parse_args()
@@ -234,7 +243,7 @@ if __name__ == "__main__":
             if requested is None:
                 raise ValueError("Expected a JSON array of importer paths")
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers, args.group_reports)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")
