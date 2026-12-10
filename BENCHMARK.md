@@ -59951,6 +59951,49 @@ for filename, pages in zip(sys.argv[1:], docs, strict=True):
         print(len(tickets), len({t[:2] for t in tickets}), len({t[2] for t in tickets}))
 ```
 
+### When can a worker reuse the text but must update its package citation?
+
+Suppose a release reviewer cites a Markdown member by its archive path and the name and version in its nearest enclosing `package.json`. Across the 157 shared paths in npm 11.0.0 and 11.1.0, 151 files were byte-identical. Carrying their previous package citations forward would leave **78 of the 151** with a stale version. The other 73 retained both the text and the package identity. All six edited files also changed package version. The one newly added file has no previous review.
+
+Of the 78 unchanged files needing a citation update, 77 belong to npm itself, including `package/docs/content/commands/npm-access.md`. The last is `package/node_modules/@npmcli/config/README.md`. It belongs to the bundled dependency, whose version changed from 10.0.0 to 10.0.1. A coordinator can update all 78 citations using two manifest comparisons once it has established that each file still has the same enclosing manifest. Keep the release archive identity separately so even the 73 unchanged package citations can be traced to the new snapshot.
+
+Run this after the pinned npm archive loader above. It compares the decoded UTF-8 strings exactly, preserving line endings, and resolves the manifest independently in each archive.
+
+```python
+from collections import Counter
+from pathlib import PurePosixPath
+
+def catalog(filename, pages):
+    with tarfile.open(filename) as archive:
+        manifests = {m.name: json.load(archive.extractfile(m)) for m in archive
+                     if m.isfile() and PurePosixPath(m.name).name == "package.json"}
+        rows = {}
+        for path in pages:
+            for directory in PurePosixPath(path).parents:
+                owner = str(directory / "package.json")
+                if owner in manifests:
+                    manifest = manifests[owner]
+                    rows[path] = (pages[path], owner, manifest["name"], manifest["version"])
+                    break
+        assert rows.keys() == pages.keys()
+        return rows
+
+before, after = [catalog(name, pages) for name, pages in zip(sys.argv[1:], docs, strict=True)]
+counts = Counter()
+relabel = Counter()
+for path in before.keys() & after.keys():
+    old, new = before[path], after[path]
+    counts[old[0] == new[0], old[1:] == new[1:]] += 1
+    if old[0] == new[0] and old[1:] != new[1:]:
+        relabel[old[1:], new[1:]] += 1
+assert counts == {(False, False): 6, (True, False): 78, (True, True): 73}
+example = "package/node_modules/@npmcli/config/README.md"
+assert before[example][0] == after[example][0]
+assert (before[example][3], after[example][3]) == ("10.0.0", "10.0.1")
+print(sorted(counts.items()))
+print(sorted(relabel.items()))
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
