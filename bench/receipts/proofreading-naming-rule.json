@@ -139,5 +139,88 @@
       ],
       "verdict": "incorrect"
     }
-  ]
+  ],
+  "fieldGuide": {
+    "task": "Proofread the product name in the proposed current instruction. The authoritative spelling is the one specified by this edition's naming rule. Use only the supplied evidence. Reply with exactly one label: KEEP if the current name agrees, CHANGE if it disagrees, or NEED_RULE if the evidence cannot decide. Read the terminal capture as a JSON array [page, edits, optionalRule]. Each edit is [start, stop, oldText, newText]. Find the product in the changed instruction in newText. When optionalRule is present, its text field quotes the current edition's rule. Compare the two spellings. When it is absent, decide whether the excerpts specify a rule.",
+    "runs": [
+      {
+        "case": "cedar",
+        "terminalOutput": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]],{\"currentLine\":1,\"text\":\"Naming rule: the product is spelled Cedar.\\n\"}]\n",
+        "expected": "KEEP",
+        "answer": "KEEP",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "switched": false,
+        "attempts": [
+          {
+            "route": "groq",
+            "model": "openai/gpt-oss-120b",
+            "requests": 2,
+            "httpAttempts": 2,
+            "inputTokens": 991,
+            "outputTokens": 236,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ],
+        "verdict": "accepted"
+      },
+      {
+        "case": "birch",
+        "terminalOutput": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]],{\"currentLine\":1,\"text\":\"Naming rule: the product is spelled Birch.\\n\"}]\n",
+        "expected": "CHANGE",
+        "answer": "CHANGE",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "switched": false,
+        "attempts": [
+          {
+            "route": "groq",
+            "model": "openai/gpt-oss-120b",
+            "requests": 2,
+            "httpAttempts": 2,
+            "inputTokens": 991,
+            "outputTokens": 367,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ],
+        "verdict": "accepted"
+      },
+      {
+        "case": "edit",
+        "terminalOutput": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]]]\n",
+        "expected": "NEED_RULE",
+        "answer": "NEED_RULE",
+        "served": {
+          "provider": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        "switched": false,
+        "attempts": [
+          {
+            "route": "groq",
+            "model": "openai/gpt-oss-120b",
+            "requests": 2,
+            "httpAttempts": 2,
+            "inputTokens": 970,
+            "outputTokens": 240,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ],
+        "verdict": "accepted"
+      }
+    ]
+  }
 }

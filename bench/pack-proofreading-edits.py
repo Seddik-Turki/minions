@@ -71,7 +71,11 @@ def packet_lines(report, limit, *, split_lines=False):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Packet: [page, edits, optionalRule]. Each edit is [start, stop, oldText, newText]; "
+               "start and stop are zero-based line offsets in the old text (stop excluded). "
+               "The optional rule gives currentLine (one-based) and text from the current edition.")
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--page-id", required=True, help="stable page or document identifier")

@@ -47204,6 +47204,41 @@ for row in receipt["citedRuleRuns"]:
     assert row["answer"] == "NEED_RULE" and row["answer"] != row["expected"]
 ```
 
+### What happened when the worker received a field guide for the same packets?
+
+In three follow-up calls, the original spelling question was extended with a description of the packet fields. It directed the worker to compare the changed instruction in `newText` with the current edition's quoted rule and to check the excerpts if no rule was attached. The same Groq `openai/gpt-oss-120b` route received the exact earlier packet bytes. It returned KEEP for Cedar, CHANGE for Birch and NEED_RULE for the missing-rule control. Each answer matched its required bare label. On the earlier general question, all three of those packet inputs received an incorrect answer.
+
+The three follow-up calls used 2,952 worker input and 843 output tokens, or 3,795 combined. The three earlier calls on those packets used 3,433 combined. Each follow-up used `read_file` and two requests. There was one trial per input and prompt, so the results show the field guide worked in these examples; they do not establish a success rate or token savings. The [receipt](bench/receipts/proofreading-naming-rule.json) contains both prompts and the individual usage counts.
+
+Continue the preceding replay. The expected labels below are derived from the packet contents before the saved answers are compared.
+
+```python
+prior = {r["case"]: r for r in receipt["citedRuleRuns"]}
+prior["edit"] = runs["edit"]
+followup = receipt["fieldGuide"]
+assert followup["task"].startswith(receipt["task"] + " ")
+assert [r["case"] for r in followup["runs"]] == ["cedar", "birch", "edit"]
+usage = []
+for row in followup["runs"]:
+    original = prior[row["case"]]
+    assert row["terminalOutput"] == original["terminalOutput"]
+    assert row["served"] == original["served"] and row["switched"] is False
+    packet = json.loads(row["terminalOutput"])
+    edit = packet[1][0]
+    expected = "NEED_RULE"
+    if len(packet) == 3:
+        rule = packet[2]["text"].split("spelled ")[1].strip().removesuffix(".")
+        product = next(line for line in edit[3].splitlines()
+                       if line not in edit[2].splitlines()).removeprefix("Open ").removesuffix(".")
+        expected = "KEEP" if rule == product else "CHANGE"
+    assert row["answer"] == row["expected"] == expected
+    assert original["verdict"] == "incorrect"
+    a, = row["attempts"]
+    assert a["usageComplete"] and a["tools"] == ["read_file"] and a["requests"] == 2
+    usage.append(a)
+assert [sum(a[k] for a in usage) for k in ("inputTokens", "outputTokens")] == [2952, 843]
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
