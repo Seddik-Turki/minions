@@ -1,4 +1,4 @@
-import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,benchmarkSourceLine,referenceSections,searchReference,benchmarkSections,benchmarkOverview,nestedTopicUri,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
+import {benchmarkUri,manualPrefix,manualSectionText,readmePrefix,readmeSectionText,receiptPrefix,receiptFiles,linkedUris,replayPrefix,replayFiles,sourcePrefix,sourceFiles,benchmarkSourceLine,referenceSections,searchReference,benchmarkSections,benchmarkChildren,benchmarkPage,benchmarkOverview,nestedTopicUri,matchingBenchmarks,suggestBenchmarks,findBenchmarks} from './benchmark-catalog.mjs';
 import {isUtf8} from 'node:buffer';
 import {ambiguousJsonField,findJsonRecords,readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} from './json-pointer.mjs';
 import {formatUsage,readAnswerReviews,readFailureReasons,readProviderModelUsage,usageSummary} from './usage.mjs';
@@ -127,6 +127,7 @@ const resourceTemplates=[
   {uriTemplate:benchmarkUri+'/suggest/{question}',name:'benchmark-question',description:'Suggest up to five benchmark topics from words in a question. Each result shows the matched terms.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/related/{query}',name:'benchmark-related-topics',description:'Find up to ten benchmark sections containing every query word across title and text. Results favor title matches.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/search/{query}',name:'benchmark-search',description:'Find benchmark titles by words in any order.',mimeType:'application/json'},
+  {uriTemplate:benchmarkUri+'/topic-children/{page}/{id}',name:'benchmark-topic-children',description:'List up to ten child study IDs and their Markdown byte sizes. Start at page 1 and follow nextPage.',mimeType:'application/json'},
   {uriTemplate:benchmarkUri+'/topic-overview/{id}/{subsection}',name:'benchmark-subsection-overview',description:'Read a nested study with its evidence links.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topic-overview/{id}',name:'benchmark-topic-overview',description:'Read the opening section and follow links to individual subtopics.',mimeType:'text/markdown'},
   {uriTemplate:benchmarkUri+'/topic-replays/{id}/{subsection}',name:'benchmark-subsection-replays',description:'List linked packaged replay scripts in a nested study.',mimeType:'application/json'},
@@ -393,6 +394,16 @@ async function respond(msg){
             const start=(page-1)*10;
             const items=sections.slice(start,start+10).map(({uri,title})=>({uri,title}));
             text=JSON.stringify({total:sections.length,items,next:start+10<sections.length ? prefix+(page+1) : null});
+          }
+          else if(uri.startsWith(benchmarkUri+'/topic-children/')) {
+            const path=uri.slice((benchmarkUri+'/topic-children/').length);
+            const slash=path.indexOf('/');
+            if(slash<1) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a page number and topic ID.'}};
+            const topic=sections.find(row=>row.uri===benchmarkUri+'/topics/'+path.slice(slash+1));
+            if(!topic) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark topic'}};
+            try { text=JSON.stringify(benchmarkPage(benchmarkChildren(sections,topic),path.slice(0,slash)))+'\n'; }
+            catch(error) { return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:error.message}}; }
+            mimeType='application/json';
           }
           else if(uri.startsWith(benchmarkUri+'/find/') || uri.startsWith(benchmarkUri+'/find-page/')) {
             const paged=uri.startsWith(benchmarkUri+'/find-page/');

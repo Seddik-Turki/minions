@@ -926,6 +926,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const children=JSON.parse(benchmarkCli('read',severity.uri,'--children'));
     const childPage=JSON.parse(benchmarkCli('read',severity.uri,'--children','--page','1'));
     assert.deepEqual(childPage,{total:children.length,items:children.slice(0,10),nextPage:children.length>10?2:null});
+    const childPageUri=severity.uri.replace('/topics/','/topic-children/1/');
+    assert.equal(readBenchmark(childPageUri).result.contents[0].text,benchmarkCli('read',severity.uri,'--children','--page','1'));
     const childBytes=Buffer.byteLength(severityChildText);
     assert.deepEqual(children.find(row=>severity.uri+'/'+row.id===severityChild),
       {id:severityChild.slice(severity.uri.length+1),resourceBytes:childBytes});

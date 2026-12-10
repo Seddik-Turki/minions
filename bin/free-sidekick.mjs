@@ -101,12 +101,6 @@ function tokenBudgetOptions(options) {
   return budgets;
 }
 
-function benchmarkPage(rows, value) {
-  const page = Number(value);
-  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) fail('Expected a positive page number');
-  const start = (page - 1) * 10;
-  return {total: rows.length, items: rows.slice(start, start + 10), nextPage: start + 10 < rows.length ? page + 1 : null};
-}
 function boundedReadWriter(limit) {
   if (limit !== undefined && (typeof limit !== 'string' || !/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))))
     fail('--max-bytes requires a nonnegative safe integer');
@@ -1397,7 +1391,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {artifactUris, benchmarkUri, benchmarkSections, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
+    const {artifactUris, benchmarkUri, benchmarkSections, benchmarkChildren, benchmarkPage, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
       readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles, benchmarkSourceLine} = await import('../benchmark-catalog.mjs');
     function reportCatalogError(error) {
       if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
@@ -1486,11 +1480,10 @@ else switch (command) {
         fail('Unknown benchmark topic URI. Run '+setupLauncher()+' benchmarks suggest "your question", then pass a returned uri to benchmarks read.');
       }
       if (options.children) {
-        const prefix = topic.uri + '/';
         const sections = await benchmarkSections().catch(reportCatalogError);
-        const children = sections.filter(child => child.uri.startsWith(prefix))
-          .map(child => ({id:child.uri.slice(prefix.length), resourceBytes:child.resourceBytes}));
-        writeRead(JSON.stringify(options.page === undefined ? children : benchmarkPage(children, options.page))+'\n');
+        const children = benchmarkChildren(sections, topic);
+        try { writeRead(JSON.stringify(options.page === undefined ? children : benchmarkPage(children, options.page))+'\n'); }
+        catch (error) { fail(error.message); }
       } else if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
         writeRead(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri)))+'\n');

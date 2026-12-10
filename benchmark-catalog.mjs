@@ -142,6 +142,19 @@ async function loadBenchmarkSnapshot() {
   return {sections,fragments};
 }
 
+export function benchmarkChildren(sections, topic) {
+  const prefix = topic.uri + '/';
+  return sections.filter(child => child.uri.startsWith(prefix))
+    .map(child => ({id:child.uri.slice(prefix.length), resourceBytes:child.resourceBytes}));
+}
+
+export function benchmarkPage(rows, value) {
+  const page = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) throw Error('Expected a positive page number');
+  const start = (page - 1) * 10;
+  return {total: rows.length, items: rows.slice(start, start + 10), nextPage: start + 10 < rows.length ? page + 1 : null};
+}
+
 export function nestedTopicUri(sections, target) {
   const short = /^sidekick:\/\/benchmarks\/topics\/([a-z0-9-]+)$/.exec(target);
   if (!short) return null;
