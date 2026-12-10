@@ -7810,6 +7810,55 @@ for (const k of [4,8,16,32]) {
 JS
 ```
 
+### How much catalog text does a worker need to check listed tool support and prices?
+
+A reviewer checking whether a listing advertises tool calling and zero for every published price needs the exact provider ID, model key, tool flag and complete cost object. A coordinator can extract those fields mechanically and leave the verdict to the reviewer. On the pinned snapshot, sending one such JSON body per provider took 381,028 o200k_base tokens, down from 2,032,607 for the full provider records. That removed 1,651,579 tokens (81.3%) from the audit inputs.
+
+Decoding the packets preserved the model key and verdict for all 10,051 listings; 452 met both conditions. This audit includes providers already integrated into Minions and includes deprecated entries. The narrower question does not establish free account access, task quality or capacity. The counts cover serialized input bodies, excluding envelopes, instructions and worker replies.
+
+Keeping just the two base prices happened to give the same verdicts on this snapshot. The replay includes a synthetic listing with zero base prices and a paid output tier. Dropping the tier makes that listing pass incorrectly. To reuse these packets for a review of price changes, keep the entire cost object.
+
+Run from the package root with js-tiktoken 1.0.21 available to Node and the pinned file path in `CATALOG`.
+
+```sh
+node - "$CATALOG" <<'JS'
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+(async () => {
+  const {zeroCost} = await import('./catalog-prices.mjs');
+  const raw = fs.readFileSync(process.argv[2]);
+  assert.equal(createHash('sha256').update(raw).digest('hex'), 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
+  let full = 0, projected = 0, listings = 0, accepted = 0, excess = 0;
+  const body = value => JSON.stringify(value) + '\n';
+  const size = text => enc.encode(text, [], []).length;
+  for (const [provider, record] of Object.entries(JSON.parse(raw))) {
+    const fullText = body([provider,record]);
+    full += size(fullText);
+    const rows = Object.entries(record.models);
+    const packet = body([provider, rows.map(([key,m]) => [key,m.tool_call,m.cost])]);
+    projected += size(packet);
+    const [id, compactRows] = JSON.parse(packet);
+    assert.equal(id,provider);
+    const expected = rows.map(([key,m]) => [key,m.tool_call === true && zeroCost(m.cost)]);
+    const observed = compactRows.map(([key,tools,cost]) => [key,tools === true && zeroCost(cost)]);
+    assert.deepEqual(observed,expected);
+    for (const [,tools,cost] of compactRows) {
+      listings++;
+      if (tools !== true) continue;
+      if (zeroCost(cost)) accepted++;
+      else if (cost?.input === 0 && cost?.output === 0) excess++;
+    }
+  }
+  const tiered = {input:0,output:0,tiers:[{tier:{type:'context',size:1000},input:0,output:1}]};
+  assert.equal(zeroCost(JSON.parse(body(['demo',true,tiered]))[2]),false);
+  assert.equal(zeroCost({input:tiered.input,output:tiered.output}),true);
+  console.log(listings,accepted,excess,full,projected);
+})().catch(e => {console.error(e); process.exitCode=1;});
+JS
+```
+
 ### Which SiliconFlow listings merit a free-worker probe?
 
 On the pinned December 9 catalog, the command below selected three model keys under `siliconflow-cn`: `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B` and `Qwen/Qwen3.5-4B`. Each advertised tool calling, was not marked deprecated and listed zero for every published price. These observations apply to the China provider ID.
