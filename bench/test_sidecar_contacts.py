@@ -57,3 +57,23 @@ class SidecarContactTests(unittest.TestCase):
                         lookup(filename)
                     self.assertEqual(fetch.call_count, 1)
                 self.assertEqual(fetch.call_args_list[0].args[0].full_url, "https://pypi.org/simple/some-pkg/")
+
+    def test_release_packet_reuses_digests_and_identical_ordered_declarations(self):
+        lookup = survey["release_dependencies"]
+        names = [f"some_pkg-1.0-py3-none-{tag}.whl" for tag in ("a", "b", "c", "d")]
+        first = b"Requires-Dist: z\nRequires-Dist: a\nRequires-Dist: a\n"
+        raws = [first, first, b"Author: X\n" + first, b"Requires-Dist: a\nRequires-Dist: z\n"]
+        wheels = [{"filename": n, "url": n, "core-metadata": {"sha256": hashlib.sha256(r).hexdigest()}}
+                  for n, r in zip(names, raws)]
+        index = json.dumps({"files": [dict(wheels[0], filename=names[0].replace("1.0", "1.0.1")),
+                                      *reversed(wheels)]}).encode()
+        fetch = Mock(side_effect=[index, first, raws[2], raws[3]])
+        with patch.dict(lookup.__globals__, fetch=fetch):
+            table, rows = lookup("Some.Pkg", "1.0")
+        self.assertEqual(table, [("z", "a", "a"), ("a", "z")])
+        self.assertEqual(rows, [[n, i] for n, i in zip(names, (0, 0, 0, 1))])
+        self.assertEqual(fetch.call_count, 4)
+        for entries, message in (([], "No wheels"), ([wheels[0]] * 2, "Duplicate wheel listing")):
+            with patch.dict(lookup.__globals__, fetch=Mock(return_value=json.dumps({"files": entries}).encode())):
+                with self.assertRaisesRegex(ValueError, message):
+                    lookup("some-pkg", "1.0")

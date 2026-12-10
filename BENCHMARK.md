@@ -43625,6 +43625,8 @@ Across the same 274 wheel filenames, seven per-release JSON replies repeating th
 
 For NumPy, indexing saves 47 UTF-8 bytes but adds three tokens. These counts cover compact JSON bodies, each tokenized separately with its final LF. They exclude prompts, transport, digests and provider usage. A handoff that also has to prove artifact identity needs to carry or share the digest mapping separately.
 
+Run `python bench/survey-source-wheel-files.py --release-dependencies tensorflow 2.15.0` to emit the compact indexed reply directly. The version is the exact version component of the wheel filename. The first array holds ordered declaration lists and the second holds sorted filename/index pairs. A missing release or repeated filename produces an error. The TensorFlow packet is 5,227 UTF-8 bytes including its final LF.
+
 Use the imports and seven-release roster from the preceding wheel inventory replay. Make `js-tiktoken@1.0.21` available to Node, then run this block.
 
 ```python

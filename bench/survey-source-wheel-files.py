@@ -8,6 +8,7 @@ import hashlib
 import re
 import io
 import json
+import sys
 import tarfile
 import urllib.parse
 import urllib.request
@@ -75,11 +76,16 @@ def project_files(project):
     return url, json.loads(fetch(index))["files"]
 
 
-def verified_sidecar(index_url, wheel):
+def metadata_digest(wheel):
     metadata = wheel.get("core-metadata")
     digest = metadata.get("sha256") if isinstance(metadata, dict) else None
     if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError(f"No metadata SHA-256 for {wheel['filename']}")
+    return digest
+
+
+def verified_sidecar(index_url, wheel):
+    digest = metadata_digest(wheel)
     url = urllib.parse.urljoin(index_url, wheel["url"])
     raw = fetch(urllib.request.Request(url + ".metadata", headers={"Accept-Encoding": "gzip"}))
     if hashlib.sha256(raw).hexdigest() != digest:
@@ -117,6 +123,37 @@ def wheel_dependencies(filename):
             "requiresDist": headers.get_all("Requires-Dist", [])}
 
 
+def release_dependencies(project, version):
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", project):
+        raise ValueError("Expected a PyPI project name")
+    project = re.sub(r"[-._]+", "-", project).lower()
+    url, files = project_files(project)
+    selected = {}
+    for entry in files:
+        name = entry["filename"]
+        parts = name.split("-")
+        if (not name.endswith(".whl") or len(parts) < 5 or parts[1] != version
+                or re.sub(r"[-._]+", "-", parts[0]).lower() != project):
+            continue
+        if name in selected:
+            raise ValueError(f"Duplicate wheel listing: {name}")
+        selected[name] = entry
+    if not selected:
+        raise ValueError(f"No wheels for {project} with filename version {version}")
+    by_digest = {}
+    indices = {}
+    assignments = []
+    for name, wheel in sorted(selected.items()):
+        digest = metadata_digest(wheel)
+        if digest not in by_digest:
+            raw, _ = verified_sidecar(url, wheel)
+            headers = BytesParser().parsebytes(raw, headersonly=True)
+            deps = tuple(headers.get_all("Requires-Dist", []))
+            by_digest[digest] = indices.setdefault(deps, len(indices))
+        assignments.append([name, by_digest[digest]])
+    return [list(indices), assignments]
+
+
 def compare(project, version, metadata_only=False, contacts_only=False):
     metadata = json.loads(fetch(f"https://pypi.org/pypi/{project}/{version}/json"))
     wheel, = [f for f in metadata["urls"] if f["filename"].endswith("-none-any.whl")]
@@ -146,12 +183,22 @@ def compare(project, version, metadata_only=False, contacts_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--release-dependencies", nargs=2, metavar=("PROJECT", "VERSION"),
+                      help="Return ordered dependency lists and indexed wheel filenames for one release")
     mode.add_argument("--wheel-dependencies", metavar="FILENAME", help="Read dependency declarations for an exact wheel")
     mode.add_argument("--sidecar-contacts", action="store_true", help="Read contacts from verified PyPI metadata sidecars")
     mode.add_argument("--contacts", action="store_true", help="Read declared author and maintainer fields in nine wheels")
     mode.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
     mode.add_argument("--requests-history", action="store_true", help="Compare 17 consecutive Requests releases")
     args = parser.parse_args()
+    if args.release_dependencies:
+        try:
+            packet = release_dependencies(*args.release_dependencies)
+        except (ValueError, OSError) as exc:
+            parser.exit(1, f"{exc}\n")
+        body = json.dumps(packet, separators=(",", ":"), ensure_ascii=False) + "\n"
+        sys.stdout.buffer.write(body.encode("utf-8"))
+        parser.exit()
     if args.wheel_dependencies is not None:
         try:
             results = wheel_dependencies(args.wheel_dependencies)
