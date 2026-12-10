@@ -43508,6 +43508,8 @@ With `Accept-Encoding: gzip` on all four requests per release, the Simple index 
 
 With no cached index, the totals were 259,676 bytes via the sidecar and 1,319,508 via the wheel, an 80.3% reduction on this sample. Both routes used two HTTP requests per release. This measures bodies as received before content decompression and excludes request headers, response headers and transport overhead. The worker verified artifact digests on the decoded bytes and compared the sidecar with the wheel member. Live project listings and server encoding choices can change.
 
+Run `python bench/survey-source-wheel-files.py --sidecar-contacts` for the two-request contact lookup. It verifies the decoded sidecar against the Simple listing and returns its digest as `metadataSha256`. The `wheelSha256` field identifies the wheel advertised by the index. Use `--contacts` to download and verify the wheel bytes themselves.
+
 Reuse the imports and nine-release roster from the preceding replay.
 
 ```python

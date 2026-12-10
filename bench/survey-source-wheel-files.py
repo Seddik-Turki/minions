@@ -3,10 +3,13 @@ import argparse
 from email import policy
 from email.parser import BytesParser
 from email.utils import getaddresses
+import gzip
 import hashlib
+import re
 import io
 import json
 import tarfile
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import PurePosixPath
@@ -16,7 +19,10 @@ RELEASES = {"packaging": "24.2", "idna": "3.10", "urllib3": "2.3.0", "certifi": 
 
 def fetch(url):
     with urllib.request.urlopen(url, timeout=45) as response:
-        return response.read()
+        data = response.read()
+        if response.headers.get("Content-Encoding", "").lower() == "gzip":
+            return gzip.decompress(data)
+        return data
 
 
 def members(entry):
@@ -48,6 +54,10 @@ def compare_package_files(project, source, wheel):
 
 def wheel_contacts(files):
     raw, = [data for path, data in files.items() if path.endswith(".dist-info/METADATA")]
+    return metadata_contacts(raw)
+
+
+def metadata_contacts(raw):
     headers = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
     result = {}
     for role in ("Author", "Maintainer"):
@@ -56,6 +66,27 @@ def wheel_contacts(files):
         result[role.lower()] = {"nameField": headers.get(role), "mailboxes": [
             {"displayName": name, "address": address} for name, address in people]}
     return result
+
+
+def sidecar_contacts(project, version):
+    index = urllib.request.Request(f"https://pypi.org/simple/{project}/", headers={
+        "Accept": "application/vnd.pypi.simple.v1+json", "Accept-Encoding": "gzip"})
+    prefix = f"{project}-{version}-"
+    candidates = [f for f in json.loads(fetch(index))["files"]
+                  if f["filename"].startswith(prefix) and f["filename"].endswith("-none-any.whl")]
+    if len(candidates) != 1:
+        raise ValueError(f"Expected one pure wheel for {project} {version}, found {len(candidates)}")
+    wheel = candidates[0]
+    metadata = wheel.get("core-metadata")
+    digest = metadata.get("sha256") if isinstance(metadata, dict) else None
+    if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError(f"No metadata SHA-256 for {wheel['filename']}")
+    url = urllib.parse.urljoin(index.full_url, wheel["url"])
+    raw = fetch(urllib.request.Request(url + ".metadata", headers={"Accept-Encoding": "gzip"}))
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError(f"Metadata digest mismatch: {wheel['filename']}")
+    return {"project": project, "version": version, "wheelSha256": wheel["hashes"]["sha256"],
+            "metadataSha256": digest, **metadata_contacts(raw)}
 
 
 def compare(project, version, metadata_only=False, contacts_only=False):
@@ -87,6 +118,7 @@ def compare(project, version, metadata_only=False, contacts_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--sidecar-contacts", action="store_true", help="Read contacts from verified PyPI metadata sidecars")
     mode.add_argument("--contacts", action="store_true", help="Read declared author and maintainer fields in nine wheels")
     mode.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
     mode.add_argument("--requests-history", action="store_true", help="Compare 17 consecutive Requests releases")
@@ -103,10 +135,13 @@ if __name__ == "__main__":
             wheel = row["wheel"]["requiresDist"]
             row["sameHeaderList"] = source == wheel
             row["sameParsedRequirements"] = Counter(map(Requirement, source)) == Counter(map(Requirement, wheel))
-    elif args.contacts:
+    elif args.contacts or args.sidecar_contacts:
         releases = RELEASES | {"requests": "2.32.3", "click": "8.1.8", "flask": "3.1.0",
                                "pytest": "8.3.4", "rich": "13.9.4"}
-        results = [compare(name, version, contacts_only=True) for name, version in releases.items()]
+        if args.sidecar_contacts:
+            results = [sidecar_contacts(name, version) for name, version in releases.items()]
+        else:
+            results = [compare(name, version, contacts_only=True) for name, version in releases.items()]
     else:
         releases = RELEASES | {"requests": "2.28.2", "click": "8.1.7"} if args.dependencies else RELEASES
         results = [compare(name, version, args.dependencies) for name, version in releases.items()]
