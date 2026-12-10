@@ -40739,6 +40739,69 @@ assert table == {(True, True): 134, (False, True): 76, (False, False): 60}
 assert (field_bytes, list_bytes, metadata_bytes) == (1204, 1753, 108999)
 ```
 
+#### Can the coordinator select the newest eligible wheel after losing replies?
+
+For a known release roster sorted newest first, find the first returned `Requires-Python` field that admits the target. Missing older releases cannot displace that leader. Every missing newer release is still a possible winner. If no returned release qualifies, every missing release remains a candidate alongside the possibility that none qualifies. This answers a field lookup on the fixed roster. Package availability, wheel tags and dependencies would also matter to an actual installation.
+
+For the ten target interpreters above, withholding each of the 27 wheel fields in turn gave **200 settled queries and 70 requiring a retry**. Silently skipping the missing field happened to return the correct answer for 60 of those 70. For Python 3.7.0, omitting pip 26.2 leaves pip 24.0 as the visible leader and eventual answer, but 26.2 must be checked. Omitting 24.0 instead makes 23.3 the visible leader and produces a wrong answer if the coordinator stops there.
+
+| Missing wheel replies | Queries | Winner already certain | Need another field | Wrong if all missing fields are skipped |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 270 | 200 | 70 | 10 |
+| 2 | 3,510 | 2,235 | 1,275 | 260 |
+
+Run this block as a standalone script with the pinned wheel directory as its argument from the repository root. It compares each certified result with the original metadata and checks the complete candidate set by enumerating every possible assignment of the omitted eligibility flags. It assumes the coordinator knows all wheel names before dispatch.
+
+```python
+import itertools, json, subprocess, sys, zipfile
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from pip._vendor.packaging.specifiers import SpecifierSet
+from pip._vendor.packaging.version import Version
+
+directory = Path(sys.argv[1])
+wheels = sorted(directory.glob("pip-*.whl"), key=lambda p: Version(p.name.split("-")[1]), reverse=True)
+versions = [p.name.split("-")[1] for p in wheels]
+reply = subprocess.check_output([sys.executable, "bench/survey-pip-vendoring.py",
+                                 str(directory), "--python-requirements", *versions])
+fields = dict(map(json.loads, reply.splitlines()))
+roster = [p.name for p in wheels]
+assert len(roster) == 27 and set(roster) == fields.keys()
+original = {}
+for path in wheels:
+    with zipfile.ZipFile(path) as archive:
+        member, = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+        raw = BytesParser().parsebytes(archive.read(member), headersonly=True)
+        original[path.name] = SpecifierSet(raw["Requires-Python"])
+
+expected = {1: (200, 70, 10), 2: (2235, 1275, 260)}
+for losses in (1, 2):
+    totals = Counter()
+    for minor in range(5, 15):
+        target = f"3.{minor}.0"
+        truth = next((n for n in roster if original[n].contains(target)), None)
+        for missing in itertools.combinations(roster, losses):
+            visible = {n for n in roster if n not in missing and SpecifierSet(fields[n]).contains(target)}
+            leader = next((n for n in roster if n in visible), None)
+            boundary = roster.index(leader) if leader else len(roster)
+            pending = [n for n in roster[:boundary] if n in missing]
+            if pending:
+                totals["retry"] += 1
+                totals["wrong_if_skipped"] += leader != truth
+            else:
+                assert leader == truth
+                totals["settled"] += 1
+            # Every completion of the omitted eligibility bits must agree to certify.
+            possible = set()
+            for bits in itertools.product((False, True), repeat=losses):
+                completed = visible.union(n for n, flag in zip(missing, bits) if flag)
+                possible.add(next((n for n in roster if n in completed), None))
+            assert possible == set(pending) | {leader}
+    print(losses, dict(totals))
+    assert (totals["settled"], totals["retry"], totals["wrong_if_skipped"]) == expected[losses]
+```
+
 #### Can an unchanged npm caller depend on a changed file?
 
 From npm 11.0.0 to 11.1.0, 43 byte-identical JavaScript callers contained literal relative `require` references to files whose bytes changed. For example, `package/lib/cli.js` was identical in both tarballs and named `./cli/validate-engines.js`; the bytes of that target differed. A worker can reuse the extracted reference from the unchanged caller. To reuse a review of the referenced implementation, the coordinator also needs the target's identity and digest.
