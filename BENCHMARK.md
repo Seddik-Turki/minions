@@ -78827,3 +78827,55 @@ attainable = sorted(truth + d for d in deltas)
 assert attainable[0] == lower and attainable[-1] == upper
 print(attainable, descending, essential, possible_edges)
 ```
+
+## How much extra worker capacity keeps every aircraft sequence together?
+
+On the same tail-sorted flight projection, compare an even split with `--max-chunks N --keep-group tail`. Whole-tail assignments let workers return their local sequence results without reading a predecessor from a neighboring assignment. For eight workers, raising the row cap from 41,783 to 41,902 permits complete histories for all 4,043 aircraft. With a cap of 41,901, covering the file requires at least nine contiguous whole-tail assignments.
+
+| Worker limit | Even-split peak rows | Minimum whole-tail peak rows | Additional peak rows | Even-split seams within a tail |
+| ---: | ---: | ---: | ---: | ---: |
+| 7 | 47,752 | 47,810 | 58 | 6 |
+| 8 | 41,783 | 41,902 | 119 | 7 |
+| 16 | 20,892 | 20,980 | 88 | 15 |
+| 32 | 10,446 | 10,544 | 98 | 31 |
+
+For each layout the union of local pair maps equals the full 330,221-pair reference, including all 64,866 changes of origin. To check optimality independently of the planner, build the cumulative row counts at tail boundaries. Starting at each boundary, take the farthest reachable boundary within the cap. For positive group sizes, ending earlier cannot advance the next worker farther, so this gives the minimum number of chunks for that cap. Reducing each reported cap by one row requires one extra worker in all four cases. The minimum applies to contiguous chunks in this sort order and measures rows; byte size and elapsed time can vary between assignments.
+
+Run after the aircraft schedule sequence replay that constructs `ordered`, `edges`, `out` and `planner`.
+
+```python
+from bisect import bisect_right
+from itertools import accumulate
+
+ends = [0, *accumulate(len(traces[t]) for t in sorted(traces))]
+def needed(cap):
+    first = chunks = 0
+    while first < ends[-1]:
+        stop = ends[bisect_right(ends, first + cap) - 1]
+        if stop == first:
+            return float("inf")
+        first = stop
+        chunks += 1
+    return chunks
+
+for workers in (7, 8, 16, 32):
+    out.seek(0)
+    plan = planner["plan_chunks"](out, max_chunks=workers, group_field="tail")
+    cap = plan["minimumRowLimit"]
+    assert needed(cap) <= workers < needed(cap - 1)
+    seen = {}
+    for chunk in plan["chunks"]:
+        start = chunk["firstLine"] - 2
+        stop = chunk["lastLine"] - 1
+        assert start in ends and stop in ends
+        rows = ordered[start:stop]
+        for a, b in pairwise(rows):
+            if a[0] == b[0]:
+                key = (a[3], b[3])
+                assert key not in seen
+                seen[key] = int(a[4] != b[4])
+    assert seen == edges
+    even = (len(ordered) + workers - 1) // workers
+    seams = [i for i in range(even, len(ordered), even) if ordered[i-1][0] == ordered[i][0]]
+    print(workers, even, cap, cap-even, len(seams), needed(cap-1))
+```
