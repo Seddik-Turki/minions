@@ -52007,6 +52007,68 @@ print("same UTC date", sum(t.date() == u.date() for _, t, u in rows))
 print("longest lag", max(rows, key=lambda row: row[2] - row[1]))
 ```
 
+#### How far back must a weekly catalog refresh search by occurrence date?
+
+Suppose one worker owns each UTC earthquake occurrence date. Every Sunday the coordinator asks for records whose saved `updated` timestamp falls in the week ending that day. A rolling refresh contacts only workers in the most recent N calendar days, counting Sunday as day one. Replay the 115 weeks with a saved update in the pinned export. Count one worker read per contacted occurrence date per week, even if its reply is empty.
+
+| Occurrence-date lookback | Worker reads | Saved versions found | Missed | Complete weeks of 115 |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 days | 1,168 | 0 | 6,397 | 0 |
+| 90 days | 3,856 | 6,133 | 264 | 21 |
+| 365 days | 15,934 | 6,243 | 154 | 54 |
+| 730 days | 29,244 | 6,386 | 11 | 107 |
+| 1,056 days | 36,462 | 6,396 | 1 | 114 |
+| 1,057 days | 36,465 | 6,397 | 0 | 115 |
+
+The last missed ID at 1,056 days was `us6000m0xl`, a January 1, 2024 event with its saved update in the week ending November 22, 2026. A coordinator given the exact mapping from update week to occurrence dates recovered the same 6,397 IDs with **616 worker reads**. This comparison assumes that mapping is already available. Building or refreshing it has a separate cost. Each ID appears once in the export, so this tests retrieval of the saved versions and cannot reconstruct intervening revisions.
+
+Run with the pinned USGS CSV as the first argument:
+
+```python
+import csv, sys
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+
+def utc_day(value):
+    return datetime.fromisoformat(value).astimezone(timezone.utc).date()
+
+weeks = defaultdict(list)
+workers = defaultdict(list)
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    for row in csv.DictReader(source):
+        event = utc_day(row["time"])
+        updated = utc_day(row["updated"])
+        end = updated + timedelta(days=6-updated.weekday())
+        weeks[end].append((event, row["id"]))
+        workers[event].append((updated, row["id"]))
+
+truth = {i for rows in weeks.values() for _, i in rows}
+assert len(truth) == sum(map(len, weeks.values())) == 6397
+exact_reads = sum(len({e for e, _ in rows}) for rows in weeks.values())
+recovered = set()
+for end, rows in weeks.items():
+    start = end - timedelta(days=6)
+    reply = {i for event in {e for e, _ in rows}
+             for updated, i in workers[event] if start <= updated <= end}
+    assert reply == {i for _, i in rows} and recovered.isdisjoint(reply)
+    recovered.update(reply)
+assert recovered == truth and exact_reads == 616
+print(len(weeks), len(workers), exact_reads)
+for days in (30, 90, 180, 365, 730, 1056, 1057):
+    captured = set()
+    reads = 0
+    complete = 0
+    for end, rows in weeks.items():
+        start = end - timedelta(days=days-1)
+        chosen = {e for e in workers if start <= e <= end}
+        reads += len(chosen)
+        hits = {i for e,i in rows if e in chosen}
+        captured.update(hits)
+        complete += len(hits) == len(rows)
+    print(days, reads, len(captured), len(truth-captured), complete)
+print(max(((end-event).days+1,i,event,end) for end,rows in weeks.items() for event,i in rows))
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
