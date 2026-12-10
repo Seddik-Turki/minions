@@ -73553,6 +73553,8 @@ The earlier launcher comparison found 17 adjacent upgrades with identical syntax
 
 For pip 23.2 to 23.3 the additional queue has just one member, `pip/_internal/cli/autocompletion.py`. It replaced a loop appending option-name and argument-count pairs with a list comprehension extending the same list. This is a reason to inspect that hunk. The scan makes no claim that tab completion behaved differently.
 
+To export the worker assignment for that example, run `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --absolute-imports --report-delta pip/_internal/cli/main.py`. It returns the autocompletion path and the two file digests. The planner compares raw file bytes and includes relative imports as well, so its queues can include comment-only changes that the syntax-tree study omits.
+
 The replay scans explicit absolute pip imports, including imports inside functions. For `from X import Y` it checks the module X. It compares whole-module syntax trees without positions and excludes the two launcher files from the imported set. Relative imports, transitive dependencies, dynamic loading and runtime branch selection are outside this queue. Run from the package root with the pinned wheel directory as the first Python argument.
 
 ```python

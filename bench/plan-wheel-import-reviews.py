@@ -1,4 +1,4 @@
-"""Plan reviews of relative-import target digests across two wheel snapshots."""
+"""Plan reviews of import target digests across two wheel snapshots."""
 import argparse
 import ast
 import base64
@@ -10,10 +10,12 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 
-def relative_specs(tree, named_submodules):
+def import_specs(tree, named_submodules, absolute_imports):
     specs = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level:
+        if absolute_imports and isinstance(node, ast.Import):
+            specs.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and (node.level or absolute_imports):
             base = "." * node.level + (node.module or "")
             specs.add(base)
             if named_submodules:
@@ -22,7 +24,7 @@ def relative_specs(tree, named_submodules):
     return specs
 
 
-def snapshot(wheel, package, parsed, named_submodules=False):
+def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=False):
     inventory, reverse = {}, defaultdict(set)
     with ZipFile(wheel) as archive:
         for member in archive.infolist():
@@ -33,16 +35,16 @@ def snapshot(wheel, package, parsed, named_submodules=False):
                 raise ValueError(f"Repeated Python member: {path}")
             data = archive.read(member)
             digest = sha256(data).digest()
-            if (digest, named_submodules) not in parsed:
+            if (digest, named_submodules, absolute_imports) not in parsed:
                 try:
                     tree = ast.parse(data, filename=path)
                 except (ValueError, SyntaxError) as error:
                     raise ValueError(f"Cannot parse {path}: {error}") from error
-                parsed[digest, named_submodules] = relative_specs(tree, named_submodules)
+                parsed[digest, named_submodules, absolute_imports] = import_specs(tree, named_submodules, absolute_imports)
             inventory[path] = digest
     for path, digest in inventory.items():
         owner = ".".join(path.split("/")[:-1])
-        for spec in parsed[digest, named_submodules]:
+        for spec in parsed[digest, named_submodules, absolute_imports]:
             try:
                 base = resolve_name(spec, owner).replace(".", "/")
             except ImportError as error:
@@ -117,7 +119,7 @@ def report_payload(member, entries):
         for path, prior, latest in entries]}
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False):
     if digest_encoding is not None:
         if not report_digests or digest_encoding not in ("hex", "base64"):
             raise ValueError("--digest-encoding requires --report-digests and either hex or base64")
@@ -137,8 +139,8 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
         if len(set(requested_members)) != len(requested_members):
             raise ValueError("Repeated importer in request")
     parsed = {}
-    old, previous = snapshot(before, package, parsed, named_submodules)
-    new, current = snapshot(after, package, parsed, named_submodules)
+    old, previous = snapshot(before, package, parsed, named_submodules, absolute_imports)
+    new, current = snapshot(after, package, parsed, named_submodules, absolute_imports)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
     if report_delta is not None or shared_deltas or report_digests:
@@ -196,8 +198,10 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("--package", required=True)
     parser.add_argument("--transitive", action="store_true")
+    parser.add_argument("--absolute-imports", action="store_true",
+                        help="Also track absolute imports resolving to files in the selected package")
     parser.add_argument("--named-submodules", action="store_true",
-                        help="Include wheel files matching names imported from a relative base")
+                        help="Include wheel files matching names imported from a tracked base")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report-delta", metavar="MEMBER", help="List changed dependency report entries and digests")
     mode.add_argument("--report-digests", action="store_true",
@@ -220,7 +224,7 @@ if __name__ == "__main__":
             if requested is None:
                 raise ValueError("Expected a JSON array of importer paths")
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")

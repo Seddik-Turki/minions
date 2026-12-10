@@ -29,6 +29,19 @@ class WheelReviewTests(unittest.TestCase):
             self.assertEqual(direct["removed"], sorted(before.keys() - after.keys()))
             self.assertEqual(plan(wheel(before), wheel(after), "p", True)["affectedImporters"], ["p/a.py", "p/b.py"])
 
+    def test_absolute_imports_within_selected_package(self):
+        caller = "p/tool.py"
+        old = {caller: "import p.a as a, outside.a\nfrom p.sub import child",
+               "p/a.py": "import p.leaf", "p/sub/__init__.py": "", "p/leaf.py": ""}
+        new = {**old, "p/leaf.py": "# changed", "p/sub/child.py": "", "outside/a.py": ""}
+        def paths(**options):
+            delta = plan(wheel(old), wheel(new), "p", report_delta=caller, **options)
+            return [row["path"] for row in delta["changes"]]
+        self.assertEqual(paths(transitive=True), [])
+        self.assertEqual(paths(absolute_imports=True), [])
+        self.assertEqual(paths(absolute_imports=True, transitive=True), ["p/leaf.py"])
+        self.assertEqual(paths(absolute_imports=True, named_submodules=True), ["p/sub/child.py"])
+
     def test_named_submodule_candidates(self):
         caller = "p/sub/use.py"
         old = {caller: "from . import child as alias, attr\nfrom ..other import sub\nfrom .wild import *"}
