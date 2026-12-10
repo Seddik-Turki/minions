@@ -74192,3 +74192,65 @@ for key, values in sorted(pending.items()):
     if low + zeros >= required:
         print(key, low, required, len(values), zeros)
 ```
+
+## Which 27 sensor replies are worth sending back?
+
+Suppose a coordinator already holds the unsigned two-decimal export and asks about the 187 rounded zeros in the 27 unresolved groups. Both sides know the ordered candidate windows for each participant and feature. A worker with only sign-preserving rounded data can send one digit per window: 1 for negative zero, 0 for positive zero. That gives the same 16 settled decisions as returning every signed decimal string, in 124 reply tokens instead of 853. When the worker holds the original published readings, the same width of digit string can instead encode whether each value qualifies. That settles all 27 decisions, also in 124 tokens.
+
+| Worker reply per group | Total reply tokens | Decisions settled | What the coordinator receives |
+| --- | ---: | ---: | --- |
+| Array of rounded decimal strings | 853 | 16 | Rounded value and sign for each candidate |
+| String of sign digits | 124 | 16 | Sign for each candidate |
+| String of exact qualification digits | 124 | 27 | Source verdict for each candidate |
+| Count of qualifying candidates | 54 | 27 | Group total without window attribution |
+
+All four decoders enclosed the exact qualifying count within their reported bounds. The count-only reply suffices when the reviewer needs the aggregate verdict and trusts the worker's roster and count. It cannot identify the windows behind that count. These costs cover 27 compact JSON reply bodies, each with a final LF and tokenized separately. Requests, roster distribution, worker context and billing are excluded. Continue the signed-zero replay with the installed js-tiktoken 1.0.21 directory as the second argument after the archive path.
+
+```python
+import subprocess
+
+rosters = defaultdict(list)
+for person, line in zip(people, windows, strict=True):
+    cells = line.split()
+    for key in open_groups:
+        if key[0] == person:
+            exact = Decimal(cells[key[1]-1])
+            rounded = exact.quantize(cent, rounding=ROUND_HALF_EVEN)
+            if rounded.is_zero():
+                rosters[key].append((rounded, exact))
+bodies = defaultdict(list)
+settled = Counter()
+for key, pairs in sorted(rosters.items()):
+    rounded, exact = zip(*pairs)
+    threshold = (4 * sizes[key[0]] + 4) // 5
+    truth, low, high = counts[key]
+    assert len(pairs) == high - low
+    for kind, payload in (
+        ("decimals", list(map(str, rounded))),
+        ("signs", "".join("1" if q.is_signed() else "0" for q in rounded)),
+        ("qualifies", "".join("1" if v <= 0 else "0" for v in exact)),
+        ("count", sum(v <= 0 for v in exact)),
+    ):
+        body = json.dumps(payload, separators=(",", ":")) + "\n"
+        bodies[kind].append(body)
+        received = json.loads(body)
+        if kind == "decimals":
+            yes = sum(Decimal(q).is_signed() for q in received)
+        elif kind == "count":
+            yes = received
+        else:
+            assert len(received) == len(pairs)
+            yes = received.count("1")
+        lower = low + yes
+        upper = high if kind in ("signs", "decimals") else lower
+        assert lower <= truth <= upper
+        settled[kind] += (lower >= threshold or upper < threshold)
+counter = """const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[1]);
+if(require(path.join(dir,'package.json')).version!=='1.0.21')process.exit(2);
+const enc=require(dir).getEncoding('o200k_base');
+for(const [kind,bodies] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8'))))
+ console.log(kind,bodies.reduce((sum,s)=>sum+enc.encode(s).length,0));"""
+print(dict(settled))
+print(subprocess.check_output(["node","-e",counter,sys.argv[2]], input=json.dumps(bodies).encode()).decode())
+```
