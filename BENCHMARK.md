@@ -75848,3 +75848,14 @@ for key in sorted(old.keys() & new.keys()):
 print(oc, nc, totals)
 assert totals == {"paired": 4702, "ambiguous keys": 228, "expected output changed": 8}
 ```
+
+### Did the eight changed NumPy documentation outputs match the installed wheels?
+
+We ran all eight examples identified above on Python 3.12 for Windows. Exact stdout matched the installed docstring in four of eight cases on NumPy 2.1.3 and eight of eight on 2.2.3. Four edits corrected stale expectations: two integer sums and the unsigned subtraction repeated in the ordinary and masked difference docstrings. Their output already included the NumPy scalar type on the older wheel. The other four edits tracked changes in displayed output: two shortened arrays gained a shape suffix and two masked arrays changed the displayed fill-value type from signed to unsigned. These comparisons concern display text for the example inputs.
+
+From an extracted Minions package, run each command to export the example source, expected text, observed stdout and exact match for that wheel. The replay initializes only the setup used by each selected expression, restores print settings between examples, and excludes warning output from the stdout comparison.
+
+```sh
+uv run --isolated --no-project --python 3.12 --with numpy==2.1.3 python bench/replay-numpy-doctest-output.py
+uv run --isolated --no-project --python 3.12 --with numpy==2.2.3 python bench/replay-numpy-doctest-output.py
+```
