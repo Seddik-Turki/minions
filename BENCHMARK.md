@@ -9348,6 +9348,48 @@ free-sidekick discover leads --provider siliconflow-cn --all-prices-zero --exclu
 
 As checked December 10, SiliconFlow's China documentation says access to all free models requires identity verification and free-model calls appear at zero cost on the account bill. Its API guide documents function calling. For onboarding, have the user verify eligibility on the provider's site before attempting a tool call with an exact model ID. The documentation describes throughput limits; a tokens-per-minute ceiling alone supplies no monthly entitlement. No authenticated inference or account verification was performed in this study. [SiliconFlow account and rate limits](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation) and [function calling](https://docs.siliconflow.cn/docs/userguide/guides/function-calling)
 
+### Does the exact API URL identify a model's catalog price?
+
+In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
+
+Keeping the full API URL distinguished ten of the 37 pairs. The other 27 collisions survived, across three literal API URLs. For example, both `umans-ai` and `umans-ai-coding-plan` publish `umans-coder` at `https://api.code.umans.ai/v1`. The former lists 0.15 for input and 0.6 for output, the latter zero in both fields. A host can preserve the catalog provider ID alongside the URL and model key when caching these prices. Account eligibility and subscription fees require separate evidence.
+
+The replay uses literal, case-sensitive model keys and full URL strings for the second grouping. It excludes missing API addresses, non-HTTP endpoints and listings without explicit nonnegative numeric input and output prices.
+
+```python
+import hashlib, json
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+from urllib.parse import urlsplit
+
+raw = Path('catalog.json').read_bytes()
+assert hashlib.sha256(raw).hexdigest() == 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e'
+groups = defaultdict(list)
+for provider, record in json.loads(raw, parse_float=Decimal).items():
+    api = record.get('api')
+    if not isinstance(api, str):
+        continue
+    url = urlsplit(api)
+    if url.scheme not in ('http', 'https') or not url.hostname:
+        continue
+    for key, m in record['models'].items():
+        prices = tuple((m.get('cost') or {}).get(f) for f in ('input', 'output'))
+        if m.get('tool_call') is True and all(type(p) in (int, Decimal) and p >= 0 for p in prices):
+            groups[url.hostname, key].append((provider, api, prices))
+shared = {k: v for k, v in groups.items() if len(v) > 1}
+mixed = {k: v for k, v in shared.items() if len({any(prices) for _, _, prices in v}) > 1}
+print(len(groups), len(shared), len(mixed))
+print(mixed['api.code.umans.ai', 'umans-coder'])
+print(sum(any(p) for rows in mixed.values() for _, _, p in rows))
+exact = defaultdict(list)
+for (_, key), rows in groups.items():
+    for provider, api, prices in rows:
+        exact[api, key].append((provider, prices))
+same_url = {k: v for k, v in exact.items() if len({any(p) for _, p in v}) > 1}
+print(len(same_url), sorted({url for url, _ in same_url}))
+```
+
 ### Can a shared documentation URL send a worker to a paid region?
 
 The pinned Models.dev snapshot gives SiliconFlow's China and international entries the same documentation URL and the same model key, `Qwen/Qwen3-8B`. Their API hosts differ. The China entry lists zero input and output prices, while the international entry lists 0.06 for both. SiliconFlow's international model page confirms $0.06 per million tokens in each direction and advertises tool support. A host caching the result of a pricing check must retain the provider and API endpoint when two regions share a documentation page. [International model pricing and capabilities](https://www.siliconflow.com/models/qwen3-8b)
