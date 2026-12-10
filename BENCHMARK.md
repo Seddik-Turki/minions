@@ -17213,3 +17213,53 @@ counts = subprocess.check_output(["node", "-e", counter], cwd=os.environ["TOKENI
 print(json.loads(counts))
 assert json.loads(counts) == [4177, 88]
 ```
+
+## Which bundled packages declare support for a proposed Node runtime?
+
+A host planning a runtime upgrade can group identical `engines.node` strings before assigning a compatibility review. In the pinned npm 11.1.0 tarball, 164 of 209 bundled package manifests declare a Node range in the standard object field. There are 34 distinct strings. Evaluate each string once per candidate runtime and expand its result to the original package paths. Keep 44 manifests without that field separate. One more, `jsonparse`, declares an older array form, `["node >= 0.2.0"]`, which this comparison routes to manual inspection.
+
+npm itself declares `^20.17.0 || >=22.9.0`. Its bundled semver evaluator accepts Node 20.17.0 and 22.9.0 for all 164 standard declarations. Node 22.0.0 is newer than 20.17.0 yet fails the root constraint and 16 bundled declarations. Node 20.16.0 fails the same number; Node 18.20.0 fails 17 declarations across two distinct ranges. A single minimum-version number would give the wrong answer at 22.0.0. These verdicts describe published metadata on five candidate versions; running the software on each version would test runtime behavior.
+
+Set `NPM_ARCHIVES` to the archive directory. The replay uses Python 3.12, Node and the semver evaluator shipped in the pinned archive.
+
+```python
+from pathlib import Path
+import hashlib, json, os, re, subprocess, tarfile, tempfile
+
+path = Path(os.environ["NPM_ARCHIVES"]) / "minions-npm-11.1.0.tgz"
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+groups, missing, legacy = {}, [], []
+with tarfile.open(path) as archive, tempfile.TemporaryDirectory() as tmp:
+    root = json.load(archive.extractfile("package/package.json"))["engines"]["node"]
+    for m in archive.getmembers():
+        if re.fullmatch(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json", m.name):
+            engines = json.load(archive.extractfile(m)).get("engines", {})
+            if not isinstance(engines, dict):
+                legacy.append((m.name, engines))
+            elif "node" in engines:
+                groups.setdefault(engines["node"], []).append(m.name)
+            else:
+                missing.append(m.name)
+        if m.isfile() and m.name.startswith("package/node_modules/semver/"):
+            archive.extract(m, tmp, filter="data")
+    versions = ["18.20.0", "20.16.0", "20.17.0", "22.0.0", "22.9.0"]
+    js = """
+const semver = require('./package/node_modules/semver');
+const {root, groups, versions} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+for (const version of versions) {
+  const rejected = Object.keys(groups).filter(range => {
+    if (!semver.validRange(range)) throw Error(range);
+    return !semver.satisfies(version, range);
+  });
+  console.log(JSON.stringify([version, semver.satisfies(version, root),
+    rejected.length, rejected.flatMap(range => groups[range]).length]));
+}
+"""
+    output = subprocess.check_output(["node", "-e", js], cwd=tmp,
+        input=json.dumps(dict(root=root, groups=groups, versions=versions)).encode())
+print(len(groups), sum(map(len, groups.values())), len(missing), legacy)
+print(output.decode().strip())
+assert (len(groups), sum(map(len, groups.values())), len(missing), len(legacy)) == (34, 164, 44, 1)
+assert [json.loads(row)[1:] for row in output.splitlines()] == [
+    [False, 2, 17], [False, 1, 16], [True, 0, 0], [False, 1, 16], [True, 0, 0]]
+```
