@@ -65232,6 +65232,15 @@ Suppose the coordinator already has one rounded sensor window from a worker and 
 
 The backup row resolved every remaining tie under the fixed-permutation assumption. For a still-tied group of size *k*, the backup row distinguishes all *k* columns, so a worker can return *k* − 1 cells and the coordinator can infer the last. The last column totals only those backup cells. Choosing an order to minimize the entire exchange would also require counting the first request and reply.
 
+Counting the returned cells in **both** rounds, how much does choosing the order per starting window save? The coordinator can score both orders from its reference data before asking the worker. In the first round a group of size *k* costs *k* − 1 cells if the row splits it, and zero otherwise. Each group left unresolved then costs its size minus one in the backup round. These counts assume the same fixed column permutation and the infer-last protocol.
+
+| Split | First row A / B | Always A first | Always B first | Cheaper order per start | Starts favoring A / tied / favoring B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Train | 86 / 4,527 | 1,622,514 | 1,574,270 | 1,573,759 | 416 / 882 / 6,052 |
+| Test | 158 / 1,957 | 619,368 | 645,406 | 618,997 | 2,288 / 366 / 291 |
+
+Across all starts, choosing per window saved only 511 additional returned cells on train and 371 on test against the better fixed order for each split. These figures exclude the initial window and the requests. They do not establish a token or latency advantage.
+
 Continue the preceding replay with the same rounded values and retained columns:
 
 ```python
@@ -65244,7 +65253,9 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
         with data.open(member) as stream:
             calibration = {n: row_values(line) for n, line in enumerate(stream, 1) if n in (a, b)}
         assert len(set(zip(calibration[a], calibration[b]))) == len(retained)
+        order_costs = {}
         for first_id, backup_id in ((a, b), (b, a)):
+            costs = []
             first = calibration[first_id]
             complete = total_extra = max_tied = seeds = 0
             with data.open(member) as stream:
@@ -65254,6 +65265,12 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
                     seed = row_values(line)
                     pairs = Counter(zip(seed, first, strict=True))
                     remaining = sum(size*(size-1)//2 for size in pairs.values())
+                    # Charge one fewer returned cell in every group the first row splits.
+                    widths = Counter(seed)
+                    distinct = Counter(v for v, _ in pairs)
+                    first_cells = sum(widths[v] - 1 for v in distinct if distinct[v] > 1)
+                    backup_cells = len(retained) - len(pairs)
+                    costs.append(first_cells + backup_cells)
                     seeds += 1
                     complete += remaining == 0
                     max_tied = max(max_tied, remaining)
@@ -65263,7 +65280,17 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
             expected = {86:(7350,27,46,106704), 4527:(7350,148,24,54151),
                         158:(2945,112,34,26208), 1957:(2945,8,64,53396)}
             assert (seeds, complete, max_tied, total_extra) == expected[first_id]
+            order_costs[first_id] = costs
             print(split, first_id, seeds, complete, seeds-complete, max_tied, total_extra)
+        choices = list(zip(order_costs[a], order_costs[b], strict=True))
+        first_total, second_total = sum(order_costs[a]), sum(order_costs[b])
+        adaptive = sum(min(x, y) for x, y in choices)
+        wins = (sum(x < y for x, y in choices), sum(x == y for x, y in choices),
+                sum(x > y for x, y in choices))
+        expected_costs = {"train": (1622514,1574270,1573759,(416,882,6052)),
+                          "test": (619368,645406,618997,(2288,366,291))}
+        assert (first_total, second_total, adaptive, wins) == expected_costs[split]
+        print(split, first_total, second_total, adaptive, wins)
 ```
 
 #### Can sensor feature names serve as unique column IDs?
