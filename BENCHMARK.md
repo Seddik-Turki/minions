@@ -75731,3 +75731,23 @@ for consumer in (class_dtype, string_dtype, format_sum):
     except AttributeError as error:
         print(consumer.__name__, type(error).__name__, str(error))
 ```
+
+### Did a worker distinguish a new diagnostic from a new runtime failure?
+
+We condensed the two measured environments above into a 13-line capture and asked a worker to report five fields. The answer was valid JSON and got the default diagnostic line (5), the older strict-run line set ([5, 8]) and the successful control (`format_sum`) right. It reported a new runtime failure even though both failing functions raised the same exception in each environment. It also returned [5] for the newer strict run, omitting the line 8 diagnostic. In this task “strict” refers to the run with `--warn-return-any`.
+
+The single Cerebras `gpt-oss-120b` turn used `read_file`, made two requests and reported 618 input and 1,053 output tokens. We graded it incorrect against the original checker and runtime results. This provides one example where successful tool use and a structurally valid answer still require checking the cross-version comparison. The receipt contains the exact condensed capture, question, response and expected values.
+
+```python
+import json
+from pathlib import Path
+
+trial = json.loads(Path("bench/receipts/numpy-consumer-triage.json").read_text(encoding="utf8"))
+answer = json.loads(trial["run"]["answer"])
+expected = trial["expected"]
+assert answer.keys() == expected.keys()
+wrong = [key for key, value in expected.items()
+         if type(answer[key]) is not type(value) or answer[key] != value]
+print(wrong)
+assert wrong == ["newRuntimeFailure", "newStrictUniqueLines"]
+```

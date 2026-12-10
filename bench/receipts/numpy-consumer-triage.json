@@ -1,0 +1,53 @@
+{
+  "task": "Return a single JSON object with newDefaultDiagnosticLine (integer), newRuntimeFailure (boolean), oldStrictUniqueLines and newStrictUniqueLines (sorted arrays of distinct source line numbers), and unchangedSuccessfulControl (function name). Use only the supplied capture. Strict here means the warn-return-any run.",
+  "terminalOutput": "numpy=2.1.3 default-mypy: success\nruntime class_dtype AttributeError\nruntime string_dtype AttributeError\nruntime format_sum 3.0\nnumpy=2.1.3 warn-return-any: consumer.py:5 no-any-return\nconsumer.py:8 no-any-return\nnumpy=2.2.3 default-mypy: consumer.py:5 attr-defined\nruntime class_dtype AttributeError\nruntime string_dtype AttributeError\nruntime format_sum 3.0\nnumpy=2.2.3 warn-return-any: consumer.py:5 no-any-return\nconsumer.py:5 attr-defined\nconsumer.py:8 no-any-return",
+  "run": {
+    "delegationId": "c473c94d-91fb-48b2-a324-49e8cf777c1f",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "cerebras",
+      "model": "gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "{\n  \"newDefaultDiagnosticLine\": 5,\n  \"newRuntimeFailure\": true,\n  \"oldStrictUniqueLines\": [5, 8],\n  \"newStrictUniqueLines\": [5],\n  \"unchangedSuccessfulControl\": \"format_sum\"\n}",
+    "attempts": [
+      {
+        "delegationId": "c473c94d-91fb-48b2-a324-49e8cf777c1f",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "cerebras",
+        "route": "sidekick-cerebras-gptoss",
+        "model": "gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 618,
+        "outputTokens": 1053,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 2782
+      }
+    ],
+    "turn": 1
+  },
+  "expected": {
+    "newDefaultDiagnosticLine": 5,
+    "newRuntimeFailure": false,
+    "oldStrictUniqueLines": [
+      5,
+      8
+    ],
+    "newStrictUniqueLines": [
+      5,
+      8
+    ],
+    "unchangedSuccessfulControl": "format_sum"
+  },
+  "verdict": "incorrect"
+}

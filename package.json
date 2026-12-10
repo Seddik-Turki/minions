@@ -508,6 +508,7 @@
     "bench/receipts/junit-skip-pair.json",
     "bench/receipts/pip-typing-markers.json",
     "bench/receipts/source-wheel-files.json",
+    "bench/receipts/numpy-consumer-triage.json",
     "bench/receipts/numpy-submodule-inventory.json",
     "bench/receipts/worksheet-error-address.json",
     "bench/receipts/unrecovered-job-first-position.json",
