@@ -53444,6 +53444,70 @@ for filename, pin in zip(sys.argv[1:], pins, strict=True):
         print(Path(filename).name, scope, counts)
 ```
 
+### Can a documentation worker link directly to the heading it cites?
+
+A review comment often needs a page fragment that opens the cited section. On all 85 generated npm 11.1.0 manual pages, all 1,345 headings carry a unique page-local ID. The Python 3.12.0 manual uses a different convention. Of 10,057 headings on 515 pages, only 59 have their own unique ID. Another 5,457 contain an explicit Sphinx `headerlink` pointing to a unique ID on the page. For example, the “Abstract Objects Layer” heading on line 183 of `c-api/abstract.html` links to `#abstract-objects-layer`, the ID on its enclosing section.
+
+For these two conventions, a worker can send the page path and fragment after checking uniqueness across the page. The remaining 4,541 Python headings need a different citation method, such as the source line and column from the heading checker. This replay counts explicit targets in the shipped HTML. It does not derive IDs from heading text or exercise browser scrolling.
+
+Run with the Python documentation ZIP followed by the npm 11.1.0 tarball.
+
+```python
+import hashlib, sys, tarfile, zipfile
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote
+
+class HeadingLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = Counter()
+        self.rows = []
+        self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.ids[attrs["id"]] += 1
+        if tag in ("h1","h2","h3","h4","h5","h6"):
+            self.current = [attrs.get("id"), set()]
+            self.rows.append(self.current)
+        if tag == "a" and self.current is not None:
+            href = attrs.get("href", "")
+            if href.startswith("#") and "headerlink" in attrs.get("class", "").split():
+                self.current[1].add(unquote(href[1:]))
+
+    def handle_endtag(self, tag):
+        if tag in ("h1","h2","h3","h4","h5","h6"):
+            self.current = None
+
+def check(documents):
+    totals = Counter()
+    for raw in documents:
+        page = HeadingLinks()
+        page.feed(raw.decode("utf-8"))
+        page.close()
+        totals["pages"] += 1
+        for heading_id, links in page.rows:
+            if heading_id and page.ids[heading_id] == 1:
+                totals["ownId"] += 1
+            elif len(links) == 1 and page.ids[next(iter(links))] == 1:
+                totals["permalink"] += 1
+            else:
+                totals["needsSourceLocation"] += 1
+    return totals
+
+manual, npm = map(Path, sys.argv[1:])
+assert hashlib.sha256(manual.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+assert hashlib.sha256(npm.read_bytes()).hexdigest() == "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+with zipfile.ZipFile(manual) as archive:
+    print(check(archive.read(n) for n in archive.namelist() if n.endswith(".html")))
+with tarfile.open(npm) as archive:
+    print(check(archive.extractfile(m).read() for m in archive
+                if m.name.startswith("package/docs/output/") and m.name.endswith(".html")))
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
