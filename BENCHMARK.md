@@ -76433,3 +76433,44 @@ assert max(influence)[1] == date(2013, 4, 26)
 assert max(single, key=lambda x: abs(x[0]))[1] == date(2013, 3, 8)
 assert all(x[2] < 0 for x in influence)
 ```
+
+### Can one contiguous gap reverse the airport delay comparison?
+
+A coordinator with the two daily exports can test all possible gaps without another worker request. Omit the same nonempty, contiguous block of 2013 dates at both airports, retaining at least one date. Of 66,794 blocks, exactly one reversed the annual ordering and none produced a tie. Every omission of 360 days or fewer kept JFK's flight-weighted mean recorded arrival delay below Newark's.
+
+The exception removes January 1 through December 27 inclusive (361 days), leaving December 28–31. Directly filtering those four dates in the original CSV gives JFK 13,430 delay minutes over 1,197 flights and Newark 12,935 over 1,183. JFK minus Newark is then exactly 635/2223 minutes, about +0.286. A second enumeration subtracting each omitted day incrementally found the same unique block. This is an exhaustive sensitivity check for a common contiguous gap in this dataset; scattered missing dates or different gaps at the two airports require a different analysis.
+
+Run after the one-day influence replay above. The cumulative totals let each interval be checked without scanning the flight records again.
+
+```python
+from collections import Counter
+from itertools import accumulate
+
+prefix = [[list(accumulate(col, initial=0)) for col in zip(*rows)] for rows in (jfk, ewr)]
+outcomes = Counter()
+reversals = []
+for length in range(1, 365):
+    for start in range(366 - length):
+        stop = start + length
+        means = []
+        for delay, count in prefix:
+            minutes = delay[-1] - (delay[stop] - delay[start])
+            n = count[-1] - (count[stop] - count[start])
+            if n:
+                means.append(Fraction(minutes, n))
+        if len(means) < 2:
+            outcomes["undefined"] += 1
+            continue
+        delta = means[0] - means[1]
+        outcomes["positive" if delta > 0 else "negative" if delta < 0 else "tie"] += 1
+        if delta > 0:
+            reversals.append((length, start, stop, delta))
+shortest = min(row[0] for row in reversals)
+for length, start, stop, delta in reversals:
+    if length == shortest:
+        jan = date(2013, 1, 1)
+        print(length, jan + timedelta(days=start), jan + timedelta(days=stop-1), delta, float(delta))
+print(outcomes)
+assert outcomes == {"negative": 66793, "positive": 1}
+assert reversals == [(361, 0, 361, Fraction(635, 2223))]
+```
