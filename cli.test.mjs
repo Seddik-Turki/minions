@@ -1467,6 +1467,26 @@ test('invalid install options fail before changing the workspace',async()=>{
     }
   } finally {await rm(workspace,{recursive:true,force:true});}
 });
+test('install rejects ambiguous targets before writing project or user configuration',async()=>{
+  const root=await mkdtemp(path.join(tmpdir(),'minions-install-target-'));
+  const home=path.join(root,'home'), cwd=path.join(root,'cwd'), target=path.join(root,'target');
+  try {
+    await Promise.all([mkdir(home),mkdir(cwd),mkdir(target)]);
+    const isolated={...env,HOME:home,USERPROFILE:home,CODEX_HOME:home,CLAUDE_CONFIG_DIR:home};
+    for (const [args,diagnostic] of [
+      [['--workspce='+target],'--workspce'],
+      [[target],'--workspace DIR'],
+      [['--workspace='],'--workspace requires'],
+      [['--workspace'],'--workspace requires'],
+      [['--workspace',cwd,'--workspace='+target],'only once'],
+      [['--scope','user','--workspce='+target],'--workspce'],
+    ]) {
+      assert.throws(()=>execFileSync(process.execPath,[bin,'install',...args],{cwd,env:isolated,stdio:'pipe'}),
+        error=>error.status===1 && !error.stdout.length && String(error.stderr).includes(diagnostic));
+      for (const dir of [cwd,target,home]) assert.deepEqual(await readdir(dir),[]);
+    }
+  } finally {await rm(root,{recursive:true,force:true});}
+});
 test('subcommand help flags print help before any command runs',async()=>{
   const root=await mkdtemp(path.join(tmpdir(),'minions-subcommand-help-'));
   try {

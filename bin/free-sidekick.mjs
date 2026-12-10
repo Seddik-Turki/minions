@@ -1671,7 +1671,13 @@ else switch (command) {
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
   }
-  case 'install': await install(options); break;
+  case 'install':
+    validateCommandOptions(rest, ['workspace','scope','host','fallback']);
+    if (options._.length) fail('Use --workspace DIR to select the install directory.');
+    if (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))
+      fail('--workspace requires a directory.');
+    await install(options);
+    break;
   case 'reset': {
     // Clear a route's recorded cooldown, e.g. after granting a provider consent or adding credit.
     if (!options._.length) fail('Usage: free-sidekick reset <route> [<route> ...]');
