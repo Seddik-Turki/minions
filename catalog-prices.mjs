@@ -1,3 +1,9 @@
+export function parseCatalogJson(bytes) {
+  // Reject underflowed nonzero decimals anywhere a catalog filter requires a numeric zero.
+  return JSON.parse(bytes, (key, value, context) =>
+    value === 0 && /[1-9]/.test(context.source.split(/[eE]/,1)[0]) ? NaN : value);
+}
+
 const plainObject=value=>value!==null && typeof value==='object' && !Array.isArray(value);
 
 // A price set is free only with explicit numeric zero input and output, and every other charge it lists also a

@@ -1,4 +1,4 @@
-import {zeroCost} from './catalog-prices.mjs';
+import {parseCatalogJson, zeroCost} from './catalog-prices.mjs';
 import {mkdir,readFile,readdir,writeFile,rename,rm} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -22,7 +22,7 @@ async function metadata(url,signal) {
   const timeout=AbortSignal.timeout(10000);
   const response=await fetch(url,{redirect:'error',signal:signal?AbortSignal.any([signal,timeout]):timeout});
   if(!response.ok) throw Error('Catalog HTTP '+response.status);
-  return (await response.json()).data;
+  return parseCatalogJson(await response.text()).data;
 }
 
 // An exact OpenRouter free-variant ID (publisher/model:free). The worker accepts such an ID as onlyRoute and
@@ -174,7 +174,7 @@ export async function advertisedFreeModels() {
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!response.ok) throw Error('Provider catalog returned HTTP '+response.status);
   let catalog;
-  try { catalog=await response.json(); }
+  try { catalog=parseCatalogJson(await response.text()); }
   catch(error) {
     if(error instanceof SyntaxError) throw Error('Provider catalog has an unexpected format: invalid JSON');
     throw error;

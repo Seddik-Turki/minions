@@ -1,4 +1,4 @@
-import {zeroCost} from './catalog-prices.mjs';
+import {parseCatalogJson, zeroCost} from './catalog-prices.mjs';
 import {readFile, writeFile, mkdtemp, link, rm} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {parseArgs} from 'node:util';
@@ -95,11 +95,7 @@ function hostnameOutageBounds(leads) {
 function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}, expectedSha256, snapshotLabel = 'Current') {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   if (expectedSha256 && sha256 !== expectedSha256.toLowerCase()) throw Error(snapshotLabel + ' catalog SHA-256 differs from the expected digest.');
-  // JSON.parse rounds tiny nonzero decimals to zero. Treat them as unreadable for numeric filters.
-  const catalog = JSON.parse(bytes, (key, value, context) => {
-    if (value === 0 && /[1-9]/.test(context.source.split(/[eE]/,1)[0])) return NaN;
-    return value;
-  });
+  const catalog = parseCatalogJson(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
   const capacityCounts = {fits:0, tooSmall:0, unknown:0};

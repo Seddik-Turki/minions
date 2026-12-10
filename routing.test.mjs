@@ -125,22 +125,23 @@ test('OpenRouter requires exact tools support and zero ancillary prices at both 
   const extraCost={...base.pricing,internal_reasoning:'0.000001'};
   const catalog=[null,row('valid'),row('substring',{supported_parameters:'no_tools'}),
     row('object',{supported_parameters:{tools:true}}),row('fee',{pricing:extraCost}),
-    row('endpoint-string'),row('endpoint-fee')];
+    row('tiny',{pricing:{...base.pricing,prompt:'tiny-price'}}),row('endpoint-tiny'),row('endpoint-string'),row('endpoint-fee')];
   const visited=[];
   t.mock.method(globalThis,'fetch',async url=>{
-    if(url.endsWith('/models')) return Response.json({data:catalog});
+    if(url.endsWith('/models')) return new Response(JSON.stringify({data:catalog}).replace('"tiny-price"','1e-400'));
     visited.push(url);
     const ep={...base,provider_name:'fixture'};
-    const endpoints=url.includes('endpoint-fee')?[{...ep,pricing:extraCost}]:
+    const endpoints=url.includes('endpoint-tiny')?[{...ep,pricing:{...base.pricing,request:'tiny-price'}}]:
+      url.includes('endpoint-fee')?[{...ep,pricing:extraCost}]:
       url.includes('endpoint-string')?[{...ep,supported_parameters:'tools'}]:
       [null,{...ep,supported_parameters:{}},ep];
-    return Response.json({data:{endpoints}});
+    return new Response(JSON.stringify({data:{endpoints}}).replace('"tiny-price"','1e-400'));
   });
   const report=await discoverOpenRouter();
   assert.deepEqual(report.models.map(m=>m.model),[id('valid')]);
   assert.deepEqual(report.models[0].providers,['fixture']);
-  assert.equal(report.catalogCandidates,3);
-  assert.equal(visited.length,3);
+  assert.equal(report.catalogCandidates,4);
+  assert.equal(visited.length,4);
   assert.deepEqual(report.lookupErrors,[]);
 });
 
@@ -2049,6 +2050,7 @@ test('catalog discovery checks all advertised prices across context tiers', asyn
   const base = {input:0, output:0};
   const tier = {...base, cache_read:0, tier:{type:'context', size:32000}};
   const costs = {
+    tiny_base:{...base,input:'tiny-price'}, tiny_tier:{...base,tiers:[{...tier,output:'tiny-price'}]},
     flat:base, tiered:{...base, tiers:[tier]}, legacy:{...base, context_over_200k:base},
     both:{...base, tiers:[tier], context_over_200k:base},
     high_context_fee:{...base, tiers:[tier, {...tier,output:0.1}]},
@@ -2063,7 +2065,8 @@ test('catalog discovery checks all advertised prices across context tiers', asyn
     legacy_null:{...base,context_over_200k:null}
   };
   const models = Object.fromEntries(Object.entries(costs).map(([id,cost])=>[id,{id,cost,tool_call:true}]));
-  t.mock.method(globalThis,'fetch',async()=>Response.json({lab:{id:'lab',models}}));
+  const raw = JSON.stringify({lab:{id:'lab',models}}).replaceAll('"tiny-price"','1e-400');
+  t.mock.method(globalThis,'fetch',async()=>new Response(raw));
   const result = await advertisedFreeModels();
   assert.deepEqual(result.models.map(row=>row.model), ['both','flat','legacy','tiered']);
   assert.ok(result.models.every(row=>row.access==='unverified'));
