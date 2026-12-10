@@ -158,3 +158,11 @@ For a worker whose response may be cut off, agree on UTF-8 JSON Lines before dis
 For a delegate result with `providerTextLength`, write `answer.slice(0, providerTextLength)` to the reply file. The offset counts JavaScript UTF-16 code units. This preserves the provider text through its last newline and excludes the appended output-limit notice. Otherwise write the answer as received. Avoid trimming or appending a newline when saving partial replies.
 
 When the host has a complete UTF-8 JSON Lines reply, run `node validate-batch.mjs --validate-jsonl SPEC.json REPLY.jsonl`. It parses the final pair at EOF with or without a trailing LF and requires exactly one permitted verdict for every assigned ID. For an interrupted response or uncertain completion, use `--plan-jsonl-retry` on the preserved provider text.
+
+### Rechecking documentation links after a release
+
+Assign the worker a release and a set of source pages. Ask it to group links by target page and decoded fragment, check the target once, and return every referring page, line and column for each missing anchor. A successful fetch establishes that the page was reachable. Check its anchors before deciding whether a fragment resolves. When the source changes, reopen the actual link at each saved position. In the npm 11.0.0 to 11.1.0 replay one link stayed on line 153 but moved 52 columns.
+
+If the coordinator already holds the previous audit, it can request changed fragment records with all occurrence locations and explicit removals. Agree on serialization, verify the starting audit digest before applying changes to a copy, then verify the resulting digest before replacing the active audit. For rollback, derive the inverse while the old audit is available and save it with the verified new state. The benchmark demonstrates these operations in memory.
+
+Find the offline examples with `free-sidekick research search "documentation anchor"` for source positions and `free-sidekick research search "cached documentation link audit"` for release updates. Open the digest-bearing section URI returned by search.
