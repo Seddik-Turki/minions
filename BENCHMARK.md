@@ -59644,6 +59644,76 @@ subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(docs)
                text=True,check=True)
 ```
 
+### Did the documented npm ls default change the displayed dependency tree?
+
+A worker comparing the two `depth` sections above could correctly report a documentation change and still infer the wrong CLI behavior. On a four-package fixture, npm 11.0.0 and 11.1.0 both displayed only the direct dependency when called as `npm ls --json` without a package filter. In 11.0.0 the observed output already matched explicit depth zero. The archived `lib/commands/ls.js` was byte-identical across both releases. Lines 113–116 use zero as the fallback depth for this unfiltered invocation.
+
+| Flags after `ls --json` | Visible dependency chain in both releases |
+| --- | --- |
+| None | alpha |
+| `--depth=0` | alpha |
+| `--depth=1` | alpha → beta |
+| `--all` | alpha → beta → gamma |
+| `--all --depth=1` | alpha → beta |
+
+The explicit depth-one control distinguishes a direct-only report from a deeper one; the `--all` control confirms that the full chain exists on disk. For a release-change handoff, include the CLI versions, arguments, fixture and observed results alongside the documentation citation. This replay covers unfiltered JSON output on this tree. It does not test workspaces, filtered searches or other npm commands.
+
+Run on Node 24.19.0 and Python 3.12 with the npm 11.0.0 and 11.1.0 tarballs as the two arguments. The fixture writes the package manifests and dependencies directly. Both CLIs run in offline mode with empty npm user and global configuration files.
+
+```python
+import hashlib, json, os, shutil, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+node = shutil.which("node")
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    project = root / "project"
+    location = project
+    for name, child in [("fixture-root", "alpha"), ("alpha", "beta"), ("beta", "gamma"), ("gamma", None)]:
+        location.mkdir(parents=True)
+        pkg = {"name": name, "version": "1.0.0"}
+        if child:
+            pkg["dependencies"] = {child: "1.0.0"}
+        (location / "package.json").write_text(json.dumps(pkg), encoding="utf-8")
+        if child:
+            location = location / "node_modules" / child
+
+    env = {k:v for k,v in os.environ.items() if not k.lower().startswith("npm_")
+           and k.upper() not in {"NODE_OPTIONS","NODE_PATH","NODE_ENV"}}
+    for key in ["HOME","USERPROFILE","LOCALAPPDATA","APPDATA"]:
+        env[key] = str(root)
+    for key in ["userconfig","globalconfig"]:
+        path = root / (key + ".npmrc")
+        path.touch()
+        env["npm_config_" + key] = str(path)
+    env.update(npm_config_offline="true", npm_config_update_notifier="false",
+               npm_config_cache=str(root / "cache"))
+    cases = [([], 1), (["--depth=0"], 1), (["--depth=1"], 2),
+             (["--all"], 3), (["--all","--depth=1"], 2)]
+    for i, (filename, pin) in enumerate(zip(sys.argv[1:], pins, strict=True)):
+        archive = Path(filename)
+        assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+        release = root / str(i)
+        with tarfile.open(archive) as z:
+            assert hashlib.sha256(z.extractfile("package/lib/commands/ls.js").read()).hexdigest() == "b6d40fae81aa1c67bf49eb1eb4868dd3971853447060b0dbad353e525be24d01"
+            z.extractall(release, filter="data")
+        cli = [node, str(release / "package/bin/npm-cli.js")]
+        def run(*args):
+            return subprocess.check_output([*cli,*args], cwd=project, env=env, text=True)
+        print(run("--version").strip())
+        for flags, expected in cases:
+            tree = json.loads(run("ls", "--json", *flags))
+            names = []
+            while tree.get("dependencies"):
+                name, = tree["dependencies"]
+                names.append(name)
+                tree = tree["dependencies"][name]
+            print(flags, names)
+            assert names == ["alpha","beta","gamma"][:expected]
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
