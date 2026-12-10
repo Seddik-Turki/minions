@@ -1364,6 +1364,25 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.equal(run('empty','--show-api-host').lookup.apiHostname,null);
   assert.equal(Object.hasOwn(run('missing','--show-api-host').lookup,'apiHostname'),false);
   assert.equal(Object.hasOwn(run('priced').lookup,'apiHostname'),false);
+  const scopedHosts = (...args) => run('priced','--provider','example','--provider','empty',
+    '--show-api-host','--since-catalog','hosts-before',...args).lookups;
+  await writeFile(join(dir,'hosts-before'),JSON.stringify({
+    priced:{...current.priced,api:'https://old.example.test/v1'},
+    example:{...current.example,api:'https://unlisted.example.test/v1'},
+    empty:{models:{}}
+  }));
+  const [changed, withdrawn, unchanged] = scopedHosts('--summary');
+  assert.equal(changed.previousApiHostname,'old.example.test');
+  assert.equal(changed.apiHostname,'regional.example.test');
+  assert.equal(withdrawn.previousApiHostname,'unlisted.example.test');
+  assert.equal(withdrawn.apiHostname,null);
+  assert.equal(Object.hasOwn(unchanged,'previousApiHostname'),false);
+  const reverse = JSON.parse(execFileSync(process.execPath,[script,'--provider','example','--show-api-host',
+    '--since-catalog','current','hosts-before'],{cwd:dir}));
+  assert.equal(reverse.lookup.previousApiHostname,null);
+  assert.equal(reverse.lookup.apiHostname,'unlisted.example.test');
+  assert.deepEqual(reverse.added,[]);
+  assert.deepEqual(reverse.removed,[]);
   assert.deepEqual(run('priced').lookup.counts,{listed:10,toolCalling:8,toolCallingWithZeroTokenPrices:0,toolCallingWithoutPublishedPrice:4,toolCallingWithUnreadablePrice:3});
   const unpriced = run('priced','--model-key','missing').lookup;
   assert.equal(unpriced.counts.listed,10);

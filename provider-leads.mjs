@@ -209,10 +209,15 @@ function difference(left, right) {
 
 function compareSurveys(current, previous) {
   const {leads, modelUpdateDates, ...summary} = current;
-  if ((current.tokenBudget || current.inputModalities) && current.modelKey !== undefined && (current.lookup || current.lookups)) {
+  if (current.lookup || current.lookups) {
     const prior = new Map((previous.lookups ?? [previous.lookup]).map(row => [row.providerId, row]));
     const withPreviousValues = row => {
       const old = prior.get(row.providerId);
+      if (Object.hasOwn(old, 'apiHostname') && Object.hasOwn(row, 'apiHostname') &&
+          old.apiHostname !== row.apiHostname) {
+        row = {...row, previousApiHostname:old.apiHostname};
+      }
+      if (current.modelKey === undefined) return row;
       if (JSON.stringify(old.modelInputs) !== JSON.stringify(row.modelInputs))
         row = {...row, previousModelInputs:old.modelInputs ?? null};
       if (!current.tokenBudget) return row;
