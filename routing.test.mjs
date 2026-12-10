@@ -1240,11 +1240,12 @@ test('editFile lets a worker inspect a helper but confines its proposals to the 
 test('an edit of a repeated blank line includes adjacent evidence and rejects a phantom final line',async t=>{
   const worker=await import('./worker.mjs?fixture=adjacent-edit');
   const file='adjacent-edit.cjs';
-  const source='start\r\n\r\n\r\n';
+  const source='start\r\r\n\n';
   await writeFile(path.join(root,file),source);
   let round=0;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {model,messages}=JSON.parse(opts.body);
+    if(round===1) assert.match(messages.at(-1).content,/^1: start\n2: \n3: /);
     const first=round===0;
     if(round===2) assert.match(messages.at(-1).content,/exceeds the source length/);
     const args=first ? {file} : {file,line:round===1?4:3,before:'',after:'changed'};
@@ -1255,7 +1256,7 @@ test('an edit of a repeated blank line includes adjacent evidence and rejects a 
   assert.equal(round,3);
   assert.deepEqual(result.proposedEdit,{file,line:3,before:'',after:'changed'});
   assert.match(result.answer,/Identical adjacent text at adjacent-edit\.cjs:2/);
-  assert.deepEqual([3,2].map(n=>source.split('\r\n')[n-1]),['','']);
+  assert.deepEqual([3,2].map(n=>source.split(/\r\n|[\r\n]/)[n-1]),['','']);
   assert.equal(await readFile(path.join(root,file),'utf8'),source);
 });
 

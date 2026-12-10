@@ -683,7 +683,7 @@ function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
 function sourceLinesFor(file, content) {
-  const lines=content.split(/\r?\n/);
+  const lines=content.split(/\r\n|[\r\n]/);
   // A final terminator closes the last log record. Earlier empty records retain their line numbers.
   if((file==='<terminal>' || isLog(file)) && lines.at(-1)==='') lines.pop();
   return lines;
