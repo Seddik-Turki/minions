@@ -46706,6 +46706,86 @@ assert sum(b[1] < a[1] for a, b in pairs) == 25
 assert all(b[1] <= a[1] for a, b in pairs)
 ```
 
+### Which assignment reduces the busiest worker’s load on a documentation review?
+
+The pinned Python 3.12.0 HTML manual contains 515 pages. Across them, 25 archive files match page-relative image and script sources or stylesheet links. Give each of four workers a separate cache and assign 129, 129, 129 and 128 pages. All three assignments below require the same aggregate bytes on this snapshot, but the largest worker load depends strongly on how the pages are assigned.
+
+| Files read for each page review | Total bytes for each strategy | Alphabetical peak bytes | Overlap-first peak bytes | Load-first peak bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Referenced assets | 3,076,016 | 2,239,963 | 2,611,583 | 2,104,808 |
+| Page HTML and referenced assets | 53,475,403 | 20,721,630 | 36,275,607 | 13,434,612 |
+
+Use `--balance-bytes` on the shared-file planner to select the worker with the lowest projected load after adding the report. Ties go to the worker needing fewer additional bytes and then to the lowest worker number. The default prefers fewer additional bytes first. Both rules can run from the same manifest before dispatch. On other inputs, spreading the load can require reading a shared file on an extra worker. These estimates count uncompressed bytes in each worker’s distinct file set and exclude manifest construction. Browser caching, render time and model usage were unmeasured.
+
+Run this from the package root with the pinned Python 3.12.0 HTML ZIP path as its first argument. The extraction covers direct page-relative references to archived files. It skips external URLs and does not recursively fetch dependencies from CSS or JavaScript.
+
+```python
+import hashlib, posixpath, runpy, sys
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
+
+class Assets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("img", "script"):
+            self.urls.append(attrs.get("src") or "")
+        if tag == "link" and "stylesheet" in (attrs.get("rel") or "").lower().split():
+            self.urls.append(attrs.get("href") or "")
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+reports = {}
+with ZipFile(archive) as z:
+    sizes = {m.filename: m.file_size for m in z.infolist() if not m.is_dir()}
+    for page in sorted(p for p in sizes if p.endswith(".html")):
+        parser = Assets()
+        parser.feed(z.read(page).decode("utf-8"))
+        parser.close()
+        paths = set()
+        for url in parser.urls:
+            link = urlsplit(url)
+            if link.scheme or link.netloc or not link.path or link.path.startswith("/"):
+                continue
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(link.path)))
+            if path in sizes:
+                paths.add(path)
+        reports[page] = sorted(paths)
+
+plan = runpy.run_path("bench/plan-shared-file-reviews.py")["plan"]
+print(len(reports), len(set().union(*reports.values())))
+for include_html in (False, True):
+    jobs = {p: assets + ([p] if include_html else []) for p, assets in reports.items()}
+    def load(names):
+        return sum(sizes[p] for p in set().union(*(jobs[n] for n in names)))
+    result = plan({"sizes": sizes, "reports": jobs}, 4)
+    groups = [a["reports"] for a in result["assignments"]]
+    assert sorted(n for group in groups for n in group) == sorted(jobs)
+    assert [load(g) for g in groups] == [a["bytes"] for a in result["assignments"]]
+    pages = sorted(jobs)
+    offset = 0
+    baseline = []
+    for group in groups:
+        baseline.append(load(pages[offset:offset + len(group)]))
+        offset += len(group)
+    print(include_html, sum(baseline), max(baseline), result["totalBytes"], result["peakBytes"])
+    balanced = plan({"sizes": sizes, "reports": jobs}, 4, balance_bytes=True)
+    other = balanced["assignments"]
+    assert sorted(n for a in other for n in a["reports"]) == pages
+    assert [len(a["reports"]) for a in other] == list(map(len, groups))
+    assert [load(a["reports"]) for a in other] == [a["bytes"] for a in other]
+    print("balanced", balanced["totalBytes"], balanced["peakBytes"])
+    expected = ((53475403, 20721630, 36275607, 13434612) if include_html else
+                (3076016, 2239963, 2611583, 2104808))
+    assert sum(baseline) == result["totalBytes"] == balanced["totalBytes"]
+    assert (sum(baseline), max(baseline), result["peakBytes"], balanced["peakBytes"]) == expected
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.

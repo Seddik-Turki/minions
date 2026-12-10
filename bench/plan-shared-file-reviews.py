@@ -13,7 +13,7 @@ def unique_fields(pairs):
     return result
 
 
-def plan(spec, workers):
+def plan(spec, workers, *, balance_bytes=False):
     if workers < 1:
         raise ValueError("Worker count must be positive")
     if not isinstance(spec, dict) or set(spec) != {"sizes", "reports"}:
@@ -48,8 +48,10 @@ def plan(spec, workers):
         for i, cap in enumerate(caps):
             if len(assigned[i]) < cap:
                 cost = weight(paths - cached[i])
-                choices.append((cost, loads[i] + cost, i))
-        added, _, worker = min(choices)
+                projected = loads[i] + cost
+                priority = (projected, cost) if balance_bytes else (cost, projected)
+                choices.append((priority, i, cost))
+        _, worker, added = min(choices)
         assigned[worker].append(name)
         cached[worker].update(paths)
         loads[worker] += added
@@ -63,10 +65,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--workers", required=True, type=int)
+    parser.add_argument("--balance-bytes", action="store_true",
+                        help="prefer the lowest projected worker byte load when assigning each report")
     args = parser.parse_args()
     try:
         with args.manifest.open(encoding="utf-8-sig") as source:
             spec = json.load(source, object_pairs_hook=unique_fields)
-        print(json.dumps(plan(spec, args.workers), separators=(",", ":")))
+        print(json.dumps(plan(spec, args.workers, balance_bytes=args.balance_bytes), separators=(",", ":")))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")

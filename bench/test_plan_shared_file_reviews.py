@@ -15,6 +15,15 @@ class SharedFilesTest(unittest.TestCase):
             {"worker": 1, "bytes": 20, "reports": ["a", "b"]},
             {"worker": 2, "bytes": 10, "reports": ["c", "d"]}])
 
+    def test_balancing_peak_can_duplicate_shared_bytes(self):
+        spec = {"sizes": {"common": 10, "a": 10, "b": 8},
+                "reports": {"A": ["common", "a"], "B": ["common", "b"], "C": [], "D": []}}
+        locality = plan(spec, 2)
+        balanced = plan(spec, 2, balance_bytes=True)
+        self.assertEqual((locality["totalBytes"], locality["peakBytes"]), (28, 28))
+        self.assertEqual((balanced["totalBytes"], balanced["peakBytes"]), (38, 20))
+        self.assertEqual([len(a["reports"]) for a in balanced["assignments"]], [2, 2])
+
     def test_empty_idle_and_invalid(self):
         spec = {"sizes": {}, "reports": {}}
         self.assertEqual(plan(spec, 4)["assignments"], [])
