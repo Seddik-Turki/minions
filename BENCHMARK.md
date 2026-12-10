@@ -19492,6 +19492,56 @@ for inventory in (old, new):
 assert snapshots[0] == snapshots[1]
 ```
 
+#### Should a coordinator group duplicate license texts before assigning workers?
+
+On npm 11.1.0, a JSON packet containing all 201 full archive paths and their texts costs 69,174 o200k_base tokens (329,536 UTF-8 bytes). Grouping the paths under their shared text preserves every attribution in 34,621 tokens (163,959 bytes). Both formats use compact JSON with a final LF. For eight workers, assignment order affects how often the same text travels across worker boundaries.
+
+| Assignment rule | Text bodies sent | Total input tokens | Largest packet |
+| --- | ---: | ---: | ---: |
+| Split sorted paths into eight ranges, then group within each range | 143 | 51,495 | 10,961 |
+| Group all paths by text first, then split the 96 groups into eight ranges | 96 | 34,628 | 7,529 |
+
+Grouping before dispatch saves 16,867 packet tokens at the same worker count. Every path appears once under either rule. This comparison assumes that the coordinator already has the inventory and can compare the bytes across packages. It measures serialized task data only. Worker prompts, outputs, and review quality were outside the experiment.
+
+Continue the preceding replay with `js-tiktoken@1.0.21` available to Node. The decoder verifies every path and its Unicode text after serialization.
+
+```python
+import subprocess
+
+def wire(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+literal = sorted([root + "/" + path, body.decode("utf-8")]
+                 for body, paths in copies.items() for root, path in paths)
+grouped = sorted([[root + "/" + path for root, path in sorted(paths)], body.decode("utf-8")]
+                 for body, paths in copies.items())
+encoded = wire(grouped)
+restored = sorted([path, text] for paths, text in json.loads(encoded) for path in paths)
+assert restored == literal
+counter = """const {getEncoding}=require('js-tiktoken');
+const text=require('node:fs').readFileSync(0,'utf8');
+console.log(getEncoding('o200k_base').encode(text).length);"""
+for value in (literal, grouped):
+    packet = wire(value)
+    tokens = subprocess.check_output(["node", "-e", counter], input=packet)
+    print(len(packet), int(tokens))
+
+from collections import defaultdict
+chunks = [literal[i*len(literal)//8:(i+1)*len(literal)//8] for i in range(8)]
+packets = []
+for rows in chunks:
+    by_text = defaultdict(list)
+    for path, text in rows:
+        by_text[text].append(path)
+    packets.append(sorted([paths, text] for text, paths in by_text.items()))
+def measure(packets):
+    assert sorted([p,t] for packet in packets for paths,t in json.loads(wire(packet)) for p in paths) == literal
+    sizes = [int(subprocess.check_output(["node", "-e", counter], input=wire(packet))) for packet in packets]
+    print(sum(map(len, packets)), sum(sizes), max(sizes))
+measure(packets)
+measure([grouped[i*len(grouped)//8:(i+1)*len(grouped)//8] for i in range(8)])
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
