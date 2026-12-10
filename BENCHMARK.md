@@ -12042,6 +12042,48 @@ for alt in (False, True):
     assert replay_bytes(threshold - 1, alt)[0] < 7637
 ```
 
+## How often does a saved answer already contain the complete source excerpt?
+
+The compact worker receipt preserves the answer and its source lines. Across 267 saved JSON files at the research revision below, 84 objects held a string answer and at least one nonblank source excerpt. Only 31 of 221 excerpts appeared verbatim in the corresponding answer. Fourteen answers contained every excerpt, six contained some, and 64 contained none. Dropping all excerpt text from those 84 receipts would therefore lose independently supplied source wording in 70 of them.
+
+The repeated excerpts accounted for 1,641 of 14,256 UTF-8 excerpt bytes. This is a count of text already present in the answer. It excludes JSON framing and the cost of any replacement reference. Even an exact quotation in an answer still needs a file and line number for the host to verify it. The sample counts saved objects and includes no measurement of a host's peak context or billed usage.
+
+Run from a Git checkout containing the pinned research commit.
+
+```sh
+python - <<'PY'
+import io, json, subprocess, zipfile
+from collections import Counter
+revision = 'e0234f62cddf7aff38b7b8e15b7727028aee184c'
+archive = subprocess.check_output(['git','archive','--format=zip',revision,'bench/receipts'])
+counts = Counter()
+def visit(value):
+    if isinstance(value, list):
+        for item in value: visit(item)
+    if not isinstance(value, dict): return
+    answer, rows = value.get('answer'), value.get('sourceLines')
+    if isinstance(answer, str) and isinstance(rows, list):
+        excerpts = [r['text'] for r in rows if isinstance(r,dict)
+                    and isinstance(r.get('text'),str) and r['text'].strip()]
+        if excerpts:
+            found = [text for text in excerpts if text in answer]
+            counts['records'] += 1
+            counts['excerpts'] += len(excerpts)
+            counts['repeated'] += len(found)
+            counts['allRepeated'] += len(found) == len(excerpts)
+            counts['noRepeats'] += not found
+            counts['textBytes'] += sum(len(text.encode()) for text in excerpts)
+            counts['repeatedBytes'] += sum(len(text.encode()) for text in found)
+    for item in value.values(): visit(item)
+with zipfile.ZipFile(io.BytesIO(archive)) as snapshot:
+    for name in sorted(snapshot.namelist()):
+        if name.endswith('.json'):
+            counts['files'] += 1
+            visit(json.loads(snapshot.read(name)))
+print(dict(counts))
+PY
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
