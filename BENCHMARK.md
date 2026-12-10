@@ -81114,3 +81114,44 @@ for policy,values in sizes.items():
 assert (len(sizes["shared"]), sum(sizes["shared"]), max(sizes["shared"])) == (15,4982,785)
 assert (len(sizes["separate"]), sum(sizes["separate"]), max(sizes["separate"])) == (37,9099,781)
 ```
+
+#### What does a prompt-review assignment cost when the worker has the manual?
+
+For the same 37 target prompts, separate transcripts cost 3,170 tokens in 37 messages. Sharing setup within each block costs 1,742 tokens in 15 messages. If the worker already has the pinned 3.12.1 archive and can read it locally, 15 messages containing only page paths, block numbers and target prompt numbers cost **205 tokens**. The largest message in each format is 233, 235 and 20 tokens respectively. Decoding the coordinates against the archive reproduces all 37 parsed command/output histories through the target prompts.
+
+The 1,537-token difference between the two grouped formats counts only the assignment bodies, including their final LF. A worker that reads a tool result into model context still has to process that result. Archive setup, tool calls, model usage and worker replies are outside these totals. Continue the shared-setup replay with js-tiktoken 1.0.21 available to Node.
+
+```python
+import subprocess
+bodies = defaultdict(list)
+with ZipFile(target) as archive:
+    root = "python-3.12.1-docs-html/"
+    for (page,number),text in after.items():
+        if (page,text) in old_pages:
+            continue
+        histories = list(prefixes(text))
+        ids = [i for i,h in enumerate(histories,1) if h not in prefixes_by_page[page]]
+        if not ids:
+            continue
+        for i in ids:
+            bodies["separate"].append(packet([page,number,i,histories[i-1]]).decode())
+        bodies["shared"].append(packet([page,number,ids,histories[ids[-1]-1]]).decode())
+        message = packet([page,number,ids]).decode()
+        bodies["coordinates"].append(message)
+        source_page,b,requested = json.loads(message)
+        html = PreBlocks()
+        html.feed(archive.read(root + source_page).decode("utf-8"))
+        html.close()
+        local = list(prefixes(html.blocks[b-1]))
+        assert [local[j-1] for j in requested] == [histories[i-1] for i in ids]
+
+tokenizer = """
+const fs = require('node:fs')
+const enc = require('js-tiktoken').getEncoding('o200k_base')
+for (const [policy,bodies] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8')))) {
+  const counts = bodies.map(body => enc.encode(body).length)
+  console.log(policy, counts.length, counts.reduce((a,b) => a+b,0), Math.max(...counts))
+}
+"""
+subprocess.run(["node","-e",tokenizer],input=json.dumps(bodies),text=True,check=True)
+```
