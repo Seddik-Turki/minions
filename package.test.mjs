@@ -923,7 +923,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const severityChild=[...directLinks].find(uri=>uri.startsWith(severity.uri+'/'));
     assert.ok(severityChild);
     const severityChildText=readBenchmark(severityChild).result.contents[0].text;
-    assert.ok(severityChildText.trim());
+    const childBytes=Buffer.byteLength(severityChildText);
+    assert.ok(severityChildText.includes('sidekick://benchmarks/replays/'));
+    assert.equal(benchmarkCli('read',severityChild,'--max-bytes',String(childBytes)),severityChildText);
+    assert.throws(()=>benchmarkCli('read',severityChild,'--max-bytes',String(childBytes-1)),
+      error=>error.status===1 && error.stdout==='' && error.stderr.includes(String(childBytes)));
     assert.ok(!overview.text.includes(severityChildText));
     assert.ok(benchmarkCli('read',severity.uri,'--overview').includes(']('+severityChild+')'));
     assert.deepEqual(JSON.parse(benchmarkCli('suggest','why did it')),[]);

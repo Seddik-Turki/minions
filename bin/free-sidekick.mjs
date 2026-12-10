@@ -1481,7 +1481,7 @@ else switch (command) {
         const files = options.receipts ? receiptFiles : replayFiles;
         writeRead(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri)))+'\n');
       } else if (options.overview || overviewUri) writeRead(benchmarkOverview(topic,true));
-      else writeRead(topic.markdown+topic.navigation+'\n');
+      else writeRead(topic.text);
       break;
     }
     const sections = await benchmarkSections().catch(reportCatalogError);
