@@ -16107,3 +16107,71 @@ print([sum(row) for row in counts], dict(swap_counts))
 assert [sum(row) for row in counts] == [6043, 1815, 2725]
 assert swap_counts == {"tested": 2310, "width rejected": 379, "wrong accepted": 1616, "changed peak": 70}
 ```
+
+## Which source locations need repair when a documentation anchor disappears?
+
+A worker can parse each target page once, check each distinct target and fragment once, and keep every referring anchor's source position. On npm 11.1.0's 85 packaged documentation pages, 1,101 eligible links resolve to 1,092 distinct page/fragment pairs. All anchors exist in the unmodified snapshot. Nine pairs each have two referring locations. All 1,101 eligible links point within their own page, so this archive checks repeated references on a page. Cross-page fan-out requires separate evidence.
+
+For a controlled regression, remove only the target anchor named `checking-your-version-of-npm-and-nodejs` from the parsed index of `configuring-npm/install.html`. One failed target check then identifies two referring tags, at line 153 column 126 and line 166 column 5. A queue retaining only one example per failed anchor would lose one repair location. The mutation simulates an anchor change after extraction and makes no claim about a broken published link.
+
+Run offline with `NPM_TGZ` pointing to the pinned archive. Include same-page and relative URLs with a nonempty fragment whose target resolves to a packaged HTML file. Match decoded fragments against HTML IDs or named anchors. Coordinates refer to the opening anchor tag, with one-based line and character column.
+
+```python
+import hashlib
+import os
+import posixpath
+import tarfile
+from collections import defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.anchors = set()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.anchors.add(attrs["id"])
+        if tag == "a" and attrs.get("name"):
+            self.anchors.add(attrs["name"])
+        if tag == "a" and attrs.get("href"):
+            self.links.append((*self.getpos(), attrs["href"]))
+
+archive = Path(os.environ["NPM_TGZ"])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+pages = {}
+with tarfile.open(archive) as tar:
+    for entry in tar:
+        if entry.name.startswith("package/docs/output/") and entry.name.endswith(".html"):
+            page = Page()
+            page.feed(tar.extractfile(entry).read().decode("utf-8"))
+            page.close()
+            pages[entry.name] = page
+
+jobs = defaultdict(list)
+for source, page in pages.items():
+    for line, col, href in page.links:
+        u = urlsplit(href)
+        if u.scheme or u.netloc or not u.fragment or u.path.startswith("/"):
+            continue
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(u.path))) if u.path else source
+        if target in pages:
+            jobs[target, unquote(u.fragment)].append((source, line, col+1))
+missing = {job: refs for job, refs in jobs.items() if job[1] not in pages[job[0]].anchors}
+print(len(pages), len(set(t for t, _ in jobs)), len(jobs), sum(map(len, jobs.values())),
+      len(missing), sum(map(len, missing.values())))
+shared = [(job, refs) for job, refs in jobs.items() if len(refs) > 1]
+job, refs = min(shared, key=lambda item: (-len(item[1]), item[0]))
+print(len(shared), job, sorted(refs))
+print(sum(source != target for (target, _), refs in jobs.items() for source, _, _ in refs))
+assert (len(pages), len(jobs), sum(map(len, jobs.values())), len(shared)) == (85, 1092, 1101, 9)
+assert not missing and all(source == target for (target, _), refs in jobs.items() for source, _, _ in refs)
+target, fragment = job
+pages[target].anchors.remove(fragment)
+repairs = [ref for (t, anchor), refs in jobs.items() if anchor not in pages[t].anchors for ref in refs]
+assert sorted(repairs) == [(target, 153, 126), (target, 166, 5)]
+```
