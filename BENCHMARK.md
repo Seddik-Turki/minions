@@ -43446,6 +43446,12 @@ for name, pin in sorted(pins.items(), key=lambda item: tuple(map(int, item[0].sp
 print(totals)
 ```
 
+### Can a wheel inventory use one email field for both author and maintainer?
+
+Run `python bench/survey-source-wheel-files.py --contacts` to inspect nine fixed project releases. The worker verifies each wheel against its PyPI release digest and returns that digest, each role's separate name field and every declared mailbox in field order. Seven wheels supplied an author declaration. Packaging 24.2, idna 3.10 and urllib3 2.3.0 put the author name in a mailbox display name. Certifi 2024.12.14, Requests 2.32.3 and Rich 13.9.4 used a separate author name and a bare mailbox. Pytest 8.3.4 supplied an author name without an author mailbox.
+
+Click 8.1.8 and Flask 3.1.0 supplied a maintainer mailbox and no author declaration. Filling the author slot from the maintainer in these two cases would invent an attribution. The reverse shortcut also loses information: urllib3 supplied one author mailbox and three maintainer mailboxes. A coordinator keeping only the first maintainer would drop two. These observations concern the sampled wheel metadata. A missing field leaves the role unknown in the artifact.
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.

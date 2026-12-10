@@ -1,6 +1,8 @@
 """Compare published pure-Python wheel and source archive members without installing code."""
 import argparse
+from email import policy
 from email.parser import BytesParser
+from email.utils import getaddresses
 import hashlib
 import io
 import json
@@ -44,11 +46,27 @@ def compare_package_files(project, source, wheel):
             "wheelOnly": sorted(installed.keys() - files.keys())}
 
 
-def compare(project, version, metadata_only=False):
+def wheel_contacts(files):
+    raw, = [data for path, data in files.items() if path.endswith(".dist-info/METADATA")]
+    headers = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)
+    result = {}
+    for role in ("Author", "Maintainer"):
+        values = headers.get_all(role + "-email", [])
+        people = getaddresses([str(value) for value in values])
+        result[role.lower()] = {"nameField": headers.get(role), "mailboxes": [
+            {"displayName": name, "address": address} for name, address in people]}
+    return result
+
+
+def compare(project, version, metadata_only=False, contacts_only=False):
     metadata = json.loads(fetch(f"https://pypi.org/pypi/{project}/{version}/json"))
-    source, = [f for f in metadata["urls"] if f["packagetype"] == "sdist"]
     wheel, = [f for f in metadata["urls"] if f["filename"].endswith("-none-any.whl")]
-    src, installed = members(source), members(wheel)
+    installed = members(wheel)
+    if contacts_only:
+        return {"project": project, "version": version, "wheelSha256": wheel["digests"]["sha256"],
+                **wheel_contacts(installed)}
+    source, = [f for f in metadata["urls"] if f["packagetype"] == "sdist"]
+    src = members(source)
     if metadata_only:
         wheel_meta, = [p for p in installed if p.endswith(".dist-info/METADATA")]
         result = {"project": project, "version": version}
@@ -69,6 +87,7 @@ def compare(project, version, metadata_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--contacts", action="store_true", help="Read declared author and maintainer fields in nine wheels")
     mode.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
     mode.add_argument("--requests-history", action="store_true", help="Compare 17 consecutive Requests releases")
     args = parser.parse_args()
@@ -84,6 +103,10 @@ if __name__ == "__main__":
             wheel = row["wheel"]["requiresDist"]
             row["sameHeaderList"] = source == wheel
             row["sameParsedRequirements"] = Counter(map(Requirement, source)) == Counter(map(Requirement, wheel))
+    elif args.contacts:
+        releases = RELEASES | {"requests": "2.32.3", "click": "8.1.8", "flask": "3.1.0",
+                               "pytest": "8.3.4", "rich": "13.9.4"}
+        results = [compare(name, version, contacts_only=True) for name, version in releases.items()]
     else:
         releases = RELEASES | {"requests": "2.28.2", "click": "8.1.7"} if args.dependencies else RELEASES
         results = [compare(name, version, args.dependencies) for name, version in releases.items()]
