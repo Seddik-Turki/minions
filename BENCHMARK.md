@@ -12050,6 +12050,53 @@ for day_number in range(7, 13):
               folded["201"][0], civil["201"][0])
 ```
 
+### Can a coordinator audit the service dates behind a trip-ID list?
+
+On December 9 and 10 the wrong-service-day shortcut above returns exactly the same trip IDs as the correct calendar-day selection. On each day, 535 after-midnight IDs occur on both adjacent service dates. Equality of all IDs and hourly counts cannot show which service occurrences the worker used. Tuesday has 490 overlapping overnight IDs but also 173 missing and 45 extra IDs under the shortcut, so a complete ID comparison catches Tuesday's error.
+
+A parent that holds the pinned trip start times and knows the target date can recover the correct occurrence date for each returned ID by subtracting the whole-day offset of its first scheduled departure. That reconstructs the expected dates but supplies no evidence of the worker's own date selection. To retain that evidence, ask for the IDs grouped by the service date the worker used. Both dates then travel once per reply.
+
+| December 2026 | Occurrences | Bare IDs, bytes | Date on every row, bytes | IDs grouped by date, bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 7 | 17,865 | 245,341 | 477,586 | 245,371 |
+| 8 | 16,751 | 206,999 | 424,762 | 207,029 |
+| 9 | 16,623 | 204,026 | 420,125 | 204,056 |
+| 10 | 16,625 | 204,082 | 420,207 | 204,112 |
+| 11 | 16,624 | 204,037 | 420,149 | 204,067 |
+| 12 | 12,193 | 146,072 | 304,581 | 146,102 |
+
+The two-group format adds 30 UTF-8 bytes per date over the bare list in this panel. The parent can compare the declared dates against its pinned schedule and detect a worker assigning all IDs to the current service day, even on Wednesday and Thursday. This checks the reported attribution. It does not reveal a worker's internal computation. Counts include one final LF per compact JSON reply.
+
+Continue the preceding replay:
+
+```python
+import json
+for day_number in range(7, 13):
+    day = date(2026, 12, day_number)
+    previous = day - timedelta(days=1)
+    now = day_starts(day)
+    before = {t for _, t, h in day_starts(previous) if h >= 24}
+    after = {t for _, t, h in now if h >= 24}
+    regular = {t for _, t, h in now if h < 24}
+    truth = {(previous, t) for t in before} | {(day, t) for t in regular}
+    assert not (before & regular)
+    ids = sorted(before | regular)
+    def wire(value):
+        return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+    packet = wire(ids)
+    recovered = {(day - timedelta(days=int(first[t][1].split(":")[0]) // 24), t)
+                 for t in json.loads(packet)}
+    assert recovered == truth
+    dated = wire([[d.strftime("%Y%m%d"), t] for d, t in sorted(truth)])
+    grouped = wire([[d.strftime("%Y%m%d"), sorted(group)] for d, group in [(previous, before), (day, regular)]])
+    assert {(date.fromisoformat(d), t) for d, group in json.loads(grouped) for t in group} == truth
+    folded_ids = regular | after
+    assert (folded_ids == set(ids)) == (day_number in (9, 10))
+    assert {(day, t) for t in folded_ids} != truth
+    print(day_number, len(before & after), len(before-after), len(after-before),
+          len(ids), len(packet), len(dated), len(grouped))
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
