@@ -78438,3 +78438,65 @@ print(len(subjects), len(by_subject), dict(sorted(hist.items())), dict(outcomes)
 print("example requiring all nine", examples[9, "pass"])
 assert sum(hist.values()) == 433 and hist[9] == 4
 ```
+
+## Can the host settle a combined walking target from rounded activity shares?
+
+Each UCI HAR test window has exactly one of six activity labels. Suppose a worker already supplied all six whole-percent shares and its exact participant total. For walking, walking upstairs and walking downstairs combined (labels 1–3), summing the three separate rounding intervals allows 1,346 through 1,410 windows. Using the three other activities as well tightens this to **1,353 through 1,409**. A 45.90% target requires 1,353 of the 2,947 windows, so the host can certify it without another worker reply.
+
+Apply the constraint separately for each participant. A group's count is at least its own lower bound and at least the participant total minus the other activities' upper bounds. Its upper bound is the smaller of its own maximum and the total minus the others' lower bounds. Add the participant bounds to obtain the pooled interval. Enumerating every compatible six-count vector for each participant independently verifies both endpoints. This calculation relies on an exhaustive, mutually exclusive label set and a shared denominator for all six reports.
+
+On targets spaced 0.01 percentage points apart, this resolves 27 of the 217 previously ambiguous walking thresholds. Across all 15 two-label groups it reduces unresolved group/threshold cases from 2,173 to 2,119. Across all 20 three-label groups the count falls from 4,344 to 3,800, counting complementary triples separately. For single labels, all 433 previously unresolved cases still need evidence. These results assume all six percentages are already available.
+
+Continue the previous activity-share replay.
+
+```python
+from itertools import product
+
+activities = sorted(set(labels))
+separate = Counter()
+joint = Counter()
+for person, counts in sorted(by_subject.items()):
+    n = sum(counts.values())
+    truth = tuple(counts[a] for a in activities)
+    ranges = []
+    for k in truth:
+        shown = (200*k + n) // (2*n)
+        feasible = [v for v in range(n+1) if (200*v+n)//(2*n) == shown]
+        ranges.append(range(min(feasible), max(feasible)+1))
+    candidates = [v for v in product(*ranges) if sum(v) == n]
+    assert truth in candidates
+    for i, (a, r) in enumerate(zip(activities, ranges)):
+        lo = max(r.start, n - sum(s.stop-1 for j,s in enumerate(ranges) if j != i))
+        hi = min(r.stop-1, n - sum(s.start for j,s in enumerate(ranges) if j != i))
+        assert (lo, hi) == (min(v[i] for v in candidates), max(v[i] for v in candidates))
+        separate[a, "lo"] += r.start
+        separate[a, "hi"] += r.stop-1
+        joint[a, "lo"] += lo
+        joint[a, "hi"] += hi
+    for size in (2, 3):
+        for subset in combinations(range(6), size):
+            other = set(range(6)) - set(subset)
+            low = sum(ranges[i].start for i in subset)
+            high = sum(ranges[i].stop - 1 for i in subset)
+            lo = max(low, n - sum(ranges[i].stop - 1 for i in other))
+            hi = min(high, n - sum(ranges[i].start for i in other))
+            projected = [sum(row[i] for i in subset) for row in candidates]
+            assert (min(projected), max(projected)) == (lo, hi)
+            key = tuple(activities[i] for i in subset)
+            for table, bounds in ((separate, (low, high)), (joint, (lo, hi))):
+                table[key, "lo"] += bounds[0]
+                table[key, "hi"] += bounds[1]
+def unresolved(table, a):
+    return {bp for bp in range(10001) if table[a,"lo"]*10000 < bp*len(labels) <= table[a,"hi"]*10000}
+for a in activities:
+    before, after = unresolved(separate,a), unresolved(joint,a)
+    assert after <= before
+    print(a, len(before), len(after), sorted(before-after))
+for size in (2, 3):
+    keys = list(combinations(activities, size))
+    print(size, sum(len(unresolved(separate,k)) for k in keys), sum(len(unresolved(joint,k)) for k in keys))
+walk = (1, 2, 3)
+print("walking", [t[walk, side] for t in (separate, joint) for side in ("lo","hi")],
+      len(unresolved(separate,walk)), len(unresolved(joint,walk)))
+assert joint[walk, "lo"] == (4590 * len(labels) + 9999) // 10000 == 1353
+```
