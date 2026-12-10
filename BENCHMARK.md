@@ -77383,3 +77383,11 @@ for i, (_, full, _) in enumerate(records):
 print(size,storage(periodic),storage((0,)),storage(tuple(range(len(records)))),[records[j][0] for j in starts])
 assert (size, storage(periodic), storage((0,))) == (10597, 10720, 3854)
 ```
+
+To request only the evidence a packaging reviewer needs, use the packaged CLI on local wheel files:
+
+```sh
+python bench/compare-wheel-headers.py PREVIOUS.whl TARGET.whl --field Classifier --field License-File
+```
+
+The output lists added and removed values for each changed header. It includes one occurrence per duplicate and uses lowercase header names. Omitting the field filter compares all headers, including Version. An empty JSON object means no selected header changed. The comparison excludes the description body and header ordering, and requires exactly one top-level metadata file per archive.

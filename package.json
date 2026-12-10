@@ -90,6 +90,7 @@
     "bench/check-rounded-accuracy.py",
     "bench/merge-har-confusion.py",
     "bench/check-wheel-records.py",
+    "bench/compare-wheel-headers.py",
     "bench/survey-wheel-payload-memory.py",
     "bench/survey-topic-discovery.mjs",
     "bench/compare-django-distributions.py",
