@@ -54,9 +54,9 @@ def align(reference, received):
     return {"rows": len(reference), "receivedToReference": mapping, "ambiguousGroups": ambiguous}
 
 
-def plan_next(reference, report, stream):
+def select_next(reference, report, stream):
     """Maximize newly distinguished pairs, using file order to break ties."""
-    best = None
+    best = best_values = None
     width = len(report["receivedToReference"])
     for row_id, values in probe_records(stream, width):
         if row_id in reference:
@@ -73,7 +73,34 @@ def plan_next(reference, report, stream):
                 positions.extend(group["received"])
         if separated and (best is None or separated > best["separatedPairs"]):
             best = {"rowId": row_id, "receivedPositions": sorted(positions), "separatedPairs": separated}
-    return best
+            best_values = values
+    return best, best_values
+
+
+def plan_next(reference, report, stream):
+    return select_next(reference, report, stream)[0]
+
+
+def apply_reply(reference, received, report, plan, values, stream):
+    if plan is None:
+        raise ValueError("No follow-up row was selected")
+    wanted = plan["receivedPositions"]
+    row_id = plan["rowId"]
+    records = probe_records(stream, len(wanted))
+    reply_id, answers = next(records)
+    if reply_id != row_id or next(records, None) is not None:
+        raise ValueError(f"Expected exactly one reply for row {row_id!r}")
+
+    # Resolved positions and constant groups need no worker lookup.
+    row = [values[col-1] if col is not None else None for col in report["receivedToReference"]]
+    for group in report["ambiguousGroups"]:
+        first, *rest = group["reference"]
+        if all(values[col-1] == values[first-1] for col in rest):
+            for pos in group["received"]:
+                row[pos-1] = values[first-1]
+    for pos, answer in zip(wanted, answers, strict=True):
+        row[pos-1] = answer
+    return align({**reference, row_id: values}, {**received, row_id: row})
 
 
 if __name__ == "__main__":
@@ -81,15 +108,24 @@ if __name__ == "__main__":
     parser.add_argument("reference")
     parser.add_argument("received")
     parser.add_argument("--plan-next", metavar="CANDIDATES", help="Choose a discriminating row from reference-order CSV")
+    parser.add_argument("--reply", metavar="CSV", help="Apply the selected row's values in requested position order")
     args = parser.parse_args()
+    if args.reply is not None and args.plan_next is None:
+        parser.error("--reply requires --plan-next")
     try:
         with open(args.reference, encoding="utf-8-sig", newline="") as first:
             reference = read_probe(first)
         with open(args.received, encoding="utf-8-sig", newline="") as second:
-            report = align(reference, read_probe(second))
+            received = read_probe(second)
+        report = align(reference, received)
         if args.plan_next is not None:
             with open(args.plan_next, encoding="utf-8-sig", newline="") as candidates:
-                report["nextProbe"] = plan_next(reference, report, candidates)
+                plan, values = select_next(reference, report, candidates)
+            if args.reply is None:
+                report["nextProbe"] = plan
+            else:
+                with open(args.reply, encoding="utf-8-sig", newline="") as reply:
+                    report = apply_reply(reference, received, report, plan, values, reply)
         print(json.dumps(report, separators=(",", ":")))
     except (ValueError, OSError, csv.Error) as error:
         sys.exit(str(error))

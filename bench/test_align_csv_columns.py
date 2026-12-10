@@ -38,3 +38,19 @@ class ColumnAlignmentTests(unittest.TestCase):
         for bad in ("r,x,x,x,z,wrong\n", "a,1,2\n", "a,1,2,3,4,5\na,1,2,3,4,5\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 plan(bad)
+
+    def test_sparse_reply_matches_full_row(self):
+        ref = {"s": ["x", "x", "x", "y", "y", "z"]}
+        received = {"s": ["y", "x", "z", "y", "x", "x"]}
+        report = tool["align"](ref, received)
+        plan, values = tool["select_next"](ref, report, io.StringIO("p,a,b,b,,,fixed\n"))
+        self.assertEqual(plan["receivedPositions"], [2, 5, 6])
+        def apply(text):
+            return tool["apply_reply"](ref, received, report, plan, values, io.StringIO(text))
+        full = tool["align"]({**ref, "p": values}, {**received, "p": ["", "b", "fixed", "", "a", "b"]})
+        self.assertEqual(apply("p,b,a,b\n"), full)
+        self.assertEqual(len(full["ambiguousGroups"]), 2)
+        for bad in ("", "q,b,a,b\n", "p,a,b\n", "p,a,b,b,b\n", "p,a,a,b\n",
+                    "p,b,a,b\nq,b,a,b\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                apply(bad)
