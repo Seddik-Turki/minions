@@ -73739,3 +73739,65 @@ for name, digest in pins.items():
     previous = files, modes, version, init_bytes
 print(dict(totals))
 ```
+
+## What does it cost to send one initializer diff with all affected importer names?
+
+For the pip 23.3 to 24.0 version-only edit above, the worker input can carry an ordered importer list, the changed initializer path with both SHA-256 digests, and its unified diff. Sending this body separately for each of the 264 additional importers takes 48,446 input-body tokens. One body listing every importer takes 2,947, a 93.9% reduction in serialized input. With a 512-token body budget, batches of eight fit throughout this case; the largest 32-importer batch exceeds the budget. Each format decoded to the same ordered assignments and exact diff.
+
+| Maximum importers per body | Bodies | Total tokens | Largest body |
+| ---: | ---: | ---: | ---: |
+| 1 | 264 | 48,446 | 189 |
+| 8 | 33 | 8,483 | 278 |
+| 32 | 9 | 4,331 | 572 |
+| 264 | 1 | 2,947 | 2,947 |
+
+These measurements apply when the worker reviews the shared source edit. An importer-specific behavior review may require additional source context. The replay counts each compact JSON body and its final LF separately with js-tiktoken 1.0.21 and o200k_base. It excludes prompts, outputs, and provider framing. Run from the package root with the wheel directory and the installed js-tiktoken package directory as arguments.
+
+```python
+import difflib
+import json
+import subprocess
+import sys
+from hashlib import sha256
+from pathlib import Path
+import runpy
+from zipfile import ZipFile
+
+directory, tokenizer = map(Path, sys.argv[1:3])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+member = "pip/__init__.py"
+wheels, source = [], []
+for version in ("23.3", "24.0"):
+    wheel = directory / f"pip-{version}-py3-none-any.whl"
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[wheel.name]
+    wheels.append(wheel)
+    with ZipFile(wheel) as archive:
+        source.append(archive.read(member))
+options = dict(shared_deltas=True, absolute_imports=True)
+_, direct = plan(*wheels, "pip", **options)
+changes, expanded = plan(*wheels, "pip", parent_initializers=True, **options)
+expected = [member, *(sha256(body).hexdigest() for body in source)]
+names = sorted(name for name, indices in expanded.items()
+               if name not in direct and [changes[i] for i in indices] == [tuple(expected)])
+assert len(names) == 264
+left, right = [body.decode().splitlines(keepends=True) for body in source]
+diff = "".join(difflib.unified_diff(left, right, fromfile="23.3/" + member, tofile="24.0/" + member))
+counter = """const fs=require('node:fs'), path=require('node:path');
+const dir=path.resolve(process.argv[1]);
+if (require(path.join(dir,'package.json')).version!=='1.0.21') process.exit(2);
+const enc=require(dir).getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(s=>enc.encode(s).length)));"""
+for width in (1, 8, 32, len(names)):
+    bodies = [json.dumps([names[i:i+width], expected, diff], separators=(",", ":")) + "\n"
+              for i in range(0, len(names), width)]
+    restored = []
+    for body in bodies:
+        group, entry, patch = json.loads(body)
+        assert entry == expected and patch == diff
+        restored.extend(group)
+    assert restored == names
+    tokens = json.loads(subprocess.check_output(["node", "-e", counter, str(tokenizer)],
+                                                input=json.dumps(bodies).encode()))
+    print(width, len(bodies), sum(tokens), max(tokens))
+```
