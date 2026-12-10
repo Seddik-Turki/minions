@@ -53591,6 +53591,51 @@ assert len(mapped) == len(set(mapped.values())) == 84
 print(len(mapped), len(new.keys() - old.keys() - set(mapped.values())))
 ```
 
+### Can an unchanged table of contents lead a worker to changed evidence?
+
+Across the two pinned npm manuals, all 1,216 shared heading blocks with identical normalized text also have identical ordered lists of link destinations. Following those links reveals a different result. Among 1,083 same-page fragment occurrences from those blocks that resolve to heading targets in both releases, 34 point to changed text. They lead from five source blocks to 34 distinct target blocks.
+
+For example, the table of contents on the npm-ls page retains its `#depth` link while the linked block changes the documented default from 1 to 0. A worker verifying where the link goes can reuse the source block. A worker verifying what the linked section says needs the target block as well. The counts cover one hop through same-page fragments to headings. External URLs and links to non-heading elements are outside this check.
+
+Continue the earlier npm heading inventory replay that defines `Blocks`, `old`, `new` and `shared`.
+
+```python
+class Destinations(Blocks):
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if self.parts is not None and tag == "a" and "href" in dict(attrs):
+            self.parts.append(dict(attrs)["href"])
+
+    def handle_data(self, data):
+        pass
+
+def destinations(filename):
+    rows = {}
+    with tarfile.open(filename) as archive:
+        for member in archive:
+            if member.name.startswith("package/docs/output/") and member.name.endswith(".html"):
+                p = Destinations()
+                p.feed(archive.extractfile(member).read().decode("utf-8"))
+                p.close()
+                rows.update({(member.name, anchor): tuple(values) for anchor,values in p.blocks.items()})
+    return rows
+
+a, b = map(destinations, sys.argv[1:])
+assert a.keys() == old.keys() and b.keys() == new.keys()
+from urllib.parse import unquote
+edges = []
+for k in sorted(shared):
+    if old[k] == new[k] and a[k] == b[k]:
+        for href in a[k]:
+            target = (k[0], unquote(href[1:]))
+            if href.startswith("#") and target in shared:
+                edges.append((k,target))
+stale = [(k,t) for k,t in edges if old[t] != new[t]]
+assert all(a[k] == b[k] for k in shared if old[k] == new[k])
+print(len(edges), len(stale), len({k for k,t in stale}), len({t for k,t in stale}))
+assert (len(edges),len(stale),len({k for k,t in stale}),len({t for k,t in stale})) == (1083,34,5,34)
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
