@@ -60348,6 +60348,53 @@ for manifests, files in [(a, old), (b, new)]:
 assert inventories[0] == inventories[1]
 ```
 
+### Can a worker stop at unchanged command launchers when reviewing a release?
+
+A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
+
+A concrete omission limits what that scan can certify. The same `lib/cli.js` constructs the path to `lib/cli/entry.js` and loads it with `require(cliEntry)`. The latter file also changed. Its diff removes a lint comment and a blank line. A worker can cite this as a missed file change without claiming the command behaved differently. For this pair of releases, an empty literal-reference queue is insufficient evidence for closing a command-behavior review.
+
+Continue the executable-inventory replay. This text scan starts from regular entry files, follows quoted relative `require(...)` spellings in `.js` and `.cjs` files, and checks only the listed filename candidates within the owning package. It does not parse JavaScript, follow computed paths or traverse other packages.
+
+```python
+import posixpath
+from collections import deque
+literal = re.compile(rb"""\brequire\(\s*(['"])(\.{1,2}/[^'"\r\n]+)\1\s*\)""")
+with tarfile.open(sys.argv[2]) as archive:
+    members = {m.name:m for m in archive if m.isfile()}
+    found = {}
+    for (root, command), (entry, _) in sorted(inventories[1].items()):
+        todo = deque([[entry]])
+        seen = {entry}
+        hits = []
+        while todo:
+            chain = todo.popleft()
+            last = chain[-1]
+            rel = str(PurePosixPath(last).relative_to(root))
+            if old[root].get(rel) != new[root][rel]:
+                hits.append(chain)
+            if not last.endswith((".js", ".cjs")):
+                continue
+            for _, spec in literal.findall(archive.extractfile(members[last]).read()):
+                path = posixpath.normpath(posixpath.join(posixpath.dirname(last), spec.decode("utf-8")))
+                for candidate in (path, path + ".js", path + ".json", path + "/index.js"):
+                    if candidate not in members:
+                        continue
+                    if candidate.startswith(str(root)+"/") and candidate[len(str(root))+1:] in new[root] and candidate not in seen:
+                        seen.add(candidate)
+                        todo.append(chain + [candidate])
+                    break
+        if hits:
+            found[root, command] = {chain[-1] for chain in hits}
+    expected = {"package/lib/cli/validate-engines.js", "package/package.json"}
+    assert found == {(base.parent, cmd): expected for cmd in ("npm", "npx")}
+    entry = "lib/cli/entry.js"
+    bridge = archive.extractfile(members["package/lib/cli.js"]).read()
+    assert b"'cli/entry.js'" in bridge and b"require(cliEntry)" in bridge
+    assert old[base.parent][entry] != new[base.parent][entry]
+    print(len(inventories[1]), len(found), sorted(expected), entry)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
