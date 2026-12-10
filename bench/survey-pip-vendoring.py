@@ -253,11 +253,27 @@ def parsed_python_member(directory, version, member):
     return wheel, ast.parse(source, filename=member), decoded_source_lines(source)
 
 
-def matching_source_lines(directory, version, member, quote, previous=None, following=None, *, at_file_end=False):
-    wheel, source = read_python_member(directory, version, member)
+def physical_source_lines(source):
     lines = decoded_source_lines(source)
     if lines[-1] == "":
         lines.pop()  # Exclude the split sentinel; keep physical blank lines.
+    return lines
+
+
+def python_source_line(directory, version, member, line):
+    if not re.fullmatch(r"[1-9][0-9]*", line):
+        raise ValueError("expected a one-based line number")
+    _, source = read_python_member(directory, version, member)
+    lines = physical_source_lines(source)
+    row = int(line)
+    if row > len(lines):
+        raise ValueError(f"line outside source: {row}")
+    return {"version": version, "member": member, "line": row, "text": lines[row - 1]}
+
+
+def matching_source_lines(directory, version, member, quote, previous=None, following=None, *, at_file_end=False):
+    wheel, source = read_python_member(directory, version, member)
+    lines = physical_source_lines(source)
     matches = [i + 1 for i, line in enumerate(lines) if line == quote
                and (not at_file_end or i == len(lines)-1)
                and (previous is None or (i > 0 and lines[i-1] == previous))
@@ -2684,6 +2700,8 @@ if __name__ == "__main__":
     next_context = parser.add_mutually_exclusive_group()
     next_context.add_argument("--at-file-end", action="store_true", help="require the last physical line of the member")
     next_context.add_argument("--following-line", help="require this exact immediately following physical line")
+    comparisons.add_argument("--python-source-line", nargs=3, metavar=("VERSION", "MEMBER", "LINE"),
+                             help="quote a whole Python source line by its one-based physical line number")
     comparisons.add_argument("--python-source-span", nargs=4, metavar=("VERSION", "MEMBER", "START", "END"),
                              help="quote a Python source span using AST LINE:BYTE_COLUMN positions (end exclusive)")
     comparisons.add_argument("--main-guard-lines", nargs=2, metavar=("VERSION", "MEMBER"),
@@ -2903,6 +2921,11 @@ if __name__ == "__main__":
             result = matching_source_lines(args.directory, *args.match_source_line,
                                            previous=args.previous_line, following=args.following_line,
                                            at_file_end=args.at_file_end)
+        except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
+    elif args.python_source_line:
+        try:
+            result = python_source_line(args.directory, *args.python_source_line)
         except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
             parser.error(str(error))
     elif args.python_source_span:
