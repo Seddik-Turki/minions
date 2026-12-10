@@ -1,5 +1,6 @@
 """Locate a declared dependency in a packed npm installation without extracting files."""
 import argparse
+import hashlib
 import json
 from pathlib import PurePosixPath
 import re
@@ -9,18 +10,28 @@ import tarfile
 INSTALLATION = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
 
 
-def load_manifests(filename):
+def load_manifests(filename, expected_sha256=None):
     manifests = {}
-    with tarfile.open(filename, "r|*") as archive:
-        for member in archive:
-            if not INSTALLATION.fullmatch(member.name):
-                continue
-            if not member.isfile() or member.name in manifests:
-                raise ValueError(f"Expected one regular manifest at {member.name}")
-            manifest = json.load(archive.extractfile(member))
-            if not isinstance(manifest, dict):
-                raise ValueError(f"Expected a manifest object at {member.name}")
-            manifests[member.name] = manifest
+    with open(filename, "rb") as raw:
+        if expected_sha256 is not None:
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+                raise ValueError("Expected a 64-digit SHA-256 hex digest")
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+                digest.update(chunk)
+            if digest.hexdigest() != expected_sha256.lower():
+                raise ValueError("Archive SHA-256 differs from the expected digest")
+            raw.seek(0)
+        with tarfile.open(fileobj=raw, mode="r|*") as archive:
+            for member in archive:
+                if not INSTALLATION.fullmatch(member.name):
+                    continue
+                if not member.isfile() or member.name in manifests:
+                    raise ValueError(f"Expected one regular manifest at {member.name}")
+                manifest = json.load(archive.extractfile(member))
+                if not isinstance(manifest, dict):
+                    raise ValueError(f"Expected a manifest object at {member.name}")
+                manifests[member.name] = manifest
     return manifests
 
 
@@ -53,11 +64,13 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("requester", help="archive member path ending in package.json")
     parser.add_argument("dependency")
+    parser.add_argument("--expect-archive-sha256", metavar="HEX",
+                        help="verify the complete archive bytes before resolving a citation")
     parser.add_argument("--follow", action="append", default=[], metavar="NAME",
                         help="follow a dependency from the preceding result; repeat for more hops")
     args = parser.parse_args()
     try:
-        manifests = load_manifests(args.archive)
+        manifests = load_manifests(args.archive, args.expect_archive_sha256)
         requester = args.requester
         hops = []
         for name in [args.dependency, *args.follow]:
