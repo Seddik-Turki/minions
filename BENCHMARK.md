@@ -16632,3 +16632,28 @@ assert (max(row[1] for row in counts), max(row[3] for row in counts)) == (53, 8)
 reissued = {received: reordered}
 assert reissued[json.loads(assignments[-1][3])[0]] == reordered
 ```
+
+## How many saved log probes would fit a published compute allowance?
+
+The community directory lists providers alongside open-weight models and local tools. To estimate a connected account's capacity, start with the provider's own allowance and the recorded input and output of a task. On December 10, 2026, Cloudflare documented 10,000 free Workers AI Neurons per day, resetting at 00:00 UTC. For `@cf/openai/gpt-oss-120b`, its table listed 31,818 Neurons per million input tokens and 68,182 per million output tokens. [Community directory](https://github.com/12britz/awesome-free-models) / [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+Two saved, accepted Groq GPT-OSS-120B log probes consumed 1,192 input / 257 output tokens and 1,193 input / 296 output tokens. At the published Cloudflare rates those exact workloads would use 55.45 and 58.14 Neurons, respectively. An otherwise unused daily allowance would cover 180 repetitions of the first workload or 171 of the second. The receipts establish token volumes on Groq. This calculation assumes those volumes carry over unchanged, no retries beyond the recorded requests, and no other usage. It measures neither live Cloudflare throughput nor a monthly token entitlement. A provider directory alone does not establish a per-account pool of ten billion tokens.
+
+Run from the package root. Integer arithmetic below retains the published input and output rates until the final task count.
+
+```python
+import json
+from pathlib import Path
+
+rows = []
+for fixture in ("unrecovered-job-first-position", "unrecovered-job-matched"):
+    receipt = json.loads(Path(f"bench/receipts/{fixture}.json").read_text(encoding="utf-8"))
+    run, = [r for r in receipt["runs"] if r["served"] == {"provider": "groq", "model": "openai/gpt-oss-120b"}]
+    attempt, = run["attempts"]
+    assert run["verified"] and attempt["usageComplete"] and attempt["requests"] == 2
+    i, o = attempt["inputTokens"], attempt["outputTokens"]
+    micro_neurons = i * 31818 + o * 68182
+    rows.append((i, o, micro_neurons, 10000 * 1000000 // micro_neurons))
+print(rows)
+assert rows == [(1192, 257, 55449830, 180), (1193, 296, 58140746, 171)]
+```
