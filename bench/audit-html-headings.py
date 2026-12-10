@@ -150,8 +150,10 @@ class LinkedHeadings(HeadingInventory):
 
 
 class BlockReader(Outline):
-    def __init__(self, scope, number):
+    def __init__(self, scope, number, find_digest=None):
         super().__init__(scope)
+        self.find_digest = find_digest.lower() if find_digest is not None else None
+        self.matches = []
         self.number = number
         self.count = 0
         self.parts = None
@@ -164,9 +166,9 @@ class BlockReader(Outline):
         if self.parts is not None:
             raise ValueError("Nested pre element inside selected block")
         self.count += 1
-        if self.count == self.number:
+        if self.find_digest is not None or self.count == self.number:
             line, column = self.getpos()
-            self.block = {"number": self.number, "line": line, "column": column + 1}
+            self.block = {"number": self.count, "line": line, "column": column + 1}
             self.parts = []
 
     def handle_data(self, data):
@@ -176,7 +178,11 @@ class BlockReader(Outline):
     def handle_endtag(self, tag):
         if tag == "pre" and self.parts is not None:
             text = "".join(self.parts)
-            self.block.update(text=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest())
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            if self.find_digest is None:
+                self.block.update(text=text, sha256=digest)
+            elif digest == self.find_digest:
+                self.matches.append(self.block)
             self.parts = None
         super().handle_endtag(tag)
 
@@ -203,9 +209,14 @@ def main():
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
     mode.add_argument("--read-block", type=int, metavar="N",
                       help="return the Nth pre element in scope, counting from one")
+    mode.add_argument("--find-block-sha256", metavar="HEX",
+                      help="return the numbers and positions of all blocks with this decoded-text SHA-256")
     parser.add_argument("--expect-block-sha256", metavar="HEX",
                         help="require the SHA-256 of decoded block text encoded as UTF-8")
     args = parser.parse_args()
+    block_mode = args.read_block is not None or args.find_block_sha256 is not None
+    if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
+        parser.error("--find-block-sha256 requires a 64-digit hex digest")
     if args.read_block is not None and args.read_block < 1:
         parser.error("--read-block requires a positive block number")
     if args.expect_block_sha256 is not None:
@@ -217,8 +228,8 @@ def main():
         parser.error("--parent-heading requires --find-heading")
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
-    if args.read_block is not None:
-        report = BlockReader(args.scope, args.read_block)
+    if block_mode:
+        report = BlockReader(args.scope, args.read_block, args.find_block_sha256)
     elif args.fragment_links:
         report = LinkedHeadings(args.scope)
     elif args.inventory or args.find_heading is not None:
@@ -226,7 +237,7 @@ def main():
     else:
         report = Outline(args.scope)
     try:
-        with args.page.open(encoding="utf-8", newline="" if args.read_block is not None else None) as source:
+        with args.page.open(encoding="utf-8", newline="" if block_mode else None) as source:
             for line in source:
                 report.feed(line)
         report.close()
@@ -234,6 +245,9 @@ def main():
         parser.exit(1, f"{error}\n")
     if args.require_main and report.landmarks == 0:
         parser.exit(1, f"{args.page}: no main landmark found\n")
+    if args.find_block_sha256 is not None:
+        print(json.dumps({"matches": report.matches}))
+        return
     if args.read_block is not None:
         if report.block is None:
             parser.exit(1, f"Requested block {args.read_block}, found {report.count} in scope\n")

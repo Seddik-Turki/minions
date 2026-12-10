@@ -96,6 +96,22 @@ class HeadingAuditTest(unittest.TestCase):
                 run = subprocess.run([*cmd, *args], capture_output=True)
                 self.assertEqual((run.returncode, run.stdout), (code, b""))
 
+    def test_find_block_digest_reports_all_positions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_bytes(b"<pre>A&amp;B\r\n</pre>\n<main><pre>A&amp;B\r\n</pre>\n"
+                             b"<pre>other</pre><pre><b>A</b>&amp;B\r\n</pre></main>")
+            cmd = [sys.executable, Path(__file__).with_name("audit-html-headings.py"), page,
+                   "--scope", "main", "--find-block-sha256"]
+            digest = hashlib.sha256(b"A&B\r\n").hexdigest()
+            result = json.loads(subprocess.check_output([*cmd, digest.upper()]))
+            self.assertEqual(result["matches"], [{"number": 1, "line": 3, "column": 7},
+                                                 {"number": 3, "line": 5, "column": 17}])
+            self.assertEqual(json.loads(subprocess.check_output([*cmd, "0" * 64])), {"matches": []})
+            for args in [["bad"], [digest, "--read-block", "1"], [digest, "--expect-block-sha256", digest]]:
+                run = subprocess.run([*cmd, *args], capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (2, b""))
+
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

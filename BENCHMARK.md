@@ -79918,6 +79918,8 @@ print(examples)
 
 For a review of the **PY_START and PY_RESUME** callback, the evidence points to target block **3**. The matching unit is the event label and signature together. Old block 2 sits in a list item whose first paragraph reads `PY_START and PY_RESUME:`. In 3.12.1 the same paragraph introduces block 3. Block 9 repeats the exact signature under a different event, `INSTRUCTION:`. A worker checking only the block digest would accept either. Both bodies have SHA-256 `5007b0280ca6487de9d5242c5f02c69464003d19004b2833cea6b6ea4f86179e`.
 
+Workers can locate these candidates with `python bench/audit-html-headings.py PAGE.html --scope main --find-block-sha256 5007b0280ca6487de9d5242c5f02c69464003d19004b2833cea6b6ea4f86179e`. The reply lists block 2 at line 456 in 3.12.0, and blocks 3 and 9 at lines 566 and 601 in 3.12.1. Each match includes its one-based opening-tag column. Use `--read-block` with the same `--expect-block-sha256` to retrieve a candidate; an empty matches array means the specified scope contained no exact text match.
+
 For a coordinator with the old event label, this resolves the sole discretionary occurrence match in the preceding two-manual alignment. Reuse the PY_START/PY_RESUME signature review for block 3 and queue block 9 for a review of its own event. With that evidence the conservative queue falls from 49 to **48 target occurrences**. A review of broader callback semantics still depends on the relevant descriptions and implementation. The replay checks the example and label as documented; it does not execute a callback.
 
 Run with the two pinned manuals in release order. This page-specific parser takes the first paragraph of the enclosing list item as the label and preserves the decoded block text exactly.
