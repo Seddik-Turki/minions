@@ -3096,7 +3096,7 @@ test('connect preserves an existing fallback choice and defaults only new projec
       {cwd:home,env:isolated,encoding:'utf8'});
     const pluginInstructions=globalConnect('claude');
     assert.match(pluginInstructions,/"registered": false/);
-    assert.match(pluginInstructions,/\/plugin marketplace add seddik-degla-ai\/minions\s/);
+    assert.match(pluginInstructions,/\/plugin marketplace add Seddik-Turki\/minions\s/);
     assert.match(pluginInstructions,/\/plugin install free-sidekick@free-sidekick\s/);
     assert.equal(await readFile(path.join(home,'.free-sidekick','fallback-policy'),'utf8'),'FreeOnly');
     assert.match(globalConnect('codex'),/"registered": true/);

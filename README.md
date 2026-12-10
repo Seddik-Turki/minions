@@ -129,7 +129,7 @@ If GitHub returns 404 while signed out, use a checkout you already have or sign 
 
 **Instructions for the host agent**
 
-1. **Locate the requested revision.** Record the absolute path to the user’s project and check for Node.js 22+. Start with the supplied Minions checkout. Otherwise look nearby for `bin/free-sidekick.mjs` and confirm the Git origin points to `github.com/seddik-degla-ai/minions` over HTTPS or SSH. For a branch link, match the full branch name with `git branch --show-current`. For a commit link, match the SHA with `git rev-parse HEAD`. If no checkout matches, clone the requested revision into a stable directory outside the user’s project. Both hosts use that path to launch Minions. [Project install](#project-install-for-codex-or-claude-code)
+1. **Locate the requested revision.** Record the absolute path to the user’s project and check for Node.js 22+. Start with the supplied Minions checkout. Otherwise look nearby for `bin/free-sidekick.mjs` and confirm the Git origin points to `github.com/Seddik-Turki/minions` over HTTPS or SSH. For a branch link, match the full branch name with `git branch --show-current`. For a commit link, match the SHA with `git rev-parse HEAD`. If no checkout matches, clone the requested revision into a stable directory outside the user’s project. Both hosts use that path to launch Minions. [Project install](#project-install-for-codex-or-claude-code)
 2. **Connect a free worker.** From the Minions checkout, run `node bin/free-sidekick.mjs connect --workspace "<project>" --host codex --fallback FreeOnly`. Substitute the project’s absolute path. Use `--host claude` for Claude Code. If the user specified a provider or local runtime, use its connection mode from the start.
 3. **Check the receipt.** Look for `verified: true`, the serving provider and model, and the current host in `registeredHosts`. If the probe fails, use the reported reason and `node bin/free-sidekick.mjs doctor --workspace "<project>"` to choose the next step.
 4. **Verify from the host.** If registration succeeded but the delegation tool is missing, report the successful probe and ask the user to reopen the project. Once the tool appears, delegate a short synthetic log from that project. Check the returned citation against its source line before reporting setup complete.
@@ -145,7 +145,7 @@ bundle failed exit 17
 <details>
 <summary>GitHub returns 404 or asks for credentials</summary>
 
-Report the inaccessible URL and ask for an accessible checkout or repository access. Git alone is sufficient. For HTTPS, inspect the effective credential helpers with `git config --show-scope --get-all credential.helper`. A configured helper can still require private browser sign-in. With multiple GitHub accounts, a known username in `https://USERNAME@github.com/seddik-degla-ai/minions.git` can select the intended account. Keep tokens out of URLs and chat.
+Report the inaccessible URL and ask for an accessible checkout or repository access. Git alone is sufficient. For HTTPS, inspect the effective credential helpers with `git config --show-scope --get-all credential.helper`. A configured helper can still require private browser sign-in. With multiple GitHub accounts, a known username in `https://USERNAME@github.com/Seddik-Turki/minions.git` can select the intended account. Keep tokens out of URLs and chat.
 
 </details>
 
@@ -205,7 +205,7 @@ Use the provider dashboard to check your remaining allowance before a large batc
 Run these commands inside Claude Code:
 
 ```text
-/plugin marketplace add seddik-degla-ai/minions
+/plugin marketplace add Seddik-Turki/minions
 /plugin install free-sidekick@free-sidekick
 ```
 
@@ -216,12 +216,12 @@ For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path i
 ### Project install for Codex or Claude Code
 
 ```sh
-git clone --branch codex/launch-build-log-replay --single-branch https://github.com/seddik-degla-ai/minions.git
+git clone --branch codex/launch-build-log-replay --single-branch https://github.com/Seddik-Turki/minions.git
 cd minions
 node bin/free-sidekick.mjs install --workspace "/path/to/your/project" --fallback FreeOnly
 ```
 
-For a GitHub link ending in a full commit SHA, use `git clone --no-checkout https://github.com/seddik-degla-ai/minions.git minions` in place of the branch clone. Run `git -C minions checkout --detach FULL_COMMIT_SHA`, substituting the SHA from the link. Confirm `git -C minions rev-parse HEAD` prints that SHA before running the install command from the checkout. Keep the checkout in its final location because both hosts launch the server from that path.
+For a GitHub link ending in a full commit SHA, use `git clone --no-checkout https://github.com/Seddik-Turki/minions.git minions` in place of the branch clone. Run `git -C minions checkout --detach FULL_COMMIT_SHA`, substituting the SHA from the link. Confirm `git -C minions rev-parse HEAD` prints that SHA before running the install command from the checkout. Keep the checkout in its final location because both hosts launch the server from that path.
 
 On Windows, pass the folder the same way, for example `--workspace "C:\Users\you\projects\my app"`. `install` only registers the project; it does not test a worker. With `FreeOnly`, Minions reports when its workers are unavailable. Choose a worker from the checkout before starting the host.
 

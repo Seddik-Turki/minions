@@ -639,7 +639,7 @@ async function install(options) {
     }
     if (hosts.includes('claude')) {
       console.log('For all projects, run these commands inside Claude Code:');
-      console.log('  /plugin marketplace add seddik-degla-ai/minions');
+      console.log('  /plugin marketplace add Seddik-Turki/minions');
       console.log('  /plugin install free-sidekick@free-sidekick');
       console.log('If GitHub authentication is unavailable, open Claude Code in a clean Minions checkout and use /plugin marketplace add . for the first command.');
     }

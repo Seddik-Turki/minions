@@ -14,7 +14,7 @@ You can connect a hosted free provider or use a tool-capable model on your own m
 
 ## Before publishing
 
-December 10 launch check. Signed-out requests to the repository homepage, GitHub repository API and exact checkout below each returned HTTP 404. The public community-directory link returned HTTP 200 in the same check. All 301 release tests passed in a clean export of the linked revision, including the tokenizer test. Both offline demos also passed from a fresh install of its tarball. Recheck public access before including the setup invitation. [Locally tested checkout](https://github.com/seddik-degla-ai/minions/tree/ae48d1039c8535e945ea24c74fee180bf00a05aa)
+December 10 launch check on the former work repository. The checkout link below now points to the personal repository. Signed-out requests to the repository homepage, GitHub repository API and exact checkout below each returned HTTP 404. The public community-directory link returned HTTP 200 in the same check. All 301 release tests passed in a clean export of the linked revision, including the tokenizer test. Both offline demos also passed from a fresh install of its tarball. Recheck public access before including the setup invitation. [Locally tested checkout](https://github.com/Seddik-Turki/minions/tree/ae48d1039c8535e945ea24c74fee180bf00a05aa)
 
 The post above is ready to copy while the checkout is private or unavailable. To include setup instructions, first verify that both the tested commit URL and the README setup link open while signed out. Then append this invitation followed by the exact tested commit URL.
 
