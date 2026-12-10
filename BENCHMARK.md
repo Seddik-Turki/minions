@@ -7722,6 +7722,16 @@ for matches in (lookup(), lookup("--token-budget", "32768,4096")):
     print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
 ```
 
+### Which SiliconFlow listings merit a free-worker probe?
+
+On the pinned December 9 catalog, the command below selected three model keys under `siliconflow-cn`: `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B` and `Qwen/Qwen3.5-4B`. Each advertised tool calling, was not marked deprecated and listed zero for every published price. These observations apply to the China provider ID.
+
+```sh
+free-sidekick discover leads --provider siliconflow-cn --all-prices-zero --exclude-deprecated --expected-catalog-sha256 c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e catalog.json
+```
+
+As checked December 10, SiliconFlow's China documentation says access to all free models requires identity verification and free-model calls appear at zero cost on the account bill. Its API guide documents function calling. For onboarding, have the user verify eligibility on the provider's site before attempting a tool call with an exact model ID. The documentation describes throughput limits; a tokens-per-minute ceiling alone supplies no monthly entitlement. No authenticated inference or account verification was performed in this study. [SiliconFlow account and rate limits](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation) and [function calling](https://docs.siliconflow.cn/docs/userguide/guides/function-calling)
+
 ### Does a directory's monthly credit claim apply to a new Hugging Face worker?
 
 On December 10, 2026, the community directory listed $0.10 per month for a free Hugging Face account. Hugging Face's own Inference Providers pricing table listed no included monthly credits for free users and required a credit purchase to use the service on that plan. The $2 monthly allowance applied to PRO subscribers. For a host budgeting a new free account, the documented recurring allowance contributes zero. [Community directory](https://github.com/12britz/awesome-free-models#-free-api-providers) and [Hugging Face pricing](https://huggingface.co/docs/inference-providers/pricing)
