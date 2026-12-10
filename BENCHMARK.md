@@ -77005,6 +77005,10 @@ For example, pip 20.2 removed `# type: ignore` from the definition of `next_phas
 
 Run with Python 3.12 and the pinned wheel directory. Added and removed paths fall outside the same-path comparison.
 
+Among the remaining same-tree changes, 23 file pairs retained the same nonempty directive inventory. Eight changed the physical lines carrying directives. All eight retained the same enclosing AST statement indices for each directive, as did the other 15 pairs. In pip 20.2 to 20.3, for example, `expected_type = six.string_types  # type: ignore` in `pip/_internal/models/direct_url.py` moved from line 41 to 39. A worker can refresh that citation and report the matching assignment without inferring a new type-checking decision from the line change alone.
+
+The replay compares multisets of (comment text, enclosing statement indices) only after the full default trees match. A synthetic control moves a suppression between two assignments and verifies the statement check catches it. Multiple directives on the same multiline statement can share an enclosing signature; this is a review aid rather than a proof of identical checker behavior.
+
 ```python
 import ast, hashlib, io, re, runpy, sys, tokenize
 from collections import Counter
@@ -77024,6 +77028,19 @@ def inspect_source(data):
                 if t.type == tokenize.COMMENT and directive.match(t.string)]
     return hashlib.sha256(tree.encode()).digest(), tuple(sorted(comments))
 
+def locations(data):
+    statements = [s for s in ast.walk(ast.parse(data)) if isinstance(s, ast.stmt)]
+    lines, owners = [], []
+    for t in tokenize.tokenize(io.BytesIO(data).readline):
+        if t.type != tokenize.COMMENT or not directive.match(t.string):
+            continue
+        line = t.start[0]
+        lines.append((t.string, line))
+        enclosing = tuple(i for i, s in enumerate(statements) if s.lineno <= line <= s.end_lineno)
+        owners.append((t.string, enclosing))
+    return sorted(lines), sorted(owners)
+
+position_counts, traces = Counter(), {}
 stats, examples = Counter(), []
 old = {}
 for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
@@ -77041,6 +77058,13 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
             stats["unparsed"] += 1
         elif a == b:
             stats["same AST"] += 1
+            if before == after and before:
+                left, a_scopes = locations(old[p])
+                right, b_scopes = locations(new[p])
+                outcome = left != right, a_scopes != b_scopes
+                position_counts[outcome] += 1
+                if outcome not in traces:
+                    traces[outcome] = (name.split("-")[1], p, sorted((Counter(right)-Counter(left)).elements())[:1])
             if before != after:
                 stats["directive inventory changed"] += 1
                 examples.append((name.split("-")[1], p, list((Counter(after)-Counter(before)).elements())[:1],
@@ -77049,4 +77073,10 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(stats)
 print(examples[:3])
 assert stats == {"changed": 3448, "same AST": 589, "directive inventory changed": 13}
+print(position_counts)
+assert position_counts == {(False, False): 15, (True, False): 8}
+first = b"x = 1  # type: ignore\ny = 2\n"
+second = b"x = 1\ny = 2  # type: ignore\n"
+assert inspect_source(first) == inspect_source(second)
+assert locations(first)[1] != locations(second)[1]
 ```
