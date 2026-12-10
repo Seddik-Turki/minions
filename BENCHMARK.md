@@ -8130,6 +8130,43 @@ for (const keepProvider of [false, true]) {
 JS
 ```
 
+### Does a provider have one worker that meets both the price and input requirements?
+
+A host assigning a screenshot needs one tool-calling listing that both advertises image input and quotes zero base input and output prices. Scanning all 329 provider IDs in the pinned catalog, including integrated providers, shows how many extra providers a host would accept by checking those conditions independently.
+
+| Required input | Providers passing separate checks | Providers with a matching listing | Extra providers |
+| --- | ---: | ---: | ---: |
+| Image | 61 | 56 | 5 |
+| PDF | 32 | 17 | 15 |
+| Audio | 30 | 11 | 19 |
+
+For example, `obscurify` had one tool-calling listing with zero base prices, `deepseek/deepseek-v4-flash`. Its one audio-capable tool-calling listing was `google/gemini-3.8-flash`. A host sending a recording for transcription would need to continue its search. These figures use advertised base prices and inputs across all listings, including deprecated models. Account access and successful inference require separate checks.
+
+The replay reads the provider roster from the snapshot and lets the discovery CLI evaluate each provider. A failed lookup contributes to the last column only when both of its separate counts are positive.
+
+```sh
+node --input-type=module - "$CATALOG" <<'JS'
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+const file = process.argv[2];
+const providers = Object.keys(JSON.parse(readFileSync(file, 'utf8')));
+assert.equal(providers.length, 329);
+const digest = 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e';
+for (const [input, matches, extras] of [['image',56,5], ['pdf',17,15], ['audio',11,19]]) {
+  const args = ['bin/free-sidekick.mjs', 'discover', 'leads', '--include-integrated', '--summary',
+    '--expected-catalog-sha256', digest, '--input-modality', input,
+    ...providers.flatMap(id => ['--provider', id]), file];
+  const {lookups} = JSON.parse(execFileSync(process.execPath, args, {encoding:'utf8'}));
+  const eligible = lookups.filter(row => row.status === 'eligible-listings');
+  const extra = lookups.filter(({counts}) =>
+    counts?.toolCallingWithZeroTokenPrices > 0 && counts.toolCallingWithRequestedInputs > 0);
+  assert.deepEqual([lookups.length, eligible.length, extra.length], [329, matches, extras]);
+  console.log(input, eligible.length + extra.length, eligible.length, extra.length);
+}
+JS
+```
+
 ### Can one provider's tool-call flag qualify another provider for a handoff?
 
 In the same pinned catalog, 94 of 4,227 exact model keys had listings that explicitly disagreed about tool calling. Across those 94 keys, 383 listings advertised support and 124 reported no support. A coordinator that treats one positive listing as evidence for every provider of that key would mark all 124 as tool-capable. For example, `llmgateway-providers` advertised tools for `moonshot/kimi-k2.5` and `merge-gateway` reported no support for that exact key. For a task that needs a worker to read a file, use the chosen provider's listing and verify that route with a tool call. The replay compares catalog declarations only.
