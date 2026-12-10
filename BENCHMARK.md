@@ -20749,6 +20749,60 @@ assert json.loads(result.stdout) == {
     "totals": [10950, 9855, 9855, 9855, 13140], "oneTokenPremiumDays": 1095}
 ```
 
+#### What if a run of missing delays crosses a worker boundary?
+
+On February 8 at Newark, splitting the scheduled roster after flight position 270 gives the first worker a peak of 70 and the second a peak of 71. The first roster ends with 70 consecutive flights with blank arrival delays and the second starts with 71. Together those flights form the daily maximum of **141**. For two ordered, adjacent shards, the left worker can return its peak and trailing run length, and the right worker its peak and leading run length. The coordinator takes the largest of the two peaks and the sum of the two boundary lengths. Every run lies inside one shard or crosses that single boundary.
+
+The replay tests all **335,681** nonempty two-way splits of the 1,095 airport-days. Taking only the larger peak understates the result at 915 splits across 168 days. At minimum runs of 3, 5 and 10, this would miss an alert at 71, 58 and 16 splits respectively. Those are split counts; several cuts can affect the same day. With a fixed midpoint split, only LaGuardia on February 9 was understated (89 versus 94). The boundary-length calculation recovered the direct-scan peak at every cut. Both workers need the same schedule ordering, including the numeric flight-ID tie-break, and the coordinator must know their shards meet without a gap or overlap.
+
+Append this block to the preceding flight replay. The forward and reverse passes compute the two worker replies for every possible split in linear time per day.
+
+```python
+def prefix_runs(flags):
+    # Entry i describes the first i positions: maximum run and trailing run.
+    result = [(0, 0)]
+    for flag in flags:
+        best, trailing = result[-1]
+        trailing = trailing + 1 if flag else 0
+        result.append((max(best, trailing), trailing))
+    return result
+
+cuts = undercounts = affected_days = midpoint_misses = 0
+worst = midpoint_example = None
+missed_alerts = dict.fromkeys((3, 5, 10), 0)
+for key, rows in sorted(days.items()):
+    ordered = sorted(rows)
+    flags = [row[2] for row in ordered]
+    truth = longest(flags)
+    left = prefix_runs(flags)
+    right = prefix_runs(reversed(flags))
+    missed_today = False
+    for cut in range(1, len(rows)):
+        left_peak, suffix = left[cut]
+        right_peak, prefix = right[len(rows) - cut]
+        peaks_only = max(left_peak, right_peak)
+        restored = max(peaks_only, suffix + prefix)
+        assert restored == truth
+        cuts += 1
+        if peaks_only < truth:
+            undercounts += 1
+            missed_today = True
+            if cut == len(rows) // 2:
+                midpoint_misses += 1
+                midpoint_example = (key, cut, peaks_only, truth)
+            for k in missed_alerts:
+                missed_alerts[k] += peaks_only < k <= truth
+            difference = truth - peaks_only
+            if worst is None or difference > worst[0]:
+                worst = (difference, key, cut, left_peak, right_peak, suffix, prefix, truth)
+    affected_days += missed_today
+print(cuts, undercounts, affected_days, midpoint_misses, worst, midpoint_example, missed_alerts)
+assert (cuts, undercounts, affected_days, midpoint_misses) == (335681, 915, 168, 1)
+assert worst == (70, ("EWR", 2, 8), 270, 70, 71, 70, 71, 141)
+assert midpoint_example == (("LGA", 2, 9), 89, 89, 94)
+assert missed_alerts == {3: 71, 5: 58, 10: 16}
+```
+
 #### Can a worker return exact flight IDs without the coordinator's ordered roster?
 
 Send the first selected flight ID followed by positive differences between successive sorted IDs. The receiver reconstructs the IDs by cumulative addition. With this convention agreed for every array, all 1,095 airport-day replies cost **28,840 body tokens**, down from 37,295 for explicit IDs (22.7% fewer). The decoder recovered all 9,430 missing-delay IDs without any airport-day roster. It still needs the export identity to look those IDs up.
