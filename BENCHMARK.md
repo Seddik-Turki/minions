@@ -50563,6 +50563,59 @@ assert review(("mag","depth")) == {"mag":490, "depth":26}
 assert review(("depth","mag")) == {"mag":486, "depth":29}
 ```
 
+#### Which field reviews can a coordinator reuse after tightening the magnitude cutoff?
+
+Keep the USGS snapshot, 70 km depth limit, and 19% target fixed. Increase the minimum magnitude from 5 to 5.001. Of 518 newly requested field decisions, **517** have the same event ID and field name as an earlier reply. Reusing those replies by key and answering the one new field correctly gives **1,221** qualifying events and a pass. Reviewing against the new cutoff gives **859** and a fail. Among the shared keys, 365 magnitude answers changed. A changed field verdict need not change the event verdict because depth can already disqualify the event.
+
+| New minimum magnitude | Requested fields | Shared keys | Safely reusable by the rule below | Fresh field checks | Verified event count | Count from key-only reuse |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5.001 | 518 | 517 | 125 | 393 | 859 | 1,221 |
+| 5.01 | 516 | 491 | 99 | 417 | 859 | 1,221 |
+| 5.1 | 336 | 109 | 39 | 297 | 858 | 902 |
+
+With stable underlying measurements, an earlier negative magnitude answer remains negative under a tighter minimum. A depth answer remains valid because its cutoff is unchanged. Reuse just those shared answers and review the rest. The replay reconstructs the exact report in all three cases. Key-only reuse at 5.1 happens to produce the right aggregate fail verdict while overstating the qualifying count by 44. This is a simulated review using the recorded measurements as adjudications.
+
+From the package root, continue with the pinned `path` from the depth replay:
+
+```python
+import csv, runpy
+from decimal import Decimal
+from pathlib import Path
+
+audit = runpy.run_path(str(Path("bench/check-csv-joint-rate.py")))["audit"]
+def run(cutoff, replies=None):
+    with path.open(encoding="utf-8", newline="") as stream:
+        return audit(stream, [("mag",cutoff)], 19, [], at_most=[("depth","70")],
+                     error_columns=[("mag","magError"), ("depth","depthError")],
+                     review_id="id", field_replies=replies)
+
+with path.open(encoding="utf-8", newline="") as stream:
+    values = {r["id"]: (Decimal(r["mag"]), Decimal(r["depth"])) for r in csv.DictReader(stream)}
+
+def answers(target, cutoff):
+    return {(r["id"],field): (values[r["id"]][0] >= Decimal(cutoff) if field == "mag"
+                               else values[r["id"]][1] <= 70)
+            for r in target["reviewRows"] for field in r["fields"]}
+old = answers(run("5"), "5")
+for cutoff in ("5.001", "5.01", "5.1"):
+    new = answers(run(cutoff), cutoff)
+    common = old.keys() & new.keys()
+    flipped = sorted(k for k in common if old[k] != new[k])
+    safe = {k for k in common if k[1] == "depth" or not old[k]}
+    assert all(old[k] == new[k] for k in safe)
+    def merged(reuse):
+        return [[*k,old[k] if k in reuse else v] for k,v in new.items()]
+    good, stale = run(cutoff,merged(set())), run(cutoff,merged(common))
+    assert run(cutoff,merged(safe)) == good
+    assert good["confirmedYes"] == sum(m >= Decimal(cutoff) and d <= 70 for m,d in values.values())
+    expected = {"5.001":(518,517,365,125,859,1221), "5.01":(516,491,365,99,859,1221),
+                "5.1":(336,109,44,39,858,902)}
+    assert (len(new),len(common),len(flipped),len(safe),good["confirmedYes"],stale["confirmedYes"]) == expected[cutoff]
+    print("safe reuse and fresh fields",len(safe),len(new)-len(safe))
+    print(cutoff,len(old),len(new),len(common),len(flipped),good["confirmedYes"],stale["confirmedYes"],
+          good["verdict"],stale["verdict"],flipped[:1])
+```
+
 #### Can a current earthquake export reconstruct a past briefing?
 
 A worker preparing a retrospective can count events by occurrence time. A worker reconstructing what an analyst could see at an earlier cutoff also needs a version of the catalog available then. In the pinned December 7 export of 2024 earthquakes, every one of the 6,397 records has a last update more than 30 days after the event. This describes the latest versions in this export. Earlier bulletins could have appeared within minutes. The CSV does not contain their publication times or values. [USGS definitions of event time and last update](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#updated)
