@@ -81967,3 +81967,75 @@ groups = sum(2 * r[1].bit_length() for r in rows)
 assert len(rows) == 26 and totals == [10866, 3448, 10484, 10484]
 print(totals, groups, [r for r in rows if min(r[3:]) < r[1]])
 ```
+
+#### Can wheel RECORD sizes narrow an exact changed-file audit?
+
+Across 26 adjacent pip upgrades, 3,197 of 3,448 changed Python file occurrences had a different byte length. The remaining 251 required a content check. For example, `pip/__init__.py` changed on entry to pip 20.1 while staying at 453 bytes. Treating equal size as proof of reuse would miss it.
+
+Both parties know the ordered roster of retained paths, and the coordinator has their old lengths and SHA-256 digests. A worker can send the new lengths in roster order as unsigned base-128 varints. The coordinator can then request SHA-256 digests for equal-length files only. Across 10,866 retained file occurrences the two replies took 23,273 bytes for sizes and 245,408 bytes for digests, or 268,681 bytes versus 347,712 bytes for direct digests. That saves 79,031 reply bytes (22.7%). The count excludes requests and framing. A worker that already holds the previous lengths can select the second reply locally, as the replay does. This protocol identifies changed paths; it does not supply the new digests for length-changing files. Additions and deletions are outside the retained roster.
+
+The replay checks every selected RECORD entry against the archived source bytes, decodes the two replies against the previous inventory and compares the resulting changed paths with a full hash comparison on each upgrade. Pass the pinned wheel directory as the first argument.
+
+```python
+import base64
+import csv
+import hashlib
+import io
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = {}
+totals = [0] * 6
+first = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as z:
+        record, = [p for p in z.namelist() if p.endswith(".dist-info/RECORD")]
+        current = {}
+        for member, digest, size in csv.reader(io.StringIO(z.read(record).decode("utf-8"))):
+            if member.startswith("pip/") and member.endswith(".py"):
+                data = z.read(member)
+                h = hashlib.sha256(data).digest()
+                assert digest == "sha256=" + base64.urlsafe_b64encode(h).decode().rstrip("=")
+                assert int(size) == len(data) and member not in current
+                current[member] = (len(data), h)
+        assert set(current) == {p for p in z.namelist() if p.startswith("pip/") and p.endswith(".py")}
+    paths = sorted(current.keys() & previous.keys())
+    same = [p for p in paths if current[p][0] == previous[p][0]]
+    hidden = [p for p in same if current[p][1] != previous[p][1]]
+    if hidden and first is None:
+        first = (name.split("-")[1], hidden[0], current[hidden[0]][0])
+    sizes = bytearray()
+    for p in paths:
+        n = current[p][0]
+        while n >= 128:
+            sizes.append((n & 127) | 128)
+            n >>= 7
+        sizes.append(n)
+    hashes = io.BytesIO(b"".join(current[p][1] for p in same))
+    stream = io.BytesIO(sizes)
+    recovered = set()
+    for p in paths:
+        length = shift = 0
+        while True:
+            byte, = stream.read(1)
+            length |= (byte & 127) << shift
+            if byte < 128:
+                break
+            shift += 7
+        if length != previous[p][0] or hashes.read(32) != previous[p][1]:
+            recovered.add(p)
+    assert not stream.read() and not hashes.read()
+    assert recovered == {p for p in paths if current[p][1] != previous[p][1]}
+    size_bytes = len(sizes)
+    metrics = [len(paths), len(paths) - len(same), len(hidden), size_bytes,
+               size_bytes + 32 * len(same), 32 * len(paths)]
+    totals = [a + b for a, b in zip(totals, metrics, strict=True)]
+    previous = current
+assert totals == [10866, 3197, 251, 23273, 268681, 347712]
+print(totals, first)
+```
