@@ -80340,3 +80340,66 @@ for width in (1,2,4,8,16,32,64,128):
     costs = [tokenize(bodies) if bodies else 0 for bodies in (replies,requests,refinements)]
     print(width,len(uncertain),len(requests),costs,sum(costs),sorted(uncertain))
 ```
+
+#### Can exact monthly counts beat the rounded protocol in a single round?
+
+Yes. The previous exact baseline sent confirmed on-time and late counts for each active carrier. Since the coordinator already knows the number of scheduled flights, late and unknown counts convey the same information. Sending those two numbers directly takes **776 tokens** across the 12 monthly replies, already below the rounded protocol's 796 tokens including retries. Encoding each late/unknown pair as a single integer reduces this to **527 tokens**, with no refinement requests. All 185 carrier-month triples reconstruct exactly, so the same replies support new punctuality percentage targets with the same definition of a qualifying flight.
+
+| Counts transmitted | Arrays of pairs | Flat list of counts | One integer per pair (largest monthly reply) |
+| --- | ---: | ---: | ---: |
+| On time and late | 869 | 869 | 634 (55) |
+| On time and unknown | 845 | 845 | 606 (53) |
+| Late and unknown | 776 | 776 | 527 (47) |
+
+For a pair `a,b`, group it by the total `s = a+b` and send `s*(s+1)//2 + b`. Six late flights and one unknown produce 29. The decoder finds the triangular number 28, recovers one unknown and six late flights, and subtracts seven from the scheduled count to recover on-time flights. The integer code is the same for each column choice. Its token count depends on which counts are typically small in the data.
+
+The benchmark charges each compact JSON reply separately, including its final LF, using js-tiktoken 1.0.21 and o200k_base. Workers and coordinator share the selected encoding, snapshot, schedule sizes and sorted monthly carrier rosters. The counts exclude initial task instructions and transport framing. Run after the monthly verdict replay with the pinned CSV.
+
+```python
+import json, subprocess
+from math import isqrt
+
+def wire(value):
+    return json.dumps(value,separators=(",",":")) + "\n"
+
+def rank(a,b):
+    total = a+b
+    return total*(total+1)//2+b
+
+def unrank(value):
+    total = (isqrt(8*value+1)-1)//2
+    b = value-total*(total+1)//2
+    return total-b,b
+
+fields = ("yes","no","unknown")
+packets = defaultdict(list)
+for month in range(1,13):
+    carriers = sorted(c for c in groups if month in groups[c])
+    counts = [groups[c][month] for c in carriers]
+    for i,j in ((0,1),(0,2),(1,2)):
+        pairs = [(row[fields[i]],row[fields[j]]) for row in counts]
+        for form in ("pairs","flat","rank"):
+            if form == "pairs":
+                body = wire(pairs)
+                decoded = json.loads(body)
+            elif form == "flat":
+                body = wire([v for pair in pairs for v in pair])
+                values = json.loads(body)
+                decoded = zip(values[::2],values[1::2],strict=True)
+            else:
+                body = wire([rank(a,b) for a,b in pairs])
+                decoded = map(unrank,json.loads(body))
+            packets[fields[i]+"+"+fields[j]+" "+form].append(body)
+            for row,(a,b) in zip(counts,decoded,strict=True):
+                recovered = [0,0,0]
+                recovered[i], recovered[j] = a,b
+                recovered[3-i-j] = row.total()-a-b
+                assert recovered == [row[f] for f in fields]
+js = ("const e=require('js-tiktoken').getEncoding('o200k_base');"
+      "for(const [k,v] of Object.entries(JSON.parse(require('fs').readFileSync(0,'utf8')))){"
+      "const t=v.map(x=>e.encode(x).length);console.log(k,t.reduce((a,b)=>a+b,0),Math.max(...t));}")
+subprocess.run(["node","-e",js],input=json.dumps(packets),text=True,check=True)
+for a in range(100):
+    for b in range(100):
+        assert unrank(rank(a,b)) == (a,b)
+```
