@@ -46,6 +46,13 @@ test('research search locates real headings in the bundled benchmark', () => {
   assert.equal(JSON.parse(run('no-such-heading-zzzz').stdout).total,0);
   assert.equal(run().status,1);
   let page=JSON.parse(run('worker').stdout);
+  const first = JSON.parse(run('worker','--limit','1').stdout);
+  assert.deepEqual(first.matches,page.matches.slice(0,1));
+  assert.equal(first.total,page.total);
+  assert.equal(first.nextAfterLine,first.matches[0].line);
+  const second = JSON.parse(run('worker','--after-line',String(first.nextAfterLine),'--limit','1').stdout);
+  assert.deepEqual(second.matches,page.matches.slice(1,2));
+  for(const bad of ['0','21','1.5','bogus']) assert.equal(run('worker','--limit',bad).status,1);
   const total=page.total, seen=[];
   assert.ok(total>20);
   while(true) {
@@ -2521,7 +2528,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/section/{line}{?sha256,maxBytes}','text/markdown'],['sidekick://research/search{?q,afterLine,maxBytes}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/section/{line}{?sha256,maxBytes}','text/markdown'],['sidekick://research/search{?q,afterLine,maxBytes,limit}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 

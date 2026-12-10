@@ -35,7 +35,9 @@ function checkBudget(maxBytes, limitName) {
     throw new RangeError(limitName + ' requires a nonnegative safe integer');
 }
 
-export async function searchBenchmark(query, after='0', maxBytes, limitName='maxBytes') {
+export async function searchBenchmark(query, after='0', maxBytes, limitName='maxBytes', limit=20) {
+  if (!/^[0-9]+$/.test(limit) || Number(limit)<1 || Number(limit)>20)
+    throw new RangeError('Search limit must be an integer from 1 through 20');
   checkBudget(maxBytes,limitName);
   const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if(!terms.length) throw new RangeError('Supply at least one benchmark heading word');
@@ -54,7 +56,7 @@ export async function searchBenchmark(query, after='0', maxBytes, limitName='max
     }
     total++;
     if(section.line<=afterLine) continue;
-    if(matches.length<20) {
+    if(matches.length<Number(limit)) {
       text ??= lines.slice(section.line-1,section.endLine).join('');
       const digest=sha256(text);
       matches.push({...section,bytes:Buffer.byteLength(text),sha256:digest,uri:sectionPrefix+section.line+'?sha256='+digest});
