@@ -65120,6 +65120,17 @@ Use `--plan-next candidates.csv` to scan additional rows in reference-column ord
 
 When the worker is known to preserve all 540 columns and only their order is unknown, the coordinator can infer one position per tied group by elimination. Training row 86 then needs 73 returned values across 62 groups (135 positions); test row 158 needs 102 across 82 groups (184 positions). These counts are minimal for individual cell lookups on the chosen second row: leaving two positions unread in any group permits swapping their assignments. This shortcut assumes the same permutation across rows. A dropped or duplicated column can invalidate the inferred value at the unread position. The default planner requests the full split groups.
 
+How much does the follow-up cost once both message bodies are counted? In this replay each side already has the same numbered seed window in its own column order and agrees on three-decimal numeric equality (including signed zero). The worker can derive the positions locally: skip the last occurrence of every seed value, then return the remaining second-row values in received-column order. A value that occurs only once needs no reply. The coordinator derives the same slots and validates the reconstructed permutation against the fixture.
+
+| Request policy | Train request + reply bytes | Test request + reply bytes |
+| --- | ---: | ---: |
+| All 540 positions | 11 + 4,745 = 4,756 | 12 + 4,738 = 4,750 |
+| List every tied position | 512 + 1,198 = 1,710 | 716 + 1,644 = 2,360 |
+| List positions after omitting one per group | 267 + 649 = 916 | 389 + 914 = 1,303 |
+| Derive the same positions from the seed | 14 + 649 = 663 | 15 + 914 = 929 |
+
+Each request includes the second-row ID. Each reply contains decimal strings so trailing zeros survive serialization. Counts cover compact UTF-8 JSON plus a final LF per message. The initial seed exchange, split identity, shared decoding instructions and transport framing are outside these totals. This is a benchmark protocol for a known permutation.
+
 Continue the full-matrix alias replay:
 
 ```python
@@ -65171,6 +65182,41 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
         tied = [len(g) for g in buckets.values() if len(g) > 1]
         assert (sum(tied), len(tied), queried) == ((135,62,73) if split == "train" else (184,82,102))
         print(split, sum(tied), len(tied), queried)
+        def body(obj):
+            return (json.dumps(obj, separators=(",", ":")) + "\n").encode("utf-8")
+
+        modes = ("all", "tied", "omit-last", "derive")
+        for mode in modes:
+            if mode == "all":
+                wanted = list(range(len(received)))
+            else:
+                wanted = sorted(p for group in positions.values() if len(group) > 1
+                                for p in (group if mode == "tied" else group[:-1]))
+            request = body([second_row, mode if mode in ("all","derive") else [p+1 for p in wanted]])
+            row_id, selector = json.loads(request)
+            assert row_id == second_row
+            if selector == "derive":
+                # Worker has its own seed row in export order.
+                last = {seed_value: p for p, (seed_value, _) in enumerate(received)}
+                selected = [p for p, (v, _) in enumerate(received) if p != last[v]]
+            elif selector == "all":
+                selected = range(len(received))
+            else:
+                selected = [i-1 for i in selector]
+            reply = body([str(received[p][1]) for p in selected])
+            answers = dict(zip(wanted, map(Decimal, json.loads(reply)), strict=True))
+            decoded = [None] * len(received)
+            for v, slots in positions.items():
+                by_value = {second[col-1]: col for col in buckets[v]}
+                for pos in slots:
+                    if pos in answers:
+                        decoded[pos] = by_value.pop(answers[pos])
+                remaining = [pos for pos in slots if pos not in answers]
+                if remaining:
+                    (pos,) = remaining
+                    (decoded[pos],) = by_value.values()
+            assert decoded == permuted
+            print(split, mode, len(request), len(reply), len(request) + len(reply))
 ```
 
 #### Can sensor feature names serve as unique column IDs?
