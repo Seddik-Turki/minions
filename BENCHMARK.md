@@ -81295,3 +81295,39 @@ for name, pin in pins.items():
 print("number of declared paths per vendor match", sorted(audit.items()))
 assert audit == {1:74, 2:8}
 ```
+
+#### Which declaration corresponds to a notice when two vendor paths have identical bytes?
+
+In the four pinned pip wheels with vendored notices, prefixing the installed member path with `src/` gives exactly one `License-File` header for every one of the 82 occurrences. Each declared copy also matches the installed file byte for byte. All eight digest ambiguities come from the same two paths: `tomli/LICENSE` and `tomli_w/LICENSE` under `pip/_vendor/`, in each of four releases. Picking the lexically first equal body would cite the `tomli` declaration for the `tomli_w` member four times. Keeping the installed member path resolves all eight for this layout.
+
+For a worker reporting the corresponding source path, verify both the header and the body under the metadata directory. The `src/` mapping here is an observed pip layout. A missing matching declaration in another project would require further investigation. Continue the vendor notice replay with the pinned wheel directory.
+
+```python
+totals = Counter()
+ties = Counter()
+for name,pin in pins.items():
+    wheel = Path(sys.argv[1])/name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    root = "pip-"+name.split("-")[1]+".dist-info/"
+    with ZipFile(wheel) as z:
+        members = set(z.namelist())
+        headers = BytesParser().parsebytes(z.read(root+"METADATA"), headersonly=True)
+        fields = headers.get_all("License-File",[])
+        for member in sorted(members):
+            if not (member.startswith("pip/_vendor/") and
+                    re.fullmatch(r"(?:licen[sc]e|copying|notice)(?:[._-].+)?",member.split("/")[-1],re.I)):
+                continue
+            field = "src/"+member
+            assert fields.count(field) == 1
+            body = z.read(member)
+            assert z.read(root+"licenses/"+field) == body
+            matches = sorted(f for f in fields if z.read(root+"licenses/"+f) == body)
+            totals["verified"] += 1
+            if len(matches) > 1:
+                totals["ambiguous"] += 1
+                totals["wrong lexical first"] += matches[0] != field
+                ties[tuple(matches)] += 1
+print(totals,ties)
+assert totals == {"verified":82,"ambiguous":8,"wrong lexical first":4}
+assert ties == {("src/pip/_vendor/tomli/LICENSE","src/pip/_vendor/tomli_w/LICENSE"):8}
+```
