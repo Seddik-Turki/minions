@@ -61,6 +61,8 @@ def main():
     parser.add_argument("model", help="exact, case-sensitive catalog model key")
     parser.add_argument("--input-per-output", nargs=2, type=ratio, default=(1, 10),
                         metavar=("LOW", "HIGH"), help="inclusive input/output token ratios (default: 1 10)")
+    parser.add_argument("--provider", action="append", metavar="ID",
+                        help="restrict comparison to this exact catalog provider ID (repeatable)")
     parser.add_argument("--single-provider-outage", action="store_true",
                         help="also retain every cheapest offer after one provider ID disappears")
     parser.add_argument("--expected-sha256", help="verify the source snapshot before reading offers")
@@ -73,14 +75,23 @@ def main():
         digest = hashlib.sha256(raw).hexdigest()
         if args.expected_sha256 is not None and args.expected_sha256.lower() != digest:
             raise ValueError("Catalog SHA-256 differs from the expected digest")
-        prices = offers(json.loads(raw, parse_int=Decimal, parse_float=Decimal), args.model)
+        catalog = json.loads(raw, parse_int=Decimal, parse_float=Decimal)
+        prices = offers(catalog, args.model)
+        scope = {}
+        if args.provider:
+            providers = set(args.provider)
+            missing = sorted(providers.difference(catalog))
+            if missing:
+                raise ValueError("Unknown catalog provider IDs: " + ", ".join(missing))
+            prices = {p: pair for p, pair in prices.items() if p in providers}
+            scope["providers"] = sorted(providers)
         rates = {p: tuple(map(Fraction, pair)) for p, pair in prices.items()}
         normal = cheapest(rates, low, high)
         keep = set(normal)
         if args.single_provider_outage:
             for lost in normal:
                 keep.update(cheapest({p: v for p, v in rates.items() if p != lost}, low, high))
-        print(json.dumps({"catalogSha256": digest, "model": args.model,
+        print(json.dumps({"catalogSha256": digest, "model": args.model, **scope,
                           "inputPerOutput": [str(low), str(high)],
                           "singleProviderOutage": args.single_provider_outage, "pricedOffers": len(prices),
                           "offers": [[p, *map(str, prices[p])] for p in sorted(keep)]}, separators=(",", ":")))

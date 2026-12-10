@@ -1,4 +1,8 @@
+import json
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 from decimal import Decimal
 from fractions import Fraction
@@ -15,6 +19,26 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(choose(rates, 1, 10), {"a", "b", "c"})
         self.assertEqual(choose(rates, 1, 1), {"a"})
         self.assertEqual(choose(rates, 2, 2), {"a", "b", "c"})
+
+    def test_provider_scope_before_ranking_and_recovery(self):
+        catalog = {p: {"models": {"M": {"tool_call": True, "cost": {"input": n, "output": n}}}}
+                   for n, p in enumerate(("free", "primary", "backup"))}
+        catalog["empty"] = {"models": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.json"
+            path.write_text(json.dumps(catalog))
+            cli = [sys.executable, str(Path(__file__).with_name("shortlist-model-prices.py")), str(path), "M"]
+            scope = ["--provider", "backup", "--provider", "primary", "--provider", "backup"]
+            result = json.loads(subprocess.check_output(cli + scope))
+            self.assertEqual(result["providers"], ["backup", "primary"])
+            self.assertEqual(result["pricedOffers"], 2)
+            self.assertEqual(result["offers"], [["primary", "1", "1"]])
+            recovery = json.loads(subprocess.check_output(cli + scope + ["--single-provider-outage"]))
+            self.assertEqual(recovery["offers"], [["backup", "2", "2"], ["primary", "1", "1"]])
+            self.assertEqual(json.loads(subprocess.check_output(cli + ["--provider", "empty"]))["offers"], [])
+            typo = subprocess.run(cli + ["--provider", "Primary"], capture_output=True)
+            self.assertEqual(typo.returncode, 1)
+            self.assertEqual(typo.stdout, b"")
 
     def test_literal_rates_and_tool_flag(self):
         rows = {"a": (True, Decimal("1e-400")), "b": (True, "0"), "c": (1, Decimal(0)),

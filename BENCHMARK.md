@@ -9393,7 +9393,7 @@ print(sorted(rates['deepseek-ai/DeepSeek-V3']))
 
 ### Can a worker shortlist every cheapest provider before it knows the exact token mix?
 
-From the package root, run `python bench/shortlist-model-prices.py catalog.json MODEL --input-per-output 1 10`. The command returns the snapshot digest and each retained provider with its base input and output price strings. Add `--single-provider-outage` to include fallback offers. An empty list means no matching tool-capable listing supplied two usable base rates.
+From the package root, run `python bench/shortlist-model-prices.py catalog.json MODEL --input-per-output 1 10`. The command returns the snapshot digest and each retained provider with its base input and output price strings. Add `--single-provider-outage` to include fallback offers. Repeat `--provider ID` for the exact providers available to the coordinator. This restricts both the price ranking and the simulated outages before any offer is discarded. An empty list means no matching tool-capable listing supplied two usable base rates.
 
 Suppose the coordinator already knows the exact model key and a range for input tokens per output token. A worker holding the price table can discard a provider when its base price exceeds some competitor's price at every ratio in that range. For each provider, intersect the ratios where it beats or ties each competitor. Keep any nonempty interval, including a single point, to preserve every tied provider.
 
