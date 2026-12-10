@@ -16576,3 +16576,59 @@ assert (len(md), len(keys), len(refs), len({row[2] for row in refs})) == (83, 15
 assert counts == {(True, True): 30, (False, False): 1}
 assert exceptions == [("package/docs/content/configuring-npm/folders.md", 82, "tmp")]
 ```
+
+## What does it cost a monthly worker to echo a roster-bound assignment ID?
+
+On the 420 pinned flight assignments, bare integer masks cost 1,507 reply tokens. Echoing the SHA-256 assignment ID from the recovery guide as a hex string raises the total to 17,788. Encoding the same digest in unpadded URL-safe base64 costs 14,643. A coordinator-issued string ticket from `"1"` through `"420"` costs 2,767 tokens including the masks. The largest single reply was 53 tokens with the hex digest and eight with the ticket. These are `o200k_base` counts for individual compact JSON bodies with final LF. They exclude the outgoing assignment and the cost of maintaining or transferring the ticket table.
+
+A ticket works if the receiver retains its original ticket-to-digest binding and compares that digest with the assignment it currently expects. All 420 original tickets then identify the correct snapshot, scope, flag definition and ordered dates, and fail the comparison after reversing the dates. If a fresh coordinator reuses a ticket for a different roster, an old reply can pass the lookup. Use a durable namespace or send the full digest when replies can outlive the ticket table. Whichever tag is used, checking the worker's flags still requires source evidence.
+
+Continue the annual carrier streak replay using its pinned CSV, daily flags and calendar module, with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import base64
+import hashlib
+import json
+import subprocess
+
+snapshot = hashlib.sha256(path.read_bytes()).hexdigest()
+rule = "any scheduled flight has blank arr_delay"
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+assignments = []
+registry = {}
+for (origin, carrier), days in sorted(pairs.items()):
+    for m in range(1, 13):
+        dates = list(range(1, calendar.monthrange(2013, m)[1]+1))
+        scope = f"{origin}-{carrier}-2013-{m:02}"
+        fields = [snapshot, scope, rule, dates]
+        digest = hashlib.sha256(encode(fields).encode()).digest()
+        ticket = str(len(registry)+1)
+        registry[ticket] = digest.hex()
+        mask = sum(1 << i for i, day in enumerate(dates) if days.get((m, day), False))
+        compact = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+        assert base64.urlsafe_b64decode(compact + "=") == digest
+        assignments.append([encode(value) + "\n" for value in
+                            (mask, [digest.hex(), mask], [compact, mask], [ticket, mask])])
+        reordered = hashlib.sha256(encode([snapshot, scope, rule, dates[::-1]]).encode()).hexdigest()
+        received, observed = json.loads(assignments[-1][3])
+        assert registry[received] == digest.hex() and observed == mask
+        assert registry[received] != reordered
+
+assert len(registry) == len(set(registry.values())) == 420
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(rows.map(row => row.map(s => enc.encode(s).length))));
+"""
+counts = json.loads(subprocess.check_output(["node", "-e", counter], input=json.dumps(assignments).encode()))
+totals = list(map(sum, zip(*counts)))
+print(totals, max(row[1] for row in counts), max(row[3] for row in counts))
+assert totals == [1507, 17788, 14643, 2767]
+assert (max(row[1] for row in counts), max(row[3] for row in counts)) == (53, 8)
+# Simulate rebuilding the table and reissuing an old ticket for a new order.
+reissued = {received: reordered}
+assert reissued[json.loads(assignments[-1][3])[0]] == reordered
+```
