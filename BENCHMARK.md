@@ -43765,6 +43765,7 @@ for minor in range(9, 14):
             tags.update(compatible_tags((3, minor), interp, platforms))
             targets[minor, arch, os] = tags
 
+coverage = {}
 for project, old, new in pairs:
     by_release = {old: set(), new: set()}
     for row in files(project)[1]:
@@ -43773,11 +43774,38 @@ for project, old, new in pairs:
             _, version, _, tags = parse_wheel_filename(name)
             by_release[str(version)].update(tags)
     a, b = [{k for k, t in targets.items() if t & by_release[v]} for v in (old, new)]
+    coverage[project] = (a, b)
     print(project, len(a), len(b), "lost", len(a-b), "gained", len(b-a))
     for minor in range(9, 14):
         group = {k for k in targets if k[0] == minor}
         print(minor, len(group & a), len(group & b),
               "lost", sorted(group & (a-b)), "gained", sorted(group & (b-a)))
+```
+
+### Which patch upgrades must land together for a Python 3.13 wheel rollout?
+
+Suppose a release coordinator needs wheels for NumPy, SciPy and pandas on the same deployment target. Give each package reviewer the same target roster and intersect their returned sets. For the three release pairs above, eight combinations of old and new versions reduce to four outcomes. Either NumPy patch gives the same result on all 75 targets.
+
+| SciPy | pandas | Targets with all three wheels | Earlier targets lost | New targets gained |
+| --- | --- | ---: | ---: | ---: |
+| 1.14.0 | 2.2.2 | 38 | 0 | 0 |
+| 1.14.0 | 2.2.3 | 38 | 0 | 0 |
+| 1.14.1 | 2.2.2 | 30 | 8 | 0 |
+| 1.14.1 | 2.2.3 | 40 | 8 | 10 |
+
+Both SciPy and pandas must advance to cover any tested Python 3.13 target. Advancing pandas first preserves all 38 earlier targets at the intermediate step. Advancing SciPy first drops eight before adding any. Even with both upgrades, Apple Silicon macOS 11 on Python 3.13 still lacks a SciPy wheel. These counts answer the wheel-availability question for the three named distributions. Dependency resolution and runtime checks are separate rollout steps.
+
+Continue the preceding replay. Each choice is 0 for the earlier release or 1 for the later release. Losses and gains are relative to all three earlier releases.
+
+```python
+from itertools import product
+
+projects = ["numpy", "scipy", "pandas"]
+baseline = set.intersection(*(coverage[p][0] for p in projects))
+for choices in product(range(2), repeat=3):
+    common = set.intersection(*(coverage[p][c] for p, c in zip(projects, choices)))
+    print(choices, len(common), len(baseline-common), len(common-baseline),
+          sum(minor == 13 for minor, arch, os in common))
 ```
 
 ### What does a Linux review worker miss when checking another platform's wheel?
