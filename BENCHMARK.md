@@ -52595,6 +52595,39 @@ for unique in (True, False):
         print(record["id"], sunday, owner, withheld, owner in owners)
 ```
 
+### What changes when a whole update day arrives together?
+
+Withhold one UTC update date at a time from the same earthquake snapshot. A coordinator that sends one route update per arriving event would send 6,397 entries over 214 daily batches. Grouping each batch by update week and occurrence day reduces that to **624 distinct entries**. A coordinator that also checks its pre-batch index needs just **608 additions**, spread across 209 batches. Each addition schedules one occurrence-day worker for the batch’s update week.
+
+Without those repairs, the old dispatch would miss 6,301 of the 6,397 restored events. Several events can share a route that disappears only when the entire batch is withheld. August 6, 2024 had the largest missed count, 237 events. These are independent omissions from a fixed export. The experiment measures route entries and event coverage; it assumes workers can read the restored records. It does not measure delivery order in production, inference calls or tokens.
+
+Continue the preceding single-record replay with this block. It checks every repair against an index rebuilt from the surviving dates.
+
+```python
+from collections import defaultdict
+
+by_date = defaultdict(list)
+for row in rows:
+    by_date[row["updated"][:10]].append(route(row))
+
+totals = Counter()
+largest = (0, "")
+for day, events in sorted(by_date.items()):
+    batch = Counter(events)
+    additions = {pair for pair in batch if counts[pair] == batch[pair]}
+    # Rebuild an independent pre-batch index from every other update date.
+    old = {pair for other, pairs in by_date.items() if other != day for pair in pairs}
+    assert additions == set(batch) - old
+    assert old | additions == set(counts)
+    missed = sum(batch[pair] for pair in additions)
+    totals.update(records=len(events), distinct=len(batch), additions=len(additions),
+                  affected_days=int(bool(additions)), missed=missed)
+    largest = max(largest, (missed, day))
+print(len(by_date), dict(totals), largest)
+assert len(by_date) == 214 and largest == (237, "2024-08-06")
+assert totals == Counter(records=6397, distinct=624, additions=608, affected_days=209, missed=6301)
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
