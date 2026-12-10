@@ -46717,6 +46717,81 @@ print(dict(totals))
 assert totals == dict(digests=57259,ids=99913,mixed=44128,cachedIds=284,completeDays=162,recoverableGroups=259)
 ```
 
+### Does choosing snapshot memberships by token count change the handoff?
+
+For the 214 populated USGS update dates, choosing each owner's membership representation by bytes or by standalone value tokens yields the same **24,714 tokens** across complete index packets. The token rule stores one more literal ID list. On the October 24, 2024 update, the August 11 event-day worker's IDs take 13 extra bytes. Caching them lets the coordinator recover that worker's contribution offline. Both policies fully answer 162 dates from cache.
+
+| Membership policy | Packet bytes | Packet tokens | Groups with IDs in cache | Dates fully cached |
+| --- | ---: | ---: | ---: | ---: |
+| Always send digest | 57,259 | 32,110 | 0 | 0 |
+| Always send IDs | 99,913 | 52,462 | 624 | 214 |
+| Choose by bytes | 44,128 | 24,714 | 259 | 162 |
+| Choose by standalone value tokens | 44,141 | 24,714 | 260 | 162 |
+
+Continue the preceding replay with Node and `js-tiktoken@1.0.21` available. Each choice prefers the literal list on a tie. The replay separately tokenizes each completed JSON packet including its final LF using `o200k_base`. The totals cover payload text only. The exporter uses the byte rule.
+
+```python
+import subprocess
+
+def token_lengths(bodies):
+    script = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(bodies.map(body => enc.encode(body).length)));"""
+    result = subprocess.run(["node", "-e", script], input=json.dumps(bodies),
+                            text=True, capture_output=True, check=True)
+    return json.loads(result.stdout)
+
+values = []
+coordinates = []
+for day in sorted(truth):
+    for owner, groups in sorted(partitions.items()):
+        if day in groups:
+            ids = sorted(groups[day])
+            values.extend([ids, hashlib.sha256(encode(ids)).hexdigest()])
+            coordinates.append((day, owner))
+sizes = token_lengths([encode(v).decode() for v in values])
+packets = {}
+flips = []
+for i, (day, owner) in enumerate(coordinates):
+    ids, digest = values[2*i:2*i+2]
+    byte_pick = len(encode(ids)) <= len(encode(digest))
+    token_pick = sizes[2*i] <= sizes[2*i+1]
+    if byte_pick != token_pick:
+        flips.append((str(day), str(owner), byte_pick, token_pick))
+    for policy, literal in (("digest", False), ("literal", True),
+                            ("bytes", byte_pick), ("tokens", token_pick)):
+        packet = packets.setdefault((policy, day), ["S", str(day), []])
+        packet[2].append([str(owner), len(ids), ids if literal else digest])
+
+bodies = [encode(p).decode() + "\n" for p in packets.values()]
+report = {}
+for ((policy, day), body), cost in zip(zip(packets, bodies), token_lengths(bodies), strict=True):
+    row = report.setdefault(policy, [0, 0, 0, 0])
+    row[0] += len(body.encode())
+    row[1] += cost
+    snapshot, query, entries = json.loads(body)
+    assert (snapshot, query) == ("S", str(day))
+    recovered = set()
+    cached = set()
+    for owner, count, value in entries:
+        expected = sorted(partitions[datetime.fromisoformat(owner).date()][day])
+        assert count == len(expected)
+        if isinstance(value, list):
+            assert value == expected
+            cached.update(value)
+            row[2] += 1
+        else:
+            assert value == hashlib.sha256(encode(expected)).hexdigest()
+        recovered.update(expected if isinstance(value, str) else value)
+    assert recovered == truth[day]
+    row[3] += cached == truth[day]
+print(report)
+assert report == {"digest":[57259,32110,0,0], "literal":[99913,52462,624,214],
+                  "bytes":[44128,24714,259,162], "tokens":[44141,24714,260,162]}
+assert flips == [("2024-10-24","2024-08-11",False,True)]
+```
+
 ### Which ID lists should a coordinator cache to finish the most offline dates?
 
 The 44,128-byte mixed index already answers 162 of 214 populated USGS update dates offline. With another 4,096 bytes, caching the smallest individual lists first finishes only one more date. Spending 3,488 bytes on all remaining lists for six dates finishes six. The policies start from the same index and differ only in which digest fields they replace with literal IDs.
