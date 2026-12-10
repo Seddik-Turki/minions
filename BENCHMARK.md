@@ -54594,6 +54594,52 @@ with ZipFile(source) as archive:
         print(policy, sum(loads), max(loads), [len(b) for b in batches])
 ```
 
+### How many manual pages change workers after a patch release?
+
+An eight-worker team that keeps notes by page can retain the previous owner of every shared page when moving from the Python 3.12.0 manual to 3.12.1. All 515 earlier HTML paths survive after removing the release directory prefix, and one page is added. A fresh largest-first assignment moves 404 shared pages totaling 26,437,813 new-release bytes to different workers. The largest moved page is `reference/datamodel.html`.
+
+Keeping those owners and sending the one new page to the least-loaded worker raises the largest assignment from 6,327,704 to 6,403,592 bytes, an increase of 75,888 bytes (1.2%). All 515 shared HTML payloads changed. Prior notes can guide the same worker's next review, but an exact file digest clears no page for automatic reuse. The moved-byte count measures assigned page content. Actual transfer depends on whether workers already hold the archive.
+
+Run the following from the repository root with the 3.12.0 and 3.12.1 HTML ZIP paths as arguments, in that order.
+
+```python
+from pathlib import Path
+from zipfile import ZipFile
+from hashlib import sha256
+import runpy, sys
+
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+def snapshot(path):
+    with ZipFile(path) as archive:
+        rows = plan(archive, "*.html", 8)["assignments"]
+        pages = {}
+        for row in rows:
+            for name in row["members"]:
+                relative = name.split("/", 1)[1]
+                assert relative not in pages
+                data = archive.read(name)
+                pages[relative] = (row["worker"], len(data), sha256(data).digest())
+        return pages
+
+paths = list(map(Path, sys.argv[1:]))
+assert [sha256(path.read_bytes()).hexdigest() for path in paths] == [
+    "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+    "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"]
+old, new = map(snapshot, paths)
+shared = old.keys() & new.keys()
+moved = sorted(p for p in shared if old[p][0] != new[p][0])
+print(len(old), len(new), len(shared), len(moved), sum(new[p][1] for p in moved))
+print("identical", sum(old[p][2] == new[p][2] for p in shared))
+loads = [0] * 8
+for p in shared:
+    loads[old[p][0] - 1] += new[p][1]
+for p in sorted(new.keys() - old.keys(), key=lambda p: (-new[p][1], p)):
+    loads[loads.index(min(loads))] += new[p][1]
+fresh = [sum(size for worker, size, _ in new.values() if worker == i) for i in range(1, 9)]
+print("fixed", loads, "fresh", fresh)
+print("largest moved", max(moved, key=lambda p: new[p][1]))
+```
+
 ### What does it cost to dispatch the manual page assignments?
 
 The eight workers above already have the same pinned ZIP. Listing every assigned filename takes 8,124 tokens across eight messages. Sending zero-based positions in a shared sorted directory takes 1,038. One membership bitmap per worker takes 385, with at most 50 tokens in a message. All three forms recover the exact ordered list of pages for each worker.
