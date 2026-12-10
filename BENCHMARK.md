@@ -59714,6 +59714,77 @@ with tempfile.TemporaryDirectory() as temp:
             assert names == ["alpha","beta","gamma"][:expected]
 ```
 
+### Is a verified line patch cheaper than replacing a changed documentation section?
+
+For the 20 changed npm sections whose citations reopened across releases, a coordinator retaining the original text could receive all updates in **3,559 serialized body tokens** by choosing the smaller of a replacement and a single line patch for each section. Sending every updated section with its target digest cost 6,995 tokens. Patches were strictly cheaper for 17 sections. For the `depth` default in `using-npm/config.md`, replacing one line took 121 tokens including both digests, versus 144 for a complete replacement.
+
+| Reply for each changed section | Total body tokens |
+| --- | ---: |
+| Original and updated text, no digests | 12,000 |
+| Updated text and target digest | 6,995 |
+| One line patch with base and target digests | 3,656 |
+| Smaller of replacement or patch per section | 3,559 |
+
+The patch preserves the common prefix and suffix of whole lines. It replaces everything between them in one operation, so separated edits can make it resend unchanged lines. The coordinator checks the old digest before applying the edit and the target digest afterward. All 20 decoded texts equaled the corresponding archived sections. This comparison assumes a shared snapshot pair and charges each reply separately with its file, heading key, occurrence and final LF. It excludes requests, cache setup and provider envelopes. It addresses refreshing existing sections; the eight new coordinates need their own discovery and transfer.
+
+Append this block to the **cross-release citation** Python replay above, which loads the two verified archives into `docs`. Run from the research checkout with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+script = r"""
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {markdownSections, topicId} from './benchmark-catalog.mjs';
+const enc = createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base');
+const sha = s => createHash('sha256').update(s).digest('hex');
+const pack = a => JSON.stringify(a)+'\n';
+function index(files) {
+  const rows = new Map();
+  for (const [file, text] of Object.entries(files)) {
+    const seen = new Map();
+    for (const {title, markdown} of markdownSections(text,4)) {
+      const id = topicId(title), occurrence = (seen.get(id) ?? 0)+1;
+      seen.set(id, occurrence);
+      rows.set(JSON.stringify([file,id,occurrence]), markdown);
+    }
+  }
+  return rows;
+}
+const [old, current] = JSON.parse(readFileSync(0,'utf8')).map(index);
+const totals = [0,0,0,0];
+let depthExample;
+let edits = 0, patchWins = 0;
+for (const [key,before] of old) {
+  const after = current.get(key);
+  if (after === undefined || after === before) continue;
+  const a = before.split('\n'), b = after.split('\n');
+  let start = 0, end = 0;
+  while (start < Math.min(a.length,b.length) && a[start] === b[start]) start++;
+  while (end < Math.min(a.length,b.length)-start && a[a.length-1-end] === b[b.length-1-end]) end++;
+  const ticket = JSON.parse(key);
+  const fullPair = pack([...ticket,before,after]);
+  const replacement = pack([...ticket,'set',sha(after),after]);
+  const patch = pack([...ticket,'patch',sha(before),sha(after),start,a.length-start-end,b.slice(start,b.length-end)]);
+  const [file,id,ord,op,base,target,at,drop,insert] = JSON.parse(patch);
+  const original = old.get(JSON.stringify([file,id,ord]));
+  if (op !== 'patch' || sha(original) !== base) throw Error('base mismatch');
+  const lines = original.split('\n');
+  lines.splice(at,drop,...insert);
+  if (sha(lines.join('\n')) !== target || lines.join('\n') !== after) throw Error('decode mismatch');
+  const [pairCost,setCost,patchCost] = [fullPair,replacement,patch].map(x => enc.encode(x).length);
+  [pairCost,setCost,patchCost,Math.min(setCost,patchCost)].forEach((x,i) => totals[i] += x);
+  if (file.endsWith('/using-npm/config.md') && id === 'depth') depthExample = [at,drop,insert,pairCost,setCost,patchCost];
+  edits++;
+  patchWins += Number(patchCost < setCost);
+}
+console.log(edits,patchWins,totals,depthExample);
+if (edits !== 20 || patchWins !== 17 || totals.join() !== '12000,6995,3656,3559')
+  throw Error('unexpected packet totals');
+"""
+subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(docs),
+               text=True,check=True)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
