@@ -3319,6 +3319,69 @@ for policy in ("one worker", "one airport", "all airports"):
     print(policy, len(sent), sum(round_counts), max(round_counts), cost, whole_tokens + cost)
 ```
 
+### Can daily workers recover a delay streak that crosses midnight?
+
+At LaGuardia on May 24–25, 2013, nine consecutive scheduled flights departed at least 15 minutes late. The largest streak reported within either individual day was eight. Across the pinned flights CSV, 16 within-month airport-day boundaries joined two late departures. The May example was the only one of 1,059 adjacent two-day windows where taking the larger daily maximum understated the answer. Checking only the 36 airport-month maxima would have missed this error because all 36 happened to agree.
+
+Assign one worker per airport and date. Order flights by scheduled departure clock and break ties by numeric source row ID. A blank departure delay breaks a streak. Each worker returns four integers in order: flight count, leading late streak, trailing late streak, and longest late streak. The coordinator can join the previous trailing streak to the next leading streak. If a whole day is late, its flight count extends the streak carried to the following day. The host must already know each packet's airport, date and position. These packets answer length queries over whole consecutive days. Recovering the flight IDs requires more evidence.
+
+Across 1,095 daily replies, compact JSON arrays of per-flight zero/one flags used 675,742 UTF-8 bytes. The four-integer replies used 13,298 bytes, including a final LF per reply in both totals. The replay checks both monthly lengths and two-day windows against a direct scan of the ordered flags.
+
+```sh
+python - "$FLIGHTS" <<'PY'
+import csv, hashlib, io, itertools, json, sys
+from collections import defaultdict
+from pathlib import Path
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == 'b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42'
+days = defaultdict(list)
+for row in csv.DictReader(io.StringIO(raw.decode())):
+    key = row['origin'], int(row['month']), int(row['day'])
+    delay = row['dep_delay']
+    days[key].append((int(row['sched_dep_time']), int(row['rownames']), bool(delay) and int(delay) >= 15))
+
+def longest(flags):
+    return max((sum(1 for _ in run) for late, run in itertools.groupby(flags) if late), default=0)
+
+months = defaultdict(list)
+for (origin, month, day), rows in sorted(days.items()):
+    flags = [late for _, _, late in sorted(rows)]
+    prefix = next((i for i, late in enumerate(flags) if not late), len(flags))
+    suffix = next((i for i, late in enumerate(reversed(flags)) if not late), len(flags))
+    months[origin, month].append((day, flags, [len(flags), prefix, suffix, longest(flags)]))
+
+body_bytes = lambda body: len((json.dumps(body, separators=(',', ':')) + '\n').encode())
+full_bytes = summary_bytes = undercounts = bridges = 0
+two_day = []
+windows = 0
+for key, reports in sorted(months.items()):
+    for (first, left, a), (second, right, b) in zip(reports, reports[1:]):
+        windows += 1
+        merged = max(a[3], b[3], a[2] + b[1])
+        assert merged == longest(itertools.chain(left, right))
+        if merged > max(a[3], b[3]):
+            two_day.append((key, first, second, max(a[3], b[3]), merged))
+    carry = best = local = 0
+    for day, flags, packet in reports:
+        size, prefix, suffix, within = json.loads(json.dumps(packet))
+        bridges += int(carry > 0 and prefix > 0)
+        best = max(best, within, carry + prefix)
+        carry = carry + size if prefix == size else suffix
+        local = max(local, within)
+        full_bytes += body_bytes([int(v) for v in flags])
+        summary_bytes += body_bytes(packet)
+    truth = longest(itertools.chain.from_iterable(flags for _, flags, _ in reports))
+    assert best == truth
+    if local < truth:
+        undercounts += 1
+
+print(len(days), len(months), bridges, undercounts, full_bytes, summary_bytes)
+print(windows, two_day)
+assert (len(days), len(months), bridges, undercounts, full_bytes, summary_bytes) == (1095, 36, 16, 0, 675742, 13298)
+assert windows == 1059 and two_day == [(('LGA', 5), 24, 25, 8, 9)]
+PY
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
