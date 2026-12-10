@@ -58,7 +58,7 @@ A failing command can skip the hook entirely. If you need its full output, redir
 
 ## Edits and follow-ups
 - For a source citation with a column, ask for the file revision, line, literal, column unit and index base. For a Python AST call site, pass its line and `byteColumn = col_offset + 1` to the worker's `read_file`; resume with `column = nextColumn` if the returned excerpt continues. Include the AST end line and exclusive byte offset when assigning one ticket per call: chained calls can share their starting position. To open a one-based UTF-16 column in a UTF-8 byte reader, take the line prefix up to that column and count its encoded bytes. In `aT#` with T replaced by a single emoji U+1F600, `#` is at UTF-16 column 4 and UTF-8 byte column 6 (both one-based). Verify the literal at the converted position before using the citation.
-- `proposeEdit: true` (optionally `editFile`) returns `proposedEdit` {file, line, before, after}. Check `before` against the current line and test before applying.
+- `proposeEdit: true` (optionally `editFile`) returns `proposedEdit` {file, line, before, after}. Check `before` against the current line and test before applying. If the cited line differs, look for an exact match to `before` in the intended file and revision. Treat a unique match as a candidate correction, inspect its context, and test the replacement. If several lines match, use surrounding evidence or request clarification.
 - `follow_up` with `delegationId`, `afterTurn` (the returned turn) and a new `task` reuses the same inputs; the worker sees its previous answer.
 
 ## Receipts and status

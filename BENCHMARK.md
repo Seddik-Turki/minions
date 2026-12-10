@@ -95,6 +95,48 @@ A second direct run disabled both native and MCP delegation. It started a turn b
 
 The direct run's stderr later showed repeated shell calls rejected by policy. Two parent-only baselines supplied the complete files in the prompt and recorded zero tool calls. With plain source (`-Arm inline`), Codex returned the correct replacement text but cited line 3, which fails the original-line check. With each source line numbered (`-Arm inline-numbered`), its full edit matched the verified line-4 proposal exactly. The runs used 13,042 and 13,026 host tokens respectively. One development run with truncated JSON input was excluded. Each reported configuration ran once. These inline results measure the case where the caller can supply both small files up front.
 
+### Can the host recover a misplaced edit without another worker call?
+
+The saved Codex inline answer names line 3 of `retry.cjs`. Its original text occurs exactly once, on line 4 of the supplied fixture. Correcting only the line number gives the same structured edit as the independently recorded inline-numbered answer. Applied to a temporary copy, the corrected edit passes 25 milliseconds to the scheduler and leaves the conversion helper returning 25,000 microseconds. This is an offline recovery of a saved proposal. The original inline answer still fails its line-number check.
+
+To reproduce, run the following from the package root. For a current project, first confirm the target file and revision; multiple matching lines require additional context to identify the intended edit.
+
+```sh
+node - <<'JS'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const runs = require('./codex-retry-edit-pilot.json');
+const proposal = arm => JSON.parse(runs.find(r => r.run.startsWith('retry-edit-'+arm+'-') &&
+  (arm !== 'inline' || !r.run.startsWith('retry-edit-inline-numbered-'))).results[0].answer);
+const edit = proposal('inline');
+assert.equal(edit.file, 'retry.cjs');
+const lines = fs.readFileSync('demo/retry.cjs','utf8').split(/\r?\n/);
+assert.notEqual(lines[edit.line-1],edit.before);
+const locations = lines.flatMap((text,i) => text === edit.before ? [i+1] : []);
+assert.deepEqual(locations,[4]);
+const corrected = {...edit,line:locations[0]};
+assert.deepEqual(corrected,proposal('inline-numbered'));
+lines[corrected.line-1] = corrected.after;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(),'minions-timer-replay-'));
+try {
+  fs.copyFileSync('demo/units.cjs',path.join(dir,'units.cjs'));
+  fs.writeFileSync(path.join(dir,'retry.cjs'),lines.join('\n'));
+  const timer = require(path.join(dir,'retry.cjs'));
+  const units = require(path.join(dir,'units.cjs'));
+  const observed = [];
+  timer.scheduleRetry(() => {},25,(_,ms) => observed.push(ms));
+  assert.deepEqual(observed,[25]);
+  assert.equal(units.delayMicroseconds(25),25000);
+  console.log(edit.line,corrected.line,observed[0],units.delayMicroseconds(25));
+} finally {
+  for (const name of ['retry.cjs','units.cjs']) fs.rmSync(path.join(dir,name),{force:true});
+  fs.rmdirSync(dir);
+}
+JS
+```
+
 ### Structured code edit
 
 With `-Case retry-edit`, each Claude Code arm received the same two-file timer bug and had to return the filename, line, original text and replacement. The parent relayed the free worker's structured proposal exactly. All three arms produced the same change to line 4 of `retry.cjs`. Applying each answer to a temporary copy gave the scheduler 25 milliseconds and preserved the helper's conversion to 25,000 microseconds. [Answers, calls and usage receipts](retry-edit-pilot.json)
