@@ -75404,3 +75404,48 @@ for name in sorted(before.keys() & after.keys()):
 print(len(before), len(after), len(before.keys() & after.keys()), dict(counts))
 print(len({e[0] for e in examples}), examples[:2])
 ```
+
+### Can a reviewer pair the repeated NumPy typing markers without their error messages?
+
+The four ambiguous expression keys in the pinned NumPy comparison cover eight occurrences per release. For each occurrence, take the preceding, marked and following physical lines in the same fixture, stripping the expectation suffix from all three. Pair a signature only when it occurs once on each side within the ambiguous group. All eight occurrences pair under this rule. Six move down one line in `fromnumeric.pyi`; the two in `arithmetic.pyi` keep their positions. All eight retain their expected diagnostic text. This gives a reviewer eight additional comparisons while keeping the nine changed expectations from the expression-only queue. Equal context identifies matching excerpts; it cannot establish edit history.
+
+From the package root, run this replay with the two pinned archives in release order. The initial queue command checks both archive digests.
+
+```python
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+
+archives = sys.argv[1:]
+queue = json.loads(subprocess.check_output([
+    sys.executable, "bench/replay-numpy-typing-expectations.py", *archives
+]))
+def contexts(path, side):
+    result = {}
+    with tarfile.open(path) as tar:
+        for member in tar:
+            name = member.name.partition("/")[2]
+            groups = [g for g in queue["ambiguous"] if g["path"] == name]
+            if not groups:
+                continue
+            lines = [s.partition("  # E: ")[0] for s in
+                     tar.extractfile(member).read().decode().splitlines()]
+            for group in groups:
+                for row in group[side]:
+                    i = row["line"] - 1
+                    key = (name, lines[i], lines[i-1] if i else None,
+                           lines[i+1] if i+1 < len(lines) else None)
+                    result.setdefault(key, []).append((i+1, row["expected"]))
+    return result
+
+old = contexts(archives[0], "before")
+new = contexts(archives[1], "after")
+pairs = [(rows[0], new[key][0]) for key, rows in old.items()
+         if len(rows) == 1 and len(new.get(key, [])) == 1]
+print("paired", len(pairs), "moved", sum(a != b for (a,_),(b,_) in pairs),
+      "changed", sum(x != y for (_,x),(_,y) in pairs))
+print(sorted((a,b) for (a,_),(b,_) in pairs))
+assert len(pairs) == 8 and all(x == y for (_, x), (_, y) in pairs)
+```
