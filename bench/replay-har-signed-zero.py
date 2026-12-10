@@ -1,0 +1,63 @@
+"""Replay the inclusive zero-cutoff review on both pinned UCI HAR splits."""
+import argparse
+from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+ARCHIVE_SHA256 = "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+
+
+def summarize(archive, split):
+    cent = Decimal("0.01")
+    sizes = Counter()
+    groups = defaultdict(lambda: [0, 0, 0, 0])
+    prefix = f"UCI HAR Dataset/{split}/"
+    with archive.open(prefix + f"subject_{split}.txt") as subjects, archive.open(prefix + f"X_{split}.txt") as windows:
+        for subject, row in zip(subjects, windows, strict=True):
+            person = int(subject)
+            sizes[person] += 1
+            cells = row.split()
+            if len(cells) != 561:
+                raise ValueError("Expected 561 feature values per window")
+            for column, cell in enumerate(cells, 1):
+                source = Decimal(cell.decode("ascii"))
+                rounded = source.quantize(cent, rounding=ROUND_HALF_EVEN)
+                counts = groups[person, column]
+                counts[0] += source <= 0
+                counts[1] += rounded < 0
+                counts[2] += rounded.is_signed()
+                counts[3] += rounded <= 0
+
+    result = {"windows": sum(sizes.values()), "participants": len(sizes), "groups": len(groups),
+              "roundedFalsePasses": 0, "unsignedUnresolved": 0, "signedUnresolved": 0}
+    for (person, _), (exact, lower, signed_lower, upper) in groups.items():
+        required = (4 * sizes[person] + 4) // 5
+        if not lower <= signed_lower <= exact <= upper:
+            raise ValueError("Rounded bounds exclude the source count")
+        result["roundedFalsePasses"] += exact < required <= upper
+        result["unsignedUnresolved"] += lower < required <= upper
+        result["signedUnresolved"] += signed_lower < required <= upper
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    args = parser.parse_args()
+    try:
+        data = args.archive.read_bytes()
+        if sha256(data).hexdigest() != ARCHIVE_SHA256:
+            raise ValueError("Expected the pinned UCI HAR archive")
+        with ZipFile(BytesIO(data)) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as inner:
+            results = {split: summarize(inner, split) for split in ("test", "train")}
+        print(json.dumps(results, separators=(",", ":")))
+    except (ValueError, OSError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()

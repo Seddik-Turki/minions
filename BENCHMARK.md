@@ -74410,3 +74410,14 @@ for budget in (187, 500, 1000, 2000, 2947):
         assert counts[key][1] + sum(Decimal(cached[r][col-1]) <= 0 for r in ids) == counts[key][0]
     print(budget, token_cost, row_count, selected)
 ```
+
+## Does sign-preserving rounding also narrow the training-split review queue?
+
+Keeping the test-split rule fixed, we checked the 21 other participants in the UCI HAR training split. Each participant-feature decision asks whether at least 80% of windows have an original value at or below zero. Treating half-even, two-decimal readings as exact produced 24 false passes among 11,781 training decisions. Unsigned bounds left 61 open. Preserving the original decimal sign settled another 37, leaving 24 for follow-up. The two counts of 24 measure different things: one counts incorrect decisions from naive rounding and the other counts unresolved decisions after using the sign.
+
+| Split | Windows | Participant-feature decisions | False passes from naive rounding | Open with unsigned bounds | Open with sign preserved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Test | 2,947 | 5,049 | 9 | 27 | 11 |
+| Train | 7,352 | 11,781 | 24 | 61 | 24 |
+
+Run `python bench/replay-har-signed-zero.py ARCHIVE` from the package root. The replay checks the archive digest, processes both matrices, and verifies that every group's source count lies between the signed bounds. This extends the observation to a second participant split of the same dataset. It does not estimate performance on other sensors.
