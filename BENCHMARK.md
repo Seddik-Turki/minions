@@ -74910,3 +74910,51 @@ for before, after in zip(wheels, wheels[1:]):
                 stats["maxPages"] = max(stats["maxPages"], pages)
 print({cap: dict(stats) for cap, stats in counts.items()})
 ```
+
+### Does a matching dependency report identify the wheel upgrade?
+
+We compared canonical transitive report digests for the same unchanged importer paths across 26 adjacent pip upgrades, with absolute imports and parent initializers enabled. Each report includes its importer path and ordered changes. Among 7,418 unchanged importer occurrences, all 5,374 nonempty reports had distinct digests. The other 2,044 reports were empty. Of those, 1,867 repeated a previously seen report, leaving 177 distinct empty reports. These counts concern content reuse after verification. A worker still needs evidence that its assigned wheels produce the cached result.
+
+For example, `pip/_internal/cli/__init__.py` returned the same 56-byte empty report for both 20.0 to 20.1 and 20.1 to 20.2. Both CLI calls accepted `--expect-report-sha256 8e5c3150cf28b42c594363782925f9808395f84aafcb12a908381f7ecd1dd89b`. A coordinator that needs release attribution must separately verify the two wheel digests. This example uses the explicit member report; the affected-importer digest inventory omits empty reports.
+
+Run this replay from the package root with the directory of pinned pip wheels as its argument.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+assert all(sha256(w.read_bytes()).hexdigest() == pins[w.name] for w in wheels)
+planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
+previous, parsed, seen = None, {}, {}
+counts, first = Counter(), {}
+for wheel in wheels:
+    inv, rev = planner["snapshot"](wheel, "pip", parsed, absolute_imports=True, parent_initializers=True)
+    edges = planner["forward_edges"](rev)
+    if previous:
+        old_wheel, old, old_edges = previous
+        pair = (old_wheel.name.split("-")[1], wheel.name.split("-")[1])
+        for member in sorted(inv.keys() & old.keys()):
+            if inv[member] != old[member]:
+                continue
+            before = planner["dependency_report"](member, old_edges, old, True)
+            after = planner["dependency_report"](member, edges, inv, True)
+            entries = tuple((p, before.get(p), after.get(p)) for p in sorted(before.keys() | after.keys())
+                            if before.get(p) != after.get(p))
+            digest = planner["report_digest"](planner["report_payload"](member, entries))
+            kind = "changed" if entries else "empty"
+            counts[kind, "reports"] += 1
+            if digest in seen:
+                prior_member, prior_pair = seen[digest]
+                assert prior_member == member
+                counts[kind, "repeated"] += 1
+                first.setdefault(kind, (member, prior_pair, pair, digest.hex()))
+            seen[digest] = member, pair
+    previous = wheel, inv, edges
+print(dict(counts), first)
+```
