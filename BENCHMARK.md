@@ -54696,6 +54696,86 @@ for absent in range(1, 9):
     print(absent, moved, len(shared) - best_kept, max(loads.values()), bundle_peak, lower_bound)
 ```
 
+### Which interactive manual examples need a fresh output review?
+
+For a release review of displayed Python sessions, workers can compare the ordered prompt lines and displayed responses of each page. In the pinned Python 3.12.0 and 3.12.1 manuals, 185 shared pages have a preformatted block beginning with the primary prompt in at least one release. Of those pages, 175 have identical transcripts, three change only the responses, one changes only the prompts, and six change both projections. The comparison preserves page, block and example boundaries, so adding an example can change both projections even if it has no displayed response.
+
+A coordinator checking only commands would miss all three response-only updates. In `library/stdtypes.html`, `>>> int | C` changes its displayed response from `int | __main__.C` to `int | C`. In `library/inspect.html`, the displayed signature gains a space after `b:`. In the ElementTree manual the same loop gains a second output line. Conversely, `library/typing.html` adds `get_origin` to an import while retaining the same response sequence.
+
+Run from the repository root with the 3.12.0 and 3.12.1 HTML ZIP paths in order. The replay reads rendered text inside `pre` elements, counts primary prompts at the start of a line and groups leading continuation lines with them. It found 2,301 blocks with 7,746 primary prompts in the first release and 2,302 blocks with 7,758 in the second. Prose, markup, source coordinates and runtime behavior require separate checks.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+import sys
+
+class Sessions(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = None
+        self.blocks = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag != "pre" or self.parts is None:
+            return
+        lines = "".join(self.parts).splitlines()
+        self.parts = None
+        if not lines or not lines[0].startswith(">>> "):
+            return
+        examples = []
+        for line in lines:
+            if line.startswith(">>> "):
+                examples.append(([line], []))
+            elif (line == "..." or line.startswith("... ")) and not examples[-1][1]:
+                examples[-1][0].append(line)
+            else:
+                examples[-1][1].append(line)
+        self.blocks.append(examples)
+
+def snapshot(path, pin):
+    assert sha256(Path(path).read_bytes()).hexdigest() == pin
+    pages = {}
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            if name.endswith(".html"):
+                parser = Sessions()
+                parser.feed(archive.read(name).decode("utf-8"))
+                parser.close()
+                key = name.split("/", 1)[1]
+                assert key not in pages
+                pages[key] = parser.blocks
+    return pages
+
+old = snapshot(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = snapshot(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+def projection(blocks, field):
+    return [[example[field] for example in block] for block in blocks]
+
+counts = Counter()
+for key in sorted(old.keys() & new.keys()):
+    a, b = old[key], new[key]
+    if a or b:
+        changes = tuple(projection(a, f) != projection(b, f) for f in (0, 1))
+        counts[changes] += 1
+        if a != b:
+            print(key, changes)
+print(counts)
+for pages in (old, new):
+    print(sum(bool(v) for v in pages.values()), sum(map(len, pages.values())),
+          sum(len(block) for v in pages.values() for block in v))
+```
+
 ### Can a worker reuse a heading-jump citation after a manual update?
 
 Across the 515 HTML paths shared by the Python 3.12.0 and 3.12.1 manuals, 514 retain the same ordered pairs of heading levels reported as jumps by the page-scope auditor. On **209 of those 514 pages**, the source coordinates change. For example, `c-api/abstract.html` still has nine headings and one H1-to-H4 jump. Its endpoints move from lines 183 and 240 to lines 184 and 241; the columns remain 28 and 5. A worker updating an issue can keep the description of this jump and refresh both source links.
