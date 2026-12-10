@@ -77553,6 +77553,8 @@ For the 36 HTML pages with shared titles in each pinned Python manual, count eac
 
 For example, both manuals have two pages titled `Introduction`. The id `api-intro` identifies the C API page and `library-intro` identifies the library page. A host with a pinned manual and a title-and-anchor citation can accept an exact location when exactly one element matches across the candidate pages. Otherwise request the archive member path and check the anchor there. This resolves the location; the cited content still needs review.
 
+Use `python bench/locate-html-example.py MANUAL.zip --find-title "Introduction — Python 3.12.1 documentation" --anchor api-intro` to look up that example. The anchor argument is the literal element ID without the URL fragment delimiter. The returned `elementMatches` counts matching elements across all candidate pages, including duplicate IDs within one page.
+
 Run from the package root with the Python 3.12.0 and 3.12.1 HTML ZIPs as arguments, in that order.
 
 ```python

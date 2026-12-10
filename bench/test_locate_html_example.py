@@ -67,3 +67,20 @@ class ExampleLookupTest(unittest.TestCase):
             archive.writestr("a/index.HTML", "")
         with self.assertRaisesRegex(ValueError, "Repeated HTML member"):
             find(data, "A & B")
+
+    def test_anchor_counts_include_head_and_later_chunks(self):
+        data = io.BytesIO()
+        with ZipFile(data, "w") as archive:
+            first = '<head><title id="x">Shared</title></head>' + " " * 9000
+            archive.writestr("a.html", first + '<p id="x">text</p>')
+            archive.writestr("b.html", '<title>Shared</title><br id="y"/>')
+            archive.writestr("c.html", '<title>Other</title><p id="x">text</p>')
+        find = module["find_title"]
+        result = find(data, "Shared", "x")
+        self.assertEqual(result["candidates"], ["a.html"])
+        self.assertEqual(result["matchesByMember"], {"a.html": 2})
+        self.assertEqual(result["elementMatches"], 2)
+        self.assertEqual(find(data, "Shared", "y")["elementMatches"], 1)
+        self.assertEqual(find(data, "Shared", "X")["candidates"], [])
+        with self.assertRaises(ValueError):
+            find(data, "Shared", "")
