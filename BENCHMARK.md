@@ -80616,3 +80616,46 @@ for a, b in combinations(range(1, 13), 2):
     outcomes["fewer" if larger < smaller else "more" if larger > smaller else "tie"] += 1
 print(costs, outcomes)
 ```
+
+#### Does choosing a retry order per carrier save worker traffic?
+
+For each carrier, ask the missing month with more scheduled flights for that carrier first, breaking ties in calendar order. Across the same 66 two-month outages, this rule and calendar order each requested 986 carrier-month records. But the volume rule sent 234 nonempty requests versus 152 in calendar order, an extra 82 worker calls if each request gets one call. A single month can receive requests in both waves when different carriers use different orders.
+
+Even with hindsight, choosing the cheaper order separately for every carrier needed 970 records, only three fewer than the best single order per outage (973). These minima apply to the two candidate orders with exact-count replies. Workers can batch all requested carriers for the same month and wave. When a carrier has no flights in a missing month, its first request can go directly to its other month in wave one. The replay counts logical request batches and returned carrier records. It does not measure model tokens or elapsed time.
+
+Continue the preceding replay:
+
+```python
+# A message goes to one month and can request several carriers in a wave.
+entries, requests = Counter(), Counter()
+for a, b in combinations(range(1, 13), 2):
+    batches = defaultdict(set)
+    for carrier, months in groups.items():
+        known = sum((row for m, row in months.items() if m not in (a, b)), Counter())
+        size = {m: months.get(m, Counter()).total() for m in (a, b)}
+        n = known.total() + sum(size.values())
+        if not needs_reply(n, known["yes"], known["no"], sum(size.values())):
+            continue
+        options = {}
+        truth = sum(months.values(), Counter())
+        for order in ((a,b), (b,a)):
+            seen, pending, asked = known.copy(), sum(size.values()), []
+            for m in order:
+                if size[m] and needs_reply(n, seen["yes"], seen["no"], pending):
+                    asked.append(m)
+                    seen.update(months[m])
+                    pending -= size[m]
+            assert verdict(n, seen["yes"], seen["no"], 80) == verdict(n, truth["yes"], truth["no"], 80)
+            options[order[0]] = asked
+        first = a if size[a] >= size[b] else b
+        for rule, chosen in (("calendar", a), ("carrier volume", first),
+                             ("hindsight", min((a,b), key=lambda m: len(options[m])))):
+            entries[rule] += len(options[chosen])
+            for wave, m in enumerate(options[chosen]):
+                batches[rule].add((wave, m))
+    for rule, bodies in batches.items():
+        requests[rule] += len(bodies)
+print(entries, requests)
+assert entries == {"calendar": 986, "carrier volume": 986, "hindsight": 970}
+assert requests["calendar"] == 152 and requests["carrier volume"] == 234
+```
