@@ -47104,6 +47104,46 @@ assert remaining == {"genindex-C.html": 7732, "genindex-T.html": 6281,
                      "whatsnew/changelog.html": 23586}
 ```
 
+### Can line-level splitting deliver every proofreading page at 4,096 bytes?
+
+Yes for the two pinned Python manual releases. With two context lines, whole-block packing delivered 160 pages in 186 messages. Adding `--split-lines --max-packet-bytes 4096` delivered the other six in 80 more messages. All **166 pages in 266 messages** reconstructed the current extracted text exactly. The largest change can now span several workers; local proofreading quality across those boundaries was unmeasured.
+
+The option keeps every block that already fits. For an oversized block it pairs old and new lines in order, leaving one side empty when it runs out. These positional pairs preserve text and coordinates; individual pairs do not establish which sentences correspond semantically. With a long insertion, several pairs can legitimately use the same old-text offset. Preserve delivery order and multiplicity when joining replies. If a single pair exceeds the cap, the CLI reports the required size and writes no packets for the page.
+
+Run the two-archive proofreading setup, then check the emitted packets against the prior and current text.
+
+```python
+import json
+api = runpy.run_path("bench/pack-proofreading-edits.py")
+pages = packets = 0
+failures = {}
+for page in sorted(new.keys() - same):
+    prior = old[page][1] if page in old else ""
+    current = new[page][1]
+    report = api["change_packet"](page, prior, current)
+    try:
+        parts = api["packet_lines"](report, 4096, split_lines=True)
+    except ValueError as error:
+        failures[page] = str(error)
+        continue
+    baseline = prior.splitlines(keepends=True)
+    output, cursor = [], 0
+    for part in parts:
+        label, rows = json.loads(part)
+        assert len(part) <= 4096 and label == page
+        for start, stop, before, after in rows:
+            assert cursor <= start <= stop <= len(baseline)
+            assert "".join(baseline[start:stop]) == before
+            output.extend(baseline[cursor:start])
+            output.append(after)
+            cursor = stop
+    assert "".join(output + baseline[cursor:]) == current
+    pages += 1
+    packets += len(parts)
+print(pages, packets, failures)
+assert (pages, packets, failures) == (166, 266, {})
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.

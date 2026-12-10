@@ -33,6 +33,27 @@ class ProofreadingPacketTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Empty page packet"):
             packets(empty, length - 1)
 
+    def test_line_fallback_preserves_order_and_coordinates(self):
+        for old, new in [("a\r\nb\nc", "é\n"), ("z\n", "😀\nx\ny"), ("", "a\nb\n")]:
+            report = change_packet("p", old, new)
+            full = api["json_bytes"](report) + b"\n"
+            cap = len(full) - 1
+            lines = api["packet_lines"](report, cap, split_lines=True)
+            self.assertTrue(all(len(line) <= cap for line in lines))
+            cursor, output = 0, []
+            parts = old.splitlines(keepends=True)
+            for line in lines:
+                for start, stop, prior, replacement in json.loads(line)[1]:
+                    self.assertEqual(start, cursor)
+                    self.assertEqual(prior, "".join(parts[start:stop]))
+                    output.append(replacement)
+                    cursor = stop
+            self.assertEqual(cursor, len(parts))
+            self.assertEqual("".join(output), new)
+            self.assertEqual(api["packet_lines"](report, len(full), split_lines=True), [full])
+        with self.assertRaisesRegex(ValueError, "Line pair"):
+            api["packet_lines"](change_packet("p", "", "x"*100), 40, split_lines=True)
+
     def test_default_context_merges_nearby_edits(self):
         old = "0\n1\n2\n3\n4\n5\n6\n7\n"
         new = old.replace("2", "two").replace("5", "five")
