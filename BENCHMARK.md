@@ -47044,6 +47044,66 @@ assert observed == [(2048,155,125,218), (4096,160,146,186),
                     (8192,161,155,169), (16384,164,160,173)]
 ```
 
+### Will less surrounding context rescue an oversized proofreading packet?
+
+Of the six Python manual pages rejected at 4,096 bytes, **one** became deliverable with less context. `reference/datamodel.html` fit in four packets with one unchanged line on each side. Reducing context again to zero rescued no additional page. Keeping two lines wherever possible and retrying only oversized pages delivered 161 of 166 pages in 190 packets. All delivered edits reconstructed the expected current text from the exact prior text.
+
+For the five remaining pages, the table gives the smallest per-message byte cap that admits the entire page at zero context, while preserving each changed block intact. This is the maximum size of a single-block packet for that page, including the page identifier, JSON syntax and LF.
+
+| Page | Required bytes |
+| --- | ---: |
+| `genindex-C.html` | 7,732 |
+| `genindex-T.html` | 6,281 |
+| `genindex-all.html` | 7,735 |
+| `howto/clinic.html` | 61,702 |
+| `whatsnew/changelog.html` | 23,586 |
+
+An operator keeping the 4,096-byte cap can therefore retry the data model page with `--context-lines 1`. The remaining five require a different division of the edits or a larger cap. The test measures transport and reconstruction; it does not grade proofreading quality with less context.
+
+Continue the two-archive proofreading replay with this block.
+
+```python
+import json
+from collections import Counter
+api = runpy.run_path("bench/pack-proofreading-edits.py")
+chosen, remaining = Counter(), {}
+packet_count = 0
+for page in sorted(new.keys() - same):
+    prior = old[page][1] if page in old else ""
+    latest = new[page][1]
+    for context in (2, 1, 0):
+        report = api["change_packet"](page, prior, latest, context)
+        minimum = max(len(api["json_bytes"]([page, [h]])) + 1 for h in report[1])
+        if minimum > 4096:
+            if context == 0:
+                remaining[page] = minimum
+            continue
+        lines = api["packet_lines"](report, 4096)
+        assert all(len(line) <= 4096 for line in lines)
+        original = prior.splitlines(keepends=True)
+        restored, cursor = [], 0
+        for line in lines:
+            label, edits = json.loads(line)
+            assert label == page
+            for start, stop, before, after in edits:
+                assert cursor <= start <= stop <= len(original)
+                assert "".join(original[start:stop]) == before
+                restored.extend(original[cursor:start])
+                restored.append(after)
+                cursor = stop
+        assert "".join(restored + original[cursor:]) == latest
+        packet_count += len(lines)
+        chosen[context] += 1
+        if context < 2:
+            print("recovered", page, context, len(lines))
+        break
+print(chosen, remaining)
+assert chosen == {2: 160, 1: 1} and packet_count == 190
+assert remaining == {"genindex-C.html": 7732, "genindex-T.html": 6281,
+                     "genindex-all.html": 7735, "howto/clinic.html": 61702,
+                     "whatsnew/changelog.html": 23586}
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
