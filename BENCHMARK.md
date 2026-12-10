@@ -43731,6 +43731,18 @@ A release reviewer can assign follow-up work by the deployment targets that lose
 
 All four losses were in SciPy, and no target gained coverage. The pandas wheel roster changed while every tested deployment target retained coverage. This check uses published filename tags. An installation or runtime claim would require separate evidence for dependencies and execution on the target.
 
+A worker checking only Python 3.10 would miss every gain in this sample. Extending the same 15 macOS targets to standard CPython 3.9 through 3.13 gives 75 interpreter, architecture and OS combinations per release. Count each lost and gained combination separately when preparing a migration notice.
+
+| Project | Covered before | Covered after | Lost | Gained |
+| --- | ---: | ---: | ---: | ---: |
+| TensorFlow | 24 | 24 | 0 | 0 |
+| NumPy | 52 | 52 | 0 | 0 |
+| SciPy | 42 | 40 | 12 | 10 |
+| pandas | 60 | 71 | 0 | 11 |
+| PyTorch | 16 | 16 | 0 | 0 |
+
+SciPy's net loss of two hides 22 changed combinations. Each of Python 3.10, 3.11 and 3.12 lost the same four Intel targets. Python 3.13 gained seven Intel targets starting at macOS 10.13 and three Apple Silicon targets starting at macOS 12. pandas also gained the seven Intel targets for Python 3.13, plus all four Apple Silicon targets starting at macOS 11. Counts describe the tested versions only.
+
 ```python
 import runpy
 from pip._vendor.packaging.tags import mac_platforms, cpython_tags, compatible_tags
@@ -43741,24 +43753,31 @@ pairs = [("tensorflow","2.15.0","2.15.1"), ("numpy","2.2.0","2.2.1"),
          ("scipy","1.14.0","1.14.1"), ("pandas","2.2.2","2.2.3"),
          ("torch","2.5.0","2.5.1")]
 targets = {}
-for arch in ("x86_64", "arm64"):
-    versions = [(v, 0) for v in range(11, 15)]
-    if arch == "x86_64":
-        versions = [(10, v) for v in range(9, 16)] + versions
-    for os in versions:
-        platforms = list(mac_platforms(version=os, arch=arch))
-        targets[arch, os] = set(cpython_tags((3, 10), ["cp310"], platforms))
-        targets[arch, os].update(compatible_tags((3, 10), "cp310", platforms))
+for minor in range(9, 14):
+    interp = f"cp3{minor}"
+    for arch in ("x86_64", "arm64"):
+        versions = [(v, 0) for v in range(11, 15)]
+        if arch == "x86_64":
+            versions = [(10, v) for v in range(9, 16)] + versions
+        for os in versions:
+            platforms = list(mac_platforms(version=os, arch=arch))
+            tags = set(cpython_tags((3, minor), [interp], platforms))
+            tags.update(compatible_tags((3, minor), interp, platforms))
+            targets[minor, arch, os] = tags
 
 for project, old, new in pairs:
-    tags = {old: set(), new: set()}
+    by_release = {old: set(), new: set()}
     for row in files(project)[1]:
         name = row["filename"]
-        if name.endswith(".whl") and name.split("-")[1] in tags:
-            _, version, _, wheel_tags = parse_wheel_filename(name)
-            tags[str(version)].update(wheel_tags)
-    a, b = [{k for k, t in targets.items() if t & tags[v]} for v in (old, new)]
-    print(project, len(a), len(b), "lost", sorted(a-b), "gained", sorted(b-a))
+        if name.endswith(".whl") and name.split("-")[1] in by_release:
+            _, version, _, tags = parse_wheel_filename(name)
+            by_release[str(version)].update(tags)
+    a, b = [{k for k, t in targets.items() if t & by_release[v]} for v in (old, new)]
+    print(project, len(a), len(b), "lost", len(a-b), "gained", len(b-a))
+    for minor in range(9, 14):
+        group = {k for k in targets if k[0] == minor}
+        print(minor, len(group & a), len(group & b),
+              "lost", sorted(group & (a-b)), "gained", sorted(group & (b-a)))
 ```
 
 ### What does a Linux review worker miss when checking another platform's wheel?
