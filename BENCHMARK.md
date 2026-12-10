@@ -18996,6 +18996,41 @@ console.log(totals, comparisons);
 subprocess.run(["node", "-e", counter], input=json.dumps(exchanges), text=True, check=True)
 ```
 
+#### Can two authentic departure citations prove a 30-minute service gap?
+
+A worker cites 09:01 and 09:31 on MBTA pattern `1-_-0` at stop `109`. Both departures exist on December 5, and their difference is exactly 30 minutes. The 09:16 departure splits the claimed gap into two 15-minute intervals. This pattern and stop have no qualifying gap anywhere in the 09:00 to 17:00 study window.
+
+Across the 4,688 eligible pattern-stop rosters, **1,414,562** pairs of distinct scheduled departure times are at least 30 minutes apart. Only **34,596** are consecutive. Checking membership and elapsed time alone admits **1,379,966** unsupported citations. On 1,611 rosters it can even support a yes when the full schedule answers no. These are counts of possible timestamp pairs; the frequency with which a model would choose one was unmeasured.
+
+To verify a positive reply, look up the first cited departure in the sorted, deduplicated roster for the same date, pattern and stop. Its immediate successor must equal the second citation, and the difference must reach the threshold. Across an hourly partition boundary, the equivalent evidence is the last departure before the boundary, the first after it, and complete coverage of every intervening hour. Continue the December 5 replay with its `times` map for regular pickups and the same minimum of ten distinct times per roster.
+
+```python
+from bisect import bisect_left
+from collections import Counter
+
+audit = Counter()
+example = None
+for key, stamps in sorted(times.items()):
+    if len(stamps) < 10:
+        continue
+    ordered = sorted(stamps)
+    genuine = sum(b-a >= 1800 for a, b in pairwise(ordered))
+    offered = 0
+    for i, a in enumerate(ordered):
+        j = bisect_left(ordered, a+1800, lo=i+1)
+        offered += len(ordered)-j
+        if example is None and not genuine and j == i+2 and j < len(ordered):
+            example = (key, ordered[i:j+1])
+    audit["rosters"] += 1
+    audit["authenticPairsMeetingThreshold"] += offered
+    audit["consecutivePairsMeetingThreshold"] += genuine
+    audit["unsupportedCitations"] += offered-genuine
+    audit["falsePositiveRosters"] += bool(offered and not genuine)
+    # Cross-check the indexed count with every possible cited pair.
+    assert offered == sum(b-a >= 1800 for i, a in enumerate(ordered) for b in ordered[i+1:])
+print(dict(audit), example)
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
