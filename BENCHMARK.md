@@ -78950,3 +78950,59 @@ for (const [name, bodies] of Object.entries(groups)) {
 """
 subprocess.run(["node","-e",counter],input=json.dumps(messages),text=True,check=True)
 ```
+
+### Can eight tail transfers preserve short requests and balance the flights exactly?
+
+On the same sorted flight projection, the contiguous plan is 119 rows above the average at its busiest worker. Keep its eight assignments and move one whole aircraft at a time. Visit donors in worker order. Send the heaviest aircraft that fits both the surplus and the lightest worker's deficit, breaking aircraft ties by sorted ordinal. This rule finds eight transfers on this snapshot. Every worker then owns exactly 41,783 rows and each aircraft still has a single owner.
+
+The adjusted assignments need 2, 5, 2, 2, 2, 4, 3 and 4 inclusive physical-line spans respectively. Sending one JSON array of spans per worker costs **151 request-body tokens** across eight messages (largest 31), compared with 55 tokens for the original contiguous cuts and 2,841 for the bitmap of the equally balanced least-loaded-first plan. These counts assume workers already have the sorted projection. They measure dispatch text only. The rule can run out of fitting aircraft on other inputs; this replay verifies the exact balance on the pinned data.
+
+Continue the preceding aircraft load-balance replay with this block.
+
+```python
+from itertools import accumulate, groupby
+from bisect import bisect_left
+
+end = [0, *accumulate(weights)]
+target = end[-1] // 8
+members = []
+for chunk in plan["chunks"]:
+    lo = end.index(chunk["firstLine"] - 2)
+    hi = end.index(chunk["lastLine"] - 1)
+    members.append(set(range(lo,hi)))
+loads = [sum(weights[i] for i in ids) for ids in members]
+print("starting excess", [n-target for n in loads])
+transfers = []
+for donor in range(8):
+    while loads[donor] > target:
+        receiver = min(range(8), key=lambda w: loads[w])
+        limit = min(loads[donor]-target, target-loads[receiver])
+        choices = [i for i in members[donor] if weights[i] <= limit]
+        i = min(choices, key=lambda i: (-weights[i], i))
+        transfers.append((donor, receiver, i))
+        members[donor].remove(i)
+        members[receiver].add(i)
+        loads[donor] -= weights[i]
+        loads[receiver] += weights[i]
+assert loads == [target]*8
+ranges = []
+seen = set()
+for ids in members:
+    spans = []
+    for _, group in groupby(enumerate(sorted(ids)), key=lambda item: item[1]-item[0]):
+        run = [i for _,i in group]
+        spans.append([end[run[0]]+2, end[run[-1]+1]+1])
+    body = wire(spans)
+    ranges.append(body)
+    restored = set()
+    for first,last in json.loads(body):
+        lo, hi = bisect_left(end,first-2), bisect_left(end,last-1)
+        assert end[lo] == first-2 and end[hi] == last-1
+        restored.update(range(lo,hi))
+    assert ids == restored and seen.isdisjoint(restored)
+    assert sum(weights[i] for i in restored) == target
+    seen.update(restored)
+assert len(seen) == len(roster)
+print("transfers", len(transfers), "spans", [len(json.loads(b)) for b in ranges])
+subprocess.run(["node","-e",counter],input=json.dumps({"adjusted ranges":ranges}),text=True,check=True)
+```
