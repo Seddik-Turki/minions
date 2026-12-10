@@ -77794,3 +77794,83 @@ assert all(known + missing == 3869 for _, _, known, missing in duplicate)
 wrong = tuple(map(sum, zip(*duplicate)))
 assert wrong == (3778, 5885, 30384, 568)
 ```
+
+## How many tokens does it take to identify a missing flight comparison assignment?
+
+Adding a one-digit assignment ID to each four-count reply costs 16 tokens across all eight workers: 96 instead of 80. With the eight expected IDs in hand, the coordinator reconstructs the same totals in all 40,320 delivery orders. In all 56 ways to replace one worker's reply with another's, it identifies the missing assignment. Appending that single missing reply restores the totals without counting the duplicate twice.
+
+Worker slot numbers become ambiguous when a new dispatch reuses them. Rotate all assignments by one slot and deliver the first slot's old reply in place of its new one. All eight IDs are present, yet the first directional count rises from 3,758 to 3,778. Allocating fresh integer IDs 8 through 15 to the new dispatch rejects that stale reply and still costs 96 tokens for the eight bodies. This relies on the host retaining its mapping from IDs to assignments across retries and restarts.
+
+Another option is to identify each assignment by the SHA-256 digest of its input snapshot, comparison rule, threshold and ordered route-day keys, serialized as below. The eight tagged replies cost 375 tokens. On the same rotation the stale delivery repeats an already received assignment and leaves another missing. A digest here identifies the requested work. A worker can still return incorrect numbers with the correct ticket. Token counts use the preceding body-only convention and exclude the dispatch requests.
+
+Continue the preceding flight-pair replay with this block.
+
+```python
+from itertools import permutations
+
+def wire(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+keys_by_slot = [sorted(k for k in owners if owners[k] == w) for w in range(8)]
+def ticket(keys):
+    spec = [snapshot, "DL-UA-arr-delay-gap-v1", 30, keys]
+    return hashlib.sha256(wire(spec).encode()).hexdigest()
+
+snapshot = hashlib.sha256(path.read_bytes()).hexdigest()
+tickets = [ticket(keys) for keys in keys_by_slot]
+assert len(set(tickets)) == 8
+slots = list(range(8))
+def bodies(ids):
+    return [wire([key, *row]) for key, row in zip(ids, worker_totals, strict=True)]
+
+def collect(rows, roster):
+    accepted = {}
+    for key, *row in rows:
+        if key not in roster:
+            raise ValueError("foreign assignment")
+        if key in accepted and accepted[key] != row:
+            raise ValueError("conflicting repeat")
+        accepted[key] = row
+    missing = [key for key in roster if key not in accepted]
+    return missing, None if missing else tuple(map(sum, zip(*accepted.values())))
+
+short = bodies(slots)
+bound = bodies(tickets)
+subprocess.run(["node", "-e", counter], input=json.dumps([short, bound]), text=True, check=True)
+rows = [json.loads(body) for body in short]
+for order in permutations(rows):
+    assert collect(order, slots) == ([], totals)
+for absent in slots:
+    for repeated in slots:
+        if repeated == absent:
+            continue
+        partial = rows.copy()
+        partial[absent] = rows[repeated]
+        assert collect(partial, slots) == ([absent], None)
+        assert collect(partial + [rows[absent]], slots) == ([], totals)
+
+# A second dispatch rotates the route-day assignments by one worker slot.
+current = rows[1:] + rows[:1]
+new_rows = [[slot, *row[1:]] for slot, row in enumerate(current)]
+new_rows[0] = rows[0]
+print("stale slot", collect(new_rows, slots))
+# A changed assignment in the same slot gets a different content ticket.
+# Whole-roster rotations keep the set of tickets, so the host must check
+# the expected ticket for a slot, or collect by content and detect omissions.
+bound_rows = [json.loads(body) for body in bound]
+rotated = bound_rows[1:] + bound_rows[:1]
+rotated[0] = bound_rows[0]
+assert collect(rotated, tickets) == ([tickets[1]], None)
+assert collect(rotated + [bound_rows[1]], tickets) == ([], totals)
+next_slots = list(range(8, 16))
+fresh = [[key, *row[1:]] for key, row in zip(next_slots, current, strict=True)]
+subprocess.run(["node", "-e", counter], input=json.dumps([[wire(row) for row in fresh]]),
+               text=True, check=True)
+assert collect(fresh, next_slots) == ([], totals)
+try:
+    collect([rows[0], *fresh[1:]], next_slots)
+except ValueError as error:
+    assert str(error) == "foreign assignment"
+else:
+    raise AssertionError("accepted stale ticket")
+```
