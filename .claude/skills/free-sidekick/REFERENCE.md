@@ -728,6 +728,8 @@ For each candidate, use its entity ID and time window to retrieve the original o
 
 ## Checking a CSV percentage with uncertain measurements
 
+For row-level dispatch, add `--review-id ID_COLUMN --worker-batch 8` to the rate audit. Each unresolved group gets its next received IDs in CSV order. An array of string IDs asks the worker to finish the batch. A packet `[yesNeeded,noNeeded,ids]` asks it to stop once either threshold is reached. Give the worker the cutoff rules and access to the source measurements. A yes requires every field to qualify. One failing field settles a no. Apply cumulative `--field-replies` and regenerate the batch. An empty packet with positive `missingRows` means the remaining records have to be retrieved before they can be assigned by ID.
+
 When a worker exports only some records, use the schedule to supply the expected count for each group. For example, pass `--group-by airport --group-by date --expected-groups roster.json --plan-followup` to `bench/check-csv-joint-rate.py` along with the CSV and cutoffs. The roster is a JSON array such as `[[["EWR","2013-01-26"],3]]`. In each unresolved group, `missingRows` counts absent records and `receivedUnknownRows` counts delivered records whose verdict is still unknown. Compare the number you can investigate with `yesToPass` and `noToFail` before delegating. If it is below both, that source alone cannot settle the group, even if the worker recovers every measurement.
 
 Use the joint-rate checker when a target percentage of records must satisfy several cutoffs. For example, a quality team might require at least 90% of samples to score 80 or higher and have a defect count of at most two. From the Minions package root, create the review queue with:

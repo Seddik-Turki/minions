@@ -107,7 +107,9 @@ def hashed_lines(stream, digest):
         yield line
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False, worker_batch=None):
+    if worker_batch is not None and (worker_batch < 1 or review_id is None):
+        raise ValueError("--worker-batch requires a positive width and --review-id")
     if decision_rows and review_id is None:
         raise ValueError("--decision-rows requires --review-id")
     expected_digest = None
@@ -167,6 +169,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     seen_ids, review_rows = set(), []
     total, groups = Counter(), defaultdict(Counter)
     review_keys = []
+    batch_ids = defaultdict(list)
     for row in reader:
         if not row:
             if len(header) != 1:
@@ -205,7 +208,10 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
                     remaining.append(field)
             if remaining and state == "yes":
                 state = "unknown"
-                review_rows.append({"id": record_id, "fields": remaining})
+                if worker_batch is None:
+                    review_rows.append({"id": record_id, "fields": remaining})
+                elif len(batch_ids[key]) < worker_batch:
+                    batch_ids[key].append(record_id)
                 if decision_rows:
                     review_keys.append(key)
         total[state] += 1
@@ -248,6 +254,23 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
                 missing = missing_by_group[group["key"]]
                 group["receivedRows"] = group["rows"] - missing
                 group["missingRows"] = missing
+    if worker_batch is not None:
+        batches = []
+        for group in result.get("groups", [result]):
+            if group["verdict"] != "unresolved":
+                continue
+            key = group.get("key", ())
+            ids = batch_ids[key]
+            yes = group["required"] - group["confirmedYes"]
+            no = group["upper"] - group["required"] + 1
+            item = {"key": key, "packet": [yes, no, ids] if min(yes, no) < len(ids) else ids}
+            if "missingRows" in group:
+                item["missingRows"] = group["missingRows"]
+            batches.append(item)
+        plan = {"batches": batches}
+        if bind_review:
+            plan["reviewSha256"] = result["reviewSha256"]
+        return plan
     if decision_rows:
         summaries = result.get("groups", [result])
         unresolved = {g.get("key", ()) for g in summaries if g["verdict"] == "unresolved"}
@@ -302,7 +325,11 @@ if __name__ == "__main__":
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
     parser.add_argument("--batch-cap", type=int, metavar="ROWS",
                         help="Limit the next batch of unknown rows for each unresolved decision")
+    parser.add_argument("--worker-batch", type=int, metavar="ROWS",
+                        help="Export ordered review IDs per unresolved group with useful stopping thresholds")
     args = parser.parse_args()
+    if args.worker_batch is not None and (args.plan_followup or args.decision_rows):
+        parser.error("--worker-batch selects its own output and cannot be combined with --plan-followup or --decision-rows")
     if args.batch_cap is not None and (not args.plan_followup or args.batch_cap < 1):
         parser.error("--batch-cap requires --plan-followup and a positive row count")
     if not args.at_least and not args.at_most:
@@ -326,7 +353,7 @@ if __name__ == "__main__":
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows, expected_groups=roster,
                            error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review,
-                           decision_rows=args.decision_rows)
+                           decision_rows=args.decision_rows, worker_batch=args.worker_batch)
         if args.plan_followup:
             result = followup_plan(result, args.batch_cap)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

@@ -114,6 +114,19 @@ class JointRateTests(unittest.TestCase):
         self.assertEqual([(q["key"], q["missingRows"], q["receivedUnknownRows"]) for q in questions],
                          [(("A",), 2, 1), (("B",), 1, 0)])
 
+    def test_worker_batch(self):
+        data = "id,g,a\n1,A,\n2,B,\n3,A,\n4,A,\n5,C,1\n"
+        roster = [[["A"], 3], [["B"], 1], [["C"], 1], [["D"], 1]]
+        def run(width, replies=None):
+            return audit(io.StringIO(data), [("a","1")], 50, ["g"], review_id="id",
+                         worker_batch=width, expected_groups=roster, field_replies=replies)
+        self.assertEqual(run(3)["batches"], [
+            {"key": ("A",), "packet": [2, 2, ["1","3","4"]], "missingRows": 0},
+            {"key": ("B",), "packet": ["2"], "missingRows": 0},
+            {"key": ("D",), "packet": [], "missingRows": 1}])
+        self.assertEqual(run(2)["batches"][0]["packet"], ["1","3"])
+        self.assertEqual(run(2, [["1","a",True]])["batches"][0]["packet"], [1,2,["3","4"]])
+
     def test_single_column_blank_records(self):
         for newline in ("\n", "\r\n"):
             for empty in ("", '""'):
