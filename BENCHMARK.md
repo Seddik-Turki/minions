@@ -11474,6 +11474,8 @@ If the worker needs a separate mapping, send the original question IDs as one or
 
 When both sides already have the same full question IDs but may list them in different orders, they can independently derive a short label. Within each assigned paper, use the smallest positive prefix width that makes all its IDs distinct. One character sufficed for 326 papers, two for 75, three for seven and four for one. The grouped prefix replies cost 4,408 tokens, compared with 32,707 using full IDs and 4,210 using ordered decimal positions. The replay rebuilds the lookup from the IDs in reverse order and restores every full ID and verdict. Paper-local prefixes require the same assignment membership and a reply associated with its paper. A single width unique across all 1,287 eligible questions required five characters and cost 7,005 reply tokens. These counts assume the prefix rule has already been agreed.
 
+To test a lost paper identifier, exchange complete replies between each unordered pair of the 409 papers (83,436 possible pairs). A swap passes coverage in both directions exactly when the two sets of reply IDs match. Decimal positions admitted 16,904 such swaps. In 4,581 of them at least one verdict changed, for 11,390 wrong answers counting both directions. Paper-local prefixes admitted 122 swaps, of which 15 changed verdicts (34 wrong answers). Even a swap with identical verdicts attributes the evidence to a different paper. The five-character corpus-wide prefixes admitted zero swaps in this pinned set, at 2,597 additional reply tokens over the paper-local prefixes. These are exhaustive misplaced-reply scenarios. They give no estimate of worker error rates.
+
 Set `MINIONS_QASPER` to the pinned QASPER v0.3 test archive and run from an environment where Node can resolve `js-tiktoken` 1.0.21.
 
 ```python
@@ -11546,6 +11548,28 @@ for (const rows of packets) {
   pairs += p; grouped += g; questions += rows.length;
   if (g < p) wins++; else if (g === p) ties++; else losses++;
 }
+function swapStudy(keyFor) {
+  const rosters = new Map();
+  let acceptedPairs = 0, changedPairs = 0, wrongAnswers = 0;
+  for (const rows of packets) {
+    const width = prefixWidth(rows.map(([id]) => id));
+    const answers = new Map(rows.map(([id,flag], i) => [keyFor(id,i,width),flag]));
+    assert.equal(answers.size,rows.length);
+    const signature = JSON.stringify([...answers.keys()].sort());
+    const previous = rosters.get(signature) || [];
+    for (const other of previous) {
+      acceptedPairs++;
+      const errors = [...answers].filter(([key,flag]) => other.get(key) !== flag).length;
+      if (errors) changedPairs++;
+      wrongAnswers += 2 * errors;
+    }
+    previous.push(answers);
+    rosters.set(signature,previous);
+  }
+  return [acceptedPairs, changedPairs, wrongAnswers];
+}
+console.log('swaps', swapStudy((id,i) => String(i)),
+            swapStudy((id,i,width) => id.slice(0,width)), swapStudy(id => id.slice(0,globalWidth)));
 console.log(globalWidth, widths, localTokens, globalTokens);
 console.log(setup, setup + shortGrouped, setup + 2 * shortGrouped, breakEven);
 console.log(packets.length, questions, pairs, grouped, wins, ties, losses, shortPairs, shortGrouped);
