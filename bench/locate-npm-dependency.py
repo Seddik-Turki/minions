@@ -19,7 +19,7 @@ def unique_fields(pairs):
     return fields
 
 
-def load_manifests(filename, expected_sha256=None):
+def load_manifests(filename, expected_sha256=None, *, regular_members=None):
     manifests = {}
     with open(filename, "rb") as raw:
         if expected_sha256 is not None:
@@ -33,6 +33,8 @@ def load_manifests(filename, expected_sha256=None):
             raw.seek(0)
         with tarfile.open(fileobj=raw, mode="r|*") as archive:
             for member in archive:
+                if regular_members is not None and member.isfile():
+                    regular_members.add(member.name)
                 if not INSTALLATION.fullmatch(member.name):
                     continue
                 if not member.isfile() or member.name in manifests:

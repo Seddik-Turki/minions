@@ -18787,6 +18787,8 @@ A coordinator holding the older script inventory reconstructed the newer one fro
 
 For a request to reproduce the test, a worker also needs the referenced files. Inside both tarballs the package directory contains only `package.json`, `index.json` and `deprecated.json`. Neither `build.js` nor `test.js` is present. The manifest comparison establishes a declared workflow change. Running it would require additional source files.
 
+Run `python bench/check-npm-script-files.py ARCHIVE --expect-archive-sha256 HEX` to check all bundled manifests without running their scripts. In each pinned release, 25 of 1,208 declarations were bare `node` invocations of an unquoted relative `.js`, `.mjs` or `.cjs` file in the supported grammar. All 25 lacked a regular file at the declared path. The other 1,183 declarations remain unclassified. The checker reports one row per missing script input with its requesting manifest and target path. A regular-file presence check alone does not establish that a script can run.
+
 Run from the package root with the pinned npm 11.0.0 and 11.1.0 archives in that order.
 
 ```python
