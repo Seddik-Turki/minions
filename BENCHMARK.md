@@ -46660,6 +46660,8 @@ In one live trial, Groq openai/gpt-oss-120b read the capture and correctly deriv
 
 For a snapshot-specific result, check each reply's snapshot identity before merging its IDs, even when owner, query date and count agree. A stale reply can supply candidates to verify against the new snapshot. [Saved trial](bench/receipts/update-outage-snapshot.json)
 
+For a deterministic merge of disjoint owner lists, run `python bench/reconcile-snapshot-ids.py INDEX.json REPLY_A.json REPLY_D.json`. The index is `["S7","2030-06-12",[["A",2],["B",3],["C",0],["D",1]]]`. A reply is `["S7","2030-06-12","A",["oak","elm"]]`. Supply only received replies. The checker reports the index total, available IDs in roster order, and positive missing counts by owner. It rejects stale or foreign replies, duplicate IDs and counts inconsistent with the index before emitting a result. Workers must label their actual source snapshot correctly; the checker cannot establish membership from a count alone.
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
