@@ -31,6 +31,19 @@ class PrefixTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(["x",15,16], False)
 
+    def test_many_uses_single_pass_and_checks_last_reply(self):
+        check = runpy.run_path(str(bench / "verify-csv-worker-prefix.py"))["verify_many"]
+        packets = [["a","b"], [1,1,["b","a"]]]
+        replies = [[["a",0],["b",1]], [["b",1]]]
+        def run(answers):
+            source = iter(["id,v\n","a,0\n","b,1\n"])
+            return check(source, packets, answers, "id", [("v","0")])
+        self.assertEqual(run(replies), [{"verifiedRows": 2}, {"verifiedRows": 1}])
+        with self.assertRaisesRegex(ValueError, "Reply 2"):
+            run([replies[0], [["a",0]]])
+        with self.assertRaisesRegex(ValueError, "equally many"):
+            run(replies[:1])
+
     def test_decisive_prefix(self):
         def check(reply, packet=None):
             if packet is None:

@@ -73997,6 +73997,8 @@ To check an actual reply, save its complete text in REPLY.json and the selected 
 
 For the arrival-first packets in the preceding token replay, put the fields in that order and add `--at-most arr 15 --at-most dep 15 --allow-short-failures` after the ID option. With this flag a worker may omit trailing fields once a supplied source measurement exceeds its cutoff. An arrival of exactly 15 still requires the departure measurement. The verifier accepted all 2,964 conditional-threshold packets in the replay, covering 21,656 returned rows, including 2,379 that omitted departure after a failing arrival.
 
+When several replies refer to the same trusted export and cutoff settings, pass `--many` and give the verifier two JSON arrays, one of packets and one of replies in matching order. It scans the source once, retains the requested records, and returns one verified row count per packet. With the full 336,776-row CSV this checked the same 2,964 replies in one invocation. Replacing just the final reply with an empty array failed at reply 2,964 with empty stdout. Overlapping assignments are checked independently; this mode does not deduplicate the resulting row counts.
+
 ```python
 import csv, io, json
 from pathlib import Path
