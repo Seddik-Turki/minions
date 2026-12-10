@@ -54063,6 +54063,60 @@ assert (len(body(literal)), len(body(summary))) == (114207, 924)
 print(linked, len(literal) - linked, len(decoded), path_labels)
 ```
 
+### Do image placements keep their source citations after a manual upgrade?
+
+Pairing image occurrences by page and one-based image ordinal across the Python 3.12.0 and 3.12.1 manuals preserves the resolved asset path, literal alt text and enclosing link destination for all 1,573 old placements. The new manual adds three placements. Only **six** old placements retain their original line and column. The other 1,567 move across 515 pages. None of their old coordinates lands at the start of a different image.
+
+A worker updating citations could inspect the first image on each page and shift every other citation by that line offset. This still gives **158 wrong positions on 142 pages**. For example, the first image on `c-api/call.html` moves from line 72 to 73. Its third image moves from 728 to 732, so applying the first image's shift points to 729. To cite the new release, return the position of the matched occurrence. Page and ordinal worked for this release pair; inserting an earlier image could change that correspondence on a later release.
+
+Continue the preceding linked-image replay with the pinned 3.12.1 ZIP as the second argument. Positions refer to opening tags and use one-based character columns.
+
+```python
+next_path = Path(sys.argv[2])
+assert hashlib.sha256(next_path.read_bytes()).hexdigest() == "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"
+def keyed(rows):
+    per_page = Counter()
+    result = {}
+    for asset, alt, target, page, line, col in rows:
+        per_page[page] += 1
+        result[page, per_page[page]] = ((asset, alt, target), (line, col))
+    return result
+
+new_rows = []
+with ZipFile(next_path) as archive:
+    for member in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        page = member.split("/", 1)[1]
+        parser = LinkedImages()
+        parser.feed(archive.read(member).decode("utf-8"))
+        parser.close()
+        for src, alt, href, line, col in parser.images:
+            asset = urljoin(root + page, src).removeprefix(root)
+            target = None if href is None else urljoin(root + page, href).removeprefix(root)
+            new_rows.append([asset, alt, target, page, line, col])
+
+old_by_id, new_by_id = keyed(literal), keyed(new_rows)
+at = {(key[0], *position):key for key, (_, position) in new_by_id.items()}
+drift, collisions = [], []
+for key, (details, old_position) in old_by_id.items():
+    current, position = new_by_id[key]
+    assert current == details
+    if position != old_position:
+        drift.append(key)
+        other = at.get((key[0], *old_position))
+        if other is not None:
+            collisions.append((key, other))
+print(len(old_by_id), len(new_by_id), len(drift), len(collisions), len({p for p,i in drift}))
+offset_fail = []
+for key, (_, (line, col)) in old_by_id.items():
+    first = (key[0], 1)
+    delta = new_by_id[first][1][0] - old_by_id[first][1][0]
+    if (line + delta, col) != new_by_id[key][1]:
+        offset_fail.append(key)
+print(len(offset_fail), len({p for p,i in offset_fail}), offset_fail[:1])
+assert (len(drift), len(collisions), len(offset_fail)) == (1567, 0, 158)
+assert len({p for p, i in offset_fail}) == 142
+```
+
 ### Which headerless documentation tables should a worker send for review?
 
 A scan of the pinned Python 3.12.0 documentation found 364 HTML tables on 141 pages. Of those, 104 contain no `th` elements. A worker checking only for a missing `thead` would queue 105. The extra table, on `download.html` line 147, has three header cells identifying the download format and the two archive formats.
