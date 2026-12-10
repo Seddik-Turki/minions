@@ -53748,6 +53748,47 @@ for filename in sys.argv[1:]:
         assert (len(traces), len(unique_locations), fallback) == (44,37,7)
 ```
 
+### Does an unchanged Markdown link location guarantee an unchanged source quote?
+
+Across npm 11.0.0 and 11.1.0, all 37 source occurrences from the cross-page audit retained their Markdown path, line, link destination and character column at the closing bracket of the link label. Yet only 36 complete source lines stayed identical. In `configuring-npm/package-json.md` line 626, npm corrected “pacakge” to “package” before the link to `/using-npm/package-spec#aliases`. The correction preserved the link column and invalidated a verbatim quote of the old line.
+
+For workers verifying a link, the 37 saved coordinates still locate the expected destinations on this release pair. For workers verifying quoted evidence, reread the text at that location before carrying a quote into the new release. A lookup by source path and destination alone gives 33 keys for the 37 occurrences, so preserve individual positions when the same destination appears more than once.
+
+Continue the preceding source-location replay. The independent Markdown scan inventories all literal root-relative inline links to the selected destinations and checks that its new-release coordinates equal the HTML-derived source locations.
+
+```python
+from collections import defaultdict
+
+destinations = {d for _,_,d in traces}
+def references(filename):
+    result = defaultdict(list)
+    with tarfile.open(filename) as archive:
+        for member in archive:
+            if member.name.startswith("package/docs/content/") and member.name.endswith(".md"):
+                lines = archive.extractfile(member).read().decode().splitlines()
+                for number,line in enumerate(lines,1):
+                    for match in re.finditer(r"\]\((/[^()\s]+)\)",line):
+                        dest = match[1]
+                        if dest in destinations:
+                            result[member.name,dest].append((number,match.start(),line))
+    return result
+old_refs,new_refs = map(references,sys.argv[1:])
+assert old_refs.keys() == new_refs.keys()
+coordinates = []
+changed_lines = []
+for key, before in old_refs.items():
+    after = new_refs[key]
+    for left,right in zip(before, after, strict=True):
+        assert left[:2] == right[:2]
+        coordinates.append((key[0], right[0], right[1]))
+        if left[2] != right[2]:
+            changed_lines.append((key, left[0], right[0]))
+assert set(coordinates) == unique_locations
+print(len(old_refs), len(coordinates), changed_lines)
+assert changed_lines == [(("package/docs/content/configuring-npm/package-json.md",
+                           "/using-npm/package-spec#aliases"),626,626)]
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
