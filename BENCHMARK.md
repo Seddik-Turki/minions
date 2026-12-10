@@ -52484,6 +52484,56 @@ print(any_bulk, all_bulk, sum(weekly), budget)
 assert (any_bulk, all_bulk, sum(weekly), budget) == (7, 40, 5608, 675)
 ```
 
+#### How much does one packed range request cost for a known run of Sundays?
+
+When a coordinator knows its query horizon, request the starting Sunday and week count together. The worker returns the same self-contained calendar-gap packet as the full index, limited to that range. Count both compact JSON bodies with final LF. Compare with the separate ISO-date queries and 675-token full-index exchange above.
+
+| Weeks | Windows tested | Packed request + reply tokens, min–max | Fewer tokens than separate weekly queries | Fewer tokens than the full exchange |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 144 | 32–67 | 49 | 144 |
+| 4 | 141 | 33–87 | 141 | 141 |
+| 13 | 132 | 45–158 | 132 | 132 |
+| 26 | 119 | 70–260 | 119 | 119 |
+| 52 | 93 | 134–428 | 93 | 93 |
+| 144 | 1 | 682 | 1 | 0 |
+
+At four weeks the range exchange was smaller for every starting date. At 52 weeks the previous comparison favored loading the full index over making 52 separate calls; the range exchange was cheaper than either for all 93 windows. At 144 weeks the reply is identical to the full index, and the explicit start and count add seven request tokens. This comparison assumes the horizon is known before dispatch and the snapshot stays fixed. It measures routing message bodies only.
+
+Continue the preceding replay. Decode every range and check its requested dates against the source index, including empty weeks.
+
+```python
+for length in (1, 4, 13, 26, 52, 144):
+    bodies = []
+    for i in range(week_count-length+1):
+        request = encode([(sunday + timedelta(weeks=i)).isoformat(), length])
+        label, n = json.loads(request)
+        start = datetime.fromisoformat(label).date()
+        sequence = []
+        for j in range(n):
+            end = start + timedelta(weeks=j)
+            ids = sorted({(day-first_day).days for day,_ in weeks.get(end, ())})
+            sequence.append(len(ids))
+            sequence.extend(b-a for a,b in zip([-1]+ids, ids))
+        reply = encode([first_day.isoformat(), span, label, n, pack(sequence)])
+        anchor, size, returned_start, returned_n, data = json.loads(reply)
+        assert [returned_start, returned_n] == json.loads(request)
+        nums = iter(unpack(data))
+        for j in range(returned_n):
+            gaps = [next(nums) for _ in range(next(nums))]
+            offsets = [v-1 for v in accumulate(gaps)]
+            assert all(g > 0 for g in gaps) and all(0 <= k < size for k in offsets)
+            days = {datetime.fromisoformat(anchor).date()+timedelta(days=k) for k in offsets}
+            end = start + timedelta(weeks=j)
+            assert days == {day for day,_ in weeks.get(end, ())}
+        assert next(nums, None) is None
+        bodies.extend([request.decode(), reply.decode()])
+    costs = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(bodies).encode()))
+    pairs = [a+b for a,b in zip(costs[::2],costs[1::2])]
+    separate = [b-a for a,b in zip(prefix,prefix[length:])]
+    print(length, len(pairs), min(pairs), max(pairs),
+          sum(p < s for p,s in zip(pairs,separate)), sum(p < budget for p in pairs))
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
