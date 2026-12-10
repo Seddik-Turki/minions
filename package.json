@@ -71,6 +71,7 @@
     "bench/replay-aircraft-recovery.py",
     "bench/export-provider-price-audit.mjs",
     "bench/survey-provider-leads.mjs",
+    "bench/shortlist-model-prices.py",
     "bench/merge-log-transitions.py",
     "bench/summarize-log-transitions.py",
     "bench/replay-bgl-recovery.py",
