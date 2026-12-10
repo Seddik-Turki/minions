@@ -17637,6 +17637,47 @@ assert sum(actual) == 4900
 assert sum(resolved[k] for k in first if k not in keys) + json.loads(wire(sum(actual))) == 1847777
 ```
 
+#### When can a coordinator stop asking for transit counts?
+
+Suppose the operator asks whether the same inventory has **at least** a specified number of qualifying visits. Use the first replies to rank the ten unresolved route-direction groups by interval width, widest first, breaking ties by route and direction. Each exact count replaces its group's interval. Stop as soon as the total lower bound reaches the threshold or the total upper bound drops below it. This policy chooses its order before seeing any joint counts.
+
+Across all **1,379 integer thresholds** initially undecided by the margins, this order used the fewest possible group replies in **1,321** cases and one extra in **58**. The comparison enumerates all 1,024 subsets after the fact to find the smallest sufficient set for each verdict. For a threshold of 1,847,500 the coordinator needed three replies and a hindsight choice needed two. At the true count of 1,847,777 all ten were necessary to certify yes. Raising the threshold by one let eight replies certify no. These counts measure one exact group value per reply with no batching; the thresholds are a sweep, not observed operator requests.
+
+Continue the preceding replay:
+
+```python
+from itertools import combinations
+from collections import Counter
+
+low0 = sum(row[3] for row in cases.values())
+high0 = sum(row[4] for row in cases.values())
+order = sorted(range(len(keys)), key=lambda i: (-(limits[i][1]-limits[i][0]), keys[i]))
+def after(ids):
+    return (low0 + sum(actual[i]-limits[i][0] for i in ids),
+            high0 - sum(limits[i][1]-actual[i] for i in ids))
+
+prefix = [after(order[:k]) for k in range(len(keys)+1)]
+truth = sum(resolved.values())
+best = []
+for k in range(len(keys)+1):
+    intervals = [after(ids) for ids in combinations(range(len(keys)), k)]
+    assert all(lo <= truth <= hi for lo, hi in intervals)
+    best.append((max(lo for lo, hi in intervals), min(hi for lo, hi in intervals)))
+def needed(intervals, threshold):
+    for k, (lo, hi) in enumerate(intervals):
+        if lo >= threshold or hi < threshold:
+            return k
+
+gaps = Counter()
+for threshold in range(low0+1, high0+1):
+    k, optimum = needed(prefix, threshold), needed(best, threshold)
+    assert (prefix[k][0] >= threshold) == (truth >= threshold)
+    assert k >= optimum
+    gaps[k-optimum] += 1
+assert gaps == {0: 1321, 1: 58}
+print(sorted(gaps.items()), [(t, needed(prefix,t), needed(best,t)) for t in (1847500,1847777,1847778,1848000)])
+```
+
 #### How small is an exact bicycle-flag handoff for a known trip roster?
 
 Suppose the parent already holds the trip IDs and their route IDs from this feed and asks a worker to fill in the bicycle column. A compact JSON object with a code for every trip took 1,659,507 UTF-8 bytes. Sending the most frequent code for each of 371 routes plus the 286 trip-specific exceptions took 17,965 bytes (98.9% smaller). Decoding the serialized packet reproduced all 97,969 flags, including the unspecified ones. The parent should apply the default only to a trip on the agreed roster. A new trip on a familiar route needs a fresh lookup. The measurement covers the response body and assumes both sides already have the pinned feed identity and roster.
