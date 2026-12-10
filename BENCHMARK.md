@@ -46823,6 +46823,66 @@ assert winner[:3] == (35, 58274544, 4806358)
 print(winner, runs[35])
 ```
 
+### Can a manual update reuse separate stylesheet, image and script inventories?
+
+For Python 3.12.0 to 3.12.1, every one of the 515 surviving HTML files changed, and each page’s set of direct local asset paths changed too. A worker that reviewed those assets as a single inventory would have to refresh all 515 inventories. Splitting the task by file type gave a different result: **515 of 515 stylesheet inventories and 515 of 515 image inventories were byte-for-byte equivalent in their path-to-digest mappings**. All 515 script inventories changed. The new page, `library/cmdline.html`, needs its first review.
+
+A coordinator reviewing the underlying asset files once per release has even less work. Of 26 distinct assets referenced in 3.12.1, 23 had the same path and digest in 3.12.0. Two existing scripts changed (`_static/documentation_options.js` and `searchindex.js`), and `_static/search-focus.js` was new. The documentation options script alone was referenced by all 516 current pages. Reuse here covers an inventory of directly referenced files under the preceding extraction rule. Page layout, HTML attributes, script execution and rendered appearance require their own evidence.
+
+Use the imports and `Assets` parser from the manual assignment replay above. Pass the 3.12.0 and 3.12.1 HTML ZIP paths as the first and second arguments. Archive-relative paths below omit the versioned top-level directory.
+
+```python
+from collections import Counter
+
+def audit_snapshot(archive, pin):
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+    pages, dependencies, digests = {}, {}, {}
+    with ZipFile(archive) as z:
+        files = {name.split("/", 1)[1]: name for name in z.namelist() if not name.endswith("/")}
+        for page in sorted(name for name in files if name.endswith(".html")):
+            body = z.read(files[page])
+            pages[page] = hashlib.sha256(body).digest()
+            parser = Assets()
+            parser.feed(body.decode("utf-8"))
+            parser.close()
+            paths = set()
+            for url in parser.urls:
+                link = urlsplit(url)
+                if link.scheme or link.netloc or not link.path or link.path.startswith("/"):
+                    continue
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(link.path)))
+                if target in files:
+                    paths.add(target)
+                    if target not in digests:
+                        digests[target] = hashlib.sha256(z.read(files[target])).digest()
+            dependencies[page] = paths
+    return pages, dependencies, digests
+
+old, before, left = audit_snapshot(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new, after, right = audit_snapshot(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+outcomes = Counter()
+for p in old.keys() & new.keys():
+    same_paths = before[p] == after[p]
+    same_inputs = same_paths and all(left[f] == right[f] for f in after[p])
+    outcomes[old[p] == new[p], same_paths, same_inputs] += 1
+changed = sorted(f for f in left.keys() & right.keys() if left[f] != right[f])
+assert new.keys() - old.keys() == {"library/cmdline.html"} and len(old) == 515 and len(new) == 516
+assert outcomes == {(False, False, False): 515}
+assert len(left) == 25 and len(right) == 26 and right.keys() - left.keys() == {"_static/search-focus.js"}
+assert changed == ["_static/documentation_options.js", "searchindex.js"]
+assert sum("_static/documentation_options.js" in deps for deps in after.values()) == 516
+for suffixes in ((".css",), (".png", ".svg", ".jpg", ".gif", ".webp"), (".js",)):
+    eligible = same = 0
+    for p in old.keys() & new.keys():
+        a = {f:left[f] for f in before[p] if f.endswith(suffixes)}
+        b = {f:right[f] for f in after[p] if f.endswith(suffixes)}
+        if a or b:
+            eligible += 1
+            same += a == b
+    print(suffixes,eligible,same)
+    assert eligible == 515 and same == (0 if suffixes == (".js",) else 515)
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
