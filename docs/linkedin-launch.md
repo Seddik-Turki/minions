@@ -14,7 +14,7 @@ You can connect a hosted free provider or use a tool-capable model on your own m
 
 ## Before publishing
 
-December 10 transfer check. The package built from the personal checkout below names Seddik-Turki/minions in its metadata, README and marketplace instructions. Its isolated feedback preview names the same destination and made zero GitHub CLI calls. The earlier release-suite and demo checks ran on the pre-transfer revision. The personal checkout was accessible with repository access. Signed-out access still needs verification for launch. [Tested personal checkout](https://github.com/Seddik-Turki/minions/tree/3b9f3447706be5da804c04fe7523d1f42ba40191)
+December 10 launch check. A fresh install passed the package test. Packages built from the pinned checkout with Windows Git line-ending conversion enabled and disabled both shipped the committed MIT license byte for byte. Both offline demos ran from each package in an isolated profile. The earlier feedback preview was verified on the personal-repository revision 3b9f3447. Recheck signed-out access before publishing the invitation. [Tested personal checkout](https://github.com/Seddik-Turki/minions/tree/ceaa1dc82765595c52d0e828890e5c624a7c4169)
 
 The post above is ready to copy while the checkout is private or unavailable. To include setup instructions, first verify that both the tested commit URL and the README setup link open while signed out. Then append this invitation followed by the exact tested commit URL.
 
