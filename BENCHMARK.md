@@ -3498,6 +3498,25 @@ console.log(totals, wins, ties, losses);
 subprocess.run(['node', '-e', counter], input=json.dumps(exchanges), text=True, check=True)
 ```
 
+### Can a worker decide a streak alert from out-of-order replies?
+
+In a synthetic live trial, the coordinator assigned three slices in source order. The first and third replied in reverse order and the middle slice was missing. Groq's `openai/gpt-oss-120b` named the missing slice and correctly reported a peak of five once its retry arrived. Before the retry, the worker added the two surviving boundary runs and reported a peak of three. That overlooks the unknown positions between those runs. The feasible pre-retry peaks were two, three and five, so the threshold-five verdict was unresolved. The recorded grade was incorrect.
+
+The worker cited the three capture line numbers, used `read_file`, and made two requests with 834 input and 872 output tokens. A coordinator can use the keyed checker to decide the alert and send its result to a worker if an explanation is needed. This single trial measured worker usage only. [Saved task, capture, answer and review](bench/receipts/streak-roster-retry.json)
+
+```python
+import itertools, json, runpy
+from pathlib import Path
+receipt = json.loads(Path('bench/receipts/streak-roster-retry.json').read_text(encoding='utf-8'))
+roster, first, retry = [json.loads(line.split(' = ', 1)[1]) for line in receipt['terminalOutput'].splitlines()]
+checker = runpy.run_path('bench/check-streak-summaries.py')
+for name, rows in [('before', first), ('after', first + [retry])]:
+    bounds = checker['bounds'](checker['order_replies'](roster, rows))
+    assert list(bounds) == receipt['expected'][name]
+peaks = [max(map(len, ('011' + ''.join(mid) + '10').split('0'))) for mid in itertools.product('01', repeat=2)]
+assert peaks == [2, 2, 3, 5]
+```
+
 ### What does it cost to reopen the nine flights behind the delay streak?
 
 Tokenizing each of the 1,095 daily reply bodies separately with `o200k_base` gave 674,647 tokens for numeric flag arrays, 114,823 for the same flags packed into JSON strings of zeroes and ones, and 9,855 for the four-integer summaries. A host that needs to answer other questions about individual flights can still use the digit strings to recover every flag in schedule order.

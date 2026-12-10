@@ -60,6 +60,7 @@
     "bench/receipts/partial-release-audit.json",
     "bench/receipts/airport-percentile-precision.json",
     "bench/receipts/provider-price-tier-verdicts.json",
+    "bench/receipts/streak-roster-retry.json",
     "bench/receipts/catalog-tier-worker-review.json",
     "bench/receipts/airport-hour-mask.json",
     "bench/receipts/airport-missing-worker-review.json",
