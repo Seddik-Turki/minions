@@ -16428,3 +16428,74 @@ assert json.loads(inverse)[2] == {"created.html": None, "existing.html": {"new":
 assert receive(new, inverse)[0] == left
 print(len(messages[1].encode()), len(local_undo.encode()), cost[0])
 ```
+
+## Can a worker suggest verified repairs for cross-page fragment links in packaged npm docs?
+
+Yes for 42 of 44 occurrences under a single tested rewrite. The earlier same-page audit admitted only links with an exact packaged HTML target. Here the worker inspects the excluded relative links that have both a path and a fragment, without a query string. Across 21 source pages, all 44 links put `.html` at the end of the fragment. None of the literal paths names a packaged HTML page. Moving that suffix onto the path identifies a packaged page in every case. Checking the proposed fragment against that page's IDs or named anchors confirms 42 occurrences, covering 20 distinct page/fragment pairs on six target pages. Two references to `config#tmp.html` still lack a matching `tmp` anchor and need review.
+
+For example, the worker can propose `../using-npm/config.html#omit` for the link at line 238, column 17 of `commands/npm-audit.html`. The packaged Markdown source at `package/docs/content/commands/npm-audit.md` line 117 independently uses `/using-npm/config#omit`. These are repair candidates for navigating the extracted HTML. Live site routing and redirects are outside this check. A host can ask the worker for the referring coordinates and the verified target anchor, and keep the two unresolved references separate.
+
+Set `NPM_TGZ` to the pinned npm 11.1.0 tarball and run offline.
+
+```python
+from collections import Counter
+from html.parser import HTMLParser
+from urllib.parse import urlsplit, unquote
+from pathlib import Path
+import posixpath, hashlib, os, tarfile
+
+class Doc(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids, self.refs = set(), []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        for value in (attrs.get("id"), attrs.get("name") if tag == "a" else None):
+            if value:
+                self.ids.add(value)
+        if tag == "a" and attrs.get("href"):
+            self.refs.append((*self.getpos(), attrs["href"]))
+
+archive = Path(os.environ["NPM_TGZ"])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+pages = {}
+with tarfile.open(archive) as tar:
+    for item in tar:
+        if item.name.startswith("package/docs/output/") and item.name.endswith(".html"):
+            page = Doc()
+            page.feed(tar.extractfile(item).read().decode("utf-8"))
+            page.close()
+            pages[item.name] = page
+
+found = []
+for source, page in sorted(pages.items()):
+    for line, zero_col, href in page.refs:
+        u = urlsplit(href)
+        if u.scheme or u.netloc or u.query or not u.path or u.path.startswith("/") or not u.fragment:
+            continue
+        literal = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(u.path)))
+        found.append((source, line, zero_col + 1, href, literal, unquote(u.fragment)))
+print(len(found), len(set(r[0] for r in found)), len(set(r[3] for r in found)))
+counts = Counter()
+proposals = []
+for source, line, col, href, literal, frag in found:
+    counts["literal file"] += literal in pages
+    if frag.endswith(".html") and literal + ".html" in pages:
+        target = pages[literal + ".html"]
+        counts["file after moving suffix"] += 1
+        counts["anchor before moving suffix"] += frag in target.ids
+        if frag[:-5] in target.ids:
+            proposals.append((source, line, col, href, literal + ".html", frag[:-5]))
+print(dict(counts), len(proposals), len(set(r[4] for r in proposals)), len(set(r[4:] for r in proposals)))
+print(proposals[:1])
+print([r[3] for r in found if not any(p[:4]==r[:4] for p in proposals)][:8])
+assert (len(found), len({r[0] for r in found}), len({r[3] for r in found})) == (44, 21, 21)
+assert counts == {"literal file": 0, "file after moving suffix": 44, "anchor before moving suffix": 0}
+assert (len(proposals), len({r[4] for r in proposals}), len({r[4:] for r in proposals})) == (42, 6, 20)
+verified = {p[:4] for p in proposals}
+assert [r[3] for r in found if r[:4] not in verified] == ["../using-npm/config#tmp.html"] * 2
+with tarfile.open(archive) as tar:
+    original = tar.extractfile("package/docs/content/commands/npm-audit.md").read().decode().splitlines()
+assert "(/using-npm/config#omit)" in original[116]
+```
