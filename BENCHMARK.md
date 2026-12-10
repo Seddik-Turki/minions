@@ -16820,3 +16820,13 @@ attempt, = r["attempts"]
 assert (attempt["requests"], attempt["inputTokens"], attempt["outputTokens"]) == (2, 862, 536)
 assert attempt["usageComplete"] and attempt["tools"] == ["read_file"]
 ```
+
+## How can a worker check broken links in a documentation release?
+
+Give the worker a specific release and source pages. Ask for the link text or destination, every referring location, and the target evidence needed to decide the repair. The pinned npm 11.1.0 studies cover three different findings:
+
+- **Missing anchor.** A worker can inspect the target once and return all the referring tags. Two generated reports may lead to one Markdown edit. [Trace generated links to their Markdown source](#how-many-markdown-locations-are-behind-the-44-generated-link-reports)
+- **Malformed cross-page link.** Moving a suffix onto the filename produced 42 verified candidates. Two still lacked the requested anchor. Check that the target page contains the proposed fragment before recommending an edit. [Verify a cross-page repair](#can-a-worker-suggest-verified-repairs-for-cross-page-fragment-links-in-packaged-npm-docs)
+- **Duplicate anchor.** Ask for the locations of both target elements and their referring links. If the source does not establish which element the author intended, return the evidence for review. [Replay a worker's answer](#can-a-worker-report-duplicate-anchor-locations-without-guessing-what-to-remove)
+
+Run `free-sidekick research search "broken links"` to find this overview from an installed package. For a specific replay, search for a distinctive phrase from its heading, such as `verified repairs for cross-page`. The source studies inspect packaged HTML offline. Reachability on a deployed site requires a separate check.
