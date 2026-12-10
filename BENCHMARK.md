@@ -43623,6 +43623,8 @@ For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependen
 
 The worker therefore needs both the artifact identity and the target marker environment. Selecting the `and-cuda` extra adds 15 distinct direct names on every target in this release's declarations. This measures marker evaluation only. A successful installation can also depend on transitive dependencies and the availability of compatible distributions.
 
+In a [synthetic worker handoff](bench/receipts/target-marker-handoff.json), the reviewer machine was Linux x86-64 and the deployment target was Windows AMD64 on Python 3.10 with the charts extra. Groq `openai/gpt-oss-120b` returned all four active names and correctly said installation success was unknown. Its excerpts covered the four active declarations and the installation status, but omitted the target on line 2. It also used prose references instead of the requested `terminal:N` syntax. The full-instruction verdict was incorrect. This single run used `read_file`, two requests, 888 worker input tokens and 512 worker output tokens. Host usage and a comparison arm were unmeasured.
+
 Run from the repository root with Python and pip installed. The replay verifies one sidecar per distinct advertised digest, evaluates the target and comparison profiles on the same headers, and prints the marker expressions used by this release.
 
 ```python

@@ -1,0 +1,97 @@
+{
+  "task": "Use read_file to inspect the complete synthetic release record. Which direct dependency names are active for the deployment target with the requested extra? Give the complete set, cite the target and every active declaration as terminal:N, and say whether the record proves installation succeeded.",
+  "terminalOutput": "Reviewer process: Linux x86_64 CPython 3.12\nDeployment target: Windows AMD64 CPython 3.10, requested extra charts\nRequires-Dist: plain-core\nRequires-Dist: linux-bridge; platform_system == \"Linux\"\nRequires-Dist: win-bridge; platform_system == \"Windows\" and platform_machine == \"AMD64\"\nRequires-Dist: py310-adapter; python_version < \"3.11\"\nRequires-Dist: draw; extra == \"charts\"\nRequires-Dist: cuda-shim; extra == \"gpu\"\nStatus: wheel metadata only; no install attempted.",
+  "delegationId": "ce8115cc-07f5-49c3-ab8a-c55cbe134b7e",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "**Active direct dependencies for the requested deployment target**\n\n| Dependency | Reason it is active (condition satisfied) | Source |\n|------------|-------------------------------------------|--------|\n| `plain-core` | Unconditional requirement | line 3 |\n| `win-bridge` | `platform_system == \"Windows\"` **and** `platform_machine == \"AMD64\"` – matches the target “Windows AMD64” | line 5 |\n| `py310-adapter` | `python_version < \"3.11\"` – target is CPython 3.10, which is less than 3.11 | line 6 |\n| `draw` | `extra == \"charts\"` – the deployment request includes the **charts** extra | line 7 |\n\n**Does the record prove installation succeeded?**  \nNo. The record ends with “**Status: wheel metadata only; no install attempted**” (line 9), which indicates that only metadata was inspected and no actual installation was performed. Therefore the file does **not** prove that the deployment succeeded.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "Requires-Dist: plain-core"
+    },
+    {
+      "file": "<terminal>",
+      "line": 5,
+      "text": "Requires-Dist: win-bridge; platform_system == \"Windows\" and platform_machine == \"AMD64\""
+    },
+    {
+      "file": "<terminal>",
+      "line": 6,
+      "text": "Requires-Dist: py310-adapter; python_version < \"3.11\""
+    },
+    {
+      "file": "<terminal>",
+      "line": 7,
+      "text": "Requires-Dist: draw; extra == \"charts\""
+    },
+    {
+      "file": "<terminal>",
+      "line": 9,
+      "text": "Status: wheel metadata only; no install attempted."
+    }
+  ],
+  "attempts": [
+    {
+      "delegationId": "ce8115cc-07f5-49c3-ab8a-c55cbe134b7e",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 888,
+      "outputTokens": 512,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-10T08:57:06.246Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 998,
+          "resetAt": "2026-12-10T08:59:59.046Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 6863,
+          "resetAt": "2026-12-10T08:57:14.773Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1745
+    }
+  ],
+  "turn": 1,
+  "expected": {
+    "active": [
+      "plain-core",
+      "win-bridge",
+      "py310-adapter",
+      "draw"
+    ],
+    "installProven": false,
+    "requiredCitations": [
+      2,
+      3,
+      5,
+      6,
+      7
+    ]
+  },
+  "review": {
+    "verdict": "incorrect",
+    "reason": "Correct dependency set and installation conclusion. The answer omitted the target line and used prose citations instead of terminal:N."
+  }
+}

@@ -482,6 +482,7 @@
     "bench/receipts/matched-coverage-probe-seed-7.json",
     "bench/receipts/cross-shard-ranking.json",
     "bench/receipts/junit-shared-body-ordinals.json",
+    "bench/receipts/target-marker-handoff.json",
     "bench/receipts/junit-body-attribution.json",
     "bench/receipts/junit-skip-pair.json",
     "bench/receipts/pip-typing-markers.json",
