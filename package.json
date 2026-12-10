@@ -8,6 +8,7 @@
     "free-sidekick": "bin/free-sidekick.mjs"
   },
   "files": [
+    "LICENSE",
     "bin/account-env.mjs",
     "bin/antigravity-worker.mjs",
     "bin/capture-output.mjs",
