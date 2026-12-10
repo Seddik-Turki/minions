@@ -16950,3 +16950,47 @@ A reviewer can check the four claims directly. Capture row 2 passes an empty str
 ### Replay npm undeprecate registry requests locally
 
 Run `python bench/replay-npm-undeprecate.py PATH_TO_NPM_11.1.0.tgz` with Python 3.12 and a Node version supported by npm 11.1.0. The replay verifies the tarball digest, starts a temporary loopback registry serving two deprecated versions, and invokes the packaged npm CLI four times. For a matching range, dry-run sends one GET, while the ordinary command sends GET then PUT. The PUT clears the warning on version 1.0.0 and preserves the warning on 2.0.0. For an unmatched range both modes send exactly one GET. This exercises the command behavior on a successful registry response with no authentication challenge or retries.
+
+## Which npm terminal manuals need review after a release?
+
+The npm 11.0.0 and 11.1.0 tarballs contain 65 and 66 section-one manual pages. Their names match the command Markdown and HTML inventories in each tarball, including the top-level `npm` and `npx` pages. All 65 retained HTML files and all 65 retained manuals changed bytes. Each manual's first line changed the release month and npm version. After verifying that exact header change, comparing the remaining bytes yields three names: `npm`, `npm-deprecate` and `npm-ls`. These are exactly the three retained Markdown files that changed. The top-level `npm` Markdown edit is the version number alone. `npm-undeprecate` is new in all three inventories.
+
+For this upgrade a coordinator can assign three changed manuals and one addition to a worker reviewing manual bodies. Using raw HTML differences would queue every retained page. Comparing only registered command implementations would omit the top-level `npm` page. This checks which pages changed; confirming that roff formatting renders correctly requires a separate rendering check.
+
+Set `NPM_ARCHIVES` to the directory holding both pinned npm tarballs.
+
+```python
+from pathlib import Path
+import hashlib, os, tarfile
+
+snapshots = []
+for version, pin in [
+    ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+    ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+]:
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as archive:
+        def inventory(directory, suffix):
+            return {Path(m.name).stem: archive.extractfile(m).read() for m in archive.getmembers()
+                    if m.isfile() and Path(m.name).parent.as_posix() == directory and m.name.endswith(suffix)}
+        man = inventory("package/man/man1", ".1")
+        md = inventory("package/docs/content/commands", ".md")
+        html = inventory("package/docs/output/commands", ".html")
+        assert man.keys() == md.keys() == html.keys()
+        snapshots.append((man, md, html))
+old, new = snapshots
+shared = sorted(old[0].keys() & new[0].keys())
+assert new[0].keys() - old[0].keys() == {"npm-undeprecate"} and not old[0].keys() - new[0].keys()
+for n in shared:
+    before, sep, _ = old[0][n].partition(b"\n")
+    after = new[0][n].partition(b"\n")[0]
+    assert sep and before.startswith(b'.TH ') and after == before.replace(b"December 2024", b"January 2025").replace(b"NPM@11.0.0", b"NPM@11.1.0")
+man_changes = [n for n in shared if old[0][n].partition(b"\n")[2] != new[0][n].partition(b"\n")[2]]
+md_changes = [n for n in shared if old[1][n] != new[1][n]]
+html_changes = [n for n in shared if old[2][n] != new[2][n]]
+print(len(shared), len(html_changes), man_changes, md_changes)
+assert len(shared) == len(html_changes) == 65
+assert man_changes == md_changes == ["npm", "npm-deprecate", "npm-ls"]
+assert old[1]["npm"].replace(b"\n11.0.0\n", b"\n11.1.0\n") == new[1]["npm"]
+```
