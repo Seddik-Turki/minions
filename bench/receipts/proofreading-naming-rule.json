@@ -87,5 +87,57 @@
       ],
       "verdict": "accepted"
     }
+  ],
+  "citedRuleRuns": [
+    {
+      "case": "cedar",
+      "terminalOutput": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]],{\"currentLine\":1,\"text\":\"Naming rule: the product is spelled Cedar.\\n\"}]\n",
+      "expected": "KEEP",
+      "answer": "NEED_RULE",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 839,
+          "outputTokens": 204,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "incorrect"
+    },
+    {
+      "case": "birch",
+      "terminalOutput": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]],{\"currentLine\":1,\"text\":\"Naming rule: the product is spelled Birch.\\n\"}]\n",
+      "expected": "CHANGE",
+      "answer": "NEED_RULE",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 839,
+          "outputTokens": 227,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "incorrect"
+    }
   ]
 }

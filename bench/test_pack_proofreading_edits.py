@@ -54,6 +54,22 @@ class ProofreadingPacketTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Line pair"):
             api["packet_lines"](change_packet("p", "", "x"*100), 40, split_lines=True)
 
+    def test_rule_line_is_current_and_in_every_packet(self):
+        old = "old rule\r\na\nb\nc"
+        new = "règle\r\nA\nb\nC"
+        report = change_packet("p", old, new, context=0, rule_line=1)
+        citation = {"currentLine": 1, "text": "règle\r\n"}
+        self.assertEqual(report[2], citation)
+        self.assertEqual(report[:2], change_packet("p", old, new, 0))
+        cap = len(api["json_bytes"](report))
+        parts = api["packet_lines"](report, cap, split_lines=True)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(p) <= cap and json.loads(p)[2] == citation for p in parts))
+        self.assertEqual(api["packet_lines"](report, cap + 1), [api["json_bytes"](report) + b"\n"])
+        for number in (0, -1, 5):
+            with self.assertRaisesRegex(ValueError, "current text"):
+                change_packet("p", old, new, rule_line=number)
+
     def test_default_context_merges_nearby_edits(self):
         old = "0\n1\n2\n3\n4\n5\n6\n7\n"
         new = old.replace("2", "two").replace("5", "five")

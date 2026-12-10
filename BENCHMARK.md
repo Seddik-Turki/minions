@@ -47184,6 +47184,26 @@ assert sum(a["inputTokens"] for a in attempts) == 3970
 assert sum(a["outputTokens"] for a in attempts) == 988
 ```
 
+### Can a proofreading packet carry the rule that decides the edit?
+
+Pass `--rule-line 1` to the proofreading packer when the first line of the **current** page contains the governing rule. The optional third packet element records its one-based line number and exact text, including its original line ending. The coordinator chooses the line. Every capped packet repeats the citation and charges its UTF-8 bytes to the limit. A line outside the current text exits with an error before any packet is written.
+
+On the two synthetic editions above the ordinary edit payload remains identical. Attaching the rule makes the expected verdict derivable in both cases. In two fresh delegations with the same task, Groq `openai/gpt-oss-120b` nevertheless returned NEED_RULE for both. The Cedar answer should have been KEEP and the Birch answer CHANGE. Each called `read_file` and recorded two requests, with 839/204 and 839/227 input/output tokens respectively. The supplied evidence resolves the question; these two trials found no reliable model behavior from adding the citation alone.
+
+Continue the preceding receipt replay to verify the actual worker inputs.
+
+```python
+for row in receipt["citedRuleRuns"]:
+    current = runs[row["case"]]["terminalOutput"]
+    old = current.replace("Open Cedar.", "Open the tool.")
+    cited = api["change_packet"]("guide", old, current, rule_line=1)
+    assert cited[:2] == json.loads(runs["edit"]["terminalOutput"])
+    assert cited[2] == {"currentLine": 1, "text": current.splitlines(keepends=True)[0]}
+    assert api["json_bytes"](cited) + b"\n" == row["terminalOutput"].encode()
+    assert row["expected"] == runs[row["case"]]["expected"]
+    assert row["answer"] == "NEED_RULE" and row["answer"] != row["expected"]
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.

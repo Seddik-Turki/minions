@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 
-def change_packet(page, before, after, context=2):
+def change_packet(page, before, after, context=2, *, rule_line=None):
     if context < 0:
         raise ValueError("Context lines must be nonnegative")
     left = before.splitlines(keepends=True)
@@ -20,7 +20,11 @@ def change_packet(page, before, after, context=2):
         prior = "".join(left[start:stop])
         replacement = "".join(right[first[3]:last[4]])
         hunks.append([start, stop, prior, replacement])
-    return [page, hunks]
+    if rule_line is None:
+        return [page, hunks]
+    if not 1 <= rule_line <= len(right):
+        raise ValueError(f"Rule line {rule_line} is outside current text ({len(right)} lines)")
+    return [page, hunks, {"currentLine": rule_line, "text": right[rule_line - 1]}]
 
 
 def json_bytes(value):
@@ -42,9 +46,11 @@ def encoded_blocks(hunks, available, split_lines):
 
 
 def packet_lines(report, limit, *, split_lines=False):
-    page, hunks = report
+    page, hunks = report[:2]
     prefix = b"[" + json_bytes(page) + b",["
     suffix = b"]]\n"
+    if len(report) == 3:
+        suffix = b"]," + json_bytes(report[2]) + b"]\n"
     overhead = len(prefix) + len(suffix)
     if overhead > limit:
         raise ValueError(f"Empty page packet needs {overhead} bytes (limit {limit})")
@@ -72,6 +78,7 @@ if __name__ == "__main__":
     parser.add_argument("--context-lines", type=int, default=2)
     parser.add_argument("--max-packet-bytes", type=int, help="split whole edit blocks into capped JSON lines")
     parser.add_argument("--split-lines", action="store_true", help="divide oversized blocks into ordered old/new line pairs")
+    parser.add_argument("--rule-line", type=int, help="attach this one-based line of the current text to every packet")
     args = parser.parse_args()
     if args.split_lines and args.max_packet_bytes is None:
         parser.error("--split-lines requires --max-packet-bytes")
@@ -80,7 +87,7 @@ if __name__ == "__main__":
     try:
         before = args.before.read_bytes().decode("utf-8")
         after = args.after.read_bytes().decode("utf-8")
-        report = change_packet(args.page_id, before, after, args.context_lines)
+        report = change_packet(args.page_id, before, after, args.context_lines, rule_line=args.rule_line)
         if args.max_packet_bytes is None:
             sys.stdout.buffer.write(json_bytes(report) + b"\n")
         else:
