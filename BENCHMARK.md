@@ -46652,6 +46652,14 @@ assert setup == 17179 and outcomes == {"complete":366108,"partial":624}
 assert (m,sum(record_counts[d].values())) == (79,195)
 ```
 
+### Can an archived worker reply fill an offline partition in a newer snapshot?
+
+In a synthetic four-line handoff, snapshot S7 has six events in four disjoint owner counts. Its live replies name oak, elm and ash. The offline owner accounts for three missing IDs. An archived S6 reply names three IDs for that same owner and date. The capture supplies no evidence that its membership survived into S7.
+
+In one live trial, Groq openai/gpt-oss-120b read the capture and correctly derived the total and the three live IDs. Its final answer then merged the S6 IDs into S7 and reported six available and zero missing. All three returned source excerpts match the capture. Line 4 explicitly labels the three extra IDs as S6. The answer was graded incorrect. The worker used two requests, 866 input tokens and 985 output tokens. There was no matched host baseline.
+
+For a snapshot-specific result, check each reply's snapshot identity before merging its IDs, even when owner, query date and count agree. A stale reply can supply candidates to verify against the new snapshot. [Saved trial](bench/receipts/update-outage-snapshot.json)
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.

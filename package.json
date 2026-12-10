@@ -499,6 +499,7 @@
     "bench/receipts/openrouter-tool-choice.json",
     "bench/receipts/flint-terminal-probe.json",
     "bench/receipts/repeated-local-timestamps.json",
+    "bench/receipts/update-outage-snapshot.json",
     "bench/receipts/usgs-event-extrema.json",
     "bench/receipts/usgs-depth-cutoffs.json",
     "bench/receipts/catalog-miss-recognition.json",
