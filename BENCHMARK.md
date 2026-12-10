@@ -52231,6 +52231,68 @@ for days in (30, 90, 180, 365, 730, 1056, 1057):
 print(max(((end-event).days+1,i,event,end) for end,rows in weeks.items() for event,i in rows))
 ```
 
+#### What does the weekly earthquake routing index cost to store?
+
+Give the coordinator the pinned snapshot identity and the sorted roster of its 366 occurrence dates. Each index below is one compact JSON object keyed by the ISO date of the Sunday ending an update week. Values use zero-based roster positions. Workers filter their records to the requested week. The coordinator decodes the index before dispatch.
+
+| Index for 115 nonempty weeks | Index bytes | Occurrence-date worker reads | Empty reads |
+| --- | ---: | ---: | ---: |
+| Exact list of positions | 3,989 | 616 | 0 |
+| One inclusive range per week | 2,788 | 7,936 | 7,320 |
+| Up to two ranges | 3,358 | 2,617 | 2,001 |
+| Up to four ranges | 3,728 | 980 | 364 |
+| Up to eight ranges | 3,881 | 777 | 161 |
+| Shorter of exact list or exact consecutive ranges, per week | 3,297 | 616 | 0 |
+
+The one-range index saved 509 bytes relative to the mixed exact index but added 7,320 empty worker reads. In the week ending December 28, 2025 alone, the outer endpoints enclosed 351 unneeded workers. With a fixed maximum number of ranges, splitting at the largest gaps minimizes included empty positions: each added split saves precisely the size of that gap. The mixed exact index chose consecutive ranges for 39 weeks and literal positions for the remaining 76. Its two formats decode unambiguously because each indexed week has at least one position.
+
+All encodings recovered the same weekly ID sets. The byte counts include one final LF and exclude the shared roster, snapshot identifier, transport and index maintenance. Continue the preceding replay:
+
+```python
+import json
+roster = sorted(workers)
+positions = {day: i for i, day in enumerate(roster)}
+def intervals(ids, limit):
+    # Split at the largest positive gaps. Ties go to the earlier split.
+    gaps = sorted((-(b-a-1), j) for j,(a,b) in enumerate(zip(ids, ids[1:]), 1) if b > a+1)
+    cuts = sorted(j for _,j in gaps[:limit-1])
+    return [[ids[a],ids[b-1]] for a,b in zip([0]+cuts, cuts+[len(ids)])]
+
+for limit in (None, 1, 2, 4, 8):
+    index = {}
+    for end, rows in sorted(weeks.items()):
+        ids = sorted({positions[day] for day, _ in rows})
+        index[end.isoformat()] = ids if limit is None else intervals(ids, limit)
+    body = (json.dumps(index, separators=(",", ":")) + "\n").encode("ascii")
+    reads = 0
+    widest = (0, "")
+    for label, entry in json.loads(body).items():
+        end = datetime.fromisoformat(label).date()
+        selected = entry if limit is None else [i for a,b in entry for i in range(a,b+1)]
+        start = end - timedelta(days=6)
+        got = {key for i in selected for updated,key in workers[roster[i]] if start <= updated <= end}
+        assert got == {key for _,key in weeks[end]}
+        reads += len(selected)
+        wasted = len(selected) - len({day for day,_ in weeks[end]})
+        widest = max(widest, (wasted, label))
+    print(limit, len(body), reads, widest)
+def encode(obj):
+    return (json.dumps(obj, separators=(",", ":"))+"\n").encode("ascii")
+hybrid = {}
+for end, rows in sorted(weeks.items()):
+    ids = sorted({positions[day] for day, _ in rows})
+    runs = intervals(ids, len(ids))
+    hybrid[end.isoformat()] = min((ids, runs), key=lambda v: len(encode(v)))
+body = encode(hybrid)
+count = 0
+for label, entry in json.loads(body).items():
+    ids = [i for a,b in entry for i in range(a,b+1)] if isinstance(entry[0], list) else entry
+    assert [roster[i] for i in ids] == sorted({day for day,_ in weeks[datetime.fromisoformat(label).date()]})
+    count += len(ids)
+print("exact mixed", len(body), count, sum(isinstance(v[0],list) for v in hybrid.values()))
+assert (len(body), count) == (3297, 616)
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
