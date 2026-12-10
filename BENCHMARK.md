@@ -9604,6 +9604,69 @@ console.log(totals);"""
 subprocess.run(['node', '-e', counter], input=json.dumps(packets), text=True, check=True)
 ```
 
+### Does the default price-shortlist range cover the saved worker attempts?
+
+The default range of 1 to 10 input tokens per output token is a planning assumption. At revision `a48ba795`, the JSON files in `bench/receipts` contained 25 entries in arrays named `attempts`. Of those, 24 entries across 16 files reported complete usage with nonnegative integer input and positive integer output. Twenty fell within the default range and four had more output than input. The pooled ratio (29,799 input / 17,052 output) was inside the range even though those four attempts were outside it. The unit is a saved array entry; retries and multi-request attempts retain their recorded boundaries.
+
+The lowest ratio was 964/2535 on the first attempt in `monthly-sample-certification.json`. Applying each of the 24 observed ratios to each of the 1,137 catalog model keys produced 27,288 hypothetical comparisons. In 13 comparisons across six keys, the default shortlist omitted at least one cheapest provider. For example, at 964/2535 it omitted DeepInfra and Hugging Face for `Qwen/Qwen3-14B`. These comparisons use the receipt token mix as a workload scenario; the worker in the receipt need not have used the model being priced.
+
+Append this block to the token-mix shortlist replay from a Git checkout containing the stated revision. For an output-heavy task, pass a lower bound below 1 using `--input-per-output`.
+
+```python
+import json, subprocess
+from fractions import Fraction
+
+rev = 'a48ba795'
+paths = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', rev, 'bench/receipts'],
+                                text=True).splitlines()
+def attempts(value):
+    if isinstance(value, list):
+        for child in value:
+            yield from attempts(child)
+    elif isinstance(value, dict):
+        for key, child in value.items():
+            if key == 'attempts' and isinstance(child, list):
+                yield from child
+            else:
+                yield from attempts(child)
+
+observed = []
+total = 0
+for path in paths:
+    if not path.endswith('.json'):
+        continue
+    data = json.loads(subprocess.check_output(['git', 'show', rev + ':' + path]))
+    for n, row in enumerate(attempts(data), 1):
+        total += 1
+        if not isinstance(row, dict) or row.get('usageComplete') is not True:
+            continue
+        i, o = row.get('inputTokens'), row.get('outputTokens')
+        if type(i) is int and i >= 0 and type(o) is int and o > 0:
+            observed.append((Fraction(i, o), path, n, i, o))
+ratios = sorted(row[0] for row in observed)
+print(total, len(ratios), len({r[1] for r in observed}), sum(1 <= r <= 10 for r in ratios),
+      sum(r < 1 for r in ratios), sum(r > 10 for r in ratios))
+print(min(observed), max(observed))
+print('pooled',sum(r[3] for r in observed),sum(r[4] for r in observed))
+missing_pairs = 0
+affected = set()
+example = None
+for key, entries in sorted(rates.items()):
+    if len(entries) < 2:
+        continue
+    rows = [(p, Fraction(i), Fraction(o)) for p, i, o in entries]
+    default, _ = shortlist(entries, Fraction(1), Fraction(10))
+    for r in ratios:
+        missing = winners(rows, r) - default.keys()
+        if missing:
+            missing_pairs += 1
+            affected.add(key)
+            if example is None:
+                example = (key, str(r), sorted(missing))
+print(missing_pairs, len(affected), example)
+assert (total, len(ratios), missing_pairs, len(affected)) == (25, 24, 13, 6)
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
