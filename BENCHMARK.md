@@ -76532,3 +76532,51 @@ result = screen(jfk, ewr)
 print(result)
 assert result == (12451, 1, 0, 29159)
 ```
+
+### Can a worker omit empty records from a one-column export?
+
+For each of 1,095 airport-days in the pinned NYC flights CSV, ask whether at least 75% of scheduled flights arrived at most 15 minutes late. An empty arrival delay leaves that flight's outcome unknown. With one record per scheduled flight, 670 days pass, 382 fail and 43 need more evidence. Dropping the empty records makes all 43 look settled: 28 pass and 15 fail. Providing the original scheduled row count with `--expected-rows` restores every verdict and count in the full report on all 1,095 days.
+
+At Newark on January 18, 250 of 341 scheduled flights met the cutoff and 10 had unknown delays. The full roster requires 256 successes, so six of the ten unknowns would suffice. Removing those flights lowers the target to 249 and produces a pass. The roster count suffices here because each omitted record represents exactly one unknown at the same airport on the same date. Identifying which flights to investigate would also require their IDs.
+
+Run from the package root with the pinned flights CSV as the first argument. This replay exercises the checker on three exports per group and independently checks the verdict against integer bounds.
+
+```python
+import csv, hashlib, io, runpy, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+audit = runpy.run_path("bench/check-csv-joint-rate.py")["audit"]
+groups = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        groups[row["origin"], int(row["month"]), int(row["day"])].append(row["arr_delay"])
+
+def check(values, expected=None):
+    packet = "arr_delay\n" + "".join(v + "\n" for v in values)
+    return audit(io.StringIO(packet), [], "75", [], at_most=[("arr_delay", "15")],
+                 expected_rows=expected)
+
+changes = Counter()
+examples = {}
+for key, values in sorted(groups.items()):
+    known = [v for v in values if v]
+    full = check(values)
+    compressed = check(known)
+    restored = check(known, len(values))
+    assert all(restored[k] == v for k, v in full.items())
+    yes = sum(int(v) <= 15 for v in known)
+    target = (3 * len(values) + 3) // 4
+    unknown = len(values) - len(known)
+    truth = "pass" if yes >= target else "fail" if yes + unknown < target else "unresolved"
+    assert truth == full["verdict"]
+    pair = truth, compressed["verdict"]
+    changes[pair] += 1
+    examples.setdefault(pair, (key, len(values), yes, unknown, target))
+print(changes)
+print(examples)
+assert changes == {("pass", "pass"): 670, ("fail", "fail"): 382,
+                   ("unresolved", "pass"): 28, ("unresolved", "fail"): 15}
+```
