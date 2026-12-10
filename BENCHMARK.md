@@ -46790,6 +46790,39 @@ for include_html in (False, True):
     assert bounds == {"totalBytes": sum(baseline), "peakBytes": 13368851 if include_html else 2104808}
 ```
 
+### How many page reviewers fit within 10% extra reading?
+
+A single reviewer needs 53,010,970 uncompressed bytes for the 515 HTML pages and their directly referenced assets. Suppose the coordinator allows up to 10% more aggregate reading to distribute the reviews. **At most 35 active workers fit.** All pages reference the same 13 assets totaling 154,811 bytes. Every additional worker with its own empty cache must read at least those bytes again. With 36 workers that lower bound is 58,429,355 bytes, above the 58,312,067-byte budget. This bound also applies to unequal page counts as long as each active worker reviews at least one page.
+
+The load-first planner attained that aggregate lower bound for every worker count from 1 to 64. With 35 workers it read 58,274,544 bytes in total and at most 4,806,358 bytes on one worker. This was the smallest peak among the generated plans inside the budget. For comparison, eight workers read 54,094,647 bytes with a 6,967,124-byte peak; sixteen read 55,333,135 bytes with a 5,084,058-byte peak. These are input volumes under a chosen budget, with no timing or billing measurements.
+
+Continue the preceding manual replay.
+
+```python
+jobs = {p: sorted(set(assets) | {p}) for p, assets in reports.items()}
+spec = {"reports": jobs, "sizes": sizes}
+single = sum(sizes[p] for p in set().union(*jobs.values()))
+budget = single * 110 // 100
+runs = []
+for workers in range(1, 65):
+    run = plan(spec, workers, balance_bytes=True, include_bounds=True)
+    groups = [row["reports"] for row in run["assignments"]]
+    assert sorted(p for group in groups for p in group) == sorted(jobs)
+    loads = [sum(sizes[p] for p in set().union(*(jobs[n] for n in group))) for group in groups]
+    assert (sum(loads), max(loads)) == (run["totalBytes"], run["peakBytes"])
+    runs.append((workers, sum(loads), max(loads), run["lowerBounds"]["totalBytes"], run["lowerBounds"]["peakBytes"]))
+eligible = [row for row in runs if row[1] <= budget]
+winner = min(eligible, key=lambda row: (row[2], row[1], row[0]))
+common = set.intersection(*(set(paths) for paths in jobs.values()))
+overhead = sum(sizes[p] for p in common)
+assert (single, len(common), overhead, budget) == (53010970, 13, 154811, 58312067)
+assert all(total == floor == single + (workers - 1) * overhead
+           for workers, total, _, floor, _ in runs)
+assert 1 + (budget - single) // overhead == 35
+assert winner[:3] == (35, 58274544, 4806358)
+print(winner, runs[35])
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
