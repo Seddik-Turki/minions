@@ -11,6 +11,20 @@ audit = runpy.run_path(str(Path(__file__).with_name("check-csv-lookup.py")))["au
 
 
 class LookupTest(unittest.TestCase):
+    def test_component_diagnosis_preserves_exact_counts_in_both_index_modes(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "q.csv", Path(root) / "l.csv"
+            queue.write_text("a,b\nA,y\nA,y\nA,x\nC,x\ny,A\n,z\n")
+            lookup.write_text("c,d\nA,x\nB,y\nA,x\nC,\n")
+            for indexed in (False, True):
+                args = (queue, lookup, ["a", "b"], ["c", "d"])
+                result = audit(*args, diagnose_components=True, index_queue=indexed)
+                self.assertEqual(result.pop("unmatchedByComponent"),
+                                 {"allPresentSeparately": 2, "someAbsent": 2})
+                self.assertEqual(result, audit(*args, index_queue=indexed))
+            with self.assertRaisesRegex(ValueError, "composite key"):
+                audit(queue, lookup, ["a"], ["c"], diagnose_components=True)
+
     def test_padding_diagnosis_preserves_exact_results_and_counts_collisions(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
