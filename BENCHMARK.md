@@ -74520,3 +74520,77 @@ with ZipFile(archive) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"
             key = item["participant"], item["feature"]
             assert item["knownAtOrBelowZero"] + answers[key] == truth[key]
 ```
+
+## Do transitive imports add reviews once parent initializers are included?
+
+Across 26 adjacent pinned pip wheel upgrades, the direct and transitive queues contained exactly the same unchanged importer paths **on each upgrade** when parent initializers were included. Both selected 5,374 release-pair/importer occurrences. With parent initializers omitted, direct selected 2,121 and transitive selected 3,057. All four modes included absolute and relative imports and used the planner's default handling of named submodules.
+
+The root `pip/__init__.py` changed on all 26 upgrades. A matched import of a module below that root can therefore put its caller straight into the direct review queue. The expanded transitive queues derived from the old and new snapshots also agreed on every upgrade. These are results about assignment membership. Two workers assigned the same importer may still need different dependency evidence for direct and transitive reviews.
+
+Run this replay from the package root with the directory of pinned pip wheels as the argument.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from collections import Counter
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
+parsed, previous = {}, None
+totals = Counter()
+
+for name in sorted(pins, key=lambda s: tuple(map(int, s.split("-")[1].split(".")))):
+    wheel = directory / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    snapshots = [planner["snapshot"](wheel, "pip", parsed, absolute_imports=True,
+                                     parent_initializers=expanded) for expanded in (False, True)]
+    if previous:
+        queues = {}
+        for expanded in (False, True):
+            old, before = previous[expanded]
+            new, after = snapshots[expanded]
+            changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+            for transitive in (False, True):
+                left, right = [set(planner["callers"](edges, changed, transitive))
+                               for edges in (before, after)]
+                queues[expanded, transitive] = left | right
+                if expanded and transitive:
+                    totals["beforeOnly"] += len(left - right)
+                    totals["afterOnly"] += len(right - left)
+        direct = queues[True, False] - queues[False, False]
+        extra = queues[True, True] - queues[False, True]
+        indirect = extra - queues[True, False]
+        totals.update(directAdded=len(direct), transitiveAdded=len(extra),
+                      onlyIndirect=len(indirect), transitiveBase=len(queues[False, True]),
+                      transitiveExpanded=len(queues[True, True]))
+        assert old['pip/__init__.py'] != new['pip/__init__.py']
+        assert queues[True, True] == queues[True, False]
+    previous = snapshots
+print(dict(totals))
+```
+
+A control wheel shows when the extra traversal matters. Keeping the root fixed and changing a nested initializer gives one direct assignment (`middle.py`) and two transitive assignments (`front.py` and `middle.py`).
+
+```python
+from io import BytesIO
+from zipfile import ZipFile
+import runpy
+
+def wheel(value):
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as z:
+        for path, body in {"p/__init__.py": "", "p/front.py": "import p.middle",
+                           "p/middle.py": "import p.sub.leaf", "p/sub/leaf.py": "",
+                           "p/sub/__init__.py": f"value = {value}"}.items():
+            z.writestr(path, body)
+    return buffer
+
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+for transitive in (False, True):
+    result = plan(wheel(1), wheel(2), "p", absolute_imports=True, parent_initializers=True,
+                  transitive=transitive)
+    print(result["affectedImporters"])
+```
