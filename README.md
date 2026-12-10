@@ -21,6 +21,8 @@ This keeps raw logs, screenshots and intermediate searches in worker sessions. T
 
 You'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
+Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo/ci-first-error) offline, or fork Minions to adapt it to your CI.
+
 ### Ask your coding agent
 
 Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below. For the tester build, open the tester setup link above and paste its branch-specific invitation instead.
