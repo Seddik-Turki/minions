@@ -18829,6 +18829,63 @@ for stamps in times.values():
 print(dict(counts))
 ```
 
+#### What should a returning hourly worker include in its reply?
+
+For the 12,954 unresolved pair-hour decisions above, asking the returning worker for its earliest and latest departure (or an explicit empty reply) settled **696**. Of those, 36 replies were empty, 29 established a 30-minute gap at a known boundary, and 631 ruled out a gap. In the remaining **12,258** cases the endpoints allowed both answers. The missing hour actually contained a qualifying internal gap in only 37 of those cases. Guessing no would miss all 37.
+
+Including the count of distinct departure seconds settles only 58 additional cases (31 yes, 27 no). For **12,200** cases, even the count and both endpoints leave the result open. To finish each retry in one response, return the endpoints and one Boolean: did any two consecutive departures *within this hour* differ by at least 1,800 seconds? The coordinator still checks boundaries itself. This reply format answers the fixed threshold; a worker serving several thresholds can send its largest internal gap instead.
+
+For a nonempty span of `s` seconds containing `g` gaps, the smallest achievable maximum is `ceil(s/g)` by even spacing. The largest is `s-(g-1)` by assigning one second to every other gap. The replay uses those bounds only when the endpoints leave a decision open (which implies at least two distinct departures). Continue the preceding replay with its `times`, `largest` and `bounds` definitions.
+
+```python
+counts = Counter()
+with_count = Counter()
+for stamps in times.values():
+    if len(stamps) < 10:
+        continue
+    ordered = sorted(stamps)
+    truth = largest(ordered) >= 1800
+    for start in range(9*3600, 17*3600, 3600):
+        end = start + 3599
+        left = [s for s in ordered if s < start]
+        right = [s for s in ordered if s > end]
+        low, high = bounds(left + right, start, end)
+        if not low < 1800 <= high:
+            continue
+        hidden = [s for s in ordered if start <= s <= end]
+        if not hidden:
+            verdict = largest(left + right) >= 1800
+            counts["empty"] += 1
+        else:
+            first, last = hidden[0], hidden[-1]
+            fixed = max(largest(left), largest(right),
+                        first-left[-1] if left else 0,
+                        right[0]-last if right else 0)
+            if fixed >= 1800:
+                verdict = True
+                counts["yesFromEndpoints"] += 1
+            elif last-first < 1800:
+                verdict = False
+                counts["noFromEndpoints"] += 1
+            else:
+                verdict = largest(hidden) >= 1800
+                counts["internalYes" if verdict else "internalNo"] += 1
+                gaps = len(hidden) - 1
+                span = last-first
+                lower = (span + gaps - 1) // gaps
+                upper = span - (gaps - 1)
+                if lower >= 1800:
+                    assert verdict
+                    with_count["yes"] += 1
+                elif upper < 1800:
+                    assert not verdict
+                    with_count["no"] += 1
+                else:
+                    with_count["stillNeedsBit"] += 1
+        assert verdict == truth
+print(dict(counts), dict(with_count))
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
