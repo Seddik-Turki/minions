@@ -16175,3 +16175,69 @@ pages[target].anchors.remove(fragment)
 repairs = [ref for (t, anchor), refs in jobs.items() if anchor not in pages[t].anchors for ref in refs]
 assert sorted(repairs) == [(target, 153, 126), (target, 166, 5)]
 ```
+
+## Which documentation link citations survive an npm upgrade?
+
+Compare the 84 packaged documentation pages shared by npm 11.0.0 and 11.1.0. Every page changed bytes and every page's set of HTML anchors changed. Yet all 1,084 shared same-page fragment keys kept their target-exists verdict. On those keys, 1,092 source locations still identified the same link and one citation moved: `#see-also` in `npm-deprecate.html` stayed on line 153 but shifted from column 284 to 336. The newer line also contains a `#dry-run` link beginning at column 279. A line-only check would miss the shift.
+
+For a release-review handoff, keep the target fragment and source position together. Reopen the new source at the old position and verify the actual link before carrying the citation forward. A changed file digest tells the host to recheck. Whether a particular target or location changed requires more evidence. The counts compare old and new local fragment keys on shared pages. The newly added `npm-undeprecate.html` requires its own first audit.
+
+Continue the preceding replay with `NPM_OLD_TGZ` pointing to the npm 11.0.0 tarball. Each archive is parsed afresh, including the target index used in the previous mutation example.
+
+```python
+old = Path(os.environ["NPM_OLD_TGZ"])
+assert hashlib.sha256(old.read_bytes()).hexdigest() == "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"
+
+def extract(snapshot):
+    result = {}
+    with tarfile.open(snapshot) as tar:
+        for member in tar:
+            name = member.name
+            if not (name.startswith("package/docs/output/") and name.endswith(".html")):
+                continue
+            raw = tar.extractfile(member).read()
+            parser = Page()
+            parser.feed(raw.decode("utf-8"))
+            parser.close()
+            result[name] = (hashlib.sha256(raw).digest(), parser)
+    return result
+
+def local_refs(name, page):
+    refs = defaultdict(set)
+    for line, col, href in page.links:
+        u = urlsplit(href)
+        if u.scheme or u.netloc or u.path.startswith("/") or not u.fragment:
+            continue
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(u.path))) if u.path else name
+        if resolved == name:
+            refs[unquote(u.fragment)].add((line, col+1))
+    return refs
+
+from collections import Counter
+before, after = extract(old), extract(archive)
+print("added and removed pages", sorted(after.keys()-before.keys()), sorted(before.keys()-after.keys()))
+stats = Counter()
+moved = []
+for name in sorted(before.keys() & after.keys()):
+    old_hash, left = before[name]
+    new_hash, right = after[name]
+    stats["byte-identical pages"] += old_hash == new_hash
+    stats["same anchor set"] += left.anchors == right.anchors
+    a, b = local_refs(name, left), local_refs(name, right)
+    stats["added keys"] += len(b.keys()-a.keys())
+    stats["retired keys"] += len(a.keys()-b.keys())
+    for fragment in a.keys() & b.keys():
+        stats["shared keys"] += 1
+        stats["changed verdicts"] += (fragment in left.anchors) != (fragment in right.anchors)
+        if a[fragment] != b[fragment]:
+            moved.append((name, fragment, sorted(a[fragment]), sorted(b[fragment])))
+        stats["stale coordinates"] += len(a[fragment]-b[fragment])
+        stats["reusable coordinates"] += len(a[fragment]&b[fragment])
+print(dict(stats), len(moved))
+print(sorted(moved)[:1])
+assert len(before) == 84 and after.keys()-before.keys() == {"package/docs/output/commands/npm-undeprecate.html"}
+assert stats == {"byte-identical pages": 0, "same anchor set": 0, "shared keys": 1084,
+                 "added keys": 1, "retired keys": 0, "changed verdicts": 0,
+                 "stale coordinates": 1, "reusable coordinates": 1092}
+assert moved == [("package/docs/output/commands/npm-deprecate.html", "see-also", [(153, 284)], [(153, 336)])]
+```
