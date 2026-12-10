@@ -699,6 +699,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const files=[...items.keys()];
   const multipleLogs=files.length>1 && files.every(isLog);
   const excerptLimit=multipleLogs?12:6;
+  let sourceLinesOmitted=false;
   const references=[];
   const records=new Map();
   for(const file of files) {
@@ -716,6 +717,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
       }
       const end=Number(m[2]), first=lineStarts.get(file)??1;
       if(start<first || end<start || end-first>=linesFor(file).length) continue;
+      if(end-start+1>excerptLimit) sourceLinesOmitted=true;
       for(let line=start;line<=Math.min(end,start+excerptLimit-1);line++)
         references.push({file,line,offset:m.index});
     }
@@ -747,16 +749,22 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const lines=linesFor(file);
     const index=line-(lineStarts.get(file)??1);
     if(index<0 || index>=lines.length || excerpts.some(e=>e.file===file && e.line===line)) continue;
+    if(excerpts.length===excerptLimit || (excerpts.length>=6 && extraSpace<=0)) {
+      sourceLinesOmitted=true;
+      break;
+    }
     const record=lines[index];
     const end=wholeCharacterEnd(record,300);
     const entry={file,line,text:record.slice(0,end),...(record.length>300?{truncated:true}:{})};
     const size=JSON.stringify(entry).length+1;
-    if(excerpts.length>=6 && size>extraSpace) continue;
+    if(excerpts.length>=6 && size>extraSpace) {
+      sourceLinesOmitted=true;
+      continue;
+    }
     excerpts.push(entry);
     extraSpace-=size;
-    if(excerpts.length===excerptLimit || (excerpts.length>=6 && extraSpace<=0)) break;
   }
-  return excerpts;
+  return {...(excerpts.length?{sourceLines:excerpts}:{}),...(sourceLinesOmitted?{sourceLinesOmitted:true}:{})};
 }
 function excerpt(line,index,width) {
   let start=Math.max(0,index-Math.floor(width/4));
@@ -1494,13 +1502,13 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const {targetedFiles,proposedEdit,...observation}=receipt;
     await recordQuietly(r,observation); attemptRouteIds.set(receipt,r.id); attempts.push(receipt); onAttempt?.(receipt);
     if(answer) {
-      let sourceLines=[];
+      let evidence={};
       // Excerpts are a convenience; never lose a finished answer over them.
       try {
-        if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
+        if(taskKind==='terminal' || taskKind==='source') evidence=citedSourceLines(answer,items);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(receipt.providerTextLength!==undefined?{providerTextLength:receipt.providerTextLength}:{}),...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
+        answer,...(receipt.providerTextLength!==undefined?{providerTextLength:receipt.providerTextLength}:{}),...(proposedEdit?{proposedEdit}:{}),...evidence,attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;

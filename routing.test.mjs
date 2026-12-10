@@ -922,6 +922,10 @@ test('saved JSON terminal citations resolve to the captured records', async t =>
   ]);
   answer='terminal:3-999999999999999999999 terminal:5-3 terminal:5-9 terminal:0-3 terminal:3-4oops';
   assert.deepEqual((await run()).sourceLines ?? [],[]);
+  answer='terminal:1-7';
+  const capped=await delegate({task:'Check all records',terminalOutput:'a\nb\nc\nd\ne\nf\ng',onlyRoute:'groq'});
+  assert.equal(capped.sourceLines.length,6);
+  assert.equal(capped.sourceLinesOmitted,true);
   answer='terminal:2 terminal:3 terminal:4';
   for (const ending of ['\n','\r\n','\r']) {
     const result=await delegate({task:'Check blank records',terminalOutput:['first','','last',''].join(ending),onlyRoute:'groq'});
@@ -1037,6 +1041,13 @@ test('multi-log receipts keep twelve short citations, omit a thirteenth and stay
   answer='Findings: '+cited.map(([file,line])=>`(${file}:${line})`).join(', ')+'.';
   const short=await delegate({task:'Compare both logs',files,onlyRoute:'groq'});
   assert.equal(short.status,'completed');
+  assert.equal(short.sourceLinesOmitted,true);
+  const allCitations=answer;
+  answer=cited.slice(0,12).map(([file,line])=>file+':'+line).concat(files[0]+':1',files[0]+':999').join(' ');
+  const exact=await delegate({task:'Compare both logs',files,onlyRoute:'groq'});
+  assert.equal(exact.sourceLines.length,12);
+  assert.equal(exact.sourceLinesOmitted,undefined);
+  answer=allCitations;
   assert.deepEqual(short.sourceLines,cited.slice(0,12).map(([file,line])=>({file,line,text:`${file.split('-')[0]} ${line} ok`})));
 
   // Long records: the first six keep their existing 300-character excerpts, and extra entries may use only the
@@ -1046,6 +1057,7 @@ test('multi-log receipts keep twelve short citations, omit a thirteenth and stay
   await writeFile(path.join(root,files[1]),long('east'));
   const large=await delegate({task:'Compare both logs',files,onlyRoute:'groq'});
   assert.equal(large.status,'completed');
+  assert.equal(large.sourceLinesOmitted,true);
   const first=large.sourceLines.slice(0,6), extra=large.sourceLines.slice(6);
   assert.equal(first.length,6);
   assert.ok(first.every(entry=>entry.text.length===300 && entry.truncated===true));
