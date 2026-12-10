@@ -1,5 +1,7 @@
 """Plan whole-file ZIP assignments using uncompressed sizes from the directory."""
 import argparse
+import hashlib
+import re
 from fnmatch import fnmatchcase
 from heapq import heapify, heapreplace
 import json
@@ -41,14 +43,26 @@ def main():
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
     parser.add_argument("--worker", type=int, metavar="N",
                         help="return just worker N's assignment (one-based)")
+    parser.add_argument("--expect-archive-sha256", metavar="HEX",
+                        help="verify the complete archive before returning any assignment")
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("--workers must be positive")
     if args.worker is not None and not 1 <= args.worker <= args.workers:
         parser.error("--worker must be between 1 and --workers")
     try:
-        with ZipFile(args.archive) as archive:
-            result = plan(archive, args.match, args.workers, args.worker)
+        with open(args.archive, "rb") as raw:
+            if args.expect_archive_sha256 is not None:
+                if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
+                    raise ValueError("Expected a 64-digit SHA-256 hex digest")
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                if digest.hexdigest() != args.expect_archive_sha256.lower():
+                    raise ValueError("Archive SHA-256 differs from the expected digest")
+                raw.seek(0)
+            with ZipFile(raw) as archive:
+                result = plan(archive, args.match, args.workers, args.worker)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

@@ -1,4 +1,8 @@
+import hashlib
 import io
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import runpy
 import unittest
@@ -33,6 +37,27 @@ class ZipWorkerPlanTest(unittest.TestCase):
                     empty = {"worker": worker, "bytes": 0, "members": []}
                     self.assertEqual(plan(archive, glob, workers, worker),
                                      by_worker.get(worker, empty))
+
+    def test_snapshot_pin_distinguishes_equal_size_edits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "manual.zip")
+            cmd = [sys.executable, str(Path(__file__).with_name("plan-zip-workers.py")),
+                   str(path), "--workers", "2", "--worker", "1"]
+            with ZipFile(path, "w") as archive:
+                archive.writestr("page.html", "old")
+            pin = hashlib.sha256(path.read_bytes()).hexdigest().upper()
+            baseline = subprocess.check_output(cmd)
+            self.assertEqual(subprocess.check_output(cmd + ["--expect-archive-sha256", pin]),
+                             baseline)
+            with ZipFile(path, "w") as archive:
+                archive.writestr("page.html", "new")
+            self.assertEqual(subprocess.check_output(cmd), baseline)
+            for expected, error in ((pin, b"SHA-256 differs"), ("xyz", b"64-digit")):
+                result = subprocess.run(cmd + ["--expect-archive-sha256", expected],
+                                        capture_output=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(error, result.stderr)
 
     def test_ambiguous_member(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():
