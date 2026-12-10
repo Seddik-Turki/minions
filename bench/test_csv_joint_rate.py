@@ -85,3 +85,13 @@ class JointRateTests(unittest.TestCase):
                 self.assertEqual(checker["followup_plan"](report)["questions"][0]["yesToPass"], 1)
         multi = audit(io.StringIO("a,b\n1,x\n\n0,x\n"), [("a", "1")], 50, [])
         self.assertEqual(multi["rows"], 2)
+
+    def test_error_intervals(self):
+        data = "v,e\n5,0\n4,1\n6,1\n8,0.999999999999999999999999999999\n5,\n,2\n"
+        report = audit(io.StringIO(data), [("v","5")], 50, [], at_most=[("v","7")], error_columns=[("v","e")])
+        self.assertEqual((report["confirmedYes"], report["confirmedNo"], report["unknown"]), (2, 1, 3))
+        for data in ("v,e\n,-1\n", "v,e\n0,NaN\n"):
+            with self.assertRaisesRegex(ValueError, "[Ll]ine 2"):
+                audit(io.StringIO(data), [("v","5")], 50, [], error_columns=[("v","e")])
+        with self.assertRaisesRegex(ValueError, "cutoff field"):
+            audit(io.StringIO("v,e\n"), [("v","5")], 50, [], error_columns=[("bad","e")])

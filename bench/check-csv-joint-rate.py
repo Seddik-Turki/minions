@@ -3,6 +3,7 @@ import argparse
 from collections import Counter, defaultdict
 import csv
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import json
 import sys
 
@@ -40,7 +41,30 @@ def summarize(counts, target_bps):
             "unknown": counts["unknown"], "upper": upper, "required": required, "verdict": verdict}
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None):
+def numeric_cell(row, index, header, line):
+    if row[index] == "":
+        return None
+    try:
+        return finite(row[index])
+    except ValueError as error:
+        raise ValueError(f"Line {line}, column {header[index]!r}: {error}") from error
+
+
+def field_verdict(value, radius, low, high):
+    if value is None or radius is None:
+        return "unknown"
+    left = right = value
+    if radius:
+        left = Fraction(value) - Fraction(radius)
+        right = Fraction(value) + Fraction(radius)
+    if (low is not None and right < low) or (high is not None and left > high):
+        return "no"
+    if (low is not None and left < low) or (high is not None and right > high):
+        return "unknown"
+    return "yes"
+
+
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=()):
     if expected_rows is not None:
         if expected_rows < 0:
             raise ValueError("Expected row count must be nonnegative")
@@ -56,13 +80,17 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None)
     if len(lower) != len(cutoffs) or len(upper) != len(at_most) or len(set(group_by)) != len(group_by):
         raise ValueError("Duplicate cutoff or grouping column")
     fields = list(dict.fromkeys([*lower, *upper]))
-    for name in [*fields, *group_by]:
+    errors = dict(error_columns)
+    if len(errors) != len(error_columns) or not errors.keys() <= set(fields):
+        raise ValueError("Each error column mapping must name a distinct cutoff field")
+    for name in [*fields, *group_by, *errors.values()]:
         if header.count(name) != 1:
             raise ValueError(f"Expected exactly one column named {name!r}")
     for name in lower.keys() & upper.keys():
         if lower[name] > upper[name]:
             raise ValueError(f"Lower cutoff exceeds upper cutoff for {name!r}")
-    checks = [(header.index(name), lower.get(name), upper.get(name)) for name in fields]
+    checks = [(header.index(name), header.index(errors[name]) if name in errors else None,
+               lower.get(name), upper.get(name)) for name in fields]
     indices = [header.index(name) for name in group_by]
     total, groups = Counter(), defaultdict(Counter)
     for row in reader:
@@ -73,18 +101,16 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None)
         if len(row) != len(header):
             raise ValueError(f"Wrong field count at line {reader.line_num}")
         state = "yes"
-        for index, low, high in checks:
-            text = row[index]
-            if text == "":
-                if state == "yes":
-                    state = "unknown"
-                continue
-            try:
-                value = finite(text)
-            except ValueError as error:
-                raise ValueError(f"Line {reader.line_num}, column {header[index]!r}: {error}") from error
-            if (low is not None and value < low) or (high is not None and value > high):
-                state = "no"
+        for index, error_index, low, high in checks:
+            value = numeric_cell(row, index, header, reader.line_num)
+            radius = 0
+            if error_index is not None:
+                radius = numeric_cell(row, error_index, header, reader.line_num)
+                if radius is not None and radius < 0:
+                    raise ValueError(f"Negative error at line {reader.line_num}, column {header[error_index]!r}")
+            verdict = field_verdict(value, radius, low, high)
+            if verdict == "no" or state == "yes":
+                state = verdict
         total[state] += 1
         if indices:
             groups[tuple(row[i] for i in indices)][state] += 1
@@ -122,6 +148,8 @@ if __name__ == "__main__":
     parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--at-most", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--percent", required=True, help="Target percentage in steps of 0.01")
+    parser.add_argument("--error-column", action="append", nargs=2, metavar=("FIELD", "RADIUS_COLUMN"),
+                        default=[], help="Test the full inclusive value plus/minus radius interval")
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--plan-followup", action="store_true",
@@ -132,7 +160,8 @@ if __name__ == "__main__":
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by,
-                           at_most=args.at_most, expected_rows=args.expected_rows)
+                           at_most=args.at_most, expected_rows=args.expected_rows,
+                           error_columns=args.error_column)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

@@ -50467,6 +50467,12 @@ For this sensitivity check, scale each field's own reported error by the same no
 
 A coordinator collecting one count per field can double-count losses. At scale one, varying only magnitude puts 389 nominal qualifiers at risk and varying only depth puts 19 at risk. Nine events appear in both sets. Subtracting both counts from 1,221 gives 813; accounting for their intersection gives the verified lower bound of 822. A worker with both columns can return the joint lower and upper counts directly.
 
+The packaged checker reproduces the full-error result directly. Each error column supplies a nonnegative absolute radius for its field. A blank radius leaves that field unresolved; an unmapped field uses its recorded value.
+
+```sh
+python bench/check-csv-joint-rate.py catalog.csv --at-least mag 5 --at-most depth 70 --error-column mag magError --error-column depth depthError --percent 19
+```
+
 Continue with the pinned `path` from the preceding depth replay:
 
 ```python
