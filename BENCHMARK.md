@@ -53352,6 +53352,43 @@ for width in (50,100,250,500):
     print(width,len(local),len(truth-local),next(iter(sorted(truth-local)),None))
 ```
 
+### How many source coordinates must the coordinator request for a heading audit?
+
+For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
+
+This comparison assumes one worker retains each page’s ordered list of nonempty chunks until follow-up. A request index identifies the right-hand chunk in that list, and the worker returns the previous chunk’s closing coordinate and the requested chunk’s opening coordinate in request order. Counts cover compact JSON bodies with a final LF. Page identifiers, transport framing and the identical local findings are excluded. The smaller exchange needs a second round on affected pages.
+
+Continue the preceding Python replay.
+
+```python
+import json
+def size(body):
+    return len((json.dumps(body, separators=(",", ":")) + "\n").encode())
+eager = levels = requests = replies = 0
+recovered = set()
+for page, rows in pages.items():
+    chunks = {}
+    for row in rows:
+        chunks.setdefault((row[0]-1)//100, []).append(row)
+    edges = [(chunk[0], chunk[-1]) for chunk in chunks.values()]
+    if not edges:
+        continue
+    eager += size(edges)
+    packet = [[first[2], last[2]] for first,last in edges]
+    levels += size(packet)
+    wanted = [i for i in range(1,len(packet)) if packet[i][0] > packet[i-1][1]+1]
+    if wanted:
+        requests += size(wanted)
+        answer = [[edges[i-1][1][:2], edges[i][0][:2]] for i in wanted]
+        replies += size(answer)
+        for i,(prev,following) in zip(wanted,answer):
+            recovered.add((page,(*prev,packet[i-1][1]),(*following,packet[i][0])))
+    for chunk in chunks.values():
+        recovered.update((page,a,b) for a,b in jumps(chunk))
+assert recovered == truth
+print(eager,levels,requests,replies,levels+requests+replies)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
