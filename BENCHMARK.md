@@ -81693,3 +81693,34 @@ candidate = locate(actual)
 print("release",indices,candidate,verifies(actual,candidate))
 assert not verifies(actual,candidate)
 ```
+
+#### Can one follow-up recover multiple files from the overlapping-group reply?
+
+On the actual NumPy upgrade, the first reply gives mask 11 (binary 1011). Every changed file index can use only bits set in that mask: a changed file with any other bit would also change that bit group's digest, assuming collision-free comparisons. Seven indices satisfy the rule: 1, 2, 3, 8, 9, 10 and 11. Requesting their new digests recovers exactly the changes at 1, 8 and 11 and reproduces the complete inventory root. The two replies cost **672 raw bytes**: 448 for the 13 group digests plus the root, then 224 for seven file digests.
+
+The coordinator can count the candidate indices before choosing a follow-up. In a synthetic two-change case at 4,095 and 4,096, every one of the 13 bits is set. All 4,857 indices remain candidates and this policy costs 155,872 reply bytes, 448 more than asking for the whole digest vector initially. A small number of changes alone does not ensure a small follow-up. Counts exclude requests and assume both parties have the same ordered roster. Continue the overlapping-group replay.
+
+```python
+def recover(values):
+    first = b"".join(checks(values)) + root(values)
+    mask = sum(1 << bit for bit,previous in enumerate(before_checks)
+               if first[32*bit:32*(bit+1)] != previous)
+    requested = [i for i in range(1,len(baseline)+1) if (i & mask) == i]
+    second = b"".join(values[i-1] for i in requested)
+    rebuilt = baseline.copy()
+    for k,i in enumerate(requested):
+        rebuilt[i-1] = second[32*k:32*(k+1)]
+    assert root(rebuilt) == first[-32:]
+    return mask,requested,[i for i in requested if rebuilt[i-1] != baseline[i-1]],len(first)+len(second)
+
+mask,requested,changed_ids,size = recover(actual)
+assert changed_ids == indices
+print(mask,requested,changed_ids,size)
+for edits in ([],[1,2],[4095,4096]):
+    values = baseline.copy()
+    for i in edits:
+        values[i-1] = hashlib.sha256(b"edited" + values[i-1]).digest()
+    mask,requested,changed_ids,size = recover(values)
+    assert changed_ids == edits
+    print(edits,mask,len(requested),size)
+```
