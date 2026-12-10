@@ -78689,3 +78689,76 @@ for (const [key, pairs] of Object.entries(groups)) {
 """
 subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
 ```
+
+## Which previous record belongs to an aircraft's scheduled departure sequence?
+
+Ask whether two successive listed departures for the same tail number use different New York origin airports. The pinned flights CSV contains 334,264 rows with a tail number and 4,043 distinct tails. Sort each tail's rows by scheduled departure hour in UTC, then scheduled minute, then numeric source row ID. This defines 330,221 ordered pairs, including 64,866 changes of origin airport. There are 31 adjacent within-tail timestamp ties; the source ID makes their ordering deterministic. These are successive *listed scheduled departures*. This export cannot establish the aircraft's complete itinerary or whether a scheduled flight operated.
+
+Looking only one row back in the original file, even after removing rows without a tail number, finds just 110 adjacent same-tail pairs. Only 52 are consecutive in the defined schedule order. Instead, project the sorted records into a CSV retaining tail, source ID and origin. Apply the packaged planner's preceding-record option to contiguous assignments on that projection. At each boundary compare only records with the same tail. All three layouts below recover the exact set of ordered source-ID pairs and the change indicator for each.
+
+| Assignments | Pairs omitted without context | Changes omitted without context |
+| ---: | ---: | ---: |
+| 7 | 6 | 1 |
+| 8 | 7 | 0 |
+| 16 | 15 | 4 |
+
+In the eight-way layout the change count alone would pass even if every boundary pair were skipped: all seven happen to retain the same origin. Check coverage by ordered source IDs when the task requires every comparison. The context ranges refer to the sorted projection. Sorting, projection and a shared snapshot are prerequisites for this handoff.
+
+Run from the package root with the pinned flights CSV as the argument.
+
+```python
+import csv
+import hashlib
+import io
+import runpy
+import sys
+from collections import defaultdict
+from itertools import pairwise
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+with path.open(encoding="utf8", newline="") as source:
+    records = [(r["tailnum"], r["time_hour"], int(r["minute"]), int(r["rownames"]), r["origin"])
+               for r in csv.DictReader(source) if r["tailnum"]]
+traces = defaultdict(list)
+for row in records:
+    traces[row[0]].append(row)
+edges = {}
+for trace in traces.values():
+    for a, b in pairwise(sorted(trace)):
+        edges[a[3], b[3]] = int(a[4] != b[4])
+truth = sum(edges.values())
+raw = [(a[3], b[3]) for a,b in pairwise(records) if a[0] == b[0]]
+raw_set = set(raw)
+ordered = sorted(records)
+ties = sum(a[:3] == b[:3] for a,b in pairwise(ordered))
+print(len(records), len(traces), len(edges), truth, len(raw), len(raw_set & edges.keys()), ties)
+planner = runpy.run_path("bench/locate-csv-records.py")
+out = io.StringIO(newline="")
+writer = csv.writer(out)
+writer.writerow(["tail", "source_id", "origin"])
+writer.writerows((r[0], r[3], r[4]) for r in ordered)
+for workers in (7, 8, 16):
+    out.seek(0)
+    plan = planner["plan_chunks"](out, max_chunks=workers)
+    planner["add_previous_records"](out, plan, ",")
+    lines = out.getvalue().splitlines()
+    recovered = {}
+    internal_changes = internal_pairs = 0
+    for chunk in plan["chunks"]:
+        first, last = chunk["firstLine"], chunk["lastLine"]
+        previous = chunk["previousRecord"]
+        start = previous["firstLine"] if previous else first
+        rows = list(csv.reader(lines[start-1:last]))
+        for index, (a,b) in enumerate(pairwise(rows)):
+            if a[0] == b[0]:
+                key = int(a[1]), int(b[1])
+                assert key not in recovered
+                recovered[key] = int(a[2] != b[2])
+                if index or previous is None:
+                    internal_pairs += 1
+                    internal_changes += recovered[key]
+    assert recovered == edges
+    print(len(plan["chunks"]), internal_changes, truth-internal_changes, len(edges)-internal_pairs)
+```
