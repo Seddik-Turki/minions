@@ -11468,6 +11468,8 @@ for threshold in (100, 150, 200):
 
 A coordinator assigns one top-level draft2020-12 test group at a time and already knows the case order. Each worker gets string IDs equal to the zero-based case indexes within that group. Keep the group identity with the assignment because different groups reuse the same IDs. Across 364 assignments containing 1,245 cases, one `[ID,boolean]` pair per case used 6,589 reply tokens. Two lists of IDs, false first and true second, used 3,946. Grouping saved 2,643 tokens (40.1%) across these reply bodies. It was smaller on 321 assignments and tied on the other 43.
 
+For assignments numbered 0 through 363, adding the compact release header costs five tokens per group. Prefixing every string case ID with the group number and a slash costs two tokens per case. The header costs less starting at three cases. Using it on all 364 groups costs 5,766 reply tokens versus 6,436 for always prefixing IDs. Using prefixes for the 191 one- or two-case groups and headers for the other 173 costs 5,489. The coordinator and worker must agree on the format and group number before the reply. The crossover was measured with these decimal IDs and this tokenizer.
+
 The replay reverses case order in both formats, passes every grouped reply through the shipped validator, and compares its ordered output with the original fixture. The verdicts come from the archive. The experiment measures serialization and recovery of known answers. It excludes requests, model inference and billing.
 
 From the package root, set `MINIONS_SCHEMA_ZIP` to the pinned JSON Schema Test Suite archive. Node must be able to resolve `js-tiktoken` 1.0.21.
@@ -11495,7 +11497,7 @@ const enc = require('js-tiktoken').getEncoding('o200k_base');
 const assert = require('node:assert/strict');
 const spec = path.join(process.argv[1], 'spec.json');
 const cli = 'skills/free-sidekick/validate-batch.mjs';
-const stats = {groups:0, cases:0, pairs:0, grouped:0, smaller:0, tied:0, larger:0};
+const stats = {groups:0, cases:0, pairs:0, grouped:0, smaller:0, tied:0, larger:0, header:0, prefixed:0, cheapestBound:0};
 for (const rows of JSON.parse(fs.readFileSync(0, 'utf8'))) {
   const ids = rows.map(([id]) => id);
   const buckets = [[], []];
@@ -11506,6 +11508,15 @@ for (const rows of JSON.parse(fs.readFileSync(0, 'utf8'))) {
   assert.deepEqual(JSON.parse(decoded),rows);
   const paired = enc.encode(JSON.stringify(rows.slice().reverse()) + '\\n').length;
   const grouped = enc.encode(body).length;
+  const group = String(stats.groups);
+  const headerBody = JSON.stringify({release:group}) + '\\n' + body;
+  const prefixedBody = JSON.stringify(buckets.map(list => list.map(id => group + '/' + id))) + '\\n';
+  const header = enc.encode(headerBody).length, prefixed = enc.encode(prefixedBody).length;
+  assert.equal(header - grouped, 5);
+  assert.equal(prefixed - grouped, 2 * ids.length);
+  stats.header += header;
+  stats.prefixed += prefixed;
+  stats.cheapestBound += Math.min(header, prefixed);
   stats.groups++;
   stats.cases += rows.length;
   stats.pairs += paired;
