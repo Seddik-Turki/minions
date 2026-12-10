@@ -18825,6 +18825,65 @@ for filename in sys.argv[1:]:
 print(len(old), len(new), len(before), len(after), len(complete), len(patch))
 ```
 
+#### Does a missing script file also affect aliases in the manifest?
+
+In npm 11.1.0, 195 script declarations consist solely of `npm run NAME` in the grammar below. All resolve to a declared command in the same package without cycling. Following the aliases identified four additional starting scripts whose terminal command names a missing JavaScript file. The other 191 end at commands outside the direct-file grammar. In npm 11.0.0 the corresponding counts were three and 191.
+
+For example, `glob` declares `prepublish` as an alias for `benchclean`, which calls `node benchclean.cjs`. The target is absent in both archives. The additional affected alias in 11.1.0 is `spdx-license-ids`'s `pretest`, which now reaches the missing `build.js`. These counts are per starting script. Reviewing the terminal file once can support several findings, provided the worker preserves each script chain. The scan follows only the explicit alias body. It does not model implicit lifecycle steps, command flags, shell expressions or runtime execution.
+
+Run from the package root with the two pinned npm archives in release order.
+
+```python
+import re, runpy, sys
+from collections import Counter
+from pathlib import PurePosixPath
+checker = runpy.run_path("bench/check-npm-script-files.py")
+alias = re.compile(r"npm[ \t]+run[ \t]+([a-zA-Z0-9_][a-zA-Z0-9:_./-]*)")
+def trace(scripts, name):
+    path = []
+    while True:
+        if name in path:
+            return path + [name], "cycle", None
+        path.append(name)
+        if name not in scripts:
+            return path, "undeclared", None
+        cmd = scripts[name].strip(" \t\r\n")
+        target = alias.fullmatch(cmd)
+        if not target:
+            return path, "other command", cmd
+        name = target[1]
+
+def audit(filename, pin):
+    members = set()
+    manifests = checker["load_manifests"](filename, pin, regular_members=members)
+    counts, missing = Counter(), []
+    for manifest, record in sorted(manifests.items()):
+        scripts = record.get("scripts", {})
+        for name, cmd in sorted(scripts.items()):
+            if not alias.fullmatch(cmd.strip(" \t\r\n")):
+                continue
+            path, status, command = trace(scripts, name)
+            entry = checker["DIRECT_NODE"].fullmatch(command or "")
+            if entry:
+                target = str(PurePosixPath(manifest).parent / entry[1])
+                status = "present" if target in members else "missing regular file"
+                if target not in members:
+                    missing.append((manifest, path, target))
+            counts[status] += 1
+    return counts, missing
+
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+assert trace({"a":"npm run b", "b":"npm run a"}, "a") == (["a","b","a"], "cycle", None)
+assert trace({"a":"npm run b"}, "a") == (["a","b"], "undeclared", None)
+old, new = (audit(f, p) for f, p in zip(sys.argv[1:], pins, strict=True))
+assert old[0] == {"other command":191, "missing regular file":3}
+assert new[0] == {"other command":191, "missing regular file":4}
+added = [row for row in new[1] if row not in old[1]]
+assert len(added) == 1 and added[0][1] == ["pretest", "build"]
+print(old[0], new[0], added)
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
