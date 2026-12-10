@@ -76323,6 +76323,8 @@ python bench/replay-airport-bootstrap.py export flights.csv EWR > ewr.json
 python bench/replay-airport-bootstrap.py combine jfk.json ewr.json
 ```
 
+To hold the calendar mix fixed, run `python bench/replay-airport-bootstrap.py combine jfk.json ewr.json --within-month`. Each replicate draws 31 January dates with replacement, 28 February dates, and so on through December, sharing the same dates between airports. The same daily packets support this change without another worker request. For the pinned 2013 data and seed, the 26th and 999th sorted JFK-minus-Newark differences were −4.4341 and −2.6312 minutes with monthly counts fixed, compared with −4.5667 and −2.5406 minutes when drawing dates from the entire year. The two sampling designs answer different questions about which parts of the calendar may vary. These empirical endpoints do not establish interval coverage.
+
 Run after the paired-day replay above with its pinned CSV and sampling configuration.
 
 ```python

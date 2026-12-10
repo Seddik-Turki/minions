@@ -37,7 +37,7 @@ def export(path, airport):
     return [airport, daily]
 
 
-def combine(paths):
+def combine(paths, within_month=False):
     daily = {}
     for path in paths:
         packet = json.loads(path.read_bytes())
@@ -53,15 +53,24 @@ def combine(paths):
     import numpy as np
 
     jfk, ewr = (np.asarray(daily[a], dtype=np.int64) for a in ("JFK", "EWR"))
+    boundaries = [0, 365]
+    if within_month:
+        start = date(2013, 1, 1)
+        boundaries = [(date(2013, m, 1) - start).days for m in range(1, 13)] + [365]
     differences = []
     for task in range(1024):
         child = np.random.SeedSequence(4527, spawn_key=(task,))
-        days = np.random.Generator(np.random.PCG64(child)).integers(0, 365, size=365)
+        rng = np.random.Generator(np.random.PCG64(child))
+        days = np.concatenate([rng.integers(lo, hi, size=hi - lo)
+                               for lo, hi in zip(boundaries, boundaries[1:])])
         means = [Fraction(*map(int, airport[days].sum(axis=0))) for airport in (jfk, ewr)]
         differences.append(means[0] - means[1])
     differences.sort()
-    return {"metric": "JFK minus EWR mean arrival delay in minutes", "replicates": 1024,
+    result = {"metric": "JFK minus EWR mean arrival delay in minutes", "replicates": 1024,
             "sortedRanks": [26, 999], "exactMinutes": [str(differences[i]) for i in (25, 998)]}
+    if within_month:
+        result["sampling"] = "within-month"
+    return result
 
 
 def main():
@@ -72,9 +81,11 @@ def main():
     worker.add_argument("airport", choices=PACKET_DIGESTS)
     parent = commands.add_parser("combine", help="Compute paired bootstrap endpoints with NumPy")
     parent.add_argument("packets", type=Path, nargs=2)
+    parent.add_argument("--within-month", action="store_true",
+                        help="Draw each month's original number of dates from that month")
     args = parser.parse_args()
     try:
-        result = export(args.csv, args.airport) if args.command == "export" else combine(args.packets)
+        result = export(args.csv, args.airport) if args.command == "export" else combine(args.packets, args.within_month)
         sys.stdout.buffer.write(encode(result))
     except (ValueError, OSError, ImportError) as error:
         parser.exit(1, f"{error}\n")
