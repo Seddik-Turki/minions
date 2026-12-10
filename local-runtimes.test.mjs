@@ -282,6 +282,28 @@ test('a follow-up stays local when its previously successful runtime stops servi
   assert.deepEqual(hosted, []);
 });
 
+test('a local-only follow-up can complete on the other connected runtime', async t => {
+  const lm = await startRuntime(t, {kind:'lmstudio'});
+  const cpp = await startRuntime(t, {kind:'llamacpp'});
+  setEnv(t, {SIDEKICK_LMSTUDIO_MODEL:'fixture-model', SIDEKICK_LMSTUDIO_URL:lm.url,
+    SIDEKICK_LLAMACPP_MODEL:'fixture-model', SIDEKICK_LLAMACPP_URL:cpp.url,
+    SIDEKICK_OLLAMA_MODEL:'', SIDEKICK_OPENROUTER_DISCOVERY:'1'});
+  const hosted = forbidHosted(t);
+  const worker = await freshWorker();
+  const jobs = createJobs(worker.delegate);
+  const first = await jobs.delegate({task:'Read the marker', terminalOutput:'marker 777', onlyRoute:'local', nativeFallback:true});
+  assert.equal(first.status,'completed');
+  const runtimes = {lmstudio:lm, llamacpp:cpp};
+  runtimes[first.served.provider].setChatStatus(503);
+
+  const turn = jobs.follow_up({delegationId:first.delegationId, afterTurn:1, task:'Read the marker again', reuseModel:true});
+  const reply = await jobs.wait(turn);
+  assert.equal(reply.status,'completed');
+  assert.equal(reply.served.provider,first.served.provider === 'lmstudio' ? 'llamacpp' : 'lmstudio');
+  assert.match(reply.answer,/777/);
+  assert.deepEqual(hosted, []);
+});
+
 test('onlyRoute local explains when no local runtime is connected, without any request to a hosted provider', async t => {
   setEnv(t, {SIDEKICK_LMSTUDIO_MODEL: '', SIDEKICK_LLAMACPP_MODEL: '', SIDEKICK_OLLAMA_MODEL: ''});
   const hosted = forbidHosted(t);
