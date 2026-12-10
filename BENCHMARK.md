@@ -52195,6 +52195,41 @@ assert {k:(v["tickets"], v["links"]) for k,v in results.items()} == {
 print(example)
 ```
 
+### Can a directory worker safely hand off a bare fragment?
+
+Partition the pinned Python documentation pages by their containing directory and give each worker the destinations in its partition. Across the 12 directories, 17,378 distinct linked destinations had a fragment that identified exactly one page in the worker's directory. Of these, **490 became ambiguous when the coordinator searched the entire archive**. Those 490 destinations account for 2,061 link occurrences. Selecting the lexicographically first matching page gave the wrong citation for 302 destinations, covering 1,111 occurrences.
+
+The fragment `datetime-objects` identifies only `datetime.html` within `c-api`. Archive-wide it also occurs on `library/datetime.html` and `library/xmlrpc.client.html`. A coordinator that retains the assigned **destination directory** can recover all 17,378 locally unique destinations using the fragment. If assignments are pooled and that directory is lost, require a page qualifier whenever the archive index returns several candidates.
+
+Continue the preceding pinned HTML archive replay. The single unmatched destination is excluded. Each link occurrence contributes to the frequency of its original destination.
+
+```python
+shards = defaultdict(set)
+for page in pages:
+    shards[posixpath.dirname(page)].add(page)
+counts = Counter()
+for (target, fragment), frequency in sorted(tickets.items()):
+    matches = owners[fragment]
+    if target not in matches:
+        continue
+    local = matches & shards[posixpath.dirname(target)]
+    if len(local) != 1:
+        continue
+    counts["local unique"] += 1
+    if len(matches) > 1:
+        counts["ambiguous globally"] += 1
+        counts["link occurrences"] += frequency
+        if min(matches) != target:
+            counts["wrong first page"] += 1
+            counts["wrong first links"] += frequency
+    assert local == {target}
+print(len(shards),counts)
+assert len(shards) == 12 and counts == {
+    "local unique":17378, "ambiguous globally":490, "link occurrences":2061,
+    "wrong first page":302, "wrong first links":1111}
+print(sorted(owners["datetime-objects"]))
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
