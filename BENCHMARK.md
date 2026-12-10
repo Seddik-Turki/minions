@@ -19356,7 +19356,7 @@ from collections import defaultdict
 lookup = runpy.run_path("bench/locate-npm-dependency.py")["lookup"]
 changed = {root for root in old if old[root] != new[root]}
 assert old.keys() == new.keys()
-closures = []
+closures, graphs = [], []
 for inv in (old, new):
     manifests = {root + "/package.json": json.loads(contents["package.json"][1])
                  for root, (_, contents) in inv.items()}
@@ -19365,6 +19365,7 @@ for inv in (old, new):
         for name in manifest.get("dependencies", {}).keys() | manifest.get("optionalDependencies", {}).keys():
             target = lookup(manifests, path, name, include_optional=True)["manifest"]
             parents[target.removesuffix("/package.json")].add(path.removesuffix("/package.json"))
+    graphs.append(parents)
     seen, frontier = set(changed), set(changed)
     layers, deepest = [], []
     while frontier:
@@ -19376,6 +19377,40 @@ for inv in (old, new):
     print(layers, len(seen), len(inv)-len(seen), deepest)
     closures.append(seen)
 assert closures[0] == closures[1]
+```
+
+#### Can a release worker reuse the evidence chain for an unchanged review assignment?
+
+Compare the 28 callers above separately against each of the five changed installations, including each changed installation's zero-hop path to itself. Both releases give exactly the same 50 reachable caller/target pairs. In 12 of those pairs the shortest dependency chain gets one hop shorter. All 12 lead to `spdx-license-ids`.
+
+For example, in 11.0.0 one shortest chain starts at `@npmcli/package-json` and goes through `normalize-package-data`, `validate-npm-package-license` and `spdx-correct` to reach `spdx-license-ids` in four hops. In 11.1.0 the caller drops its declaration of `normalize-package-data` and declares `validate-npm-package-license` directly. That old four-hop chain now cites a missing edge. A coordinator can retain the caller/target assignment while asking its worker to refresh the intervening manifest citations. Equal distances on the other 38 pairs alone cannot establish that a particular saved chain still exists.
+
+Continue the preceding replay. Breadth-first search finds the minimum number of dependency declarations connecting a caller to each target.
+
+```python
+from collections import deque
+
+def distances(parents):
+    result = {}
+    for seed in sorted(changed):
+        queue = deque([(seed, 0)])
+        while queue:
+            caller, hops = queue.popleft()
+            if (caller, seed) in result:
+                continue
+            result[caller, seed] = hops
+            queue.extend((parent, hops + 1) for parent in parents[caller])
+    return result
+
+baseline, current = map(distances, graphs)
+assert baseline.keys() == current.keys()
+deltas = [(caller, seed, hops, current[caller, seed])
+          for (caller, seed), hops in sorted(baseline.items()) if hops != current[caller, seed]]
+assert len(baseline) == 50 and len(deltas) == 12
+assert all(seed.endswith("/spdx-license-ids") and new_hops == old_hops - 1
+           for _, seed, old_hops, new_hops in deltas)
+pair = ("package/node_modules/@npmcli/package-json", "package/node_modules/spdx-license-ids")
+print(len(baseline), len(deltas), baseline[pair], current[pair])
 ```
 
 #### Which npm commands need review when a release changes?
