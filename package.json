@@ -433,6 +433,7 @@
     "bench/survey-formula-caches.py",
     "bench/survey-served-models.py",
     "bench/survey-numpy-submodules.py",
+    "bench/replay-numpy-typing-expectations.py",
     "bench/survey-git-executable-modes.py",
     "bench/receipts/public-git-archives.json",
     "bench/receipts/git-archive-membership.json",

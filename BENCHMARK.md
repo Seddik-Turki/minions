@@ -75354,6 +75354,8 @@ NumPy's typing test harness reads expected diagnostic text from `# E:` comments.
 
 Two of the nine changes were in files whose entire default Python syntax tree stayed identical. In `numpy/typing/tests/data/fail/npyio.pyi` line 15, `np.save(bytes_path, AR_i8)` went from expecting `incompatible type` to `No overload variant`. In `testing.pyi` line 26, `np.testing.assert_no_warnings(func, test=None)` went from `Unexpected keyword argument` to `No overload variant`. A coordinator can send the expression and both expectation comments to a typing-test reviewer even when the code tree matches. The replay checks fixture expectations in source; it does not run mypy or observe its diagnostics.
 
+Run `python bench/replay-numpy-typing-expectations.py BEFORE.tar.gz AFTER.tar.gz` from the package root to export the worker queue. Each changed expectation includes both line numbers and marker texts. Ambiguous expressions include all marked occurrences on both sides. The queue covers expression text present in both versions of the same fixture.
+
 Run with the NumPy 2.1.3 and 2.2.3 PyPI source archives in release order.
 
 ```python
