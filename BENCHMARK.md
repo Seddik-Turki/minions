@@ -82594,3 +82594,71 @@ for staged, order in [(False, airports)] + [(True, p) for p in permutations(airp
 assert run(airports, False) == dict(alerts=2835, request=5565, reply=522, checks=423, exchanges=33)
 assert run(airports, True) == dict(alerts=2835, request=4872, reply=500, checks=368, exchanges=44)
 ```
+
+#### Does UTF-8 decoding preserve the Python text a worker is quoting?
+
+Strict UTF-8 decoding agreed character for character with Python's source encoding on all 11,548 `pip/` Python member occurrences across the 27 pinned wheels and all 1,108 and 1,114 regular `.py` members in the NumPy 2.1.3 and 2.2.3 source distributions. These corpora exercise only UTF-8 and cannot validate a worker's handling of other declarations.
+
+Three synthetic inputs expose the blind spot. In a Latin-1 source, byte `E9` quotes an accented e and fails strict UTF-8 decoding. Bytes `C3 A9` are more subtle: both decoders succeed, but the Latin-1 string literal contains two characters where the UTF-8 reading shows one. A UTF-8 BOM gives a third case where a plain decoder retains an extra character. For source quotations, detect the source encoding before decoding. For file identity, keep hashing the original bytes. The wheel import planner already passes bytes directly to Python's AST parser.
+
+Run from the repository root with the wheel directory and the two NumPy source archives in version order. The synthetic string checks compare the decoded text with Python's parse of the original bytes.
+
+```python
+import ast
+import codecs
+import hashlib
+import io
+import runpy
+import sys
+import tarfile
+import tokenize
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+def source_text(data):
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+    return encoding, data.decode(encoding)
+
+def check(data, counts):
+    encoding, text = source_text(data)
+    counts[encoding] += 1
+    assert data.decode("utf-8") == text
+
+wheel_dir = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = Counter()
+for name, pin in pins.items():
+    path = wheel_dir / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with ZipFile(path) as archive:
+        for member in archive.namelist():
+            if member.startswith("pip/") and member.endswith(".py"):
+                check(archive.read(member), wheels)
+assert wheels == {"utf-8": 11548}
+for arg, pin, count in zip(sys.argv[2:], (
+        "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+        "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020"),
+        (1108, 1114), strict=True):
+    path = Path(arg)
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    seen = Counter()
+    with tarfile.open(path) as archive:
+        for member in archive:
+            if member.isfile() and member.name.endswith(".py"):
+                check(archive.extractfile(member).read(), seen)
+    assert seen == {"utf-8": count}
+
+cookie = b"# coding: latin-1\n"
+for data in (cookie + b"'caf\xe9'\n", cookie + b"'caf\xc3\xa9'\n",
+             codecs.BOM_UTF8 + b"'coffee'\n"):
+    _, text = source_text(data)
+    assert ast.literal_eval(ast.parse(data, mode="eval")) == ast.literal_eval(text)
+    try:
+        naive = data.decode("utf-8")
+    except UnicodeDecodeError:
+        print("UTF-8 rejected")
+    else:
+        assert naive != text
+        print(ascii(naive), ascii(text))
+```
