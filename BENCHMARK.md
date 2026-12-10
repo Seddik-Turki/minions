@@ -81490,3 +81490,55 @@ for width in (2,3,4,8,26):
     rounds = reconcile(width)
     print(width,rounds,32*sum(rounds))
 ```
+
+#### Does the smallest digest reply also minimize two-way tokens on the NumPy upgrade?
+
+Among the five tested splits, three-way subdivision was smallest after charging the coordinator's requests as well as the worker's replies. It recovered the three changed paths in four rounds for **531 tokens**. Eight-way subdivision saved one round at a cost of 84 additional tokens; reading all 26 lapack-lite hashes in round two cost 1,100 tokens overall.
+
+| Maximum parts | Rounds | Request tokens | Reply tokens | Total |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 6 | 103 | 488 | 591 |
+| 3 | 4 | 95 | 436 | 531 |
+| 4 | 4 | 101 | 478 | 579 |
+| 8 | 3 | 106 | 509 | 615 |
+| 26 | 2 | 195 | 905 | 1,100 |
+
+Each request names the component index and half-open file range for every digest in that round. Each reply is one Base64 string of concatenated raw hashes in request order. Both parties already hold the agreed component and file order. Token counts use js-tiktoken 1.0.21 o200k_base on each compact JSON message including its final LF. They exclude model instructions, transport framing and roster setup. Run after the range-digest replay with the tokenizer available to Node.
+
+```python
+import base64, json, subprocess
+pairs = list(rosters)
+def body(value):
+    return json.dumps(value,separators=(",",":"))+"\n"
+
+for width in (2,3,4,8,26):
+    pending = [[i,0,len(rosters[p])] for i,p in enumerate(pairs)]
+    requests, replies, found = [], [], []
+    while pending:
+        request = body(pending)
+        queries = json.loads(request)
+        raw = b"".join(range_digest(new,pairs[i],a,b) for i,a,b in queries)
+        reply = body(base64.b64encode(raw).decode("ascii"))
+        received = base64.b64decode(json.loads(reply),validate=True)
+        assert len(received) == len(pending)*32
+        requests.append(request)
+        replies.append(reply)
+        following = []
+        for j,(i,a,b) in enumerate(pending):
+            if received[32*j:32*j+32] == range_digest(old,pairs[i],a,b):
+                continue
+            if b-a == 1:
+                found.append(rosters[pairs[i]][a])
+            else:
+                k = min(width,b-a)
+                cuts = [a+(b-a)*h//k for h in range(k+1)]
+                following.extend([i,x,y] for x,y in zip(cuts,cuts[1:]))
+        pending = following
+    assert sorted(found) == sorted(changed)
+    js = """const e=require('js-tiktoken').getEncoding('o200k_base')
+const sets=JSON.parse(require('node:fs').readFileSync(0,'utf8'))
+console.log(...sets.map(arr=>arr.reduce((n,s)=>n+e.encode(s).length,0)))"""
+    costs = subprocess.check_output(["node","-e",js],input=json.dumps([requests,replies]),text=True)
+    req,rep = map(int,costs.split())
+    print(width,len(requests),req,rep,req+rep)
+```
