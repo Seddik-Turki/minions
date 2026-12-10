@@ -132,6 +132,19 @@ class HeadingAuditTest(unittest.TestCase):
                 run = subprocess.run([*cmd, *args], capture_output=True)
                 self.assertEqual((run.returncode, run.stdout), (status, b""))
 
+    def test_prompt_preserves_inline_directives_in_source_and_setup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_text("<pre>>>> unknown()  #doctest: +SKIP\n"
+                            ">>> print('a b')  # doctest: +NORMALIZE_WHITESPACE\na   b\n</pre>",
+                            encoding="utf-8")
+            result = json.loads(subprocess.check_output(
+                [sys.executable, Path(__file__).with_name("audit-html-headings.py"), page,
+                 "--read-block", "1", "--prompt", "2", "--include-setup"]))
+            self.assertEqual(result["source"], "print('a b')  # doctest: +NORMALIZE_WHITESPACE\n")
+            self.assertEqual(result["expectedOutput"], "a   b\n")
+            self.assertEqual(result["setup"], [{"source": "unknown()  #doctest: +SKIP\n", "expectedOutput": ""}])
+
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

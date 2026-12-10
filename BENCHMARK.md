@@ -81186,3 +81186,24 @@ with TemporaryDirectory() as tmp, ZipFile(target) as archive:
             results[policy].append(reply)
 subprocess.run(["node","-e",tokenizer],input=json.dumps(results),text=True,check=True)
 ```
+
+#### Does a prompt handoff preserve inline doctest comparison directives?
+
+Across the parseable rendered examples in each pinned Python manual (3.12.0 and 3.12.1), seven prompts specify inline doctest options. Six enable ellipsis matching, three enable whitespace normalization, and two enable both. No parsed prompt in either scan specifies SKIP. A reviewer can recover every one of those option maps from the source string used by the prompt reader. An exact string comparison of the expected output alone would ignore the matching instructions. Runner-wide settings are separate and cannot be inferred from these counts.
+
+Continue the patch-release review-body replay. For each flagged prompt, reconstruct its primary and continuation lines from the retained source, parse them independently of the original block, and compare the full option map.
+
+```python
+for release,bodies in (("3.12.0",before),("3.12.1",after)):
+    flags = Counter()
+    prompts = 0
+    for text in bodies.values():
+        for e in parser.get_examples(text):
+            if e.options:
+                prompts += 1
+                for name,bit in doctest.OPTIONFLAGS_BY_NAME.items():
+                    if bit in e.options:
+                        flags[name,e.options[bit]] += 1
+                assert parser.get_doctest("".join((">>> " if i==0 else "... ")+line for i,line in enumerate(e.source.splitlines(keepends=True))), {}, "probe", None, 0).examples[0].options == e.options
+    print(release,prompts,flags)
+```
