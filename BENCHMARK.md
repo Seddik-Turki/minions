@@ -75541,3 +75541,55 @@ assert sum(counts.values()) == 587 and counts["order only"] == 0
 assert eligible == 470 and not reordered
 assert placements == {"before first": 92, "between survivors": 150, "after last": 162, "no survivor": 383}
 ```
+
+### Can positional argument counts narrow the NumPy overload review?
+
+Of the 242 newly seen declarations above, 235 share a positional argument count with at least one later surviving declaration. Across all 1,207 such ordered pairs, 1,197 overlap. Screening on argument count alone eliminates just seven declarations from a positional-call review. The other 235 need closer attention to annotations before choosing test values. For example, `dtype.__new__` at lines 1202 and 1337 in the 2.2.3 `numpy/__init__.pyi` both admit two positional slots, counting the class argument. This is a pair of stub locations for constructing a test; no user call site or inferred return type was observed.
+
+Count slots as written in the declaration, including any receiver. Required keyword-only parameters rule out calls made entirely with positional arguments. Defaults lower the minimum and a variadic positional parameter removes the upper bound. The seven excluded declarations could still overlap through keyword calls. Cross-checking the interval rule with `inspect.Signature.bind` at counts 0 through 24 agreed for all 2,471 current declarations in the shared groups.
+
+Run this block after the overload-placement replay.
+
+```python
+# Continue after the overload-placement replay with the same archives.
+raw = Path(sys.argv[2]).read_bytes()
+assert sha256(raw).hexdigest() == "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020"
+paths = {key[0] for key in old.keys() & new.keys()}
+arities = {}
+with tarfile.open(fileobj=BytesIO(raw)) as archive:
+    for m in archive:
+        path = m.name.partition("/")[2]
+        if path not in paths or not m.isfile():
+            continue
+        for fn in ast.walk(ast.parse(archive.extractfile(m).read())):
+            if isinstance(fn, ast.FunctionDef):
+                args = fn.args
+                width = len(args.posonlyargs) + len(args.args)
+                if all(default is not None for default in args.kw_defaults):
+                    arities[path, fn.lineno] = (width - len(args.defaults),
+                                                float("inf") if args.vararg else width)
+
+pairs = overlapping = candidates = 0
+witnesses = []
+for key in sorted(old.keys() & new.keys()):
+    prior = {sig for _, sig in old[key]}
+    for line, sig in new[key]:
+        if sig in prior:
+            continue
+        later = [n for n, s in new[key] if n > line and s in prior]
+        if not later:
+            continue
+        candidates += 1
+        first = None
+        for n in later:
+            pairs += 1
+            a, b = (arities.get((key[0], i)) for i in (line, n))
+            if a and b and max(a[0], b[0]) <= min(a[1], b[1]):
+                overlapping += 1
+                if first is None:
+                    first = (key, line, n, max(a[0], b[0]))
+        if first:
+            witnesses.append(first)
+print(candidates, len(witnesses), pairs, overlapping, witnesses[:2])
+assert (candidates, len(witnesses), pairs, overlapping) == (242, 235, 1207, 1197)
+```
