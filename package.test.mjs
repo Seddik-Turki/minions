@@ -915,6 +915,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const artifact=readBenchmark(linked[0]).result.contents[0];
       assert.equal(artifact.uri,linked[0]);
       assert.equal(benchmarkCli('read',linked[0]),artifact.text);
+      const paths=JSON.parse(benchmarkCli('read',severity.uri,'--'+kind));
+      const listed=paths.find(path=>linked[0].endsWith('/'+path.split('/').pop()));
+      assert.ok(listed);
+      assert.equal(benchmarkCli('read',listed),artifact.text);
     }
     const severityChild=[...directLinks].find(uri=>uri.startsWith(severity.uri+'/'));
     assert.ok(severityChild);

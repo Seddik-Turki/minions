@@ -1391,7 +1391,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkUri, benchmarkSections, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
+    const {artifactUris, benchmarkUri, benchmarkSections, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
       readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles, benchmarkSourceLine} = await import('../benchmark-catalog.mjs');
     function reportCatalogError(error) {
       if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
@@ -1406,7 +1406,7 @@ else switch (command) {
           Object.keys(options).some(key => !['_','field','fields','outline','key-counts','max-bytes'].includes(key)))
         fail('Use benchmarks receipt <packaged-receipt-path-or-uri> [--field /pointer | --fields /pointer ...] [--outline | --key-counts] [--max-bytes N]');
       const writeReceipt = boundedReadWriter(options['max-bytes']);
-      const file = receiptFiles.get(words[0]) ?? [...receiptFiles.values()].find(value => value === words[0]);
+      const file = receiptFiles.get(artifactUris.get(words[0]) ?? words[0]);
       if (!file) fail('Unknown packaged benchmark receipt');
       const bytes = readFileSync(path.join(packageRoot,file));
       if (!multiple && options.field === undefined && !options.outline && !keyCounts) writeReceipt(bytes, '. Try --outline to list root keys or array length, or --field /pointer to read one value.');
@@ -1441,7 +1441,8 @@ else switch (command) {
         fail('Use benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]');
       const writeRead = boundedReadWriter(options['max-bytes']);
       const uri = words[0];
-      const artifact = receiptFiles.get(uri) ?? replayFiles.get(uri);
+      const artifactUri = artifactUris.get(uri) ?? uri;
+      const artifact = receiptFiles.get(artifactUri) ?? replayFiles.get(artifactUri);
       if (artifact) {
         if (readModes.length) fail('Benchmark read options apply only to benchmark studies.');
         writeRead(readFileSync(path.join(packageRoot,artifact)));

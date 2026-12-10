@@ -14,7 +14,7 @@ const sourcePrefix=benchmarkUri+'/sources/';
 const quotaSources=new Set(['bench/fixtures/provider-sources/mnfst.data.json','bench/fixtures/provider-sources/sources.json']);
 const sourceFiles=new Map(packageFiles.filter(file=>quotaSources.has(file) || /^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs|xml)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
-const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
+export const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
 export async function benchmarkSourceLine(uri) {
   const match = /^(.*)\/line\/([1-9]\d*)$/.exec(uri);
   const file = match && sourceFiles.get(match[1]);
