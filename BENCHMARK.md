@@ -12065,6 +12065,8 @@ A parent that holds the pinned trip start times and knows the target date can re
 | 11 | 16,624 | 204,037 | 420,149 | 204,067 |
 | 12 | 12,193 | 146,072 | 304,581 | 146,102 |
 
+A membership-only check silently accepts a repeated trip in an otherwise complete reply. For an exactly-once handoff, require one group per expected date, reject repeated occurrences, and compare the resulting dated IDs with the expected roster. On all six dates the replay accepts reversed group order and rejects an appended duplicate, a duplicate replacing another trip, a repeated empty date group, and exchanged date labels.
+
 The two-group format adds 30 UTF-8 bytes per date over the bare list in this panel. The parent can compare the declared dates against its pinned schedule and detect a worker assigning all IDs to the current service day, even on Wednesday and Thursday. This checks the reported attribution. It does not reveal a worker's internal computation. Counts include one final LF per compact JSON reply.
 
 Continue the preceding replay:
@@ -12089,7 +12091,35 @@ for day_number in range(7, 13):
     assert recovered == truth
     dated = wire([[d.strftime("%Y%m%d"), t] for d, t in sorted(truth)])
     grouped = wire([[d.strftime("%Y%m%d"), sorted(group)] for d, group in [(previous, before), (day, regular)]])
-    assert {(date.fromisoformat(d), t) for d, group in json.loads(grouped) for t in group} == truth
+    def matches_roster(groups):
+        dates = {day.strftime("%Y%m%d"), previous.strftime("%Y%m%d")}
+        if not isinstance(groups, list) or len(groups) != 2:
+            return False
+        seen = set()
+        for row in groups:
+            if not isinstance(row, list) or len(row) != 2:
+                return False
+            key, members = row
+            if not isinstance(key, str) or key not in dates or not isinstance(members, list):
+                return False
+            dates.remove(key)
+            service_day = date.fromisoformat(key)
+            for t in members:
+                if not isinstance(t, str) or (service_day, t) in seen:
+                    return False
+                seen.add((service_day, t))
+        return seen == truth
+
+    groups = json.loads(grouped)
+    assert matches_roster(groups[::-1])
+    key, members = groups[0]
+    assert len(members) >= 2
+    duplicate = [[key, members + members[:1]], groups[1]]
+    assert {(date.fromisoformat(d), t) for d, group in duplicate for t in group} == truth
+    assert not matches_roster(duplicate)
+    assert not matches_roster([[key, members[:-1] + members[:1]], groups[1]])
+    assert not matches_roster(groups + [[key, []]])
+    assert not matches_roster([[groups[1][0], members], [key, groups[1][1]]])
     folded_ids = regular | after
     assert (folded_ids == set(ids)) == (day_number in (9, 10))
     assert {(day, t) for t in folded_ids} != truth
