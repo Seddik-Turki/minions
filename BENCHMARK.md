@@ -20593,6 +20593,67 @@ assert widest == (8, ("LGA", 6, 27), 6, 14)
 assert (range_bytes, id_bytes) == (20778, 80269)
 ```
 
+#### Which airport-days need flight IDs to settle a run alert?
+
+Suppose a coordinator already holds the daily bounds above. An analyst now asks whether at least five consecutive flights had blank arrival delays, breaking scheduled-minute ties by ascending numeric flight ID. The bounds settle **1,074 of 1,095 days** immediately. Only 21 days need a follow-up. Reopening the missing-flight IDs confirms 15 more alerts, for 33 in total. The ID tie-break defines a reproducible report order. It makes no claim about which aircraft departed first.
+
+| Minimum run | Immediate yes | Immediate no | Follow-ups | Yes after follow-up | Request bytes | Reply bytes | Bounds plus follow-ups, bytes | One Boolean per day, bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 61 | 960 | 74 | 49 | 1,981 | 14,330 | 37,089 | 20,647 |
+| 5 | 18 | 1,056 | 21 | 15 | 565 | 6,462 | 27,805 | 20,724 |
+| 10 | 7 | 1,085 | 3 | 2 | 80 | 1,401 | 22,259 | 20,748 |
+
+Each row is a separate scenario. When the rule is known before dispatch, asking workers for one Boolean per day uses the fewest bytes of the three measured approaches. If the bounds are already held, the five-flight question costs just **7,027 additional bytes**. Requesting all missing IDs up front would cost 80,269 bytes and support other membership questions. The coordinator needs the pinned roster with scheduled times and numeric IDs to resolve follow-ups. Sizes cover compact JSON bodies with LF and exclude roster distribution, initial task instructions and message envelopes.
+
+Append this block to the preceding replay. The last assertion checks each coordinator decision against a direct scan of the ordered source flags.
+
+```python
+# Continue after flight_runs.py above.
+from itertools import groupby
+
+def longest(flags):
+    return max((sum(1 for _ in group) for flag, group in groupby(flags) if flag), default=0)
+
+def wire(message):
+    return (json.dumps(message, separators=(",", ":")) + "\n").encode()
+
+for threshold in (3, 5, 10):
+    direct_bytes = 0
+    yes = no = requests = followup_yes = request_bytes = reply_bytes = 0
+    for key, records in sorted(days.items()):
+        ordered = sorted(records)  # scheduled minute, then numeric flight ID
+        blocks = []
+        for _, group in groupby(ordered, key=lambda row: row[0]):
+            flags = [row[2] for row in group]
+            blocks.append((sum(flags), len(flags) - sum(flags)))
+        header = [*key]
+        low, high = json.loads(wire([*key, list(bounds(blocks))]))[-1]
+        if low >= threshold:
+            verdict = True
+            yes += 1
+        elif high < threshold:
+            verdict = False
+            no += 1
+        else:
+            request = wire([*key, "missing-ids"])
+            assert json.loads(request) == [*key, "missing-ids"]
+            reply = wire([*key, sorted(row[1] for row in records if row[2])])
+            airport, month, day, ids = json.loads(reply)
+            assert [airport, month, day] == header
+            missing_ids = set(ids)
+            roster_ids = [row[1] for row in ordered]
+            verdict = longest(i in missing_ids for i in roster_ids) >= threshold
+            followup_yes += verdict
+            requests += 1
+            request_bytes += len(request)
+            reply_bytes += len(reply)
+        direct_verdict = longest(row[2] for row in ordered) >= threshold
+        direct_bytes += len(wire([*key, direct_verdict]))
+        assert verdict == direct_verdict
+    print(threshold, yes, no, requests, followup_yes, request_bytes, reply_bytes,
+          range_bytes + request_bytes + reply_bytes, direct_bytes)
+```
+
 #### Can a worker return exact flight IDs without the coordinator's ordered roster?
 
 Send the first selected flight ID followed by positive differences between successive sorted IDs. The receiver reconstructs the IDs by cumulative addition. With this convention agreed for every array, all 1,095 airport-day replies cost **28,840 body tokens**, down from 37,295 for explicit IDs (22.7% fewer). The decoder recovered all 9,430 missing-delay IDs without any airport-day roster. It still needs the export identity to look those IDs up.
