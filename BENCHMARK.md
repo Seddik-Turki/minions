@@ -16657,3 +16657,57 @@ for fixture in ("unrecovered-job-first-position", "unrecovered-job-matched"):
 print(rows)
 assert rows == [(1192, 257, 55449830, 180), (1193, 296, 58140746, 171)]
 ```
+
+## How sensitive is daily worker capacity to the choice of saved task?
+
+In the preceding estimate the two log probes give 180 and 171 repetitions per day. Applying the same December 10, 2026 Cloudflare rates to ten identifiable, single-attempt Groq GPT-OSS-120B turns from nine packaged receipts gives a range of **73 to 190**. Seven turns give fewer than 171 repetitions. The airport percentile review used 1,394 input and 1,348 output tokens (73 repetitions). The missing-worker review used 815 input and 388 output tokens (190 repetitions). Output volume matters because this rate table charges more Neurons per output token. [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+
+Each estimate spends the entire daily allowance on repetitions of one saved turn, using its recorded token counts without modification. It includes all requests in the recorded attempt. The sample keeps turns with complete usage and an explicit delegation ID and turn number on the run or review, deduplicated by that pair. The nine filenames freeze the sample from the launch checkout. These saved tasks were selected during development. The range illustrates workload variation and is not a traffic forecast, a performance score or measured Cloudflare usage.
+
+Run from the package root.
+
+```python
+from pathlib import Path
+import json
+
+def walk(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from walk(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from walk(child)
+
+sample = {}
+names = """airport-missing-worker-review airport-percentile-precision airport-structured-worker-review
+alert-outage-boundaries matched-coverage-probe-seed-7 partial-release-audit streak-roster-retry
+unrecovered-job-first-position unrecovered-job-matched""".split()
+for name in names:
+    receipt = Path("bench/receipts") / (name + ".json")
+    for run in walk(json.loads(receipt.read_text(encoding="utf-8-sig"))):
+        route = run.get("served")
+        if not isinstance(route, dict) or (route.get("provider"), route.get("model")) != ("groq", "openai/gpt-oss-120b"):
+            continue
+        attempts = run.get("attempts")
+        if not isinstance(attempts, list) or len(attempts) != 1:
+            continue
+        attempt = attempts[0]
+        if attempt.get("usageComplete") is not True or attempt.get("model") != route["model"]:
+            continue
+        review = run.get("review") if isinstance(run.get("review"), dict) else {}
+        identity = run.get("delegationId") or review.get("delegationId")
+        turn = run.get("turn") or review.get("turn")
+        if not identity or type(turn) is not int:
+            continue
+        i, o = attempt["inputTokens"], attempt["outputTokens"]
+        row = (i, o, 10000 * 1000000 // (31818*i + 68182*o))
+        if (identity, turn) in sample:
+            assert sample[identity, turn][0] == row
+        else:
+            sample[identity, turn] = row, receipt.name
+ranked = sorted(sample.values(), key=lambda v: v[0][2])
+print(len(ranked), ranked[0], ranked[-1])
+print([row[2] for row, _ in ranked])
+assert [row[2] for row, _ in ranked] == [73, 98, 112, 116, 118, 152, 154, 171, 180, 190]
+```
