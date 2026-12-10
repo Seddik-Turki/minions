@@ -17,6 +17,20 @@ class StreakTests(unittest.TestCase):
             for triple in itertools.product(range(n + 1), repeat=3):
                 self.assertEqual(checker["possible"](n, *triple), triple in feasible, (n, triple))
 
+    def test_keyed_replies_follow_assignment_order_and_preserve_gaps(self):
+        roster = [["a", 3], ["b", 2], ["c", 2]]
+        a, b, c = ["a", 3, 0, 2, 2], ["b", 2, 2, 2, 2], ["c", 2, 1, 0, 1]
+        ordered = checker["order_replies"]
+        for replies in itertools.permutations([a, b, c]):
+            self.assertEqual(checker["bounds"](ordered(roster, list(replies))), (5, 5))
+        self.assertEqual(checker["bounds"](ordered(roster, [c, a])), (2, 5))
+        self.assertEqual(checker["bounds"](ordered(roster, [])), (0, 7))
+        for assignments, replies in [(roster + [roster[0]], []), (roster, [c, c]),
+                                    (roster, [["x", *a[1:]]]), (roster, [["a", 2, 0, 0, 0]]),
+                                    ([["a", True]], []), (roster, [["b", 2, 0, 0, 2]])]:
+            with self.assertRaises(ValueError):
+                checker["bounds"](ordered(assignments, replies))
+
     def test_missing_slices_and_empty_slices(self):
         self.assertEqual(checker["bounds"]([[3, 0, 2, 2], [2], [0], [1], [2, 1, 0, 1]]), (2, 6))
         self.assertEqual(checker["bounds"]([]), (0, 0))

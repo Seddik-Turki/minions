@@ -40,15 +40,46 @@ def bounds(rows):
     return lower[1], upper[1]
 
 
+def order_replies(roster, replies):
+    if not isinstance(roster, list) or not isinstance(replies, list):
+        raise ValueError("Roster and replies must both be JSON arrays")
+    slices = {}
+    for row in roster:
+        if (not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str)
+                or not row[0] or type(row[1]) is not int or row[1] < 0):
+            raise ValueError("Each assignment requires [nonempty string ID, nonnegative size]")
+        key, size = row
+        if key in slices:
+            raise ValueError(f"Duplicate assignment ID: {key}")
+        slices[key] = [size]
+    for row in replies:
+        if not isinstance(row, list) or len(row) != 5 or not isinstance(row[0], str):
+            raise ValueError("Each reply requires [ID, size, leading, trailing, peak]")
+        key, *summary = row
+        if key not in slices:
+            raise ValueError(f"Unassigned reply ID: {key}")
+        assigned = slices[key]
+        if len(assigned) != 1:
+            raise ValueError(f"Repeated reply ID: {key}")
+        if type(summary[0]) is not int or summary[0] != assigned[0]:
+            raise ValueError(f"Reply size differs from assignment for {key}")
+        slices[key] = summary
+    return list(slices.values())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("slices", type=Path, help="JSON file with one row per slice in assignment order")
+    parser.add_argument("slices", type=Path, help="JSON file of ordered slices, or identified replies when using --roster")
+    parser.add_argument("--roster", type=Path, help="JSON array of [ID, size] assignments in source order")
     parser.add_argument("--threshold", type=int, required=True)
     args = parser.parse_args()
     if args.threshold < 1:
         parser.error("--threshold must be positive")
     try:
-        lower, upper = bounds(json.loads(args.slices.read_text(encoding="utf-8-sig")))
+        rows = json.loads(args.slices.read_text(encoding="utf-8-sig"))
+        if args.roster is not None:
+            rows = order_replies(json.loads(args.roster.read_text(encoding="utf-8-sig")), rows)
+        lower, upper = bounds(rows)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
     verdict = "pass" if lower >= args.threshold else "fail" if upper < args.threshold else "unresolved"
