@@ -23,6 +23,21 @@ class HeadingAuditTest(unittest.TestCase):
                 if scope == "main":
                     self.assertEqual(report["jumps"][0]["to"], {"line": 2, "column": 2, "level": 3})
 
+    def test_inventory_text_positions_and_scope(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            page.write_text("<nav><h4>Skip</h4></nav>\n<main>😀<h2>A &amp; <b>B</b>\n"
+                            " C</h2><h3/></main><main><h1>Last", encoding="utf-8")
+            command = [sys.executable, script, page, "--scope", "main"]
+            basic = json.loads(subprocess.check_output(command))
+            report = json.loads(subprocess.check_output([*command, "--inventory"]))
+            self.assertEqual(report.pop("inventory"), [
+                {"line": 2, "column": 8, "level": 2, "text": "A & B C"},
+                {"line": 3, "column": 8, "level": 3, "text": ""},
+                {"line": 3, "column": 26, "level": 1, "text": "Last"}])
+            self.assertEqual(report, basic)
+
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

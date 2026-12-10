@@ -79205,6 +79205,8 @@ A coordinator comparing the Python 3.12.0 and 3.12.1 manuals can reuse the order
 
 Source locations require a separate check. Every one of the 504 pages with identical ordered headings had at least one heading move. On 414 pages, adding one to every saved line and keeping the column recovers every position. For example, the main heading on `about.html` moves from line 192 to 193. The other 90 pages need a different repair, including ten where at least one starting column changes. Apply the offset only after verifying it across the page.
 
+Workers can generate the inventory for one page with `python bench/audit-html-headings.py PAGE.html --scope main --require-main --inventory`. Each entry includes the heading level, normalized text, and one-based source line and character column.
+
 This replay compares heading tags and whitespace-normalized descendant text in source order, using the packaged auditor's main-scope rules. It includes text in permalink links and checks the source position of each opening heading tag. Findings about accessible names, surrounding prose, landmarks or visual presentation require their own evidence.
 
 Run from the repository root with the two pinned HTML ZIPs in release order.

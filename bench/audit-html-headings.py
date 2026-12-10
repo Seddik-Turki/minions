@@ -52,24 +52,63 @@ class Outline(HTMLParser):
             self.handle_endtag(tag)
 
 
+class HeadingInventory(Outline):
+    """Collect normalized descendant text while preserving source order."""
+    def __init__(self, scope):
+        super().__init__(scope)
+        self.entries = []
+        self.open_headings = []
+
+    def handle_starttag(self, tag, attrs):
+        count = self.headings
+        super().handle_starttag(tag, attrs)
+        if self.headings != count:
+            line, column = self.getpos()
+            entry = {"line": line, "column": column + 1, "level": LEVELS[tag]}
+            self.entries.append(entry)
+            self.open_headings.append((len(self.stack), entry, []))
+
+    def handle_data(self, data):
+        for _, _, parts in self.open_headings:
+            parts.append(data)
+
+    def finish_headings(self, depth):
+        while self.open_headings and self.open_headings[-1][0] > depth:
+            _, entry, parts = self.open_headings.pop()
+            entry["text"] = " ".join("".join(parts).split())
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        self.finish_headings(len(self.stack))
+
+    def close(self):
+        super().close()
+        self.finish_headings(0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("page", type=Path)
     parser.add_argument("--scope", choices=("page", "main"), default="page")
     parser.add_argument("--require-main", action="store_true",
                         help="fail if main scope finds no main landmark")
+    parser.add_argument("--inventory", action="store_true",
+                        help="include ordered headings with normalized descendant text and one-based positions")
     args = parser.parse_args()
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
-    report = Outline(args.scope)
+    report = HeadingInventory(args.scope) if args.inventory else Outline(args.scope)
     with args.page.open(encoding="utf-8") as source:
         for line in source:
             report.feed(line)
     report.close()
     if args.require_main and report.landmarks == 0:
         parser.exit(1, f"{args.page}: no main landmark found\n")
-    print(json.dumps({"scope": args.scope, "mainLandmarks": report.landmarks,
-                      "headings": report.headings, "jumps": report.jumps}))
+    output = {"scope": args.scope, "mainLandmarks": report.landmarks,
+              "headings": report.headings, "jumps": report.jumps}
+    if args.inventory:
+        output["inventory"] = report.entries
+    print(json.dumps(output))
 
 
 if __name__ == "__main__":
