@@ -19457,6 +19457,41 @@ for inventory in (old, new):
     print(len(edges))
 ```
 
+#### How many license-file bodies need a separate read across two npm releases?
+
+For a text inventory, select regular files directly inside bundled package roots whose names match `LICENSE` or `LICENCE` case-insensitively, optionally followed by a dot or hyphen and a suffix. In each pinned npm release the rule selects 201 paths from 209 installed packages. Those paths hold **96 distinct byte bodies**. One body occurs at 22 paths. Eight installations have no filename matching this rule. Other notice locations and licensing terms require separate inspection.
+
+A worker receiving one copy per body would read 150,166 file-content bytes instead of 311,978 across the 201 paths. Keeping the full path-to-digest map preserves which text each package shipped. Both releases had the same complete map, so a coordinator with the verified 11.0.0 texts could reuse all 96 when reviewing 11.1.0. The byte counts exclude the map, prompts, and replies.
+
+Continue the owned-file inventory replay above. It checks the complete archive hashes first. The reconstruction below compares every recovered body with the bytes at its own installation path.
+
+```python
+from collections import defaultdict
+
+snapshots = []
+for inventory in (old, new):
+    copies = defaultdict(list)
+    owners = set()
+    for root, (_, contents) in sorted(inventory.items()):
+        for path, (_, body) in sorted(contents.items()):
+            if "/" not in path and re.fullmatch(r"licen[cs]e(?:[.-].+)?", path, re.I | re.ASCII):
+                copies[body].append((root, path))
+                owners.add(root)
+    paths = [p for group in copies.values() for p in group]
+    assert len(paths) == len(set(paths))
+    total = sum(len(body)*len(group) for body, group in copies.items())
+    print(len(owners), len(paths), len(copies), total, sum(map(len, copies)))
+    body_table = {hashlib.sha256(body).hexdigest(): body for body in copies}
+    locations = {(root, path): hashlib.sha256(body).hexdigest()
+                 for body, group in copies.items() for root, path in group}
+    assert len(body_table) == len(copies)
+    assert all(body_table[digest] == inventory[root][1][path][1]
+               for (root, path), digest in locations.items())
+    print(max(map(len, copies.values())))
+    snapshots.append(locations)
+assert snapshots[0] == snapshots[1]
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
