@@ -79139,3 +79139,62 @@ with tempfile.TemporaryDirectory() as folder:
     assert all(full[k][f] == restored[k][f] for k in full for f in fields)
     assert sum(full[k]["verdict"] != partial[k]["verdict"] for k in full) == 7
 ```
+
+#### Can last release's heading inventory balance a manual accessibility review?
+
+Suppose each of eight workers reviews every main-content heading on its assigned pages, and each page stays with one worker. The Python 3.12.1 manual has 516 HTML pages and 5,517 such headings. Assigning pages by uncompressed bytes with `plan-zip-workers.py` gives the busiest worker 994 headings. Assigning the same pages using the **previous release's heading counts** brings the peak down to **822**, a 17.3% reduction. One page alone contains 822 headings, so the historical plan reaches the lowest possible whole-page peak on this upgrade.
+
+| Assignment weight | Actual headings per worker on Python 3.12.1 |
+| --- | --- |
+| Current uncompressed bytes | 994, 578, 511, 716, 538, 777, 769, 634 |
+| Python 3.12.0 main-content headings | 822, 673, 673, 678, 650, 673, 674, 674 |
+| Current headings, available after a full scan | 822, 671, 671, 671, 671, 671, 670, 670 |
+
+The historical plan needs the target filename roster and a saved inventory keyed by release-relative path. Of 515 shared pages, eight changed their heading count. The one new page gets an estimated weight of one. Workers take pages in descending weight, breaking page ties by name and worker load ties by assigned page count then worker index. This measures heading-review volume. Elapsed time also depends on the effort needed to read each page and assess each heading.
+
+Run from the repository root with the 3.12.0 and 3.12.1 HTML ZIPs in that order. The replay scores both plans against the target HTML using the packaged heading auditor's main-landmark and navigation rules.
+
+```python
+import hashlib, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+Outline = runpy.run_path("bench/audit-html-headings.py")["Outline"]
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+def inventory(path, digest):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
+    counts = {}
+    with ZipFile(path) as archive:
+        assignments = plan(archive, "*.html", 8)["assignments"]
+        for row in assignments:
+            for name in row["members"]:
+                page = name.split("/", 1)[1]
+                assert page not in counts
+                outline = Outline("main")
+                outline.feed(archive.read(name).decode("utf-8"))
+                outline.close()
+                counts[page] = outline.headings
+    return counts, [[n.split("/", 1)[1] for n in r["members"]] for r in assignments]
+
+old, _ = inventory(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+current, by_size = inventory(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+def balance(weights):
+    groups = [[] for _ in range(8)]
+    loads = [0] * 8
+    for page in sorted(weights, key=lambda p: (-weights[p], p)):
+        worker = min(range(8), key=lambda i: (loads[i], len(groups[i]), i))
+        groups[worker].append(page)
+        loads[worker] += weights[page]
+    return groups
+
+def score(groups):
+    assert sorted(p for group in groups for p in group) == sorted(current)
+    return [sum(current[p] for p in group) for group in groups]
+
+print("old/new pages, new paths, changed shared counts", len(old), len(current),
+      len(current.keys()-old.keys()), sum(old[p] != current[p] for p in old.keys() & current.keys()))
+print("total, largest page", sum(current.values()), max(current.values()))
+for label, groups in [("bytes", by_size), ("previous headings", balance({p: old.get(p,1) for p in current})),
+                      ("current headings", balance(current))]:
+    print(label, score(groups))
+```
