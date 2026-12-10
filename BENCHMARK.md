@@ -54776,6 +54776,41 @@ for pages in (old, new):
           sum(len(block) for v in pages.values() for block in v))
 ```
 
+### Can a worker identify a displayed response by quoting its command?
+
+In the pinned Python 3.12.1 manual, the command text alone admits multiple displayed responses for 883 of 7,758 prompt occurrences. Supplying the page narrows that to 715 occurrences. Even the page and interactive block leave 407 ambiguous because earlier commands in the same block can change state. For example, in `faq/programming.html`, interactive block 26, prompt 4 calls `sio.getvalue()` and displays `'Hello, world'`. After a seek and write, prompt 7 uses the identical command and displays `'Hello, there!'`. A worker handing off that example can cite the pinned release, page, block and one-based prompt position.
+
+| Context supplied with command (3.12.1) | Distinct lookup keys | Keys with multiple responses | Occurrences under those keys | Fewest wrong occurrences if one response is chosen per key |
+| --- | ---: | ---: | ---: | ---: |
+| Command alone | 6,469 | 267 | 883 | 508 |
+| Page | 6,770 | 241 | 715 | 412 |
+| Page and block | 7,491 | 173 | 407 | 230 |
+| Page, block and prompt position | 7,758 | 0 | 0 | 0 |
+
+The final column chooses the most frequent displayed response for each key, counting each occurrence once. It is a lower bound for a lookup constrained to one response per key. In 3.12.0 the corresponding minima are also 508, 412, 230 and zero over 7,746 prompts. The comparison uses exact parsed line sequences, including blank lines and empty responses. Positions refer to the interactive blocks selected by the preceding replay and are local to one release.
+
+Run this block after the preceding replay.
+
+```python
+from collections import defaultdict
+
+def citation_stats(pages):
+    groups = [defaultdict(Counter) for _ in range(4)]
+    for page, blocks in pages.items():
+        for block, examples in enumerate(blocks, 1):
+            for position, (command, output) in enumerate(examples, 1):
+                scope = (page, block, position)
+                for width, index in enumerate(groups):
+                    index[scope[:width] + (tuple(command),)][tuple(output)] += 1
+    for index in groups:
+        ambiguous = [counts for counts in index.values() if len(counts) > 1]
+        print(len(index), len(ambiguous), sum(sum(c.values()) for c in ambiguous),
+              sum(sum(c.values()) - max(c.values()) for c in ambiguous))
+
+for pages in (old, new):
+    citation_stats(pages)
+```
+
 ### Can a worker reuse a heading-jump citation after a manual update?
 
 Across the 515 HTML paths shared by the Python 3.12.0 and 3.12.1 manuals, 514 retain the same ordered pairs of heading levels reported as jumps by the page-scope auditor. On **209 of those 514 pages**, the source coordinates change. For example, `c-api/abstract.html` still has nine headings and one H1-to-H4 jump. Its endpoints move from lines 183 and 240 to lines 184 and 241; the columns remain 28 and 5. A worker updating an issue can keep the description of this jump and refresh both source links.
