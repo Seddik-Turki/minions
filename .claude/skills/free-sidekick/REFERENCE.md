@@ -52,7 +52,7 @@ A failing command can skip the hook entirely. If you need its full output, redir
 - Read `performance.terminal.probeChecks` in `sidekick://session/capabilities` (CLI: `free-sidekick capabilities summary`) for accepted and reviewed counts. A missing check has neutral weight. Different tasks can favor different workers, and one successful probe tests only its fixture.
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
-- For an answer that matters, start two background workers on different models, or repeat with `excludeModels` set to the first `served.model`.
+- For an answer that matters, start two background workers on different models, or repeat with `excludeModels` set to the first `served.model`. Copy the model ID exactly, including its letter case and any `:free` suffix. The exclusion applies across providers that use that exact ID. Providers can use different IDs for the same underlying model.
 - `confidential: true` limits the work to providers documented not to train on free-tier inputs (fewer models).
 - MODELS.md lists every model's strengths, limits and provider policies.
 

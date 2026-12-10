@@ -73,6 +73,12 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   assert.equal((await worker.delegate(automatic)).status,'unavailable');
   process.env.SIDEKICK_OPENROUTER_DISCOVERY='1';
   assert.equal((await worker.delegate(automatic)).served.model,model);
+  const differentCase=model.replace('coder','Coder');
+  assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,differentCase]})).served.model,model);
+  assert.equal((await worker.delegate({...args,excludeModels:[differentCase]})).served.model,model);
+  const callsBeforeExcludedPin=requests;
+  await assert.rejects(worker.delegate({...args,excludeModels:[model]}),/excluded model/);
+  assert.equal(requests,callsBeforeExcludedPin);
   selectable=false;
   assert.equal((await worker.delegate(automatic)).served.model,model);
   assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,model]})).status,'unavailable');
