@@ -59732,6 +59732,52 @@ for col in range(561):
 print("ambiguous with adjacent value", ambiguous)
 ```
 
+#### Choosing a second HAR citation column on training data
+
+When a worker quotes column 64 as `-1.0000000e+000`, which second column should the coordinator request? Use the training split to rank the other 560 columns. Prefer the smallest worst-case number of matching rows, then the most rows identifiable individually, then the lowest column number. Compare the exact printed tokens throughout.
+
+Column 2 distinguished all 5,401 training candidates and all 2,131 held-out test candidates. Simply requesting the adjacent column 65 identified 939 test rows individually and left as many as 910 rows sharing one answer. Of the 204 columns that distinguished every training candidate, 194 did so on test. The training result alone therefore gives no uniqueness guarantee on a new roster.
+
+For example, a worker looking at test row 34 can return column 2 as `-1.4536086e-002`. The coordinator can verify the row with `--find-feature-rows test 64 --printed-value=-1.0000000e+000 --also-value 2=-1.4536086e-002`. This requires a worker who still has the source row and can read the second value from it.
+
+Run this replay with the pinned outer HAR ZIP as its sole argument.
+
+```python
+import hashlib, io, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+outer = zipfile.ZipFile(io.BytesIO(raw))
+archive = zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip")))
+needle = b"-1.0000000e+000"
+
+def candidates(split):
+    lines = archive.read(f"UCI HAR Dataset/{split}/X_{split}.txt").splitlines()
+    rows = ((i, line.split()) for i, line in enumerate(lines, 1))
+    return [(i, row) for i, row in rows if row[63] == needle]
+
+def scores(rows):
+    result = {}
+    for col in range(1, 562):
+        if col != 64:
+            counts = Counter(row[col-1] for _, row in rows)
+            result[col] = (max(counts.values()), -sum(v == 1 for v in counts.values()), col)
+    return result
+
+train = candidates("train")
+training = scores(train)
+choice = min(training, key=training.get)
+test = candidates("test")
+held = scores(test)
+print(len(train), len(test), choice, training[choice], held[choice], held[65])
+perfect = {c for c in training if training[c][0] == 1}
+print(len(perfect), sum(held[c][0] == 1 for c in perfect), min(held.values()))
+i, row = next((i, r) for i, r in test if r[64] == needle)
+print(i, row[choice-1].decode(), sum(r[choice-1] == row[choice-1] for _, r in test))
+```
+
 #### Do matching rounded sensor keys establish duplicate train and test windows?
 
 A reviewer screening the published HAR split for duplicate feature rows can use a short key to find candidates. At four decimal places, matching the first two features flagged **188 test windows** for follow-up. Some matched more than one training row, producing **224 train/test pairs**. Comparing all 561 printed feature values found zero identical rows across the two splits.
