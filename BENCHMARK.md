@@ -60054,6 +60054,67 @@ for filename in sys.argv[1:]:
         print(totals, path_changes)
 ```
 
+### Which package reviews need another look when only a dependency changes?
+
+Across the pinned npm 11.0.0 and 11.1.0 archives, six of 210 installation roots changed their own regular-file inventory. Of the 204 roots with identical files, 14 directly declared a dependency whose files changed. Another nine reached a changed dependency only through an intermediate package. For example, the unchanged `libnpmfund` depends on the unchanged `@npmcli/arborist`, which depends on the changed `@npmcli/package-json`. A coordinator checking whether a previous review still covers the entire bundled dependency tree would miss those nine by checking only immediate dependencies.
+
+The remaining 181 unchanged roots reached no changed inventory in either version. Each archive uses the same installation paths. Each file belongs to its nearest installation root, so the npm root does not count edits in nested installations as its own. The traversal uses the manifests' `dependencies` entries and the nearest installed copy by directory ancestry. These are candidates for re-review when the question depends on bundled code. Whether a particular command actually executes a changed file requires separate evidence.
+
+Run after the pinned npm archive loader above.
+
+```python
+from pathlib import PurePosixPath
+import re
+def inventory(filename):
+    roots, by_root, edges = {}, {}, {}
+    with tarfile.open(filename) as archive:
+        for member in archive:
+            if member.isfile() and re.fullmatch(r"(?:package|.*/node_modules/(?:@[^/]+/)?[^/]+)/package\.json", member.name):
+                root = PurePosixPath(member.name).parent
+                roots[root] = json.load(archive.extractfile(member))
+                by_root[root] = {}
+        for member in archive.getmembers():
+            if member.isfile():
+                path = PurePosixPath(member.name)
+                root = next(p for p in path.parents if p in roots)
+                by_root[root][str(path.relative_to(root))] = hashlib.sha256(archive.extractfile(member).read()).digest()
+    for root, pkg in roots.items():
+        edges[root] = {}
+        for name in pkg.get("dependencies", {}):
+            for parent in (root, *root.parents):
+                candidate = parent / "node_modules" / name
+                if parent.name != "node_modules" and candidate in roots:
+                    edges[root][name] = candidate
+                    break
+    return roots, by_root, edges
+a, old, ae = inventory(sys.argv[1])
+b, new, be = inventory(sys.argv[2])
+assert old.keys() == new.keys()
+changed = {p for p in old if old[p] != new[p]}
+def reachable(edges, root):
+    seen = {root}
+    todo = [root]
+    while todo:
+        for other in edges[todo.pop()].values():
+            if other not in seen:
+                seen.add(other)
+                todo.append(other)
+    return seen
+direct = {p for p in old.keys() - changed if set(be[p].values()) & changed}
+affected = {p for p in old.keys() - changed if reachable(be, p) & changed}
+old_affected = {p for p in old.keys() - changed if reachable(ae, p) & changed}
+assert old_affected == affected
+assert all(set(b[p].get("dependencies", {})) == be[p].keys() for p in b)
+base = PurePosixPath("package/node_modules")
+fund, arborist, manifest = [base / name for name in
+                           ("libnpmfund", "@npmcli/arborist", "@npmcli/package-json")]
+assert fund in affected - direct and arborist in be[fund].values() and manifest in be[arborist].values()
+assert manifest in changed
+totals = len(old), len(changed), len(direct), len(affected - direct), len(old.keys() - changed - affected)
+assert totals == (210, 6, 14, 9, 181)
+print(totals)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
