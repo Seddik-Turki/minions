@@ -79298,6 +79298,8 @@ A worker with a saved page path and heading label can reopen **4,317 of 4,416** 
 
 On `howto/unicode.html`, the “References” heading under “Introduction to Unicode” moves from line 355 to 356. Its parent distinguishes it from the page's other references heading. On `library/xml.etree.elementtree.html`, two “Reference” headings sit directly under the same top-level heading at target lines 707 and 1041. A lookup returning the first match would send both citations to line 707. Return both candidates when the caller has supplied no distinguishing evidence.
 
+Use `python bench/audit-html-headings.py PAGE.html --scope main --find-heading "References¶" --parent-heading "Introduction to Unicode¶"` to reopen the Unicode citation. Copy labels from `--inventory`, including permalink characters. The command returns a `matches` array in source order, including an empty array for a missing label. For a page with multiple main landmarks the lookup keeps a separate heading hierarchy for each landmark.
+
 The replay treats the page path as known and preserves the packaged auditor's normalized descendant text, including permalink characters. Parents come from heading levels in document order. The matching old and new heading sequences provide an ordinal cross-check for each unique result. The 12 target pages with new or changed inventories require separate review. This scope permits a coordinator that already knows the inventories match to cite by ordinal as well.
 
 ```python

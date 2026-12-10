@@ -38,6 +38,25 @@ class HeadingAuditTest(unittest.TestCase):
                 {"line": 3, "column": 26, "level": 1, "text": "Last"}])
             self.assertEqual(report, basic)
 
+    def test_find_all_headings_with_parent_and_landmark_boundaries(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            page.write_text("<main><h1>A</h1><h3>x &amp; y</h3><nav><h3>x &amp; y</h3></nav>"
+                            "<div role='main'><h3>x &amp; y</h3></div><h2>x &amp; y</h2></main>"
+                            "<main><h1>B</h1><h2>x &amp; y</h2></main>", encoding="utf-8")
+            base = [sys.executable, script, page, "--scope", "main"]
+            cmd = [*base, "--find-heading", " x  & y "]
+            matches = json.loads(subprocess.check_output(cmd))["matches"]
+            self.assertEqual([m["parent"] for m in matches], ["A", None, "A", "B"])
+            self.assertEqual(json.loads(subprocess.check_output([*cmd, "--parent-heading", "A"])),
+                             {"matches": [matches[0], matches[2]]})
+            self.assertEqual(json.loads(subprocess.check_output([*base, "--find-heading", "X & Y"])),
+                             {"matches": []})
+            for args in [["--parent-heading", "A"], ["--inventory", "--find-heading", "A"]]:
+                rejected = subprocess.run([*base, *args], capture_output=True)
+                self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
+
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

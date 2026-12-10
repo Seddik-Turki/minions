@@ -57,6 +57,7 @@ class HeadingInventory(Outline):
     def __init__(self, scope):
         super().__init__(scope)
         self.entries = []
+        self.regions = []
         self.open_headings = []
 
     def handle_starttag(self, tag, attrs):
@@ -66,7 +67,23 @@ class HeadingInventory(Outline):
             line, column = self.getpos()
             entry = {"line": line, "column": column + 1, "level": LEVELS[tag]}
             self.entries.append(entry)
+            self.regions.append(0 if self.scope == "page" else self.stack[-1][1])
             self.open_headings.append((len(self.stack), entry, []))
+
+    def find(self, text, parent=None):
+        label = " ".join(text.split())
+        parent_label = None if parent is None else " ".join(parent.split())
+        outlines = {}
+        matches = []
+        for entry, region in zip(self.entries, self.regions):
+            ancestors = outlines.setdefault(region, [])
+            while ancestors and ancestors[-1]["level"] >= entry["level"]:
+                ancestors.pop()
+            nearest = ancestors[-1]["text"] if ancestors else None
+            if entry["text"] == label and (parent_label is None or nearest == parent_label):
+                matches.append({**entry, "parent": nearest})
+            ancestors.append(entry)
+        return matches
 
     def handle_data(self, data):
         for _, _, parts in self.open_headings:
@@ -92,18 +109,28 @@ def main():
     parser.add_argument("--scope", choices=("page", "main"), default="page")
     parser.add_argument("--require-main", action="store_true",
                         help="fail if main scope finds no main landmark")
-    parser.add_argument("--inventory", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inventory", action="store_true",
                         help="include ordered headings with normalized descendant text and one-based positions")
+    mode.add_argument("--find-heading", metavar="TEXT",
+                      help="return all headings matching the case-sensitive normalized text")
+    parser.add_argument("--parent-heading", metavar="TEXT",
+                        help="limit matches to the nearest preceding lower-level heading in the outline")
     args = parser.parse_args()
+    if args.parent_heading is not None and args.find_heading is None:
+        parser.error("--parent-heading requires --find-heading")
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
-    report = HeadingInventory(args.scope) if args.inventory else Outline(args.scope)
+    report = HeadingInventory(args.scope) if args.inventory or args.find_heading is not None else Outline(args.scope)
     with args.page.open(encoding="utf-8") as source:
         for line in source:
             report.feed(line)
     report.close()
     if args.require_main and report.landmarks == 0:
         parser.exit(1, f"{args.page}: no main landmark found\n")
+    if args.find_heading is not None:
+        print(json.dumps({"matches": report.find(args.find_heading, args.parent_heading)}))
+        return
     output = {"scope": args.scope, "mainLandmarks": report.landmarks,
               "headings": report.headings, "jumps": report.jumps}
     if args.inventory:
