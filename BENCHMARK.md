@@ -60230,6 +60230,48 @@ assert (sum(len(c)-1 for c in chains), len(hops)) == (53, 24)
 assert tuple(map(len, (literal, shared, tails, compact))) == (3182, 2054, 2198, 1028)
 ```
 
+### Where should a worker open a bundled dependency manifest?
+
+In each pinned npm release, the 210 installation roots declared 441 dependency references. Looking up every dependency name directly under `package/node_modules` found the correct manifest for 405 references. For 35 it found a real package at a different version. One dependency, `negotiator` under `make-fetch-happen`, existed only below the top level.
+
+Trying the requesting package's own `node_modules` first improved the result to 427 correct citations. The remaining 14 required an intermediate ancestor. For example, `@isaacs/cliui` uses its own `string-width@5.1.2`, while the top-level copy is 4.2.3. A worker following that nested `string-width` package's `emoji-regex` dependency must look under `@isaacs/cliui/node_modules`, one installation level up. A handoff that names both the requesting installation and the dependency gives the worker enough information to locate the correct manifest in the pinned archive.
+
+Continue the dependency-inventory replay above. The unit is a requesting installation and a name in its manifest's `dependencies` object. The reference path is the nearest enclosing installed copy under the directory-ancestry rule used by that replay. This tests archive manifest lookup only.
+
+```python
+from collections import Counter
+for manifests, graph in [(a, ae), (b, be)]:
+    counts = Counter()
+    shortcuts = Counter()
+    misses = []
+    examples = {}
+    for root, deps in sorted(graph.items()):
+        assert set(deps) == set(manifests[root].get("dependencies", {}))
+        for name, target in sorted(deps.items()):
+            top = base / name
+            local = root / "node_modules" / name
+            local_or_top = local if local in manifests else top
+            shortcuts[local_or_top == target] += 1
+            if local_or_top != target:
+                misses.append((str(root), name, str(target)))
+            if top == target:
+                result = "exact"
+            elif top not in manifests:
+                result = "absent"
+            elif manifests[top]["version"] != manifests[target]["version"]:
+                result = "different version"
+            else:
+                result = "same version, different path"
+            counts[result] += 1
+            examples.setdefault(result, (str(root), name, str(target), manifests[target]["version"],
+                                         manifests.get(top, {}).get("version")))
+    assert counts == {"exact": 405, "different version": 35, "absent": 1}
+    assert shortcuts == {True: 427, False: 14}
+    assert (str(base / "@isaacs/cliui/node_modules/string-width"), "emoji-regex",
+            str(base / "@isaacs/cliui/node_modules/emoji-regex")) in misses
+    print(counts, shortcuts, examples.get("different version"), examples.get("absent"))
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
