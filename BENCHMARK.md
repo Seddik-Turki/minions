@@ -80041,3 +80041,68 @@ for release, (path, (archive_hash, block_hash)) in enumerate(zip(sys.argv[1:], p
         assert observed == expected
         print(block["sha256"][:8], observed)
 ```
+
+#### Can preloaded imports hide whether a documentation example became self-contained?
+
+Three selected examples gained imports between the pinned Python 3.12.0 and 3.12.1 manuals. Running each block with every dependency supplied gives six passes and hides the change. Starting each trial with fresh globals gives **zero of three** passes for the older text and **one of three** for the newer text. The updated `difflib` example produces the documented diff unaided. The updated enum and inspect examples still need one surrounding name each.
+
+| Extracted block | First missing name, 3.12.0 | First missing name, 3.12.1 | Minimum tested setup for the updated block |
+| --- | --- | --- | --- |
+| Enum HOWTO, 38 | dataclass | Enum | Import Enum from enum |
+| difflib, 1 | sys | Pass | Empty globals apart from the module name and builtins |
+| inspect, 1 | types | isawaitable | Import isawaitable from inspect |
+
+A coordinator can ask workers to report the first missing name on a fresh run, then retry with the specified context. Here the enum doctest checks the printed member representation, the difflib doctest checks the multiline diff, and the inspect block runs both assertions. A failure in isolation describes what must travel with the snippet; a manual can legitimately introduce a name earlier. These three examples were selected for visible import edits and do not estimate a failure rate for the rest of the manual.
+
+Run with Python 3.12 and the two pinned archives in release order. Each of the 18 trials gets a fresh globals dictionary on the same interpreter. The full-setup control supplies the imported names actually used by the block.
+
+```python
+import doctest, hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+cases = [
+    ("howto/enum.html", 38, "from enum import Enum", "from dataclasses import dataclass, field"),
+    ("library/difflib.html", 1, "", "import sys\nfrom difflib import context_diff"),
+    ("library/inspect.html", 1, "from inspect import isawaitable", "import types"),
+]
+
+def trial(body, setup):
+    scope = {"__name__": "__main__"}
+    exec(setup, scope)
+    try:
+        if body.startswith(">>> "):
+            test = doctest.DocTestParser().get_doctest(body, scope, "example", "page", 0)
+            result = doctest.DebugRunner().run(test)
+            assert result.attempted == len(test.examples) > 0
+        else:
+            exec(body, scope)
+    except doctest.UnexpectedException as error:
+        cause = error.exc_info[1]
+        if not isinstance(cause, NameError):
+            raise
+        return cause.name
+    except NameError as error:
+        return error.name
+    return "pass"
+
+pins = ["87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"]
+results = []
+for path, pin in zip(sys.argv[1:], pins, strict=True):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == pin
+    with ZipFile(path) as archive, tempfile.TemporaryDirectory() as tmp:
+        for page, number, context, imports in cases:
+            name, = [n for n in archive.namelist() if n.endswith("/" + page)]
+            local = Path(tmp) / "page.html"
+            local.write_bytes(archive.read(name))
+            cmd = [sys.executable, "bench/audit-html-headings.py", local,
+                   "--scope", "main", "--read-block", str(number)]
+            body = json.loads(subprocess.check_output(cmd))["text"]
+            row = [trial(body, setup) for setup in ("", context, context+"\n"+imports)]
+            print(page, row)
+            results.append(row)
+assert results == [["dataclass","dataclass","pass"], ["sys","sys","pass"],
+                   ["types","types","pass"], ["Enum","pass","pass"],
+                   ["pass","pass","pass"], ["isawaitable","pass","pass"]]
+```
