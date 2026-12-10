@@ -7722,6 +7722,48 @@ for matches in (lookup(), lookup("--token-budget", "32768,4096")):
     print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
 ```
 
+### How much work lands on the busiest worker in a provider catalog audit?
+
+A host auditing every model listing can give each provider to one worker so that worker keeps the provider's documentation and account terms together. The pinned catalog has 329 provider IDs and 10,051 listings. Alphabetical round-robin assigns nearly equal numbers of providers, but at eight workers one receives 2,001 listings. Assigning the largest remaining provider to the worker with the fewest listings cuts that maximum to 1,257. Both plans cover every provider once.
+
+| Workers | Busiest worker, alphabetical round-robin | Busiest worker, largest providers assigned first | Lower bound with whole providers |
+| ---: | ---: | ---: | ---: |
+| 4 | 2,837 | 2,513 | 2,513 |
+| 8 | 2,001 | 1,257 | 1,257 |
+| 16 | 1,694 | 629 | 629 |
+| 32 | 962 | 624 | 624 |
+
+At least one worker must receive the rounded-up average number of listings, and one must receive all 624 listings for `nano-gpt`. The larger of those bounds is attained at every tested worker count, proving the smallest possible peak for this snapshot. At 32 workers, a cap of 623 listings per worker requires splitting at least one provider. Listing count measures the size of the assignment. Prompt length, elapsed review time and token usage depend on the records and the task.
+
+Run with the pinned catalog path in `CATALOG`.
+
+```sh
+python - "$CATALOG" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e"
+catalog = json.loads(raw)
+weights = {p: len(v["models"]) for p, v in catalog.items()}
+total = sum(weights.values())
+assert (len(weights), total) == (329, 10051)
+for workers in (4, 8, 16, 32):
+    alphabetical = sorted(weights)
+    cyclic = [sum(weights[p] for p in alphabetical[i::workers]) for i in range(workers)]
+    loads = [0] * workers
+    groups = [[] for _ in loads]
+    for provider in sorted(weights, key=lambda p: (-weights[p], p)):
+        owner = min(range(workers), key=lambda i: (loads[i], i))
+        groups[owner].append(provider)
+        loads[owner] += weights[provider]
+    assert sorted(p for group in groups for p in group) == alphabetical
+    assert sum(loads) == sum(cyclic) == total
+    bound = max(max(weights.values()), (total + workers - 1) // workers)
+    print(workers, max(cyclic), max(loads), bound)
+PY
+```
+
 ### Which SiliconFlow listings merit a free-worker probe?
 
 On the pinned December 9 catalog, the command below selected three model keys under `siliconflow-cn`: `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B` and `Qwen/Qwen3.5-4B`. Each advertised tool calling, was not marked deprecated and listed zero for every published price. These observations apply to the China provider ID.
