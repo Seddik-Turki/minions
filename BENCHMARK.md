@@ -51690,6 +51690,118 @@ assert f(sample, globals={"Alias": int}, locals={}, eval_str=True).parameters["x
 print(platform.python_version(), "8 monitoring functions, 2 abstract methods, 1 signature factory: passed")
 ```
 
+#### Can a worker reuse the explanation when both the signature and link match?
+
+On the 6,329 class, method and function keys with unchanged signatures and links, 37 had different direct explanatory paragraphs in the two manuals. All 6,329 keys resolved to one description block in each archive. For a worker reviewing this particular evidence, the coordinator can skip 6,292 comparisons and send the 37 changed before-and-after descriptions. Paragraph order matters. The comparison excludes tables, lists, nested definitions, admonitions, links' destinations and code examples, so a match authorizes reuse only of the normalized direct-paragraph text. An entry with zero direct paragraphs in both versions also matches.
+
+Two edits change the answer a reader can support. The 3.12.1 description of `asyncio.Server.wait_closed` adds that active connections have finished. The description of `asyncio.SubprocessProtocol.process_exited` adds that this callback may precede the pipe callbacks. That ordering is possible, not compulsory. To reproduce the queue, append this block to the inventory/signature replay above and use the same two pinned archives.
+
+```python
+from itertools import groupby
+
+class Paragraphs(HTMLParser):
+    void = set("area base br col embed hr img input link meta param source track wbr".split())
+
+    def __init__(self):
+        super().__init__()
+        self.stack = []
+        self.groups = []
+        self.paragraph = None
+        self.found = defaultdict(list)
+
+    def handle_starttag(self, tag, attrs):
+        parent = self.stack[-1] if self.stack else None
+        if tag == "dl":
+            self.groups.append({"ids": [], "text": []})
+        elif tag == "dt" and parent == "dl":
+            anchor = dict(attrs).get("id")
+            if anchor:
+                self.groups[-1]["ids"].append(anchor)
+        elif tag == "p" and self.stack[-2:] == ["dl", "dd"]:
+            self.paragraph = []
+        if tag not in self.void:
+            self.stack.append(tag)
+
+    def handle_data(self, data):
+        if self.paragraph is not None:
+            self.paragraph.append(data)
+
+    def handle_endtag(self, tag):
+        if tag in self.void or not self.stack or self.stack[-1] != tag:
+            return
+        if tag == "p" and self.paragraph is not None:
+            self.groups[-1]["text"].append(" ".join("".join(self.paragraph).split()))
+            self.paragraph = None
+        elif tag == "dd" and self.stack[-2:] == ["dl", "dd"]:
+            group = self.groups[-1]
+            for anchor in group["ids"]:
+                self.found[anchor].append(tuple(group["text"]))
+            group["ids"].clear()
+            group["text"].clear()
+        elif tag == "dl":
+            self.groups.pop()
+        self.stack.pop()
+
+def paragraphs(path, uris):
+    result = {}
+    with ZipFile(path) as archive:
+        prefix, = [n.removesuffix("objects.inv") for n in archive.namelist() if n.endswith("/objects.inv")]
+        for page, group in groupby(sorted(uris), key=lambda uri: uri.partition("#")[0]):
+            parser = Paragraphs()
+            parser.feed(archive.read(prefix + page).decode())
+            parser.close()
+            for uri in group:
+                values = parser.found[uri.partition("#")[2]]
+                if len(values) == 1:
+                    result[uri] = values[0]
+    return result
+
+same = {k: u for k, u in checked.items() if old[u] == new[u]}
+uris = set(same.values())
+left = paragraphs(sys.argv[1], uris)
+right = paragraphs(sys.argv[2], uris)
+comparable = {k: u for k, u in same.items() if u in left and u in right}
+changed = {k: u for k, u in comparable.items() if left[u] != right[u]}
+print(len(same), len(comparable), len(changed), len(set(changed.values())))
+assert (len(same), len(comparable), len(changed), len(set(changed.values()))) == (6329, 6329, 37, 37)
+for name in ("asyncio.Server.wait_closed", "asyncio.SubprocessProtocol.process_exited"):
+    uri = changed["py:method", name]
+    print(name, left[uri], right[uri])
+```
+
+A separate loopback experiment checked the first example on the two pinned Windows interpreters above. With one active TCP connection, the waiter was still pending after its first turn in all five trials per release; it completed after the endpoints closed. The new sentence supplies citation evidence for behavior already observed on 3.12.0 in this scenario. This experiment covers the default Windows event loop and one connection.
+
+```python
+import asyncio
+import sys
+
+async def trial():
+    accepted = asyncio.get_running_loop().create_future()
+    def connected(reader, writer):
+        accepted.set_result((reader, writer))
+
+    server = await asyncio.start_server(connected, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    reader, client = await asyncio.open_connection("127.0.0.1", port)
+    peer_reader, peer = await accepted
+    server.close()
+    waiting = asyncio.create_task(server.wait_closed())
+    # Give the waiter a turn while both connected endpoints are still open.
+    await asyncio.sleep(0)
+    finished_early = waiting.done()
+    peer.close()
+    client.close()
+    await asyncio.gather(peer.wait_closed(), client.wait_closed())
+    await asyncio.wait_for(waiting, 3)
+    return finished_early
+
+v = sys.version_info[:3]
+assert v in {(3, 12, 0), (3, 12, 1)}
+for _ in range(5):
+    assert asyncio.run(trial()) is False
+print(v, '5/5 waited for connection closure')
+```
+
 ### Can a worker resolve a Python API citation using the release inventory?
 
 Both pinned manuals contain a Sphinx `objects.inv` file. Give a worker the manual release, the qualified object name and its Python-domain type. The inventory supplies a relative destination, so the worker can open that page to check the cited text. Both inventory headers say `3.12`; use the archive digest to distinguish these patch releases. [Sphinx inventory documentation](https://www.sphinx-doc.org/en/master/usage/extensions/intersphinx.html)
