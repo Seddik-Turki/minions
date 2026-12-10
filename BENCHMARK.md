@@ -48494,6 +48494,35 @@ for original, fragment, [(candidate, count)] in buckets["unique"]:
     assert old_ids[candidate][fragment] == count == 1
 ```
 
+### Can one forwarding notice route a batch of stale citations?
+
+Of the 70 stale Python manual destinations, **59 point into one old page**, `howto/clinic.html`. Those 59 destinations account for 124 cross-page link occurrences on 16 source pages in 3.12.0. The 3.12.1 archive still contains the target page. Its Argument Clinic article now contains a move notice with one external link to the [Python Developer's Guide](https://devguide.python.org/development-tools/clinic/).
+
+A coordinator can read that notice once and give the worker the guide URL plus the 59 original fragments and their claims. The notice identifies where to search. Each individual citation still needs a supporting passage in the destination guide. Keep the other 11 stale destinations in separate assignments: four concern the test library, four the command line, two the changelog and one the getpass library. No claim about their replacement locations follows from this notice.
+
+Continue the two-release replay above. This check reads only the pinned archives and verifies the URL inside the article, excluding the sidebar and page navigation. The counts describe historical references and the move notice; they do not measure retrieval costs or repairs completed.
+
+```python
+clinic = "howto/clinic.html"
+pending = {key for key in stale if key[0] == clinic}
+sources = Counter(p for p, row in old_refs.items() for key in row if key in pending)
+print(Counter(p for p,f in stale), len(pending), len(sources), sum(sources.values()), sources.most_common(3))
+with ZipFile(sys.argv[2]) as archive:
+    page = archive.read("python-3.12.1-docs-html/" + clinic).decode("utf-8")
+section = page.split('<section id="argument-clinic-how-to">', 1)[1].split("</section>", 1)[0]
+notice = Page()
+notice.feed(section)
+notice.close()
+assert "has been moved to" in section
+external = [href for href in notice.hrefs if urlsplit(href).scheme == "https"]
+assert external == ["https://devguide.python.org/development-tools/clinic/"]
+print(external)
+assert (len(pending), len(sources), sum(sources.values())) == (59, 16, 124)
+assert Counter(p for p, f in stale if p != clinic) == {
+    "library/test.html": 4, "using/cmdline.html": 4,
+    "whatsnew/changelog.html": 2, "library/getpass.html": 1}
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
