@@ -46717,6 +46717,68 @@ print(dict(totals))
 assert totals == dict(digests=57259,ids=99913,mixed=44128,cachedIds=284,completeDays=162,recoverableGroups=259)
 ```
 
+### Which ID lists should a coordinator cache to finish the most offline dates?
+
+The 44,128-byte mixed index already answers 162 of 214 populated USGS update dates offline. With another 4,096 bytes, caching the smallest individual lists first finishes only one more date. Spending 3,488 bytes on all remaining lists for six dates finishes six. The policies start from the same index and differ only in which digest fields they replace with literal IDs.
+
+| Extra byte budget | Complete dates, smallest list first | Maximum complete dates | Extra bytes used for that maximum |
+| ---: | ---: | ---: | ---: |
+| 512 | 163 | 163 | 13 |
+| 1,024 | 163 | 164 | 650 |
+| 4,096 | 163 | 168 | 3,488 |
+| 16,384 | 163 | 182 | 15,445 |
+
+For this format, the cost to complete a date is the sum of its remaining positive list-minus-digest byte differences. No field is shared across dates and every completed date earns one point. Buying dates in ascending completion cost therefore maximizes the count: any other selection of the same size costs at least as much. A workload with unequal query frequencies would require a different objective. The replay serializes both plans at every budget and checks the decoded ID sets against the archive.
+
+Continue the preceding mixed-index replay.
+
+```python
+extra = {}
+for owner,groups in partitions.items():
+    for day,ids in groups.items():
+        delta = len(encode(sorted(ids))) - len(encode("0"*64))
+        if delta > 0:
+            extra[day,owner] = delta
+needs = defaultdict(set)
+for key in extra:
+    needs[key[0]].add(key)
+day_cost = {day:sum(extra[k] for k in keys) for day,keys in needs.items()}
+def fill(items, budget):
+    chosen = set()
+    for cost,key in sorted(items):
+        if cost > budget:
+            break
+        chosen.add(key)
+        budget -= cost
+    return chosen
+for budget in (512,1024,4096,16384):
+    individual = fill(((v,k) for k,v in extra.items()),budget)
+    grouped = fill(((v,k) for k,v in day_cost.items()),budget)
+    completed = sum(keys <= individual for keys in needs.values())
+    for selection in (individual,{k for d in grouped for k in needs[d]}):
+        actual_bytes = complete_days = 0
+        for day in truth:
+            rows = []
+            for owner in sorted(partitions):
+                if day in partitions[owner]:
+                    ids = sorted(partitions[owner][day])
+                    key = (day,owner)
+                    value = (hashlib.sha256(encode(ids)).hexdigest()
+                             if key in extra and key not in selection else ids)
+                    rows.append([owner.isoformat(),len(ids),value])
+            body = encode(["S",day.isoformat(),rows])+b"\n"
+            actual_bytes += len(body)
+            rows = json.loads(body)[2]
+            restored = {i for _,_,v in rows if isinstance(v,list) for i in v}
+            complete_days += restored == truth[day]
+        assert actual_bytes == totals["mixed"]+sum(extra[k] for k in selection)
+        assert actual_bytes <= totals["mixed"]+budget
+        assert complete_days == totals["completeDays"]+sum(keys<=selection for keys in needs.values())
+    print(budget,totals["completeDays"]+completed,totals["completeDays"]+len(grouped),
+          sum(day_cost[k] for k in grouped))
+print(len(day_cost),sum(extra.values()))
+```
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
