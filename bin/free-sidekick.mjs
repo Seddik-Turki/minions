@@ -1019,7 +1019,7 @@ Commands:
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> --fields /pointer /pointer ... [--max-bytes N]  Return an ordered array of values
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts] [--max-bytes N]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]  Read a study within a UTF-8 output budget
+  benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]  Read a study, overview or linked artifact within a UTF-8 output budget
   benchmarks read <readme-uri|manual-uri|source-uri>  Read packaged guidance or source evidence
   usage compare PAIRED-SUMMARIES.json  Compare reported host and worker tokens for two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
@@ -1391,7 +1391,7 @@ else switch (command) {
   }
   case 'benchmarks': {
     const [action, ...words] = options._;
-    const {benchmarkSections, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
+    const {benchmarkUri, benchmarkSections, nestedTopicUri, readBenchmarkTopic, benchmarkOverview, matchingBenchmarks, suggestBenchmarks, findBenchmarks, receiptFiles, replayFiles, linkedUris,
       readmePrefix, readmeSectionText, manualPrefix, manualSectionText, sourcePrefix, sourceFiles, benchmarkSourceLine} = await import('../benchmark-catalog.mjs');
     function reportCatalogError(error) {
       if(error.code==='BENCHMARK_CATALOG_MISSING') fail(error.message);
@@ -1441,6 +1441,12 @@ else switch (command) {
         fail('Use benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]');
       const writeRead = boundedReadWriter(options['max-bytes']);
       const uri = words[0];
+      const artifact = receiptFiles.get(uri) ?? replayFiles.get(uri);
+      if (artifact) {
+        if (readModes.length) fail('Benchmark read options apply only to benchmark studies.');
+        writeRead(readFileSync(path.join(packageRoot,artifact)));
+        break;
+      }
       if (uri.startsWith(readmePrefix) || uri.startsWith(manualPrefix) || uri.startsWith(sourcePrefix)) {
         if (readModes.length) fail('Benchmark read options apply only to benchmark studies.');
         if (uri.startsWith(sourcePrefix)) {
@@ -1460,16 +1466,21 @@ else switch (command) {
         }
         break;
       }
-      const topic = await readBenchmarkTopic(words[0]).catch(reportCatalogError);
+      const overviewPrefix = benchmarkUri+'/topic-overview/';
+      const overviewUri = uri.startsWith(overviewPrefix);
+      if (overviewUri && (options.receipts || options.replays)) fail('Choose a topic URI for artifact lists.');
+      const topicUri = overviewUri ? benchmarkUri+'/topics/'+uri.slice(overviewPrefix.length) : uri;
+      const topic = await readBenchmarkTopic(topicUri).catch(reportCatalogError);
       if (!topic) {
-        const suggestion = nestedTopicUri(await benchmarkSections().catch(reportCatalogError),words[0]);
+        const suggestion = nestedTopicUri(await benchmarkSections().catch(reportCatalogError),topicUri);
         if (suggestion) fail('Unknown benchmark topic URI. Use '+suggestion);
         fail('Unknown benchmark topic URI. Run '+setupLauncher()+' benchmarks suggest "your question", then pass a returned uri to benchmarks read.');
       }
       if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
         writeRead(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri)))+'\n');
-      } else writeRead((options.overview ? benchmarkOverview(topic) : topic.markdown+topic.navigation)+'\n');
+      } else if (options.overview || overviewUri) writeRead(benchmarkOverview(topic,true));
+      else writeRead(topic.markdown+topic.navigation+'\n');
       break;
     }
     const sections = await benchmarkSections().catch(reportCatalogError);

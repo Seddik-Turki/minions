@@ -905,12 +905,16 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.equal(overview.mimeType,'text/markdown');
     assert.equal(Buffer.byteLength(overview.text),severity.overview.resourceBytes);
     assert.ok(severity.overview.resourceBytes<severity.resourceBytes);
+    assert.equal(benchmarkCli('read',severity.uri,'--overview'),overview.text);
+    assert.equal(benchmarkCli('read',severity.overview.uri,'--max-bytes',String(severity.overview.resourceBytes)),overview.text);
     const directLinks=new Set([...overview.text.matchAll(/\]\((sidekick:\/\/benchmarks\/[^)]+)\)/g)].map(match=>match[1]));
     for (const [kind, count] of [['receipts',severity.overview.receiptCount],['replays',severity.overview.replayCount]]) {
       const linked=[...directLinks].filter(uri=>uri.startsWith('sidekick://benchmarks/'+kind+'/'));
       assert.ok(linked.length>0);
       assert.equal(linked.length,count);
-      assert.equal(readBenchmark(linked[0]).result.contents[0].uri,linked[0]);
+      const artifact=readBenchmark(linked[0]).result.contents[0];
+      assert.equal(artifact.uri,linked[0]);
+      assert.equal(benchmarkCli('read',linked[0]),artifact.text);
     }
     const severityChild=[...directLinks].find(uri=>uri.startsWith(severity.uri+'/'));
     assert.ok(severityChild);
