@@ -74839,3 +74839,68 @@ Run the wheel planner with `--report-delta MEMBER --report-offset 0 --max-reply-
 For the 191-change resolver example above, an 8 KiB limit produced five pages of 8,007, 8,161, 8,074, 8,089 and 2,304 bytes. At 16 KiB the three pages measured 16,257, 16,281 and 1,738 bytes. Both sequences restored the full ordered report exactly. Each CLI request reopens the wheels and recalculates the report, so these sizes measure reply traffic only.
 
 To verify a reassembled report, require consecutive offsets, a consistent member, total and digest, and exactly the advertised number of changes. Serialize the original two-field object (`member`, then `changes`) with compact ASCII-escaped JSON and one final LF, and compare its SHA-256 with the expected full report digest. The planner's `--report-digests` mode supplies this value independently of the pages.
+
+### What does paging cost if the worker sends whole reports whenever they fit?
+
+Use `--report-delta MEMBER --max-reply-bytes N` to request a complete report first. A fitting report is emitted as compact JSON plus one LF. An oversized report exits 1 with its size diagnostic and empty stdout; retry that size failure with `--report-offset 0` and the same limit. Other failures, such as an unknown member, need their own correction.
+
+Across the same 26 pip upgrades, sending one canonical report per importer takes 74,888,096 bytes in 5,374 replies. The measurements below charge successful reply bodies including their final LF. Requests, failed attempts, diagnostics and compute time are excluded. Full report deltas name the fields in each change, so they have different sizes from the grouped table packets above.
+
+| Limit | Reports needing pages | Successful replies | Total reply bytes | Extra bytes over whole reports | Maximum pages for one report |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 KiB | 4,214 | 11,903 | 76,405,122 | 1,517,026 | 5 |
+| 16 KiB | 1,668 | 7,043 | 75,338,448 | 450,352 | 3 |
+
+The 8 KiB policy added about 2.0% in reply bytes while more than doubling the number of successful replies. Run the following with the pinned wheel directory as its argument. It decodes the pages, checks their offsets and digest, and compares the restored entries against each full report.
+
+```python
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+assert all(sha256(w.read_bytes()).hexdigest() == pins[w.name] for w in wheels)
+planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
+def encode(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
+
+counts = {cap: Counter() for cap in (8192, 16384)}
+for before, after in zip(wheels, wheels[1:]):
+    table, groups = planner["plan"](before, after, "pip", absolute_imports=True, parent_initializers=True,
+                                    transitive=True, shared_deltas=True, group_reports=True)
+    for refs, members in groups:
+        entries = [table[i] for i in refs]
+        for member in members:
+            report = planner["report_payload"](member, entries)
+            raw = encode(report)
+            for cap, stats in counts.items():
+                stats["reports"] += 1
+                stats["canonicalBytes"] += len(raw)
+                if len(raw) <= cap:
+                    stats["replies"] += 1
+                    stats["sentBytes"] += len(raw)
+                    continue
+                stats["pagedReports"] += 1
+                restored = []
+                pages = 0
+                digest = sha256(raw).hexdigest()
+                while len(restored) < len(entries):
+                    page = planner["report_page"](report, len(restored), cap)
+                    body = encode(page)
+                    page = json.loads(body)
+                    assert len(body) <= cap and page["reportSha256"] == digest
+                    assert page["offset"] == len(restored) and page["total"] == len(entries)
+                    assert page["member"] == member and page["changes"]
+                    restored.extend(page["changes"])
+                    pages += 1
+                    stats["sentBytes"] += len(body)
+                assert restored == report["changes"]
+                stats["replies"] += pages
+                stats["maxPages"] = max(stats["maxPages"], pages)
+print({cap: dict(stats) for cap, stats in counts.items()})
+```

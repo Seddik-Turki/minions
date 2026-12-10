@@ -55,6 +55,12 @@ class WheelReviewTests(unittest.TestCase):
                 self.assertEqual((short.returncode, short.stdout), (1, b""))
                 self.assertIn(f"requires {size} bytes (limit {size-1})".encode(), short.stderr)
 
+            full = cmd[:-1] + ["--report-delta", "p/a.py"]
+            canonical = json.dumps(json.loads(subprocess.check_output(full)), separators=(",", ":")).encode() + b"\n"
+            self.assertEqual(subprocess.check_output(full + ["--max-reply-bytes", str(len(canonical))]), canonical)
+            short = subprocess.run(full + ["--max-reply-bytes", str(len(canonical)-1)], capture_output=True)
+            self.assertEqual((short.returncode, short.stdout), (1, b""))
+
     def test_group_reports_retains_membership_and_distinct_reference_lists(self):
         old = {"p/a.py": "from .x import v", "p/b.py": "from .y import v",
                "p/c.py": "from .x import v", "p/x.py": "v=0", "p/y.py": "v=0"}

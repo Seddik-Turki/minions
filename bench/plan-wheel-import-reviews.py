@@ -256,13 +256,13 @@ if __name__ == "__main__":
     parser.add_argument("--report-offset", type=int, metavar="INDEX",
                         help="Page --report-delta from a zero-based offset under --max-reply-bytes")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
-                        help="Limit the shared-delta packet or report page to N bytes including its final LF")
+                        help="Limit a shared-delta packet, full report delta, or report page including its final LF")
     args = parser.parse_args()
     if args.report_offset is not None and (args.report_delta is None or args.max_reply_bytes is None):
         parser.error("--report-offset requires --report-delta and --max-reply-bytes")
     if args.max_reply_bytes is not None:
-        if (not args.shared_deltas and args.report_offset is None) or args.max_reply_bytes < 0:
-            parser.error("--max-reply-bytes requires a nonnegative limit with --shared-deltas or --report-offset")
+        if (not args.shared_deltas and args.report_delta is None) or args.max_reply_bytes < 0:
+            parser.error("--max-reply-bytes requires a nonnegative limit with --shared-deltas or --report-delta")
     try:
         requested = None
         if args.members_file is not None:
@@ -275,7 +275,7 @@ if __name__ == "__main__":
         if args.report_offset is not None:
             result = report_page(result, args.report_offset, args.max_reply_bytes)
         body = json.dumps(result, separators=(",", ":"))
-        if args.shared_deltas or args.report_offset is not None:
+        if args.shared_deltas or args.max_reply_bytes is not None:
             packet = body.encode("utf-8") + b"\n"
             if args.max_reply_bytes is not None and len(packet) > args.max_reply_bytes:
                 raise ValueError(f"Worker packet requires {len(packet)} bytes (limit {args.max_reply_bytes})")
