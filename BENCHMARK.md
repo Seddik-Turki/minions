@@ -79633,3 +79633,70 @@ assert decoded == truth
 print("target runs", len(sequences), len(body.encode()))
 subprocess.run(["node","-e",count_js],input=json.dumps([body]),text=True,check=True)
 ```
+
+#### Which manual pages actually link to the 708 relocated changelog headings?
+
+A worker planning source-page edits can narrow the queue to **one page** for the audited headings. In the Python 3.12.0 HTML archive, 17 other pages contain 1,602 anchor links to fragments of the changelog. Of those occurrences, 708 point to headings whose fragment changed in 3.12.1, 210 point to headings that kept their fragment, and 684 point outside the saved heading inventory. All 708 relocated headings occur exactly once each in `contents.html`. The 684 other occurrences need a separate target inventory before drawing any conclusion about them.
+
+The new contents page contains all 708 expected replacement fragments. It also still contains **706 of the 708 old fragment strings**. Checking that an old URL appears somewhere on the rebuilt page would therefore accept almost every old spelling. For example, the contents page has links to both `#core-and-builtins` and `#id2` after the update. Which one belongs in a saved citation depends on the Python release being cited. Presence counts alone establish neither a particular source occurrence's identity nor a bug in the rebuilt manual.
+
+Run after the changelog hierarchy replay. The scan resolves anchor hrefs relative to each source page and includes only same-archive links to a nonempty changelog fragment. It excludes links from the changelog to itself, links to the page without a fragment, and references outside these two pinned HTML archives.
+
+```python
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit, unquote
+from collections import Counter
+
+class Incoming(HTMLParser):
+    def __init__(self, page):
+        super().__init__()
+        self.base = "https://manual.invalid/" + page
+        self.links = Counter()
+
+    def handle_starttag(self, tag, attrs):
+        href = dict(attrs).get("href")
+        if tag != "a" or not href:
+            return
+        target_url = urlsplit(urljoin(self.base, href))
+        if (target_url.netloc == "manual.invalid" and target_url.path == "/whatsnew/changelog.html"
+                and target_url.fragment):
+            self.links[unquote(target_url.fragment)] += 1
+
+def inbound(path):
+    refs = Counter()
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            page = name.partition("/")[2]
+            if not page.endswith(".html") or page == "whatsnew/changelog.html":
+                continue
+            parser = Incoming(page)
+            parser.feed(archive.read(name).decode("utf-8"))
+            parser.close()
+            refs.update({(page, fragment): n for fragment, n in parser.links.items()})
+    return refs
+
+before_refs, after_refs = map(inbound, sys.argv[1:3])
+for refs in (before_refs, after_refs):
+    print("links, source pages, target fragments", refs.total(),
+          len({p for p,f in refs}), len({f for p,f in refs}))
+counts = Counter()
+moved = Counter()
+for (page, fragment), n in before_refs.items():
+    if fragment not in source:
+        counts["outside saved heading set"] += n
+        continue
+    repaired, = candidates[source[fragment]]
+    if repaired == fragment:
+        counts["retained heading"] += n
+    else:
+        counts["relocated heading"] += n
+        moved[page,fragment,repaired] += n
+print("old occurrences", counts)
+print("most frequent repairs", moved.most_common(8))
+print("repair pages", Counter({page: sum(n for (p,_,_),n in moved.items() if p == page)
+                               for page,_,_ in moved}))
+print("distinct old fragments needing repair", len({f for _,f,_ in moved}))
+print("old/repaired href present in new source page",
+      sum(n for (p,f,r),n in moved.items() if (p,f) in after_refs),
+      sum(n for (p,f,r),n in moved.items() if (p,r) in after_refs))
+```
