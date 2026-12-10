@@ -46607,6 +46607,49 @@ assert ranges == (13411,2167900,314865) and exact == (14334,17472,84462)
 print(first,sum(ranges),sum(exact))
 ```
 
+### Can the coordinator count updates when an event-day worker is offline?
+
+Sending each update date with its event count enlarges the exact index from 14,334 to 17,179 bytes, an extra 2,845 bytes for the pinned snapshot. A count-only query now needs zero worker requests after setup. On every one of the 1,002 query dates the sum of the decoded counts equals the number of distinct event IDs in the CSV. Each ID belongs to exactly one event-date partition in this snapshot.
+
+Across 366 possible single-worker outages per query date, surviving workers return a complete ID list in 366,108 cases and a partial list in 624. Presence alone already identifies those 624 cases. Counts additionally tell the parent exactly how many IDs are missing. For example, 195 IDs have recorded update date 2024-06-12. With the 2024-04-03 event partition offline, 116 IDs remain available and its cached count accounts for the missing 79. A count answers the size question; retrieving the missing IDs requires the worker or another copy.
+
+Continue the preceding pinned CSV and JSON-body replay. This assumes the index and all worker replies refer to the same snapshot.
+
+```python
+from collections import Counter
+record_counts = defaultdict(Counter)
+setup = 0
+for event,groups in partitions.items():
+    body = wire([event.isoformat(), [[day.isoformat(), len(ids)] for day,ids in sorted(groups.items())]])
+    setup += len(body)
+    owner, entries = json.loads(body)
+    for day,count in entries:
+        record_counts[day][owner] = count
+
+outcomes = Counter()
+worst = (0,"","")
+for offset in range((max(truth)-min(truth)).days+1):
+    day = min(truth)+timedelta(days=offset)
+    counts = record_counts[day.isoformat()]
+    expected = truth.get(day,set())
+    assert sum(counts.values()) == len(expected)
+    live_ids = {event: groups[day] for event,groups in partitions.items() if day in groups}
+    complete = set().union(*live_ids.values())
+    assert complete == expected
+    for event in partitions:
+        missing = counts[event.isoformat()]
+        returned = (set().union(*(ids for p,ids in live_ids.items() if p != event))
+                    if event in live_ids else complete)
+        assert returned <= expected and len(expected - returned) == missing
+        outcomes["partial" if missing else "complete"] += 1
+        worst = max(worst,(missing, event.isoformat(),day.isoformat()))
+print(setup, outcomes, worst)
+m,e,d = worst
+print(sum(record_counts[d].values()))
+assert setup == 17179 and outcomes == {"complete":366108,"partial":624}
+assert (m,sum(record_counts[d].values())) == (79,195)
+```
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
