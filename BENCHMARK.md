@@ -61491,6 +61491,52 @@ for (const rows of layouts) {
 }
 ```
 
+#### Can the module launcher change while the console target stays the same?
+
+Across 27 pinned pip wheels, every declared console command points to `pip._internal.cli.main:main`. A reviewer comparing the `pip` and `python -m pip` invocation paths should also assign the module wrapper, `pip/__main__.py`. Comparing the syntax trees of both complete files across 26 adjacent upgrades produced the following review queue.
+
+| Module wrapper changed | Console target module changed | Upgrades |
+| --- | --- | ---: |
+| No | No | 17 |
+| No | Yes | 4 |
+| Yes | No | 1 |
+| Yes | Yes | 4 |
+
+The wrapper-only case was pip 26.0 to 26.1. The console command mapping stayed identical. The wrapper changed the condition for adding the wheel to the import path from `__package__ == ""` to `not __spec__ or __spec__.parent == ""`. A worker diffing just the console target would miss the only changed line. Conversely, 17 upgrades kept both file trees identical, yet eight of those changed the console command names. Keep declaration changes separate from source changes when assigning launcher reviews.
+
+The replay compares ASTs without source positions. It includes docstrings, omits comments and does not run either invocation or trace imported modules. Run from the package root with the pinned wheel directory.
+
+```python
+import ast, configparser, runpy, sys, zipfile
+from collections import defaultdict
+from pathlib import Path
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+groups = defaultdict(list)
+previous = None
+for filename in survey["PUBLISHED"]:
+    version = filename.split("-")[1]
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with zipfile.ZipFile(wheel) as archive:
+        config = configparser.ConfigParser(interpolation=None)
+        config.optionxform = str
+        config.read_string(archive.read(f"pip-{version}.dist-info/entry_points.txt").decode())
+        aliases = dict(config["console_scripts"])
+        assert set(aliases.values()) == {"pip._internal.cli.main:main"}
+        def tree(path):
+            return ast.dump(ast.parse(archive.read(path)), include_attributes=False)
+        wrapper = tree("pip/__main__.py")
+        target = tree("pip/_internal/cli/main.py")
+    if previous:
+        old, old_wrapper, old_target, old_aliases = previous
+        groups[old_wrapper != wrapper, old_target != target].append((old, version, old_aliases == aliases))
+    previous = version, wrapper, target, aliases
+for key, upgrades in sorted(groups.items()):
+    print(key, len(upgrades), upgrades)
+assert {k:len(v) for k,v in groups.items()} == {(False,False):17, (False,True):4, (True,False):1, (True,True):4}
+assert groups[True,False] == [("26.0","26.1",True)]
+assert sum(same for upgrades in groups.values() for _,_,same in upgrades) == 17
+```
+
 ## Was the first scheduled flight at each airport at least 15 minutes late?
 
 A punctuality reviewer asks about the flight with the earliest scheduled departure on each airport-day. On the pinned 2013 NYC flights CSV, 158 of 1,095 airport-days had several flights at that minute. A handoff containing one arbitrary first row can give opposite verdicts even when all delays are present. At EWR on February 3, rows 112914, 112915 and 112934 all had a scheduled departure of 06:00. Their departure delays were −3, +2 and +28 minutes.
