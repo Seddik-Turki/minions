@@ -20521,6 +20521,78 @@ for (a,b), left,right in zip(pairs, counts[::2],counts[1::2], strict=True):
 print(len(pairs), listed_total, bitmap_total, best_total, byte_rule_total, byte_rule_losses, wins)
 ```
 
+#### How many consecutive flights could have missing arrival delays when departure times tie?
+
+An airport-day worker was asked for its longest run of flights with blank arrival delay in scheduled departure order. On **228 of 1,095 airport-days**, different orderings within a scheduled minute give different answers. The widest interval was LaGuardia on June 27, 2013: the shortest possible peak was six consecutive flights and the longest was fourteen. Sorting ties by flight ID gives one reproducible ordering. Only the bounds describe what the scheduled clocks establish. A blank arrival delay records missing data and can have several causes.
+
+A worker can send both bounds as two integers. Across all days, these replies occupied 20,778 UTF-8 bytes, compared with 80,269 for sorted lists of all 9,430 matching flight IDs. Both messages include airport, month, day and a final LF. The bounds answer this one question. The ID lists support checking membership and recomputing the bounds when the coordinator holds the full scheduled roster. These figures measure reply bodies only.
+
+For the upper bound, all missing flights in a minute can precede its first observed flight and extend the preceding run. For the lower bound, try a candidate cap. Each observed flight ends one run. If a minute has `p` observed flights, at most `p × cap − incoming tail` missing flights can fit before those breaks. Carry the smallest possible remainder into the next minute. A smaller tail leaves at least as much room for the next group, so this feasibility check can be used in a binary search.
+
+Save this block as `flight_runs.py` and run `python flight_runs.py flights.csv` on the pinned export.
+
+```python
+import csv, hashlib, json, sys
+from collections import defaultdict
+from itertools import groupby
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+days = defaultdict(list)
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        key = (row["origin"], int(row["month"]), int(row["day"]))
+        days[key].append((int(row["sched_dep_time"]), int(row["rownames"]), row["arr_delay"] == ""))
+
+def bounds(blocks):
+    upper = tail = 0
+    for missing, present in blocks:
+        upper = max(upper, tail + missing)
+        tail = missing if present else tail + missing
+    def fits(cap):
+        tail = 0
+        for missing, present in blocks:
+            if present:
+                tail = max(0, missing - (present * cap - tail))
+            else:
+                tail += missing
+            if tail > cap:
+                return False
+        return True
+    lo, hi = 0, upper
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if fits(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo, upper
+
+def body_size(key, reply):
+    return len((json.dumps([*key, reply], separators=(",", ":")) + "\n").encode())
+
+ambiguous = missing_total = range_bytes = id_bytes = 0
+widest = None
+for key, rows in sorted(days.items()):
+    blocks = []
+    for _, block in groupby(sorted(rows), key=lambda r: r[0]):
+        flags = [r[2] for r in block]
+        blocks.append((sum(flags), len(flags) - sum(flags)))
+    low, high = bounds(blocks)
+    ids = sorted(r[1] for r in rows if r[2])
+    missing_total += len(ids)
+    range_bytes += body_size(key, [low, high])
+    id_bytes += body_size(key, ids)
+    ambiguous += low != high
+    if widest is None or high - low > widest[0]:
+        widest = (high - low, key, low, high)
+print(len(days), missing_total, ambiguous, widest, range_bytes, id_bytes)
+assert (len(days), missing_total, ambiguous) == (1095, 9430, 228)
+assert widest == (8, ("LGA", 6, 27), 6, 14)
+assert (range_bytes, id_bytes) == (20778, 80269)
+```
+
 #### Can a worker return exact flight IDs without the coordinator's ordered roster?
 
 Send the first selected flight ID followed by positive differences between successive sorted IDs. The receiver reconstructs the IDs by cumulative addition. With this convention agreed for every array, all 1,095 airport-day replies cost **28,840 body tokens**, down from 37,295 for explicit IDs (22.7% fewer). The decoder recovered all 9,430 missing-delay IDs without any airport-day roster. It still needs the export identity to look those IDs up.
