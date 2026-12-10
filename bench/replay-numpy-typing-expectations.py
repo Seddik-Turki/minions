@@ -47,14 +47,31 @@ def compare(before, after):
     return {"matchedExpressions": matched, "changed": changed, "ambiguous": ambiguous}
 
 
+def one_sided(source, target):
+    rows = []
+    for path, (_, markers) in sorted(source.items()):
+        other = target[path][1] if path in target else {}
+        for expression in sorted(markers.keys() - other.keys()):
+            for marker in markers[expression]:
+                rows.append({"path": path, "expression": expression, **marker,
+                             "commentOnly": expression.lstrip().startswith("#")})
+    return rows
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path, help="NumPy 2.1.3 PyPI source archive")
     parser.add_argument("after", type=Path, help="NumPy 2.2.3 PyPI source archive")
+    parser.add_argument("--one-sided", action="store_true",
+                        help="Include marker keys present in only one release, with their source locations")
     args = parser.parse_args()
     try:
         before = fixtures(args.before, "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761")
         after = fixtures(args.after, "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
-        print(json.dumps(compare(before, after), separators=(",", ":")))
+        report = compare(before, after)
+        if args.one_sided:
+            report["beforeOnly"] = one_sided(before, after)
+            report["afterOnly"] = one_sided(after, before)
+        print(json.dumps(report, separators=(",", ":")))
     except (ValueError, OSError, tarfile.TarError) as error:
         parser.exit(1, f"{error}\n")

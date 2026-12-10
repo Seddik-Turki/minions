@@ -75449,3 +75449,9 @@ print("paired", len(pairs), "moved", sum(a != b for (a,_),(b,_) in pairs),
 print(sorted((a,b) for (a,_),(b,_) in pairs))
 assert len(pairs) == 8 and all(x == y for (_, x), (_, y) in pairs)
 ```
+
+### Which newly marked NumPy lines contain code for a reviewer to inspect?
+
+Pass `--one-sided` to the packaged NumPy typing replay to include marker keys found in just one archive at the same fixture path. Each row carries the release-side line number, literal expression, expected diagnostic and a `commentOnly` flag. This also includes markers in a fixture present in only one archive. A changed spelling can appear once on each side.
+
+The 2.1.3 to 2.2.3 comparison returns eight old-only and eight new-only marked lines. All eight old-only lines contain code. Of the eight new-only lines, three contain code and five are commented-out calls to `np.piecewise` in `lib_function_base.pyi` lines 29–33. The fixture describes those five as pending mypy support. The new case at line 26 in the same file contains code. A coordinator reviewing newly written negative cases can hand off three code locations and retain the five deferred examples separately. This counts source markers; a checker run is needed to establish actual diagnostics.
