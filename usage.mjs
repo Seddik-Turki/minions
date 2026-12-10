@@ -79,7 +79,8 @@ export function formatUsage(report) {
     `OpenCode reported cost subtotal (USD): ${m.openCodeReportedCostUsd ?? 'unknown'} (${m.openCodeAttemptsWithoutCost} attempts without a cost report)`,
     `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures`];
   for (const model of m.models.slice(0,5)) lines.push(`${model.provider}/${model.model} · ${model.attempts} attempts · ${model.workerInputTokens} in / ${model.workerOutputTokens} out`);
-  lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens`);
+  lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens (capture bytes removed / 4 bytes per token)`);
+  lines.push('Net token savings require a comparison run of the same task. The build-log example is available with demo --build-log-pilot.');
   if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);
   return lines.join('\n');
 }

@@ -514,7 +514,8 @@ test('usage summary contract: measured figures from history and capture metadata
   const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
   assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
   const text = formatUsage(priced);
-  assert.match(text, /Estimated parent input equivalent/);
+  assert.ok(text.includes(`Estimated parent input equivalent: ${Math.round(week.captureBytesRemoved / 4)} tokens (capture bytes removed / 4 bytes per token)`));
+  assert.match(text, /Net token savings require a comparison run of the same task/);
   assert.match(text, /Estimated input cost equivalent/);
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
 });
