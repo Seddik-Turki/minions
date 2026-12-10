@@ -52406,6 +52406,69 @@ for (const [threshold, bodies] of Object.entries(packets)) {
 subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(packets).encode(), check=True)
 ```
 
+### What if a worker returns to a previously cited file?
+
+A directory worker can transmit the filenames once in first-seen order. In the citation list, an integer selects a filename from that table and each following string names a fragment on the selected page. The JSON types distinguish a filename switch from a fragment even when the fragment text consists of digits. This preserves the discovery order of all 21,714 destinations within their directories, including the unresolved link.
+
+| Discovery-order reply format | Content tokens across 12 directory replies |
+| --- | ---: |
+| Each run is an array starting with its filename, followed by its fragments | 171,686 |
+| Same arrays starting with a filename index, including the filename table | 154,874 |
+| Flat list of filename switches and fragments, including the filename table | 145,115 |
+
+Using a table saved 16,812 tokens with the array structure held constant. Flattening the arrays saved another 9,759. The flat list used 23,148 fewer tokens than the preceding 168,263-token policy that grouped runs of two or more. The receiver needs only the reply and these decoding rules. Each measurement includes the directory, table where applicable, punctuation and final LF. The largest flat reply alone took 94,167 tokens, so this total does not establish that the replies fit a worker's output limit.
+
+Continue the pinned standard-library archive scan with the tokenizer directory as the second argument.
+
+```python
+import json, subprocess
+from itertools import groupby
+groups = defaultdict(list)
+for path, frag in tickets:
+    directory, name = posixpath.split(path.removeprefix("python-3.12.0-docs-html/"))
+    groups[directory].append((name, frag))
+packets = defaultdict(list)
+for directory, rows in sorted(groups.items()):
+    names = list(dict.fromkeys(name for name, _ in rows))
+    ids = {name: i for i, name in enumerate(names)}
+    named, numbered, stream = [], [], []
+    for name, run in groupby(rows, key=lambda row: row[0]):
+        fragments = [frag for _, frag in run]
+        named.append([name, *fragments])
+        numbered.append([ids[name], *fragments])
+        stream.extend([ids[name], *fragments])
+    for mode, payload in [("names", [directory, named]), ("ids", [directory, names, numbered]),
+                          ("stream", [directory, names, stream])]:
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+        content = json.loads(body)
+        decoded = []
+        if mode == "stream":
+            active = None
+            for item in content[2]:
+                if type(item) is int:
+                    active = content[1][item]
+                else:
+                    assert active is not None and isinstance(item, str)
+                    decoded.append((active, item))
+        else:
+            for key, *fragments in content[-1]:
+                name = key if mode == "names" else content[1][key]
+                decoded.extend((name, frag) for frag in fragments)
+        assert content[0] == directory and decoded == rows
+        packets[mode].append(body)
+counter = r"""
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const [mode, replies] of Object.entries(packets)) {
+  const counts = replies.map(text => enc.encode(text).length);
+  const total = counts.reduce((a,b) => a+b, 0);
+  require('node:assert/strict').equal(total, {names:171686,ids:154874,stream:145115}[mode]);
+  console.log(mode, total, counts);
+}
+"""
+subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(packets).encode(), check=True)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
