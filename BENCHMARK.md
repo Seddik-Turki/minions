@@ -74594,3 +74594,57 @@ for transitive in (False, True):
                   transitive=transitive)
     print(result["affectedImporters"])
 ```
+
+## Can the coordinator reuse a direct dependency report for a transitive review?
+
+All 5,374 unchanged importer assignments had identical **membership** in the direct and transitive queues above. Across those same assignments, zero direct evidence reports were complete transitive reports. For every importer the transitive report retained every direct entry and added at least one dependency change. Across the 26 upgrades the total rose from 12,345 to 404,171 entries. Each entry is a path with its before and after digests, counted once per importer and upgrade in which it appears. Multiple importers can reference the same edit.
+
+For pip 20.0 to 20.1, run the wheel planner with `--package pip --absolute-imports --parent-initializers --report-delta pip/_internal/cli/autocompletion.py`. The direct answer contains five changes. Adding `--transitive` returns 74, including `pip/_internal/build_env.py`. A coordinator caching worker evidence for this task needs the review mode as well as the importer and wheel identities. These counts measure report contents before shared-table compression.
+
+Run this replay from the package root with the pinned wheel directory as its argument.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
+parsed, prev = {}, None
+counts = Counter()
+example = None
+for name in sorted(pins, key=lambda x: tuple(map(int, x.split("-")[1].split(".")))):
+    wheel = directory / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    inv, rev = planner["snapshot"](wheel, "pip", parsed, absolute_imports=True, parent_initializers=True)
+    deps = planner["forward_edges"](rev)
+    if prev:
+        old_name, old, old_rev, old_deps = prev
+        changed = {p for p in old.keys() | inv.keys() if old.get(p) != inv.get(p)}
+        rosters = []
+        for transitive in (False, True):
+            rosters.append(set(planner["callers"](old_rev, changed, transitive)) |
+                           set(planner["callers"](rev, changed, transitive)))
+        assert rosters[0] == rosters[1]
+        for member in sorted(rosters[0]):
+            evidence = []
+            for transitive in (False, True):
+                before, after = [planner["dependency_report"](member, graph, inventory, transitive)
+                                 for graph, inventory in ((old_deps, old), (deps, inv))]
+                evidence.append({(p, before.get(p), after.get(p)) for p in before.keys() | after.keys()
+                                 if before.get(p) != after.get(p)})
+            direct, indirect = evidence
+            counts["same" if direct == indirect else "different"] += 1
+            counts["directEntries"] += len(direct)
+            counts["transitiveEntries"] += len(indirect)
+            counts["directOnlyEntries"] += len(direct - indirect)
+            counts["transitiveOnlyEntries"] += len(indirect - direct)
+            if example is None and direct != indirect:
+                example = old_name, name, member, len(direct), len(indirect), min(indirect - direct) if indirect - direct else None
+    prev = name, inv, rev, deps
+print(dict(counts))
+print(example)
+```
