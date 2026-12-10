@@ -1,0 +1,158 @@
+{
+  "task": "Read the capture with a tool. Return only one JSON object with exactly these keys: file, bytes, requestedTag, transmittedTag, fileLine, scopeLine. Use a JSON string for the file path, an integer for bytes, string or null for each tag (null when unknown), and one-based integer line numbers for fileLine (file row) and scopeLine (capture-scope header). No markdown or prose.",
+  "terminalOutput": "capture: npm JSON stdout only; argv, stderr and registry requests were not recorded\n{\n  \"name\": \"example-canary\",\n  \"version\": \"1.0.0-next.2\",\n  \"files\": [\n    {\"path\": \"next.json\", \"size\": 73, \"mode\": 420}\n  ],\n  \"entryCount\": 1\n}",
+  "expected": {
+    "file": "next.json",
+    "bytes": 73,
+    "requestedTag": null,
+    "transmittedTag": null,
+    "fileLine": 6,
+    "scopeLine": 1
+  },
+  "runs": [
+    {
+      "delegationId": "5aa66f9f-88aa-4858-877d-2cd3fd33333f",
+      "name": "sidekick",
+      "status": "unavailable",
+      "reasonCode": "routes_exhausted",
+      "reason": "Pinned route groq failed: Provider HTTP 400",
+      "attemptReason": "request_rejected",
+      "onlyRoute": "groq",
+      "attempts": [
+        {
+          "delegationId": "5aa66f9f-88aa-4858-877d-2cd3fd33333f",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "inputTokens": 274,
+          "outputTokens": 111,
+          "usageComplete": false,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "rateLimits": {
+            "observedAt": "2026-12-10T09:46:36.110Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 992,
+              "resetAt": "2026-12-10T09:58:07.310Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 6282,
+              "resetAt": "2026-12-10T09:46:48.995Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "failedRound": 2,
+          "providerCode": "tool_use_failed",
+          "error": "Provider HTTP 400",
+          "reason": "request_rejected",
+          "elapsedMs": 1640
+        }
+      ],
+      "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+      "turn": 1
+    },
+    {
+      "delegationId": "d7853500-033d-4b95-a5aa-96aa4d1693fd",
+      "name": "sidekick",
+      "status": "unavailable",
+      "reasonCode": "routes_exhausted",
+      "reason": "Pinned route groq failed: Provider HTTP 400",
+      "attemptReason": "request_rejected",
+      "onlyRoute": "groq",
+      "attempts": [
+        {
+          "delegationId": "d7853500-033d-4b95-a5aa-96aa4d1693fd",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "inputTokens": 274,
+          "outputTokens": 105,
+          "usageComplete": false,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "rateLimits": {
+            "observedAt": "2026-12-10T09:46:45.795Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 990,
+              "resetAt": "2026-12-10T10:01:09.795Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 5837,
+              "resetAt": "2026-12-10T09:47:02.018Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "failedRound": 2,
+          "providerCode": "tool_use_failed",
+          "error": "Provider HTTP 400",
+          "reason": "request_rejected",
+          "elapsedMs": 1726
+        }
+      ],
+      "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+      "turn": 1
+    },
+    {
+      "delegationId": "4a42f3cc-55c0-4d9b-a737-f32f784c18bc",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "switched": false,
+      "answer": "{\"file\": \"<terminal>\", \"bytes\": 207, \"requestedTag\": null, \"transmittedTag\": null, \"fileLine\": 2, \"scopeLine\": 1}",
+      "attempts": [
+        {
+          "delegationId": "4a42f3cc-55c0-4d9b-a737-f32f784c18bc",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "nvidia",
+          "route": "nemotron",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1396,
+          "outputTokens": 813,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 38062
+        }
+      ],
+      "turn": 1,
+      "review": {
+        "delegationId": "4a42f3cc-55c0-4d9b-a737-f32f784c18bc",
+        "turn": 1,
+        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+        "taskKind": "terminal",
+        "verdict": "incorrect"
+      }
+    }
+  ]
+}

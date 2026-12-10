@@ -19205,6 +19205,14 @@ The synthetic capture in `bench/receipts/npm-publish-stdout-only.json` contains 
 
 Both turns failed the requested citation format. The first gave a nonstandard file-range marker and omitted the header citation. A follow-up requested exactly two plain line references. The worker included the correct file and scope lines (6 and 1), but emitted six references, including two citations to line 2, which contains only an opening brace. Both reviews were recorded as incorrect on instruction compliance. The first turn used three requests and 1,600 input plus 327 output tokens. The follow-up used two requests and 1,371 input plus 715 output tokens. No direct-host baseline was measured.
 
+#### Do typed line numbers fix the stdout-only worker handoff?
+
+On the same synthetic capture, a fresh task asked for one JSON object with six named fields and integer evidence lines. Two pinned Groq attempts on `openai/gpt-oss-120b` ended at round two with `tool_use_failed` and no answer. Both list one request and two HTTP attempts. Recorded input/output counts were 274/111 and 274/105 with incomplete usage on both. There is no Groq answer to score for this format.
+
+A separate pinned NVIDIA run on `nvidia/nemotron-3-ultra-550b-a55b` returned valid JSON with all six keys and the expected types. It got both unknown tags and scope line 1 right, but gave `<terminal>`, 207 bytes and line 2 for the file. The package entry is `next.json`, 73 bytes, on line 6. The tool call completed in two requests with 1,396 input and 813 output tokens. The host marked the answer incorrect. This prompt said “file path” and “file row” without naming `files[0]`, leaving room to confuse the capture itself with the package entry. The changed wording and route limit comparisons with the earlier prose trial.
+
+The receipt `bench/receipts/npm-publish-typed-lines.json` stores the task, capture, expected fields and all three attempts. When consuming this kind of reply, check the field values against the named package entry as well as parsing the JSON. No direct-host token baseline was measured.
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
