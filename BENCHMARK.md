@@ -16315,3 +16315,70 @@ print(len(updates), [len(entries) for entries in updates.values()], sizes, token
 assert sizes == [40917, 664, 513] and tokens == [13567, 251, 200]
 assert sorted(map(len, updates.values())) == [2, 7]
 ```
+
+## Should a release-audit worker include rollback instructions up front?
+
+Suppose a coordinator keeps only its active audit, can retain a worker's reply, and may have to roll npm 11.1.0 back to 11.0.0. A forward-only reply costs 200 tokens. A separate rollback reply costs 121. Packing both directions with one shared pair of audit digests costs 243 tokens. The extra 43 tokens buy an offline rollback after the old audit has been discarded. If rollback happens at most once, including both directions costs fewer expected reply tokens when the probability of rollback exceeds 43/121 (about 35.5%). This is a break-even calculation for these two releases. It excludes requests, envelopes, storage, and the cost of regenerating a missing reply. A coordinator that keeps its previous audit can restore it directly.
+
+The reverse update deletes the `npm-undeprecate.html` report, removes `#dry-run` from `npm-deprecate.html`, and restores the `#see-also` citation to line 153, column 284. The receiver selects a direction using its actual current digest and the requested destination. Applying either direction reproduces the corresponding full audit byte for byte. A stale starting audit, an already-applied request, and an empty rollback change set are rejected in this replay. JSON null marks a deletion because the audited page maps and fragment records are themselves always non-null.
+
+Continue the preceding replay with the same tokenizer.
+
+```python
+def changes(source, target):
+    delta = {}
+    for key in source.keys() | target.keys():
+        if key not in target:
+            delta[key] = None
+        elif key not in source:
+            delta[key] = target[key]
+        elif source[key] != target[key]:
+            delta[key] = (changes(source[key], target[key])
+                          if isinstance(target[key], dict) else target[key])
+    return delta
+
+def apply_changes(source, delta):
+    result = dict(source)
+    for key, value in delta.items():
+        if value is None:
+            del result[key]
+        elif isinstance(value, dict):
+            result[key] = apply_changes(result.get(key, {}), value)
+        else:
+            result[key] = value
+    return result
+
+def transition(source, packet, destination):
+    left, right, forward, reverse = json.loads(packet)
+    origin = digest(source)
+    if (origin, destination) == (left, right):
+        delta = forward
+    elif (origin, destination) == (right, left):
+        delta = reverse
+    else:
+        raise ValueError("unexpected release transition")
+    rebuilt = apply_changes(source, delta)
+    if digest(rebuilt) != destination:
+        raise ValueError("wrong release after update")
+    return rebuilt
+
+a, b = digest(previous), digest(current)
+forward, reverse = changes(previous, current), changes(current, previous)
+both = body([a, b, forward, reverse])
+undo = body([b, a, reverse])
+assert body(transition(previous, both, b)) == body(current)
+assert body(transition(current, both, a)) == body(previous)
+assert body(apply_changes(current, json.loads(undo)[2])) == body(previous)
+assert json.loads(messages[1])[2] == forward
+bad = body([a, b, forward, {}])
+for source, packet, dest in ((current, both, b), (stale, both, b), (current, bad, a)):
+    try:
+        transition(source, packet, dest)
+    except ValueError:
+        continue
+    raise AssertionError("unexpected or incomplete transition accepted")
+measured = [messages[1], undo, both]
+cost = json.loads(subprocess.check_output(["node", "-e", counter], input=json.dumps(measured).encode()))
+print(cost, [len(s.encode()) for s in measured], reverse)
+assert cost == [200, 121, 243] and [len(s.encode()) for s in measured] == [513, 292, 669]
+```
