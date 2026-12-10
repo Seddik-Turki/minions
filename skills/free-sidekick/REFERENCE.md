@@ -375,6 +375,26 @@ For separately held slices, ask for the source or capture ID, original line numb
 
 For a host with a per-message token limit, reserve room for prompts and tool metadata. Measure the largest serialized packet in each direction, including the reply containing the selected lines. When most candidates will be read, try splitting the full text into packets first. Keep each source line and its identifier together and measure the complete encoded packet after adding a row. If one row alone exceeds the allowance, retain its source coordinates and report that it needs a separate read. When several packets carry one reply, check the returned line IDs against the request and restore their requested order before citing them.
 
+## Recovering missing citation ranges
+
+Before distributing a documentation scan, agree on the archive revision and the order of destinations within each directory. Retain the expected counts, for example `{"library":4,"howto":1}` in `roster.json`. Ask each worker for one JSON line per batch in the form `[directory,offset,filenames,stream]`. Offsets start at zero. In the stream, an integer selects a filename and the following strings give successive fragments on that page.
+
+For example, these complete replies in `replies.jsonl` cover positions 2 and 3 in `library` and position 0 in `howto`.
+
+```jsonl
+["library",2,["pathlib.html"],[0,"pathlib.Path","pathlib.PurePath"]]
+["howto",0,["logging.html"],[0,"logging-basic-tutorial"]]
+```
+
+From the project where Minions is installed, save the packaged planner as a UTF-8 Python file and run it:
+
+```sh
+free-sidekick benchmarks read bench/plan-citation-retries.py > plan-citation-retries.py
+python plan-citation-retries.py roster.json replies.jsonl
+```
+
+The result is `{"missingRanges":[["library",0,2]]}`. Request positions 0 and 1, append the reply, and rerun. An empty list means every position is covered. For a transport that can deliver the same packet twice, add `--allow-repeats`. Conflicting replies and partial overlaps require inspection. Check citation contents against the pinned source separately.
+
 ## Checking shortened artifact citations
 
 When a worker cites an artifact by filename, resolve the citation against the complete inventory for that run. Match whole path components from the end, using the case rules agreed for the task. For example, if the inventory contains both `Sisbase.dll` and `analySIS/Sisbase.dll`, the suffix `Sisbase.dll` matches both. Agree that a leading `./` anchors a citation to the inventory root so the worker can cite `./Sisbase.dll` for the first entry.
