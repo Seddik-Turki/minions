@@ -42101,6 +42101,81 @@ assert translation % {"verbose_name_plural": "sampla"} == "Scrios 'sampla'oghnai
 print(counts, member, translation)
 ```
 
+#### What can a coordinator safely reuse across translation catalogs?
+
+For the seven structural findings above, test a first-seen cache keyed by source wording. Process catalog paths in lexical order, then compiled keys in lexical order. Reusing the first verdict for each of 127 English messages misses five of the seven findings. Four messages have both clean and flagged translations. For the admin delete action, for example, 86 translations pass and the Irish translation changes the conversion. A coordinator that sends all translations of that English message to review would also include those 86 clean entries.
+
+| Cache key | Distinct checks | Groups with conflicting reason lists | Missed findings |
+| --- | ---: | ---: | ---: |
+| English source | 127 | 4 | 5 |
+| Locale and source | 7,676 | 0 | 0 |
+| Locale, context and source | 7,677 | 0 | 0 |
+| Exact source and translation | 7,115 | 0 | 0 |
+
+An exact-text-pair cache saves 563 of 7,678 structural checks. Keep the catalog path, locale and context on every ticket when restoring cached results. The seven flagged entries all have distinct text pairs, so deduplication saves **zero worker reviews** if the coordinator already filters locally. The checker's verdict depends only on the two strings. A translator's judgment can depend on context, and changing a translation invalidates a cached verdict even if locale and source still match.
+
+Run this replay from the research checkout with the Django 5.1.4 source tarball as the argument. It compares restored reason lists with running the actual checker on every entry. Of the 1,151 compiled catalogs, 1,127 have distinct file digests.
+
+```python
+from collections import Counter, defaultdict
+from gettext import GNUTranslations
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import runpy
+import sys
+import tarfile
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "de450c09e91879fa5a307f696e57c851955c910a438a35e6b4c895e86bedc82a"
+tool = runpy.run_path("bench/survey-django-translations.py")
+catalog_hashes = set()
+rows = []
+with tarfile.open(path) as archive:
+    members = sorted((m for m in archive if m.isfile() and m.name.endswith("/LC_MESSAGES/django.mo")),
+                     key=lambda m: m.name)
+    for member in members:
+        blob = archive.extractfile(member).read()
+        catalog_hashes.add(sha256(blob).digest())
+        messages = GNUTranslations(BytesIO(blob))._catalog
+        locale = member.name.split("/")[-3]
+        for key in sorted(k for k in messages if isinstance(k, str) and k):
+            report = tool["review_fields"]({key: messages[key]})
+            if report["eligible"]:
+                ctx, sep, source = key.partition("\x04")
+                rows.append((member.name, locale, ctx if sep else None, source if sep else key,
+                             messages[key], tuple(report["findings"][0]["reasons"]) if report["findings"] else ()))
+
+def audit(key_of):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[key_of(row)].append(row)
+    correct = missed = extra = 0
+    for group in groups.values():
+        cached = group[0][-1]
+        for row in group:
+            correct += cached == row[-1]
+            missed += bool(row[-1]) and not cached
+            extra += bool(cached) and not row[-1]
+    mixed = [g for g in groups.values() if len({r[-1] for r in g}) > 1]
+    return len(groups), len(mixed), correct, missed, extra
+
+assert (len(members), len(catalog_hashes), len(rows)) == (1151, 1127, 7678)
+for name, key_of, expected in [
+        ("source", lambda r: r[3], (127, 4, 7673, 5, 0)),
+        ("locale and source", lambda r: (r[1], r[3]), (7676, 0, 7678, 0, 0)),
+        ("locale, context and source", lambda r: r[1:4], (7677, 0, 7678, 0, 0)),
+        ("source and translation", lambda r: r[3:5], (7115, 0, 7678, 0, 0))]:
+    result = audit(key_of)
+    print(name, result)
+    assert result == expected
+
+queue = [r for r in rows if r[-1]]
+assert len(queue) == len({r[3:5] for r in queue}) == 7
+delete_rows = [r for r in rows if r[3] == "Delete selected %(verbose_name_plural)s"]
+assert len(delete_rows) == 87 and [r[1] for r in delete_rows if r[-1]] == ["ga"]
+```
+
 ### Do shipped gettext catalogs agree with their translation sources?
 
 Run `python bench/compare-django-catalogs.py DJANGO_WHEEL POLIB_WHEEL` with the published Django 5.1.4 and polib 1.2.0 wheels. The replay verifies both archive digests and compiles each PO in memory with polib. It compares the rebuilt and shipped MO files using Python gettext, retaining message contexts and plural indices. [Django release files](https://pypi.org/project/Django/5.1.4/#files) · [polib release files](https://pypi.org/project/polib/1.2.0/#files)
