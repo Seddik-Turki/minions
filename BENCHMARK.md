@@ -48722,6 +48722,31 @@ print(cost, sum(cost[:2]), sum(cost[2:]))
 assert cost == [33756,6351,26344,6579,1224,685]
 ```
 
+### Can grouping changelog tickets preserve release checks in one exchange?
+
+The 706 tickets cover 95 releases, with one to eleven tickets per release. Grouping tickets under their release ID lets the worker check every quote against its original release in a single exchange. The grouped request costs 27,604 tokens and the reply costs 6,351, for **33,955 tokens total**. That saves 6,152 tokens versus repeating the release ID on every ticket (40,107 total), and 877 versus asking for release IDs only after an ambiguous quote match (34,832 total).
+
+The coordinator sends a JSON array of release groups. Each group carries its release ID once and contains the old anchor and quote for each ticket. The worker decodes the groups, filters every candidate by release, then sorts the reply by old anchor. The replay checks that the reply bytes match the ungrouped one-round result. This assumes the tickets can be reordered and the full request and reply fit their respective limits. These are benchmark message-body costs with the same tokenizer and setup as the preceding comparison.
+
+Continue the preceding handoff replay.
+
+```python
+release_groups = defaultdict(list)
+for origin, quote, rel in tickets:
+    release_groups[rel].append([origin, quote])
+grouped = wire(sorted(release_groups.items()))
+solved = {}
+for rel, batch in json.loads(grouped):
+    for origin, quote in batch:
+        assert origin not in solved
+        solved[origin] = in_release(by_text[quote], rel)
+reply = wire(sorted(solved.items()))
+assert reply == wire(eager_rows)
+costs = json.loads(subprocess.check_output(["node","-e",script], input=json.dumps([grouped,reply]).encode()))
+print(len(release_groups), min(map(len,release_groups.values())), max(map(len,release_groups.values())), costs, sum(costs))
+assert len(release_groups) == 95 and costs == [27604, 6351]
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
