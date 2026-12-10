@@ -79367,3 +79367,95 @@ print(totals)
 for k,v in example.items():
     print(k, ascii(v))
 ```
+
+#### Can a working heading permalink reopen a different section after an upgrade?
+
+A unique HTML fragment ID can survive a release while the heading using it changes. Of **5,457** saved Python 3.12.0 main-content heading permalinks, 5,425 still have exactly one element with the same ID on the same page in 3.12.1. Among these, **591** now have a different heading label or level, and **three** have no main-content heading advertising that fragment. A coordinator checking only for a unique ID would accept all 594 for reuse.
+
+The changelog accounts for **586 of the 591** changed headings. Its `#id5` led to “Core and Builtins” on line 1394 and now leads to “Windows” on line 1709. In contrast, the license page's versioned heading changed from 3.12.0 to 3.12.1 under the same descriptive fragment. Both trigger review; only the first example clearly refers to a different subject.
+
+| Result for the saved page path and fragment | Old heading links |
+| --- | ---: |
+| Unique ID, same normalized heading label and level | 4,831 |
+| Unique ID, heading label or level changed | 591 |
+| Unique ID, no main-content heading links to it | 3 |
+| No unique target ID | 32 |
+
+A worker checking a saved citation can return its old and current heading together. Even exact agreement on a repeated label such as “Documentation” leaves the enclosing release and body to verify when the claim depends on that context. The scan uses Sphinx's same-page `headerlink` anchors inside main-content headings and tests HTML IDs in the complete page. It covers 5,457 of 5,521 old headings; the other 64 supplied no such permalink. Run with the two pinned manual ZIPs in release order.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import unquote
+from zipfile import ZipFile
+import runpy, sys
+
+Inventory = runpy.run_path("bench/audit-html-headings.py")["HeadingInventory"]
+
+class Links(Inventory):
+    def __init__(self):
+        super().__init__("main")
+        self.ids = Counter()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        attributes = dict(attrs)
+        if "id" in attributes:
+            self.ids[attributes["id"]] += 1
+        href = attributes.get("href", "")
+        if (tag == "a" and self.open_headings and href.startswith("#") and
+                "headerlink" in attributes.get("class", "").split()):
+            self.links.append((unquote(href[1:]), self.open_headings[-1][1]))
+
+def scan(path, expected):
+    assert sha256(Path(path).read_bytes()).hexdigest() == expected
+    output = {}
+    total = 0
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not name.endswith(".html"):
+                continue
+            parser = Links()
+            parser.feed(archive.read(name).decode("utf-8"))
+            parser.close()
+            total += parser.headings
+            headings = {}
+            for fragment, entry in parser.links:
+                assert fragment and fragment not in headings and parser.ids[fragment] == 1
+                headings[fragment] = (entry["level"], entry["text"], entry["line"])
+            page = name.split("/", 1)[1]
+            assert page not in output
+            output[page] = parser.ids, headings
+    return total, output
+
+old_count, old = scan(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new_count, new = scan(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+outcomes = Counter()
+changelog = Counter()
+examples = {}
+for page, (_, headings) in old.items():
+    ids, current = new.get(page, ({}, {}))
+    for fragment, entry in headings.items():
+        target = current.get(fragment)
+        if ids.get(fragment, 0) != 1:
+            outcome = "missing or ambiguous id"
+        elif target is None:
+            outcome = "id exists without heading link"
+        elif entry[:2] != target[:2]:
+            outcome = "changed heading"
+        else:
+            outcome = "same level and label"
+        outcomes[outcome] += 1
+        if page == 'whatsnew/changelog.html':
+            changelog[outcome] += 1
+            if fragment == 'id5':
+                print('id5', ascii((entry, target)))
+        examples.setdefault(outcome, (page, fragment, entry, target))
+print("headings", old_count, new_count, "linked", sum(outcomes.values()),
+      sum(len(h) for _,h in new.values()))
+print(outcomes, changelog)
+for outcome, example in examples.items():
+    print(outcome, ascii(example))
+```
