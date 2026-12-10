@@ -53756,6 +53756,57 @@ for width in (50,100,250,500):
     print(width,len(local),len(truth-local),next(iter(sorted(truth-local)),None))
 ```
 
+### How should eight workers divide a manual for a heading audit?
+
+The Python 3.12.0 manual has 515 HTML pages totaling 50,399,387 uncompressed bytes. Giving each worker 64 or 65 consecutive pages in filename order leaves one worker with 13,030,193 bytes. Assigning the largest remaining page to the least-loaded worker brings the peak to 6,302,745 bytes, within 2,821 bytes of the eight-worker average rounded up. The ZIP directory supplies the sizes before any page is opened.
+
+| Whole-page assignment | Largest worker input (bytes) | Pages per worker (range) |
+| --- | ---: | ---: |
+| Consecutive filenames | 13,030,193 | 64-65 |
+| Round-robin by filename | 10,407,450 | 64-65 |
+| Largest page first | 6,302,745 | 47-68 |
+
+In each layout the replay parses each page separately, then checks the merged list of all 209 page-scope jumps against the serial scan by filename and both source positions. These loads measure source bytes. Parsing time and model tokens require separate measurements. For a main-scope audit, retain one outcome per assigned filename: a missing landmark with `--require-main` exits 1 with empty stdout, while an empty main landmark yields a successful zero-heading report. Combining only successful reports would hide the missing page.
+
+Run from the repository root with the pinned Python manual ZIP.
+
+```python
+from pathlib import Path
+import hashlib, runpy, sys
+from zipfile import ZipFile
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+Outline = runpy.run_path("bench/audit-html-headings.py")["Outline"]
+with ZipFile(source) as archive:
+    sizes = {m.filename:m.file_size for m in archive.infolist() if m.filename.endswith(".html")}
+    names = sorted(sizes)
+    def audit(name):
+        parser = Outline("page")
+        parser.feed(archive.read(name).decode("utf-8"))
+        parser.close()
+        return tuple((name, j["from"]["line"], j["from"]["column"],
+                      j["to"]["line"], j["to"]["column"]) for j in parser.jumps)
+    expected = sorted(hit for name in names for hit in audit(name))
+    for policy in ("consecutive", "round-robin", "largest-first"):
+        batches = [[] for _ in range(8)]
+        loads = [0] * 8
+        order = sorted(names, key=lambda n: (-sizes[n], n)) if policy == "largest-first" else names
+        for i, name in enumerate(order):
+            if policy == "consecutive":
+                worker = i * 8 // len(names)
+            elif policy == "round-robin":
+                worker = i % 8
+            else:
+                worker = min(range(8), key=loads.__getitem__)
+            batches[worker].append(name)
+            loads[worker] += sizes[name]
+        assert sorted(n for batch in batches for n in batch) == names
+        actual = sorted(hit for batch in batches for name in batch for hit in audit(name))
+        assert actual == expected and len(actual) == 209
+        print(policy, sum(loads), max(loads), [len(b) for b in batches])
+```
+
 ### Which heading jumps belong to the article outline?
 
 All 209 jumps in the whole-page scan cross from the main document to navigation. Each of the 515 Python 3.12.0 manual pages has one `div[role=main]`. Recomputing adjacency among its headings gives zero jumps across 5,521 headings. The full scan includes another 2,783 headings in navigation and 1,753 outside either marked region.
