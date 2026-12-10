@@ -75299,6 +75299,10 @@ None of the 27 pinned pip wheels contains a `.pyi` member under `pip/`. For a co
 
 A coordinator dispatching typing review only for changed implementations would miss 17 of the 66 changed stubs among the retained pairs. For example, `numpy/_array_api_info.py` had identical bytes, while its stub changed the imports used for `Never` to a direct import from `typing_extensions`. A release reviewer can hash both files independently, assign the stub-only changes to the typing worker, and check newly paired paths separately. The comparison measures changed file bytes; it does not establish type-checker or runtime effects. It excludes stubs without a Python source sibling, including declarations for compiled modules.
 
+**Coverage beyond source/stub pairs.** The two source archives contained 197 and 212 regular `.pyi` files under `numpy/`, respectively, including test fixtures. Across their union, 17 stubs were added, 144 edited, two removed and 51 unchanged. Of the 161 added or edited stubs in the destination, 79 had no same-path `.py` sibling (two added, 77 edited). A queue built from destination pairs alone would omit all 79. For example, `numpy/random/_generator.pyi` changed while no `numpy/random/_generator.py` existed in the destination. Both removals were typing test fixtures named `false_positives.pyi`, one under `fail/` and one under `reveal/`. A reviewer checking removals needs the old archive inventory as well.
+
+Of the 16 newly paired paths, 15 gained a stub alongside an existing implementation. Eight of those implementations had identical bytes and seven changed. The remaining path, `numpy/_typing/_ufunc.pyi`, already existed and gained a `.py` sibling. Counting newly paired paths as newly added stubs would misclassify that case.
+
 Run the following with the NumPy 2.1.3 and 2.2.3 PyPI source archives, in that order.
 
 ```python
@@ -75311,6 +75315,7 @@ import tarfile
 pins = ("aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
         "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
 snapshots = []
+inventories = []
 for path, pin in zip(map(Path, sys.argv[1:]), pins, strict=True):
     assert sha256(path.read_bytes()).hexdigest() == pin
     hashes = {}
@@ -75320,6 +75325,7 @@ for path, pin in zip(map(Path, sys.argv[1:]), pins, strict=True):
             if item.isfile() and member.startswith("numpy/") and member.endswith((".pyi", ".py")):
                 assert member not in hashes
                 hashes[member] = sha256(archive.extractfile(item).read()).digest()
+    inventories.append(hashes)
     snapshots.append({p: (h, hashes[p[:-1]]) for p, h in hashes.items() if p.endswith(".pyi") and p[:-1] in hashes})
 before, after = snapshots
 counts, examples = Counter(), {}
@@ -75328,4 +75334,16 @@ for p in sorted(before.keys() & after.keys()):
     counts[outcome] += 1
     examples.setdefault(outcome, p)
 print(len(before), len(after), dict(counts), examples)
+old, new = inventories
+old_stubs, new_stubs = [{p for p in inventory if p.endswith(".pyi")} for inventory in inventories]
+changes = Counter()
+for p in old_stubs | new_stubs:
+    state = "added" if p not in old else "removed" if p not in new else "edited" if old[p] != new[p] else "unchanged"
+    changes[state, p[:-1] in new] += 1
+origins = Counter()
+for p in after.keys() - before.keys():
+    origins[p in old, p[:-1] in old, old.get(p[:-1]) == new[p[:-1]]] += 1
+print(len(old_stubs), len(new_stubs), sorted(changes.items()), sorted(origins.items()))
+print(sorted(after.keys() - before.keys())[:5])
+print(sorted(p for p in old_stubs & new_stubs if old[p] != new[p] and p[:-1] not in new)[:5])
 ```
