@@ -9348,6 +9348,28 @@ free-sidekick discover leads --provider siliconflow-cn --all-prices-zero --exclu
 
 As checked December 10, SiliconFlow's China documentation says access to all free models requires identity verification and free-model calls appear at zero cost on the account bill. Its API guide documents function calling. For onboarding, have the user verify eligibility on the provider's site before attempting a tool call with an exact model ID. The documentation describes throughput limits; a tokens-per-minute ceiling alone supplies no monthly entitlement. No authenticated inference or account verification was performed in this study. [SiliconFlow account and rate limits](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation) and [function calling](https://docs.siliconflow.cn/docs/userguide/guides/function-calling)
 
+### Can a provider name match a retired inference API?
+
+The community directory warns that downstream lists may still mention GitHub Models. GitHub's July 30, 2026 retirement notice covers its model catalog and inference API for existing and new customers. A coordinator reviewing provider leads can close that specific lead from the notice without spending an inference request. GitHub identifies Copilot as a separate product. [Community directory](https://github.com/12britz/awesome-free-models#-resources--leaderboards) · [GitHub retirement notice](https://blog.github.com/changelog/2026-07-30-github-models-is-now-retired/)
+
+On the pinned 10,051-listing Models.dev snapshot, searching provider IDs for the GitHub name finds one provider, `github-copilot`, with 33 listings advertising tool calls. The provider's own catalog record points to the Copilot documentation. Assigning those 33 listings to GitHub Models by brand would give a retired endpoint 33 apparent candidates. Apply retirement evidence to the named product and endpoint. A Copilot access decision needs its own plan and credentials.
+
+Run this check against the same pinned catalog file used in the adjacent provider studies:
+
+```python
+import hashlib, json
+from pathlib import Path
+
+raw = Path('catalog.json').read_bytes()
+assert hashlib.sha256(raw).hexdigest() == 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e'
+catalog = json.loads(raw)
+hits = [(key, provider['name'], provider['doc'],
+         sum(model.get('tool_call') is True for model in provider['models'].values()))
+        for key, provider in catalog.items() if 'github' in key.casefold()]
+assert hits == [('github-copilot', 'GitHub Copilot', 'https://docs.github.com/en/copilot', 33)]
+print(*hits)
+```
+
 ### Does a directory's monthly credit claim apply to a new Hugging Face worker?
 
 On December 10, 2026, the community directory listed $0.10 per month for a free Hugging Face account. Hugging Face's own Inference Providers pricing table listed no included monthly credits for free users and required a credit purchase to use the service on that plan. The $2 monthly allowance applied to PRO subscribers. For a host budgeting a new free account, the documented recurring allowance contributes zero. [Community directory](https://github.com/12britz/awesome-free-models#-free-api-providers) and [Hugging Face pricing](https://huggingface.co/docs/inference-providers/pricing)
