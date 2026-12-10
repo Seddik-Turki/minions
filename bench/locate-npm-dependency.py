@@ -10,6 +10,15 @@ import tarfile
 INSTALLATION = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
 
 
+def unique_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"Repeated JSON field {key!r}")
+        fields[key] = value
+    return fields
+
+
 def load_manifests(filename, expected_sha256=None):
     manifests = {}
     with open(filename, "rb") as raw:
@@ -28,7 +37,10 @@ def load_manifests(filename, expected_sha256=None):
                     continue
                 if not member.isfile() or member.name in manifests:
                     raise ValueError(f"Expected one regular manifest at {member.name}")
-                manifest = json.load(archive.extractfile(member))
+                try:
+                    manifest = json.load(archive.extractfile(member), object_pairs_hook=unique_fields)
+                except ValueError as error:
+                    raise ValueError(f"{member.name}: {error}") from error
                 if not isinstance(manifest, dict):
                     raise ValueError(f"Expected a manifest object at {member.name}")
                 manifests[member.name] = manifest
