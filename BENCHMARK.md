@@ -60236,6 +60236,8 @@ In each pinned npm release, the 210 installation roots declared 441 dependency r
 
 Trying the requesting package's own `node_modules` first improved the result to 427 correct citations. The remaining 14 required an intermediate ancestor. For example, `@isaacs/cliui` uses its own `string-width@5.1.2`, while the top-level copy is 4.2.3. A worker following that nested `string-width` package's `emoji-regex` dependency must look under `@isaacs/cliui/node_modules`, one installation level up. A handoff that names both the requesting installation and the dependency gives the worker enough information to locate the correct manifest in the pinned archive.
 
+For a single worker lookup, run `python bench/locate-npm-dependency.py npm-11.1.0.tgz package/node_modules/@isaacs/cliui/package.json string-width`. The JSON reply names the requesting manifest, the declared dependency range and the resolved manifest path, package name and version. An undeclared dependency or missing bundled copy exits with an error.
+
 Continue the dependency-inventory replay above. The unit is a requesting installation and a name in its manifest's `dependencies` object. The reference path is the nearest enclosing installed copy under the directory-ancestry rule used by that replay. This tests archive manifest lookup only.
 
 ```python

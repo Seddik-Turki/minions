@@ -1,0 +1,65 @@
+"""Locate a declared dependency in a packed npm installation without extracting files."""
+import argparse
+import json
+from pathlib import PurePosixPath
+import re
+import tarfile
+
+# Only installation manifests participate. A package may also ship example manifests.
+INSTALLATION = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
+
+
+def load_manifests(filename):
+    manifests = {}
+    with tarfile.open(filename, "r|*") as archive:
+        for member in archive:
+            if not INSTALLATION.fullmatch(member.name):
+                continue
+            if not member.isfile() or member.name in manifests:
+                raise ValueError(f"Expected one regular manifest at {member.name}")
+            manifest = json.load(archive.extractfile(member))
+            if not isinstance(manifest, dict):
+                raise ValueError(f"Expected a manifest object at {member.name}")
+            manifests[member.name] = manifest
+    return manifests
+
+
+def lookup(manifests, requester, dependency):
+    if requester not in manifests:
+        raise ValueError(f"Unknown requesting manifest: {requester}")
+    dependencies = manifests[requester].get("dependencies", {})
+    if not isinstance(dependencies, dict) or dependency not in dependencies:
+        raise ValueError(f"{requester} does not declare {dependency} in dependencies")
+    parts = dependency.split("/")
+    if (len(parts) != (2 if dependency.startswith("@") else 1)
+            or any(part in {"", ".", ".."} or "\\" in part for part in parts)):
+        raise ValueError(f"Invalid dependency name: {dependency}")
+    for directory in PurePosixPath(requester).parents:
+        if directory.name == "node_modules":
+            continue
+        path = str(directory / "node_modules" / dependency / "package.json")
+        if path in manifests:
+            target = manifests[path]
+            if not all(isinstance(target.get(field), str) for field in ("name", "version")):
+                raise ValueError(f"Missing package name or version at {path}")
+            return {"requester": requester, "dependency": dependency,
+                    "declared": dependencies[dependency], "manifest": path,
+                    "name": target["name"], "version": target["version"]}
+    raise ValueError(f"No bundled manifest found for {dependency} from {requester}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive")
+    parser.add_argument("requester", help="archive member path ending in package.json")
+    parser.add_argument("dependency")
+    args = parser.parse_args()
+    try:
+        result = lookup(load_manifests(args.archive), args.requester, args.dependency)
+    except (OSError, EOFError, ValueError, tarfile.TarError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(result, ensure_ascii=True))
+
+
+if __name__ == "__main__":
+    main()

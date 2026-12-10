@@ -372,6 +372,7 @@
     "bench/replay-npm-lifecycle.py",
     "bench/compare-npm-dispatch.py",
     "bench/compare-npm-archive-members.py",
+    "bench/locate-npm-dependency.py",
     "bench/compare-npm-doc-fragments.py",
     "bench/probe-npm-manifest-subpaths.py",
     "bench/survey-tap-fixtures.py",
