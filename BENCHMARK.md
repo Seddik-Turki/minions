@@ -47005,6 +47005,45 @@ assert [sum(r[i] for r in sizes) for i in (1, 2, 3)] == [16018362, 8003363, 4928
 assert json.loads(tokens) == [4110139, 2054148, 130566]
 ```
 
+### How many proofreading pages can a worker receive under a hard byte cap?
+
+At 4,096 bytes per message, 146 of the 166 pages fit in one packet. Another 14 pages fit when split between complete edit blocks. Those 160 pages took 186 messages in total. The remaining six each contained a single block too large for the limit. The byte count includes the repeated page ID, JSON syntax and final LF on every message.
+
+| Cap in bytes | Pages delivered | Pages in one packet | Total packets for delivered pages |
+| ---: | ---: | ---: | ---: |
+| 2,048 | 155 | 125 | 218 |
+| 4,096 | 160 | 146 | 186 |
+| 8,192 | 161 | 155 | 169 |
+| 16,384 | 164 | 160 | 173 |
+
+Pass `--max-packet-bytes 4096` to `bench/pack-proofreading-edits.py` to emit one compact JSON packet per line. Concatenate the block lists in delivery order to recover the original page packet. Each line carries the page ID and original old-text coordinates. If a block cannot fit, the command exits with empty stdout and names the first oversized block and its minimum required bytes. An unchanged page still emits one empty block list if the envelope fits. The caller must retain packet order and track complete delivery.
+
+Continue the preceding proofreading replay. Check the admission decision independently using single-block packet sizes and compare the reassembled edit list to the original.
+
+```python
+pack = runpy.run_path("bench/pack-proofreading-edits.py")["packet_lines"]
+observed = []
+for cap in (2048, 4096, 8192, 16384):
+    admitted = single = parts = 0
+    for _, _, wire in messages:
+        page, edits = json.loads(wire)
+        fits = all(len(packet([page, [edit]])) <= cap for edit in edits)
+        try:
+            lines = pack([page, edits], cap)
+        except ValueError:
+            assert not fits
+            continue
+        assert fits and all(len(line) <= cap for line in lines)
+        assert all(json.loads(line)[0] == page for line in lines)
+        assert [edit for line in lines for edit in json.loads(line)[1]] == edits
+        admitted += 1
+        single += len(lines) == 1
+        parts += len(lines)
+    observed.append((cap, admitted, single, parts))
+assert observed == [(2048,155,125,218), (4096,160,146,186),
+                    (8192,161,155,169), (16384,164,160,173)]
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.

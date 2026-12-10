@@ -1,8 +1,10 @@
 from pathlib import Path
+import json
 import runpy
 import unittest
 
-change_packet = runpy.run_path(str(Path(__file__).with_name("pack-proofreading-edits.py")))["change_packet"]
+api = runpy.run_path(str(Path(__file__).with_name("pack-proofreading-edits.py")))
+change_packet = api["change_packet"]
 
 
 class ProofreadingPacketTest(unittest.TestCase):
@@ -12,6 +14,24 @@ class ProofreadingPacketTest(unittest.TestCase):
         self.assertEqual(change_packet("x", "", "😀"), ["x", [[0, 0, "", "😀"]]])
         self.assertEqual(change_packet("x", "é\n", ""), ["x", [[0, 1, "é\n", ""]]])
         self.assertEqual(change_packet("x", "same", "same"), ["x", []])
+
+    def test_byte_limit_counts_page_commas_and_lf(self):
+        report = change_packet('α"', "a\nb\nc", "😀\nb\nC", 0)
+        full = api["json_bytes"](report) + b"\n"
+        packets = api["packet_lines"]
+        self.assertEqual(packets(report, len(full)), [full])
+        split = packets(report, len(full) - 1)
+        self.assertEqual([json.loads(line) for line in split],
+                         [[report[0], [hunk]] for hunk in report[1]])
+        limit = max(map(len, split))
+        self.assertEqual(packets(report, limit), split)
+        with self.assertRaisesRegex(ValueError, "Edit block"):
+            packets(report, limit - 1)
+        empty = [report[0], []]
+        length = len(api["json_bytes"](empty)) + 1
+        self.assertEqual(packets(empty, length), [api["json_bytes"](empty) + b"\n"])
+        with self.assertRaisesRegex(ValueError, "Empty page packet"):
+            packets(empty, length - 1)
 
     def test_default_context_merges_nearby_edits(self):
         old = "0\n1\n2\n3\n4\n5\n6\n7\n"
