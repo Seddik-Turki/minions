@@ -40624,6 +40624,61 @@ assert error is None and len(rows) == 1 and rows[0][:2] == ("SyntaxWarning", 1)
 assert scan_mode(module_return, 0) == ([], (1, "'return' outside function"))
 ```
 
+#### Can a worker establish Python support by checking the source grammar?
+
+A release worker using CPython 3.12.16's `ast.parse(feature_version=...)` found **83 file occurrences in ten wheels** rejected by its Python 3.7 grammar check. Its 3.8 grammar check accepted all 11,548 occurrences. The first difference in release and path order was pip 24.1, `pip/_vendor/typing_extensions.py` line 958: the slash in the `TypedDict` signature marks positional-only parameters. The 3.7 check identifies that line and reports the required grammar feature.
+
+The 3.8 result illustrates a limit on what the coordinator can conclude. Every Python member of the pinned pip 26.2 wheel passed that check, while the same wheel's `Requires-Python` field declares `>=3.10`. Return the requested grammar version, parser version, wheel, member and diagnostic line for syntax findings. For an installation-support question, also read the wheel's metadata. Runtime behavior on a particular Python release needs its own test. This replay uses the host parser's compatibility mode and executes no archived code.
+
+Run on CPython 3.12.16 from the repository root with the pinned wheel directory as the script's argument. The cache stores a separate result for each grammar under the source digest and retains the first diagnostic per rejected file.
+
+```python
+import ast, hashlib, sys, warnings, zipfile
+from pathlib import Path
+
+manifest = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf-8"))
+pins = next(ast.literal_eval(n.value) for n in manifest.body if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets))
+def diagnostic(source, minor):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            ast.parse(source, feature_version=(3, minor))
+    except SyntaxError as error:
+        return error.lineno, error.msg
+    return None
+
+cache = {}
+failures = {7: [], 8: []}
+requirements = {}
+total = 0
+for wheel, expected in pins.items():
+    path = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
+    with zipfile.ZipFile(path) as archive:
+        metadata, = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+        requirement, = [line for line in archive.read(metadata).decode().splitlines()
+                        if line.startswith("Requires-Python: ")]
+        requirements[wheel] = requirement.split(": ", 1)[1]
+        for member in sorted(archive.namelist()):
+            if not (member.startswith("pip/") and member.endswith(".py")):
+                continue
+            source = archive.read(member)
+            key = hashlib.sha256(source).digest()
+            if key not in cache:
+                cache[key] = {minor: diagnostic(source, minor) for minor in failures}
+            total += 1
+            for minor, error in cache[key].items():
+                if error is not None:
+                    failures[minor].append((wheel, member, *error))
+for minor, rows in failures.items():
+    print(minor, len(rows), len({r[0] for r in rows}), rows[:1])
+print(total, len(cache))
+assert (total, len(cache), len(failures[7]), len({r[0] for r in failures[7]})) == (11548, 3911, 83, 10)
+assert failures[7][0][:3] == ("pip-24.1-py3-none-any.whl", "pip/_vendor/typing_extensions.py", 958)
+assert failures[8] == [] and requirements["pip-26.2-py3-none-any.whl"] == ">=3.10"
+```
+
 #### Can an unchanged npm caller depend on a changed file?
 
 From npm 11.0.0 to 11.1.0, 43 byte-identical JavaScript callers contained literal relative `require` references to files whose bytes changed. For example, `package/lib/cli.js` was identical in both tarballs and named `./cli/validate-engines.js`; the bytes of that target differed. A worker can reuse the extracted reference from the unchanged caller. To reuse a review of the referenced implementation, the coordinator also needs the target's identity and digest.
