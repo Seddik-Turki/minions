@@ -11472,6 +11472,8 @@ Using the original question IDs, reversed `[ID,boolean]` pairs took 35,341 reply
 
 If the worker needs a separate mapping, send the original question IDs as one ordered JSON array per paper. The 409 roster bodies add 31,480 tokens. For one grouped reply per paper the short-ID exchange costs 35,690 tokens versus 32,707 with original IDs, an extra 2,983. For two same-sized reply rounds reusing each roster, the corresponding totals are 39,900 versus 65,414, saving 25,514. Two uses were the first strict saving on every paper individually. The second round is a reuse scenario priced at the observed reply lengths. It assumes the same worker retains the mapping between rounds. If the question packet already conveys that ordering, the separate roster cost does not apply.
 
+When both sides already have the same full question IDs but may list them in different orders, they can independently derive a short label. Within each assigned paper, use the smallest positive prefix width that makes all its IDs distinct. One character sufficed for 326 papers, two for 75, three for seven and four for one. The grouped prefix replies cost 4,408 tokens, compared with 32,707 using full IDs and 4,210 using ordered decimal positions. The replay rebuilds the lookup from the IDs in reverse order and restores every full ID and verdict. Paper-local prefixes require the same assignment membership and a reply associated with its paper. A single width unique across all 1,287 eligible questions required five characters and cost 7,005 reply tokens. These counts assume the prefix rule has already been agreed.
+
 Set `MINIONS_QASPER` to the pinned QASPER v0.3 test archive and run from an environment where Node can resolve `js-tiktoken` 1.0.21.
 
 ```python
@@ -11499,6 +11501,15 @@ const size = value => enc.encode(JSON.stringify(value) + '\\n').length;
 const assert = require('node:assert/strict');
 let setup = 0;
 const breakEven = {};
+function prefixWidth(ids) {
+  for (let width = 1; width <= 40; width++) {
+    if (new Set(ids.map(id => id.slice(0,width))).size === ids.length) return width;
+  }
+  throw Error('Duplicate question ID');
+}
+const globalWidth = prefixWidth(packets.flat().map(([id]) => id));
+const widths = {};
+let localTokens = 0, globalTokens = 0;
 let shortPairs = 0, shortGrouped = 0;
 let questions = 0, pairs = 0, grouped = 0, wins = 0, ties = 0, losses = 0;
 for (const rows of packets) {
@@ -11512,6 +11523,15 @@ for (const rows of packets) {
   const shortLists = [[], []];
   for (const [id, flag] of short) shortLists[Number(flag)].push(id);
   shortPairs += size(short); shortGrouped += size(shortLists);
+  const ids = rows.map(([id]) => id);
+  const width = prefixWidth(ids);
+  widths[width] = (widths[width] || 0) + 1;
+  const lookup = new Map(ids.slice().reverse().map(id => [id.slice(0,width),id]));
+  const prefixes = lists.map(group => group.map(id => id.slice(0,width)));
+  const recovered = JSON.parse(JSON.stringify(prefixes)).map(group => group.map(prefix => lookup.get(prefix)));
+  assert.deepEqual(recovered, lists);
+  localTokens += size(prefixes);
+  globalTokens += size(lists.map(group => group.map(id => id.slice(0,globalWidth))));
   const rosterBody = JSON.stringify(rows.map(([id]) => id)) + '\\n';
   const roster = JSON.parse(rosterBody);
   const restored = JSON.parse(JSON.stringify(shortLists)).map(ids => ids.map(id => roster[Number(id)]));
@@ -11526,6 +11546,7 @@ for (const rows of packets) {
   pairs += p; grouped += g; questions += rows.length;
   if (g < p) wins++; else if (g === p) ties++; else losses++;
 }
+console.log(globalWidth, widths, localTokens, globalTokens);
 console.log(setup, setup + shortGrouped, setup + 2 * shortGrouped, breakEven);
 console.log(packets.length, questions, pairs, grouped, wins, ties, losses, shortPairs, shortGrouped);
 """
