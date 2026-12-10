@@ -22,7 +22,8 @@ def read_replies(paths):
     return flags
 
 
-def plan(rows, threshold, reply_flags=None, *, last_source_digits=None, include_witness=False):
+def plan(rows, threshold, reply_flags=None, *, last_source_digits=None, include_witness=False,
+         include_streak_bounds=False):
     if not isinstance(rows, list) or type(threshold) is not int or threshold < 1:
         raise ValueError("Expected an ordered JSON array and a positive integer threshold")
     if last_source_digits is not None:
@@ -35,6 +36,7 @@ def plan(rows, threshold, reply_flags=None, *, last_source_digits=None, include_
     intervals = []
     last_false = -1
     confirmed = False
+    longest_known = longest_possible = 0
     true_run = 0
     first_pass_end = None
     fail_positions = []
@@ -63,8 +65,12 @@ def plan(rows, threshold, reply_flags=None, *, last_source_digits=None, include_
             last_false = i
         prefix.append(len(unknown))
         start = i + 1 - threshold
-        if include_witness:
+        if include_witness or include_streak_bounds:
             true_run = true_run + 1 if flag is True else 0
+        if include_streak_bounds:
+            longest_known = max(longest_known, true_run)
+            longest_possible = max(longest_possible, i - last_false)
+        if include_witness:
             if true_run == threshold and first_pass_end is None:
                 first_pass_end = i + 1
             # Hit the earliest uncovered window at its rightmost known false.
@@ -90,6 +96,8 @@ def plan(rows, threshold, reply_flags=None, *, last_source_digits=None, include_
                 raise ValueError(f"Unknown reply ID {key!r}")
     verdict = "pass" if confirmed else "unresolved" if intervals else "fail"
     result = {"verdict": verdict, "pivotalIds": [], "confirmIds": [], "clearIds": []}
+    if include_streak_bounds:
+        result["longestStreak"] = {"minimum": longest_known, "maximum": longest_possible}
     if include_witness:
         if verdict == "pass":
             result["witnessIds"] = [key for key, _ in rows[first_pass_end-threshold:first_pass_end]]
@@ -124,6 +132,8 @@ if __name__ == "__main__":
                         help="require a final-source reply of [assignment ID, digit string] matching this ID")
     parser.add_argument("--include-witness", action="store_true",
                         help="include a smallest set of known day IDs proving the verdict (null if unresolved)")
+    parser.add_argument("--include-streak-bounds", action="store_true",
+                        help="report the minimum and maximum possible longest run after applying replies")
     args = parser.parse_args()
     if args.expect_assignment is not None:
         if args.last_source_digits is None:
@@ -144,7 +154,7 @@ if __name__ == "__main__":
             if not isinstance(digits, str):
                 raise ValueError("Expected a JSON string of binary digits from the last source")
         result = plan(rows, args.threshold, read_replies(args.reply), last_source_digits=digits,
-                      include_witness=args.include_witness)
+                      include_witness=args.include_witness, include_streak_bounds=args.include_streak_bounds)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))

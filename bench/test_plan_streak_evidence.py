@@ -12,6 +12,24 @@ plan = planner["plan"]
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_bounds_over_all_completions(self):
+        for n in range(7):
+            for flags in itertools.product((True, False, None), repeat=n):
+                peaks = []
+                for values in itertools.product((False, True), repeat=flags.count(None)):
+                    replacements = iter(values)
+                    complete = [next(replacements) if f is None else f for f in flags]
+                    peaks.append(max((sum(run) for flag, run in itertools.groupby(complete) if flag), default=0))
+                rows = list(map(list, enumerate(flags)))
+                result = plan(rows, 3, include_streak_bounds=True)
+                self.assertEqual(result["longestStreak"], {"minimum": min(peaks), "maximum": max(peaks)})
+        rows = [["a", None], ["b", True], ["c", None]]
+        self.assertNotIn("longestStreak", plan(rows, 2))
+        self.assertEqual(plan(rows, 2, {"a": True}, include_streak_bounds=True)["longestStreak"],
+                         {"minimum": 2, "maximum": 3})
+        self.assertEqual(plan(rows, 2, last_source_digits="100", include_streak_bounds=True)["longestStreak"],
+                         {"minimum": 2, "maximum": 2})
+
     def test_known_witness_is_sufficient_and_minimum(self):
         for flags in itertools.product((True, False, None), repeat=5):
             rows = list(map(list, enumerate(flags)))
