@@ -919,10 +919,17 @@ else switch (command) {
       const combined = run => run.tokens.total + run.worker.inputTokens + run.worker.outputTokens;
       const comparisons = ['direct', 'neutral'].map(baseline => {
         let pairs = 0, fewerTokens = 0, slower = 0, baselineTokens = 0, delegatedTokens = 0;
+        const parentResultBytes = {fewer:0, more:0, equal:0, unresolved:0};
         for (const runs of groups.values()) {
           const other = runs.get(baseline), delegated = runs.get('explicit');
           if (!other.strict.passed || !delegated.strict.passed) continue;
           pairs++;
+          // Each incomplete sum is a lower bound on the text returned to that parent.
+          const byteDelta = delegated.parentToolResultBytes - other.parentToolResultBytes;
+          if (byteDelta < 0 && delegated.trafficComplete) parentResultBytes.fewer++;
+          else if (byteDelta > 0 && other.trafficComplete) parentResultBytes.more++;
+          else if (byteDelta === 0 && other.trafficComplete && delegated.trafficComplete) parentResultBytes.equal++;
+          else parentResultBytes.unresolved++;
           const before = combined(other), after = combined(delegated);
           if (after < before) fewerTokens++;
           if (delegated.durationMs > other.durationMs) slower++;
@@ -931,7 +938,7 @@ else switch (command) {
         }
         const changeTokens = delegatedTokens - baselineTokens;
         const changePercent = 100 * changeTokens / baselineTokens;
-        return {baseline, pairs, fewerTokens, slower, baselineTokens, delegatedTokens, changeTokens, changePercent};
+        return {baseline, pairs, fewerTokens, slower, baselineTokens, delegatedTokens, changeTokens, changePercent, parentResultBytes};
       });
       if (rest.includes('--json')) {
         console.log(JSON.stringify({receiptFile, sessions:study.runs.length, quality, comparisons}, null, 2));
@@ -944,6 +951,9 @@ else switch (command) {
           const label = labels[row.baseline];
           console.log(`${label}: delegation used fewer tokens in ${row.fewerTokens}/${row.pairs} pairs and took longer in ${row.slower}/${row.pairs}. Combined tokens: ${row.delegatedTokens} delegated vs ${row.baselineTokens} baseline (aggregate change ${row.changePercent > 0 ? "+" : ""}${row.changePercent.toFixed(1)}%).`);
         }
+        for (const {baseline, parentResultBytes:b} of comparisons)
+          console.log(`Compared with ${labels[baseline]}, delegation returned fewer tool-result bytes to the parent in ${b.fewer} pairs, more in ${b.more}, and the same in ${b.equal}. Incomplete traffic left ${b.unresolved} unresolved.`);
+        console.log('These bytes measure tool results returned across the session. Peak context size was unmeasured.');
         console.log('Totals include host cache usage and reported worker tokens.');
       }
       break;

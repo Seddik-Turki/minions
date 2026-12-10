@@ -746,6 +746,9 @@ test('trace study pairs strict passes separately for each baseline', () => {
   assert.deepEqual(report.comparisons.map(row => [row.changeTokens, row.changePercent.toFixed(1)]), [
     [279597, '14.2'], [1035950, '92.4']
   ]);
+  assert.deepEqual(report.comparisons.map(row => row.parentResultBytes), [
+    {fewer:5, more:4, equal:0, unresolved:7}, {fewer:0, more:15, equal:0, unresolved:1}
+  ]);
   assert.equal(report.comparisons[0].slower, 16);
   assert.match(execFileSync(process.execPath, args, {encoding:'utf8'}), /fewer tokens in 6\/16 pairs/);
   assert.equal(spawnSync(process.execPath, [...args, '--build-log-pilot']).status, 1);
