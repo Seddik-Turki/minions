@@ -19514,22 +19514,50 @@ Two fresh tasks on the same NVIDIA model explicitly defined `file` as `files[0].
 
 Both replies parsed as complete JSON objects and matched all six expected fields, including null for each unknown tag. Both were accepted. Each run on `nvidia/nemotron-3-ultra-550b-a55b` used read_file and two requests. Input/output tokens were 1,450/409 and 1,471/370 respectively. These two successful runs show that the explicit task can work on the tested inputs. They do not isolate wording as the cause or estimate a general success rate.
 
-The saved trials are in `bench/receipts/npm-publish-explicit-file.json`. To replay the semantic check from the package root:
+Run the following check from the package root to score both saved receipts. It finds the unique scope header and the source row for the first file entry, checks JSON types, and separates unavailable attempts from completed answers.
 
 ```python
 import json
 from pathlib import Path
 
-receipt = json.loads(Path("bench/receipts/npm-publish-explicit-file.json").read_bytes())
-for run in receipt["runs"]:
-    lines = run["terminalOutput"].splitlines()
-    assert "argv, stderr and registry requests were not recorded" in lines[0]
-    entry = json.loads("\n".join(lines[1:]))["files"][0]
-    file_line = next(i for i, line in enumerate(lines, 1) if '"path":' in line)
-    expected = {"file": entry["path"], "bytes": entry["size"], "fileLine": file_line,
-                "scopeLine": 1, "requestedTag": None, "transmittedTag": None}
-    actual = json.loads(run["answer"])
-    assert actual == expected and all(type(actual[k]) is type(v) for k,v in expected.items())
+def expected_fields(capture):
+    lines = capture.splitlines()
+    header = "capture: npm JSON stdout only; argv, stderr and registry requests were not recorded"
+    scope_line, = [i for i, line in enumerate(lines, 1) if line == header]
+    entry = json.loads("\n".join(lines[scope_line:]))["files"][0]
+    # The saved captures serialize each file entry on its own line.
+    matching = []
+    for i, line in enumerate(lines[scope_line:], scope_line + 1):
+        try:
+            value = json.loads(line.strip().removesuffix(","))
+        except json.JSONDecodeError:
+            continue
+        if value == entry:
+            matching.append(i)
+    file_line, = matching
+    return {"file": entry["path"], "bytes": entry["size"], "fileLine": file_line,
+            "scopeLine": scope_line, "requestedTag": None, "transmittedTag": None}
+
+def mismatches(answer, expected):
+    actual = json.loads(answer)
+    assert isinstance(actual, dict) and actual.keys() == expected.keys()
+    return sorted(k for k, v in expected.items() if type(actual[k]) is not type(v) or actual[k] != v)
+
+receipts = Path("bench/receipts")
+typed = json.loads((receipts / "npm-publish-typed-lines.json").read_bytes())
+expected = expected_fields(typed["terminalOutput"])
+assert expected == typed["expected"]
+rejected = [run for run in typed["runs"] if run["status"] == "unavailable"]
+assert len(rejected) == 2 and all("answer" not in run for run in rejected)
+assert all(run["attempts"][-1]["providerCode"] == "tool_use_failed" for run in rejected)
+completed, = [run for run in typed["runs"] if run["status"] == "completed"]
+assert len(typed["runs"]) == 3
+assert mismatches(completed["answer"], expected) == ["bytes", "file", "fileLine"]
+
+explicit = json.loads((receipts / "npm-publish-explicit-file.json").read_bytes())
+assert len(explicit["runs"]) == 2
+for run in explicit["runs"]:
+    assert mismatches(run["answer"], expected_fields(run["terminalOutput"])) == []
 ```
 
 #### Can a release auditor locate nested dependencies from npm pack output?
