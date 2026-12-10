@@ -43406,6 +43406,46 @@ In one live trial, Gemini 3.5 Flash Lite read a 4,256-byte projection of version
 
 We checked whether this lookup transfers to six other projects. For each release we downloaded its sole wheel, verified its SHA-256 against PyPI, and inspected its internal METADATA. Requests 2.32.3 and Rich 13.9.4 declared a legacy homepage. Pytest 8.3.4 declared a labeled homepage as its second project URL. Flask 3.1.0, Packaging 24.2 and Click 8.1.8 supplied project URLs but no explicit homepage in either field. Using the first URL would match the declared homepage for Requests alone, select a different URL for Rich and Pytest, and invent a homepage declaration for the other three. For an inventory, preserve an unknown homepage and expose labeled documentation or source links separately. Normalize project URL labels before matching them. These six selected releases illustrate lookup behavior and provide no estimate of prevalence across PyPI. [PyPA label normalization](https://packaging.python.org/en/latest/specifications/well-known-project-urls/#label-normalization)
 
+### Did the wheel's declared author change when its Author header disappeared?
+
+A release-inventory worker reading only `Author` would leave 11 of the 27 pinned pip wheels unattributed. Through 23.3, all 16 wheels named The pip developers in that header and supplied a bare address in `Author-email`. Starting at 24.0, the same name appeared as the display name in `Author-email`, alongside the same address as in 23.3. All 27 artifacts therefore identify the same author name.
+
+Comparing the two raw fields across 26 adjacent upgrades flags two changes. Parsing the single mailbox distinguishes the 24.0 representation change from the address change at 20.2. Pip 20.0 and 20.1 listed `pypa-dev@groups.google.com`. The next 25 listed `distutils-sig@python.org`. None of the 27 supplied `Maintainer` or `Maintainer-email`. These are historical artifact declarations. Current project contacts and mailbox availability require other evidence.
+
+Run this replay from the repository root with the directory of pinned wheels. The single-address unpack checks the assumption used for this project.
+
+```python
+from collections import Counter
+from email.parser import BytesParser
+from email.utils import getaddresses
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import runpy, sys
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+totals = Counter()
+previous = None
+for name, pin in sorted(pins.items(), key=lambda item: tuple(map(int, item[0].split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    version = name.split("-")[1]
+    with ZipFile(path) as z:
+        meta = BytesParser().parsebytes(z.read(f"pip-{version}.dist-info/METADATA"))
+    author, contact = meta.get("Author"), meta["Author-email"]
+    [(display, address)] = getaddresses([contact])
+    assert address and (display or author)
+    raw = (author, contact)
+    identity = (display or author, address)
+    totals["separate author"] += author is not None
+    totals["maintainer fields"] += any(k in meta for k in ("Maintainer", "Maintainer-email"))
+    if previous and raw != previous[0]:
+        print(version, "author or address changed" if identity != previous[1] else "format changed")
+    totals[identity] += 1
+    previous = raw, identity
+print(totals)
+```
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.
