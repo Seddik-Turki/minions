@@ -80715,3 +80715,71 @@ for a,b in combinations(range(1,13), 2):
 print(rounds, {k:len(v) for k,v in messages.items()})
 subprocess.run(["node","-e",js],input=json.dumps(messages),text=True,check=True)
 ```
+
+#### Can workers share a command-to-output lookup across Python manual pages?
+
+In the Python 3.12.0 HTML manual, 208 distinct interactive commands appear on more than one page, covering 750 example occurrences. For 60 of those commands the documented output varies. Even assigning each command its most frequent expected output would give the wrong literal text for **166 of 750 occurrences**. For example, `vars(args)` displays `{'a': 'new-value', 'b': 100}` in the programming FAQ and `{'foo': 'BAR'}` in the argparse reference. The same command reads two different objects set up earlier on their respective pages.
+
+For a worker checking the text of an example, send its page and block location so it can reopen the setup and expected output. The replay extracts rendered `pre` blocks from 515 pages, finding 7,702 parsed prompt occurrences and 6,382 distinct command texts. Three candidate blocks raised a doctest parse error and are excluded. Comparison uses literal expected text, including empty output. It measures collisions for a lookup keyed only by the parsed command. It neither executes the examples nor evaluates doctest matching options.
+
+Run with the pinned Python 3.12.0 HTML ZIP as the first argument.
+
+```python
+import doctest
+import hashlib
+import sys
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+
+class PreBlocks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = None
+        self.blocks = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "pre":
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "pre" and self.parts is not None:
+            self.blocks.append("".join(self.parts))
+            self.parts = None
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+seen = defaultdict(list)
+parser = doctest.DocTestParser()
+skipped = 0
+with ZipFile(path) as archive:
+    pages = sorted(n for n in archive.namelist() if n.endswith(".html"))
+    for page in pages:
+        html = PreBlocks()
+        html.feed(archive.read(page).decode("utf-8"))
+        html.close()
+        for block in html.blocks:
+            if ">>>" not in block:
+                continue
+            try:
+                examples = parser.get_examples(block)
+            except ValueError:
+                skipped += 1
+                continue
+            for example in examples:
+                seen[example.source].append((page, example.want))
+shared = {cmd: rows for cmd,rows in seen.items() if len({p for p,w in rows}) > 1}
+conflicts = {cmd: rows for cmd,rows in shared.items() if len({w for p,w in rows}) > 1}
+errors = sum(len(rows) - max(Counter(w for p,w in rows).values()) for rows in shared.values())
+print(len(pages), skipped, sum(map(len, seen.values())), len(seen))
+print(len(shared), sum(map(len, shared.values())), len(conflicts), errors)
+assert (len(pages), skipped, sum(map(len, seen.values())), len(seen)) == (515, 3, 7702, 6382)
+assert (len(shared), sum(map(len, shared.values())), len(conflicts), errors) == (208, 750, 60, 166)
+for page, want in seen["vars(args)\n"]:
+    print(page, want.strip())
+```
