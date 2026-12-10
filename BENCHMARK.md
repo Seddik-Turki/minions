@@ -76633,3 +76633,11 @@ assert (bounds_bytes, checked) == (8260, 138625)
 assert shapes == {"interval": 670, "point": 411, "open": 14}
 assert (by_width[4], by_width[5]) == (7665, 8760)
 ```
+
+To include these reusable bounds in a grouped integer CSV report, run:
+
+```sh
+python bench/check-percentile-limit.py flights.csv --group origin --group month --group day --value arr_delay --limit 15 --cutoff-percent 75
+```
+
+Each group adds `cutoffBounds.possibleAt` and `certainAt` for the requested whole percentage. The existing fixed-limit fields still describe p95 at the supplied limit. The optional calculation retains the observed integer values per group. With `--absolute`, an otherwise open lower cutoff is zero because every completed absolute value is nonnegative.

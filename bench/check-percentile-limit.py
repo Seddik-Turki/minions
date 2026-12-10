@@ -16,7 +16,18 @@ class Counts:
     smallest_above: int | None = None
     at_limit: int = 0
 
+    values: list[int] | None = None
+
+    def cutoff_bounds(self, percent, absolute):
+        values = sorted(self.values)
+        rank = (percent * (self.observed + self.missing) + 99) // 100
+        lower = values[rank - self.missing - 1] if rank > self.missing else (0 if absolute else None)
+        upper = values[rank - 1] if rank <= self.observed else None
+        return {"percent": percent, "possibleAt": lower, "certainAt": upper}
+
     def add(self, value, limit):
+        if self.values is not None:
+            self.values.append(value)
         self.observed += 1
         if value <= limit:
             self.qualifying += 1
@@ -95,7 +106,7 @@ def integer_cell(raw, column, path, start, end):
     return int(raw)
 
 
-def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract=None, absolute=False):
+def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract=None, absolute=False, keep_values=False):
     excluded = 0
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
@@ -134,7 +145,7 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
                 continue
             key = tuple(row[i] for i in indices)
             if key not in groups:
-                groups[key] = Counts()
+                groups[key] = Counts(values=[] if keep_values else None)
             value = integer_cell(row[measure], value_column, path, start, end)
             if baseline is not None:
                 before = integer_cell(row[baseline], subtract, path, start, end)
@@ -146,7 +157,9 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False, compare_strict=False):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False, compare_strict=False, cutoff_percent=None):
+    if cutoff_percent is not None and (type(cutoff_percent) is not int or not 1 <= cutoff_percent <= 100):
+        raise ValueError("--cutoff-percent requires an integer from 1 to 100")
     excluded = 0
     groups = {}
     seen = set()
@@ -160,7 +173,7 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
         if identity in seen:
             raise ValueError(f"Repeated input file: {path}")
         seen.add(identity)
-        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract, absolute)
+        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract, absolute, cutoff_percent is not None)
     rows = []
     for key in sorted(groups):
         row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins, compare_strict)
@@ -177,6 +190,8 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
                 "aboveToWithinNeededToPass": max(0, required - k) if n and (not absolute or limit >= 0) else None,
                 "withinToAboveNeededToFail": max(0, k - required + 1) if n else None,
             }
+        if cutoff_percent is not None:
+            row["cutoffBounds"] = groups[key].cutoff_bounds(cutoff_percent, absolute)
         rows.append({"key": key, **row})
     report = {"groupColumns": group_columns, "valueColumn": value_column, "limit": limit, "groups": rows}
     if absolute:
@@ -218,9 +233,11 @@ if __name__ == "__main__":
                         help="minimum existing measurements that must cross the limit to pass or fail nearest-rank p95; blanks stay missing")
     parser.add_argument("--compare-strict", action="store_true",
                         help="also compare observed nearest-rank and linear p95 with a strict upper limit and report the number exactly at the limit")
+    parser.add_argument("--cutoff-percent", type=int, metavar="PERCENT",
+                        help="include possible and certain inclusive cutoffs at this whole percentage of all rows (1-100)")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins, args.compare_strict), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins, args.compare_strict, args.cutoff_percent), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

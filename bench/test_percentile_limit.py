@@ -11,6 +11,18 @@ Counts = checker["Counts"]
 
 
 class LimitTest(unittest.TestCase):
+    def test_reusable_cutoffs_with_missing_rows(self):
+        counts = Counts(missing=2, values=[])
+        for value in (-3, 8):
+            counts.add(value, 0)
+        self.assertEqual(counts.cutoff_bounds(75, False),
+                         {"percent": 75, "possibleAt": -3, "certainAt": None})
+        self.assertEqual(counts.cutoff_bounds(50, False),
+                         {"percent": 50, "possibleAt": None, "certainAt": 8})
+        absolute = Counts(missing=3, values=[])
+        self.assertEqual(absolute.cutoff_bounds(100, True),
+                         {"percent": 100, "possibleAt": 0, "certainAt": None})
+
     def test_absolute_tolerance_applies_after_subtraction(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pairs.csv"
