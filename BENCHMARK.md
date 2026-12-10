@@ -11533,6 +11533,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
 In one live synthetic trial, Groq served `openai/gpt-oss-120b` an eight-line capture covering six jobs. Two jobs changed status on retry. The worker read the capture and returned the requested release header and two ID lists. The strict grouped validator accepted the raw answer. An independent scan of the last status for each job agreed on all six verdicts. The receipt records two worker requests, 877 input tokens and 444 output tokens. This trial measured format compliance and accuracy on one capture. [Task, capture, raw reply and worker usage](bench/receipts/grouped-job-verdicts.json)
 
+From the checkout, run `node --test --test-name-pattern="saved grouped job verdicts" benchmark.test.mjs` to rescore the saved answer offline. The test also swaps the two ID lists. Coverage still passes, but every verdict then disagrees with the capture.
+
 ### Can a complete Boolean reply belong to the wrong assignment?
 
 With case IDs starting at zero in every group, two same-size groups have identical ID rosters. Among the 364 draft2020-12 assignments there are 14,641 unordered same-size pairs. Exchanging both replies in each pair would pass ID coverage in both directions. For 7,609 pairs it changes at least one verdict, producing 24,392 incorrect case verdicts summed across both directions of all such swaps. These counts describe possible assignment mix-ups under this ID scheme.

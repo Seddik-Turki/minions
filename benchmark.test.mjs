@@ -1604,3 +1604,35 @@ test('boolean group replies restore assignment order and require full coverage',
   await writeFile(join(dir,'spec'),JSON.stringify({ids:['a'],labels:['false','true']}));
   assert.match(run([[],['a']]).stderr,/require both boolean labels/);
 });
+
+test('saved grouped job verdicts match the final attempt for each assigned job', async t => {
+  const receipt = JSON.parse(await readFile(new URL('./bench/receipts/grouped-job-verdicts.json',import.meta.url),'utf8'));
+  const latest = new Map();
+  for (const line of receipt.terminalOutput.split('\n')) {
+    const match = /^attempt=(\d+) id=(\d+) (OK|ERROR)$/.exec(line);
+    assert.ok(match,line);
+    const [,attempt,id,status] = match;
+    if (!latest.has(id) || Number(attempt) > latest.get(id).attempt)
+      latest.set(id,{attempt:Number(attempt),ok:status === 'OK'});
+  }
+  const ids = ['0','1','2','3','4','5'];
+  assert.deepEqual([...latest.keys()].sort(),ids);
+  const expected = ids.map(id => [id,latest.get(id).ok]);
+  const dir = await mkdtemp(join(tmpdir(),'minions-job-verdicts-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  await writeFile(join(dir,'spec'),JSON.stringify({ids,labels:[false,true]}));
+  const run = input => spawnSync(process.execPath,[checker,'--strict-json','--boolean-groups',
+    '--expect-release','trial-17','spec','-'],{cwd:dir,input,encoding:'utf8'});
+  const raw = run(receipt.answer);
+  assert.equal(raw.status,0,raw.stderr);
+  assert.deepEqual(JSON.parse(raw.stdout),expected);
+  assert.deepEqual(receipt.review,{verdict:'accepted',correct:ids.length,total:ids.length});
+  const [header,body] = receipt.answer.split('\n');
+  const crossed = run(header + '\n' + JSON.stringify(JSON.parse(body).reverse()));
+  assert.equal(crossed.status,0,crossed.stderr);
+  assert.equal(JSON.parse(crossed.stdout).filter(([,ok],i) => ok === expected[i][1]).length,0);
+  const stale = run('{"release":"trial-16"}\n' + body);
+  assert.equal(stale.status,1);
+  assert.equal(stale.stdout,'');
+});
