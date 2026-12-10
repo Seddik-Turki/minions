@@ -61598,6 +61598,43 @@ with tempfile.TemporaryDirectory() as directory:
         print(label, values)
 ```
 
+#### Can the extracted pip launcher report its version from an unrelated directory?
+
+On Windows with CPython 3.12.16, running the extracted `pip/__main__.py --version` by absolute path from a sibling directory failed for pip 26.0 with `ModuleNotFoundError: No module named 'pip'`. The same invocation succeeded for pip 26.1 and reported its own extracted package path. As a control, `python -m pip --version` from the extraction root succeeded for both releases and named the corresponding extracted package.
+
+These four runs exercise the real package with site initialization and Python environment overrides disabled. The direct-file run is a useful regression case for a tool that dispatches to an extracted launcher by path. The results cover version lookup in this environment. They do not test package installation, and the module control depends on starting in the extraction root.
+
+Run from the repository root with the pinned wheel directory. The replay checks the wheel digest before extracting the package into a disposable directory. It does not install either wheel.
+
+```python
+import os, runpy, subprocess, sys, tempfile, zipfile
+from pathlib import Path
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+for version in ("26.0", "26.1"):
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        with zipfile.ZipFile(wheel) as archive:
+            for member in archive.namelist():
+                if member.startswith("pip/"):
+                    archive.extract(member, root)
+        outside = root / "unrelated"
+        outside.mkdir()
+        env = dict(os.environ, PIP_CONFIG_FILE=os.devnull, PIP_NO_INDEX="1",
+                   PIP_DISABLE_PIP_VERSION_CHECK="1")
+        for label, args, cwd in [("file", [str(root/"pip"/"__main__.py")], outside),
+                                 ("module", ["-m", "pip"], root)]:
+            result = subprocess.run([sys.executable, "-B", "-E", "-S", *args, "--version"],
+                                    cwd=cwd, env=env, capture_output=True, text=True, timeout=180)
+            if version == "26.0" and label == "file":
+                assert result.returncode == 1 and not result.stdout
+                assert "ModuleNotFoundError: No module named 'pip'" in result.stderr, result.stderr
+            else:
+                assert result.returncode == 0, result.stderr
+                assert result.stdout.startswith(f"pip {version} from {root / 'pip'} "), result.stdout
+            print(version, label, result.returncode)
+```
+
 ## Was the first scheduled flight at each airport at least 15 minutes late?
 
 A punctuality reviewer asks about the flight with the earliest scheduled departure on each airport-day. On the pinned 2013 NYC flights CSV, 158 of 1,095 airport-days had several flights at that minute. A handoff containing one arbitrary first row can give opposite verdicts even when all delays are present. At EWR on February 3, rows 112914, 112915 and 112934 all had a scheduled departure of 06:00. Their departure delays were −3, +2 and +28 minutes.
