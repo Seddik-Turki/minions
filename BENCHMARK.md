@@ -43967,6 +43967,60 @@ console.log(JSON.stringify(sums))
 print(subprocess.check_output(["node", "-e", counter], input=json.dumps(packets), text=True).strip())
 ```
 
+### Does a compact wheel reply still help when the coordinator lacks the filenames?
+
+Keep the target order shared, but start the coordinator without the 297-filename roster. A worker can send a literal filename once for each consecutive run of equal results. The coordinator expands each count in order, including runs of missing values. This costs **3,540 tokens for ten releases**, compared with 11,507 tokens for sending one filename or null per target.
+
+| Exchange for the first complete matrix | Bodies sent | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: | ---: |
+| Literal name or null per target | 10 | 22,499 | 11,507 |
+| Exact global roster once, then ten indexed run replies | 11 | 17,665 | 9,108 |
+| Per-release filename table and indexed runs in each reply | 10 | 6,939 | 3,642 |
+| Literal filename or null in each run | 10 | 6,693 | 3,540 |
+
+Sending the full roster costs 8,056 tokens before the 1,052 tokens for the indexed run replies. Literal runs were the cheapest of the four tested formats on this first exchange. They let the coordinator reconstruct the preferred names and gaps; a separate inventory is still needed to verify that the reported files really are preferred. All rows assume a shared target order and charge each text body separately, including its final newline.
+
+```python
+cold = {"literal": [], "roster-and-runs": [raw.decode("ascii")],
+        "local-table": [], "literal-runs": []}
+for encoding, wire in packets:
+    project, release, digest, kind, body = json.loads(wire)
+    if kind == "runs":
+        cold["roster-and-runs"].append(wire)
+    if kind != "names":
+        continue
+    cold["literal"].append(wire)
+    table = sorted({name for name in body if name is not None})
+    for mode in ("local-table", "literal-runs"):
+        runs = [[len(list(group)), table.index(name) if mode == "local-table" and name is not None else name]
+                for name, group in groupby(body)]
+        payload = [table, runs] if mode == "local-table" else runs
+        reply = json.dumps([project, release, digest, mode, payload], separators=(",", ":")) + "\n"
+        cold[mode].append(reply)
+        _, _, _, label, values = json.loads(reply)
+        if label == "local-table":
+            dictionary, entries = values
+            values = [[n, dictionary[i] if i is not None else None] for n, i in entries]
+        assert [name for n, name in values for _ in range(n)] == body
+assert hashlib.sha256(cold["roster-and-runs"][0].encode()).hexdigest() == digest
+received = cold["roster-and-runs"][0].splitlines()
+for expected, encoded in zip(cold["literal"], cold["roster-and-runs"][1:], strict=True):
+    project, release, digest, _, runs = json.loads(encoded)
+    header_and_names = json.loads(expected)
+    assert [project, release, digest] == header_and_names[:3]
+    assert [received[i] if i is not None else None for n, i in runs for _ in range(n)] == header_and_names[-1]
+
+count_bodies = """
+const fs = require('node:fs')
+const enc = require('js-tiktoken').getEncoding('o200k_base')
+const bodies = JSON.parse(fs.readFileSync(0, 'utf8'))
+console.log(bodies.reduce((total, b) => total + enc.encode(b).length, 0))
+"""
+for mode, bodies in cold.items():
+    tokens = subprocess.check_output(["node", "-e", count_bodies], input=json.dumps(bodies), text=True)
+    print(mode, len(bodies), sum(len(b.encode()) for b in bodies), int(tokens))
+```
+
 ### How many macOS CI environments select every preferred wheel?
 
 For a file-level smoke test, a coordinator can assign workers by interpreter, architecture and OS version. In the 75-target panel above, **18 environments suffice to select all 98 preferred wheel filenames** across the ten pinned releases. Each environment can run separate jobs for the releases it covers. These are planned selections based on wheel tags. Runtime testing on every supported OS remains a different coverage objective.
