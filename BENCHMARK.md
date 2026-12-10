@@ -79851,3 +79851,63 @@ assert len(old[page][1]) == len(new[page][1])
 assert old[page][1][37].startswith(">>> @dataclass\n")
 assert new[page][1][37].startswith(">>> from dataclasses import dataclass, field\n")
 ```
+
+#### Which example reviews can a worker carry forward after block numbers shift?
+
+A page and block number recover identical text at **5,204 of 5,352** target positions. Matching each page's old and new examples in order carries forward **5,304** exact-text reviews, using each old occurrence at most once. Of those matches, **5,303** have the same old coordinate in every maximum-length alignment. This includes 99 forced moves: for example, old block 5 in `howto/isolating-extensions.html` becomes target block 6.
+
+The one discretionary match matters when reviews attach to specific occurrences. In `library/sys.monitoring.html`, old block 2's callback signature occurs verbatim at target blocks 3 and 9. Either can inherit the one old occurrence in an optimal alignment. Across the manual, 47 target blocks are unmatched in every optimum. Choosing either callback copy leaves 48 to review; requiring an unambiguous old coordinate queues both copies and gives **49**. These counts concern exact example text and order. A review that depended on surrounding prose or execution state needs additional evidence.
+
+Continue the previous example-inventory replay. For each page, the prefix and reversed-suffix longest-common-subsequence tables determine whether an optimal alignment can pair a particular old and new position, and whether an optimum can skip that target position entirely. Equal sequences have a unique full-length positional mapping even if a string repeats.
+
+```python
+from collections import Counter
+
+def prefix_lengths(left, right):
+    matrix = [[0] * (len(right)+1)]
+    for value in left:
+        prev = matrix[-1]
+        row = [0]
+        for j, other in enumerate(right):
+            row.append(prev[j]+1 if value == other else max(row[-1], prev[j+1]))
+        matrix.append(row)
+    return matrix
+
+stats = Counter()
+examples = {}
+for page, (_, target_blocks) in sorted(new.items()):
+    prior = old.get(page, ([],[]))[1]
+    stats["target"] += len(target_blocks)
+    stats["same ordinal"] += sum(a == b for a,b in zip(prior,target_blocks))
+    if prior == target_blocks:
+        stats["ordered reuse"] += len(prior)
+        stats["forced old coordinate"] += len(prior)
+        continue
+    prefix = prefix_lengths(prior, target_blocks)
+    suffix = prefix_lengths(prior[::-1], target_blocks[::-1])
+    m, n = len(prior), len(target_blocks)
+    best = prefix[m][n]
+    stats["ordered reuse"] += best
+    for j, body in enumerate(target_blocks):
+        positions = [i for i in range(m) if prior[i] == body and
+                     prefix[i][j]+1+suffix[m-i-1][n-j-1] == best]
+        can_skip = any(prefix[i][j]+suffix[m-i][n-j-1] == best for i in range(m+1))
+        if not positions:
+            kind = "always new"
+        elif can_skip:
+            kind = "optional match"
+        elif len(positions) > 1:
+            kind = "multiple old coordinates"
+        else:
+            kind = "forced old coordinate"
+        stats[kind] += 1
+        if kind == "forced old coordinate" and positions[0] != j:
+            stats["forced moved"] += 1
+            examples.setdefault("moved", (page,positions[0]+1,j+1))
+        if kind in ("optional match", "multiple old coordinates"):
+            examples.setdefault(kind,(page,j+1,[i+1 for i in positions]))
+assert stats["target"] == sum(stats[k] for k in
+    ("always new","optional match","multiple old coordinates","forced old coordinate"))
+print(stats)
+print(examples)
+```
