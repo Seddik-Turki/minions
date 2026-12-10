@@ -53358,6 +53358,8 @@ All 209 jumps in the whole-page scan cross from the main document to navigation.
 
 For an article-outline assignment, have the worker identify the main region before forming adjacent pairs. In this archive that rule removes all 209 whole-page findings from the article review queue. A whole-page review can retain both region labels so the reviewer can inspect transitions between landmarks. This checks heading levels only.
 
+To check a generated HTML file, run `python bench/audit-html-headings.py PAGE.html --scope main`. The JSON gives one-based source lines and character columns for both opening tags of each jump. Main scope compares headings within each explicit main landmark and skips nested navigation. Omit the scope flag to compare all headings in source order. Check `mainLandmarks` when a report has no headings. The checker reads static UTF-8 markup and assumes its landmark tags are properly nested. [Heading checker](bench/audit-html-headings.py)
+
 Run with the same pinned HTML ZIP. The parser tracks nested divs because this manual marks both regions on div elements.
 
 ```python

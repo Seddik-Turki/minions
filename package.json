@@ -430,6 +430,7 @@
     "bench/survey-point-rounding.py",
     "bench/survey-population-ranks.py",
     "bench/survey-label-join.py",
+    "bench/audit-html-headings.py",
     "bench/survey-html-entities.py",
     "bench/survey-doc-example-decoding.py",
     "bench/survey-doc-fragment-scope.py",
