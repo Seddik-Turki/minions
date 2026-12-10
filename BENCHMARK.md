@@ -3382,6 +3382,50 @@ assert windows == 1059 and two_day == [(('LGA', 5), 24, 25, 8, 9)]
 PY
 ```
 
+### What does it cost to reopen the nine flights behind the delay streak?
+
+Tokenizing each of the 1,095 daily reply bodies separately with `o200k_base` gave 674,647 tokens for numeric flag arrays, 114,823 for the same flags packed into JSON strings of zeroes and ones, and 9,855 for the four-integer summaries. A host that needs to answer other questions about individual flights can still use the digit strings to recover every flag in schedule order.
+
+For the May 24–25 LaGuardia result, the coordinator requested the last eight source row IDs from May 24 and the first ID from May 25. Both requests carried the airport and date. Together the requests cost 24 tokens and the two replies cost 29. The 53-token follow-up identifies the nine rows to reopen in the pinned CSV. These are serialized message bodies including a final LF. Prompts, transport framing and model inference are outside the measurement.
+
+To replay, append this block to the preceding Python program before its closing `PY`. Node must be able to resolve `js-tiktoken` 1.0.21.
+
+```python
+import subprocess
+bodies = {'flags': [], 'digits': [], 'summary': [], 'requests': [], 'ids': []}
+for reports in months.values():
+    for day, flags, packet in reports:
+        bodies['flags'].append([int(flag) for flag in flags])
+        bodies['digits'].append(''.join('1' if flag else '0' for flag in flags))
+        bodies['summary'].append(packet)
+
+(origin, month), first, second, _, length = two_day[0]
+packets = {day: packet for day, _, packet in months[origin, month]}
+for day, side, count in [(first, 'last', packets[first][2]), (second, 'first', packets[second][1])]:
+    request = [origin, month, day, side, count]
+    bodies['requests'].append(request)
+    airport, m, d, edge, n = json.loads(json.dumps(request))
+    rows = sorted(days[airport, m, d])
+    selected = rows[-n:] if edge == 'last' else rows[:n]
+    assert count > 0 and all(late for _, _, late in selected)
+    bodies['ids'].append([row_id for _, row_id, _ in selected])
+assert sum(map(len, bodies['ids'])) == length
+assert bodies['ids'] == [[215784, 215849, 215835, 215858, 215854, 214915, 215819, 215851], [215926]]
+print(bodies['requests'], bodies['ids'])
+counter = """
+const {getEncoding} = require('js-tiktoken');
+const enc = getEncoding('o200k_base');
+const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const expected = {flags:674647, digits:114823, summary:9855, requests:24, ids:29};
+for (const [name, bodies] of Object.entries(groups)) {
+  const total = bodies.reduce((sum, body) => sum + enc.encode(JSON.stringify(body) + '\\n').length, 0);
+  require('node:assert/strict').equal(total, expected[name]);
+  console.log(name, total);
+}
+"""
+subprocess.run(['node', '-e', counter], input=json.dumps(bodies), text=True, check=True)
+```
+
 ### Can a cached airport-day summary settle a search after a worker goes offline?
 
 An auditor asks whether any scheduled flight for a given carrier and date has a blank arrival delay. The 2013 export has 5,432 distinct carrier-days, of which 1,935 contain a match. Assign one worker to each origin and withhold one worker's search results. A match from either responding worker settles the question immediately. If both report zero, the host can certify zero when its complete schedule roster shows that the offline airport had no flights for this carrier-day.
