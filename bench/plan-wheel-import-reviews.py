@@ -5,6 +5,8 @@ import base64
 from collections import defaultdict, deque
 from hashlib import sha256
 from importlib.util import resolve_name
+from io import BytesIO
+from pathlib import Path
 import json
 import re
 import sys
@@ -230,6 +232,13 @@ def report_page(report, offset, limit):
     return page
 
 
+def verified_wheel(path, digest, label):
+    data = Path(path).read_bytes()
+    if sha256(data).hexdigest() != digest.lower():
+        raise ValueError(f"{label} wheel SHA-256 differs from the expected digest")
+    return BytesIO(data)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before")
@@ -266,7 +275,11 @@ if __name__ == "__main__":
                         help="Limit a shared-delta packet, full report delta, or report page including its final LF")
     parser.add_argument("--expect-report-sha256", metavar="HEX",
                         help="Require this canonical full-report digest before emitting any part of a report delta")
+    parser.add_argument("--expect-wheel-sha256", nargs=2, metavar=("BEFORE", "AFTER"),
+                        help="Require these SHA-256 digests for the complete before and after wheel archives")
     args = parser.parse_args()
+    if args.expect_wheel_sha256 and not all(re.fullmatch(r"[0-9A-Fa-f]{64}", d) for d in args.expect_wheel_sha256):
+        parser.error("--expect-wheel-sha256 requires two 64-digit hexadecimal digests")
     if args.expect_report_sha256 is not None:
         if args.report_delta is None or not re.fullmatch(r"[0-9A-Fa-f]{64}", args.expect_report_sha256):
             parser.error("--expect-report-sha256 requires --report-delta and a 64-digit hexadecimal digest")
@@ -282,7 +295,11 @@ if __name__ == "__main__":
                 requested = json.load(source)
             if requested is None:
                 raise ValueError("Expected a JSON array of importer paths")
-        result = plan(args.before, args.after, args.package, args.transitive,
+        before, after = args.before, args.after
+        if args.expect_wheel_sha256:
+            before = verified_wheel(before, args.expect_wheel_sha256[0], "Before")
+            after = verified_wheel(after, args.expect_wheel_sha256[1], "After")
+        result = plan(before, after, args.package, args.transitive,
                       args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers, args.group_reports)
         if args.expect_report_sha256 is not None and report_digest(result).hex() != args.expect_report_sha256.lower():
             raise ValueError("Full report SHA-256 differs from the expected digest")

@@ -94,6 +94,23 @@ class WheelReviewTests(unittest.TestCase):
             bad = subprocess.run(cmd + ["--expect-report-sha256", "a" * 63], capture_output=True)
             self.assertEqual((bad.returncode, bad.stdout), (2, b""))
 
+    def test_wheel_pins_detect_changes_outside_package(self):
+        script = Path(__file__).with_name("plan-wheel-import-reviews.py")
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("old.whl", "new.whl")]
+            for path in paths:
+                path.write_bytes(wheel({"p/main.py": "", "notes.txt": path.name}).getvalue())
+            pins = [hashlib.sha256(path.read_bytes()).hexdigest().upper() for path in paths]
+            cmd = [sys.executable, str(script), *map(str, paths), "--package", "p", "--report-delta", "p/main.py"]
+            expected = subprocess.check_output(cmd)
+            self.assertEqual(subprocess.check_output(cmd + ["--expect-wheel-sha256", *pins]), expected)
+            for wrong, label in [([pins[1], pins[0]], "Before"), ([pins[0], pins[0]], "After")]:
+                result = subprocess.run(cmd + ["--expect-wheel-sha256", *wrong], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (1, b""))
+                self.assertIn(f"{label} wheel SHA-256 differs".encode(), result.stderr)
+            bad = subprocess.run(cmd + ["--expect-wheel-sha256", pins[0], "x"*64], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_group_reports_retains_membership_and_distinct_reference_lists(self):
         old = {"p/a.py": "from .x import v", "p/b.py": "from .y import v",
                "p/c.py": "from .x import v", "p/x.py": "v=0", "p/y.py": "v=0"}
