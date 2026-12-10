@@ -30,3 +30,12 @@ class NodeScriptInputsTest(unittest.TestCase):
             rejected = subprocess.run(cli + ["--expect-archive-sha256", "0" * 64], capture_output=True)
             self.assertEqual(rejected.returncode, 1)
             self.assertEqual(rejected.stdout, b"")
+
+    def test_alias_paths_and_unresolved_targets(self):
+        import runpy
+        follow = runpy.run_path(str(Path(__file__).with_name("check-npm-script-files.py")))["follow"]
+        scripts = {"test": "npm run build", "build": "npm run compile", "compile": "node tool.js",
+                   "broken": "npm run absent", "a": "npm run b", "b": "npm run a"}
+        self.assertEqual(follow(scripts, "test"), (["test", "build", "compile"], "node tool.js", None))
+        self.assertEqual(follow(scripts, "broken"), (["broken", "absent"], None, "undeclared"))
+        self.assertEqual(follow(scripts, "a"), (["a", "b", "a"], None, "cycle"))

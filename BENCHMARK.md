@@ -18831,6 +18831,8 @@ In npm 11.1.0, 195 script declarations consist solely of `npm run NAME` in the g
 
 For example, `glob` declares `prepublish` as an alias for `benchclean`, which calls `node benchclean.cjs`. The target is absent in both archives. The additional affected alias in 11.1.0 is `spdx-license-ids`'s `pretest`, which now reaches the missing `build.js`. These counts are per starting script. Reviewing the terminal file once can support several findings, provided the worker preserves each script chain. The scan follows only the explicit alias body. It does not model implicit lifecycle steps, command flags, shell expressions or runtime execution.
 
+Run the packaged checker with `--follow-aliases` to include these chains alongside direct file checks. Each missing file reached by an alias has a `chain` starting at the requesting script. The `unresolvedAliases` list identifies cycles and references to undeclared scripts.
+
 Run from the package root with the two pinned npm archives in release order.
 
 ```python
