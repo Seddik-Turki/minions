@@ -52,12 +52,13 @@ def lookup(manifests, requester, dependency, include_optional=False):
         raise ValueError(f"Unknown requesting manifest: {requester}")
     manifest = manifests[requester]
     field = "dependencies"
-    if include_optional:
-        optional = manifest.get("optionalDependencies", {})
-        if not isinstance(optional, dict):
-            raise ValueError(f"Expected optionalDependencies to be an object at {requester}")
-        if dependency in optional:
-            field = "optionalDependencies"
+    optional = manifest.get("optionalDependencies", {})
+    if not isinstance(optional, dict):
+        raise ValueError(f"Expected optionalDependencies to be an object at {requester}")
+    if dependency in optional:
+        if not include_optional:
+            raise ValueError(f"{requester} declares {dependency} as optional; use --include-optional")
+        field = "optionalDependencies"
     dependencies = manifest.get(field, {})
     if not isinstance(dependencies, dict) or dependency not in dependencies:
         searched = "dependencies or optionalDependencies" if include_optional else field

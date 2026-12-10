@@ -53,9 +53,12 @@ class ManifestCitationTest(unittest.TestCase):
     def test_optional_lookup_is_explicit_and_preserves_overrides(self):
         target = '{"name":"demo","version":"2"}'
         optional_only = '{"optionalDependencies":{"demo":"^2"}}'
-        self.assertEqual(self.locate(optional_only, target).returncode, 1)
         for root in (optional_only, '{"dependencies":{"demo":"1"},"optionalDependencies":{"demo":"^2"}}'):
             with self.subTest(root=root):
+                default = self.locate(root, target)
+                self.assertEqual(default.returncode, 1)
+                self.assertEqual(default.stdout, "")
+                self.assertIn("--include-optional", default.stderr)
                 result = self.locate(root, target, "--include-optional")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 row = json.loads(result.stdout)
