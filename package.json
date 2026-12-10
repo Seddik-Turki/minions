@@ -82,6 +82,7 @@
     "bench/count-recovery-deliveries.cjs",
     "bench/count-history-blocks.cjs",
     "bench/replay-airport-outages.py",
+    "bench/replay-npm-undeprecate.py",
     "bench/median-worker.py",
     "bench/plan-streak-evidence.py",
     "bench/check-streak-summaries.py",

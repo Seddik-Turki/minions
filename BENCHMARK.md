@@ -16943,6 +16943,6 @@ Groq served openai/gpt-oss-120b in two requests with read_file, reporting 1,346 
 
 A reviewer can check the four claims directly. Capture row 2 passes an empty string. Row 6 fetches the registry document before rows 12-13 select versions. Row 19 changes the matched version in memory. Rows 26-30 guard the PUT, while row 36 emits the no-match warning. A valid no-match request therefore reads once at the command level and issues no PUT. This trial measured worker usage only. It did not run npm against a registry or measure a direct-review baseline.
 
-### Replay the registry requests locally
+### Replay npm undeprecate registry requests locally
 
 Run `python bench/replay-npm-undeprecate.py PATH_TO_NPM_11.1.0.tgz` with Python 3.12 and a Node version supported by npm 11.1.0. The replay verifies the tarball digest, starts a temporary loopback registry serving two deprecated versions, and invokes the packaged npm CLI four times. For a matching range, dry-run sends one GET, while the ordinary command sends GET then PUT. The PUT clears the warning on version 1.0.0 and preserves the warning on 2.0.0. For an unmatched range both modes send exactly one GET. This exercises the command behavior on a successful registry response with no authentication challenge or retries.
