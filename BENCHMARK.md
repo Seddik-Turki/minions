@@ -6171,6 +6171,61 @@ for (const [label, exchanges] of groups) {
 subprocess.run(['node','-e',counter], input=json.dumps(list(traffic.items())), text=True, check=True)
 ```
 
+### When should the host stop asking for individual BGL hours?
+
+Limit the number of selective batches per missing day. After each batch, run the planner again. If the verdict is still unresolved when the limit is reached, request the entire day. The full-day reply includes already checked hours. Both the repeat data and the extra request are charged.
+
+| Alert threshold | Whole day first | One selective batch, then whole day if needed | Always selective |
+| --- | ---: | ---: | ---: |
+| 6 hours | 1,875 tokens / 125 requests | 2,881 / 175 | 3,197 / 216 |
+| 24 hours | 2,760 tokens / 184 requests | 2,275 / 213 | 2,350 / 235 |
+
+At 24 hours, 155 of 184 outages settled on the first selective reply. The remaining 29 needed one whole-day reply. This was the smallest body-token total among all fixed limits from zero through six and required at most two rounds. Compared with requesting the whole day first, the 485-token saving would disappear above an average of 16.7 extra framing tokens per additional request/reply pair. At six hours the cheapest tested limit was zero. These limits were evaluated retrospectively on the same six months.
+
+Append the following block to the hourly recovery replay. It uses the recorded order of each day's requests. Where a whole-day reply replaces the remaining rounds, it also checks its flags against the earlier selective replies.
+
+```python
+import subprocess
+counter = """
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const traffic = new Map(JSON.parse(require('node:fs').readFileSync(0, 'utf8')).map(
+  ([[threshold, field], pairs]) => [threshold + '/' + field, pairs]));
+const tokens = pair => pair.reduce((sum, body) => sum + enc.encode(JSON.stringify(body) + '\\n').length, 0);
+for (const threshold of [6,24]) {
+  const byDay = new Map();
+  for (const pair of traffic.get(threshold + '/clearIds')) {
+    const key = pair[0].slice(0,2).join('/');
+    if (!byDay.has(key)) byDay.set(key, []);
+    byDay.get(key).push(pair);
+  }
+  for (const limit of [0,1,2,3,4,5,6]) {
+    let total = 0, rounds = 0, worst = 0, fallbacks = 0;
+    for (const whole of traffic.get(threshold + '/wholeDay')) {
+      const selected = byDay.get(whole[0].join('/'));
+      const used = selected.slice(0, limit);
+      if (selected.length > limit) {
+        for (const [request, reply] of used) {
+          const offsets = request.slice(2);
+          assert.equal(offsets.length ? offsets.map(i => whole[1][i]).join('') : whole[1], reply);
+        }
+        used.push(whole);
+        fallbacks++;
+      }
+      total += used.reduce((n,pair) => n + tokens(pair), 0);
+      rounds += used.length;
+      worst = Math.max(worst, used.length);
+    }
+    const expected = threshold === 6 ? [1875,2881,3068,3150,3191,3212,3197] : [2760,2275,2310,2325,2345,2360,2350];
+    assert.equal(total, expected[limit]);
+    if (threshold === 24 && limit === 1) assert.deepEqual([rounds,worst,fallbacks], [213,2,29]);
+    console.log(threshold, limit, total, rounds, worst, fallbacks);
+  }
+}
+"""
+subprocess.run(['node','-e',counter], input=json.dumps(list(traffic.items())), text=True, check=True)
+```
+
 ### Which of two offline daily workers can affect a 30-hour BGL alert?
 
 Across 2,730 within-month pairs of missing days, the surviving summaries ruled out the alert in 2,470 cases. Of the 260 unresolved pairs, only one missing day could contribute to a 30-hour streak in 82 cases. Both could contribute in the other 178. Requesting all candidate replies at once would take 438 requests across those 260 cases, compared with 520 requests to both workers. These are counts of requests in a replay.
