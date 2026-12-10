@@ -204,6 +204,14 @@ For an incomplete pip self-download migration report, use `python bench/compare-
 
 For a large release diff, compare file contents locally and give the worker the changed producer and reader excerpts. Ask it to identify the expression that could fail and an input that would demonstrate the failure. A small version-only diff and an available reader usually need just the local replay. In the [pip wheel study](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel), the same package-name and version lookup worked across both report formats.
 
+## Reviewing citations in an HTML manual ZIP
+
+Run the examples from the Minions package directory. To divide a manual among eight workers, use `python bench/plan-zip-workers.py MANUAL.zip --match "*.html" --workers 8`. Give each worker the same archive revision, planner version, glob and worker count. A worker can append `--worker 3` to reconstruct worker 3's ordered pages locally. The planner balances uncompressed file bytes. Actual reading time and model usage depend on the task.
+
+To recheck a saved citation after an upgrade, write its page path and decoded element ID as a JSON pair in an array, for example `[["howto/clinic.html","background"]]`. Run `python bench/check-saved-html-citations.py MANUAL.zip CITATIONS.json --prefix python-3.12.1-docs-html`. Use the directory name inside your ZIP, or omit `--prefix` for pages at its root. Read `matches` for each input row: null means the page is missing, zero means the ID is missing, and one locates a unique element. A completed scan exits successfully even when a citation is missing.
+
+If the saved evidence was the whole opening paragraph of a section, add its text as the third string in the row and run the checker with `--locate-leads`. A fourth string can restrict the search to an enclosing section ID, such as the original release. `candidateIds` lists matching sections on that page after whitespace normalization. Keep multiple candidates open until the cited context identifies one. Reopen the candidate passage before using it to support the claim.
+
 ## Assigning ZIP member changes to release reviewers
 
 To build a review queue for Python files under `pip/`, run:
