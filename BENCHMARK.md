@@ -53702,6 +53702,52 @@ check(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e
 check(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
 ```
 
+### How many source edits do two unresolved npm manual links point to?
+
+Both links to `config#tmp.html` trace back to one Markdown occurrence in each npm release: `package/docs/content/configuring-npm/folders.md`, line 82. It already points to `/using-npm/config#tmp`. Moving the extension in generated HTML repairs the file path, but the target page still lacks that ID. A maintainer can review one source citation and verify the regenerated folders and npm-global pages separately.
+
+Across the two pinned releases the counts are identical per release. The 44 generated link occurrences span 21 output pages and trace to 37 distinct Markdown occurrences. For 37 output occurrences, the source file has the corresponding page name. The other seven come from the npm-global and npm-json output pages: their link destinations occur in folders.md and package-json.md respectively. The replay matches literal inline Markdown destinations for these specific links. Where the same-named source is absent, it checks the entire packaged Markdown tree and requires matching multiplicity.
+
+Continue the preceding offline-link replay.
+
+```python
+import re
+for filename in sys.argv[1:]:
+    with tarfile.open(filename) as archive:
+        members = set(archive.getnames())
+        content = {p: archive.extractfile(p).read().decode().splitlines()
+                   for p in members if p.startswith("package/docs/content/") and p.endswith(".md")}
+        traces = []
+        for path in sorted(p for p in members if p.startswith("package/docs/output/") and p.endswith(".html")):
+            page = Links()
+            page.feed(archive.extractfile(path).read().decode())
+            page.close()
+            for href in page.hrefs:
+                u = urlsplit(href)
+                if u.scheme or u.netloc or u.query or not u.path or u.path.startswith("/") or not u.fragment.endswith(".html"):
+                    continue
+                output = posixpath.normpath(posixpath.join(posixpath.dirname(path),u.path))
+                dest = "/" + output.removeprefix("package/docs/output/") + "#" + u.fragment[:-5]
+                source = path.replace("/output/","/content/").removesuffix(".html")+".md"
+                traces.append((path,source,dest))
+        pairs = Counter(traces)
+        unique_locations = set()
+        fallback = 0
+        for (page,source,dest), count in sorted(pairs.items()):
+            needle = "](" + dest + ")"
+            files = [source] if source in content else content
+            hits = [(name,line_no,m.start()) for name in files
+                    for line_no,line in enumerate(content[name],1)
+                    for m in re.finditer(re.escape(needle), line)]
+            assert len(hits) == count, (source,dest,hits)
+            unique_locations.update(hits)
+            fallback += count * (source not in content)
+            if dest.endswith("#tmp"):
+                assert [(n,i) for n,i,col in hits] == [("package/docs/content/configuring-npm/folders.md",82)]
+        print(len(traces), len(unique_locations), fallback)
+        assert (len(traces), len(unique_locations), fallback) == (44,37,7)
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
