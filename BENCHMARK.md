@@ -78219,3 +78219,82 @@ for form in ("blank", "quoted", "dropped"):
             else:
                 assert report["verdict"] == ("pass" if target == 59 else "fail")
 ```
+
+## Can the host decide an overall rate from sixteen rounded carrier reports?
+
+Assign one worker per carrier and ask about arrivals with a recorded delay. Across 327,346 such flights, 194,342 arrived on time or early (59.36899%). Giving each carrier equal weight instead yields 59.22012%. For an inclusive 59.30% target these methods disagree. When workers have different denominators, summing the integer counts reproduces the flight-level rate.
+
+Suppose each worker sends its exact observed denominator and its percentage rounded half up. The host can reconstruct an inclusive integer interval for each numerator, then sum the interval endpoints. Every endpoint is attainable from those summaries, since each carrier has a disjoint roster. The table tests every inclusive threshold from 0% to 100% in increments of 0.01 percentage points. The last column counts incorrect decisions when the host instead treats each rounded report as exact and weights it by its denominator.
+
+| Percentage decimals | Possible pooled on-time flights | Thresholds unresolved by the summaries | Incorrect weighted decisions |
+| ---: | ---: | --- | ---: |
+| 0 | 192,812–196,069 | 58.91% through 59.89% | 3 |
+| 1 | 194,169–194,484 | 59.32% through 59.41% | 0 |
+| 2 | 194,328–194,350 | 59.37% only | 0 |
+
+At two decimals, the observed weighted point estimate happens to give the correct decision at 59.37%, but the summaries permit both outcomes. The target requires 194,346 on-time flights. Asking for exact counts in descending order of interval width, breaking ties by carrier code, lowers the possible maximum to 194,347 after B6, still 194,347 after EV, and exactly 194,346 after UA. Equality still permits a pass. AA's reply brings the upper bound to 194,344, enough to establish failure after four of sixteen follow-ups. This replay concerns observed arrivals only; the preceding all-scheduled-flight analysis includes a different denominator.
+
+Run with the pinned flights CSV as the argument.
+
+```python
+from collections import defaultdict
+from fractions import Fraction
+from pathlib import Path
+import csv
+import hashlib
+import sys
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+counts = defaultdict(lambda: [0, 0])
+with path.open(encoding="utf-8", newline="") as source:
+    for r in csv.DictReader(source):
+        if r["arr_delay"]:
+            row = counts[r["carrier"]]
+            row[0] += int(r["arr_delay"]) <= 0
+            row[1] += 1
+
+yes, total = map(sum, zip(*counts.values()))
+def rounded_units(y, n, scale):
+    return (2 * scale * y + n) // (2 * n)
+
+def compatible(units, n, scale):
+    # Lower rounding boundary is inclusive, upper boundary is exclusive.
+    divisor = 2 * scale
+    low = max(0, ((2 * units - 1) * n + divisor - 1) // divisor)
+    high = min(n, ((2 * units + 1) * n - 1) // divisor)
+    return low, high
+
+exact = Fraction(100 * yes, total)
+mean = sum(Fraction(100 * y, n) for y, n in counts.values()) / len(counts)
+print(len(counts), yes, total, float(exact), float(mean))
+for scale in (100, 1000, 10000):
+    low = high = weighted = 0
+    for y, n in counts.values():
+        u = rounded_units(y, n, scale)
+        a, b = compatible(u, n, scale)
+        assert a <= y <= b
+        assert rounded_units(a, n, scale) == rounded_units(b, n, scale) == u
+        assert a == 0 or rounded_units(a - 1, n, scale) != u
+        assert b == n or rounded_units(b + 1, n, scale) != u
+        low += a
+        high += b
+        weighted += n * u
+    ambiguous = [bp for bp in range(10001) if low * 10000 < bp * total <= high * 10000]
+    wrong = [bp for bp in range(10001)
+             if (weighted * 10000 >= bp * total * scale) != (yes * 10000 >= bp * total)]
+    print(scale, low, high, float(Fraction(100 * weighted, total * scale)),
+          (min(ambiguous), max(ambiguous)) if ambiguous else None, wrong)
+
+threshold = (5937 * total + 9999) // 10000
+possible = {}
+for carrier, (y, n) in counts.items():
+    possible[carrier] = compatible(rounded_units(y, n, 10000), n, 10000)
+upper = sum(b for a, b in possible.values())
+for carrier in sorted(possible, key=lambda c: (possible[c][0] - possible[c][1], c)):
+    a, b = possible[carrier]
+    upper -= b - counts[carrier][0]
+    print(carrier, a, b, counts[carrier][0], upper, threshold)
+    if upper < threshold:
+        break
+```
