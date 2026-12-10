@@ -4027,6 +4027,51 @@ for (const [key, [requests, replies]] of totals)
 subprocess.run(['node', '-e', counter], input=json.dumps(packets), text=True, check=True)
 ```
 
+### When is asking an airport for the entire month cheaper?
+
+For each unresolved carrier-month, the coordinator can send just `[airport,carrier,month]`. The worker replies in calendar-day order with one flag per day. A digit string uses `1` for at least one missing arrival delay and `0` for none, including days without a scheduled flight at that airport. Both parties already know the year, calendar, encoding and query identity. The alternative policies list the requested days explicitly and use the same digit encoding in request order.
+
+| Streak length | Whole month, Boolean array | Whole month, digits | All pivotal days, digits | Confirm first, digits | Clear first, digits |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 4,320 | 2,214 | 8,106 | 19,133 | 5,421 |
+| 3 | 6,563 | 3,361 | 11,613 | 20,624 | 6,611 |
+| 7 | 13,059 | 6,685 | 18,425 | 23,444 | 9,093 |
+
+For the seven-day alert the whole-month digit reply used more reply tokens than clearing first (4,039 versus 1,784). Omitting the day list and making one request per unresolved outage cut request tokens from 7,309 to 2,646, enough to reduce the total by 2,408 tokens and remove 164 batches. The whole-month Boolean array cost 13,059 tokens, so the choice of encoding changed which policy won. The worker must be able to read the whole month. The table counts message bodies only and assigns no charge to those local reads.
+
+Append this block to the preceding replay:
+
+```python
+import json, subprocess
+
+comparison = []
+for k, policy, request, reply in packets:
+    if policy != 'pivotal':
+        comparison.append([k, policy + '-digits', request, ''.join('1' if f else '0' for f in reply)])
+        continue
+    airport, carrier, month, ids = request
+    width = calendar.monthrange(2013, month)[1]
+    all_days = list(range(1, width + 1))
+    for mode, wanted, query in (('pivotal', ids, request),
+                                ('month', all_days, [airport, carrier, month])):
+        flags = [days.get((carrier, month, d), {}).get(airport, False) for d in wanted]
+        for encoding, body in (('array', flags),
+                               ('digits', ''.join('1' if f else '0' for f in flags))):
+            received = json.loads(json.dumps(body))
+            decoded = [digit == '1' for digit in received] if encoding == 'digits' else received
+            returned = dict(zip(wanted, decoded, strict=True))
+            known, exact = [], []
+            for d in all_days:
+                reports = days.get((carrier, month, d), {})
+                visible = any(v for a, v in reports.items() if a != airport)
+                known.append([d, visible or returned.get(d, None if airport in reports else False)])
+                exact.append('1' if any(reports.values()) else '0')
+            expected = 'pass' if '1' * k in ''.join(exact) else 'fail'
+            assert plan(known, k)['verdict'] == expected
+            comparison.append([k, mode + '-' + encoding, query, body])
+subprocess.run(['node', '-e', counter], input=json.dumps(comparison), text=True, check=True)
+```
+
 ### What does complete carrier-day coverage cost before an airport outage?
 
 A coordinator that already holds the complete schedule can cache one bit per scheduled carrier-day at each airport. A set bit means at least one flight has a blank arrival delay. During an outage the coordinator combines the cached flags with matches from the responding workers. A second encoding starts with the preceding 46-byte airport-day summary and sends carrier bits only for dates whose summary bit is set. This lets the receiver use the first message on its own or cache both for complete coverage.
