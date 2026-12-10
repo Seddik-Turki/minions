@@ -77729,3 +77729,68 @@ assert summarize([None], [None]) == (0, 0, 0, 1)
 assert totals == (3758, 5867, 30452, 500)
 assert len(answers) == 1183
 ```
+
+## What does the host lose by requesting only the flight-pair totals?
+
+Use the eight balanced assignments above. The host already knows the release, the ordered route-day keys per worker, and the input row order within each carrier. Compare three compact JSON replies for each worker. The first is a string with one digit per pair in route-day order, Delta rows outermost. The second is an array of four-count rows, one per route-day. The third is one four-count row for the whole assignment. Each row gives the counts for Delta later by at least 30 minutes, United later by at least 30 minutes, both delays known, and either delay missing.
+
+| Reply | Total UTF-8 bytes | Total o200k_base tokens | Largest reply in tokens |
+| --- | ---: | ---: | ---: |
+| One digit per pair | 30,976 | 10,336 | 1,292 |
+| Four counts per route-day | 13,119 | 9,472 | 1,185 |
+| Four counts per worker | 145 | 80 | 10 |
+
+All three recover the same overall counts on intact delivery. The first also lets the host reopen an individual verdict by its pair position. The second retains the per-route-day counts. With only worker totals, the host can check that each reply accounts for 3,869 pairs, but that check misses a duplicate delivery. Replacing the second worker's reply with another copy of the first changes the two directional totals from 3,758 and 5,867 to 3,778 and 5,885. All eight replies still pass the count check. A coordinator can catch this delivery error by correlating replies with distinct outstanding assignments. The 80 tokens cover the eight JSON bodies with one LF each; assignment identifiers, requests, model usage and transport framing are outside this measurement.
+
+Continue after executing the two preceding Python blocks in order, with js-tiktoken 1.0.21 available to Node.
+
+```python
+import json
+import subprocess
+
+def classify(a, b):
+    if a is None or b is None:
+        return "3"
+    if a - b >= 30:
+        return "1"
+    if b - a >= 30:
+        return "2"
+    return "0"
+
+packets = [[], [], []]
+worker_totals = []
+for worker in range(8):
+    keys = sorted(k for k, owner in owners.items() if owner == worker)
+    labels = []
+    rows = []
+    for key in keys:
+        dl, ua = groups[key]
+        digits = "".join(classify(a, b) for a in dl for b in ua)
+        row = [digits.count("1"), digits.count("2"), len(digits) - digits.count("3"), digits.count("3")]
+        assert tuple(row) == answers[key]
+        labels.append(digits)
+        rows.append(row)
+    sums = list(map(sum, zip(*rows)))
+    worker_totals.append(sums)
+    for bucket, value in zip(packets, ("".join(labels), rows, sums)):
+        bucket.append(json.dumps(value, separators=(",", ":")) + "\n")
+assert tuple(map(sum, zip(*worker_totals))) == totals
+assert all(known + missing == 3869 for _, _, known, missing in worker_totals)
+print(worker_totals)
+counter = """
+const {getEncoding} = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const groups = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+for (const bodies of groups) {
+  const sizes = bodies.map(body => enc.encode(body).length);
+  console.log(bodies.reduce((sum, body) => sum + Buffer.byteLength(body), 0),
+              sizes.reduce((sum, size) => sum + size, 0), Math.max(...sizes));
+}
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
+duplicate = worker_totals.copy()
+duplicate[1] = duplicate[0]
+assert all(known + missing == 3869 for _, _, known, missing in duplicate)
+wrong = tuple(map(sum, zip(*duplicate)))
+assert wrong == (3778, 5885, 30384, 568)
+```
