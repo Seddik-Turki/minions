@@ -76245,3 +76245,66 @@ print(np.__version__, changed, retry_diffs, sha256(b"".join(expected.values())).
 assert changed == 1024 and retry_diffs == [128] * workers
 assert sha256(b"".join(expected.values())).hexdigest() == "5e89f76cda9f62a5f51f768c91a933c31f0516e6ef1e99285d806fc40f52b535"
 ```
+
+### Can two airport workers reproduce a paired-day bootstrap after a retry?
+
+A resampling job sometimes needs two workers to draw exactly the same days. Using the pinned 2013 flights CSV, we compared mean recorded arrival delay for JFK-origin flights minus that for Newark-origin flights. Each airport worker held 365 daily pairs of total delay minutes and number of observations. JFK contributed 605,550 minutes over 109,079 recorded arrivals and Newark 1,066,682 over 117,127. Blank delays contributed to neither total. Each replicate sampled 365 calendar dates with replacement and calculated a flight-weighted mean for each airport across the sampled dates.
+
+With the same experiment seed and replicate ID at both airports, all 1,024 differences matched a single-process calculation exactly, including when Newark replies arrived in reverse order. Rerunning one eighth of the JFK tasks reproduced all 128 original replies. Each worker needed only to return the replicate ID, summed delay and observation count. The parent must already know the ordered date roster, generator, draw rule and shared seed.
+
+Adding an airport-specific component to the Newark seed broke the pairing. All 1,024 differences changed even though each worker still sampled the correct number of dates. The 26th and 999th sorted replicate differences went from −4.5667 and −2.5406 minutes with paired dates to −6.2498 and −1.1116 with independently drawn dates. Those are empirical simulation endpoints for this dataset and seed. The experiment tests handoff fidelity; it makes no claim about interval coverage. Both NumPy 2.1.3 and 2.2.3 on Python 3.12 reproduced the results.
+
+```python
+import csv
+from datetime import date
+from fractions import Fraction
+from hashlib import sha256
+from io import StringIO
+from pathlib import Path
+import sys
+import numpy as np
+
+raw = Path(sys.argv[1]).read_bytes()
+assert sha256(raw).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+airports = ("JFK", "EWR")
+daily = {a: np.zeros((365, 2), dtype=np.int64) for a in airports}
+for row in csv.DictReader(StringIO(raw.decode())):
+    a = row["origin"]
+    if a in daily and row["arr_delay"] != "":
+        day = date(int(row["year"]), int(row["month"]), int(row["day"]))
+        i = (day - date(2013, 1, 1)).days
+        assert 0 <= i < 365
+        daily[a][i] += (int(row["arr_delay"]), 1)
+
+def sample(child):
+    return np.random.Generator(np.random.PCG64(child)).integers(0, 365, size=365)
+
+def difference(jfk, ewr):
+    return Fraction(*map(int, jfk)) - Fraction(*map(int, ewr))
+
+def worker(a, task, extra_key=()):
+    days = sample(np.random.SeedSequence(4527, spawn_key=(task,) + extra_key))
+    return tuple(map(int, daily[a][days].sum(axis=0)))
+
+tasks = range(1024)
+truth = {}
+for t, child in enumerate(np.random.SeedSequence(4527).spawn(len(tasks))):
+    weights = np.bincount(sample(child), minlength=365)
+    truth[t] = difference(weights @ daily["JFK"], weights @ daily["EWR"])
+
+left = {t: worker("JFK", t) for t in tasks}
+right = {t: worker("EWR", t) for t in reversed(tasks)}
+for t in tasks:
+    if t % 8 == 3:
+        assert worker("JFK", t) == left[t]
+    assert difference(left[t], right[t]) == truth[t]
+wrong = [difference(left[t], worker("EWR", t, (1,))) for t in tasks]
+def endpoints(values):
+    ordered = sorted(values)
+    return [round(float(ordered[i]), 4) for i in (25, 998)]
+print({a: daily[a].sum(axis=0).tolist() for a in airports})
+print(sum(wrong[t] != truth[t] for t in tasks), endpoints(truth.values()), endpoints(wrong))
+assert all(wrong[t] != truth[t] for t in tasks)
+assert endpoints(truth.values()) == [-4.5667, -2.5406]
+assert endpoints(wrong) == [-6.2498, -1.1116]
+```
