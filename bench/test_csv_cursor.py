@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import tempfile
 from datetime import date
 from io import StringIO
 from pathlib import Path
@@ -38,6 +40,24 @@ class CursorTest(unittest.TestCase):
         for start, weeks in [(date(2025, 1, 6), 1), (sunday, 0)]:
             with self.assertRaises(ValueError):
                 export(start, weeks)
+
+    def test_snapshot_pin_checks_exact_bytes(self):
+        payload = b"\xef\xbb\xbfid,value\r\na,first\r\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshot.csv"
+            path.write_bytes(payload)
+            pin = hashlib.sha256(payload).hexdigest().upper()
+            with cursor["open_snapshot"](path, pin) as source:
+                path.write_bytes(payload.replace(b"first", b"other"))
+                self.assertEqual(source.read(), "id,value\r\na,first\r\n")
+            for changed in (path.read_bytes(), payload[3:], payload.replace(b"\r\n", b"\n")):
+                path.write_bytes(changed)
+                with self.assertRaisesRegex(ValueError, "CSV SHA-256 differs"):
+                    with cursor["open_snapshot"](path, pin):
+                        self.fail("A different snapshot was accepted")
+            with self.assertRaisesRegex(ValueError, "64-digit"):
+                with cursor["open_snapshot"](path, "abc"):
+                    self.fail("A malformed pin was accepted")
 
     def test_whole_groups(self):
         text = "id,time\n" + "".join(

@@ -3,7 +3,11 @@ import argparse
 import base64
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 import csv
+import hashlib
+import io
+import tempfile
 from datetime import date, datetime, timezone
 import json
 from itertools import groupby
@@ -11,6 +15,28 @@ import re
 import sys
 
 STAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII)
+
+
+@contextmanager
+def open_snapshot(path, expected_digest):
+    if expected_digest is None:
+        with open(path, encoding="utf-8-sig", newline="") as source:
+            yield source
+        return
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_digest):
+        raise ValueError("Expected a 64-digit hexadecimal CSV SHA-256")
+    digest = hashlib.sha256()
+    # Parse the bytes that passed verification even if the original file changes.
+    with tempfile.SpooledTemporaryFile(max_size=1024 * 1024) as snapshot:
+        with open(path, "rb") as raw:
+            for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+                digest.update(chunk)
+                snapshot.write(chunk)
+        if digest.hexdigest() != expected_digest.lower():
+            raise ValueError("CSV SHA-256 differs from expected snapshot")
+        snapshot.seek(0)
+        with io.TextIOWrapper(snapshot, encoding="utf-8-sig", newline="") as source:
+            yield source
 
 
 def utc_timestamp(raw, line_number):
@@ -139,6 +165,7 @@ if __name__ == "__main__":
                         help="group counts by this column's UTC day and then by --time-column's UTC day")
     parser.add_argument("--weekly-routes", nargs=2, metavar=("FIRST_SUNDAY", "WEEKS"),
                         help="export a packed occurrence-date routing packet for the given update weeks")
+    parser.add_argument("--expect-csv-sha256", metavar="HEX", help="verify the exact CSV bytes before parsing")
     args = parser.parse_args()
     if args.weekly_routes:
         if not args.partition_time_column or args.page_size is not None or args.list_skipped or args.whole_groups:
@@ -146,7 +173,7 @@ if __name__ == "__main__":
     elif args.page_size is None:
         parser.error("--page-size is required for pagination")
     try:
-        with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
+        with open_snapshot(args.csv_file, args.expect_csv_sha256) as source:
             if args.weekly_routes:
                 start, count = args.weekly_routes
                 report = weekly_routes(source, args.time_column, args.id_column, args.partition_time_column,
