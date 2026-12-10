@@ -46663,6 +46663,8 @@ Across the 26 upgrades with cached reports, four equal-count shares of alphabeti
 
 The coordinator needs the target paths and their uncompressed sizes before assigning the work. It visits reports in descending order of dependency bytes, breaking ties by importer path. Among workers with a free slot it picks the one that needs the fewest additional bytes, breaking ties by resulting byte load and then worker number. Each worker caches its own target digests for the current wheel. The shared-cache total is a lower bound on aggregate bytes under these assumptions. The heuristic reached that bound on these wheels; the replay makes no optimality claim for the busiest worker or for other packages. These figures exclude graph construction, scheduling and communication.
 
+Run the same assignment rule on another fixed snapshot with `python bench/plan-shared-file-reviews.py manifest.json --workers 4`. For example, `{"sizes":{"common.py":120,"extra.py":20},"reports":{"A":["common.py"],"B":["common.py","extra.py"],"C":[]}}` specifies three reports. Sizes are uncompressed bytes. Each output assignment lists its report IDs and the total size of its distinct files. Worker IDs start at one; trailing idle workers are omitted.
+
 Continue the shared-digest replay with this block.
 
 ```python

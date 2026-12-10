@@ -1,0 +1,30 @@
+from pathlib import Path
+import runpy
+import unittest
+
+plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-file-reviews.py")))["plan"]
+
+
+class SharedFilesTest(unittest.TestCase):
+    def test_overlapping_reports(self):
+        reports = {"d": ["y"], "c": ["y"], "b": ["x", "x"], "a": ["x"]}
+        result = plan({"sizes": {"x": 20, "y": 10}, "reports": reports}, 2)
+        self.assertEqual(result["totalBytes"], 30)
+        self.assertEqual(result["peakBytes"], 20)
+        self.assertEqual(result["assignments"], [
+            {"worker": 1, "bytes": 20, "reports": ["a", "b"]},
+            {"worker": 2, "bytes": 10, "reports": ["c", "d"]}])
+
+    def test_empty_idle_and_invalid(self):
+        spec = {"sizes": {}, "reports": {}}
+        self.assertEqual(plan(spec, 4)["assignments"], [])
+        spec["reports"]["a"] = []
+        self.assertEqual(plan(spec, 4)["assignments"], [{"worker": 1, "bytes": 0, "reports": ["a"]}])
+        with self.assertRaises(ValueError):
+            plan(spec, 0)
+        spec["reports"]["a"] = ["missing"]
+        with self.assertRaisesRegex(ValueError, "Unknown file"):
+            plan(spec, 1)
+        spec["sizes"]["missing"] = True
+        with self.assertRaisesRegex(ValueError, "integers"):
+            plan(spec, 1)
