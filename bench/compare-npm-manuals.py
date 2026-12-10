@@ -1,11 +1,25 @@
 """Compare regular files under package/man/ in two npm tarballs."""
 import argparse
+import hashlib
 import json
 import re
 import tarfile
 
 
 TITLE = re.compile(rb'\.TH "([^"\\]*)" "([^"\\]*)" "([^"\\]*)" "([^"\\]*)" "([^"\\]*)"')
+
+
+def fingerprint(stream):
+    title = stream.readline()
+    full = hashlib.sha256(title)
+    body = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(65536), b""):
+        full.update(chunk)
+        body.update(chunk)
+    line, separator, _ = title.partition(b"\n")
+    match = TITLE.fullmatch(line)
+    stable = (match.group(1, 2, 5), separator, body.digest()) if match else None
+    return full.digest(), stable
 
 
 def inventory(filename):
@@ -15,20 +29,18 @@ def inventory(filename):
             if entry.isfile() and entry.name.startswith("package/man/"):
                 if entry.name in pages:
                     raise ValueError(f"{filename}: repeated manual path {entry.name}")
-                pages[entry.name] = archive.extractfile(entry).read()
+                with archive.extractfile(entry) as stream:
+                    pages[entry.name] = fingerprint(stream)
     return pages
 
 
 def classify(before, after):
-    if before == after:
+    full_before, stable_before = before
+    full_after, stable_after = after
+    if full_before == full_after:
         return "unchanged"
-    old_head, old_lf, old_body = before.partition(b"\n")
-    new_head, new_lf, new_body = after.partition(b"\n")
-    if old_lf == new_lf and old_body == new_body:
-        old = TITLE.fullmatch(old_head)
-        new = TITLE.fullmatch(new_head)
-        if old and new and old.group(1, 2, 5) == new.group(1, 2, 5):
-            return "dateOrSourceOnly"
+    if stable_before is not None and stable_before == stable_after:
+        return "dateOrSourceOnly"
     return "otherChanges"
 
 
