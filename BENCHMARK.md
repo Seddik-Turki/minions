@@ -46559,6 +46559,59 @@ assert (ordered[299][1], ordered[300][1]) == ("us6000m48n", "us6000m4af")
 assert bisect_right(times,times[299])-300 == 7
 ```
 
+### When can a worker keep each update timestamp on one page?
+
+A worker scanning the fixed export can keep all IDs with the same update time on one page. It fills each reply with complete timestamp groups in ascending order and closes the page before adding a group that would exceed the record limit. The coordinator can then resume strictly after the final timestamp. The worker needs the complete next group size or sufficient lookahead before committing the boundary.
+
+| Records allowed per page | Fewest whole-group pages | Pages with a time-and-ID cursor |
+| ---: | ---: | ---: |
+| 33 | 224 | 194 |
+| 50 | 139 | 128 |
+| 100 | 67 | 64 |
+| 500 | 13 | 13 |
+
+At 100 records per page, three additional replies let the coordinator recover all 6,397 rows with a time-only cursor. At 500, respecting the group boundaries costs no extra replies. A hard cap of 32 cannot carry the largest group of 33. At a cap of ten, 142 groups spanning 2,503 records each require splitting or a larger reply. An upstream endpoint that truncates equal-time results without revealing the rest of the group cannot implement this strategy from the truncated page alone.
+
+Continue the preceding pinned replay. The dynamic program independently checks the smallest feasible number of contiguous whole-group pages for each tested cap.
+
+```python
+from itertools import groupby
+groups = [list(items) for _, items in groupby(ordered, key=lambda row: row[0])]
+expected = {33: 224, 50: 139, 100: 67, 500: 13}
+for cap in (10, 32, 33, 50, 100, 500):
+    oversized = [group for group in groups if len(group) > cap]
+    if oversized:
+        observed = (len(oversized), sum(map(len, oversized)))
+        assert observed == {10: (142, 2503), 32: (1, 33)}[cap]
+        print(cap, "oversized", *observed)
+        continue
+    pages, current = [], []
+    for group in groups:
+        if len(current) + len(group) > cap:
+            pages.append(current)
+            current = []
+        current.extend(group)
+    pages.append(current)
+    recovered = []
+    for page in pages:
+        if recovered:
+            assert recovered[-1][0] < page[0][0]
+        assert 0 < len(page) <= cap
+        recovered.extend(page)
+    assert recovered == ordered
+    minimum = [0]
+    for stop in range(1, len(groups) + 1):
+        size, best = 0, stop
+        for start in range(stop - 1, -1, -1):
+            size += len(groups[start])
+            if size > cap:
+                break
+            best = min(best, minimum[start] + 1)
+        minimum.append(best)
+    assert minimum[-1] == len(pages) == expected[cap]
+    print(cap, len(pages), (len(ordered) + cap - 1) // cap, min(map(len, pages)), max(map(len, pages)))
+```
+
 #### Does receiving 95 percent of event rows finish 95 percent of daily reports?
 
 Consider an offline replay that delivers each of the 6,397 archived row versions once, at its recorded last-update timestamp. Each worker owns one UTC occurrence date. A daily report is complete when every archived row for that date has arrived. With a **79-day wait after the end of each event day**, workers received 6,082 rows (95.1%) and completed only **182 of 366 reports (49.7%)**. The smallest whole-day wait that completed at least 95% of daily reports was **716 days**: 354 reports were complete, with 13 versions still outstanding across the other 12.
