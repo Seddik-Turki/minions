@@ -22,6 +22,8 @@ class CoverageLinesTest(unittest.TestCase):
             self.assertEqual(matches("  x", previous=""), [3])
             self.assertEqual(matches("", previous="  x", following="  x"), [2])
             self.assertEqual(matches("x"), [])
+            self.assertEqual(matches("  x", at_file_end=True), [3])
+            self.assertEqual(matches("", at_file_end=True), [])
 
     def test_source_span_uses_utf8_boundaries_and_exclusive_end(self):
         from unittest.mock import patch

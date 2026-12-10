@@ -253,12 +253,13 @@ def parsed_python_member(directory, version, member):
     return wheel, ast.parse(source, filename=member), decoded_source_lines(source)
 
 
-def matching_source_lines(directory, version, member, quote, previous=None, following=None):
+def matching_source_lines(directory, version, member, quote, previous=None, following=None, *, at_file_end=False):
     wheel, source = read_python_member(directory, version, member)
     lines = decoded_source_lines(source)
     if lines[-1] == "":
         lines.pop()  # Exclude the split sentinel; keep physical blank lines.
     matches = [i + 1 for i, line in enumerate(lines) if line == quote
+               and (not at_file_end or i == len(lines)-1)
                and (previous is None or (i > 0 and lines[i-1] == previous))
                and (following is None or (i+1 < len(lines) and lines[i+1] == following))]
     return {"wheel": wheel.name, "member": member, "lines": matches}
@@ -2680,7 +2681,9 @@ if __name__ == "__main__":
     comparisons.add_argument("--match-source-line", nargs=3, metavar=("VERSION", "MEMBER", "TEXT"),
                              help="list one-based lines matching the entire decoded line, including indentation")
     parser.add_argument("--previous-line", help="require this exact immediately preceding physical line")
-    parser.add_argument("--following-line", help="require this exact immediately following physical line")
+    next_context = parser.add_mutually_exclusive_group()
+    next_context.add_argument("--at-file-end", action="store_true", help="require the last physical line of the member")
+    next_context.add_argument("--following-line", help="require this exact immediately following physical line")
     comparisons.add_argument("--python-source-span", nargs=4, metavar=("VERSION", "MEMBER", "START", "END"),
                              help="quote a Python source span using AST LINE:BYTE_COLUMN positions (end exclusive)")
     comparisons.add_argument("--main-guard-lines", nargs=2, metavar=("VERSION", "MEMBER"),
@@ -2725,6 +2728,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if (args.previous_line is not None or args.following_line is not None) and not args.match_source_line:
         parser.error("--previous-line and --following-line require --match-source-line")
+    if args.at_file_end and not args.match_source_line:
+        parser.error("--at-file-end requires --match-source-line")
     if args.import_scope is not None:
         if args.from_symbol is None:
             parser.error("--import-scope requires --from-symbol")
@@ -2896,7 +2901,8 @@ if __name__ == "__main__":
     elif args.match_source_line:
         try:
             result = matching_source_lines(args.directory, *args.match_source_line,
-                                           previous=args.previous_line, following=args.following_line)
+                                           previous=args.previous_line, following=args.following_line,
+                                           at_file_end=args.at_file_end)
         except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
             parser.error(str(error))
     elif args.python_source_span:

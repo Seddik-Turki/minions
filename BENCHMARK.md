@@ -9448,7 +9448,7 @@ A reviewer has the wheel digest and full member path, but a worker quoted only `
 
 In pip 20.1, `pip/_internal/resolution/resolvelib/candidates.py` contains the same indented quote on lines 321, 417 and 450. Lines 321 and 450 share the preceding type comment. Lines 321 and 417 share a following blank line. Only line 321 matches both clues. Run `python bench/survey-pip-vendoring.py WHEELS --match-source-line 20.1 pip/_internal/resolution/resolvelib/candidates.py "        return None" --previous-line "        # type: () -> Optional[InstallRequirement]" --following-line=` to reproduce the lookup. Preserve blank lines, indentation and the side each clue came from when forwarding the excerpt.
 
-Run from the checkout with the pinned wheel directory as the argument. The scan counts each release separately, selects by stripped bytes and matches by the full physical line after CRLF normalization. A missing neighbor at a file edge supplies no extra clue. This measures citation uniqueness for this particular line text.
+Run from the checkout with the pinned wheel directory as the argument. The scan counts each release separately, selects by stripped bytes and matches by the full physical line after CRLF normalization. A missing neighbor at a file edge supplies no extra clue in these counts. If the worker explicitly reports the end of the file, pass `--at-file-end` with `--match-source-line`. In the pip 20.1 example this selects line 450. Asking for a following blank line instead selects lines 321 and 417. This measures citation uniqueness for this particular line text.
 
 ```python
 import hashlib, runpy, sys
