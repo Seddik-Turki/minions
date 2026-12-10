@@ -80909,3 +80909,37 @@ for status, example in examples.items():
     print(status, example)
 assert tally == {"one exact":39, "multiple exact":3, "source only":6, "source absent":6}
 ```
+
+#### Should adjacent prompts be mandatory when relocating a citation?
+
+Use a matching neighbor to rank candidates for review. Making it mandatory can discard the only exact match for the cited prompt. Across the 54 changed-block citations above, requiring either adjacent prompt to match in the same direction retained 35 of the 39 single candidates and excluded four. Of the three ambiguous citations, it narrowed one to a single candidate and left two ambiguous. Requiring both neighbors retained just 16 of the 39 single candidates and eliminated all candidates for the three ambiguous citations.
+
+On `library/inspect.html` the either-neighbor check reduces three candidates for old block 3 prompt 3 to one at the original coordinate. On `library/difflib.html`, two consecutive assignments appear together twice in the updated manual, so the next assignment corroborates both locations of the first. These counts measure textual corroboration only. Both the neighboring command and its expected output must match; a block boundary supplies no positive evidence. Continue the changed-block replay with this block.
+
+```python
+def neighbor(index, coord, offset):
+    page, number, prompt = coord
+    row = index.get((page, number, prompt + offset))
+    return row[1:] if row else None
+
+scores = defaultdict(Counter)
+for coord, (digest, source, want) in old.items():
+    page = coord[0]
+    if locations[page,digest]:
+        continue
+    candidates = by_pair[page,source,want]
+    for policy,offsets in (("previous",(-1,)), ("next",(1,)), ("either",(-1,1)), ("both",(-1,1))):
+        kept = []
+        for candidate in candidates:
+            matches = [neighbor(old,coord,d) is not None and
+                       neighbor(old,coord,d) == neighbor(new,candidate,d) for d in offsets]
+            if (all(matches) if policy == "both" else any(matches)):
+                kept.append(candidate)
+        scores[policy][min(2,len(candidates)), min(2,len(kept))] += 1
+        if len(candidates)>1 and policy=="either":
+            print(coord, len(candidates), kept)
+for policy, counts in scores.items():
+    print(policy, sorted(counts.items()))
+assert scores["either"] == {(0,0):12,(1,0):4,(1,1):35,(2,1):1,(2,2):2}
+assert scores["both"] == {(0,0):12,(1,0):23,(1,1):16,(2,0):3}
+```
