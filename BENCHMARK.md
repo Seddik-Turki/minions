@@ -43896,6 +43896,66 @@ for previous, target in zip(names, names[1:]):
 print(assigned, reused, removed)
 ```
 
+#### Can a worker reuse relative-import analysis when a wheel member moves?
+
+Across 27 pinned pip wheels, 11,548 Python file occurrences contained 3,911 distinct byte payloads. A worker can cache the parsed relative import specifications by content digest, saving 7,637 repeat parses with a fixed parser and extraction rule. To return the fully qualified base of a relative `from` import, the worker also needs the containing package. Using (digest, package) for every entry takes 3,927 keys on this corpus.
+
+Of the 3,911 payloads, 1,468 used a relative `from` import. Only four payloads occurred at multiple paths, three crossed package boundaries, and **none of those three contained a relative import**. Reusing the first resolved answer by digest alone therefore caused zero observed errors. The synthetic relocation below exercises the missing case: the same `from .helpers import parse` bytes resolve to `oldpkg.helpers` or `newpkg.helpers` depending on the package. A coordinator can reuse the parsed `.helpers` specification and resolve it for each destination. These counts concern syntactic module bases; they do not establish that the target module exists or is imported at runtime.
+
+From the repository root, pass the directory containing the pinned wheels as `sys.argv[1]`:
+
+```python
+import ast, hashlib, sys, warnings
+from collections import defaultdict
+from importlib.util import resolve_name
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_bytes())
+pins = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets))
+parsed, first, contexts = {}, {}, defaultdict(set)
+seen_paths = defaultdict(set)
+files = wrong = 0
+example = None
+for wheel, digest in pins.items():
+    archive = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == digest
+    with ZipFile(archive) as z:
+        for name in sorted(z.namelist()):
+            if not (name.startswith("pip/") and name.endswith(".py")):
+                continue
+            files += 1
+            data = z.read(name)
+            key = hashlib.sha256(data).digest()
+            if key not in parsed:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    nodes = ast.walk(ast.parse(data))
+                    parsed[key] = sorted({"." * n.level + (n.module or "") for n in nodes
+                                          if isinstance(n, ast.ImportFrom) and n.level})
+            package = ".".join(PurePosixPath(name).parts[:-1])
+            bases = tuple(resolve_name(spec, package) for spec in parsed[key])
+            contexts[key].add(package)
+            seen_paths[key].add(name)
+            previous = first.setdefault(key, (wheel, name, bases))
+            if previous[2] != bases:
+                wrong += 1
+                if example is None:
+                    example = (previous, (wheel, name, bases))
+cross = [k for k in parsed if len(contexts[k]) > 1]
+print(files, len(parsed), sum(len(paths)>1 for paths in seen_paths.values()),
+      len(cross), sum(bool(parsed[k]) for k in cross), wrong, example)
+assert (files, len(parsed), sum(map(len, contexts.values()))) == (11548,3911,3927)
+assert sum(len(paths)>1 for paths in seen_paths.values()) == 4
+assert len(cross) == 3 and not any(parsed[k] for k in cross) and wrong == 0
+assert sum(bool(specs) for specs in parsed.values()) == 1468
+
+node, = ast.parse(b"from .helpers import parse\n").body
+spec = "." * node.level + node.module
+assert [resolve_name(spec, pkg) for pkg in ("oldpkg", "newpkg")] == ["oldpkg.helpers", "newpkg.helpers"]
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
