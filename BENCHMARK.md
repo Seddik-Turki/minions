@@ -77231,3 +77231,56 @@ python bench/plan-zip-workers.py pip-25.3-py3-none-any.whl --changed-since pip-2
 ```
 
 The two roots are literal archive directory names. The planner pairs files beneath them by relative path, applies any `--match` glob to the full target path, and emits target paths that workers can open directly. A missing root produces an error; a present root with no matching files yields an empty queue. The option also works with worker lookup and the existing digest checks. Across all 26 pinned upgrades, the CLI reproduced all 124 edited or newly added target metadata files and their exact aggregate byte counts per upgrade.
+
+### Can one value per wheel metadata header support release triage?
+
+For a content reviewer, a changed `METADATA` path gives little indication of which fields to inspect. Across the 26 adjacent pip upgrades, the declared version changed every time. Excluding that header, 12 transitions changed both parsed header values and description bytes, eight changed only header values, three changed only description bytes, and three changed neither. Five transitions changed one of the three installer declarations examined here (`Requires-Python`, `Requires-Dist`, `Provides-Extra`); all five changed `Requires-Python`.
+
+A reply containing only the first value of each header hid **16 field changes across 15 upgrades**. It hid all 12 classifier inventory changes, three license-file inventory changes and one project-URL inventory change. At 26.1, for example, the first classifier and first license-file value both stayed the same even though both inventories changed. A worker can compare the full multiset per field and return added and removed values for the reviewer's selected fields. Repeated identical values retain their multiplicity. This comparison ignores field ordering and concerns the declarations in these wheels; it does not test installation or interpret license terms.
+
+Run with Python 3.12 and the pinned wheel directory. The two axes in the summary are change in non-version header values and change in decoded description bytes, respectively.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from email import policy
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+stats, edits, examples = Counter(), Counter(), {}
+prior = None
+missed_fields, missed_upgrades = Counter(), 0
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    release = name.split("-")[1]
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as archive:
+        raw = archive.read(f"pip-{release}.dist-info/METADATA")
+    msg = BytesParser(policy=policy.default).parsebytes(raw)
+    assert not msg.defects and not msg.is_multipart()
+    fields = {key.lower(): Counter(map(str,msg.get_all(key))) for key in msg.keys()}
+    assert fields["version"] == Counter([release])
+    del fields["version"]
+    body = msg.get_payload(decode=True)
+    first = {k: str(msg.get(k)) for k in fields}
+    if prior is not None:
+        changed = sorted(k for k in prior.keys() | fields.keys() if prior.get(k) != fields.get(k))
+        substantive = set(changed) & {"requires-python","requires-dist","provides-extra"}
+        group = bool(changed), body != old_body
+        stats[group] += 1
+        hidden = [k for k in changed if first.get(k) == old_first.get(k)]
+        missed_fields.update(hidden)
+        missed_upgrades += bool(hidden)
+        if hidden:
+            print("first-only misses",release,hidden)
+        edits.update(changed)
+        examples.setdefault(group, (release,changed))
+        if substantive:
+            print(release, sorted(substantive))
+    prior, old_body, old_first = fields, body, first
+print(stats, edits, examples)
+assert stats == {(True, True): 12, (True, False): 8, (False, True): 3, (False, False): 3}
+assert missed_upgrades == 15 and missed_fields == {"classifier": 12, "license-file": 3, "project-url": 1}
+```
