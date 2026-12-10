@@ -74357,3 +74357,56 @@ for budget in (187, 500, 1000, 2000, 4000, 8621):
             greedy_tokens -= saving
     print(budget, len(chosen), base_cells+spent, base_tokens-saved, greedy_tokens)
 ```
+
+## How does reusing whole sensor rows change the dispatch plan?
+
+A row-oriented worker can read one time window and examine several features. For the 27 unresolved groups, the 187 candidate cells occupy 178 distinct rows. Once a worker scans an entire participant roster for one feature, rebuilding the remaining candidate lists for that participant needs no new rows. All 27 reconstruction requests in this corpus are shorter than their gap lists, so rebuilding every requested feature for a scanned participant minimizes tokens at that row cost. This leaves just 256 participant subsets to compare.
+
+| Distinct-row budget | Rows used | Round-trip body tokens | Participants scanned in full |
+| ---: | ---: | ---: | --- |
+| 187 | 178 | 578 | None |
+| 500 | 431 | 488 | 10 |
+| 1,000 | 990 | 366 | 2, 4, 10 |
+| 2,000 | 1,878 | 255 | 2, 4, 9, 10, 12, 13 |
+| 2,947 | 2,583 | 189 | All eight with unresolved groups |
+
+The 2,000-row plan uses 255 tokens. The preceding 2,000-cell plan costs 385 because it charges each inspected feature separately. These are different resource budgets. The row result assumes indexed access and that the worker retains or jointly processes each selected row across assignments. It charges neither the number of feature values parsed nor the time spent reading the archive. Each witness below reproduces all 27 counts using only its selected source rows and the explicit candidate lists for the other participants. Continue the preceding replay.
+
+```python
+from itertools import combinations
+
+person_rows = defaultdict(set)
+explicit_rows = defaultdict(set)
+savings = Counter()
+for row, who in enumerate(people, 1):
+    person_rows[who].add(row)
+for i, key in enumerate(keys):
+    who, col = key
+    explicit_rows[who].update(candidates[key])
+    saving = tokens[f"{i}/row gaps"] - tokens[f"{i}/rebuild"]
+    assert saving > 0
+    savings[who] += saving
+participants = sorted(savings)
+plans = []
+for width in range(len(participants) + 1):
+    for selected in combinations(participants, width):
+        rows = set().union(*(person_rows[p] if p in selected else explicit_rows[p] for p in participants))
+        cost = base_tokens - sum(savings[p] for p in selected)
+        plans.append((cost, len(rows), selected))
+print(len(plans), min(p[1] for p in plans), max(p[1] for p in plans))
+for budget in (187, 500, 1000, 2000, 2947):
+    token_cost, row_count, selected = min(plan for plan in plans if plan[1] <= budget)
+    chosen_rows = set().union(*(person_rows[p] if p in selected else explicit_rows[p] for p in participants))
+    cached = {row: windows[row-1].split() for row in chosen_rows}
+    assert len(cached) == row_count
+    for key in keys:
+        who, col = key
+        if who in selected:
+            ids = [r for r in sorted(person_rows[who])
+                   if Decimal(cached[r][col-1]).quantize(cent, rounding=ROUND_HALF_EVEN).is_zero()]
+        else:
+            ids = candidates[key]
+        assert ids == candidates[key]
+        assert counts[key][1] + sum(Decimal(cached[r][col-1]) <= 0 for r in ids) == counts[key][0]
+    print(budget, token_cost, row_count, selected)
+```
