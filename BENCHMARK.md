@@ -19199,6 +19199,12 @@ In one live Minions trial, a worker read an eight-line synthetic transcript with
 
 The saved receipt is `bench/receipts/npm-publish-notice-wire.json`. The worker used read_file and search_text, with three requests, 1,741 input tokens and 461 output tokens. The host accepted the answer after checking the capture. This trial tested attribution on synthetic evidence. It included no measured direct-host baseline.
 
+#### Will a worker infer a release tag from a prerelease name when argv is missing?
+
+The synthetic capture in `bench/receipts/npm-publish-stdout-only.json` contains a file named `next.json`, version `1.0.0-next.2`, and package name `example-canary`. Its header specifies that only JSON stdout was captured. In one two-turn Groq trial, `openai/gpt-oss-120b` correctly reported the file size of 73 bytes and left both the requested and the transmitted tag unknown. Neither spelling in the package fields established a tag.
+
+Both turns failed the requested citation format. The first gave a nonstandard file-range marker and omitted the header citation. A follow-up requested exactly two plain line references. The worker included the correct file and scope lines (6 and 1), but emitted six references, including two citations to line 2, which contains only an opening brace. Both reviews were recorded as incorrect on instruction compliance. The first turn used three requests and 1,600 input plus 327 output tokens. The follow-up used two requests and 1,371 input plus 715 output tokens. No direct-host baseline was measured.
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.

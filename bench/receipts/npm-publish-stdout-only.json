@@ -1,0 +1,119 @@
+{
+  "runs": [
+    {
+      "task": "Audit this captured stdout from a release job. Which file and byte size does its files list report? What distribution tag did the caller request, and what distribution tag was sent to the registry? Answer each separately using only this capture. Cite terminal:N for the file and for the scope of the capture. Read the supplied capture.",
+      "terminalOutput": "capture: npm JSON stdout only; argv, stderr and registry requests were not recorded\n{\n  \"name\": \"example-canary\",\n  \"version\": \"1.0.0-next.2\",\n  \"files\": [\n    {\"path\": \"next.json\", \"size\": 73, \"mode\": 420}\n  ],\n  \"entryCount\": 1\n}",
+      "delegationId": "c1335ea0-7fce-42c5-80ef-b2c9e6df6481",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "- **File and byte size reported in the files list**: `next.json`, size `73` bytes【\\u003cterminal\\u003e:5-7】  \n\n- **Distribution tag requested by the caller**: *not present in the captured stdout*  \n\n- **Distribution tag sent to the registry**: *not present in the captured stdout*  \n\nThe capture only contains the JSON summary of the package (name, version, and files list). No lines mention a requested or sent distribution tag, so that information is missing from this capture.",
+      "attempts": [
+        {
+          "delegationId": "c1335ea0-7fce-42c5-80ef-b2c9e6df6481",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 3,
+          "inputTokens": 1600,
+          "outputTokens": 327,
+          "usageComplete": true,
+          "tools": [
+            "read_file",
+            "search_text"
+          ],
+          "httpAttempts": 3,
+          "rateLimits": {
+            "observedAt": "2026-12-10T09:45:01.014Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 996,
+              "resetAt": "2026-12-10T09:50:46.614Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 6151,
+              "resetAt": "2026-12-10T09:45:14.881Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1730
+        }
+      ],
+      "turn": 1,
+      "review": {
+        "delegationId": "c1335ea0-7fce-42c5-80ef-b2c9e6df6481",
+        "turn": 1,
+        "model": "openai/gpt-oss-120b",
+        "taskKind": "terminal",
+        "verdict": "incorrect"
+      }
+    },
+    {
+      "task": "Keep your findings. Replace the evidence references with exactly two plain ASCII terminal:N citations, substituting actual single line numbers for N: one for the file row and one for the capture-scope header. No brackets or escaping.",
+      "terminalOutput": "capture: npm JSON stdout only; argv, stderr and registry requests were not recorded\n{\n  \"name\": \"example-canary\",\n  \"version\": \"1.0.0-next.2\",\n  \"files\": [\n    {\"path\": \"next.json\", \"size\": 73, \"mode\": 420}\n  ],\n  \"entryCount\": 1\n}",
+      "delegationId": "c1335ea0-7fce-42c5-80ef-b2c9e6df6481",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "- **File and byte size reported in the files list**: `next.json`, size `73` bytes — terminal:6, terminal:1  \n\n- **Distribution tag requested by the caller**: *not present in the captured stdout* — terminal:1, terminal:2  \n\n- **Distribution tag sent to the registry**: *not present in the captured stdout* — terminal:1, terminal:2",
+      "attempts": [
+        {
+          "delegationId": "c1335ea0-7fce-42c5-80ef-b2c9e6df6481",
+          "turn": 2,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 1371,
+          "outputTokens": 715,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "rateLimits": {
+            "observedAt": "2026-12-10T09:45:20.146Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 994,
+              "resetAt": "2026-12-10T09:53:58.546Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 6550,
+              "resetAt": "2026-12-10T09:45:31.021Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 2313
+        }
+      ],
+      "turn": 2,
+      "review": {
+        "delegationId": "c1335ea0-7fce-42c5-80ef-b2c9e6df6481",
+        "turn": 2,
+        "model": "openai/gpt-oss-120b",
+        "taskKind": "terminal",
+        "verdict": "incorrect"
+      }
+    }
+  ]
+}
