@@ -11476,6 +11476,8 @@ When both sides already have the same full question IDs but may list them in dif
 
 To test a lost paper identifier, exchange complete replies between each unordered pair of the 409 papers (83,436 possible pairs). A swap passes coverage in both directions exactly when the two sets of reply IDs match. Decimal positions admitted 16,904 such swaps. In 4,581 of them at least one verdict changed, for 11,390 wrong answers counting both directions. Paper-local prefixes admitted 122 swaps, of which 15 changed verdicts (34 wrong answers). Even a swap with identical verdicts attributes the evidence to a different paper. The five-character corpus-wide prefixes admitted zero swaps in this pinned set, at 2,597 additional reply tokens over the paper-local prefixes. These are exhaustive misplaced-reply scenarios. They give no estimate of worker error rates.
 
+For a coordinator receiving complete replies, every paper can use four characters on this snapshot. Raising the minimum paper-local width from one through five leaves 122, 5, 1, 0 and 0 accepted whole-paper swaps, respectively. The grouped reply costs are 4,408, 4,844, 5,462, 6,288 and 7,005 tokens. At four characters all 409 paper rosters are individually unambiguous and distinct from each other, saving 717 tokens against five characters. A partial reply has a different risk. Fourteen four-character prefixes belong to multiple papers, and three of those prefixes have both recorded verdicts. A coordinator receiving one such answer still needs the paper identity or a longer identifier.
+
 Set `MINIONS_QASPER` to the pinned QASPER v0.3 test archive and run from an environment where Node can resolve `js-tiktoken` 1.0.21.
 
 ```python
@@ -11568,6 +11570,27 @@ function swapStudy(keyFor) {
   }
   return [acceptedPairs, changedPairs, wrongAnswers];
 }
+for (let floor = 1; floor <= globalWidth; floor++) {
+  let tokens = 0, maxWidth = 0;
+  for (const rows of packets) {
+    const width = Math.max(floor, prefixWidth(rows.map(([id]) => id)));
+    maxWidth = Math.max(maxWidth,width);
+    const groups = [[], []];
+    for (const [id,flag] of rows.slice().reverse()) groups[Number(flag)].push(id.slice(0,width));
+    tokens += size(groups);
+  }
+  const swaps = swapStudy((id,i,width) => id.slice(0, Math.max(width,floor)));
+  console.log('floor, max width, tokens, accepted swaps', floor, maxWidth, tokens, swaps[0]);
+}
+const owners = new Map();
+for (const rows of packets) for (const [id,flag] of rows) {
+  const prefix = id.slice(0,4);
+  if (!owners.has(prefix)) owners.set(prefix, []);
+  owners.get(prefix).push(flag);
+}
+const shared = [...owners.values()].filter(flags => flags.length > 1);
+console.log('shared four-character prefixes, conflicting verdicts', shared.length,
+            shared.filter(flags => new Set(flags).size > 1).length);
 console.log('swaps', swapStudy((id,i) => String(i)),
             swapStudy((id,i,width) => id.slice(0,width)), swapStudy(id => id.slice(0,globalWidth)));
 console.log(globalWidth, widths, localTokens, globalTokens);
