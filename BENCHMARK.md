@@ -52469,6 +52469,85 @@ for (const [mode, replies] of Object.entries(packets)) {
 subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(packets).encode(), check=True)
 ```
 
+### How many citation replies fit a worker output budget?
+
+The largest directory in the Python documentation scan takes 94,169 tokens to return in one indexed reply with a starting offset. Splitting each oversized range in half until both halves fit lets workers return all 21,714 destinations under each tested cap. Each reply carries its directory, zero-based starting position, filename table and fragment stream. The coordinator reconstructed each directory in discovery order even when every reply arrived in reverse order.
+
+| Content-token cap per reply | Replies | Total content tokens | Largest reply |
+| --- | ---: | ---: | ---: |
+| Unbounded | 12 | 145,139 | 94,169 |
+| 8,192 | 31 | 154,847 | 8,027 |
+| 2,048 | 108 | 163,502 | 2,047 |
+| 512 | 509 | 175,873 | 512 |
+
+At a 2,048-token cap, bisection added 18,363 content tokens across the archive compared with the same unbounded format. These measurements cover compact JSON plus a final LF per reply. Prompts, message envelopes and inference are outside the measurement. Reverse-order reconstruction assumes all replies eventually arrive.
+
+Continue the pinned Python documentation scan with the tokenizer directory as the second argument.
+
+```python
+import json, subprocess
+groups = defaultdict(list)
+for path, fragment in tickets:
+    directory, name = posixpath.split(path.removeprefix("python-3.12.0-docs-html/"))
+    groups[directory].append((name, fragment))
+counter = r"""
+const assert = require('node:assert/strict');
+const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const encoder = require(process.argv[1]).getEncoding('o200k_base');
+const cache = new Map();
+for (const limit of [Infinity, 8192, 2048, 512]) {
+  let replies = 0, total = 0, largest = 0;
+  for (const [directory, rows] of Object.entries(groups)) {
+    const packets = [];
+    function split(start, end) {
+      const key = JSON.stringify([directory, start, end]);
+      if (!cache.has(key)) {
+        const names = new Map(), stream = [];
+        let previous = null;
+        for (const [name, fragment] of rows.slice(start, end)) {
+          if (!names.has(name)) names.set(name, names.size);
+          if (name !== previous) stream.push(names.get(name));
+          stream.push(fragment);
+          previous = name;
+        }
+        const body = JSON.stringify([directory, start, [...names.keys()], stream]) + '\n';
+        cache.set(key, {body, tokens: encoder.encode(body).length});
+      }
+      const packet = cache.get(key);
+      if (packet.tokens <= limit) {
+        packets.push(packet.body);
+        replies++;
+        total += packet.tokens;
+        largest = Math.max(largest, packet.tokens);
+      } else {
+        assert(end - start > 1, 'single citation exceeds cap');
+        const middle = Math.floor((start + end) / 2);
+        split(start, middle);
+        split(middle, end);
+      }
+    }
+    split(0, rows.length);
+    const restored = [];
+    for (const body of packets.reverse()) {
+      const [scope, offset, names, stream] = JSON.parse(body);
+      assert.equal(scope, directory);
+      let index = offset, name;
+      for (const item of stream) {
+        if (typeof item === 'number') name = names[item];
+        else {
+          assert(name !== undefined && restored[index] === undefined);
+          restored[index++] = [name, item];
+        }
+      }
+    }
+    assert.deepEqual(restored, rows);
+  }
+  console.log(limit, replies, total, largest);
+}
+"""
+subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(groups).encode(), check=True)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
