@@ -17678,6 +17678,43 @@ assert gaps == {0: 1321, 1: 58}
 print(sorted(gaps.items()), [(t, needed(prefix,t), needed(best,t)) for t in (1847500,1847777,1847778,1848000)])
 ```
 
+#### Which follow-up should go first when workers must rescan their rows?
+
+Suppose each worker retains its own route-direction rows and must scan all of them to answer a joint-count request. Charge one row visit per scanned record. The coordinator already knows each group's row count and interval width from the first replies. Across the same 1,379 thresholds, asking in descending order of **interval width per row** takes **5,177,688 row visits**, compared with **5,529,554** for widest interval first, a 6.4% reduction. The first request moves from CR-Worcester direction 1 to CR-Fitchburg direction 1. The change saves scans on 950 thresholds, costs more on 377 and ties on 52.
+
+This order minimizes total row visits among fixed orders when each initially undecided integer threshold counts once. At any point the number of thresholds still undecided is the width of the remaining total interval. An exact reply shrinks that width by its group's width regardless of the count it returns. Putting group A before B therefore avoids B's scan cost on A's width of thresholds; reversing them avoids A's cost on B's width. The larger width-to-cost ratio goes first. The replay checks the realized stopping point at every threshold and independently verifies the optimum by searching all remaining subsets. This models separate requests on prepartitioned data, with no shared scans or reuse across threshold queries. It measures row visits, not elapsed time.
+
+Continue the preceding replay:
+
+```python
+from fractions import Fraction
+from functools import cache
+
+cost = [first[key][0] for key in keys]
+width = [hi-lo for lo, hi in limits]
+by_rate = sorted(range(len(keys)), key=lambda i: (-Fraction(width[i], cost[i]), keys[i]))
+
+def scan_work(sequence):
+    intervals = [after(sequence[:k]) for k in range(len(sequence)+1)]
+    sums = [sum(cost[i] for i in sequence[:k]) for k in range(len(sequence)+1)]
+    return [sums[needed(intervals,t)] for t in range(low0+1, high0+1)]
+
+@cache
+def optimal(remaining):
+    if not remaining:
+        return 0
+    undecided = sum(width[i] for i in remaining)
+    return min(cost[i]*undecided + optimal(remaining - {i}) for i in remaining)
+
+baseline = scan_work(order)
+weighted = scan_work(by_rate)
+assert sum(weighted) == optimal(frozenset(range(len(keys))))
+assert (sum(baseline), sum(weighted)) == (5529554, 5177688)
+print(sum(baseline), sum(weighted), sum(x<y for x,y in zip(weighted,baseline)),
+      sum(x>y for x,y in zip(weighted,baseline)))
+print(keys[order[0]], keys[by_rate[0]], sum(cost))
+```
+
 #### How small is an exact bicycle-flag handoff for a known trip roster?
 
 Suppose the parent already holds the trip IDs and their route IDs from this feed and asks a worker to fill in the bicycle column. A compact JSON object with a code for every trip took 1,659,507 UTF-8 bytes. Sending the most frequent code for each of 371 routes plus the 286 trip-specific exceptions took 17,965 bytes (98.9% smaller). Decoding the serialized packet reproduced all 97,969 flags, including the unspecified ones. The parent should apply the default only to a trip on the agreed roster. A new trip on a familiar route needs a fresh lookup. The measurement covers the response body and assumes both sides already have the pinned feed identity and roster.
