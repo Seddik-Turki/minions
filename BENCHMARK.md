@@ -9557,6 +9557,72 @@ for name, digest in sorted(pins.items()):
 print(dict(counts))
 ```
 
+#### Can an old line number pass a quote check after its excerpt moves?
+
+In pip 20.0, line 1012 of `pip/_internal/index/package_finder.py` returns `None` under `if not version:`. In pip 20.1, line 1012 still contains exactly the same indented `return None`, but now belongs to an `except ValueError:` branch. The original three-line excerpt appears once in the new file, at line 1015. A reviewer checking only the quoted line at the old coordinate would accept a different branch.
+
+Across 26 adjacent pinned upgrades, there were 5,351 citations where the quoted return and its two physical neighbors formed a unique excerpt in the old member. On the next release, 3,403 excerpts matched uniquely at the old line and 1,661 matched uniquely elsewhere in the same member. Of those 1,661 relocations, **30** still had the exact central quote at the stale coordinate. Two excerpts acquired multiple matches, 159 disappeared from a surviving member, and 126 lost the member path itself. The search covers exact three-line text at the same path. A relocated excerpt gives the reviewer a candidate to inspect; verifying behavior across releases requires more evidence.
+
+Run from the checkout with the pinned wheel directory. Each adjacent upgrade counts separately. A citation needs both physical neighbors, including a real blank line where present. File boundaries supply no synthetic lines.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+def version(name):
+    return tuple(map(int, name.split("-")[1].split(".")))
+
+def index(wheel):
+    members = {}
+    with ZipFile(wheel) as z:
+        for path in z.namelist():
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            lines = z.read(path).replace(b"\r\n", b"\n").split(b"\n")
+            if lines[-1] == b"":
+                lines.pop()
+            quotes, excerpts = {}, defaultdict(list)
+            for i, line in enumerate(lines):
+                if line.strip() == b"return None":
+                    quotes[i+1] = line
+                    if 0 < i < len(lines)-1:
+                        excerpts[tuple(lines[i-1:i+2])].append(i+1)
+            members[path] = quotes, excerpts
+    return members
+
+counts = Counter()
+example = None
+old = {}
+for name in sorted(pins, key=version):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    new = index(wheel)
+    for path, (_, excerpts) in old.items():
+        for excerpt, origins in excerpts.items():
+            if len(origins) != 1:
+                continue
+            line, = origins
+            if path not in new:
+                counts["member absent"] += 1
+                continue
+            quotes, target = new[path]
+            matches = target.get(excerpt, [])
+            if len(matches) == 1:
+                label = "same line" if matches[0] == line else "relocated"
+            else:
+                label = "ambiguous" if matches else "excerpt absent"
+            counts[label] += 1
+            if label == "relocated" and quotes.get(line) == excerpt[1]:
+                counts["old line still quotes same text"] += 1
+                if example is None:
+                    example = (name, path, line, matches[0])
+    old = new
+print(dict(counts), example)
+```
+
 #### How often does a removed wheel member have several byte-identical destinations?
 
 A release reviewer can delegate a candidate path for inspection when a member disappears. Across 26 adjacent pairs of the 27 pinned pip wheels, 535 member paths disappeared from one release to the next. For 384, no newly added path had the same uncompressed payload. For 123 there was one candidate, for 25 there were two, for one there were three, and for two there were four. The 151 removed paths with a match generated 184 possible source-destination pairs. These counts cover the entire wheel, including versioned distribution metadata. Each removal counts once per transition.
