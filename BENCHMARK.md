@@ -75031,6 +75031,8 @@ Across the 26 upgrades, 31,667 top-level function occurrences matched their pred
 
 The 1,883 changed excerpts at unchanged coordinates would pass a range-only check. These counts include vendored Python files and repeat the comparison for each adjacent release. The match excludes added, removed, renamed and multiply defined names, methods, and nested functions. The citation starts at the function definition line, so it does not cover preceding decorators or surrounding module changes. Reusing the excerpt establishes what text a worker can cite; a behavior review may still need those other changes.
 
+**Decorator review.** Among the 26,474 pairs with identical excerpts, 18 had a different ordered list of decorator expressions. Another 15 changed both the excerpt and the decorators. For example, from pip 24.1 to 24.2, `pip/_internal/utils/packaging.py:get_requirement` kept exactly the same definition lines while its `functools.lru_cache` argument changed from `maxsize=512` to `maxsize=2048`. A worker asked to review caching needs the decorator lines as evidence. The comparison ignores formatting and compares expression syntax; resolving decorator names and measuring runtime effects are separate tasks.
+
 Run this replay from the package root with the pinned wheel directory as the argument.
 
 ```python
@@ -75048,6 +75050,7 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
 cache, previous = {}, {}
 counts = Counter()
+decorator_counts = Counter()
 for wheel in wheels:
     assert sha256(wheel.read_bytes()).hexdigest() == pins[wheel.name]
     current = {}
@@ -75063,14 +75066,21 @@ for wheel in wheels:
                 starts = [0, *(m.end() for m in re.finditer(rb"\r\n|\r|\n", raw)), len(raw)]
                 nodes = [n for n in ast.parse(raw).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
                 multiplicity = Counter(n.name for n in nodes)
-                cache[digest] = {n.name: (n.lineno, n.end_lineno, sha256(raw[starts[n.lineno-1]:starts[n.end_lineno]]).digest())
-                                 for n in nodes if multiplicity[n.name] == 1}
+                records = {}
+                for n in nodes:
+                    if multiplicity[n.name] == 1:
+                        excerpt = raw[starts[n.lineno-1]:starts[n.end_lineno]]
+                        decorators = tuple(ast.dump(d, include_attributes=False) for d in n.decorator_list)
+                        records[n.name] = n.lineno, n.end_lineno, sha256(excerpt).digest(), decorators
+                cache[digest] = records
             for name, record in cache[digest].items():
                 current[path, name] = (digest, record)
     for key in previous.keys() & current.keys():
-        old_file, (a, b, old_excerpt) = previous[key]
-        new_file, (c, d, new_excerpt) = current[key]
+        old_file, (a, b, old_excerpt, old_decorators) = previous[key]
+        new_file, (c, d, new_excerpt, new_decorators) = current[key]
         counts[old_file == new_file, old_excerpt == new_excerpt, (a,b) == (c,d)] += 1
+        decorator_counts[old_excerpt == new_excerpt, old_decorators == new_decorators] += 1
     previous = current
 print(sorted(counts.items()))
+print(sorted(decorator_counts.items()))
 ```
