@@ -1,9 +1,12 @@
+import base64
+from datetime import date
 from io import StringIO
 from pathlib import Path
 import runpy
 import unittest
 
-audit = runpy.run_path(str(Path(__file__).with_name("audit-csv-cursor.py")))["audit"]
+cursor = runpy.run_path(str(Path(__file__).with_name("audit-csv-cursor.py")))
+audit = cursor["audit"]
 
 
 class CursorTest(unittest.TestCase):
@@ -20,6 +23,21 @@ class CursorTest(unittest.TestCase):
                      "id,time\nx,2025-01-01T00:00:00Z\nx,2025-01-01T00:00:01Z\n"]:
             with self.subTest(text=text), self.assertRaises(ValueError):
                 audit(StringIO(text), "time", "id", 1)
+
+    def test_weekly_routes_use_utc_and_preserve_empty_weeks(self):
+        rows = ("id,t,owner\na,2025-01-06T00:30:00+01:00,2024-01-01T00:00:00Z\n"
+                "b,2025-01-05T23:59:00Z,2024-01-01T00:00:00Z\n"
+                "c,2025-01-13T00:00:00Z,2024-06-01T00:00:00Z\n")
+        sunday = date(2025, 1, 5)
+        def export(start, weeks):
+            return cursor["weekly_routes"](StringIO(rows), "t", "id", "owner", start, weeks)
+        result = export(sunday, 3)
+        self.assertEqual(result[:4], ["2024-01-01", 153, sunday.isoformat(), 3])
+        self.assertEqual(base64.b64decode(result[4]), bytes([1, 1, 0, 1, 153, 1]))
+        self.assertEqual(base64.b64decode(export(date(2025, 1, 12), 1)[4]), bytes([0]))
+        for start, weeks in [(date(2025, 1, 6), 1), (sunday, 0)]:
+            with self.assertRaises(ValueError):
+                export(start, weeks)
 
     def test_whole_groups(self):
         text = "id,time\n" + "".join(

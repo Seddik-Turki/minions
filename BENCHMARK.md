@@ -52499,6 +52499,8 @@ When a coordinator knows its query horizon, request the starting Sunday and week
 
 At four weeks the range exchange was smaller for every starting date. At 52 weeks the previous comparison favored loading the full index over making 52 separate calls; the range exchange was cheaper than either for all 93 windows. At 144 weeks the reply is identical to the full index, and the explicit start and count add seven request tokens. This comparison assumes the horizon is known before dispatch and the snapshot stays fixed. It measures routing message bodies only.
 
+Export the same packet directly with `python bench/audit-csv-cursor.py catalog.csv --time-column updated --id-column id --partition-time-column time --weekly-routes 2025-01-05 13`. The first argument to `--weekly-routes` is the Sunday ending the first requested UTC week. Every source row contributes to the occurrence-date anchor and span. Requested weeks with no matching records get an explicit zero count. The caller supplies the fixed snapshot, including its coverage period.
+
 Continue the preceding replay. Decode every range and check its requested dates against the source index, including empty weeks.
 
 ```python

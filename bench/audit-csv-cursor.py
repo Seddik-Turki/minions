@@ -1,12 +1,14 @@
 """Audit timestamp-only pagination of a fixed CSV snapshot."""
 import argparse
+import base64
 from bisect import bisect_right
 from collections import Counter, defaultdict
 import csv
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import json
 from itertools import groupby
 import re
+import sys
 
 STAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", re.ASCII)
 
@@ -35,10 +37,7 @@ def whole_group_plan(times, page_size):
             "pages": None if oversized else pages + int(used > 0)}
 
 
-def audit(source, time_column, id_column, page_size, list_skipped=False, *, whole_groups=False,
-          partition_time_column=None):
-    if page_size < 1:
-        raise ValueError("Page size must be positive")
+def records(source, time_column, id_column, partition_time_column):
     reader = csv.reader(source, strict=True)
     header = next(reader, [])
     for name in (time_column, id_column, partition_time_column):
@@ -48,8 +47,7 @@ def audit(source, time_column, id_column, page_size, list_skipped=False, *, whol
             raise ValueError(f"Expected exactly one column named {name!r}")
     time_index, id_index = header.index(time_column), header.index(id_column)
     partition_index = header.index(partition_time_column) if partition_time_column is not None else None
-    day_counts = defaultdict(Counter)
-    rows, seen = [], set()
+    seen = set()
     for row in reader:
         if not row:
             continue
@@ -59,11 +57,51 @@ def audit(source, time_column, id_column, page_size, list_skipped=False, *, whol
         if not key or key in seen:
             raise ValueError(f"Empty or repeated ID at line {reader.line_num}: {key!r}")
         stamp = utc_timestamp(raw, reader.line_num)
-        if partition_index is not None:
-            owner = utc_timestamp(row[partition_index], reader.line_num).date().isoformat()
-            day_counts[owner][stamp.date().isoformat()] += 1
-        rows.append((stamp, key))
+        owner = utc_timestamp(row[partition_index], reader.line_num).date() if partition_index is not None else None
         seen.add(key)
+        yield stamp, key, owner
+
+
+def weekly_routes(source, time_column, id_column, partition_column, first_sunday, weeks):
+    if first_sunday.weekday() != 6 or weeks < 1:
+        raise ValueError("Weekly routes require a UTC Sunday and a positive week count")
+    first = first_sunday.toordinal()
+    if first + 7 * (weeks - 1) > date.max.toordinal():
+        raise ValueError("Requested weeks exceed the calendar")
+    by_week = defaultdict(set)
+    low = high = None
+    for stamp, _, owner in records(source, time_column, id_column, partition_column):
+        day = owner.toordinal()
+        low = day if low is None else min(day, low)
+        high = day if high is None else max(day, high)
+        index = (stamp.date().toordinal() - first + 6) // 7
+        if 0 <= index < weeks:
+            by_week[index].add(day)
+    if low is None:
+        raise ValueError("An empty snapshot has no partition date anchor")
+    data = bytearray()
+    for index in range(weeks):
+        days = sorted(by_week.get(index, ()))
+        values = [len(days)] + [b-a for a,b in zip([low-1] + days, days)]
+        for value in values:
+            while value >= 128:
+                data.append(128 + value % 128)
+                value //= 128
+            data.append(value)
+    return [date.fromordinal(low).isoformat(), high-low+1, first_sunday.isoformat(),
+            weeks, base64.b64encode(data).decode("ascii")]
+
+
+def audit(source, time_column, id_column, page_size, list_skipped=False, *, whole_groups=False,
+          partition_time_column=None):
+    if page_size < 1:
+        raise ValueError("Page size must be positive")
+    day_counts = defaultdict(Counter)
+    rows = []
+    for stamp, key, owner in records(source, time_column, id_column, partition_time_column):
+        rows.append((stamp, key))
+        if owner is not None:
+            day_counts[owner.isoformat()][stamp.date().isoformat()] += 1
     rows.sort()
     times = [stamp for stamp, key in rows]
     start = pages = skipped = 0
@@ -82,7 +120,7 @@ def audit(source, time_column, id_column, page_size, list_skipped=False, *, whol
         result["skippedIds"] = skipped_ids
     if whole_groups:
         result["wholeGroups"] = whole_group_plan(times, page_size)
-    if partition_index is not None:
+    if partition_time_column is not None:
         result["partitionDayCounts"] = {owner: dict(sorted(counts.items()))
                                         for owner, counts in sorted(day_counts.items())}
     return result
@@ -93,17 +131,33 @@ if __name__ == "__main__":
     parser.add_argument("csv_file")
     parser.add_argument("--time-column", required=True)
     parser.add_argument("--id-column", required=True)
-    parser.add_argument("--page-size", type=int, required=True)
+    parser.add_argument("--page-size", type=int)
     parser.add_argument("--list-skipped", action="store_true")
     parser.add_argument("--whole-groups", action="store_true",
                         help="report whether complete timestamp groups fit the page limit")
     parser.add_argument("--partition-time-column", metavar="COLUMN",
                         help="group counts by this column's UTC day and then by --time-column's UTC day")
+    parser.add_argument("--weekly-routes", nargs=2, metavar=("FIRST_SUNDAY", "WEEKS"),
+                        help="export a packed occurrence-date routing packet for the given update weeks")
     args = parser.parse_args()
+    if args.weekly_routes:
+        if not args.partition_time_column or args.page_size is not None or args.list_skipped or args.whole_groups:
+            parser.error("--weekly-routes requires --partition-time-column and excludes pagination options")
+    elif args.page_size is None:
+        parser.error("--page-size is required for pagination")
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
-            report = audit(source, args.time_column, args.id_column, args.page_size, args.list_skipped,
-                           whole_groups=args.whole_groups, partition_time_column=args.partition_time_column)
+            if args.weekly_routes:
+                start, count = args.weekly_routes
+                report = weekly_routes(source, args.time_column, args.id_column, args.partition_time_column,
+                                       date.fromisoformat(start), int(count))
+            else:
+                report = audit(source, args.time_column, args.id_column, args.page_size, args.list_skipped,
+                               whole_groups=args.whole_groups, partition_time_column=args.partition_time_column)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
-    print(json.dumps(report, separators=(",", ":")))
+    body = json.dumps(report, separators=(",", ":"))
+    if args.weekly_routes:
+        sys.stdout.buffer.write(body.encode("ascii") + b"\n")
+    else:
+        print(body)
