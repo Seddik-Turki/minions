@@ -76792,9 +76792,9 @@ A coordinator can preserve the previous release's eight reviewer assignments for
 
 Allow each reviewer up to 1% more source bytes than the largest fresh assignment on the later wheel. Keeping all surviving owners already fits on eight upgrades. On the other 18, move the largest file that fits from an overloaded reviewer to the lightest reviewer until the limit is met. All 26 then fit, with only **48 surviving path occurrences changing reviewers** across the comparisons. For pip 21.0, keeping owners initially puts 718,292 bytes on the busiest reviewer. Moving nine surviving files brings the peak to 605,064 bytes, below the 606,500-byte allowance.
 
-With zero extra bytes, this single-file rule stops short of the target on every upgrade, even though the fresh assignment demonstrates feasibility. It makes 251 surviving-path moves in that experiment. These are feasible assignments and measured move counts, without a claim of minimum moves. A surviving path can have changed contents and still need a new review. Carrying each repaired assignment forward across the entire release series would be a different experiment.
+With zero extra bytes, this single-file rule stops short of the target on every upgrade, even though the fresh assignment demonstrates feasibility. It makes 251 surviving-path moves in that experiment. These are feasible assignments and measured move counts, without a claim of minimum moves. A surviving path can have changed contents and still need a new review. In a second replay, each release inherits the actual repaired owners from its predecessor. With the same 1% allowance, all 26 upgrades still fit. The coordinator reassigns 53 surviving file occurrences across 46 distinct paths. Of the 53 handoffs, 26 have identical source bytes across the upgrade and 27 have changed bytes. Eight upgrades fit with no surviving path reassigned. The busiest transitions by handoff count are pip 24.1 and 25.2, with seven each. These counts represent ownership changes; whether workers retained useful review context was not measured.
 
-Run with the pinned wheel directory as the first argument and either 0 or 1 as the second. The verifier independently sums assigned source sizes after each repair.
+Run with the pinned wheel directory as the first argument and either 0 or 1 as the second. For the continuous series, use 1 and append `--carry` as the third argument. The verifier independently sums assigned source sizes after each repair.
 
 ```python
 import hashlib, runpy, sys
@@ -76806,7 +76806,11 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
 extra_percent = int(sys.argv[2])
 assert extra_percent in (0, 1)
+carry = sys.argv[3:] == ["--carry"]
+assert not sys.argv[3:] or (carry and extra_percent == 1)
 old = None
+moved_paths = set()
+unchanged_moves = 0
 rows = []
 for wheel in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
     path = Path(sys.argv[1]) / wheel
@@ -76814,6 +76818,8 @@ for wheel in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."
     with ZipFile(path) as archive:
         jobs = plan(archive, "pip/*.py", 8)["assignments"]
         fresh = {p: j["worker"] - 1 for j in jobs for p in j["members"]}
+        if carry:
+            fingerprints = {p: hashlib.sha256(archive.read(p)).digest() for p in fresh}
         size = {p: archive.getinfo(p).file_size for p in fresh}
     if old is not None:
         owners = {p: old[p] for p in fresh.keys() & old.keys()}
@@ -76846,14 +76852,25 @@ for wheel in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."
         assert set(owners) == set(fresh)
         assert loads == [sum(size[p] for p in owners if owners[p] == i) for i in range(8)]
         moved = sum(owners[p] != old[p] for p in owners.keys() & old.keys())
+        if carry:
+            changed_owners = {p for p in owners.keys() & old.keys() if owners[p] != old[p]}
+            moved_paths.update(changed_owners)
+            unchanged_moves += sum(fingerprints[p] == previous_fingerprints[p] for p in changed_owners)
         rows.append((wheel.split("-")[1], surviving, surviving-kept, initial_peak, cap, max(loads), moved))
-    old = fresh
+    old = owners if carry and old is not None else fresh
+    if carry:
+        previous_fingerprints = fingerprints
 print("transitions, surviving, fresh moves:", len(rows), sum(r[1] for r in rows), sum(r[2] for r in rows))
 print("initial fits, repaired fits:", sum(r[3] <= r[4] for r in rows), sum(r[5] <= r[4] for r in rows))
 print("largest initial overload:", max(rows, key=lambda r: r[3]/r[4]))
 print("largest final overload:", max(rows, key=lambda r: r[5]/r[4]))
 print("total repair moves:", sum(r[6] for r in rows))
-assert (len(rows), sum(r[1] for r in rows), sum(r[2] for r in rows)) == (26, 10866, 8605)
-assert (sum(r[3] <= r[4] for r in rows), sum(r[5] <= r[4] for r in rows),
-        sum(r[6] for r in rows)) == ((0, 0, 251) if extra_percent == 0 else (8, 26, 48))
+if carry:
+    assert all(r[5] <= r[4] for r in rows)
+    assert (len(rows), sum(r[1] for r in rows), sum(r[6] for r in rows),
+            len(moved_paths), unchanged_moves) == (26, 10866, 53, 46, 26)
+else:
+    assert (len(rows), sum(r[1] for r in rows), sum(r[2] for r in rows)) == (26, 10866, 8605)
+    assert (sum(r[3] <= r[4] for r in rows), sum(r[5] <= r[4] for r in rows),
+            sum(r[6] for r in rows)) == ((0, 0, 251) if extra_percent == 0 else (8, 26, 48))
 ```
