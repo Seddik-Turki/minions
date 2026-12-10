@@ -50585,10 +50585,13 @@ Continue the preceding catalog replay:
 import json
 
 traffic = Counter()
+bodies = defaultdict(Counter)
 def send(kind, obj):
     wire = (json.dumps(obj, separators=(",", ":")) + "\n").encode()
     traffic[kind, "messages"] += 1
     traffic[kind, "bytes"] += len(wire)
+    if isinstance(kind, tuple):
+        bodies[kind][wire.decode("utf-8")] += 1
     return json.loads(wire)
 
 cutoffs = (0, 1, 2, 3, 4, 8)
@@ -50659,6 +50662,47 @@ for k, row in zip(cutoffs, expected, strict=True):
     later = traffic[(k,"request"), "bytes"] + traffic[(k,"reply"), "bytes"]
     assert (initial, exchanges, later) == row
     print(k, initial, exchanges, later, initial + later)
+```
+
+#### How many tokens do the six-hour worker exchanges use?
+
+Tokenizing each request and reply separately with `o200k_base` preserves the byte-based ordering of the six tested policies. The bounds-only first round (cutoff 0) used 18,558 body tokens. Sending lists up to three IDs used 28,154 body tokens and finished without follow-ups on this catalog.
+
+| Local candidate cutoff | Initial reply tokens | Follow-up request tokens | Follow-up reply tokens | Total body tokens | Largest single reply |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 13,290 | 2,035 | 3,233 | 18,558 | 21 |
+| 1 | 23,810 | 85 | 248 | 24,143 | 21 |
+| 2 | 26,783 | 10 | 40 | 26,833 | 32 |
+| 3 | 28,154 | 0 | 0 | 28,154 | 44 |
+| 4 | 28,760 | 0 | 0 | 28,760 | 55 |
+| 8 | 29,882 | 0 | 0 | 29,882 | 102 |
+
+A host can use the exchange counts to test its own framing costs. For example, cutoff 1 adds 5,585 body tokens and avoids 390 exchanges relative to cutoff 0. If each additional request–reply exchange carries the same extra overhead, cutoff 1 becomes cheaper than cutoff 0 above 14.32 tokens per avoided exchange (5,585 / 390, rounded). No provider calls, billing, or host overhead were measured here.
+
+Continue the preceding replay with Node able to resolve `js-tiktoken@1.0.21`. Each counted body includes its final LF. Identical bodies are encoded once and charged at their observed frequency.
+
+```python
+import subprocess
+
+unique = sorted({body for histogram in bodies.values() for body in histogram})
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const messages = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(messages.map(body => enc.encode(body).length)));
+"""
+result = subprocess.run(["node", "-e", counter], input=json.dumps(unique),
+                        text=True, capture_output=True, check=True)
+length = dict(zip(unique, json.loads(result.stdout), strict=True))
+for k in cutoffs:
+    def tokens(kind):
+        return sum(length[body] * n for body, n in bodies[k, kind].items())
+    first, request, reply = (tokens(kind) for kind in ("initial", "request", "reply"))
+    peak = max(length[body] for kind in ("initial", "reply") for body in bodies[k, kind])
+    expected = {0:(13290,2035,3233,21), 1:(23810,85,248,21), 2:(26783,10,40,32),
+                3:(28154,0,0,44), 4:(28760,0,0,55), 8:(29882,0,0,102)}
+    assert (first, request, reply, peak) == expected[k]
+    print(k, first, request, reply, first + request + reply, peak)
 ```
 
 #### Which events must a worker retain if the minimum depth can change?
