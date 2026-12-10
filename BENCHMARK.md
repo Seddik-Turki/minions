@@ -82414,3 +82414,52 @@ with tempfile.TemporaryDirectory() as tmp:
         assert [total[k] for k in ("matched", "separate", "absent", "incomplete")] == (
             [296035, 1, 11379, 2357] if j == 1 else [308781, 764, 227, 0])
 ```
+
+#### Is a missing carrier–destination pair new to the export or returning after a gap?
+
+A worker flags every carrier–destination pair that appears this month but was absent last month. Across February through December this produces 991 flagged flight rows. Grouping by month, carrier and destination reduces that queue to 107 investigations. Of those, 37 are returning pairs accounting for 388 flights. The remaining 70 are first appearances in this export, covering 603 flights. January initializes the history; the data cannot establish whether a carrier had served a destination before 2013.
+
+| Prior months searched | Flagged flights with an earlier matching pair |
+| ---: | ---: |
+| 1 | 0 |
+| 2 | 117 |
+| 3 | 139 |
+| 4 | 268 |
+| 6 | 293 |
+| 10 | 388 |
+
+The coordinator can retain the last observed month per pair instead of sending the full history to every worker. It must classify this month's queue before updating that index. For example, `9E`–`MEM` appears in January and returns in November with two flights. A nine-month window would still miss that prior observation. The replay checks index decisions against direct scans of earlier months. Pass the pinned flights CSV as the first argument.
+
+```python
+import csv
+import hashlib
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+months = defaultdict(Counter)
+with source.open(newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):
+        months[int(row["month"])][row["carrier"], row["dest"]] += 1
+last = {}
+events, flights = Counter(), Counter()
+examples = {}
+for m in range(1, 13):
+    for pair, n in months[m].items():
+        if m > 1 and pair not in months[m-1]:
+            age = m - last[pair] if pair in last else None
+            events[age] += 1
+            flights[age] += n
+            examples.setdefault(age, (pair, last.get(pair), m, n))
+            for k in (1, 2, 3, 6, 11):
+                in_window = any(pair in months[i] for i in range(max(1, m-k), m))
+                assert in_window == (age is not None and age <= k)
+    last.update(dict.fromkeys(months[m], m))
+print(events, flights, examples)
+assert (sum(events.values()), sum(flights.values())) == (107, 991)
+assert (events[None], flights[None]) == (70, 603)
+for k in (1, 2, 3, 4, 6, 10):
+    print(k, sum(n for age, n in flights.items() if age is not None and age <= k))
+```
