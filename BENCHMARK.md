@@ -77408,6 +77408,9 @@ from email.parser import BytesParser
 from collections import Counter
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 stats = Counter()
+from collections import defaultdict
+audit = Counter()
+seen = defaultdict(list)
 previous = None
 for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
     version = name.split("-")[1]
@@ -77428,6 +77431,20 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
             current[field] = archive.read(candidates[0])
             stats["under licenses" if candidates[0].startswith(root+"licenses/") else "direct"] += 1
         stats["with declarations" if declared else "without declarations"] += 1
+    by_name = defaultdict(list)
+    for field, data in current.items():
+        by_name[field.rsplit("/", 1)[-1]].append((field, data))
+        seen[data].append((version, field))
+    for group in by_name.values():
+        if len(group) > 1:
+            audit["ambiguous occurrences"] += len(group)
+            audit["ambiguous groups"] += 1
+            if len({data for _, data in group}) > 1:
+                audit["ambiguous content occurrences"] += len(group)
+            chosen = min(group)[1]
+            audit["lexical wrong body"] += sum(data != chosen for _, data in group)
+    audit["per-release distinct bodies"] += len(set(current.values()))
+    audit["all bytes"] += sum(map(len, current.values()))
     if previous is not None:
         edited = sorted(k for k in current.keys() & previous.keys() if current[k] != previous[k])
         stats["shared"] += len(current.keys() & previous.keys())
@@ -77441,4 +77458,16 @@ print(stats)
 assert stats["shared"] == 115 and stats["edited"] == 17
 assert (stats["edits on stable lists"], stats["stable lists with edits"]) == (13, 11)
 assert (stats["under licenses"], stats["direct"], stats["undeclared direct LICENSE.txt"]) == (116, 23, 6)
+assert audit == {"all bytes": 490733, "per-release distinct bodies": 134,
+                 "ambiguous occurrences": 88, "ambiguous content occurrences": 88,
+                 "lexical wrong body": 78, "ambiguous groups": 10}
+assert (len(seen), sum(map(len, seen))) == (40, 222554)
 ```
+
+### Can a reviewer identify a declared file by basename alone?
+
+Within individual wheels, 88 of the 139 declared file occurrences shared a basename with another declaration. All ten groups of colliding names contained at least two different file bodies. Selecting the lexicographically first declared path for each basename would return the wrong bytes for 78 occurrences, even though the archive and release were correct.
+
+Keeping the complete declared path for attribution still allows content reuse. The 139 occurrences contain 134 distinct bodies when counted separately per release and only 40 across the full series. Reading each exact body once across releases would cover 222,554 source bytes instead of 490,733 bytes across all occurrences. This assumes a reusable finding depends only on those bytes. A worker checking which package declared a file must preserve each release and path. These are input body sizes, excluding the cache index and file references, with no measured effect on tokens or review time.
+
+The preceding replay compares original bytes for every declaration. Its basename control uses case-sensitive filenames and considers only files declared in the same wheel.
