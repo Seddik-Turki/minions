@@ -12084,6 +12084,54 @@ print(dict(counts))
 PY
 ```
 
+### Would referencing text in the answer shrink a citation packet?
+
+Sending a UTF-16 start and end offset in place of an excerpt already quoted in the answer reduced 84 serialized answer-and-citation packets from 29,497 to 29,198 tokens. The saving was 299 tokens (1.0%). Seventeen packets shrank, 64 stayed the same and three grew. The decoder reconstructed every source row, including file, line, text and any truncation marker. The 31 references always pointed into the answer carried in that same packet.
+
+This experiment used compact JSON with one final LF per packet and `js-tiktoken` 1.0.21 with `o200k_base`. The end offset is exclusive. It measures the two data fields only. The worker API continues to return literal excerpts.
+
+```sh
+node - <<'JS'
+const {execFileSync} = require('node:child_process');
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const revision = 'e0234f62cddf7aff38b7b8e15b7727028aee184c';
+const files = execFileSync('git',['ls-tree','-r','--name-only',revision,'--','bench/receipts'],
+  {encoding:'utf8'}).trim().split('\n').filter(path => path.endsWith('.json'));
+let packets=0, references=0, smaller=0, equal=0, larger=0, literalTokens=0, referenceTokens=0;
+const tokens = packet => enc.encode(JSON.stringify(packet)+'\n').length;
+function visit(value) {
+  if (!value || typeof value !== 'object') return;
+  const {answer,sourceLines} = value;
+  if (typeof answer === 'string' && Array.isArray(sourceLines) &&
+      sourceLines.some(row => typeof row?.text === 'string' && row.text.trim())) {
+    const encoded = sourceLines.map(row => {
+      if (typeof row?.text !== 'string' || !row.text.trim()) return row;
+      const start = answer.indexOf(row.text);
+      if (start < 0) return row;
+      assert(!Object.hasOwn(row,'answerRange'));
+      const {text,...citation} = row;
+      references++;
+      return {...citation, answerRange:[start,start+text.length]};
+    });
+    const packet = JSON.parse(JSON.stringify({answer, sourceLines:encoded}));
+    const restored = packet.sourceLines.map(row => {
+      if (!row?.answerRange) return row;
+      const {answerRange,...citation} = row;
+      return {...citation, text:packet.answer.slice(...answerRange)};
+    });
+    assert.deepEqual(restored,sourceLines);
+    const a=tokens({answer,sourceLines}), b=tokens(packet);
+    packets++; literalTokens+=a; referenceTokens+=b;
+    if (b<a) smaller++; else if (b>a) larger++; else equal++;
+  }
+  for (const child of Object.values(value)) visit(child);
+}
+for (const path of files) visit(JSON.parse(execFileSync('git',['show',revision+':'+path],{maxBuffer:16*1024*1024})));
+console.log({packets,references,smaller,equal,larger,literalTokens,referenceTokens});
+JS
+```
+
 ## Did smaller tool results also save tokens in the matched Claude Code sessions?
 
 Pair runs by fixture and repeat. For each baseline, 16 pairs passed strict grading on both sides. Requiring complete parent tool traffic on both sides leaves one small-fixture pair, four large-fixture pairs and two late-evidence pairs. The other nine passing pairs still contribute to the token-only comparison. The transcript reader can report a partial byte sum when a call lacks a result, so this replay checks the completeness flag before comparing bytes.
