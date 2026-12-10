@@ -6083,6 +6083,16 @@ At 24 hours, the archive contained no qualifying monthly streak. Looking for a b
 Append this block to the first sustained-alert replay.
 
 ```python
+import json
+from collections import defaultdict
+traffic = defaultdict(list)
+
+def exchange(body, truth, month, day):
+    m, d, *wanted = json.loads(json.dumps(body))
+    assert m == month and d == day
+    hours = [24*(d-1)+off for off in (wanted or range(24))]
+    return hours, ''.join('1' if truth[h] else '0' for h in hours)
+
 plan = runpy.run_path('bench/plan-streak-evidence.py')['plan']
 for threshold in (6, 24):
     costs = {field: Counter() for field in ('pivotalIds', 'confirmIds', 'clearIds')}
@@ -6102,8 +6112,18 @@ for threshold in (6, 24):
                         break
                     requested = result[field]
                     assert requested and all(rows[h][1] is None for h in requested)
-                    for h in requested:
-                        rows[h][1] = truth[h]
+                    day = start // 24 + 1
+                    offsets = [h-start for h in requested]
+                    head = [month, day]
+                    request = head if offsets == list(range(24)) else head + offsets
+                    hours, reply = exchange(request, truth, month, day)
+                    assert hours == requested
+                    traffic[threshold, field].append([request, reply])
+                    if field == 'pivotalIds' and rounds == 0:
+                        _, full = exchange(head, truth, month, day)
+                        traffic[threshold, 'wholeDay'].append([head, full])
+                    for h, bit in zip(hours, reply, strict=True):
+                        rows[h][1] = bit == '1'
                     rounds += 1
                     cost['hours'] += len(requested)
                 cost['outagesRetried'] += rounds > 0
@@ -6114,6 +6134,41 @@ for threshold in (6, 24):
                 24:[(4365,184,1),(4345,184,1),(235,235,6)]}
     assert actual == expected[threshold]
     print(threshold, actual)
+```
+
+### Do fewer BGL evidence lookups also cost fewer handoff tokens?
+
+Compare adaptive requests with a compact request for the whole missing day. Both sides know the year, archive and UTC ordering. A JSON array containing month and day requests all 24 hours. Appending hour offsets requests just those positions, in order. The worker returns a JSON string of zeroes and ones. Each request and reply is separately tokenized with a final LF.
+
+| Threshold | Requested hours | Request tokens | Reply tokens | Total |
+| --- | --- | ---: | ---: | ---: |
+| 6 | Whole day or all pivotal hours | 625 | 1,250 | 1,875 |
+| 6 | Smallest set that could confirm | 8,223 | 1,978 | 10,201 |
+| 6 | Smallest set that could clear | 2,420 | 777 | 3,197 |
+| 24 | Whole day | 920 | 1,840 | 2,760 |
+| 24 | All pivotal hours | 2,690 | 1,837 | 4,527 |
+| 24 | Smallest set that could confirm | 3,034 | 1,834 | 4,868 |
+| 24 | Smallest set that could clear | 1,645 | 705 | 2,350 |
+
+At six hours, checking for a break first read 670 flags instead of 3,000 but cost 1,322 more tokens than whole-day requests. At 24 hours it saved 410 tokens versus the whole-day exchange. Its 51 extra request/reply pairs would consume that saving at an average of just over eight additional framing tokens per pair. This replay measures serialized bodies. Actual provider framing and billing were unmeasured.
+
+Append this block to the hourly recovery replay with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import subprocess
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const expected = {6:{wholeDay:1875,pivotalIds:1875,confirmIds:10201,clearIds:3197},
+                  24:{wholeDay:2760,pivotalIds:4527,confirmIds:4868,clearIds:2350}};
+for (const [label, exchanges] of groups) {
+  const totals = [0,0];
+  for (const pair of exchanges) pair.forEach((body,i) => totals[i] += enc.encode(JSON.stringify(body) + '\\n').length);
+  require('node:assert/strict').equal(totals[0]+totals[1], expected[label[0]][label[1]]);
+  console.log(label, ...totals, totals[0]+totals[1]);
+}
+"""
+subprocess.run(['node','-e',counter], input=json.dumps(list(traffic.items())), text=True, check=True)
 ```
 
 ### Which of two offline daily workers can affect a 30-hour BGL alert?
