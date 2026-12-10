@@ -40578,6 +40578,52 @@ assert first[0:2] == ("pip-20.2-py2.py3-none-any.whl", "pip/_vendor/toml/decoder
 assert first[2][0][:2] == ("SyntaxWarning", 47) and first[3] == []
 ```
 
+#### Can a parse-only receipt answer whether the release compiles?
+
+Across the 27 pinned pip wheels, CPython 3.12.16 compiled all 3,911 distinct Python payloads to code objects. The compiler emitted the same single warning as the AST-only scan. Across all 11,548 release/path occurrences there were zero changed warning lists and zero compile failures. No archived module was imported or executed.
+
+Two one-line controls show why the scan mode belongs in a worker's receipt. Parsing `value = 1 is 2` succeeds silently, while compilation emits a line-one `SyntaxWarning`. Parsing a module containing only `return 1` also succeeds silently, while compilation rejects the statement outside a function. If the coordinator asks whether source compiles, reuse a cached compile result for the same source bytes and interpreter settings. An earlier successful parse leaves that question open even when its warning list is empty.
+
+Append this block to the pip parser-warning replay above. It checks the cached parse warning list against the compiler result for every wheel member and independently runs both controls in both modes.
+
+```python
+def scan_mode(source, flags):
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        failure = None
+        try:
+            compile(source, "<worker-input>", "exec", flags=flags, dont_inherit=True, optimize=0)
+        except SyntaxError as exc:
+            failure = (exc.lineno, exc.msg)
+    return [(w.category.__name__, w.lineno, str(w.message)) for w in seen], failure
+
+compiled = {}
+checked = changed = failures = warning_rows = 0
+for wheel, expected in pins.items():
+    path = Path(sys.argv[1]) / wheel
+    assert digest(path.read_bytes()) == expected
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not (name.startswith("pip/") and name.endswith(".py")):
+                continue
+            source = archive.read(name)
+            key = digest(source)
+            if key not in compiled:
+                compiled[key] = scan_mode(source, 0)
+            rows, error = compiled[key]
+            checked += 1
+            changed += rows != cache[key]
+            failures += error is not None
+            warning_rows += len(rows)
+assert (checked, len(compiled), changed, failures, warning_rows) == (11548, 3911, 0, 0, 1)
+
+identity, module_return = b"value = 1 is 2", b"return 1"
+assert all(scan_mode(src, ast.PyCF_ONLY_AST) == ([], None) for src in (identity, module_return))
+rows, error = scan_mode(identity, 0)
+assert error is None and len(rows) == 1 and rows[0][:2] == ("SyntaxWarning", 1)
+assert scan_mode(module_return, 0) == ([], (1, "'return' outside function"))
+```
+
 #### Can an unchanged npm caller depend on a changed file?
 
 From npm 11.0.0 to 11.1.0, 43 byte-identical JavaScript callers contained literal relative `require` references to files whose bytes changed. For example, `package/lib/cli.js` was identical in both tarballs and named `./cli/validate-engines.js`; the bytes of that target differed. A worker can reuse the extracted reference from the unchanged caller. To reuse a review of the referenced implementation, the coordinator also needs the target's identity and digest.
