@@ -60314,6 +60314,40 @@ for manifests, deps in [(a, ae), (b, be)]:
     print(sum(n for width, n in sizes.items() if width), sum(added.values()), len(new_reviews))
 ```
 
+### Does a command name identify the executable a worker should review?
+
+Across the 210 installation roots in each pinned npm release, 17 declared executable entries resolve to regular files. They have only 14 distinct command names. A queue keyed only by command name would collapse three entries, including two pairs of scripts with different bytes.
+
+The `mkdirp` command has three installed targets. The copies under `cacache` and `node-gyp` share the same script bytes at `dist/cjs/src/bin.js` within their respective installations. The top-level `mkdirp` installation points to a different script at `bin/cmd.js`. The `node-which` command likewise has two targets with different bytes, one under `cross-spawn` and one at the top level. Give a worker the installation path and command name, and keep the resolved member path with its finding. A shared digest can establish that two entry scripts have identical contents.
+
+All 17 installation-and-command pairs retained their paths and file digests between npm 11.0.0 and 11.1.0. This supports reuse of a review of the entry file itself. Selecting the executable a shell would run requires the caller's environment, and behavior can also depend on imported files.
+
+Continue the dependency-inventory replay above. This reads the packaged `bin` declarations and member digests without executing a command from either archive.
+
+```python
+from collections import defaultdict
+inventories = []
+for manifests, files in [(a, old), (b, new)]:
+    commands = defaultdict(list)
+    inventory = {}
+    for root, manifest in manifests.items():
+        entries = manifest.get("bin", {})
+        if isinstance(entries, str):
+            entries = {manifest["name"].split("/")[-1]: entries}
+        for command, relative in entries.items():
+            path = PurePosixPath(relative)
+            digest = files[root][str(path)]
+            commands[command].append((str(root / path), digest))
+            inventory[root, command] = (str(root / path), digest)
+    multiple = {name: (len(rows), len({digest for _, digest in rows}))
+                for name, rows in commands.items() if len(rows) > 1}
+    print(len(inventory), len(commands), multiple)
+    assert (len(inventory), len(commands)) == (17, 14)
+    assert multiple == {"mkdirp": (3, 2), "node-which": (2, 2)}
+    inventories.append(inventory)
+assert inventories[0] == inventories[1]
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
