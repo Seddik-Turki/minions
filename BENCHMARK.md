@@ -79006,3 +79006,51 @@ assert len(seen) == len(roster)
 print("transfers", len(transfers), "spans", [len(json.loads(b)) for b in ranges])
 subprocess.run(["node","-e",counter],input=json.dumps({"adjusted ranges":ranges}),text=True,check=True)
 ```
+
+#### Does a more accurate workload forecast always improve the busiest worker?
+
+A coordinator assigning whole aircraft to eight workers can know this month's aircraft roster before it knows the row counts. On the pinned NYC flights export, averaging the previous three calendar months reduced total absolute forecast error by **12.9%** against using only last month. It improved the forecast in all nine eligible months (April through December), but reduced the actual busiest worker's load in only **six of nine**. December had the largest reversal: the peak rose from 95 to 182 rows above an even split. Forecast error alone would have picked the worse dispatch for that month.
+
+| Actual busiest worker, rows above rounded-up average | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Previous month | 146 | 262 | 133 | 181 | 116 | 173 | 240 | 221 | 95 |
+| Previous three months | 122 | 226 | 93 | 235 | 93 | 183 | 228 | 172 | 182 |
+
+The coordinator needs the current roster and historical counts. An absent aircraft contributes zero in each historical month, and the final prediction has a floor of one row per active aircraft. Both plans assign aircraft in descending predicted weight to the worker with the smallest predicted load. The replay uses current counts only to score each assignment, assumes equal effort per flight row, and excludes blank aircraft IDs. Forecast errors are accumulated in thirds of a row to keep the comparison exact (360,423 versus 313,801).
+
+```python
+import csv
+import sys
+from collections import Counter
+from pathlib import Path
+from hashlib import sha256
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+months = [Counter() for _ in range(13)]
+with path.open(encoding="utf-8-sig", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["tailnum"]:
+            months[int(row["month"])][row["tailnum"]] += 1
+
+def evaluate(actual, forecast, scale):
+    predicted = [0] * 8
+    observed = [0] * 8
+    for tail in sorted(actual, key=lambda t: (-forecast[t], t)):
+        worker = min(range(8), key=lambda w: (predicted[w], w))
+        predicted[worker] += forecast[tail]
+        observed[worker] += actual[tail]
+    assert sum(observed) == actual.total()
+    error_thirds = sum(abs(forecast[t] * (3 // scale) - 3 * actual[t]) for t in actual)
+    return error_thirds, max(observed) - (sum(observed) + 7) // 8
+
+scores = []
+for month in range(4, 13):
+    actual = months[month]
+    recent = {t: months[month-1].get(t, 1) for t in actual}
+    three = {t: max(3, sum(m[t] for m in months[month-3:month])) for t in actual}
+    scores.append((evaluate(actual, recent, 1), evaluate(actual, three, 3)))
+print("error in thirds", [sum(row[i][0] for row in scores) for i in range(2)])
+print("monthly peak excess", [[row[i][1] for row in scores] for i in range(2)])
+print("months with lower forecast error", sum(b[0] < a[0] for a,b in scores))
+```
