@@ -54640,6 +54640,12 @@ print("fixed", loads, "fresh", fresh)
 print("largest moved", max(moved, key=lambda p: new[p][1]))
 ```
 
+### How can a coordinator replace one ZIP reviewer on the same snapshot?
+
+Keep the original archive, glob and worker count. Run `python bench/plan-zip-workers.py MANUAL.zip --workers 8 --match "*.html" --unavailable-worker 3` to get the repaired plan. Add `--worker 5` to retrieve only worker 5's list. Each survivor keeps its original list in order. The planner appends displaced pages largest first to the least-loaded survivor, breaking load ties by worker number. Looking up the unavailable worker returns an empty list. A coordinator resuming partially completed work must track completed pages separately.
+
+On the pinned 515-page Python 3.12.0 manual, losing worker 3 moves its 67 pages and gives a peak of 7,206,700 uncompressed bytes. Losing worker 1 moves only 47 pages but gives a peak of 10,761,211 bytes. The missing page count alone does not predict the largest survivor workload. The following study separately measures recovery during a release change.
+
 ### Which worker outages justify redistributing the Python manual?
 
 Suppose one of the eight Python 3.12.0 manual reviewers is unavailable for the 3.12.1 update. Keeping every surviving reviewer’s pages moves only the absent reviewer’s 47–68 shared pages. Rebuilding seven largest-first bundles moves 420–423 shared pages even after trying all 5,040 assignments of those bundles to the surviving reviewers and choosing the one that preserves the most page owners. Both strategies also assign the one new page, which has no prior owner.

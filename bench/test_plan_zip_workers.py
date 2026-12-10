@@ -38,6 +38,33 @@ class ZipWorkerPlanTest(unittest.TestCase):
                     self.assertEqual(plan(archive, glob, workers, worker),
                                      by_worker.get(worker, empty))
 
+    def test_outage_preserves_survivors_and_uses_idle_workers(self):
+        with ZipFile(io.BytesIO(), "w") as archive:
+            sizes = dict(zip("abcdef", [9, 8, 6, 4, 2, 0]))
+            for name, size in sizes.items():
+                archive.writestr(name, bytes(size))
+            for workers in (2, 3, 9):
+                original = plan(archive, "*", workers)["assignments"]
+                for absent in range(1, workers + 1):
+                    expected = {n: [] for n in range(1, workers + 1) if n != absent}
+                    displaced = []
+                    for row in original:
+                        if row["worker"] == absent:
+                            displaced = row["members"]
+                        else:
+                            expected[row["worker"]] = row["members"].copy()
+                    for name in displaced:
+                        owner = min(expected, key=lambda n: (sum(sizes[p] for p in expected[n]), n))
+                        expected[owner].append(name)
+                    rows = [{"worker": n, "bytes": sum(sizes[p] for p in names), "members": names}
+                            for n, names in expected.items() if names]
+                    result = plan(archive, "*", workers, unavailable_worker=absent)
+                    self.assertEqual(result["assignments"], rows)
+                    for n in range(1, workers + 1):
+                        empty = {"worker": n, "bytes": 0, "members": []}
+                        self.assertEqual(plan(archive, "*", workers, n, absent),
+                                         next((row for row in rows if row["worker"] == n), empty))
+
     def test_snapshot_pin_distinguishes_equal_size_edits(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "manual.zip")
