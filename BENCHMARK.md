@@ -19419,6 +19419,44 @@ pair = ("package/node_modules/@npmcli/package-json", "package/node_modules/spdx-
 print(len(baseline), len(deltas), baseline[pair], current[pair])
 ```
 
+#### Can one worker review all installed copies of the same package version?
+
+In each pinned npm archive, the 209 bundled installations represent 191 distinct name/version pairs. Thirteen identities occur more than once, covering 31 installations. Across all 27 pairwise comparisons within those groups, the owned files had matching paths, permission modes and bytes. Once a coordinator has verified that equality, it can issue 191 content reviews and reuse the results at the other 18 locations.
+
+A manifest citation still needs its installation context. In each archive, three pairs of installations resolve at least one dependency to different paths: `string-width@5.1.2`, `strip-ansi@7.1.0` and `tar@7.4.3`. Across those pairs seven direct dependency citations change path. For example, the two copies of `strip-ansi@7.1.0` under `@isaacs/cliui` and `wrap-ansi` each resolve `ansi-regex` within their respective parent's `node_modules`. All seven pairs of target installations also have equal owned files. Reuse is therefore possible for the content finding while the worker must resolve the cited archive path from the actual requester. These are counts of review assignments and citations. Worker usage was not measured.
+
+Continue the owned-file inventory replay above from the repository root:
+
+```python
+from collections import defaultdict
+from itertools import combinations
+import runpy
+lookup = runpy.run_path('bench/locate-npm-dependency.py')['lookup']
+
+for inventory in (old, new):
+    groups = defaultdict(list)
+    for root, (identity, _) in inventory.items():
+        groups[identity].append(root)
+    repeated = [sorted(paths) for paths in groups.values() if len(paths) > 1]
+    pairs = [(a, b) for paths in repeated for a, b in combinations(paths, 2)]
+    different = [(a, b) for a, b in pairs if inventory[a][1] != inventory[b][1]]
+    print(len(groups), len(repeated), sum(map(len, repeated)), len(pairs), len(different))
+    manifests = {root + "/package.json": json.loads(contents["package.json"][1])
+                 for root, (_, contents) in inventory.items()}
+    def resolved(root):
+        requester = root + "/package.json"
+        manifest = manifests[requester]
+        names = manifest.get("dependencies", {}).keys() | manifest.get("optionalDependencies", {}).keys()
+        return {name: lookup(manifests, requester, name, True)["manifest"] for name in names}
+    changed_targets = [(a, b) for a, b in pairs if resolved(a) != resolved(b)]
+    print(sorted(inventory[a][0] for a, b in changed_targets))
+    edges = [(p, resolved(b)[name]) for a, b in changed_targets
+             for name, p in resolved(a).items() if p != resolved(b)[name]]
+    assert all(inventory[p.removesuffix("/package.json")] == inventory[q.removesuffix("/package.json")]
+               for p, q in edges)
+    print(len(edges))
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
