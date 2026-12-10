@@ -44514,6 +44514,7 @@ def digest(member, rows):
     changes = [dict(zip(("path","before","after"), row)) for row in rows]
     return hashlib.sha256(wire({"member":member, "changes":changes})).hexdigest()
 
+traffic_bodies = {False: [], True: []}
 for transitive in (False, True):
     sums = Counter()
     for before, after in zip(wheels, wheels[1:]):
@@ -44540,6 +44541,7 @@ for transitive in (False, True):
             sums["requests"] += len(request)
             sums["replies"] += len(reply)
         assert kept == current
+        traffic_bodies[transitive].append((wire(target), manifest, request if missing else b"", reply if missing else b""))
         full = len(wire(target))
         sums["full"] += full
         sums["traffic"] += traffic
@@ -44547,6 +44549,39 @@ for transitive in (False, True):
     print(transitive, sums)
     expected = (116022, 146159, 19) if transitive else (81967, 103506, 21)
     assert (sums["traffic"], sums["full"], sums["smaller"]) == expected
+```
+
+#### How many tokens does a complete wheel report refresh send?
+
+Count the full shared packet and each digest-first message separately with `js-tiktoken` 1.0.21, `o200k_base`, including each body's final LF. The coordinator starts with the same cached base-rule reports. As an encoding comparison, replace every 64-character hexadecimal digest in the manifest with standard padded Base64 of the same 32 bytes. Verify the round trip before counting. The CLI emits hexadecimal; the Base64 variant here is a replay.
+
+| Scope | Full packet tokens | Hex manifest | Request + reply | Total with hex | Total with Base64 | Upgrades cheaper than full (hex / Base64) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 47,554 | 31,088 | 448 + 6,801 | 38,337 | 34,240 | 21 / 23 of 26 |
+| Transitive | 70,418 | 36,937 | 1,166 + 16,066 | 54,169 | 49,325 | 20 / 22 of 26 |
+
+For transitive reports, the hex exchange saved tokens on 20 upgrades and bytes on 19. Changing only the digest encoding saved another 4,844 tokens across those upgrades. These counts cover serialized message bodies and exclude cache setup, tool framing and inference.
+
+```python
+import base64, subprocess
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const input = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(input.map(row => row.map(body => enc.encode(body).length))));
+"""
+for scope, packets in traffic_bodies.items():
+    variants = []
+    for full, manifest, request, reply in packets:
+        index = json.loads(manifest)
+        encoded = wire({p:base64.b64encode(bytes.fromhex(h)).decode("ascii") for p,h in index.items()})
+        assert {p:base64.b64decode(v, validate=True).hex() for p,v in json.loads(encoded).items()} == index
+        variants.append([body.decode("ascii") for body in (full, manifest, encoded, request, reply)])
+    counts = json.loads(subprocess.check_output(["node","-e",counter], input=json.dumps(variants).encode()))
+    totals = [sum(col) for col in zip(*counts)]
+    wins = [sum(row[k]+row[3]+row[4] < row[0] for row in counts) for k in (1,2)]
+    expected = ([70418,36937,32093,1166,16066],[20,22]) if scope else ([47554,31088,26991,448,6801],[21,23])
+    assert (totals, wins) == expected
+    print(scope, totals, wins)
 ```
 
 #### How should four workers split a shared dependency-change table?
