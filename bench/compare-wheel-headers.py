@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from email import policy
 from email.parser import BytesParser
 import hashlib
+from io import TextIOWrapper
 import json
 from zipfile import BadZipFile, ZipFile
 
@@ -13,7 +14,17 @@ def metadata(archive):
                   if m.filename.count("/") == 1 and m.filename.endswith(".dist-info/METADATA")]
     if len(candidates) != 1:
         raise ValueError(f"{archive.filename}: expected one top-level .dist-info/METADATA, found {len(candidates)}")
-    message = BytesParser(policy=policy.default).parsebytes(archive.read(candidates[0]), headersonly=True)
+    header = bytearray()
+    with archive.open(candidates[0]) as stream:
+        with TextIOWrapper(stream, encoding="latin-1", newline="") as lines:
+            for line in lines:
+                header.extend(line.encode("latin-1"))
+                if line in ("\n", "\r\n", "\r"):
+                    break
+            # Consume the remaining payload in bounded chunks so ZIP CRC checks still run.
+            while stream.read(65536):
+                pass
+    message = BytesParser(policy=policy.default).parsebytes(bytes(header), headersonly=True)
     if message.defects:
         raise ValueError(f"{archive.filename}: malformed metadata headers")
     return candidates[0].filename.rsplit("/", 1)[0], message

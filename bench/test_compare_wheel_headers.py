@@ -48,3 +48,20 @@ class MetadataDeltaTest(unittest.TestCase):
             bad = subprocess.run(cmd, capture_output=True)
             self.assertEqual((bad.returncode, bad.stdout), (1, b""))
             self.assertIn(b"exactly one archive member", bad.stderr)
+
+    def test_description_is_excluded_but_its_crc_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / "demo.whl"
+            cmd = [sys.executable, str(Path(__file__).with_name("compare-wheel-headers.py")),
+                   str(wheel), str(wheel)]
+            for newline in (b"\n", b"\r\n", b"\r"):
+                data = newline.join([b"Name: demo", b"Tag: folded", b" value", b"", b"x"*200000])
+                with ZipFile(wheel, "w") as archive:
+                    archive.writestr("demo.dist-info/METADATA", data)
+                self.assertEqual(json.loads(subprocess.check_output(cmd)), {})
+                raw = wheel.read_bytes()
+                self.assertEqual(raw.count(data), 1)
+                wheel.write_bytes(raw.replace(data, data[:-1] + b"y"))
+                bad = subprocess.run(cmd, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (1, b""))
+                self.assertIn(b"CRC", bad.stderr)
