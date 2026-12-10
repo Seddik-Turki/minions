@@ -83,7 +83,7 @@ test('the issue form fields match what the prefilled link sets', async () => {
   const huge = prefillUrl(buildIssue({...fields, summary: 'word '.repeat(700), evidence: 'e'.repeat(5000)}, {repo: 'o/r'}));
   assert.equal(huge.complete, false);
   assert.ok(huge.url.length < 1500 && new URL(huge.url).searchParams.get('title'));
-  assert.equal(defaultRepo(), 'seddik-degla-ai/minions');
+  assert.equal(defaultRepo(), 'Seddik-Turki/minions');
 });
 
 // A fake `gh` that records each call. `issues` is what any search returns; `auth` and `installed` switch it off.
@@ -212,7 +212,7 @@ test('the command line previews exactly what is sent, hides secrets everywhere, 
   assert.equal(preview.status, 0, preview.stderr);
   const token = /Consent token: ([0-9a-f]{16})/.exec(preview.stdout)?.[1];
   assert.ok(token);
-  assert.match(preview.stdout, /Destination: seddik-degla-ai\/minions\. Nothing has been sent\./);
+  assert.match(preview.stdout, /Destination: Seddik-Turki\/minions\. Nothing has been sent\./);
   assert.match(preview.stdout, /Redacted before preview: .*token/);
   assert.match(preview.stdout, /<workspace>[\\/]build\.log/);
   assert.match(preview.stdout, /reasonCode=all_routes_failed/);
@@ -237,8 +237,8 @@ test('the command line previews exactly what is sent, hides secrets everywhere, 
   assert.match(browser.stdout, new RegExp(`feedback record --consent ${token}`));
   const asJson = JSON.parse(cli('submit', '--consent', token, '--via', 'url', '--json').stdout);
   assert.equal(asJson.status, 'browser');
-  assert.equal(cli('record', '--consent', token, '--url', 'https://github.com/seddik-degla-ai/minions/issues/9').status, 0);
-  assert.match(cli('submit', '--consent', token).stdout, /Already filed: https:\/\/github\.com\/seddik-degla-ai\/minions\/issues\/9/);
+  assert.equal(cli('record', '--consent', token, '--url', 'https://github.com/Seddik-Turki/minions/issues/9').status, 0);
+  assert.match(cli('submit', '--consent', token).stdout, /Already filed: https:\/\/github\.com\/Seddik-Turki\/minions\/issues\/9/);
   assert.equal(cli('bogus').status, 1);
   assert.match(cli('bogus').stderr, /Usage:/);
   assert.equal(cli('preview', '--title', 'short', '--summary', 'tiny').status, 1);
