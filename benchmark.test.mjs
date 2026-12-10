@@ -1578,6 +1578,20 @@ test('boolean group replies restore assignment order and require full coverage',
   const run = groups => spawnSync(process.execPath,[checker,'--boolean-groups','spec','-'],
     {cwd:dir,input:JSON.stringify(groups),encoding:'utf8'});
   await writeFile(join(dir,'spec'),JSON.stringify({ids:['a','b','c'],labels:[true,false]}));
+  const body = JSON.stringify([['c','a'],['b']]);
+  const tagged = input => spawnSync(process.execPath,[checker,'--boolean-groups','--expect-release','group-1','spec','-'],
+    {cwd:dir,input,encoding:'utf8'});
+  for (const ending of ['\n','\r\n']) {
+    const matched = tagged('{"release":"group-1"}' + ending + body);
+    assert.equal(matched.status,0,matched.stderr);
+    assert.deepEqual(JSON.parse(matched.stdout),[['a',false],['b',true],['c',false]]);
+  }
+  for (const input of [body, '{"release":"group-2"}\n' + body, '{"release":"group-1"}']) {
+    const rejected = tagged(input);
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+    assert.match(rejected.stderr,/grouped reply header/);
+  }
   const valid = run([['c','a'],['b']]);
   assert.equal(valid.status,0,valid.stderr);
   assert.deepEqual(JSON.parse(valid.stdout),[['a',false],['b',true],['c',false]]);

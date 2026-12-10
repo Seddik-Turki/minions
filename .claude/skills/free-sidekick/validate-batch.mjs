@@ -52,8 +52,8 @@ try {
   const batchPlan = tokenPlan || mode === '--plan-jsonl-batches';
   let releaseHeader;
   if (args[0] === '--expect-release') {
-    if (!batchPlan && !['--validate-jsonl', '--plan-jsonl-retry'].includes(mode)) {
-      throw Error('--expect-release requires JSON Lines validation, retry planning or batch planning.');
+    if (!batchPlan && !['--boolean-groups', '--validate-jsonl', '--plan-jsonl-retry'].includes(mode)) {
+      throw Error('--expect-release requires JSON Lines validation, retry planning, batch planning or --boolean-groups.');
     }
     args.shift();
     const release = args.shift();
@@ -72,7 +72,7 @@ try {
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
       (['validate', '--validate-jsonl', '--boolean-groups'].includes(mode) && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --boolean-groups SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches [--expect-release ID] SPEC.json BYTES or --plan-jsonl-token-batches [--expect-release ID] SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --boolean-groups [--expect-release ID] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches [--expect-release ID] SPEC.json BYTES or --plan-jsonl-token-batches [--expect-release ID] SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -140,7 +140,13 @@ try {
       }
       return lines.map(parseLabels);
     }
-    const raw = read(file);
+    let raw = read(file);
+    if (mode === '--boolean-groups' && releaseHeader) {
+      const end = raw.indexOf('\n');
+      if (end < 0 || raw.slice(0, end).replace(/\r$/, '') !== releaseHeader)
+        throw Error('Missing or mismatched grouped reply header. Expected ' + releaseHeader);
+      raw = raw.slice(end + 1);
+    }
     const text = strictJson ? raw : raw.trim();
     const fence = !strictJson && /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
     const parsed = parseLabels(fence ? fence[1] : text);
