@@ -468,3 +468,7 @@ For a live provider check, run the first-worker demo above.
 ## License
 
 All rights reserved. A license has yet to be selected.
+
+## License
+
+Minions is available under the [MIT License](LICENSE). Third-party code, datasets and fixtures retain their respective licenses.
