@@ -4068,6 +4068,13 @@ for k, policy, request, reply in packets:
                 exact.append('1' if any(reports.values()) else '0')
             expected = 'pass' if '1' * k in ''.join(exact) else 'fail'
             assert plan(known, k)['verdict'] == expected
+            if mode == 'month' and encoding == 'digits':
+                partial = []
+                for d in all_days:
+                    reports = days.get((carrier, month, d), {})
+                    positive = any(v for a, v in reports.items() if a != airport)
+                    partial.append([d, positive or (None if airport in reports else False)])
+                assert plan(partial, k, last_source_digits=received)['verdict'] == expected
             comparison.append([k, mode + '-' + encoding, query, body])
 subprocess.run(['node', '-e', counter], input=json.dumps(comparison), text=True, check=True)
 ```

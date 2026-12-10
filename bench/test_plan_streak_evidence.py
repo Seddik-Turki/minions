@@ -33,6 +33,17 @@ class EvidenceTests(unittest.TestCase):
                         self.assertEqual(len(yes), min(len(s) for s in choices if answers[s]))
                         self.assertEqual(len(no), min(len(s) for s in choices if not answers[missing-s]))
 
+    def test_last_source_digits_preserve_known_positives(self):
+        rows = [["a", True], ["b", None], ["c", False]]
+        self.assertEqual(plan(rows, 2, last_source_digits="010")["verdict"], "pass")
+        self.assertEqual(plan(rows, 2, last_source_digits="100")["verdict"], "fail")
+        for bad in ["", "01", "0100", "0x0", "0\uff110", "011", [0, 1, 0]]:
+            with self.assertRaises(ValueError):
+                plan(rows, 1, last_source_digits=bad)
+        with self.assertRaisesRegex(ValueError, "conflicts"):
+            plan(rows, 1, {"b": False}, last_source_digits="010")
+        self.assertEqual(plan([], 1, last_source_digits="")["verdict"], "fail")
+
     def test_partial_replies_and_retries(self):
         rows = [[1, None], ["1", None], [3, True]]
         with tempfile.TemporaryDirectory() as directory:

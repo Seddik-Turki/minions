@@ -22,9 +22,13 @@ def read_replies(paths):
     return flags
 
 
-def plan(rows, threshold, reply_flags=None):
+def plan(rows, threshold, reply_flags=None, *, last_source_digits=None):
     if not isinstance(rows, list) or type(threshold) is not int or threshold < 1:
         raise ValueError("Expected an ordered JSON array and a positive integer threshold")
+    if last_source_digits is not None:
+        if (not isinstance(last_source_digits, str) or len(last_source_digits) != len(rows)
+                or any(digit not in "01" for digit in last_source_digits)):
+            raise ValueError("Expected one binary digit per roster row in a JSON string")
     seen = set()
     unknown = []
     prefix = [0]
@@ -39,6 +43,12 @@ def plan(rows, threshold, reply_flags=None):
             raise ValueError(f"Row {i+1} requires a unique nonempty string or integer ID")
         if flag is not None and type(flag) is not bool:
             raise ValueError(f"Row {i+1} requires true, false or null")
+        if last_source_digits is not None:
+            contributed = last_source_digits[i] == "1"
+            if flag is False and contributed:
+                raise ValueError(f"Last source conflicts with known false flag for {key!r}")
+            if flag is None:
+                flag = contributed
         if reply_flags and key in reply_flags:
             if flag is not None and flag != reply_flags[key]:
                 raise ValueError(f"Reply conflicts with known flag for {key!r}")
@@ -91,9 +101,17 @@ if __name__ == "__main__":
     parser.add_argument("--threshold", type=int, required=True)
     parser.add_argument("--reply", type=Path, action="append", default=[],
                         help="apply a partial JSON array of [ID, boolean] pairs (repeatable)")
+    parser.add_argument("--last-source-digits", type=Path, metavar="FILE",
+                        help="resolve unknown OR flags using the final source's JSON string of 0/1 in roster order")
     args = parser.parse_args()
     try:
-        result = plan(json.loads(args.records.read_text(encoding="utf-8-sig")), args.threshold, read_replies(args.reply))
+        rows = json.loads(args.records.read_text(encoding="utf-8-sig"))
+        digits = None
+        if args.last_source_digits is not None:
+            digits = json.loads(args.last_source_digits.read_text(encoding="utf-8-sig"))
+            if not isinstance(digits, str):
+                raise ValueError("Expected a JSON string of binary digits from the last source")
+        result = plan(rows, args.threshold, read_replies(args.reply), last_source_digits=digits)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))
