@@ -3498,6 +3498,66 @@ console.log(totals, wins, ties, losses);
 subprocess.run(['node', '-e', counter], input=json.dumps(exchanges), text=True, check=True)
 ```
 
+### Does the BGL retry rule settle flight-delay alerts on the first reply?
+
+Withhold each pair of days within the same airport-month and check for 20 consecutive departures delayed by at least 15 minutes. Of 16,119 simulated outages, 12,551 needed more evidence. Every day in this archive contained at least 171 scheduled flights. As long as one day remained missing, its flights alone could contain the full streak. A single retry could therefore confirm a real alert but could never rule one out.
+
+| Policy on the 12,551 unresolved pairs | Requests | Cases settled on first reply |
+| --- | ---: | ---: |
+| Ask both candidates in parallel | 25,102 | — |
+| Ask the earlier candidate first | 25,055 | 47 |
+| Ask the checker’s `--next-retry` candidate first | 25,023 | 79 |
+| Choose with knowledge of both recorded replies | 25,010 | 92 |
+
+The selector saved 79 requests compared with parallel retry. In the remaining 12,472 cases it needed a second round. Even the hindsight policy could save only 92 requests. For example, with October 3 and 11 missing at Newark, the selector picked October 3. Its longest streak was five. October 11 alone would have confirmed the alert with a streak of 25. A successful retry order in one archive does not predict the traffic or response time in another.
+
+Append this block to the first flight delay-streak replay. It compares each first-reply verdict with a direct scan of the complete airport-month. Counts cover retry requests only.
+
+```python
+import runpy
+from collections import Counter
+api = runpy.run_path('bench/check-streak-summaries.py')
+stats = Counter()
+example = None
+for (origin, month), reports in sorted(months.items()):
+    packets = [p for day, flags, p in reports]
+    truth = longest(itertools.chain.from_iterable(flags for day, flags, p in reports)) >= 20
+    for pair in itertools.combinations(range(len(packets)), 2):
+        rows = packets.copy()
+        for i in pair:
+            rows[i] = [packets[i][0]]
+        lo, hi = api['bounds'](rows)
+        stats['outages'] += 1
+        if lo >= 20 or hi < 20:
+            assert (lo >= 20) == truth
+            continue
+        stats['unresolved'] += 1
+        candidates = api['candidate_retries'](rows, 20)
+        settled = set()
+        for i in candidates:
+            restored = rows.copy()
+            restored[i] = packets[i]
+            low, high = api['bounds'](restored)
+            if low >= 20 or high < 20:
+                assert (low >= 20) == truth
+                settled.add(i)
+        chosen = api['next_retry'](rows, candidates)
+        stats['parallel'] += len(candidates)
+        stats['earlier'] += 1 if min(candidates) in settled else 2
+        stats['selector'] += 1 if chosen in settled else 2
+        stats['hindsight'] += 1 if settled else 2
+        if chosen in settled:
+            stats['confirmed' if truth else 'cleared'] += 1
+        elif settled and example is None:
+            example = (origin, month, [reports[i][0] for i in pair], reports[chosen][0],
+                       [reports[i][0] for i in sorted(settled)], truth)
+assert dict(stats) == dict(outages=16119, unresolved=12551, parallel=25102, earlier=25055,
+                           selector=25023, hindsight=25010, confirmed=79)
+assert example == ('EWR', 10, [3,11], 3, [11], True)
+assert min(p[0] for reports in months.values() for _,_,p in reports) == 171
+print(dict(stats), example)
+```
+
 ### Can a worker decide a streak alert from out-of-order replies?
 
 In a synthetic live trial, the coordinator assigned three slices in source order. The first and third replied in reverse order and the middle slice was missing. Groq's `openai/gpt-oss-120b` named the missing slice and correctly reported a peak of five once its retry arrived. Before the retry, the worker added the two surviving boundary runs and reported a peak of three. That overlooks the unknown positions between those runs. The feasible pre-retry peaks were two, three and five, so the threshold-five verdict was unresolved. The recorded grade was incorrect.
