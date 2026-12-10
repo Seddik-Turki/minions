@@ -77968,3 +77968,102 @@ for width in (1, 5, 10, 15):
         assert staged == exact
         print("first side", first, len(first_values), len(second), len(first_values) + len(second))
 ```
+
+## Does requesting fewer exact flight delays still help after charging for the requests?
+
+Take the five-minute bins and the two carrier workers from the preceding study. Both sides already have the same snapshot, route-day ordering, per-carrier flight order and missing flags. Within each carrier's roster of observed delays, the host identifies requested positions using a Base64 bitmap, least significant bit first in each byte. The worker replies with one digit per requested flight in roster order: the observed delay minus the bottom of its five-minute bin, always 0 through 4 even for early arrivals. For the full-roster control the request body is simply `"all"` plus LF.
+
+| Policy | Exact values | Request tokens | Reply tokens | Total tokens |
+| --- | ---: | ---: | ---: | ---: |
+| All observed delays | 11,956 | 6 | 3,990 | 3,996 |
+| Ask both carriers for implicated flights | 3,065 | 1,199 | 1,026 | 2,225 |
+| Delta first | 2,838 | 1,183 | 950 | 2,133 |
+| United first | 2,832 | 1,177 | 949 | 2,126 |
+
+Every policy reconstructs the exact verdict on all 30,452 observed pairs; the 500 missing pairs are already identifiable from the missing flags. United first uses 99 fewer tokens than sending both targeted requests in parallel, at the cost of waiting for one carrier before requesting the other. More than half of its 2,126 tokens identify the requested flights. The table charges the four compact JSON bodies per policy separately, each with a final LF, using js-tiktoken 1.0.21 o200k_base. The initial bins, rosters, prompts, envelopes and worker inference usage are outside the comparison. A reply with reordered digits can still produce the expected length, so the parties must agree on roster order.
+
+Run after the block under “Can a worker count delay gaps without emitting one row per flight pair?” with js-tiktoken available to Node.
+
+```python
+import base64
+import json
+import subprocess
+
+rosters = [[], []]
+bins = {}
+actual = {}
+pairs = []
+for key in sorted(answers):
+    left, right = groups[key]
+    for side, delays in enumerate((left, right)):
+        for i, value in enumerate(delays):
+            if value is not None:
+                flight = (key, side, i)
+                rosters[side].append(flight)
+                actual[flight] = value
+                bins[flight] = (value // 5) * 5
+    for i, a in enumerate(left):
+        for j, b in enumerate(right):
+            if a is not None and b is not None:
+                pairs.append(((key, 0, i), (key, 1, j)))
+
+def label(gap):
+    return 1 if gap >= 30 else 2 if gap <= -30 else 0
+
+def classify_pair(pair, known):
+    a, b = pair
+    lo = known.get(a, bins[a]) - known.get(b, bins[b] + 4)
+    hi = known.get(a, bins[a] + 4) - known.get(b, bins[b])
+    return label(lo) if label(lo) == label(hi) else None
+
+def wire(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+def exchange(side, wanted, bodies):
+    roster = rosters[side]
+    if wanted is None:
+        request = wire("all")
+    else:
+        bits = bytearray((len(roster) + 7) // 8)
+        for i, flight in enumerate(roster):
+            if flight in wanted:
+                bits[i // 8] |= 1 << (i % 8)
+        request = wire(base64.b64encode(bits).decode("ascii"))
+    selector = json.loads(request)
+    if selector == "all":
+        selected = roster
+    else:
+        raw = base64.b64decode(selector, validate=True)
+        selected = [f for i, f in enumerate(roster) if raw[i // 8] & (1 << (i % 8))]
+        assert set(selected) == wanted
+    response = wire("".join(str(actual[f] % 5) for f in selected))
+    bodies.append([request, response])
+    expected = roster if wanted is None else [f for f in roster if f in wanted]
+    return {f: bins[f] + int(r) for f, r in zip(expected, json.loads(response), strict=True)}
+
+unsettled = [p for p in pairs if classify_pair(p, {}) is None]
+policies = {}
+for policy in ("all", "together", "DL first", "UA first"):
+    bodies = []
+    known = {}
+    pending = unsettled
+    for side in ((1, 0) if policy == "UA first" else (0, 1)):
+        wanted = None if policy == "all" else {p[side] for p in pending}
+        known.update(exchange(side, wanted, bodies))
+        if policy.endswith("first"):
+            pending = [p for p in pending if classify_pair(p, known) is None]
+    assert all(classify_pair(p, known) == label(actual[p[0]] - actual[p[1]]) for p in pairs)
+    policies[policy] = bodies
+    print(policy, len(known))
+
+counter = """
+const {getEncoding} = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const policies = JSON.parse(require("fs").readFileSync(0, "utf8"));
+for (const [name, packets] of Object.entries(policies)) {
+  const counts = [0, 1].map(i => packets.reduce((n, p) => n + enc.encode(p[i]).length, 0));
+  console.log(name, ...counts, counts[0] + counts[1]);
+}
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(policies), text=True, check=True)
+```
