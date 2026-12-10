@@ -46668,7 +46668,7 @@ In the pinned USGS snapshot, 259 of the 624 nonempty event-day/update-day groups
 
 Those cached IDs completely answer 162 of the 214 populated dates without a worker request. If exactly one event-day worker is unavailable, the cache also recovers all its IDs in 259 of the 624 affected worker/date combinations. The other 365 combinations retain a count and digest for later verification. This distinction matters when many small groups coexist with a few large ones.
 
-Each alternative uses one compact JSON body plus LF per populated query date, with a one-character snapshot label, date, and ordered owner/count/value triples. The value is a sorted list or a hex digest. The replay measures these application bytes and checks decoded memberships against the snapshot. It assumes the coordinator knows which dates were indexed. This mixed representation is a benchmark format; the reconciliation CLI’s digest mode expects a digest in every triple.
+Each alternative uses one compact JSON body plus LF per populated query date, with a one-character snapshot label, date, and ordered owner/count/value triples. The value is a sorted list or a hex digest. The replay measures these application bytes and checks decoded memberships against the snapshot. It assumes the coordinator knows which dates were indexed. Run `python bench/reconcile-snapshot-ids.py --mixed-membership INDEX.json REPLY.json` to recover cached ID lists and check replies for digest-only owners. Omit reply files for offline owners. An owner already represented by a literal list needs no reply and a repeated delivery is rejected.
 
 Continue the event-day partition replay above.
 

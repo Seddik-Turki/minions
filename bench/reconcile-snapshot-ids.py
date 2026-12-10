@@ -22,18 +22,33 @@ def id_digest(ids):
     return hashlib.sha256(payload.encode("ascii")).hexdigest()
 
 
-def reconcile(index_path, reply_paths, *, require_id_digests=False):
+def validate_ids(ids, count, seen, source, owner):
+    if not isinstance(ids, list) or len(ids) != count or not all(map(identifier, ids)):
+        raise ValueError(f"{source}: expected {count} nonempty string IDs for {owner!r}")
+    unique = set(ids)
+    if len(unique) != len(ids) or not unique.isdisjoint(seen):
+        raise ValueError(f"{source}: repeated event ID")
+    return unique
+
+
+def reconcile(index_path, reply_paths, *, require_id_digests=False, mixed_membership=False):
     snapshot, query, roster = read_packet(index_path, 3)
     if not identifier(snapshot) or not identifier(query) or not isinstance(roster, list):
         raise ValueError("Expected [snapshot, query, owner-count pairs]")
     counts, digests = {}, {}
+    received, seen = {}, set()
+    tagged = require_id_digests or mixed_membership
     for pair in roster:
-        if not isinstance(pair, list) or len(pair) != (3 if require_id_digests else 2):
+        if not isinstance(pair, list) or len(pair) != (3 if tagged else 2):
             raise ValueError("Unexpected owner index entry shape")
         owner, count = pair[:2]
         if not identifier(owner) or owner in counts or type(count) is not int or count < 0:
             raise ValueError(f"Invalid or repeated owner/count pair: {pair!r}")
-        if require_id_digests:
+        if mixed_membership and isinstance(pair[2], list):
+            ids = pair[2]
+            seen.update(validate_ids(ids, count, seen, index_path, owner))
+            received[owner] = ids
+        elif tagged:
             digest = pair[2]
             if not isinstance(digest, str) or not re.fullmatch("[0-9a-fA-F]{64}", digest):
                 raise ValueError(f"Invalid membership digest for {owner!r}")
@@ -42,19 +57,14 @@ def reconcile(index_path, reply_paths, *, require_id_digests=False):
                 raise ValueError(f"Invalid empty membership digest for {owner!r}")
         counts[owner] = count
 
-    received, seen = {}, set()
     for path in reply_paths:
         version, question, owner, ids = read_packet(path, 4)
         if (version, question) != (snapshot, query):
             raise ValueError(f"{path}: snapshot or query differs from the count index")
         if not identifier(owner) or owner not in counts or owner in received:
             raise ValueError(f"{path}: unknown or repeated owner")
-        if not isinstance(ids, list) or len(ids) != counts[owner] or not all(map(identifier, ids)):
-            raise ValueError(f"{path}: expected {counts[owner]} nonempty string IDs for {owner!r}")
-        unique = set(ids)
-        if len(unique) != len(ids) or not unique.isdisjoint(seen):
-            raise ValueError(f"{path}: repeated event ID")
-        if require_id_digests and id_digest(ids) != digests[owner]:
+        unique = validate_ids(ids, counts[owner], seen, path, owner)
+        if tagged and id_digest(ids) != digests[owner]:
             raise ValueError(f"{path}: membership digest differs for {owner!r}")
         seen.update(unique)
         received[owner] = ids
@@ -69,11 +79,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("index", type=Path, help="JSON [snapshot, query, [[owner, count], ...]]")
     parser.add_argument("replies", type=Path, nargs="*", help="each JSON [snapshot, query, owner, [ids]]")
-    parser.add_argument("--require-id-digests", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mixed-membership", action="store_true",
+                       help="use a trusted list of IDs or a SHA-256 digest per owner")
+    modes.add_argument("--require-id-digests", action="store_true",
                         help="require [owner, count, SHA256] entries and verify received ID sets")
     args = parser.parse_args()
     try:
-        result = reconcile(args.index, args.replies, require_id_digests=args.require_id_digests)
+        result = reconcile(args.index, args.replies, require_id_digests=args.require_id_digests,
+                           mixed_membership=args.mixed_membership)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))

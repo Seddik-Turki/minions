@@ -50,3 +50,22 @@ class ReconciliationTest(unittest.TestCase):
                            check([["A",2,"xyz"]], ["oak","ash"]),
                            check([["A",2,digest],["B",0,digest]], ["oak","ash"])):
                 self.assertEqual((result.returncode,result.stdout), (1,b""))
+
+    def test_mixed_membership(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            index, reply = Path(tmp)/"index", Path(tmp)/"reply"
+            digest = hashlib.sha256(b'["ash"]').hexdigest()
+            command = [sys.executable, Path(__file__).with_name("reconcile-snapshot-ids.py"),
+                       "--mixed-membership", index]
+            def run(rows, owner=None, ids=None):
+                index.write_text(json.dumps(["S","day",rows]))
+                if owner is None:
+                    return subprocess.run(command, capture_output=True)
+                reply.write_text(json.dumps(["S","day",owner,ids]))
+                return subprocess.run(command+[reply], capture_output=True)
+            rows = [["A",1,["oak"]], ["B",1,digest]]
+            self.assertEqual(json.loads(run(rows).stdout)["missingByOwner"], {"B":1})
+            self.assertEqual(json.loads(run(rows,"B",["ash"]).stdout)["availableIds"], ["oak","ash"])
+            for bad in [run(rows,"B",["oak"]), run(rows,"B",["elm"]), run(rows,"A",["oak"]),
+                        run(rows+[["C",1,["oak"]]]), run([["A",2,["oak"]]])]:
+                self.assertEqual((bad.returncode,bad.stdout),(1,b""))
