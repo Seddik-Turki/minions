@@ -62107,6 +62107,62 @@ for manifests, files in [(a, old), (b, new)]:
 assert inventories[0] == inventories[1]
 ```
 
+### Can archive permissions and interpreter lines reconstruct the command review queue?
+
+Each pinned npm tarball contains 17 distinct regular-file targets declared in the installed packages’ `bin` fields. All 17 have mode 0755. Scanning all regular members for any execute bit queues 42 paths; scanning for the Node interpreter line used by these launchers queues 22. Intersecting the scans leaves 18 paths. The extra file, `package/bin/npm-prefix.js`, is executable and starts with the same Node interpreter line, but no installed package declares it as a command target. Meanwhile an exact-byte search for `#!/usr/bin/env node` misses the declared `installed-package-contents` command, which has a space after `#!`.
+
+For a worker checking advertised commands, seed the queue from package manifests and inspect the archive member, mode and first line for each target. The wider scan answers a different review question about executable helpers shipped alongside those commands. Both releases give the same results. This is an archive inspection; it does not install or execute any package code.
+
+Run with the pinned npm 11.0.0 and 11.1.0 archives in release order.
+
+```python
+import hashlib, json, re, sys, tarfile
+from collections import Counter
+from pathlib import Path, PurePosixPath
+
+def inspect(filename, pin):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    rows = []
+    with tarfile.open(filename) as archive:
+        members = {m.name: m for m in archive if m.isfile()}
+        for name, member in members.items():
+            if not re.fullmatch(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)*package\.json", name):
+                continue
+            manifest = json.load(archive.extractfile(member))
+            bins = manifest.get("bin", {})
+            if isinstance(bins,str):
+                bins = {manifest["name"].split("/")[-1]: bins}
+            for command,relative in bins.items():
+                target = str(PurePosixPath(name).parent / relative)
+                entry = members[target]
+                data = archive.extractfile(entry).read()
+                rows.append((name,command,target,oct(entry.mode & 0o777),data.split(b"\n",1)[0]))
+    return sorted(rows)
+
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+old,new = (inspect(f,p) for f,p in zip(sys.argv[1:],pins,strict=True))
+print(Counter((m,first) for _,_,_,m,first in new))
+print(old==new)
+for filename, rows in zip(sys.argv[1:],(old,new)):
+    targets = {r[2] for r in rows}
+    executable, node_lines = set(), set()
+    with tarfile.open(filename) as archive:
+        for m in archive:
+            if m.isfile():
+                if m.mode & 0o111:
+                    executable.add(m.name)
+                first = archive.extractfile(m).readline(128).rstrip(b"\r\n")
+                if re.fullmatch(rb"#![ \t]*/usr/bin/env[ \t]+node", first):
+                    node_lines.add(m.name)
+    print(len(targets), len(executable), len(node_lines), len(executable & node_lines),
+          len(targets-executable), len(targets-node_lines))
+    print(sorted((executable & node_lines)-targets)[:3])
+    assert len(targets) == 17 and targets <= executable & node_lines
+    assert (executable & node_lines) - targets == {"package/bin/npm-prefix.js"}
+    assert (len(executable),len(node_lines)) == (42,22)
+```
+
 ### Can a worker stop at unchanged command launchers when reviewing a release?
 
 A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
