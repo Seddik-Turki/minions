@@ -43743,12 +43743,17 @@ A worker checking only Python 3.10 would miss every gain in this sample. Extendi
 
 SciPy's net loss of two hides 22 changed combinations. Each of Python 3.10, 3.11 and 3.12 lost the same four Intel targets. Python 3.13 gained seven Intel targets starting at macOS 10.13 and three Apple Silicon targets starting at macOS 12. pandas also gained the seven Intel targets for Python 3.13, plus all four Apple Silicon targets starting at macOS 11. Counts describe the tested versions only.
 
+Replay from the package root with Python and pip installed. The bundled roster freezes all 297 wheel filenames from the five public PyPI Simple indexes for these ten releases. Its digest covers the filenames and line endings. Both deployment studies below use this roster and run offline.
+
 ```python
-import runpy
+import hashlib
+from pathlib import Path
 from pip._vendor.packaging.tags import mac_platforms, cpython_tags, compatible_tags
 from pip._vendor.packaging.utils import parse_wheel_filename
 
-files = runpy.run_path("bench/survey-source-wheel-files.py")["project_files"]
+raw = Path("bench/fixtures/pypi-patch-wheel-filenames.txt").read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "1c8041242e8dc183fe896f39b8541a6167cd64981bc1e689d8f6c6b05a61f82a"
+filenames = raw.decode("ascii").splitlines()
 pairs = [("tensorflow","2.15.0","2.15.1"), ("numpy","2.2.0","2.2.1"),
          ("scipy","1.14.0","1.14.1"), ("pandas","2.2.2","2.2.3"),
          ("torch","2.5.0","2.5.1")]
@@ -43768,10 +43773,9 @@ for minor in range(9, 14):
 coverage = {}
 for project, old, new in pairs:
     by_release = {old: set(), new: set()}
-    for row in files(project)[1]:
-        name = row["filename"]
-        if name.endswith(".whl") and name.split("-")[1] in by_release:
-            _, version, _, tags = parse_wheel_filename(name)
+    for name in filenames:
+        dist, version, _, tags = parse_wheel_filename(name)
+        if dist == project and str(version) in by_release:
             by_release[str(version)].update(tags)
     a, b = [{k for k, t in targets.items() if t & by_release[v]} for v in (old, new)]
     coverage[project] = (a, b)

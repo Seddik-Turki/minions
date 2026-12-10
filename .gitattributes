@@ -9,6 +9,7 @@
 *.html text eol=lf
 /bench/fixtures/free-llm-com.changelog.xml text eol=lf
 /bench/fixtures/request-trace.txt text eol=lf
+/bench/fixtures/pypi-patch-wheel-filenames.txt text eol=lf
 /demo/asset-build.log text eol=lf
 /demo/export-tests.xml text eol=lf
 /demo/bgl-hourly-counts.csv text eol=lf
