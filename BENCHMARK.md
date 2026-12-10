@@ -16499,3 +16499,49 @@ with tarfile.open(archive) as tar:
     original = tar.extractfile("package/docs/content/commands/npm-audit.md").read().decode().splitlines()
 assert "(/using-npm/config#omit)" in original[116]
 ```
+
+## How many Markdown locations are behind the 44 generated link reports?
+
+The 44 HTML occurrences lead to 37 distinct Markdown destination occurrences in the pinned npm release. Matching only a same-named Markdown file and literal destination yields one candidate line for 29 HTML occurrences, two for eight, and no same-named file for seven. The last seven are on two byte-identical output aliases: `npm-global.html` matches `folders.html`, and `npm-json.html` matches `package-json.html`. Comparing complete HTML bytes identifies a unique same-content page with a Markdown counterpart for each affected page. After collapsing aliases, the replay checks per-destination occurrence counts and pairs repeated occurrences in source order. This last step assumes the generator preserves order for repeated links to the same destination. The simple literal matcher is scoped to this fixture.
+
+The two still-unresolved `#tmp` links both occur at line 209 of identical HTML. There is one corresponding Markdown destination in `configuring-npm/folders.md`, line 82. Its literal `/using-npm/config#tmp` already names the missing fragment. Changing suffix placement alone cannot repair that source reference. A useful handoff gives the maintainer that single authoring location and both affected outputs, leaving the replacement destination open until it is verified.
+
+Continue the preceding replay.
+
+```python
+from collections import Counter, defaultdict
+
+with tarfile.open(archive) as tar:
+    sources = {m.name: tar.extractfile(m).read().decode().splitlines()
+               for m in tar if m.name.startswith("package/docs/content/") and m.name.endswith(".md")}
+traces = []
+for page, line, col, href, target, fragment in found:
+    md = page.replace("/output/", "/content/").removesuffix(".html") + ".md"
+    dest = "/" + target.removeprefix("package/docs/output/") + "#" + fragment.removesuffix(".html")
+    literal = "(" + dest + ")"
+    hits = [(md, n) for n, text in enumerate(sources.get(md, []), 1) if literal in text]
+    traces.append((page, line, dest, md in sources, hits))
+print(Counter((has_page, len(hits)) for _, _, _, has_page, hits in traces))
+print([row for row in traces if row[2].endswith("#tmp")])
+print(sorted({page for page, _, _, matched, _ in traces if not matched}))
+with tarfile.open(archive) as tar:
+    raw = {m.name: tar.extractfile(m).read() for m in tar if m.name in pages}
+def markdown(page):
+    return page.replace("/output/", "/content/").removesuffix(".html") + ".md"
+
+groups = defaultdict(set)
+for page, line, col, href, target, frag in found:
+    canonical, = [p for p in pages if markdown(p) in sources and raw[p] == raw[page]]
+    dest = "/" + target.removeprefix("package/docs/output/") + "#" + frag.removesuffix(".html")
+    groups[markdown(canonical), dest].add((line, col))
+attributed = []
+for (md, dest), coords in groups.items():
+    text_positions = [(n, i+1) for n, text in enumerate(sources[md], 1)
+                      for i in range(len(text)) if text.startswith("(" + dest + ")", i)]
+    assert len(coords) == len(text_positions)
+    attributed.extend((md, dest, html, src) for html, src in zip(sorted(coords), text_positions))
+print(len(attributed), [r for r in attributed if r[1].endswith("#tmp")])
+assert Counter((exists, len(hits)) for _, _, _, exists, hits in traces) == {(True, 1): 29, (True, 2): 8, (False, 0): 7}
+assert len(attributed) == 37
+assert [r[3] for r in attributed if r[1].endswith("#tmp")] == [(82, 15)]
+```
