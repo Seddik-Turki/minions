@@ -17591,6 +17591,52 @@ assert cases["CR-Worcester", "1"] == (1379, 1050, 1084, 755, 1050, 835)
 print(len(cases), len(pending), sum(resolved.values()), cases["CR-Worcester", "1"])
 ```
 
+#### What should a worker return for the ten ambiguous transit groups?
+
+If the coordinator needs only the feed-wide total, one worker holding all ten groups can send `4900` and a newline (**5 bytes**). Adding that subtotal to the 712 settled groups recovers 1,847,777. This reply cannot answer a later question about an individual route.
+
+If the coordinator needs all ten counts, compact JSON rows carrying route, direction and count take **253 bytes**. With a shared roster sorted by route ID then direction ID, the count array takes **41 bytes**. Sharing the first-reply bounds as well reduces the reply to **15 bytes**. Each interval supplies a radix equal to its number of possible counts. Encode the offset above the lower bound as one digit in that radix. The ten digits together need 60 bits, carried in eight bytes before Base64 and JSON framing. These are measured UTF-8 reply sizes including a final LF. They exclude request, roster setup and transport costs. Reordering the roster or changing the bounds can silently change which count gets assigned to a route. Use the positional formats only when both sides share that state.
+
+Continue the preceding replay:
+
+```python
+import base64, json, math
+keys = sorted(pending)
+limits = [(max(0, sum(first[k][1:]) - first[k][0]), min(first[k][1:])) for k in keys]
+radices = [hi-lo+1 for lo, hi in limits]
+def pack(counts):
+    value = 0
+    for count, (lo, hi) in zip(counts, limits, strict=True):
+        if not lo <= count <= hi:
+            raise ValueError("joint count outside bounds")
+        value = value * (hi-lo+1) + count-lo
+    size = ((math.prod(radices)-1).bit_length()+7)//8
+    return base64.b64encode(value.to_bytes(size, "big")).decode("ascii")
+def unpack(body):
+    raw = base64.b64decode(body, validate=True)
+    capacity = math.prod(radices)
+    if len(raw) != ((capacity-1).bit_length()+7)//8:
+        raise ValueError("wrong packet width")
+    value = int.from_bytes(raw, "big")
+    if value >= capacity:
+        raise ValueError("unused code")
+    counts = []
+    for (lo, hi) in reversed(limits):
+        value, offset = divmod(value, hi-lo+1)
+        counts.append(lo+offset)
+    return counts[::-1]
+actual = [groups[k]["1", "1"] for k in keys]
+def wire(obj):
+    return (json.dumps(obj, separators=(",", ":"))+"\n").encode("utf-8")
+for counts in (actual, [lo for lo, hi in limits], [hi for lo, hi in limits]):
+    assert unpack(json.loads(wire(pack(counts)))) == counts
+named = [[*k, count] for k, count in zip(keys, actual, strict=True)]
+print(len(wire(named)), len(wire(actual)), len(wire(pack(actual))), (math.prod(radices)-1).bit_length())
+assert [len(wire(x)) for x in (named, actual, pack(actual), sum(actual))] == [253, 41, 15, 5]
+assert sum(actual) == 4900
+assert sum(resolved[k] for k in first if k not in keys) + json.loads(wire(sum(actual))) == 1847777
+```
+
 #### How small is an exact bicycle-flag handoff for a known trip roster?
 
 Suppose the parent already holds the trip IDs and their route IDs from this feed and asks a worker to fill in the bicycle column. A compact JSON object with a code for every trip took 1,659,507 UTF-8 bytes. Sending the most frequent code for each of 371 routes plus the 286 trip-specific exceptions took 17,965 bytes (98.9% smaller). Decoding the serialized packet reproduced all 97,969 flags, including the unspecified ones. The parent should apply the default only to a trip on the agreed roster. A new trip on a familiar route needs a fresh lookup. The measurement covers the response body and assumes both sides already have the pinned feed identity and roster.
