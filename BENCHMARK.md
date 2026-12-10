@@ -79700,3 +79700,80 @@ print("old/repaired href present in new source page",
       sum(n for (p,f,r),n in moved.items() if (p,f) in after_refs),
       sum(n for (p,f,r),n in moved.items() if (p,r) in after_refs))
 ```
+
+#### Did each repaired contents link land under the correct Python release?
+
+Yes. Parsing nested list items in the contents page gives each link a source-side label path such as “Changelog → Python 3.12.0 final → Core and Builtins”. Comparing that path with the independently parsed hierarchy on the destination page found **zero wrong destinations** among 811 section entries in Python 3.12.0 and 821 in Python 3.12.1. In both versions the changelog title links to the whole page without a fragment. All 708 old entries whose fragment changed appear under the expected path in the new contents.
+
+A check of visible link text plus URL can still miss a misplaced link. Swap the new contents targets `#id2` and `#core-and-builtins` between the 3.12.0 and 3.12.1 “Core and Builtins” entries. Even the multiset of (visible label, URL) pairs stays identical, while checking the full source paths reports exactly those two errors. Among the 708 relocated entries alone, there are **23,971 pairs** with identical leaf labels where swapping the distinct targets would preserve that multiset. These are possible substitutions; the published contents pages passed the check.
+
+Continue the changelog hierarchy replay with this block. The source parser reads the nested list labels from the two contents pages. The reference paths come from the headings on the two changelog pages, stripping the trailing permalink marker for comparison.
+
+```python
+from html.parser import HTMLParser
+from collections import Counter
+from math import comb
+
+class Contents(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.items = []
+        self.anchor = None
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "li":
+            self.items.append(None)
+        if tag == "a" and self.items:
+            self.anchor = dict(attrs).get("href", ""), []
+
+    def handle_data(self, data):
+        if self.anchor is not None:
+            self.anchor[1].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.anchor is not None:
+            href, parts = self.anchor
+            self.anchor = None
+            label = " ".join("".join(parts).split())
+            self.items[-1] = label
+            if "Changelog" in self.items and href.startswith("whatsnew/changelog.html#"):
+                path = tuple(self.items[self.items.index("Changelog"):])
+                self.rows.append((path, href.partition("#")[2]))
+        if tag == "li" and self.items:
+            self.items.pop()
+
+def read_contents(archive):
+    with ZipFile(archive) as z:
+        member, = [n for n in z.namelist() if n.endswith("/contents.html")]
+        parser = Contents()
+        parser.feed(z.read(member).decode("utf-8"))
+        parser.close()
+    table = dict(parser.rows)
+    assert len(table) == len(parser.rows)
+    return table
+
+def outline_table(headings):
+    table = {tuple(label.removesuffix("¶") for _,label in key): fragment
+             for fragment,key in headings.items()}
+    assert len(table) == len(headings)
+    return table
+
+old_toc, new_toc = map(read_contents, sys.argv[1:3])
+for toc, outline in ((old_toc, source), (new_toc, target)):
+    expected = outline_table(outline)
+    assert set(toc) == set(expected) - {("Changelog",)}
+    assert all(expected[key] == fragment for key, fragment in toc.items())
+    print("checked, absent from contents", len(toc), len(expected.keys()-toc.keys()))
+changed = {key for key, fragment in old_toc.items() if new_toc[key] != fragment}
+labels = Counter(key[-1] for key in changed)
+print("relocations, indistinguishable swaps by label and URL set",
+      len(changed), sum(comb(n, 2) for n in labels.values()))
+a = ("Changelog", "Python 3.12.0 final", "Core and Builtins")
+b = ("Changelog", "Python 3.12.1 final", "Core and Builtins")
+wrong = new_toc.copy()
+wrong[a], wrong[b] = wrong[b], wrong[a]
+assert Counter((k[-1],v) for k,v in wrong.items()) == Counter((k[-1],v) for k,v in new_toc.items())
+outline_table_target = outline_table(target)
+assert {k for k,v in wrong.items() if v != outline_table_target[k]} == {a,b}
+```
