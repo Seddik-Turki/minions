@@ -52299,6 +52299,50 @@ for (const [mode, bodies] of Object.entries(packets)) {
 subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(packets).encode(), check=True)
 ```
 
+### Can the worker avoid sending or sharing an anchor index?
+
+The preceding 21,714-destination handoff already orders citations by page and fragment. In that order, a worker can send each filename followed by its list of fragments. The 12 directory replies contain 483 filename groups and use **127,558 content tokens**. This is 12,270 fewer than the 139,828-token indexed format above. The coordinator reconstructs each full destination using only the reply, including the unresolved link.
+
+The order matters when another system expects a specific sequence. In a synthetic ordering by the SHA-256 of each filename/fragment pair within its directory, the same 21,714 citations form 20,423 consecutive filename groups. Preserving that order with grouped fragments costs 266,152 tokens, versus 206,571 for the same order with a filename on each citation. When citations arrive interleaved, count the runs or measure both encodings before choosing one. Reordering to compress them would need a separate way to recover the requested sequence.
+
+Continue the preceding directory-reply replay with the same archive and tokenizer arguments. Each group is a filename and an array of fragments. The decoder verifies the full ordered sequence in each directory before token counting.
+
+```python
+from itertools import groupby
+comparison = {key: [] for key in ("page-sorted", "mixed", "mixed per citation")}
+run_counts = Counter()
+for directory, rows in sorted(groups.items()):
+    mixed = sorted(rows, key=lambda row: hashlib.sha256(
+        json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode()).digest())
+    for mode, ordered in [("page-sorted", rows), ("mixed", mixed)]:
+        runs = [[name, [fragment for _, fragment in run]]
+                for name, run in groupby(ordered, key=lambda row: row[0])]
+        run_counts[mode] += len(runs)
+        body = json.dumps([directory, runs], ensure_ascii=False, separators=(",", ":")) + "\n"
+        comparison[mode].append(body)
+        scope, received = json.loads(body)
+        restored = [(posixpath.join(scope, name), frag) for name, fragments in received
+                    for frag in fragments]
+        assert restored == [(posixpath.join(directory, name), frag) for name, frag in ordered]
+    comparison["mixed per citation"].append(json.dumps(
+        [directory, [name + "#" + frag for name, frag in mixed]],
+        ensure_ascii=False, separators=(",", ":")) + "\n")
+assert run_counts == {"page-sorted":483, "mixed":20423}
+print(sorted(run_counts.items()))
+counter = r"""
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const [mode, replies] of Object.entries(packets)) {
+  const bytes = replies.reduce((sum, reply) => sum + Buffer.byteLength(reply), 0);
+  const tokens = replies.reduce((sum, reply) => sum + enc.encode(reply).length, 0);
+  const expected = {'page-sorted':[482997,127558],mixed:[872461,266152],'mixed per citation':[768503,206571]};
+  require('node:assert/strict').deepEqual([bytes,tokens],expected[mode]);
+  console.log(mode, replies.length, bytes, tokens);
+}
+"""
+subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(comparison).encode(), check=True)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
