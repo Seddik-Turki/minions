@@ -16830,3 +16830,52 @@ Give the worker a specific release and source pages. Ask for the link text or de
 - **Duplicate anchor.** Ask for the locations of both target elements and their referring links. If the source does not establish which element the author intended, return the evidence for review. [Replay a worker's answer](#can-a-worker-report-duplicate-anchor-locations-without-guessing-what-to-remove)
 
 Run `free-sidekick research search "broken links"` to find this overview from an installed package. For a specific replay, search for a distinctive phrase from its heading, such as `verified repairs for cross-page`. The source studies inspect packaged HTML offline. Reachability on a deployed site requires a separate check.
+
+## Does every shipped npm command have a help page?
+
+A release reviewer can compare the command registry, implementation files, Markdown pages and rendered HTML in the published tarball. In npm 11.0.0, 63 of 66 registered commands have a same-name page. In 11.1.0, 64 of 67 do. Both releases have the same three exceptions. `get` and `set` dispatch to `config`, whose help gives both invocation forms. `ll` runs `ls` with long output enabled, and the `ls` page explicitly describes `ll` and `la`. The `npm` and `npx` pages cover the entry points. Counting every filename difference as a documentation defect would send the same five names for review twice.
+
+For an upgrade handoff, the coordinator can retain those checked exceptions and request the added or removed names from each inventory. The sole addition here is `undeprecate`, present in the registry, implementation, Markdown and HTML. A name match checks publication coverage only. Checking the instructions themselves requires reading the page. The denominator here is the explicit command registry and excludes generated abbreviations.
+
+Set `NPM_ARCHIVES` to the directory containing the two pinned tarballs named below.
+
+```python
+import hashlib
+import os
+import re
+import tarfile
+from pathlib import Path
+
+snapshots = {}
+for version, pin in [
+    ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+    ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+]:
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as archive:
+        files = {m.name for m in archive if m.isfile()}
+        def names(pattern):
+            return {m[1] for f in files if (m := re.fullmatch(pattern, f))}
+        def source(name):
+            return archive.extractfile("package/" + name).read().decode()
+        commands = names(r"package/lib/commands/([^/]+)\.js")
+        docs = names(r"package/docs/content/commands/(?:npm-)?([^/]+)\.md")
+        rendered = names(r"package/docs/output/commands/(?:npm-)?([^/]+)\.html")
+        registry = source("lib/utils/cmd-list.js").split("const commands = [", 1)[1].split("]", 1)[0]
+        assert commands == set(re.findall(r"'([^']+)'", registry))
+        assert docs == rendered
+        assert commands - docs == {"get", "ll", "set"}
+        assert docs - commands == {"npm", "npx"}
+        for cmd in ("get", "set"):
+            assert f"this.npm.exec('config', ['{cmd}']" in source(f"lib/commands/{cmd}.js")
+            assert re.search(rf"^npm {cmd} ", source("docs/content/commands/npm-config.md"), re.M)
+        ll = source("lib/commands/ll.js")
+        assert all(s in ll for s in ("require('./ls.js')", "extends LS", "set('long', true)", "super.exec(args)"))
+        assert "When run as `ll` or `la`" in source("docs/content/commands/npm-ls.md")
+        snapshots[version] = commands, docs
+        print(version, len(commands), len(commands & docs), len(docs))
+old, new = snapshots.values()
+for before, after in zip(old, new):
+    assert after - before == {"undeprecate"} and not before - after
+```
