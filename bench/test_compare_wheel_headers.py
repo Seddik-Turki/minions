@@ -26,3 +26,25 @@ class MetadataDeltaTest(unittest.TestCase):
             bad = subprocess.run(cmd, capture_output=True)
             self.assertEqual((bad.returncode, bad.stdout), (1, b""))
             self.assertIn(b"found 2", bad.stderr)
+
+    def test_declared_files_resolve_exact_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for version in (1, 2):
+                wheel = Path(tmp) / f"{version}.whl"
+                paths.append(wheel)
+                root = f"demo-{version}.dist-info/"
+                with ZipFile(wheel, "w") as z:
+                    z.writestr(root + "METADATA", "License-File: a/LICENSE\nLicense-File: b/LICENSE\n\n")
+                    z.writestr(root + "licenses/a/LICENSE", str(version))
+                    z.writestr(root + "b/LICENSE", "stable")
+            cmd = [sys.executable, str(Path(__file__).with_name("compare-wheel-headers.py")),
+                   *map(str, paths), "--license-files"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(list(result), ["a/LICENSE"])
+            self.assertEqual(result["a/LICENSE"]["target"]["member"], root + "licenses/a/LICENSE")
+            with ZipFile(paths[1], "a") as z:
+                z.writestr(root + "a/LICENSE", "also present")
+            bad = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (1, b""))
+            self.assertIn(b"exactly one archive member", bad.stderr)
