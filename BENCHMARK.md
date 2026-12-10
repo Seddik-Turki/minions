@@ -81155,3 +81155,34 @@ for (const [policy,bodies] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8'
 """
 subprocess.run(["node","-e",tokenizer],input=json.dumps(bodies),text=True,check=True)
 ```
+
+#### Do shorter coordinate assignments still help when the worker reads CLI output?
+
+For the same 37 prompts across 15 blocks, the grouped inline transcripts put 1,742 tokens directly in the assignments. The coordinate assignments take 205 tokens, but reading one whole block per assignment adds 2,561 CLI output tokens, bringing the total to 2,766. Reading only the final target with `--include-setup` adds 3,066 tokens, for a total of 3,271. In this replay both lookup modes return the evidence for every target. When the full tool result enters model context, inline transcripts use 1,024 fewer body tokens than the whole-block route.
+
+These totals count each compact assignment and each complete CLI JSON response separately using o200k_base, with output line endings normalized to LF. CLI responses include location and digest metadata; inline transcripts assume a shared snapshot. Tool-call arguments, host framing, model output and caching are outside the comparison. Continue the coordinate-only replay from the repository root.
+
+```python
+from tempfile import TemporaryDirectory
+results = defaultdict(list)
+with TemporaryDirectory() as tmp, ZipFile(target) as archive:
+    for assignment in bodies["coordinates"]:
+        page,number,ids = json.loads(assignment)
+        local_page = Path(tmp) / "page.html"
+        local_page.write_bytes(archive.read(root + page))
+        cmd = [sys.executable,"bench/audit-html-headings.py",str(local_page),"--read-block",str(number)]
+        history = list(prefixes(after[page,number]))
+        for policy, options in (("whole block",[]),("last with setup",["--prompt",str(ids[-1]),"--include-setup"])):
+            reply = subprocess.check_output(cmd + options, encoding="utf-8")
+            result = json.loads(reply)
+            if policy == "whole block":
+                parsed = list(prefixes(result["text"]))
+                recovered = [parsed[i-1] for i in ids]
+            else:
+                entries = result["setup"] + [result]
+                pairs = [(e["source"],e["expectedOutput"]) for e in entries]
+                recovered = [tuple(pairs[:i]) for i in ids]
+            assert recovered == [history[i-1] for i in ids]
+            results[policy].append(reply)
+subprocess.run(["node","-e",tokenizer],input=json.dumps(results),text=True,check=True)
+```
