@@ -62163,6 +62163,59 @@ for filename, rows in zip(sys.argv[1:],(old,new)):
     assert (len(executable),len(node_lines)) == (42,22)
 ```
 
+### Where can a worker find the bundled command’s section-1 manual?
+
+In each pinned npm tarball, three of the 17 installation-and-command pairs have a same-name section-1 manual in their own package. The cssesc manifest explicitly lists `man/cssesc.1`. The root npm manifest instead declares `directories.man` as `./man`, which contains both `man/man1/npm.1` and `man/man1/npx.1`. A worker reading only the top-level `man` field would find one of the three shipped files.
+
+For an offline support handoff, identify the installation root and command first. Check explicit manual paths and the declared manual directory against regular archive members. For the other 14 pairs, report that the package has no same-name section-1 file and seek another documentation source. This check covers filenames ending in `.1` or `.1.gz`; it does not test the host’s installed manpath, README coverage or manuals published under other names.
+
+Run with the two pinned npm tarballs in release order.
+
+```python
+import hashlib, json, re, sys, tarfile
+from pathlib import Path, PurePosixPath
+
+
+def coverage(filename, pin):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    with tarfile.open(filename) as archive:
+        files = {m.name:m for m in archive if m.isfile()}
+        rows = []
+        for name, member in files.items():
+            if not re.fullmatch(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)*package\.json", name):
+                continue
+            root = PurePosixPath(name).parent
+            manifest = json.load(archive.extractfile(member))
+            commands = manifest.get("bin", {})
+            if isinstance(commands, str):
+                commands = {manifest["name"].split("/")[-1]: commands}
+            for cmd in commands:
+                candidates = []
+                for p in files:
+                    rel = PurePosixPath(p).relative_to(root) if PurePosixPath(p).is_relative_to(root) else None
+                    if rel and "node_modules" not in rel.parts and rel.name in (cmd+".1",cmd+".1.gz"):
+                        candidates.append(str(rel))
+                man = manifest.get("man", [])
+                if isinstance(man,str):
+                    man = [man]
+                declared = {str(PurePosixPath(p)) for p in man}
+                man_dir = manifest.get("directories", {}).get("man")
+                directory_hits = [p for p in candidates if man_dir and PurePosixPath(p).is_relative_to(man_dir)]
+                rows.append((str(root),cmd,tuple(sorted(candidates)),tuple(sorted(declared.intersection(candidates))),tuple(sorted(directory_hits))))
+        return sorted(rows)
+
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+old,new = (coverage(f,p) for f,p in zip(sys.argv[1:],pins,strict=True))
+print(len(old),old==new)
+covered = [(cmd,paths,listed,folder) for _,cmd,paths,listed,folder in new if paths]
+print(covered)
+assert len(new) == 17 and old == new
+assert {cmd for cmd,_,_,_ in covered} == {"npm", "npx", "cssesc"}
+assert {cmd for cmd,_,listed,_ in covered if listed} == {"cssesc"}
+assert {cmd for cmd,_,_,folder in covered if folder} == {"npm", "npx"}
+```
+
 ### Can a worker stop at unchanged command launchers when reviewing a release?
 
 A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
