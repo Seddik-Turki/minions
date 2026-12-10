@@ -62218,7 +62218,7 @@ assert {cmd for cmd,_,_,folder in covered if folder} == {"npm", "npx"}
 
 ### Which packaged manual pages need a content review after npm changes its release stamp?
 
-Run `python bench/compare-npm-manuals.py BEFORE.tgz AFTER.tgz` for a path-by-path JSON review queue. The checker recognizes five quoted fields on a roff title line. It lists a file under `dateOrSourceOnly` only when the title, section, manual name and remaining bytes match. Unrecognized title formats and all other edits go to `otherChanges`. Its scope is regular archive members under `package/man/`. [Comparison script](bench/compare-npm-manuals.py)
+Run `python bench/compare-npm-manuals.py BEFORE.tgz AFTER.tgz` for a path-by-path JSON review queue. Pass `--expect-before-sha256 HEX` and `--expect-after-sha256 HEX` to bind the report to the original archive bytes in release order. A mismatch exits before emitting the queue. The checker recognizes five quoted fields on a roff title line. It lists a file under `dateOrSourceOnly` only when the title, section, manual name and remaining bytes match. Unrecognized title formats and all other edits go to `otherChanges`. Its scope is regular archive members under `package/man/`. [Comparison script](bench/compare-npm-manuals.py)
 
 All 84 existing files under `package/man/` changed between npm 11.0.0 and 11.1.0. In 78 files the only change was the date and npm version in the first roff title line. The replay checks the exact substitution and compares all remaining bytes. It retains the six pages with body changes and the new `npm-undeprecate.1` page for review. For example, both `npm-ls.1` and `config.7` change the documented default depth without `--all` from 1 to 0.
 

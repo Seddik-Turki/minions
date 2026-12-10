@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -38,3 +39,22 @@ class CompareManualsTest(unittest.TestCase):
             self.assertEqual(run.returncode, 1)
             self.assertEqual(run.stdout, b"")
             self.assertIn(b"repeated manual path", run.stderr)
+
+    def test_archive_pins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b = Path(tmp)/"old.tgz", Path(tmp)/"new.tgz"
+            write_archive(a, [("a.1", b"old")])
+            write_archive(b, [("a.1", b"new")])
+            command = [sys.executable, Path(__file__).with_name("compare-npm-manuals.py"), a, b]
+            baseline = subprocess.check_output(command)
+            old = hashlib.sha256(a.read_bytes()).hexdigest()
+            new = hashlib.sha256(b.read_bytes()).hexdigest()
+            for flags in [["--expect-before-sha256", old], ["--expect-after-sha256", new.upper()],
+                          ["--expect-before-sha256", old, "--expect-after-sha256", new]]:
+                self.assertEqual(subprocess.check_output(command + flags), baseline)
+            for flag, digest, name in [("--expect-before-sha256", new, a), ("--expect-after-sha256", old, b),
+                                       ("--expect-after-sha256", "123", b)]:
+                run = subprocess.run(command + [flag, digest], capture_output=True)
+                self.assertEqual(run.returncode, 1)
+                self.assertEqual(run.stdout, b"")
+                self.assertIn(name.name.encode(), run.stderr)
