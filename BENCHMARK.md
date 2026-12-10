@@ -16934,3 +16934,11 @@ assert {k: len(v) for k, v in groups.items()} == {
     ("code", "markdown", "html"): 1, ("markdown", "html"): 1,
 }
 ```
+
+## Can a worker distinguish a registry read from a dry-run write?
+
+One live review of npm 11.1.0 tested the new `undeprecate` help page against the command it wraps. The question asked whether dry-run avoids the read, the PUT, or both, what value matched versions receive, and what happens when no versions match. The worker received 38 numbered rows from the pinned npm 11.1.0 tarball above. To rebuild the capture, take lib/commands/undeprecate.js lines 8-10 followed by lib/commands/deprecate.js lines 49-83, inclusive. Prefix each row with its basename, source line number and a space, as in `undeprecate.js:8   async exec ([pkg]) {`.
+
+Groq served openai/gpt-oss-120b in two requests with read_file, reporting 1,346 input and 421 output tokens. The answer correctly identified the initial read, empty-string assignment and dry-run PUT guard. It also said that when no versions match, "a warning is logged and no request is made". The registry read already happened in that branch. The answer used prose references including lines 71-74 on a 38-row capture despite a request for terminal:N citations. The host recorded the answer as incorrect.
+
+A reviewer can check the four claims directly. Capture row 2 passes an empty string. Row 6 fetches the registry document before rows 12-13 select versions. Row 19 changes the matched version in memory. Rows 26-30 guard the PUT, while row 36 emits the no-match warning. A valid no-match request therefore reads once at the command level and issues no PUT. This trial measured worker usage only. It did not run npm against a registry or measure a direct-review baseline.
