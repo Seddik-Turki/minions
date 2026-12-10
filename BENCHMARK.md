@@ -77176,3 +77176,50 @@ print(stats, example, pinned_bytes)
 assert stats == {"wrong length": 598, "nonzero padding": 2, "silent wrong": 50}
 assert pinned_bytes == 5538
 ```
+
+### How many wheel metadata files need a new content review after a version bump?
+
+The literal-path ZIP planner sends 270 target metadata files across 26 adjacent pip upgrades. Every target path is new because the top-level `pip-VERSION.dist-info/` directory changes with each release. A worker comparing metadata contents can pair the same distribution's files by their exact relative path inside that directory. Across the pinned wheels, 146 pairs had identical bytes (271,783 target bytes), 99 had edited contents, and 25 target files had no previous relative path. That leaves **124 target files for new content review**, plus five removed relative paths to report separately.
+
+For example, `entry_points.txt` was byte-identical at its corresponding location on 16 upgrades and `WHEEL` on eight. The coordinator can carry forward a content-only finding on an exact match and update the citation to the new versioned path. A check of installed paths or archive metadata still needs the new artifact. This replay pairs only the verified top-level metadata directory of pip on each side and retains nested paths, including license directories.
+
+Run from the package root with the pinned wheel directory. The script checks the full-path queue with the shipped planner, then compares the original decompressed metadata bytes.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+totals, identical = Counter(), Counter()
+old = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    prefix = "pip-" + name.split("-")[1] + ".dist-info/"
+    with ZipFile(wheel) as z:
+        now = {p[len(prefix):]: z.read(p) for p in z.namelist()
+               if p.startswith(prefix) and not p.endswith("/")}
+        assert now and all(p.split("/")[0] + "/" == prefix for p in z.namelist()
+                           if p.split("/")[0].endswith(".dist-info"))
+        if old is not None:
+            with ZipFile(prior) as previous:
+                jobs = plan(z, "*.dist-info/*", 8, previous=previous)["assignments"]
+            tickets = [p for job in jobs for p in job["members"]]
+            assert sorted(tickets) == sorted(prefix + s for s in now)
+            for suffix, data in now.items():
+                kind = "added" if suffix not in old else "identical" if old[suffix] == data else "edited"
+                totals[kind] += 1
+                totals[kind + " bytes"] += len(data)
+                if kind == "identical":
+                    identical[suffix] += 1
+            totals["removed"] += len(old.keys() - now.keys())
+    old, prior = now, wheel
+print(totals)
+print(identical)
+assert (totals["identical"], totals["edited"], totals["added"], totals["removed"]) == (146, 99, 25, 5)
+assert totals["identical bytes"] == 271783
+assert (identical["entry_points.txt"], identical["WHEEL"]) == (16, 8)
+```
