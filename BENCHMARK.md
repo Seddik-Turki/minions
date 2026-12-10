@@ -48525,6 +48525,74 @@ assert Counter(p for p, f in stale if p != clinic) == {
     "whatsnew/changelog.html": 2, "library/getpass.html": 1}
 ```
 
+### Can a saved quote change even when its section anchor stays unique?
+
+Across the Python 3.12.0 and 3.12.1 manuals, 20,112 shared cross-page destinations have exactly one element with the cited ID in both releases. For 4,936 of these, the ID belongs to a section with a nonempty lead paragraph in both releases. The normalized paragraph text changed for **721 destinations across nine pages**. The changelog accounts for 706 of the 721 changes. For the remaining 4,215 comparable destinations an exact quote of the old normalized lead still matches.
+
+For example, the descriptor protocol section keeps its ID in both releases. Its lead changes from `descr.__get__(self, obj, type=None) -> value` to `descr.__get__(self, obj, type=None)`. A worker checking the old full-line quote can flag the difference without judging whether the descriptor's behavior changed.
+
+Continue the two-release replay above. Count a paragraph under its nearest enclosing section. Keep the first such paragraph, concatenate text nodes, and collapse whitespace. This comparison covers saved quotes equal to that whole normalized paragraph. It does not score paraphrases or follow the old text to a different paragraph. One additional destination has a qualifying lead only in the old manual and one only in the new manual.
+
+```python
+class LeadParagraph(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sections = []
+        self.active = None
+        self.chunks = []
+        self.leads = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "section":
+            self.sections.append(dict(attrs).get("id"))
+        elif tag == "p" and self.sections:
+            section = self.sections[-1]
+            if section and section not in self.leads:
+                self.active = section
+                self.chunks = []
+
+    def handle_data(self, data):
+        if self.active is not None:
+            self.chunks.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "p" and self.active is not None:
+            self.leads[self.active] = " ".join("".join(self.chunks).split())
+            self.active = None
+        elif tag == "section":
+            self.sections.pop()
+
+def lead_quotes(filename, keys):
+    wanted = {}
+    for page, fragment in keys:
+        wanted.setdefault(page, set()).add(fragment)
+    result = {}
+    with ZipFile(filename) as archive:
+        for name in archive.namelist():
+            page = name.partition("/")[2]
+            if page not in wanted:
+                continue
+            parser = LeadParagraph()
+            parser.feed(archive.read(name).decode("utf-8"))
+            parser.close()
+            for fragment in wanted[page]:
+                text = parser.leads.get(fragment)
+                if text:
+                    result[page, fragment] = text
+    return result
+
+eligible = {key for key in shared if cached[key] == fresh[key] == 1}
+a, b = [lead_quotes(path, eligible) for path in sys.argv[1:]]
+comparable = a.keys() & b.keys()
+edits = sorted(k for k in comparable if a[k] != b[k])
+print(len(eligible), len(comparable), len(edits), len({p for p,f in edits}), len(a.keys()-b.keys()), len(b.keys()-a.keys()))
+assert (len(eligible), len(comparable), len(edits), len({p for p, f in edits})) == (20112, 4936, 721, 9)
+key = ("howto/descriptor.html", "descriptor-protocol")
+assert a[key] == "descr.__get__(self, obj, type=None) -> value"
+assert b[key] == "descr.__get__(self, obj, type=None)"
+print(Counter(page for page, fragment in edits).most_common())
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
