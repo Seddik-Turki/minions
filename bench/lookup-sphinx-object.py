@@ -11,7 +11,7 @@ import zlib
 ENTRY = re.compile(r"(.+?)\s+(\S+:\S+)\s+(-?\d+)\s+(\S+)\s+(.*)")
 
 
-def lookup(archive, name, role, suffix=False):
+def lookup(archive, name=None, role=None, suffix=False, *, target_uri=None):
     members = [m for m in archive.infolist()
                if not m.is_dir() and PurePosixPath(m.filename).name == "objects.inv"]
     if len(members) != 1:
@@ -30,24 +30,38 @@ def lookup(archive, name, role, suffix=False):
         if match is None:
             raise ValueError(f"invalid inventory entry on payload line {i}")
         full, kind, _, uri, _ = match.groups()
-        if kind == role and (full == name or (suffix and full.endswith("." + name))):
-            if uri.endswith("$"):
-                uri = uri[:-1] + full
+        if uri.endswith("$"):
+            uri = uri[:-1] + full
+        if target_uri is not None:
+            if uri == target_uri:
+                matches.add((full, kind))
+        elif kind == role and (full == name or (suffix and full.endswith("." + name))):
             matches.add((full, uri))
-    return {"inventory": member.filename, "project": header[1][11:].decode(),
-            "version": header[2][11:].decode(), "role": role,
-            "matches": [{"name": n, "uri": u} for n, u in sorted(matches)]}
+    result = {"inventory": member.filename, "project": header[1][11:].decode(),
+              "version": header[2][11:].decode()}
+    if target_uri is not None:
+        result["uri"] = target_uri
+        result["matches"] = [{"name": n, "role": k} for n, k in sorted(matches)]
+    else:
+        result["role"] = role
+        result["matches"] = [{"name": n, "uri": u} for n, u in sorted(matches)]
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
-    parser.add_argument("role", help="inventory object type, e.g. py:method")
-    parser.add_argument("name")
+    parser.add_argument("role", nargs="?", help="inventory object type, e.g. py:method")
+    parser.add_argument("name", nargs="?")
+    parser.add_argument("--uri", help="find all inventory names and types at this exact relative URI")
     parser.add_argument("--suffix", action="store_true", help="match at a dotted component boundary")
     parser.add_argument("--require-unique", action="store_true", help="exit 3 unless exactly one match")
     parser.add_argument("--expect-archive-sha256", metavar="HEX")
     args = parser.parse_args()
+    if args.uri is None and (args.name is None or args.role is None):
+        parser.error("provide ROLE NAME or --uri URI")
+    if args.uri is not None and (not args.uri or args.role is not None or args.suffix):
+        parser.error("--uri requires a nonempty URI and cannot be combined with ROLE NAME or --suffix")
     try:
         with open(args.archive, "rb") as raw:
             if args.expect_archive_sha256 is not None:
@@ -60,7 +74,7 @@ def main():
                     raise ValueError("archive SHA-256 differs")
                 raw.seek(0)
             with ZipFile(raw) as archive:
-                result = lookup(archive, args.name, args.role, args.suffix)
+                result = lookup(archive, args.name, args.role, args.suffix, target_uri=args.uri)
     except (OSError, ValueError, BadZipFile, zlib.error) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

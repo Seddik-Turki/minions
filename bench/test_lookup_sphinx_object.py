@@ -26,6 +26,16 @@ class InventoryLookupTest(unittest.TestCase):
             self.assertEqual(names, ["m.open", "open"])
             self.assertEqual(lookup(archive, "missing", "py:function")["matches"], [])
 
+    def test_reverse_lookup_keeps_aliases_and_roles(self):
+        lines = ("X py:class 1 page.html#$ -\nX py:data 1 page.html#X -\n"
+                 "alias py:data 1 page.html#X -\nX py:data 1 page.html#X -\n")
+        with ZipFile(io.BytesIO(), "w") as archive:
+            archive.writestr("objects.inv", HEADER + zlib.compress(lines.encode()))
+            hits = lookup(archive, target_uri="page.html#X")["matches"]
+            self.assertEqual(hits, [{"name":"X","role":"py:class"}, {"name":"X","role":"py:data"},
+                                    {"name":"alias","role":"py:data"}])
+            self.assertEqual(lookup(archive, target_uri="page.html#x")["matches"], [])
+
     def test_ambiguous_inventory_or_invalid_payload(self):
         with ZipFile(io.BytesIO(), "w") as archive:
             archive.writestr("a/objects.inv", HEADER + zlib.compress(b"broken"))

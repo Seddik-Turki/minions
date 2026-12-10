@@ -48522,6 +48522,8 @@ assert ("StopIteration.value","py:attribute") in new.keys()-shared
 
 ### Does a removed inventory key mean the saved Python citation is broken?
 
+Run `python bench/lookup-sphinx-object.py AFTER.zip --uri "library/tkinter.html#tkinter.EXCEPTION" --require-unique` to look up the current inventory key for that exact destination. The JSON lists all distinct names and object types at the URI. Zero or multiple matches exit 3 with the list available for review. An empty list means no inventory entry claims the URI. Check the HTML separately to establish whether the anchor exists.
+
 Only **14 of the 28 removed name/type keys** lose their original HTML anchor between Python 3.12.0 and 3.12.1. The other 14 old URLs still open a unique element. Joining removed and added inventory entries by exact destination gives one replacement key for each of those 14, without guessing from a similar name.
 
 | Change in the newer inventory | Keys | Example |
