@@ -95,3 +95,17 @@ class JointRateTests(unittest.TestCase):
                 audit(io.StringIO(data), [("v","5")], 50, [], error_columns=[("v","e")])
         with self.assertRaisesRegex(ValueError, "cutoff field"):
             audit(io.StringIO("v,e\n"), [("v","5")], 50, [], error_columns=[("bad","e")])
+
+    def test_review_ids(self):
+        data = "id,x,y\n01,,1\n1,,0\n3,,\n"
+        def run(text):
+            return audit(io.StringIO(text), [("x","1"), ("y","1")], 50, [],
+                         review_id="id", expected_rows=4)
+        report = run(data)
+        expected = [{"id":"01", "fields":["x"]}, {"id":"3", "fields":["x","y"]}]
+        self.assertEqual(report["reviewRows"], expected)
+        self.assertEqual(checker["followup_plan"](report)["reviewRows"], expected)
+        self.assertEqual(report["unknown"], 3)
+        for extra in ("1,1,1\n", ",1,1\n"):
+            with self.assertRaisesRegex(ValueError, "Empty or repeated review ID"):
+                run(data + extra)

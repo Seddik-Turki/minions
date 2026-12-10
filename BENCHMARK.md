@@ -50522,6 +50522,8 @@ At the full error multiplier, 504 events have unresolved membership in the magni
 
 For a reproducible scheduling comparison, simulate each review returning the classification from the catalog's nominal measurement. A failed field settles the conjunction immediately. On the 15 events with both fields uncertain, nine pass both nominal checks, three fail depth only, two fail magnitude only and one fails both. Checking depth first takes 486 magnitude and 29 depth reviews (**515** total); magnitude first takes 490 magnitude and 26 depth reviews (**516**). Either sequential order can require a second round. Magnitude first becomes cheaper when a depth review costs more than four-thirds of a magnitude review. The assignments use only interval classifications; the nominal answers serve as simulated reviewer replies. Actual remeasurement costs and outcomes were not observed.
 
+Add `--review-id id` to the catalog checker command above to export the 504 assignments as `reviewRows` in CSV order. Each row names its unresolved cutoff fields. This is a queue for individual record classification, including when a group rate is already settled. Absent roster rows have no received ID and remain in the aggregate unknown count.
+
 Continue the preceding two-field replay:
 
 ```python

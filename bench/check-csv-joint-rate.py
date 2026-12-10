@@ -64,7 +64,7 @@ def field_verdict(value, radius, low, high):
     return "yes"
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=()):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None):
     if expected_rows is not None:
         if expected_rows < 0:
             raise ValueError("Expected row count must be nonnegative")
@@ -83,7 +83,10 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     errors = dict(error_columns)
     if len(errors) != len(error_columns) or not errors.keys() <= set(fields):
         raise ValueError("Each error column mapping must name a distinct cutoff field")
-    for name in [*fields, *group_by, *errors.values()]:
+    required_columns = [*fields, *group_by, *errors.values()]
+    if review_id is not None:
+        required_columns.append(review_id)
+    for name in required_columns:
         if header.count(name) != 1:
             raise ValueError(f"Expected exactly one column named {name!r}")
     for name in lower.keys() & upper.keys():
@@ -92,6 +95,8 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     checks = [(header.index(name), header.index(errors[name]) if name in errors else None,
                lower.get(name), upper.get(name)) for name in fields]
     indices = [header.index(name) for name in group_by]
+    id_index = header.index(review_id) if review_id is not None else None
+    seen_ids, review_rows = set(), []
     total, groups = Counter(), defaultdict(Counter)
     for row in reader:
         if not row:
@@ -100,6 +105,12 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
             row = [""]
         if len(row) != len(header):
             raise ValueError(f"Wrong field count at line {reader.line_num}")
+        if id_index is not None:
+            record_id = row[id_index]
+            if not record_id or record_id in seen_ids:
+                raise ValueError(f"Empty or repeated review ID at line {reader.line_num}: {record_id!r}")
+            seen_ids.add(record_id)
+            unresolved_fields = []
         state = "yes"
         for index, error_index, low, high in checks:
             value = numeric_cell(row, index, header, reader.line_num)
@@ -109,8 +120,12 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
                 if radius is not None and radius < 0:
                     raise ValueError(f"Negative error at line {reader.line_num}, column {header[error_index]!r}")
             verdict = field_verdict(value, radius, low, high)
+            if id_index is not None and verdict == "unknown":
+                unresolved_fields.append(header[index])
             if verdict == "no" or state == "yes":
                 state = verdict
+        if id_index is not None and state == "unknown":
+            review_rows.append({"id": record_id, "fields": unresolved_fields})
         total[state] += 1
         if indices:
             groups[tuple(row[i] for i in indices)][state] += 1
@@ -123,6 +138,8 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     if expected_rows is not None:
         result["receivedRows"] = received
         result["missingRows"] = expected_rows - received
+    if id_index is not None:
+        result["reviewRows"] = review_rows
     if indices:
         result["groups"] = [{"key": key, **summarize(groups[key], target_bps)} for key in sorted(groups)]
     return result
@@ -139,7 +156,10 @@ def followup_plan(report):
                 "yesToPass": group["required"] - group["confirmedYes"],
                 "noToFail": group["upper"] - group["required"] + 1,
             })
-    return {"questions": questions}
+    plan = {"questions": questions}
+    if "reviewRows" in report:
+        plan["reviewRows"] = report["reviewRows"]
+    return plan
 
 
 if __name__ == "__main__":
@@ -152,6 +172,7 @@ if __name__ == "__main__":
                         default=[], help="Test the full inclusive value plus/minus radius interval")
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--group-by", action="append", default=[])
+    parser.add_argument("--review-id", metavar="COLUMN", help="List unresolved received rows by unique ID and field")
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
     args = parser.parse_args()
@@ -161,7 +182,7 @@ if __name__ == "__main__":
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows,
-                           error_columns=args.error_column)
+                           error_columns=args.error_column, review_id=args.review_id)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
