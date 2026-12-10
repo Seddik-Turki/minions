@@ -9391,6 +9391,60 @@ assert ('deepseek-ai/DeepSeek-V3', ['deepinfra', 'huggingface'], ['siliconflow']
 print(sorted(rates['deepseek-ai/DeepSeek-V3']))
 ```
 
+### Can a worker shortlist every cheapest provider before it knows the exact token mix?
+
+Suppose the coordinator already knows the exact model key and a range for input tokens per output token. A worker holding the price table can discard a provider when its base price exceeds some competitor's price at every ratio in that range. For each provider, intersect the ratios where it beats or ties each competitor. Keep any nonempty interval, including a single point, to preserve every tied provider.
+
+| Input tokens per output token | Listings across 1,137 model keys | Listings cheapest somewhere in range | Listings cheapest at either endpoint |
+| --- | ---: | ---: | ---: |
+| 1 to 10 | 6,513 | 2,373 | 2,373 |
+| 0.1 to 100 | 6,513 | 2,407 | 2,406 |
+
+For the narrower range, sending only the retained offers saves 4,140 price rows. For the wider range, checking only the two endpoints drops a real winner: ZenMux for `z-ai/glm-5` reaches the minimum from ratio 26 through 289855/9662 (about 30), inclusive. A coordinator expecting 28 input tokens per output token would miss that offer. This pruning assumes every candidate remains available and the decision uses only the two listed base rates. A later provider outage or eligibility filter can make a discarded offer relevant again.
+
+Append this block to the preceding catalog replay. It uses exact fractions so a tie at a single ratio survives.
+
+```python
+from fractions import Fraction
+
+def shortlist(entries, start, stop):
+    rows = [(p, Fraction(i), Fraction(o)) for p, i, o in entries]
+    endpoints = winners(rows, start) | winners(rows, stop)
+    retained = {}
+    for provider, slope, intercept in rows:
+        low, high = start, stop
+        for _, other_slope, other_intercept in rows:
+            delta = slope - other_slope
+            gap = other_intercept - intercept
+            if delta > 0:
+                high = min(high, gap / delta)
+            elif delta < 0:
+                low = max(low, gap / delta)
+            elif gap < 0:
+                break
+        else:
+            if low <= high:
+                retained[provider] = (low, high)
+    return retained, endpoints
+
+for start, stop in [(Fraction(1), Fraction(10)), (Fraction(1, 10), Fraction(100))]:
+    totals = [0, 0, 0]
+    interior = []
+    for key, entries in sorted(rates.items()):
+        if len(entries) < 2:
+            continue
+        keep, endpoints = shortlist(entries, start, stop)
+        for index, n in enumerate((len(entries), len(keep), len(endpoints))):
+            totals[index] += n
+        for provider in keep.keys() - endpoints:
+            interior.append((key, provider, *keep[provider]))
+    print(start, stop, totals, interior)
+
+# At ratio 2 all three providers tie; the middle line wins nowhere else.
+keep, endpoints = shortlist([('a', 3, 1), ('b', 2, 3), ('c', 1, 5)], Fraction(1), Fraction(10))
+assert keep['b'] == (2, 2) and endpoints == {'a', 'c'}
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
