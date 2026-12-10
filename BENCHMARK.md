@@ -44365,6 +44365,45 @@ assert fanout == {1: 285, 2: 94, 3: 157, 4: 24}
 assert (once, extra) == (94160, 79221)
 ```
 
+#### When does a shared wheel dictionary pay for its setup?
+
+The same 96 worker assignments cost **107,257 tokens** as self-contained packets. A coordinator that stored each upgrade's dictionary once and sent each worker its SHA-256 and importer indices used **70,186 tokens** of serialized bodies: 47,840 for the dictionaries and 22,346 for the assignments. Sending the whole dictionary separately to each of the four workers instead cost **213,706 tokens**. For isolated model contexts, count every copy the worker must read. The single-copy result applies when workers can resolve indices using a shared store outside their model prompts.
+
+All three totals cover the same 24 nonempty upgrades. The digest identifies the ordered dictionary including its final LF. The replay charges every digest in the assignments and verifies the decoded entries for every importer. Store access, prompts, inference and billing are outside this measurement. Continue the four-worker token replay above:
+
+```python
+traffic = []
+for plain, indexed in messages:
+    literal = json.loads(plain)
+    table, refs = json.loads(indexed)
+    if not refs:
+        continue
+    dictionary = body(table)
+    digest = hashlib.sha256(dictionary.encode()).hexdigest()
+    packets = [dictionary]
+    restored = {}
+    for names in worker_names(literal, "contiguous"):
+        if not names:
+            continue
+        wire = body([digest, {p: refs[p] for p in names}])
+        expected, rows = json.loads(wire)
+        assert hashlib.sha256(dictionary.encode()).hexdigest() == expected
+        decoded = json.loads(dictionary)
+        assert restored.keys().isdisjoint(rows)
+        restored.update({p: [decoded[i] for i in ids] for p, ids in rows.items()})
+        packets.append(wire)
+    assert restored == literal
+    traffic.append(packets)
+result = subprocess.run(["node", "-e", counter], input=json.dumps(traffic),
+                        text=True, capture_output=True, check=True)
+costs = json.loads(result.stdout)
+assignments = sum(sum(row[1:]) for row in costs)
+setup = sum(row[0] for row in costs)
+private_setup = sum(row[0] * (len(row) - 1) for row in costs)
+print(assignments, setup, private_setup, len(traffic))
+assert (assignments, setup, private_setup, len(traffic)) == (22346, 47840, 191360, 24)
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
