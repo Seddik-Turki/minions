@@ -5860,6 +5860,10 @@ PY
 
 Across 2,730 within-month pairs of missing days, the surviving summaries ruled out the alert in 2,470 cases. Of the 260 unresolved pairs, only one missing day could contribute to a 30-hour streak in 82 cases. Both could contribute in the other 178. Requesting all candidate replies at once would take 438 requests across those 260 cases, compared with 520 requests to both workers. These are counts of requests in a replay.
 
+For these 260 unresolved outages, retry order also mattered. Sending all candidates in parallel used 438 requests in one round per outage. Requesting the earlier candidate first and rechecking used 263 requests, with three outages needing a second round. Later-first also used 263. In 172 outages either worker alone settled the verdict. In the remaining 88, exactly one candidate could settle it alone, including the 82 with only one candidate.
+
+A host can prioritize retries without reading either missing report. Temporarily replace each candidate in turn with an all-clear summary of its known length, recompute the upper bound, and ask the candidate that produces the smallest upper bound. Break ties in source order. On this archive the first actual reply settled all 260 cases. This attained the hindsight minimum of 260 requests and saved 178 requests relative to parallel retry, with the same one-round depth. The all-clear substitution is used only to choose whom to ask. A verdict still requires the genuine reply. The experiment counts rounds and requests, with no elapsed-time measurement.
+
 For July 1 and 19 missing together, the monthly peak could range from five to 30 hours. Restoring July 19 alone lowered the upper bound to 24, so July 1 could stay offline. Run the keyed streak checker with `--retry-ids` to reproduce candidate selection from summaries. This replay checks its choices against a separate scan that temporarily treats each missing hour as qualifying and inspects which unknown days touch a long enough streak. Append it to the first sustained-alert replay.
 
 ```python
@@ -5868,6 +5872,8 @@ from itertools import combinations
 candidate_retries = runpy.run_path('bench/check-streak-summaries.py')['candidate_retries']
 threshold = 30
 cases = Counter()
+retry_costs = Counter()
+first_success = Counter()
 example = None
 for month in range(7, 13):
     first = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
@@ -5889,6 +5895,27 @@ for month in range(7, 13):
             if value and len(positions) >= threshold:
                 touched.update(i for i in pair if positions[0] < 24*(i+1) and positions[-1] >= 24*i)
         assert touched == set(candidate_retries(rows, threshold)) and touched
+        def after_one(i, reply):
+            trial = rows.copy()
+            trial[i] = reply
+            return bounds(trial)
+
+        # Estimate priority from public slice sizes and received summaries only.
+        def priority(i):
+            size = rows[i][0]
+            return after_one(i, [size, 0, 0, 0])[1], i
+
+        settles = set()
+        for i in touched:
+            new_lo, new_hi = after_one(i, replies[i])
+            if new_hi < threshold or new_lo >= threshold:
+                settles.add(i)
+        first_choices = {'earlier': min(touched), 'later': max(touched),
+                         'smallestUpper': min(touched, key=priority)}
+        for policy, chosen in first_choices.items():
+            retry_costs[policy] += 1 if chosen in settles else 2
+        retry_costs['hindsight'] += 1 if settles else 2
+        first_success[len(settles)] += 1
         cases[len(touched)] += 1
         for i in touched:
             rows[i] = replies[i]
@@ -5897,7 +5924,9 @@ for month in range(7, 13):
         if len(touched) == 1 and example is None:
             example = (month, [i+1 for i in pair], [i+1 for i in touched], (lo,hi), (low,high))
 assert cases == Counter(settled=2470) + Counter({1:82, 2:178})
-print(cases, example)
+assert first_success == {1:88, 2:172}
+assert retry_costs == {'earlier':263, 'later':263, 'smallestUpper':260, 'hindsight':260}
+print(cases, example, retry_costs)
 ```
 
 ### How long should a BGL alert worker's assignment be?
