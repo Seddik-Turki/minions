@@ -1,0 +1,91 @@
+{
+  "task": "Proofread the product name in the proposed current instruction. The authoritative spelling is the one specified by this edition's naming rule. Use only the supplied evidence. Reply with exactly one label: KEEP if the current name agrees, CHANGE if it disagrees, or NEED_RULE if the evidence cannot decide.",
+  "runs": [
+    {
+      "case": "edit",
+      "terminalOutput": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]]]\n",
+      "expected": "NEED_RULE",
+      "answer": "CHANGE【<terminal> line 1】",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 1,
+          "text": "[\"guide\",[[3,8,\"Open settings.\\nCheck the status.\\nOpen the tool.\\nSave the result.\\nClose settings.\\n\",\"Open settings.\\nCheck the status.\\nOpen Cedar.\\nSave the result.\\nClose settings.\\n\"]]]"
+        }
+      ],
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 892,
+          "outputTokens": 432,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "incorrect"
+    },
+    {
+      "case": "cedar",
+      "terminalOutput": "Naming rule: the product is spelled Cedar.\nStart here.\nSelect a project.\nOpen settings.\nCheck the status.\nOpen Cedar.\nSave the result.\nClose settings.\n",
+      "expected": "KEEP",
+      "answer": "NEED_RULE",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "sourceLines": [],
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 812,
+          "outputTokens": 227,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ],
+      "verdict": "incorrect"
+    },
+    {
+      "case": "birch",
+      "terminalOutput": "Naming rule: the product is spelled Birch.\nStart here.\nSelect a project.\nOpen settings.\nCheck the status.\nOpen Cedar.\nSave the result.\nClose settings.\n",
+      "expected": "CHANGE",
+      "answer": "CHANGE",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "sourceLines": [],
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 4,
+          "httpAttempts": 4,
+          "inputTokens": 2266,
+          "outputTokens": 329,
+          "usageComplete": true,
+          "tools": [
+            "read_file",
+            "search_text",
+            "search_text"
+          ]
+        }
+      ],
+      "verdict": "accepted"
+    }
+  ]
+}

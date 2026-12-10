@@ -120,6 +120,7 @@
     "bench/survey-pooled-fdr.py",
     "bench/survey-har-overlap.py",
     "bench/survey-ci-job-order.py",
+    "bench/receipts/proofreading-naming-rule.json",
     "bench/receipts/rolling-window-coverage.json",
     "bench/receipts/mbta-roster-lower-bound.json",
     "bench/receipts/junit-case-console-attribution.json",

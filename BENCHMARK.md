@@ -47144,6 +47144,46 @@ print(pages, packets, failures)
 assert (pages, packets, failures) == (166, 266, {})
 ```
 
+### Does the edit packet contain enough evidence for a naming-rule review?
+
+Two synthetic editions change “Open the tool.” to “Open Cedar.” In one edition the opening rule specifies Cedar; in the other it specifies Birch. Both yield exactly the same default two-line-context packet. A worker seeing just that packet must ask for the naming rule to decide. Sending the full current text makes the task answerable in each edition.
+
+Three independent terminal delegations went to Groq `openai/gpt-oss-120b`, one per input, with the same question and no route switch. The packet-only answer said CHANGE and cited the edit itself; that line contains no naming rule. Given the full Cedar page the worker returned NEED_RULE despite the rule on line one. Given the full Birch page it correctly returned CHANGE. Only the last answer passed the exact-label check. The packet-only verdict also fails if the citation is stripped. All three attempts called `read_file`; the Birch run also used two searches.
+
+| Input | Expected | Worker label | Requests | Worker input / output tokens |
+| --- | --- | --- | ---: | ---: |
+| Identical edit packet | NEED_RULE | CHANGE (with citation) | 2 | 892 / 432 |
+| Full Cedar edition | KEEP | NEED_RULE | 2 | 812 / 227 |
+| Full Birch edition | CHANGE | CHANGE | 4 | 2,266 / 329 |
+
+For an edition-specific naming check, include the relevant rule with the edit or give the worker a way to retrieve it. Exact reconstruction with a parent-held baseline does not give the worker that missing evidence. These three trials establish the evidence gap and record one model’s responses; they do not estimate a general accuracy rate or host-token savings.
+
+Replay the [saved receipt](bench/receipts/proofreading-naming-rule.json) from the package root. Both full pages regenerate the single input actually sent in the packet-only trial.
+
+```python
+import json, runpy
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/proofreading-naming-rule.json").read_text(encoding="utf-8"))
+api = runpy.run_path("bench/pack-proofreading-edits.py")
+runs = {r["case"]: r for r in receipt["runs"]}
+for edition in ("cedar", "birch"):
+    page = runs[edition]["terminalOutput"]
+    rule = page.splitlines()[0].removeprefix("Naming rule: the product is spelled ").removesuffix(".")
+    assert rule == edition.capitalize()
+    old = page.replace("Open Cedar.", "Open the tool.")
+    wire = api["json_bytes"](api["change_packet"]("guide", old, page)) + b"\n"
+    assert wire.decode() == runs["edit"]["terminalOutput"]
+    assert runs[edition]["expected"] == ("KEEP" if rule == "Cedar" else "CHANGE")
+assert runs["edit"]["expected"] == "NEED_RULE"
+assert [r["answer"] == r["expected"] for r in receipt["runs"]] == [False, False, True]
+assert runs["edit"]["sourceLines"][0]["text"] == wire.decode().rstrip("\n")
+attempts = [r["attempts"][0] for r in receipt["runs"]]
+assert all(a["usageComplete"] and a["route"] == "groq" for a in attempts)
+assert sum(a["inputTokens"] for a in attempts) == 3970
+assert sum(a["outputTokens"] for a in attempts) == 988
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
