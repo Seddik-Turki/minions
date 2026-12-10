@@ -69,3 +69,24 @@ class ReconciliationTest(unittest.TestCase):
             for bad in [run(rows,"B",["oak"]), run(rows,"B",["elm"]), run(rows,"A",["oak"]),
                         run(rows+[["C",1,["oak"]]]), run([["A",2,["oak"]]])]:
                 self.assertEqual((bad.returncode,bad.stdout),(1,b""))
+
+    def test_export_size_boundary_and_missing_reply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            index = root / "index"
+            index.write_text(json.dumps(["S","day",[["tie",1],["long",1],["empty",0]]]))
+            command = [sys.executable, Path(__file__).with_name("reconcile-snapshot-ids.py")]
+            replies = []
+            for owner, length in [("tie",62),("long",63)]:
+                reply = root / owner
+                reply.write_text(json.dumps(["S","day",owner,["x"*length]]))
+                replies.append(reply)
+            incomplete = subprocess.run(command+["--emit-mixed-index",index,replies[0]],capture_output=True)
+            self.assertEqual((incomplete.returncode,incomplete.stdout), (1,b""))
+            packet = subprocess.check_output(command+["--emit-mixed-index",index,*reversed(replies)])
+            long_digest = hashlib.sha256(('["'+'x'*63+'"]').encode()).hexdigest()
+            self.assertEqual(json.loads(packet),["S","day",[["tie",1,["x"*62]],["long",1,long_digest],
+                                                          ["empty",0,[]]]])
+            index.write_bytes(packet)
+            result = json.loads(subprocess.check_output(command+["--mixed-membership",index,replies[1]]))
+            self.assertEqual(result["availableIds"], ["x"*62,"x"*63])

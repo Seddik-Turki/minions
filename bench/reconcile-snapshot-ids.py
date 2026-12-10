@@ -17,9 +17,12 @@ def identifier(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def encode_ids(ids):
+    return json.dumps(sorted(ids), ensure_ascii=True, separators=(",", ":")).encode("ascii")
+
+
 def id_digest(ids):
-    payload = json.dumps(sorted(ids), ensure_ascii=True, separators=(",", ":"))
-    return hashlib.sha256(payload.encode("ascii")).hexdigest()
+    return hashlib.sha256(encode_ids(ids)).hexdigest()
 
 
 def validate_ids(ids, count, seen, source, owner):
@@ -31,7 +34,7 @@ def validate_ids(ids, count, seen, source, owner):
     return unique
 
 
-def reconcile(index_path, reply_paths, *, require_id_digests=False, mixed_membership=False):
+def reconcile(index_path, reply_paths, *, require_id_digests=False, mixed_membership=False, emit_mixed_index=False):
     snapshot, query, roster = read_packet(index_path, 3)
     if not identifier(snapshot) or not identifier(query) or not isinstance(roster, list):
         raise ValueError("Expected [snapshot, query, owner-count pairs]")
@@ -70,6 +73,17 @@ def reconcile(index_path, reply_paths, *, require_id_digests=False, mixed_member
         received[owner] = ids
 
     missing = {owner: count for owner, count in counts.items() if count and owner not in received}
+    if emit_mixed_index:
+        if missing:
+            raise ValueError("Cannot build a membership index with missing IDs")
+        entries = []
+        for owner, count in counts.items():
+            ids = sorted(received.get(owner, []))
+            payload = encode_ids(ids)
+            # A hex SHA-256 digest occupies 66 bytes including its JSON quotes.
+            value = ids if len(payload) <= 66 else hashlib.sha256(payload).hexdigest()
+            entries.append([owner, count, value])
+        return [snapshot, query, entries]
     return {"snapshot": snapshot, "query": query, "totalCount": sum(counts.values()),
             "availableIds": [item for owner in counts for item in received.get(owner, [])],
             "missingCount": sum(missing.values()), "missingByOwner": missing}
@@ -84,10 +98,12 @@ if __name__ == "__main__":
                        help="use a trusted list of IDs or a SHA-256 digest per owner")
     modes.add_argument("--require-id-digests", action="store_true",
                         help="require [owner, count, SHA256] entries and verify received ID sets")
+    parser.add_argument("--emit-mixed-index", action="store_true",
+                        help="export a compact membership index from complete owner ID sets")
     args = parser.parse_args()
     try:
         result = reconcile(args.index, args.replies, require_id_digests=args.require_id_digests,
-                           mixed_membership=args.mixed_membership)
+                           mixed_membership=args.mixed_membership, emit_mixed_index=args.emit_mixed_index)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))
