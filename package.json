@@ -73,6 +73,7 @@
     "bench/check-three-set-overlap.py",
     "bench/align-csv-columns.py",
     "bench/group-csv-maxima.py",
+    "bench/plan-wheel-import-reviews.py",
     "bench/check-csv-joint-rate.py",
     "bench/check-csv-lookup.py",
     "bench/size-csv-lookup-cache.py",
