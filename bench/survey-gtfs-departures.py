@@ -460,11 +460,42 @@ def read_comparison_trip(path, trip, side):
 
 def service_seconds(visit, field, side):
     sequence, row = visit
-    clock = row[field]
+    return clock_seconds(row[field], f"{side} stop_sequence {sequence} needs a service-day {field}")
+
+
+def clock_seconds(clock, diagnostic):
     if not re.fullmatch(r"[0-9]+:[0-5][0-9]:[0-5][0-9]", clock):
-        raise ValueError(f"{side} stop_sequence {sequence} needs a service-day {field}, got {clock!r}")
+        raise ValueError(f"{diagnostic}, got {clock!r}")
     hour, minute, second = map(int, clock.split(":"))
     return hour * 3600 + minute * 60 + second
+
+
+def departure_gap(path, pattern, stop, first, last, day):
+    if not pattern.strip() or not stop.strip():
+        raise ValueError("expected a nonblank pattern and stop")
+    start = clock_seconds(first, "expected a service-day start time")
+    end = clock_seconds(last, "expected a service-day end time")
+    if end <= start:
+        raise ValueError("end time must follow start time")
+    start_found = end_found = False
+    witness = None
+    with ZipFile(path) as archive:
+        active = active_services(archive, day)
+        trips = {r["trip_id"] for r in records(archive, "trips.txt", ("trip_id", "service_id", "route_pattern_id"))
+                 if r["service_id"] in active and r["route_pattern_id"] == pattern}
+        for row in records(archive, "stop_times.txt", ("trip_id", "stop_id", "departure_time")):
+            if row["trip_id"] not in trips or row["stop_id"] != stop or row.get("pickup_type", "") not in ("", "0"):
+                continue
+            clock = row["departure_time"]
+            seconds = clock_seconds(clock, f"trip {row['trip_id']} at {stop} needs a departure_time")
+            start_found |= seconds == start
+            end_found |= seconds == end
+            if start < seconds < end and (witness is None or seconds < witness[0]):
+                witness = (seconds, clock)
+    return dict(serviceDate=day.isoformat(), routePatternId=pattern, stopId=stop,
+                start=first, end=last, startFound=start_found, endFound=end_found,
+                secondsBetween=end-start, firstInterveningDeparture=witness[1] if witness else None,
+                consecutive=start_found and end_found and witness is None)
 
 
 def clock_shift(before, after):
@@ -889,6 +920,8 @@ if __name__ == "__main__":
                       help="List raw transfers.txt rules naming this exact ordered pair of trips")
     mode.add_argument("--station-visits", metavar="STATION_ID",
                       help="Count scheduled records on a station ID and its direct child stops or platforms")
+    mode.add_argument("--departure-gap", nargs=4, metavar=("PATTERN", "STOP", "START", "END"),
+                      help="check consecutive distinct listed regular-pickup departures on --service-date")
     mode.add_argument("--trip-matches", nargs=4, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_ID", "TIME"),
                       help="Find regular-pickup calls at the exact recorded time and show the preceding and following calls")
     mode.add_argument("--route-name", metavar="NAME", help="List every route with this exact short or long name")
@@ -976,6 +1009,8 @@ if __name__ == "__main__":
         parser.error("--drop-off-stop requires departure --trip-matches and a nonempty stop ID")
     if args.arrivals and not args.trip_matches:
         parser.error("--arrivals requires --trip-matches")
+    if args.departure_gap and not args.service_date:
+        parser.error("--departure-gap requires --service-date")
     if args.trip_matches and not args.service_date:
         parser.error("--trip-matches requires --service-date")
     if args.through and args.accessibility_shortlist is None:
@@ -993,15 +1028,15 @@ if __name__ == "__main__":
     if args.route_ride and not args.service_date:
         parser.error("--route-ride requires --service-date")
     route_stop_query = args.route_stops or args.route_stop_code
-    if args.service_date and not (args.shared_places or args.route_ride or args.direct_ride or args.route_name is not None or route_stop_query or args.trip_matches or args.accessibility_shortlist):
-        parser.error("--service-date requires --shared-places, --route-ride, --direct-ride, --route-name, --route-stops, --route-stop-code, --trip-matches or --accessibility-shortlist")
+    if args.service_date and not (args.shared_places or args.route_ride or args.direct_ride or args.route_name is not None or route_stop_query or args.trip_matches or args.departure_gap or args.accessibility_shortlist):
+        parser.error("--service-date requires --shared-places, --route-ride, --direct-ride, --route-name, --route-stops, --route-stop-code, --trip-matches, --departure-gap or --accessibility-shortlist")
     if args.normalize_stop_name and not args.route_stops:
         parser.error("--normalize-stop-name requires --route-stops")
     if args.count_pickup_trips and not route_stop_query:
         parser.error("--count-pickup-trips requires --route-stops or --route-stop-code")
     if args.drop_off_examples and not route_stop_query:
         parser.error("--drop-off-examples requires --route-stops or --route-stop-code")
-    if args.stops_at_coordinates or args.accessibility_profiles or args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or route_stop_query or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride or args.shared_places:
+    if args.departure_gap or args.stops_at_coordinates or args.accessibility_profiles or args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or route_stop_query or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride or args.shared_places:
         try:
             if args.stops_at_coordinates:
                 label = "stop coordinates"
@@ -1035,6 +1070,9 @@ if __name__ == "__main__":
             elif args.trip_transfers:
                 label = "trip transfers"
                 result = trip_transfers(args.archive, *args.trip_transfers)
+            elif args.departure_gap:
+                label = "scheduled departure gap"
+                result = departure_gap(args.archive, *args.departure_gap, args.service_date)
             elif args.trip_matches:
                 label = "scheduled trip matches"
                 result = trip_matches(args.archive, *args.trip_matches, args.service_date,

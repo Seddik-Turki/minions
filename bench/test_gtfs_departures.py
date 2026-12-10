@@ -8,6 +8,24 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_departure_gap_requires_both_endpoints_and_checks_inside(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,service_id,route_pattern_id\na,S,P\nb,S,Q\nc,T,P\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,departure_time,pickup_type\n"
+                              "a,X,25:30:00,0\na,X,25:00:00,\na,X,25:00:00,0\na,X,25:04:00,1\n"
+                              "b,X,25:05:00,0\nc,X,25:06:00,0\na,Y,25:07:00,0\na,X,25:45:00,0\n")
+            cli = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--service-date", "2026-12-07", "--departure-gap", "P", "X", "25:00:00"]
+            for end, found, consecutive, middle in [("25:30:00", True, True, None),
+                                                   ("25:45:00", True, False, "25:30:00"),
+                                                   ("25:10:00", False, False, None)]:
+                report = json.loads(subprocess.check_output(cli + [end]))
+                self.assertEqual((report["endFound"], report["consecutive"], report["firstInterveningDeparture"]),
+                                 (found, consecutive, middle))
+
     def test_display_coordinates_round_half_away_from_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
