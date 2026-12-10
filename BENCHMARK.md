@@ -80403,3 +80403,103 @@ for a in range(100):
     for b in range(100):
         assert unrank(rank(a,b)) == (a,b)
 ```
+
+#### What can go wrong when monthly count replies are assigned in arrival order?
+
+The annual verdict alone is a poor test of the monthly dispatch. Of all 66 single swaps of the 12 untagged count replies, 35 fail the carrier-roster length check and nine more imply a negative on-time count. The other **22** silently change monthly counts while preserving every annual carrier total and verdict. Swapping January and June is one such case.
+
+A missing delivery followed by a duplicate has a different effect. Among 132 ordered substitutions, 70 fail length and nine more fail capacity. Of the **53 accepted** substitutions, 25 change at least one carrier's annual 80% verdict. Substituting a second June reply for January changes DL from pass to unresolved and VX from pass to fail. The other 28 preserve all annual verdicts.
+
+If the transport already binds replies to a month, the coordinator can use that binding. For an unordered stream without it, wrapping each rank list as `[month,values]` raises the total from **527 to 551 body tokens**, with the largest reply rising from 47 to 49. With those tags the coordinator restores every monthly body from reverse order and rejects all 132 duplicate substitutions. The check assumes workers label their own replies correctly and share the same year's snapshot and carrier order. The 24-token difference excludes transport framing.
+
+Continue the exact-count encoding replay with this block. The mutation tests alter delivery order or duplicate an intact reply; the saved full counts supply ground truth.
+
+```python
+from itertools import combinations
+from collections import defaultdict
+
+months = list(range(1,13))
+rosters = {m: sorted(c for c in groups if m in groups[c]) for m in months}
+sizes = {(m,c):groups[c][m].total() for m in months for c in rosters[m]}
+bodies = {m:packets["no+unknown rank"][m-1] for m in months}
+
+def decode(order):
+    monthly = {}
+    for month, source in zip(months,order,strict=True):
+        ranks = json.loads(bodies[source])
+        if len(ranks) != len(rosters[month]):
+            return "length", {}
+        for carrier, value in zip(rosters[month],ranks):
+            late, unknown = unrank(value)
+            yes = sizes[month,carrier] - late - unknown
+            if yes < 0:
+                return "capacity", {}
+            monthly[month,carrier] = (yes,late,unknown)
+    return "ok", monthly
+
+def annual(rows):
+    result = defaultdict(Counter)
+    for (_,carrier), counts in rows.items():
+        result[carrier].update(dict(zip(fields,counts)))
+    return result
+
+def labels(counts):
+    return {c:verdict(row.total(),row["yes"],row["no"],80) for c,row in counts.items()}
+
+_, baseline = decode(months)
+truth = annual(baseline)
+stats = Counter()
+examples = {}
+for a,b in combinations(months,2):
+    order = months.copy()
+    order[a-1],order[b-1] = b,a
+    status, actual = decode(order)
+    if status == "ok":
+        totals = annual(actual)
+        if labels(totals) != labels(truth):
+            status = "annual verdict changed"
+        elif totals != truth:
+            status = "annual counts changed"
+        elif actual != baseline:
+            status = "only monthly counts changed"
+        else:
+            status = "identical"
+    stats[status] += 1
+    examples.setdefault(status,(a,b))
+print(stats, examples)
+tagged = [wire([m,json.loads(bodies[m])]) for m in months]
+def collect(deliveries):
+    by_month = {}
+    for packet in deliveries:
+        m, values = json.loads(packet)
+        if m not in months or m in by_month:
+            raise ValueError("unexpected or duplicate month")
+        by_month[m] = wire(values)
+    if set(by_month) != set(months):
+        raise ValueError("missing month")
+    return by_month
+assert collect(reversed(tagged)) == bodies
+subprocess.run(["node","-e",js],input=json.dumps({"tagged":tagged}),text=True,check=True)
+drops = Counter()
+for missing in months:
+    for repeated in months:
+        if missing == repeated:
+            continue
+        order = months.copy()
+        order[missing-1] = repeated
+        try:
+            collect(tagged[m-1] for m in order)
+        except ValueError as err:
+            assert str(err) == "unexpected or duplicate month"
+        else:
+            raise AssertionError("accepted duplicate month")
+        status, actual = decode(order)
+        if status == "ok":
+            after = labels(annual(actual))
+            differences = [(c,labels(truth)[c],v) for c,v in after.items() if labels(truth)[c] != v]
+            status = "verdict changed" if differences else "verdicts preserved"
+            if differences and not drops[status]:
+                print("first substitution", missing, repeated, differences)
+        drops[status] += 1
+print("one missing, one repeated", drops)
+```
