@@ -75084,3 +75084,69 @@ for wheel in wheels:
 print(sorted(counts.items()))
 print(sorted(decorator_counts.items()))
 ```
+
+### How much context above a function includes all its decorators?
+
+One preceding source line covered all 1,566 decorated module-level function occurrences in the 27 pinned pip wheels. For decorated methods defined directly inside module-level classes, one line covered 18,670 of 19,136 occurrences. A second line covered another 461 and five needed three. These are per-wheel definition occurrences, so a method present in several releases contributes once per release.
+
+For example, in pip 23.0 the vendored Colorama test `testInitWrapsOnWindows` begins on line 45 of `pip/_vendor/colorama/tests/initialise_test.py`. Line 44 patches `enable_vt_processing`. Lines 42 and 43 also patch `reset_all` and `winapi_test`. A worker explaining the test setup needs all three patches. To find the start in a different corpus, extend the excerpt to the first decorator and verify the ordered expressions against the source tree. Three lines is the observed maximum for this sample.
+
+The replay below retains the original indentation, reparses each candidate decorator block over a placeholder definition, and requires an exact ordered syntax-tree match. Nested classes, nested functions, and conditional definitions are outside this scan. Run from the package root with the pinned wheel directory as its argument.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import runpy
+import sys
+from tokenize import detect_encoding
+from zipfile import ZipFile
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+cache = {}
+widths = {'module': Counter(), 'class': Counter()}
+widest = None
+for filename, pin in sorted(pins.items()):
+    wheel = directory / filename
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            raw = archive.read(path)
+            digest = sha256(raw).digest()
+            if digest not in cache:
+                lines = raw.decode(detect_encoding(BytesIO(raw).readline)[0]).split("\n")
+                records = []
+                module = ast.parse(raw)
+                candidates = [("module", n) for n in module.body]
+                candidates.extend(("class", n) for cls in module.body if isinstance(cls, ast.ClassDef) for n in cls.body)
+                for scope, node in candidates:
+                    if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.decorator_list:
+                        continue
+                    target = [ast.dump(d) for d in node.decorator_list]
+                    end = node.lineno - 1
+                    indent = lines[end][:len(lines[end]) - len(lines[end].lstrip(" \t"))]
+                    for start in range(end - 1, -1, -1):
+                        if not lines[start].startswith(indent + "@"):
+                            continue
+                        snippet = "\n".join(lines[start:end] + [indent + "def placeholder(): pass"])
+                        try:
+                            body = ast.parse("if True:\n" + snippet).body[0].body if indent else ast.parse(snippet).body
+                        except SyntaxError:
+                            continue
+                        if len(body) == 1 and [ast.dump(d) for d in body[0].decorator_list] == target:
+                            break
+                    else:
+                        raise ValueError((path, node.name, node.lineno))
+                    records.append((scope, end - start, node.name, start + 1, end))
+                cache[digest] = records
+            for scope, width, name, start, end in cache[digest]:
+                widths[scope][width] += 1
+                if widest is None or width > widest[0]:
+                    widest = width, filename, path, name, start, end
+print({scope: sorted(hist.items()) for scope, hist in widths.items()}, widest)
+```
