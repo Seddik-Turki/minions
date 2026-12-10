@@ -2045,6 +2045,32 @@ test('offline discovery history keeps the latest 20 exact models outside the rea
   assert.equal(requests,0);
 });
 
+test('alias order cannot change the advertised capabilities of one provider/model', async t => {
+  const {advertisedFreeModels}=await import('./discovery.mjs');
+  const model={id:'same',tool_call:true,cost:{input:0,output:0},
+    limit:{context:8192},modalities:{input:['image','text']}};
+  let models;
+  t.mock.method(globalThis,'fetch',async()=>Response.json({lab:{id:'lab',models}}));
+  for(const [change,field] of [
+    [{limit:{context:4096}},'contextLength'],
+    [{modalities:{input:['text']}},'inputModalities'],
+    [{modalities:{input:['TEXT','image','IMAGE']}},null]
+  ]) {
+    const alias={...model,...change};
+    for(const order of [{original:model,alias},{alias,original:model}]) {
+      models=order;
+      if(field) {
+        await assert.rejects(advertisedFreeModels(),new RegExp('conflicting '+field));
+      } else {
+        const report=await advertisedFreeModels();
+        assert.equal(report.models.length,1);
+        assert.deepEqual(report.models[0].inputModalities,['image','text']);
+        assert.equal(report.models[0].contextLength,8192);
+      }
+    }
+  }
+});
+
 test('catalog discovery checks all advertised prices across context tiers', async t => {
   const {advertisedFreeModels} = await import('./discovery.mjs');
   const base = {input:0, output:0};

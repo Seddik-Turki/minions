@@ -190,8 +190,17 @@ export async function advertisedFreeModels() {
       if(byId.has(key) && Boolean(byId.get(key))!==eligible) {
         throw Error('Provider catalog has conflicting free tool eligibility for '+key);
       }
-      byId.set(key,eligible ? {provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
-        contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)} : null);
+      const entry=eligible ? {provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
+        contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)} : null;
+      const previous=byId.get(key);
+      if(previous && entry) {
+        for(const field of trackedFields) {
+          if(JSON.stringify(previous[field])!==JSON.stringify(entry[field])) {
+            throw Error('Provider catalog has conflicting '+field+' for '+key);
+          }
+        }
+      }
+      byId.set(key,entry);
     }
   }
   const unique=[...byId.values()].filter(Boolean);
