@@ -4132,6 +4132,53 @@ for k, result in counts.items():
 print(examples)
 ```
 
+### Can one airport reply settle several streak thresholds?
+
+A coordinator checking two-, three- and seven-day alerts can keep the airport's full month of daily flags. The worker's answer describes the data and remains valid when only the alert threshold changes. On the pinned flights snapshot, 588 unresolved threshold queries used 330 distinct airport/carrier/month assignments. Of those assignments, 169 were needed at one threshold, 64 at two and 97 at all three. The other 225 of the 555 simulated outages needed no worker at any threshold.
+
+| Tagged monthly replies | Requests | Request tokens | Reply tokens | Total body tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Fetch separately for each unresolved threshold | 588 | 5,938 | 13,173 | 19,111 |
+| Fetch on first use and retain the reply | 330 | 3,327 | 7,386 | 10,713 |
+
+Both policies use the same wire format. The request is a JSON string such as `"EWR-AA-2013-08"`. The reply repeats that assignment ID alongside the daily digit string. Reuse saved 258 round trips and 8,398 serialized tokens (43.9%). Every cached answer was checked against the complete flight rows at each threshold where it was used. The cache in this replay is scoped to one snapshot, one definition of a daily flag and one calendar ordering. The counts exclude cache storage, model prompts and tool framing.
+
+Append this block to the whole-month token comparison above.
+
+```python
+from collections import Counter
+
+seen = {}
+uses = Counter()
+traffic = []
+for k, mode, query, bits in comparison:
+    if mode != 'month-digits':
+        continue
+    airport, carrier, month = query
+    assignment = f'{airport}-{carrier}-2013-{month:02}'
+    packet = [assignment, bits]
+    # Both ends use the assignment string as the complete request.
+    traffic.append(['all', 'separate', assignment, packet])
+    if assignment not in seen:
+        seen[assignment] = json.loads(json.dumps(packet))
+        traffic.append(['all', 'reuse', assignment, packet])
+    tag, cached = seen[assignment]
+    assert tag == assignment and cached == bits
+    partial, full = [], []
+    for d in range(1, calendar.monthrange(2013, month)[1] + 1):
+        row = days.get((carrier, month, d), {})
+        visible = any(v for a, v in row.items() if a != airport)
+        partial.append([d, visible or (None if airport in row else False)])
+        full.append('1' if any(row.values()) else '0')
+    expected = 'pass' if '1' * k in ''.join(full) else 'fail'
+    assert plan(partial, k, last_source_digits=cached)['verdict'] == expected
+    uses[assignment] += 1
+assert Counter(uses.values()) == {1: 169, 2: 64, 3: 97}
+print('uses per assignment', sorted(Counter(uses.values()).items()))
+print('requests', sum(uses.values()), len(seen))
+subprocess.run(['node', '-e', counter], input=json.dumps(traffic), text=True, check=True)
+```
+
 ### What does complete carrier-day coverage cost before an airport outage?
 
 A coordinator that already holds the complete schedule can cache one bit per scheduled carrier-day at each airport. A set bit means at least one flight has a blank arrival delay. During an outage the coordinator combines the cached flags with matches from the responding workers. A second encoding starts with the preceding 46-byte airport-day summary and sends carrier bits only for dates whose summary bit is set. This lets the receiver use the first message on its own or cache both for complete coverage.
