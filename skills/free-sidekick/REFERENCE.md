@@ -1394,6 +1394,18 @@ Pair the old and new rendered HTML files by page path. Record added and removed 
 
 If the task asks about broken in-page references, run the same script with `--check-fragment-ids PAGE` on each in-scope page, including any new pages. A link can stay unchanged while its target ID disappears. Send the worker the page path, reported anchor position, href and matching ID count. For a review of all existing issues, include findings already present in the old build. These checks use the UTF-8 HTML files locally. Cross-page target resolution and accessible link names require their own checks.
 
+### Reviewing npm manual pages across releases
+
+From a project with Minions installed locally, run the following command with the baseline tarball first. In a Minions checkout, use `bench/compare-npm-manuals.py` as the script path.
+
+```sh
+python node_modules/free-sidekick/bench/compare-npm-manuals.py BEFORE.tgz AFTER.tgz --expect-before-sha256 OLD_HEX --expect-after-sha256 NEW_HEX
+```
+
+Use the expected archive digests from the release handoff. Read the JSON after a successful exit. Assign `added` and `otherChanges` paths for content review, and report `removed` paths against the baseline. The `dateOrSourceOnly` list identifies pages whose bodies match and whose recognized roff title lines differ only in the date or source fields. Review those fields as well if release metadata matters to the task.
+
+Give each worker the release pair, archive member path and relevant section heading. Preserve both source locations when multiple manuals contain the same change. Workers reviewing the same before-and-after text can share one copy if each assignment retains its own path.
+
 ### Reviewing HTML entity decoding
 
 For a parser migration, identify where the input comes from: raw HTML, a quoted attribute, a text node, or text already returned by a parser. Test the same reference in the original context and in the proposed decoder. Include a semicolon-terminated control and an unterminated spelling followed by an ASCII letter, digit or equals sign. Give the worker the exact input spellings and ask it to predict both values. Compare those predictions with the parser output. [Named character reference replay](sidekick://benchmarks/search/reviewing%20html%20entity%20decoding)
