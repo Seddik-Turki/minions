@@ -40,6 +40,15 @@ test('research search locates real headings in the bundled benchmark', () => {
   assert.deepEqual(JSON.parse(locate('0'.repeat(64)).stdout),[]);
   assert.equal(locate('truncated').status,1);
   const readLink = (...args) => spawnSync(process.execPath,[bin,'research','read',...args],{encoding:'utf8'});
+  const discovery = run('provider', 'discovery', 'count');
+  assert.equal(discovery.status, 0, discovery.stderr);
+  const study = JSON.parse(discovery.stdout).matches.find(
+    match => match.heading === 'How much context does a provider discovery count need?'
+  );
+  assert.ok(study, 'Provider discovery count study should be searchable');
+  const evidence = readLink(study.uri);
+  assert.equal(evidence.status, 0, evidence.stderr);
+  assert.ok(evidence.stdout.includes('| CLI output | UTF-8 bytes | o200k_base tokens |'));
   const fromLink = readLink(ranking.uri,'--max-bytes',String(ranking.bytes));
   assert.equal(fromLink.status,0,fromLink.stderr);
   assert.equal(fromLink.stdout,readLink(String(ranking.line),'--expected-sha256',ranking.sha256).stdout);
