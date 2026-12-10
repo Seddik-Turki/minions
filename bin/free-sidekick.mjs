@@ -1019,7 +1019,7 @@ Commands:
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> --fields /pointer /pointer ... [--max-bytes N]  Return an ordered array of values
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts] [--max-bytes N]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]  Read a study, overview or linked artifact within a UTF-8 output budget
+  benchmarks read <topic-uri> [--overview | --children | --receipts | --replays] [--max-bytes N]  Read a study, overview or linked artifact within a UTF-8 output budget
   benchmarks read <readme-uri|manual-uri|source-uri>  Read packaged guidance or source evidence
   usage compare PAIRED-SUMMARIES.json  Compare reported host and worker tokens for two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
@@ -1435,10 +1435,10 @@ else switch (command) {
       break;
     }
     if (action === 'read') {
-      const readModes = [options.overview, options.receipts, options.replays].filter(flag => flag !== undefined);
-      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','receipts','replays','max-bytes'].includes(key)) ||
+      const readModes = [options.overview, options.children, options.receipts, options.replays].filter(flag => flag !== undefined);
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','children','receipts','replays','max-bytes'].includes(key)) ||
           readModes.length > 1 || readModes.some(flag => flag !== true))
-        fail('Use benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]');
+        fail('Use benchmarks read <topic-uri> [--overview | --children | --receipts | --replays] [--max-bytes N]');
       const writeRead = boundedReadWriter(options['max-bytes']);
       const uri = words[0];
       const artifactUri = artifactUris.get(uri) ?? uri;
@@ -1469,6 +1469,7 @@ else switch (command) {
       }
       const overviewPrefix = benchmarkUri+'/topic-overview/';
       const overviewUri = uri.startsWith(overviewPrefix);
+      if (overviewUri && options.children) fail('Choose a topic URI for the child list.');
       if (overviewUri && (options.receipts || options.replays)) fail('Choose a topic URI for artifact lists.');
       const topicUri = overviewUri ? benchmarkUri+'/topics/'+uri.slice(overviewPrefix.length) : uri;
       const topic = await readBenchmarkTopic(topicUri).catch(reportCatalogError);
@@ -1477,7 +1478,13 @@ else switch (command) {
         if (suggestion) fail('Unknown benchmark topic URI. Use '+suggestion);
         fail('Unknown benchmark topic URI. Run '+setupLauncher()+' benchmarks suggest "your question", then pass a returned uri to benchmarks read.');
       }
-      if (options.receipts || options.replays) {
+      if (options.children) {
+        const prefix = topic.uri + '/';
+        const sections = await benchmarkSections().catch(reportCatalogError);
+        const children = sections.filter(child => child.uri.startsWith(prefix))
+          .map(child => ({id:child.uri.slice(prefix.length), resourceBytes:child.resourceBytes}));
+        writeRead(JSON.stringify(children)+'\n');
+      } else if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
         writeRead(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri)))+'\n');
       } else if (options.overview || overviewUri) writeRead(benchmarkOverview(topic,true));
