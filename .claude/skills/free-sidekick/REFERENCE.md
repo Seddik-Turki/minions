@@ -558,6 +558,18 @@ Identify the versions actually loaded and the command that fails. For an argumen
 
 When a dependency upgrade keeps the same argument count, pair each positional expression at the call site with the parameter it reaches in each release. Trace any changed expression back to where the caller gets the value. In pip 25.2, a three-argument call started passing a build environment installer where the old caller passed a package finder. An argument-count check accepts both. To check an external caller, use its own call expression and verify the operation with the proposed dependency version. [Same-arity caller migration](sidekick://benchmarks/topics/did-the-caller-change-when-the-method-kept-the-same-argument-count)
 
+### Checking a new type-checker diagnostic
+
+Run the same consumer file with each dependency version. Hold the Python version, type checker and flags fixed. Record diagnostics by release, checker mode, file, line and error code. For the runtime comparison, record each function's return value or exception in both environments. If either runtime observation is missing, leave the regression question open.
+
+For a worker handoff, label each evidence row with its release and mode so the row still makes sense on its own. Ask which diagnostic first appeared and which function first failed at runtime. Compare the worker's answers with the paired observations. Count distinct (file, line) locations when several diagnostic codes point to one line.
+
+In the NumPy example, the newer checker result flagged a call to `upper()` on a numeric sum. Both releases raised the same exception at runtime. One worker nevertheless reported a new runtime failure. Read the two saved answers and their expected fields from an installed Minions CLI:
+
+```sh
+free-sidekick benchmarks read bench/receipts/numpy-consumer-triage.json
+```
+
 ### Updating a cached Python wheel inventory
 
 When the worker's environment has both pinned pip wheels and the parent has the base wheel, compute the update in the worker's environment. From the Minions package root, run `python bench/survey-pip-vendoring.py WHEEL_DIR --python-path-delta BEFORE AFTER`, substituting release numbers for BEFORE and AFTER. Save its UTF-8 JSON output as `update.json`. A read-only model can inspect the resulting report after the scoring or build process runs the command.
