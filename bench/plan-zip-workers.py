@@ -2,20 +2,41 @@
 import argparse
 import hashlib
 import re
+from contextlib import nullcontext
 from fnmatch import fnmatchcase
 from heapq import heapify, heapreplace
 import json
 from zipfile import BadZipFile, ZipFile
 
 
-def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0):
-    sizes = {}
+def selected_members(archive, pattern):
+    members = {}
     for member in archive.infolist():
         if member.is_dir() or not fnmatchcase(member.filename, pattern):
             continue
-        if member.filename in sizes:
+        if member.filename in members:
             raise ValueError(f"duplicate selected member: {member.filename}")
-        sizes[member.filename] = member.file_size
+        members[member.filename] = member
+    return members
+
+
+def same_contents(archive, member, previous, old):
+    if member.file_size != old.file_size or member.CRC != old.CRC:
+        return False
+    with archive.open(member) as current, previous.open(old) as prior:
+        while True:
+            chunk = current.read(65536)
+            if chunk != prior.read(65536):
+                return False
+            if not chunk:
+                return True
+
+
+def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0, previous=None):
+    members = selected_members(archive, pattern)
+    old = selected_members(previous, pattern) if previous is not None else {}
+    sizes = {name: member.file_size for name, member in members.items()
+             if name not in old or not same_contents(archive, member, previous, old[name])}
 
     assignments = [{"worker": i + 1, "bytes": 0, "members": []}
                    for i in range(min(workers, len(sizes)))]
@@ -61,6 +82,8 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None, comple
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
+    parser.add_argument("--changed-since", metavar="PREVIOUS_ZIP",
+                        help="assign only new paths or files whose uncompressed contents changed")
     parser.add_argument("--workers", required=True, type=int)
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
     parser.add_argument("--unavailable-worker", type=int, metavar="N",
@@ -92,9 +115,9 @@ def main():
                 if digest.hexdigest() != args.expect_archive_sha256.lower():
                     raise ValueError("Archive SHA-256 differs from the expected digest")
                 raw.seek(0)
-            with ZipFile(raw) as archive:
+            with ZipFile(raw) as archive, (ZipFile(args.changed_since) if args.changed_since is not None else nullcontext()) as previous:
                 result = plan(archive, args.match, args.workers, args.worker,
-                              args.unavailable_worker, args.completed_prefix or 0)
+                              args.unavailable_worker, args.completed_prefix or 0, previous)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

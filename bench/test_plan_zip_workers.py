@@ -13,6 +13,22 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-zip-workers.py")))["pla
 
 
 class ZipWorkerPlanTest(unittest.TestCase):
+    def test_changed_members_compare_bytes_even_when_crc_matches(self):
+        with ZipFile(io.BytesIO(), "w") as old, ZipFile(io.BytesIO(), "w") as new:
+            old.writestr("same", "unchanged")
+            new.writestr("same", "unchanged")
+            old.writestr("removed", "gone")
+            new.writestr("added", "")
+            old.writestr("collision", "plumless")
+            new.writestr("collision", "buckeroo")
+            self.assertEqual(old.getinfo("collision").CRC, new.getinfo("collision").CRC)
+            report = plan(new, "*", 2, previous=old)
+            self.assertEqual(report["memberCount"], 2)
+            self.assertEqual(report["assignments"], [
+                {"worker": 1, "bytes": 8, "members": ["collision"]},
+                {"worker": 2, "bytes": 0, "members": ["added"]}])
+            self.assertEqual(plan(new, "same", 2, previous=old)["assignments"], [])
+
     def test_glob_sizes_and_ties(self):
         with ZipFile(io.BytesIO(), "w") as archive:
             for name, size in [("d.html", 1), ("b.html", 3), ("doc/a.html", 5),

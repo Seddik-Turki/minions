@@ -76895,3 +76895,11 @@ else:
     assert (sum(r[3] <= r[4] for r in rows), sum(r[5] <= r[4] for r in rows),
             sum(r[6] for r in rows)) == ((0, 0, 251) if extra_percent == 0 else (8, 26, 48))
 ```
+
+To request one worker's incremental source queue directly, run:
+
+```sh
+python bench/plan-zip-workers.py NEW.whl --changed-since OLD.whl --match "pip/*.py" --workers 8 --worker 3
+```
+
+Omit `--worker` for the full assignment. The comparison uses exact archive member paths and uncompressed contents. A renamed path appears as new. Removed paths and metadata-only changes contribute no source files to this queue. Size and CRC differences establish a change immediately; when both agree, the planner compares decompressed bytes in chunks to handle CRC collisions. Across all 26 pinned upgrades the CLI selected the same 3,759 paths as a separate raw-byte comparison, with the same 6,658,617 summed peak bytes as the dedicated queues above.
