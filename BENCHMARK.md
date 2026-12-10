@@ -3382,6 +3382,52 @@ assert windows == 1059 and two_day == [(('LGA', 5), 24, 25, 8, 9)]
 PY
 ```
 
+### Can a complete set of worker replies still leave a flight-delay alert unresolved?
+
+The preceding query counts consecutive **recorded** delays. A different question asks whether there could have been 20 consecutive late flights among all scheduled records when a blank delay is unknown. Keep the same schedule order and allow each blank to qualify or break the streak. A daily worker summarizes both completions: all blanks break the streak for the lower bound, and all blanks qualify for the upper bound. Merge each sequence of summaries in order. Both extremes are attainable under this missing-data assumption. The upper bound is a sensitivity calculation and supplies no evidence that a flight with a blank delay actually departed late.
+
+The CSV has 8,255 blank departure delays across 872 of 1,095 airport-days. Only 258 daily summaries changed between the two completions. Across 36 airport-months, eight still confirmed the threshold, nine ruled it out and 19 were unresolved even with every worker reporting. Only two monthly peak lengths were exact. For May at JFK, the peak was at least 12 and at most 20. Treating blanks as breaks gives a definite answer for the recorded-delay query, but another scan of the same source cannot settle the unknown-delay query.
+
+Append this block to the first daily flight-streak replay. It compares both merged endpoints against full monthly scans.
+
+```python
+from collections import Counter
+import runpy
+checker = runpy.run_path('bench/check-streak-summaries.py')
+missing_ids = {int(row['rownames']) for row in csv.DictReader(io.StringIO(raw.decode())) if not row['dep_delay']}
+totals = Counter()
+changed = []
+for key in sorted(months):
+    low_packets, high_packets = [], []
+    low_flags, high_flags = [], []
+    for day, _, _ in months[key]:
+        rows = sorted(days[(*key, day)])
+        low = [late for _, _, late in rows]
+        high = [late or row_id in missing_ids for _, row_id, late in rows]
+        for bits, packets in [(low, low_packets), (high, high_packets)]:
+            leading = sum(1 for _ in itertools.takewhile(bool, bits))
+            trailing = sum(1 for _ in itertools.takewhile(bool, reversed(bits)))
+            packets.append([len(bits), leading, trailing, longest(bits)])
+        if high != low:
+            totals['daysWithBlank'] += 1
+        if high_packets[-1] != low_packets[-1]:
+            totals['differentPackets'] += 1
+        low_flags.extend(low)
+        high_flags.extend(high)
+    lower = checker['bounds'](low_packets)[0]
+    upper = checker['bounds'](high_packets)[1]
+    assert (lower, upper) == (longest(low_flags), longest(high_flags))
+    totals['exact'] += lower == upper
+    verdict = 'pass' if lower >= 20 else 'fail' if upper < 20 else 'unresolved'
+    totals[verdict] += 1
+    if verdict == 'unresolved':
+        changed.append((key, lower, upper))
+assert len(missing_ids) == 8255
+assert totals == {'daysWithBlank':872, 'differentPackets':258, 'exact':2, 'fail':9, 'unresolved':19, 'pass':8}
+assert (('JFK', 5), 12, 20) in changed
+print(len(missing_ids), dict(totals))
+```
+
 ### Can the coordinator settle a delay alert when one day is offline?
 
 Suppose the coordinator retains the daily schedule counts, and one airport-day worker has yet to report its delay flags. To bound the month's longest streak, fill that day's known positions first with all on-time flags and then with all late flags. Changing any flag from on-time to late can only preserve or extend the longest streak, so both endpoints are attainable. A missing report for a nonempty day must retain its place between the surviving reports.
