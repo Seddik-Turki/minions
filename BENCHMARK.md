@@ -82528,3 +82528,69 @@ print(sorted(order_checks.items(), key=lambda x: x[1]))
 assert counts == dict(local=213, unique=212, true=107, false=105, peerChecks=368, allPeerChecks=423)
 assert sorted(order_checks.values()) == [349, 361, 366, 368, 373, 385]
 ```
+
+#### Does stopping airport lookups early still help after charging for requests?
+
+For the same 11 monthly comparisons, each airport sends a sorted list of local arrival keys. Batch requests list the literal carrier–destination pairs, and the worker replies with a string containing one membership bit per requested pair in order. All bodies are compact UTF-8 JSON with one final LF. Run the following replay from the repository with the pinned flights CSV as the first argument.
+
+| Follow-up policy | Initial alert bytes | Request bytes | Reply bytes | Total bytes | Follow-up request/reply exchanges |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ask all eligible airports in one round | 2,835 | 5,565 | 522 | 8,922 | 33 |
+| Ask one peer per key per round, alphabetical order | 2,835 | 4,872 | 500 | 8,207 | 44 |
+| Same staged policy, LGA then EWR then JFK | 2,835 | 4,621 | 475 | 7,931 | 42 |
+
+Alphabetical staging saves 715 body bytes and requires 11 additional exchanges. If every follow-up exchange adds a fixed 65 bytes across its request and reply, the two policies tie; above 65 bytes the one-round policy sends less. The last row is the smallest body total among six fixed peer orders on this dataset. Staging can require a second round. The counts assume the coordinator and workers already agree on the month, source snapshot and field order; transport headers, initial dispatch and latency are outside the measurement. Every policy decodes the transmitted replies and checks each month's citywide result against a full scan.
+
+```python
+import csv
+import hashlib
+import json
+import sys
+from collections import Counter, defaultdict
+from itertools import permutations
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+months = defaultdict(set)
+with source.open(newline="", encoding="utf-8") as f:
+    for r in csv.DictReader(f):
+        months[int(r["month"]), r["origin"]].add((r["carrier"], r["dest"]))
+
+def wire(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+
+def run(order, staged):
+    totals = Counter()
+    for m in range(2, 13):
+        alerts = {}
+        for a in order:
+            body = wire(sorted(months[m,a] - months[m-1,a]))
+            totals["alerts"] += len(body)
+            alerts[a] = set(map(tuple, json.loads(body)))
+        pending = set.union(*alerts.values())
+        peers = {k: [a for a in order if k not in alerts[a]] for k in pending}
+        batches = range(max(map(len, peers.values()), default=0)) if staged else [None]
+        for i in batches:
+            active = sorted(pending)
+            for a in order:
+                keys = [k for k in active if a in (peers[k] if i is None else peers[k][i:i+1])]
+                if not keys:
+                    continue
+                request = wire(keys)
+                received = list(map(tuple, json.loads(request)))
+                reply = wire("".join("1" if k in months[m-1,a] else "0" for k in received))
+                for k, flag in zip(keys, json.loads(reply), strict=True):
+                    if flag == "1":
+                        pending.discard(k)
+                totals.update(request=len(request), reply=len(reply), checks=len(keys), exchanges=1)
+        assert pending == set.union(*(months[m,a] for a in order)) - set.union(*(months[m-1,a] for a in order))
+    return totals
+
+airports = ("EWR","JFK","LGA")
+for staged, order in [(False, airports)] + [(True, p) for p in permutations(airports)]:
+    stats = run(order, staged)
+    print(staged, order, dict(stats), sum(stats[k] for k in ("alerts","request","reply")))
+assert run(airports, False) == dict(alerts=2835, request=5565, reply=522, checks=423, exchanges=33)
+assert run(airports, True) == dict(alerts=2835, request=4872, reply=500, checks=368, exchanges=44)
+```
