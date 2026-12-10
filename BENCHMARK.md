@@ -50566,6 +50566,19 @@ Suppose different workers hold the four six-hour UTC shifts of each network-day.
 
 Of 414 network-days, 368 had multiple occupied shifts. On those days the coordinator took the greatest reported lower endpoint. It skipped 1,031 shifts whose maximum upper endpoint fell strictly below it and requested IDs from the remaining 407. Both protocols reconstructed all 473 IDs. The second saved 22,651 bytes (35.4%) and added 814 messages to the 1,484 initial replies. Equality must trigger a request because the event could tie. Counts include compact JSON and a final LF per body. The snapshot, group and shift identities are already known to both sides; initial dispatch and transport framing are excluded.
 
+A worker can choose its first reply from the size of its local candidate list. With at most *k* candidates it sends the list and its lower bound. Otherwise it sends the two bounds and waits for a request. The receiver distinguishes a candidate array from the upper endpoint's decimal string. Single-shift days still finish in one reply.
+
+| Local candidate cutoff | Initial bytes | Follow-up exchanges | Follow-up bytes | Total bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 30,920 | 407 | 10,373 | 41,293 |
+| 1 | 51,630 | 17 | 654 | 52,284 |
+| 2 | 57,639 | 2 | 101 | 57,740 |
+| 3 | 60,437 | 0 | 0 | 60,437 |
+| 4 | 61,679 | 0 | 0 | 61,679 |
+| 8 | 63,944 | 0 | 0 | 63,944 |
+
+Sending singleton lists immediately eliminated 390 follow-up exchanges for 10,991 additional body bytes. A cutoff of three finished every group in one round and used 3,507 fewer bytes than sending all local lists. Every shift that withheld its list at that cutoff fell below the global bound on this snapshot. A future shift with four or more viable candidates can still require a follow-up.
+
 Continue the preceding catalog replay:
 
 ```python
@@ -50578,6 +50591,7 @@ def send(kind, obj):
     traffic[kind, "bytes"] += len(wire)
     return json.loads(wire)
 
+cutoffs = (0, 1, 2, 3, 4, 8)
 eligible_groups = multiple = pruned = local_count = final_count = 0
 for key, events in sorted(groups.items()):
     if any(not e["depth"] or not e["depthError"] for e in events):
@@ -50598,6 +50612,8 @@ for key, events in sorted(groups.items()):
         local_count += len(local_ids)
         for kind in ("eager", "summary"):
             assert send(kind, local_ids) == truth
+        for k in cutoffs:
+            assert send((k,"initial"), local_ids) == truth
         continue
     multiple += 1
     packets, summaries = [], {}
@@ -50619,10 +50635,30 @@ for key, events in sorted(groups.items()):
         requested = Decimal(send("request", str(cutoff)))
         recovered.extend(send("reply", [i for i, _, hi in shifts[shift] if hi >= requested]))
     assert eager_ids == sorted(recovered) == truth
+    for k in cutoffs:
+        mixed = {}
+        for (shift, summary), packet in zip(summaries.items(), packets, strict=True):
+            mixed[shift] = send((k,"initial"), packet if len(packet[1]) <= k else summary)
+        floor = max(Decimal(lo) for lo, _ in mixed.values())
+        result = []
+        for shift, (_, payload) in mixed.items():
+            if isinstance(payload, list):
+                result.extend(i for i, hi in payload if Decimal(hi) >= floor)
+            elif Decimal(payload) >= floor:
+                bound = Decimal(send((k,"request"), str(floor)))
+                result.extend(send((k,"reply"), [i for i, _, hi in shifts[shift] if hi >= bound]))
+        assert sorted(result) == truth
 assert (eligible_groups, multiple, pruned, local_count, final_count) == (414,368,1031,1843,473)
 assert [(traffic[k,"messages"],traffic[k,"bytes"]) for k in ("eager","summary","request","reply")] == [
     (1484,63944), (1484,30920), (407,4032), (407,6341)]
-print(eligible_groups, multiple, pruned, local_count, final_count, sorted(traffic.items()))
+expected = [(30920,407,10373), (51630,17,654), (57639,2,101), (60437,0,0),
+            (61679,0,0), (63944,0,0)]
+for k, row in zip(cutoffs, expected, strict=True):
+    initial = traffic[(k,"initial"), "bytes"]
+    exchanges = traffic[(k,"request"), "messages"]
+    later = traffic[(k,"request"), "bytes"] + traffic[(k,"reply"), "bytes"]
+    assert (initial, exchanges, later) == row
+    print(k, initial, exchanges, later, initial + later)
 ```
 
 #### Which events must a worker retain if the minimum depth can change?
