@@ -9636,8 +9636,6 @@ assert (missing, tools, len(order), sum(queue.values())) == (428, 212, 28, 188)
 assert sum(queue[p] for p in order[:5]) == 96
 ```
 
-### How much context does a provider discovery count need?
-
 ### Is a zero output price enough to shortlist a tool model?
 
 Across all 10,055 listings in the December 9 Models.dev snapshot, 9,173 advertised tool calling. Of those, 454 listed zero input and output prices, 8,504 listed positive prices for both, and 212 lacked at least one price. Three more listed a zero output price alongside a positive input price: `azure/model-router`, `azure-cognitive-services/model-router`, and `nano-gpt/scaledown/toolcall` (provider ID followed by model key). A worker filtering on output price alone would return 457 candidates, including those three. These counts precede provider-registry, deprecation and account eligibility checks.
@@ -10919,6 +10917,8 @@ assert survive <= multiple_providers
 print(len(providers_by_key), len(multiple_providers), len(survive), len(multiple_providers - survive))
 # 232 48 29 19
 ```
+
+### How much context does a provider discovery count need?
 
 The December 9 Models.dev snapshot with SHA-256 `c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e` contains 10,051 model listings under 329 provider IDs. On Minions revision `32fd7f07`, excluding explicitly deprecated listings leaves 302 candidate provider/model pairs under 63 provider IDs absent by exact ID from the registry. For a host deciding whether the review queue is empty, the summary gives the same counts and snapshot digest as the full output.
 
