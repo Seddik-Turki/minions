@@ -79533,3 +79533,103 @@ for fragment, key in source.items():
         checks["different lead"] += 1
 print("changed fragment lead checks", checks)
 ```
+
+#### What should a documentation worker return after repairing 708 links on one page?
+
+For the Python changelog upgrade, sending only the 708 changed links costs **4,249 reply tokens**, more than the **3,259** for all 812 replacement fragments. Each sparse edit also has to identify its position. A worker with the coordinator's exact prior inventory can instead describe consecutive runs of numeric IDs that shifted by the same amount. This reply uses **614 tokens** and restores every replacement, including descriptive fragments that need literal edits.
+
+| Reply in old heading order | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Full array of target fragments | 8,165 | 3,259 |
+| Changed positions with literal target fragments | 9,717 | 4,249 |
+| Runs of successive target numbers plus literal strings | 3,588 | 1,713 |
+| Runs of offsets from saved numeric IDs plus literal edits | 1,057 | 614 |
+
+The last format has 95 numeric runs and four groups of literal edits. A numeric instruction gives the zero-based start position, run length and signed addition to the numeric suffix of each saved `idN`. Positions outside all instructions retain their saved value. All four formats assume a shared page and heading order. The first and third decode the target values without consulting old fragment strings; the second and fourth require the exact prior values. The counts cover one compact JSON reply body with a final LF, excluding requests, roster or snapshot identity, model overhead and billing. This is an offline replay of this manual upgrade.
+
+Append this block to the preceding changelog hierarchy replay. Use js-tiktoken 1.0.21 with `o200k_base`.
+
+```python
+import json, re, subprocess
+from itertools import groupby
+
+def numeric(fragment):
+    match = re.fullmatch(r"id(0|[1-9][0-9]*)", fragment)
+    return int(match[1]) if match else None
+
+roster = list(source)
+truth = []
+for old_id in roster:
+    new_id, = candidates[source[old_id]]
+    truth.append(new_id)
+changes = [[i, new] for i, (old, new) in enumerate(zip(roster, truth)) if old != new]
+def signature(pair):
+    old, new = pair
+    a, b = numeric(old), numeric(new)
+    if old == new:
+        return ("keep",)
+    if a is not None and b is not None:
+        return ("shift", b-a)
+    return ("literal",)
+
+runs = []
+for key, group in groupby(enumerate(zip(roster, truth)), key=lambda row: signature(row[1])):
+    rows = list(group)
+    first = rows[0][0]
+    if key[0] == "shift":
+        runs.append([first, len(rows), key[1]])
+    if key[0] == "literal":
+        runs.append([first, [new for _, (_, new) in rows]])
+
+def wire(value):
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+def restore_runs(old, instructions):
+    result = old.copy()
+    for op in instructions:
+        if len(op) == 2:
+            first, literals = op
+            result[first:first+len(literals)] = literals
+        else:
+            first, length, delta = op
+            for i in range(first, first+length):
+                result[i] = "id" + str(numeric(old[i]) + delta)
+    return result
+
+full, edits, compact = map(wire, (truth, changes, runs))
+assert json.loads(full) == truth
+patched = roster.copy()
+for i, new in json.loads(edits):
+    patched[i] = new
+assert patched == truth == restore_runs(roster, json.loads(compact))
+count_js = "const enc=require('js-tiktoken').getEncoding('o200k_base');" + \
+           "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).map(v=>enc.encode(v).length))"
+print("edits, numeric runs, literal groups", len(changes), sum(len(op)==3 for op in runs),
+      sum(len(op)==2 for op in runs))
+print("UTF-8 bytes", [len(s.encode()) for s in (full, edits, compact)])
+subprocess.run(["node","-e",count_js],input=json.dumps([full, edits, compact]),text=True,check=True)
+
+# Encode the target directly when successive ordinals also have successive IDs.
+def progression(row):
+    position, fragment = row
+    number = numeric(fragment)
+    return None if number is None else number - position
+sequences = []
+for step, group in groupby(enumerate(truth), key=progression):
+    rows = list(group)
+    if step is None:
+        sequences.append([v for _,v in rows])
+    else:
+        sequences.append([numeric(rows[0][1]), len(rows)])
+body = wire(sequences)
+decoded = []
+for op in json.loads(body):
+    if isinstance(op[0], str):
+        decoded.extend(op)
+    else:
+        start, length = op
+        decoded.extend("id" + str(n) for n in range(start, start+length))
+assert decoded == truth
+print("target runs", len(sequences), len(body.encode()))
+subprocess.run(["node","-e",count_js],input=json.dumps([body]),text=True,check=True)
+```
