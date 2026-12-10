@@ -73367,3 +73367,52 @@ for context in (0, 2, 5):
         wins += len(wire) < len(full_wire)
     print(context, changed, full, patches, wins)
 ```
+
+## Can a coordinator recover a daily arrival verdict when a worker drops blank rows?
+
+Suppose a reviewer asks whether at least 80% of scheduled flights at each airport arrived at most 15 minutes late. In the pinned nycflights13 CSV, 9,430 arrival delays are blank across 1,095 airport-days. Exporting only recorded delays gives a definite answer on every day. On 41 days that certainty is unsupported: 29 apparent passes and 12 apparent failures become unresolved once the missing flights count toward the denominator. The other 537 passes and 517 failures hold for every completion of the missing delays.
+
+For Newark on January 14, 272 of 339 recorded flights met the cutoff. The schedule includes 341 flights and requires 273 successes. One more success among the two missing delays would settle a pass. On February 8 at Newark, 94 successes and 179 unknowns can still reach the required 273, but only if every unknown qualifies.
+
+A coordinator with the scheduled count for each airport-day can audit each day's sparse export with `--expected-rows N`. This reproduced the complete export's bounds and verdict on all 1,095 days. The recovery assumes each returned row belongs to the assignment and appears once: an expected count alone cannot identify a duplicate substituting for an omitted flight. Run the following from the package root with the pinned CSV path as the first argument.
+
+```python
+import csv
+import hashlib
+import io
+import runpy
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+audit = runpy.run_path("bench/check-csv-joint-rate.py")["audit"]
+groups = defaultdict(list)
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        groups[row["origin"], int(row["month"]), int(row["day"])].append(row["arr_delay"])
+
+def verdict(values, expected=None):
+    stream = io.StringIO("delay\n" + "".join(v + "\n" for v in values))
+    return audit(stream, [], 80, [], at_most=[("delay", "15")], expected_rows=expected)
+
+shifts = Counter()
+missing = 0
+for key, values in sorted(groups.items()):
+    measured = [v for v in values if v]
+    missing += len(values) - len(measured)
+    full = verdict(values)
+    sparse = verdict(measured)
+    restored = verdict(measured, len(values))
+    required = (4 * len(values) + 4) // 5
+    yes = sum(int(v) <= 15 for v in measured)
+    unknown = len(values) - len(measured)
+    truth = "pass" if yes >= required else "fail" if yes + unknown < required else "unresolved"
+    assert (full["verdict"], full["unknown"], full["required"]) == (truth, unknown, required)
+    assert all(restored[k] == full[k] for k in full)
+    if truth == "unresolved" and not shifts[sparse["verdict"], truth]:
+        print(key, len(values), yes, unknown, required, sparse["verdict"])
+    shifts[sparse["verdict"], truth] += 1
+print(len(groups), missing, sorted(shifts.items()))
+```
