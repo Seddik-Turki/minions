@@ -9483,6 +9483,73 @@ print(totals, failures, example)
 assert totals == [1137, 6513, 2373, 3558, 538] and failures == 539
 ```
 
+### Does a single-provider price shortlist also survive a shared API hostname outage?
+
+Restrict the preceding comparison to the 556 model keys for which every priced candidate has a published HTTP or HTTPS hostname. Those keys have 1,941 listings. For each model, remove every listing on one hostname at once. Across 1,895 model/host outages, 20 left no candidate. In every other case the single-provider shortlist still contained every cheapest surviving offer for ratios from 1 to 10 input tokens per output token.
+
+The single-provider policy retains 1,407 rows on this subset. A shortlist designed specifically for whole-host outages needs 1,396. The 11 extra rows matter for individual-provider failures but never win under the tested whole-host failures or normal operation. Missing hostnames exclude 581 of the original 1,137 model keys from this comparison. Distinct hostnames can still depend on the same upstream service.
+
+The result depends on this snapshot. In a three-provider control, two zero-price providers share one host and a paid provider uses another. Losing either zero-price provider individually leaves the other available, so a single-provider shortlist drops the paid offer. Losing their shared host leaves the paid provider as the only choice.
+
+Append this block to the token-mix shortlist replay:
+
+```python
+from urllib.parse import urlsplit
+
+hosts = {}
+for provider, record in json.loads(raw).items():
+    url = urlsplit(record.get('api') or '')
+    if url.scheme in ('http', 'https') and url.hostname:
+        hosts[provider] = url.hostname
+
+totals = defaultdict(int)
+
+for key, entries in sorted(rates.items()):
+    if len(entries) < 2 or any(p not in hosts for p, _, _ in entries):
+        continue
+    totals['models'] += 1
+    normal, _ = shortlist(entries, Fraction(1), Fraction(10))
+    single = set(normal)
+    for p in normal:
+        choices, _ = shortlist([r for r in entries if r[0] != p], Fraction(1), Fraction(10))
+        single.update(choices)
+    host_safe = set(normal)
+    expected_by_host = {}
+    for host in sorted({hosts[p] for p, _, _ in entries}):
+        surviving = [r for r in entries if hosts[r[0]] != host]
+        totals['outages'] += 1
+        if not surviving:
+            expected_by_host[host] = {}
+            totals['no survivors'] += 1
+            continue
+        choices, _ = shortlist(surviving, Fraction(1), Fraction(10))
+        expected_by_host[host] = choices
+        missing = choices.keys() - single
+        if missing:
+            totals['missed outages'] += 1
+        host_safe.update(choices)
+    totals['full rows'] += len(entries)
+    totals['single rows'] += len(single)
+    totals['host rows'] += len(host_safe)
+    for host, expected in expected_by_host.items():
+        surviving = [r for r in entries if hosts[r[0]] != host]
+        retained = [r for r in surviving if r[0] in host_safe]
+        if not surviving:
+            assert not retained
+            continue
+        assert shortlist(retained, Fraction(1), Fraction(10))[0] == expected
+    totals['both rows'] += len(single | host_safe)
+print(dict(totals))
+assert totals['missed outages'] == 0
+# Two cheap aliases share a host; a more expensive provider has another host.
+control = [('a', 0, 0), ('b', 0, 0), ('c', 1, 1)]
+for lost in ('a', 'b', 'c'):
+    keep, _ = shortlist([r for r in control if r[0] != lost], Fraction(1), Fraction(10))
+    assert 'c' not in keep
+keep, _ = shortlist(control[2:], Fraction(1), Fraction(10))
+assert set(keep) == {'c'}
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
