@@ -5948,6 +5948,64 @@ assert minimum == sum(map(len, plans)) == 196
 print(best, [len(plan) for plan in plans], sum(map(len,plans)))
 ```
 
+### Do fewer BGL worker replies still save tokens after the coordinator receives the boundaries?
+
+The 196-assignment plan saved 360 reply tokens compared with the 236 fixed assignments. Sending six full lists of variable widths used up that saving and cost 26 tokens more overall. Sending only exceptions to a default width of 23 hours preserved a saving of 174 tokens.
+
+| Plan sent to coordinator | Six monthly plan bodies | Worker reply bodies | Combined tokens |
+| --- | ---: | ---: | ---: |
+| Fixed width 19, truncate at month end | 12 | 2,124 | 2,136 |
+| Variable widths, send each width | 398 | 1,764 | 2,162 |
+| Same variable widths, send exceptions to 23 | 198 | 1,764 | 1,962 |
+
+Each monthly plan goes once from planner to coordinator. The receiver already knows the UTC month, month length, assignment order and encoding. The exception packet contains the number of assignments and zero-based index/width pairs for every width that differs from 23. The replay decodes all six plans and reproduces the worker summaries in order. It counts compact JSON plus LF separately for every plan and reply using `o200k_base`. Per-worker dispatch, model prompts and computing the historical plan are outside these totals.
+
+Append this block to the minimum-assignment replay with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import json, subprocess
+messages = {name: [] for name in ('fixedRoster','literalRoster','exceptionRoster','fixedReplies','variableReplies')}
+for month, plan in enumerate(plans, 7):
+    first = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
+    hours = calendar.monthrange(2005, month)[1] * 24
+    bits = [counts[first+i] > 0 for i in range(hours)]
+    widths = [packet[0] for packet in plan]
+    exceptions = [len(widths), [[i,w] for i,w in enumerate(widths) if w != 23]]
+    for tag, body in [('fixedRoster', 19), ('literalRoster', widths), ('exceptionRoster', exceptions)]:
+        messages[tag].append(body)
+        decoded = json.loads(json.dumps(body))
+        if tag == 'fixedRoster':
+            sizes = [min(decoded, hours-start) for start in range(0,hours,decoded)]
+        elif tag == 'literalRoster':
+            sizes = decoded
+        else:
+            size, changes = decoded
+            sizes = [23] * size
+            for i,w in changes:
+                sizes[i] = w
+        assert sum(sizes) == hours
+        offset = 0
+        replies = []
+        for width in sizes:
+            replies.append(summary(bits[offset:offset+width]))
+            offset += width
+        if tag == 'fixedRoster':
+            messages['fixedReplies'].extend(replies)
+        else:
+            assert replies == plan
+    messages['variableReplies'].extend(plan)
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const totals = Object.fromEntries(Object.entries(groups).map(([key, bodies]) =>
+  [key, bodies.reduce((n, body) => n + enc.encode(JSON.stringify(body) + '\\n').length, 0)]));
+require('node:assert/strict').deepEqual(totals,
+  {fixedRoster:12,literalRoster:398,exceptionRoster:198,fixedReplies:2124,variableReplies:1764});
+console.log(totals);
+"""
+subprocess.run(['node','-e',counter], input=json.dumps(messages), text=True, check=True)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
