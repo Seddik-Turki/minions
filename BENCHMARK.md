@@ -61001,6 +61001,53 @@ for manifests, deps in [(a, ae), (b, be)]:
     print(sum(n for width, n in sizes.items() if width), sum(added.values()), len(new_reviews))
 ```
 
+### Can a dependency reviewer skip unchanged version ranges?
+
+Comparing the pinned npm 11.0.0 and 11.1.0 archives produced 443 resolved dependency edges in each release. Matching by requesting manifest path and declared dependency name gave 442 shared edges. Eighteen reached a changed target, and only three of those also changed the declaration. In the other direction, no shared declaration changed while its resolved target stayed the same. Here a declaration includes its field and range, and a target includes its archive path, package name and version.
+
+A worker who inspects only edited ranges would miss 15 changed edges. Those 15 lead to just three target manifests: six requesters of `@npmcli/package-json`, five of `@sigstore/protobuf-specs`, and four of `spdx-license-ids`. For example, Arborist declared `^6.0.1` in both releases, but the bundled `@npmcli/package-json` advanced from 6.1.0 to 6.1.1. A coordinator can send three target manifests for comparison and retain the 15 requester references for attribution.
+
+Handle added and removed edges separately. In the bundled `@npmcli/package-json` manifest, the edge to `normalize-package-data` disappeared and one to `validate-npm-package-license` appeared. Comparing the two totals of 443 alone would hide that change. The study covers dependencies and optional dependencies that resolve to bundled manifests. It does not inspect file contents behind unchanged versions.
+
+Run from the package root with the older and newer npm archives in that order.
+
+```python
+import runpy, sys
+from collections import Counter
+locator = runpy.run_path("bench/locate-npm-dependency.py")
+
+def snapshot(filename, digest):
+    graph = {}
+    manifests = locator["load_manifests"](filename, digest)
+    for path, manifest in manifests.items():
+        for dep in sorted(set(manifest.get("dependencies", {})) | set(manifest.get("optionalDependencies", {}))):
+            try:
+                row = locator["lookup"](manifests, path, dep, include_optional=True)
+            except ValueError as error:
+                if not str(error).startswith("No bundled manifest found"):
+                    raise
+                continue
+            graph[path, dep] = ((row["declarationField"], row["declared"]),
+                                (row["manifest"], row["name"], row["version"]))
+    return graph
+
+old = snapshot(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new = snapshot(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+counts = Counter()
+for key in sorted(old.keys() & new.keys()):
+    before, after = old[key], new[key]
+    change = (before[0] != after[0], before[1] != after[1])
+    counts[change] += 1
+print(len(old), len(new), len(old.keys()-new.keys()), len(new.keys()-old.keys()), counts)
+silent = Counter(new[k][1][0] for k in old.keys() & new.keys()
+                 if old[k][0] == new[k][0] and old[k][1] != new[k][1])
+print(silent)
+print(sorted(old.keys()-new.keys()), sorted(new.keys()-old.keys()))
+assert counts == {(False, False): 424, (False, True): 15, (True, True): 3}
+assert sorted(silent.values()) == [4, 5, 6]
+assert len(old) == len(new) == 443
+```
+
 ### Does a command name identify the executable a worker should review?
 
 Across the 210 installation roots in each pinned npm release, 17 declared executable entries resolve to regular files. They have only 14 distinct command names. A queue keyed only by command name would collapse three entries, including two pairs of scripts with different bytes.
