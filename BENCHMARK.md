@@ -16711,3 +16711,28 @@ print(len(ranked), ranked[0], ranked[-1])
 print([row[2] for row, _ in ranked])
 assert [row[2] for row, _ in ranked] == [73, 98, 112, 116, 118, 152, 154, 171, 180, 190]
 ```
+
+## How many complete batches fit when ten worker tasks share one allowance?
+
+Suppose the coordinator needs one of each of the preceding ten saved workloads per batch. The batch totals 11,289 input and 6,367 output tokens. At the Cloudflare GPT-OSS-120B rates recorded above it costs 793.308196 Neurons. Twelve complete batches fit within 10,000 Neurons, leaving 480.301648. That buys 120 tasks in complete batches. If partial completion has value, a further four through seven tasks fit, depending on the order, when the coordinator stops at the first task it cannot fund. Even the cheapest-first order reaches only 127 tasks. Averaging the ten single-workload daily capacities gives 136.4 and overstates what this mixed queue can finish.
+
+Estimate capacity by adding the measured input and output charges for the requested mix before dividing the remaining allowance. Count only complete batches if the deliverable requires every task. These are dated, hypothetical transfers of Groq token volumes to Cloudflare's rate schedule. The calculation assumes an otherwise unused allowance and identical workload sizes on each repetition. Continue the preceding receipt replay.
+
+```python
+from itertools import combinations
+weights = [31818*i + 68182*o for (i, o, _), _name in ranked]
+daily = 10000 * 1000000
+rounds, remainder = divmod(daily, sum(weights))
+# A subset can be the last partial round when an unsent next task exceeds what remains.
+ends = set()
+for k in range(len(weights)):
+    for chosen in combinations(range(len(weights)), k):
+        left = remainder - sum(weights[j] for j in chosen)
+        if left >= 0 and any(w > left for j, w in enumerate(weights) if j not in chosen):
+            ends.add(k)
+print(sum(weights), rounds, remainder, sorted(ends), sum(row[2] for row, _ in ranked)/len(ranked))
+print(sum(i for (i, _, _), _name in ranked),sum(o for (_, o, _), _name in ranked))
+assert (sum(weights), rounds, remainder) == (793308196, 12, 480301648)
+assert ends == {4, 5, 6, 7}
+assert sum(sorted(weights)[:7]) <= remainder < sum(sorted(weights)[:8])
+```
