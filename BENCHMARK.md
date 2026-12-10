@@ -59465,6 +59465,65 @@ for (const limits of [[71,72], [60,83], [1,n]]) {
 }
 ```
 
+### Can four workers with different token allowances finish the audit?
+
+Give three workers cumulative receipt-body allowances of 80,000, 100,000 and 120,000 tokens. With 140,000 for the fourth worker, the pool totals 440,000 tokens, yet no ordering of the four workers can cover all 286 topics in four contiguous assignments. Keeping the other three allowances fixed, the smallest feasible fourth allowance is **140,930 tokens**. One working order is 100,000 / 80,000 / 120,000 / 140,930. Cutting after topics 39, 101 and 185 yields loads of 99,158 / 79,396 / 118,943 / 140,930. Reducing the last allowance by one rules out every order.
+
+| Fourth allowance | Feasible orders out of 24 | Feasible order and cut combinations |
+| ---: | ---: | ---: |
+| 140,000 | 0 | 0 |
+| 145,000 | 14 | 66 |
+| 150,000 | 20 | 1,315 |
+
+For each order, count ways to finish each prefix using the workers assigned so far. A transition adds a nonempty contiguous segment whose cache-miss tokens fit the next worker. Every valid assignment has a unique preceding cut, so the counts include every feasible split once per order. Extending a segment can only add to its cumulative read cost. These are hypothetical allowances for the pinned receipt workload with four cache slots per worker. Prompts, answers, provider quotas and elapsed time are outside the measurement.
+
+Append this block to the preceding token-cost replay. The final nested search independently constructs a witness using the segment cost table.
+
+```js
+function permutations(xs) {
+  return xs.length ? xs.flatMap(x => permutations(xs.filter(y => y !== x)).map(p => [x,...p])) : [[]];
+}
+function feasibleOrders(caps) {
+  const results = [];
+  for (const order of permutations(caps)) {
+    let counts = Array(n+1).fill(0);
+    counts[0] = 1;
+    for (const cap of order) {
+      const next = Array(n+1).fill(0);
+      for (let start=0; start<n; start++) {
+        if (!counts[start]) continue;
+        for (let end=start+1; end<=n && tokenCost[start][end]<=cap; end++)
+          next[end] += counts[start];
+      }
+      counts = next;
+    }
+    if (counts[n]) results.push([order, counts[n]]);
+  }
+  return results;
+}
+for (const caps of [[80000,100000,120000,140000],[80000,100000,120000,145000],[80000,100000,120000,150000]]) {
+  const fits = feasibleOrders(caps);
+  console.log(caps, fits.length, fits.reduce((sum,r) => sum+r[1],0), JSON.stringify(fits.slice(0,3)));
+}
+let low=140000, high=145000;
+while (high-low>1) {
+  const mid=Math.floor((low+high)/2);
+  if (feasibleOrders([80000,100000,120000,mid]).length) high=mid;
+  else low=mid;
+}
+const [[order]] = feasibleOrders([80000,100000,120000,high]);
+let witness;
+for (let a=1; a<n-2 && !witness; a++)
+  for (let b=a+1; b<n-1 && !witness; b++)
+    for (let c=b+1; c<n && !witness; c++) {
+      const used = loads(a,b,c,tokenCost);
+      if (used.every((v,i) => v<=order[i])) witness = {cuts:[a,b,c], used};
+    }
+if (!witness) throw Error('No witness');
+console.log(low, high, order, witness);
+if (high !== 140930 || low !== 140929) throw Error('Unexpected feasibility boundary');
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
