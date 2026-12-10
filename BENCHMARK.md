@@ -73993,6 +73993,8 @@ Both calls used read_file and two requests each. Worker usage was 869 input and 
 
 [Tasks, capture, answers and worker usage](bench/receipts/csv-worker-batch-stopping.json)
 
+To check an actual reply, save its complete text in REPLY.json and the selected batch packet in PACKET.json. Run `python bench/verify-csv-worker-prefix.py SOURCE.csv PACKET.json REPLY.json --id-column id --at-most dep 15 --at-most arr 15`. Supply cutoff columns in reply order. This verifier checks full numeric rows against a trusted source and accepts exactly the ordered prefix through the decisive row (or the full batch if it never settles). A successful check reports the number of verified rows.
+
 ```python
 import csv, io, json
 from pathlib import Path

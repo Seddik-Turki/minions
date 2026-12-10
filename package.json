@@ -77,6 +77,7 @@
     "bench/plan-shared-file-reviews.py",
     "bench/plan-wheel-import-reviews.py",
     "bench/check-csv-joint-rate.py",
+    "bench/verify-csv-worker-prefix.py",
     "bench/check-csv-lookup.py",
     "bench/size-csv-lookup-cache.py",
     "bench/compare-prediction-runs.py",
