@@ -40802,6 +40802,68 @@ for losses in (1, 2):
     assert (totals["settled"], totals["retry"], totals["wrong_if_skipped"]) == expected[losses]
 ```
 
+#### How much does the ordered release roster cost in a requirement handoff?
+
+Across the 27 pinned pip wheels, the exact `Requires-Python` text changes five times. A worker with the same oldest-first roster as the coordinator can send six `[count, field]` pairs. The coordinator expands the counts and assigns the fields in roster order. All 27 filename/field pairs matched the keyed CLI replies after decoding.
+
+| Format | Prerequisite at coordinator | UTF-8 bytes | Body tokens |
+| --- | --- | ---: | ---: |
+| One keyed reply per wheel | None for identifying wheels | 1,204 | 652 |
+| All keyed pairs in one array | None for identifying wheels | 1,206 | 654 |
+| One array of fields | Same ordered roster | 380 | 267 |
+| Six consecutive runs | Same ordered roster | 115 | 81 |
+| Roster followed by runs in a second message | None for identifying wheels | 889 | 441 |
+
+Even when the coordinator needs all 27 filenames sent first, the two messages together save 211 body tokens against separate keyed replies. Simply batching the keyed pairs adds two tokens in this replay. The six run lengths are 4, 4, 9, 4, 4 and 2. A length check alone cannot catch a reordered roster: exchanging the fourth and fifth names would silently give pip 20.3 and 21.0 each other's requirements. Use an agreed pinned order or send the ordered filenames. Archive provenance, prompts and tool framing are outside these counts.
+
+From the repository root, pass the pinned wheel directory to the script below, with `js-tiktoken` 1.0.21 available to Node. The script counts each compact JSON body with its own final LF.
+
+```python
+import itertools, json, subprocess, sys
+from pathlib import Path
+
+def body(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+directory = Path(sys.argv[1])
+roster = sorted((p.name for p in directory.glob("pip-*.whl")),
+                key=lambda name: tuple(map(int, name.split("-")[1].split("."))))
+versions = [name.split("-")[1] for name in roster]
+raw = subprocess.check_output([sys.executable, "bench/survey-pip-vendoring.py",
+                               str(directory), "--python-requirements", *versions])
+rows = [json.loads(line) for line in raw.splitlines()]
+assert len(rows) == 27 and [name for name, _ in rows] == roster
+fields = [field for _, field in rows]
+runs = [[sum(1 for _ in group), field] for field, group in itertools.groupby(fields)]
+run_packet = body(runs)
+roster_packet = body(roster)
+restored = [field for count, field in json.loads(run_packet) for _ in range(count)]
+assert list(zip(json.loads(roster_packet), restored, strict=True)) == list(map(tuple, rows))
+layouts = {
+    "keyed rows": raw.decode().splitlines(keepends=True),
+    "one keyed array": [body(rows)],
+    "fields": [body(fields)],
+    "runs": [run_packet],
+    "roster plus runs": [roster_packet, run_packet],
+}
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const layouts = JSON.parse(fs.readFileSync(0,'utf8'));
+for (const [name, bodies] of Object.entries(layouts)) {
+  console.log(name, bodies.reduce((n,s) => n + Buffer.byteLength(s), 0),
+                    bodies.reduce((n,s) => n + enc.encode(s).length, 0));
+}
+"""
+print(runs, flush=True)
+subprocess.run(["node", "-e", counter], input=json.dumps(layouts), text=True, check=True)
+assert [count for count, _ in runs] == [4, 4, 9, 4, 4, 2]
+swapped = roster.copy()
+swapped[3], swapped[4] = swapped[4], swapped[3]
+misassigned = dict(zip(swapped, restored, strict=True))
+assert [n for n, field in rows if misassigned[n] != field] == roster[3:5]
+```
+
 #### Can an unchanged npm caller depend on a changed file?
 
 From npm 11.0.0 to 11.1.0, 43 byte-identical JavaScript callers contained literal relative `require` references to files whose bytes changed. For example, `package/lib/cli.js` was identical in both tarballs and named `./cli/validate-engines.js`; the bytes of that target differed. A worker can reuse the extracted reference from the unchanged caller. To reuse a review of the referenced implementation, the coordinator also needs the target's identity and digest.
