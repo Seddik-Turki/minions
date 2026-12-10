@@ -81724,3 +81724,61 @@ for edits in ([],[1,2],[4095,4096]):
     assert changed_ids == edits
     print(edits,mask,len(requested),size)
 ```
+
+#### How often does the overlapping-group mask yield a short follow-up?
+
+Across all 11,792,796 unordered pairs of distinct positions in the 4,857-file roster, the median candidate list has 511 files and the 95th percentile has 2,047. For three changed files, the corresponding sizes are 1,535 and 4,095. Only 8,704 of 19,084,674,860 triples yield at most seven candidates, as the observed NumPy upgrade did. A coordinator can use the actual mask to size the follow-up before requesting any file digests. The observed release's short list is exceptional under uniform placement; actual release changes need not be uniform.
+
+| Changed positions | Cases with at most seven candidates | Cases requesting all 4,857 |
+| ---: | ---: | ---: |
+| 2 | 3,465 | 31,269 |
+| 3 | 8,704 | 898,771,349 |
+
+For each mask, count the roster indices whose set bits are all in that mask. Choosing k of those indices counts every change set whose OR is a submask. Subset inversion then gives the count for each exact OR. The replay verifies the histogram against direct enumeration on 19 positions before computing the complete distribution. Percentiles use nearest rank. Continue after the pinned overlapping-group replay.
+
+```python
+from collections import Counter
+from itertools import combinations
+from math import comb
+from functools import reduce
+from operator import or_
+
+def candidate_histogram(n, changes):
+    limit = 1 << n.bit_length()
+    sizes = [int(1 <= m <= n) for m in range(limit)]
+    for bit in range(n.bit_length()):
+        flag = 1 << bit
+        for m in range(limit):
+            if m & flag:
+                sizes[m] += sizes[m ^ flag]
+    exact = [comb(s,changes) for s in sizes]
+    for bit in range(n.bit_length()):
+        flag = 1 << bit
+        for m in range(limit):
+            if m & flag:
+                exact[m] -= exact[m ^ flag]
+    hist = Counter()
+    for size,count in zip(sizes,exact,strict=True):
+        assert count >= 0
+        if count:
+            hist[size] += count
+    assert sum(hist.values()) == comb(n,changes)
+    return hist
+
+for k in (2,3):
+    control = Counter()
+    for ids in combinations(range(1,20),k):
+        mask = reduce(or_,ids)
+        control[sum(i & mask == i for i in range(1,20))] += 1
+    assert control == candidate_histogram(19,k)
+    distribution = candidate_histogram(len(paths),k)
+    total = sum(distribution.values())
+    def percentile(p):
+        cumulative = 0
+        for size,count in sorted(distribution.items()):
+            cumulative += count
+            if 100*cumulative >= p*total:
+                return size
+    print(k,total,percentile(50),percentile(95),distribution[len(paths)],
+          sum(count for size,count in distribution.items() if size <= 7))
+```
