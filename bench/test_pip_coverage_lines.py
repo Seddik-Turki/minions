@@ -9,6 +9,20 @@ coverage_directives = survey["coverage_directives"]
 
 
 class CoverageLinesTest(unittest.TestCase):
+    def test_match_source_line_distinguishes_empty_neighbor_from_eof(self):
+        from unittest.mock import patch
+
+        lookup = survey["matching_source_lines"]
+        source = b"  x\r\n\r\n  x\r\n"
+        with patch.dict(lookup.__globals__, read_python_member=lambda *args: (Path("demo.whl"), source)):
+            def matches(quote, **context):
+                return lookup(".", "1", "m.py", quote, **context)["lines"]
+            self.assertEqual(matches("  x"), [1, 3])
+            self.assertEqual(matches("  x", following=""), [1])
+            self.assertEqual(matches("  x", previous=""), [3])
+            self.assertEqual(matches("", previous="  x", following="  x"), [2])
+            self.assertEqual(matches("x"), [])
+
     def test_source_span_uses_utf8_boundaries_and_exclusive_end(self):
         from unittest.mock import patch
 

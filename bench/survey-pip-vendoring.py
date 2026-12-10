@@ -253,6 +253,17 @@ def parsed_python_member(directory, version, member):
     return wheel, ast.parse(source, filename=member), decoded_source_lines(source)
 
 
+def matching_source_lines(directory, version, member, quote, previous=None, following=None):
+    wheel, source = read_python_member(directory, version, member)
+    lines = decoded_source_lines(source)
+    if lines[-1] == "":
+        lines.pop()  # Exclude the split sentinel; keep physical blank lines.
+    matches = [i + 1 for i, line in enumerate(lines) if line == quote
+               and (previous is None or (i > 0 and lines[i-1] == previous))
+               and (following is None or (i+1 < len(lines) and lines[i+1] == following))]
+    return {"wheel": wheel.name, "member": member, "lines": matches}
+
+
 def python_source_span(directory, version, member, start, end):
     _, source = read_python_member(directory, version, member)
     lines = decoded_source_lines(source)
@@ -2666,6 +2677,10 @@ if __name__ == "__main__":
                              help="quote comment lines matching pragma: no cover in one Python member of two pinned wheels")
     comparisons.add_argument("--doctest-examples", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
                              help="parse an owner's ordered examples, expected outputs and inline flags without running them")
+    comparisons.add_argument("--match-source-line", nargs=3, metavar=("VERSION", "MEMBER", "TEXT"),
+                             help="list one-based lines matching the entire decoded line, including indentation")
+    parser.add_argument("--previous-line", help="require this exact immediately preceding physical line")
+    parser.add_argument("--following-line", help="require this exact immediately following physical line")
     comparisons.add_argument("--python-source-span", nargs=4, metavar=("VERSION", "MEMBER", "START", "END"),
                              help="quote a Python source span using AST LINE:BYTE_COLUMN positions (end exclusive)")
     comparisons.add_argument("--main-guard-lines", nargs=2, metavar=("VERSION", "MEMBER"),
@@ -2708,6 +2723,8 @@ if __name__ == "__main__":
     parser.add_argument("--require-one-citation", action="store_true",
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     args = parser.parse_args()
+    if (args.previous_line is not None or args.following_line is not None) and not args.match_source_line:
+        parser.error("--previous-line and --following-line require --match-source-line")
     if args.import_scope is not None:
         if args.from_symbol is None:
             parser.error("--import-scope requires --from-symbol")
@@ -2876,6 +2893,12 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.match_source_line:
+        try:
+            result = matching_source_lines(args.directory, *args.match_source_line,
+                                           previous=args.previous_line, following=args.following_line)
+        except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
     elif args.python_source_span:
         try:
             result = python_source_span(args.directory, *args.python_source_span)
