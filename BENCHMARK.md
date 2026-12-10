@@ -16038,3 +16038,72 @@ print(len(bodies), totals, sorted(comparison.items()))
 assert len(bodies) == 420 and totals == [3780, 2940, 5285, 1507]
 assert comparison == {-1: 420}
 ```
+
+## What does it cost to identify months when reporting a year of flags?
+
+A worker with access to a full year can send the annual assignment ID once and label each monthly mask with its month number. On the same 35 airport/carrier pairs, this costs **2,725 reply tokens** in 35 messages. Sending each of the 420 masks separately with its own airport/carrier/year/month tag costs 6,043. Relying on month order alone in the annual packet costs 1,815. The extra 910 tokens for explicit month numbers let a receiver restore calendar order, detect a duplicate month and request an omitted one. Batching assumes the twelve masks are already available together. Costs exclude collection at an intermediary, requests and message envelopes.
+
+For the positional packet, swap each pair of month slots once. Of 2,310 swaps, 315 exchange identical masks. The calendar width check catches 379 swaps. Another 1,616 pass that check while changing the underlying daily flags, and 70 of those also change the annual peak. These are enumerated substitutions. They give no estimate of model error rates. Month labels handle reordering of intact entries. A worker that assigns flags to the wrong month before labeling them can still send a structurally valid packet.
+
+Continue the two preceding replays with the same pinned CSV and tokenizer. The assignment tags below assume both sides have already pinned the same data snapshot.
+
+```python
+from itertools import combinations
+
+def wire(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+def decode_year(packet, expected):
+    tag, entries = packet
+    if tag != expected:
+        raise ValueError("wrong annual assignment")
+    months = {}
+    for month, mask in entries:
+        if type(month) is not int or not 1 <= month <= 12 or month in months:
+            raise ValueError("invalid or repeated month")
+        width = calendar.monthrange(2013, month)[1]
+        if type(mask) is not int or mask < 0 or mask.bit_length() > width:
+            raise ValueError("invalid monthly mask")
+        months[month] = mask
+    if len(months) != 12:
+        raise ValueError("missing month")
+    return [months[m] for m in range(1, 13)]
+
+reply_bodies = [[], [], []]
+swap_counts = Counter()
+for (origin, carrier), days in sorted(pairs.items()):
+    tag = f"{origin}-{carrier}-2013"
+    widths = [calendar.monthrange(2013, m)[1] for m in range(1, 13)]
+    masks = [sum(1 << i for i in range(n) if days.get((m, i+1), False))
+             for m, n in enumerate(widths, 1)]
+    entries = list(enumerate(masks, 1))
+    reply_bodies[0].extend(wire([f"{tag}-{m:02}", mask]) for m, mask in entries)
+    reply_bodies[1].append(wire([tag, masks]))
+    reply_bodies[2].append(wire([tag, entries]))
+    assert decode_year(json.loads(wire([tag, entries[::-1]])), tag) == masks
+    for bad in ([tag, entries[:-1]], [tag, entries[:-1]+entries[:1]], ["other", entries]):
+        try:
+            decode_year(bad, tag)
+        except ValueError:
+            continue
+        raise AssertionError("accepted an invalid annual packet")
+    def annual_peak(values):
+        return peak([bool(mask & (1 << i)) for mask, n in zip(values, widths) for i in range(n)])
+    truth = annual_peak(masks)
+    for a, b in combinations(range(12), 2):
+        swap_counts["tested"] += 1
+        if masks[a] == masks[b]:
+            continue
+        swapped = masks.copy()
+        swapped[a], swapped[b] = swapped[b], swapped[a]
+        if any(value.bit_length() > n for value, n in zip(swapped, widths)):
+            swap_counts["width rejected"] += 1
+        else:
+            swap_counts["wrong accepted"] += 1
+            swap_counts["changed peak"] += annual_peak(swapped) != truth
+counts = json.loads(subprocess.check_output(["node", "-e", counter],
+                    input=json.dumps(reply_bodies).encode()))
+print([sum(row) for row in counts], dict(swap_counts))
+assert [sum(row) for row in counts] == [6043, 1815, 2725]
+assert swap_counts == {"tested": 2310, "width rejected": 379, "wrong accepted": 1616, "changed peak": 70}
+```
