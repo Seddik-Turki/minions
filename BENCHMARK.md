@@ -24573,6 +24573,83 @@ assert [totals[k] for k in ("eager","summary","requests","tails","flat")] == [16
 print(len(shards), dict(sorted(totals.items())), example)
 ```
 
+#### Can a daily airport maximum certify every winning flight during an outage?
+
+Suppose the coordinator retained the maximum recorded arrival delay per airport per day, the schedule of which airports served each carrier-day, and the date order. If an airport goes offline, the two surviving replies establish a peak and its row IDs. When that peak strictly exceeds the saved airport-wide maximum on that date, the missing airport cannot contribute a winner. When the peaks are equal, the maximum delay is settled but the missing airport could hold another winning flight.
+
+| Offline airport | Daily cache bytes | No flight scheduled there | Additional complete ID sets from strict bound | Peak settled at equality | Still open |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EWR | 1,450 | 1,532 | 493 | 4 | 3,403 |
+| JFK | 1,458 | 1,805 | 515 | 6 | 3,106 |
+| LGA | 1,438 | 1,095 | 609 | 9 | 3,719 |
+
+Each row covers all 5,432 carrier-days under one simulated outage. Cache bytes count one compact JSON array of 365 daily maxima plus LF. Every certified ID set matched the full scan. In all 19 equality cases the surviving IDs happened to be complete. The synthetic two-flight control below shows why equality alone cannot certify that result: the same daily bound and surviving reply are compatible with two different ID sets.
+
+Continue the airport tie replay:
+
+```python
+from collections import Counter
+
+daily = {}
+for (_, month, day), workers in shards.items():
+    for airport, entries in workers.items():
+        key = (airport, month, day)
+        peak = max((v for v, _ in entries), default=None)
+        if peak is not None and (daily.get(key) is None or peak > daily[key]):
+            daily[key] = peak
+        else:
+            daily.setdefault(key, None)
+
+def leaders(entries):
+    peak = max((v for v, _ in entries), default=None)
+    return peak, sorted(i for v, i in entries if v == peak)
+
+for absent in ("EWR", "JFK", "LGA"):
+    days = sorted((m, d) for a, m, d in daily if a == absent)
+    assert len(days) == 365
+    cached, cache_bytes = packet([daily[absent, m, d] for m, d in days])
+    bounds = dict(zip(days, cached, strict=True))
+    counts = Counter()
+    first_missed_tie = None
+    for key, workers in sorted(shards.items()):
+        _, month, day = key
+        seen = [entry for a, entries in workers.items() if a != absent for entry in entries]
+        peak, ids = leaders(seen)
+        if absent not in workers:
+            status = "unscheduled"
+        else:
+            cap = bounds[month, day]
+            if cap is None:
+                status = "no_observations"
+            elif peak is not None and peak > cap:
+                status = "strict"
+            elif peak == cap:
+                status = "equal"
+            else:
+                status = "open"
+        counts[status] += 1
+        actual, all_ids = leaders(truth[key])
+        if status in ("unscheduled", "no_observations", "strict"):
+            assert (peak, ids) == (actual, all_ids)
+        elif status == "equal":
+            assert peak == actual
+            if ids != all_ids:
+                counts["missed_ties"] += 1
+                if first_missed_tie is None:
+                    first_missed_tie = (key, peak, ids, all_ids)
+    expected = {"EWR": (1450,1532,493,4,3403), "JFK": (1458,1805,515,6,3106),
+                "LGA": (1438,1095,609,9,3719)}
+    assert (cache_bytes, counts["unscheduled"], counts["strict"], counts["equal"],
+            counts["open"]) == expected[absent]
+    assert counts["no_observations"] == 0 and first_missed_tie is None
+    print(absent, cache_bytes, dict(sorted(counts.items())), first_missed_tie)
+
+# Both worlds have the same scheduled rows, surviving reply and airport-wide bound.
+for hidden, expected_ids in ((9, [1]), (10, [1, 2])):
+    assert max(hidden, 10) == 10  # another carrier reaches 10 at the missing airport
+    assert leaders([(10, 1), (hidden, 2)]) == (10, expected_ids)
+```
+
 #### Does the carrier ranking change for hour-long delays?
 
 Among the same 327,346 recorded arrival delays, 80,100 reached 15 minutes and 28,317 reached 60 minutes. Raising the threshold reversed 18 of 120 carrier pairs. For example, B6 had a higher 15-minute rate than 9E (14,567/54,049 versus 4,422/17,294), while 9E had a higher 60-minute rate (1,858/17,294 versus 5,064/54,049). Both comparisons use the same flights for each carrier.
