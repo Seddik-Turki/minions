@@ -42263,6 +42263,8 @@ Nine catalog headers changed the plural-selection expression: three Hebrew and s
 
 Checking the 45 shared catalog/message pairs at these witnesses requires 180 template comparisons. All selected slots exist. Exactly 23 keys change the returned template on at least one count. For example, at zero the Portuguese byte template changed from `%(size)d bytes` to `%(size)d byte`. These checks cover template selection for the stated nonnegative integer range; final number formatting, fallback chains and newly added or removed plural keys need separate checks.
 
+For other releases, run `python bench/survey-django-translations.py OLD.mo --compare-plural-rules NEW.mo --through-count 1000000`. Each output witness gives the first count reaching an ordered pair of plural indices, in ascending count order. Supply those counts when checking translations for a particular message. Two different indices can select identical text, and unchanged indices can hold edited text.
+
 Run with the Django 5.1.5 and 5.2 wheel paths, in order. Reuse witness counts only for catalogs with the same pair of selector headers.
 
 ```python

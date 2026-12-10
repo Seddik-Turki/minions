@@ -17,6 +17,23 @@ def write_plural_catalog(path, translation, original=b"cat\0cats"):
 
 
 class PluralGateTest(unittest.TestCase):
+    def test_compare_plural_rules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "old.mo", Path(tmp) / "new.mo"
+            write_plural_catalog(old, b"Plural-Forms: nplurals=2; plural=n!=1;\n", original=b"")
+            write_plural_catalog(new, b"Plural-Forms: nplurals=3; plural=n==0?2:n!=1;\n", original=b"")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-django-translations.py")),
+                   str(old), "--compare-plural-rules", str(new)]
+            for end, expected in [(0, [(0, 1, 2)]), (1, [(0, 1, 2), (1, 0, 0)]),
+                                  (8, [(0, 1, 2), (1, 0, 0), (2, 1, 1)])]:
+                result = json.loads(subprocess.check_output(cmd + ["--through-count", str(end)]))
+                self.assertEqual(result["throughCount"], end)
+                self.assertEqual([(r["count"], r["oldIndex"], r["newIndex"]) for r in result["witnesses"]],
+                                 expected)
+            for flags in ([], ["--through-count", "-1"], ["--through-count", "2", "--count", "1"]):
+                rejected = subprocess.run(cmd + flags, capture_output=True)
+                self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
+
     def test_named_field_review(self):
         review = runpy.run_path(str(Path(__file__).with_name("survey-django-translations.py")))["review_fields"]
         rows = {"": "header", ("plural", 0): "ignored", "n=%d": "n=%d",

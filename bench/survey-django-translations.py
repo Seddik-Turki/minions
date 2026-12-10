@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 from zipfile import ZipFile
 
 WHEEL_SHA256 = "236e023f021f5ce7dee5779de7b286565fdea5f4ab86bae5338e3f7b69896cf0"
@@ -115,10 +116,28 @@ def lookup_plural(path, singular, plural, counts, context=None, fallbacks=()):
     return results
 
 
+def compare_plural_rules(before, after, through):
+    with before.open("rb") as stream:
+        old = GNUTranslations(stream)
+    with after.open("rb") as stream:
+        new = GNUTranslations(stream)
+    first = {}
+    for count in range(through + 1):
+        pair = int(old.plural(count)), int(new.plural(count))
+        first.setdefault(pair, count)
+    return dict(throughCount=through, witnesses=[
+        dict(count=count, oldIndex=i, newIndex=j) for (i, j), count in first.items()
+    ])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="pinned Django wheel, or a compiled .mo file for message lookup")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare-plural-rules", type=Path, metavar="NEW.mo",
+                      help="compare the input catalog's plural selector with a second catalog")
+    parser.add_argument("--through-count", type=int, metavar="N",
+                        help="compare plural selectors for every integer from 0 through N inclusive")
     mode.add_argument("--review-fields", action="store_true",
                       help="list singular translations with changed plain named string fields in one .mo catalog")
     mode.add_argument("--lookup-message", metavar="MSGID", help="locate the catalog entry used for a singular gettext lookup")
@@ -130,7 +149,19 @@ if __name__ == "__main__":
     parser.add_argument("--require-catalog-entry", action="store_true",
                         help="exit 3 when a lookup falls through all supplied catalogs")
     args = parser.parse_args()
-    if args.review_fields:
+    if args.through_count is not None and args.compare_plural_rules is None:
+        parser.error("--through-count requires --compare-plural-rules")
+    if args.compare_plural_rules is not None:
+        if args.through_count is None or args.through_count < 0:
+            parser.error("--compare-plural-rules requires a nonnegative --through-count")
+        if args.count is not None or args.context is not None or args.fallback_catalog or args.require_catalog_entry:
+            parser.error("--compare-plural-rules takes no message lookup options")
+        try:
+            result = compare_plural_rules(args.input, args.compare_plural_rules, args.through_count)
+        except (OSError, ValueError, struct.error, ArithmeticError) as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(result, separators=(",", ":")))
+    elif args.review_fields:
         if args.count is not None or args.context is not None or args.fallback_catalog or args.require_catalog_entry:
             parser.error("--review-fields reads one catalog and takes no lookup options")
         try:
