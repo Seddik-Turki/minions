@@ -77874,3 +77874,97 @@ except ValueError as error:
 else:
     raise AssertionError("accepted stale ticket")
 ```
+
+## Which exact delays does the host need after receiving binned flight data?
+
+Suppose separate Delta and United workers hold the exact delays. The host already has each flight's route-day, carrier, position and either a missing flag or an integer delay bin. It needs a verdict per flight pair at the inclusive 30-minute threshold. Five-minute bins alone settle 29,102 of 30,952 verdicts, including the 500 with a missing observation. Comparing the bin starts as though they were exact values would misclassify 812 pairs. For instance, bins starting at 0 and 30 permit a difference anywhere from 26 to 34 minutes. Floor division also gives valid bounds for early arrivals with negative delays.
+
+| Bin width in minutes | Unsettled pairs | Exact flight values requested together | Delta first, then United | United first, then Delta | Wrong if bin starts treated as exact |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 0 | 0 | 0 | 0 |
+| 5 | 1,850 | 3,065 | 2,838 | 2,832 | 812 |
+| 10 | 3,759 | 5,270 | 5,140 | 5,135 | 1,989 |
+| 15 | 5,919 | 6,995 | 6,920 | 6,908 | 3,583 |
+
+A flight can appear in several pairs, so request each value once. With five-minute bins, reading the 1,529 implicated United delays first leaves 1,303 Delta delays to fetch. This saves 233 exact values over fetching both sides together and introduces a sequential round. Every recovered pair verdict matched direct comparison in all three strategies at all four widths. These counts measure requested values after the initial bins have arrived. They exclude packet framing and do not establish token or latency savings.
+
+Run after the Python block under “Can a worker count delay gaps without emitting one row per flight pair?” using the same pinned CSV.
+
+```python
+from collections import Counter
+
+def category(gap):
+    if gap >= 30:
+        return 1
+    if gap <= -30:
+        return 2
+    return 0
+
+def bounds(a, b, width):
+    center = (a - b) * width
+    return category(center - width + 1), category(center + width - 1)
+
+for width in (1, 5, 10, 15):
+    requests = set()
+    deferred = []
+    verdicts = {}
+    coarse = {}
+    naive_errors = 0
+    exact = {}
+    for key in sorted(answers):
+        left, right = groups[key]
+        for i, a in enumerate(left):
+            for j, b in enumerate(right):
+                pair = (key, i, j)
+                if a is None or b is None:
+                    verdicts[pair] = exact[pair] = 3
+                    continue
+                exact[pair] = category(a - b)
+                aa, bb = a // width, b // width
+                coarse[key, 0, i] = aa
+                coarse[key, 1, j] = bb
+                lo, hi = bounds(aa, bb, width)
+                naive_errors += category((aa - bb) * width) != exact[pair]
+                if lo == hi:
+                    verdicts[pair] = lo
+                else:
+                    requests.update(((key, 0, i), (key, 1, j)))
+                    deferred.append(pair)
+    def fetch(items):
+        return {(k, side, n): groups[k][side][n] for k, side, n in items}
+
+    initial = verdicts.copy()
+    reply = fetch(requests)
+    for key, i, j in deferred:
+        verdicts[key, i, j] = category(reply[key, 0, i] - reply[key, 1, j])
+    assert verdicts == exact
+    assert Counter(verdicts.values()) == {0: 20827, 1: 3758, 2: 5867, 3: 500}
+    print(width, len(exact) - len(deferred), len(deferred), len(requests), naive_errors)
+    for first in (0, 1):
+        first_values = fetch(k for k in requests if k[1] == first)
+        second = set()
+        staged = initial.copy()
+        pending = []
+        for key, i, j in deferred:
+            left, right = (key, 0, i), (key, 1, j)
+            if first == 0:
+                a = first_values[left]
+                lower_b = coarse[right] * width
+                lo, hi = a - lower_b - width + 1, a - lower_b
+                remaining = right
+            else:
+                b = first_values[right]
+                lower_a = coarse[left] * width
+                lo, hi = lower_a - b, lower_a + width - 1 - b
+                remaining = left
+            if category(lo) == category(hi):
+                staged[key, i, j] = category(lo)
+            else:
+                second.add(remaining)
+                pending.append((key, i, j))
+        values = first_values | fetch(second)
+        for key, i, j in pending:
+            staged[key, i, j] = category(values[key, 0, i] - values[key, 1, j])
+        assert staged == exact
+        print("first side", first, len(first_values), len(second), len(first_values) + len(second))
+```
