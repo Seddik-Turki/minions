@@ -44181,6 +44181,8 @@ Across the 26 wheel upgrades, 740 unchanged importers needed updated transitive 
 
 Indexing used 86.3% fewer reply-body tokens. It won on all 24 upgrades with affected importers. The other two could send an empty object in literal mode. The decoder restored all changed paths and before/after digests for each importer on every upgrade. This comparison assumes the coordinator already knows the release pair and holds the previous reports if it wants to apply the updates. Counts include both the dictionary and indices, compact JSON, and one LF per reply. They measure serialized reply bodies only.
 
+Use `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --transitive --shared-deltas` to export the indexed body. Its first element lists triples in first-use order; its second maps each affected unchanged importer to zero-based indices. Edited importers and removed reports are handled by the ordinary review queue. Omitting `--transitive` selects direct targets only.
+
 Continue the relative-import and transitive report replays with Node able to resolve `js-tiktoken@1.0.21`:
 
 ```python

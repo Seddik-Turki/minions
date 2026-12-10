@@ -5,6 +5,7 @@ from collections import defaultdict, deque
 from hashlib import sha256
 from importlib.util import resolve_name
 import json
+import sys
 from zipfile import BadZipFile, ZipFile
 
 
@@ -78,11 +79,15 @@ def explain_member(member, old, new, changed, before_hops, after_hops):
             "snapshot": snapshot_name, "chain": chain, "targetChange": reason}
 
 
-def dependency_report(root, reverse, inventory, transitive):
+def forward_edges(reverse):
     dependencies = defaultdict(list)
     for target, importers in reverse.items():
         for importer in importers:
             dependencies[importer].append(target)
+    return dependencies
+
+
+def dependency_report(root, dependencies, inventory, transitive):
     pending = [root]
     report = {}
     while pending:
@@ -94,7 +99,7 @@ def dependency_report(root, reverse, inventory, transitive):
     return report
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
     parsed = {}
@@ -102,20 +107,35 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
     new, current = snapshot(after, package, parsed)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
-    if report_delta is not None:
-        if report_delta not in old and report_delta not in new:
-            raise ValueError(f"Unknown Python member: {report_delta}")
-        left = dependency_report(report_delta, previous, old, transitive)
-        right = dependency_report(report_delta, current, new, transitive)
-        return {"member": report_delta, "changes": [
-            {"path": p, "before": left.get(p), "after": right.get(p)}
-            for p in sorted(left.keys() | right.keys()) if left.get(p) != right.get(p)]}
+    if report_delta is not None or shared_deltas:
+        before_edges = forward_edges(previous)
+        after_edges = forward_edges(current)
+
+        def changes_for(member):
+            left = dependency_report(member, before_edges, old, transitive)
+            right = dependency_report(member, after_edges, new, transitive)
+            return [(p, left.get(p), right.get(p)) for p in sorted(left.keys() | right.keys())
+                    if left.get(p) != right.get(p)]
+
+        if report_delta is not None:
+            if report_delta not in old and report_delta not in new:
+                raise ValueError(f"Unknown Python member: {report_delta}")
+            return {"member": report_delta, "changes": [
+                {"path": p, "before": prior, "after": latest}
+                for p, prior, latest in changes_for(report_delta)]}
     changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
     before_hops = callers(previous, changed, transitive)
     after_hops = callers(current, changed, transitive)
     if explain is not None:
         return explain_member(explain, old, new, changed, before_hops, after_hops)
     affected = before_hops.keys() | after_hops.keys()
+    if shared_deltas:
+        indices, by_member = {}, {}
+        for member in sorted(affected):
+            entries = changes_for(member)
+            if entries:
+                by_member[member] = [indices.setdefault(entry, len(indices)) for entry in entries]
+        return [list(indices), by_member]
     return {"addedOrModified": sorted(changed & new.keys()), "removed": sorted(old.keys() - new.keys()),
             "affectedImporters": sorted(affected)}
 
@@ -128,9 +148,17 @@ if __name__ == "__main__":
     parser.add_argument("--transitive", action="store_true")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report-delta", metavar="MEMBER", help="List changed dependency report entries and digests")
+    mode.add_argument("--shared-deltas", action="store_true",
+                      help="Share changed report entries across affected unchanged importers")
     mode.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
     args = parser.parse_args()
     try:
-        print(json.dumps(plan(args.before, args.after, args.package, args.transitive, args.explain, args.report_delta), separators=(",", ":")))
+        result = plan(args.before, args.after, args.package, args.transitive,
+                      args.explain, args.report_delta, args.shared_deltas)
+        body = json.dumps(result, separators=(",", ":"))
+        if args.shared_deltas:
+            sys.stdout.buffer.write(body.encode("utf-8") + b"\n")
+        else:
+            print(body)
     except (OSError, BadZipFile, ValueError) as error:
         parser.exit(1, f"{error}\n")

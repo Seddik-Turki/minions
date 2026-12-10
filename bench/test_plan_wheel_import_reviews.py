@@ -56,3 +56,12 @@ class WheelReviewTests(unittest.TestCase):
         b = {"path":"p/b.py", "before":digest(old["p/b.py"]), "after":digest(new["p/b.py"])}
         self.assertEqual(delta(False), [b])
         self.assertEqual(delta(True), [b, {"path":"p/c.py", "before":digest(old["p/c.py"]), "after":None}])
+
+    def test_shared_entries_are_reused(self):
+        old = {"p/a.py":"from .c import x", "p/b.py":"from .c import y", "p/c.py":"x=y=0"}
+        new = {**old, "p/c.py":"x=y=1"}
+        table, uses = plan(wheel(old), wheel(new), "p", shared_deltas=True)
+        self.assertEqual(uses, {"p/a.py":[0], "p/b.py":[0]})
+        self.assertEqual(table, [("p/c.py", hashlib.sha256(b"x=y=0").hexdigest(),
+                                  hashlib.sha256(b"x=y=1").hexdigest())])
+        self.assertEqual(plan(wheel(old), wheel(old), "p", shared_deltas=True), [[], {}])
