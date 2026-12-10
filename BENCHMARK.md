@@ -44086,6 +44086,34 @@ for mib in (64, 72, 128, 256, 384, 512):
     print(mib, *extra)
 ```
 
+### Which wheel tests can be reassigned when a macOS runner image goes offline?
+
+Start with the 18 jobs on macOS 12 and 14 from the four-image plan. Treat one architecture/OS pair as unavailable for every Python version and keep the other three images running. Count a wheel as covered when a surviving target selects that exact preferred filename. This models loss of an image across the fleet. Losing a single machine could instead be handled by another machine with the same image.
+
+| Image unavailable | Files covered by scheduled surviving jobs | After adding interpreter jobs on survivors | With best single spare image | With every remaining image in the panel |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Silicon, macOS 12 | 77 | 83 | 98 | 98 |
+| Apple Silicon, macOS 14 | 83 | 83 | 83 | 83 |
+| Intel, macOS 12 | 79 | 83 | 98 | 98 |
+| Intel, macOS 14 | 83 | 83 | 83 | 83 |
+
+If macOS 12 goes offline, the coordinator can first move its Python 3.9 job to macOS 14 on the same architecture. A spare macOS 13 image on the affected architecture then suffices to restore full file coverage. For Intel, 10.13, 10.14, 10.15 and 11 are also viable spare versions. If macOS 14 goes offline, 15 filenames on that architecture have no other target in the panel that selects them. Mark these files pending until a suitable image is available. Testing a different compatible wheel does not exercise the missing file.
+
+Continue the preceding replays to compare the fixed schedule, unrestricted interpreter jobs on surviving images, each single spare, and all reachable images. Spare capacity is assumed.
+
+```python
+configured = {t[1:] for t in jobs}
+for down in sorted(configured):
+    surviving = configured - {down}
+    scheduled = set.union(*(selected[t] for t in jobs if t[1:] in surviving))
+    replanned = set.union(*(files_by_host[h] for h in surviving))
+    reachable = set.union(*(files_by_host[h] for h in hosts if h != down))
+    spares = {h: len(replanned | files_by_host[h]) for h in hosts if h not in configured}
+    best = max(spares.values())
+    print(down, len(scheduled), len(replanned), best, len(reachable),
+          sorted(h for h in spares if spares[h] == best and best > len(replanned)))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
