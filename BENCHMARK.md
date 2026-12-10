@@ -74254,3 +74254,57 @@ for(const [kind,bodies] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8')))
 print(dict(settled))
 print(subprocess.check_output(["node","-e",counter,sys.argv[2]], input=json.dumps(bodies).encode()).decode())
 ```
+
+## What does it cost to identify the rounded sensor readings in the request?
+
+The preceding 54-token count result covers replies only. If the worker holds the pinned test archive but does not know the candidate row IDs, sending those IDs explicitly costs 608 request tokens. Encoding each sorted list as a first one-based row number followed by positive gaps reduces that to 524. A worker that already knows the rounding rule can instead reconstruct the candidates from just the participant and feature IDs. That costs 135 request tokens, but requires testing 8,621 participant-feature cells for rounded zero to find the 187 candidates. An explicit list permits direct lookup when rows are indexed.
+
+| Candidate selection | Request tokens | Count reply tokens | Round-trip body tokens |
+| --- | ---: | ---: | ---: |
+| Explicit row numbers | 608 | 54 | 662 |
+| First row and gaps | 524 | 54 | 578 |
+| Worker reconstructs candidates | 135 | 54 | 189 |
+
+Every decoded request selected the same ordered rows for each of the 27 groups, and every count reconstructed the full-precision qualifying total. Reconstruction assumes the same archive, participant roster, feature numbering, source row order, and half-even rounding to two places. The local comparison counts candidate-selection work separately from returning the count. It measures neither runtime nor model calls. Continue the preceding replay with the same archive and tokenizer arguments.
+
+```python
+from itertools import accumulate
+
+candidates = defaultdict(list)
+for index, (person, line) in enumerate(zip(people, windows, strict=True), 1):
+    cells = line.split()
+    for key in open_groups:
+        if key[0] == person and Decimal(cells[key[1]-1]).quantize(cent, rounding=ROUND_HALF_EVEN).is_zero():
+            candidates[key].append(index)
+
+traffic = defaultdict(list)
+for mode in ("row IDs", "row gaps", "rebuild"):
+    scanned = 0
+    for (person, column), ids in sorted(candidates.items()):
+        request = [person, column]
+        if mode == "row IDs":
+            request.append(ids)
+        elif mode == "row gaps":
+            request.append([i-j for i,j in zip(ids, [0] + ids[:-1], strict=True)])
+        wire = json.dumps(request, separators=(",", ":")) + "\n"
+        traffic[mode].append(wire)
+        who, col, *payload = json.loads(wire)
+        if mode == "rebuild":
+            chosen = []
+            for i, subject in enumerate(people, 1):
+                if subject == who:
+                    scanned += 1
+                    v = Decimal(windows[i-1].split()[col-1])
+                    if v.quantize(cent, rounding=ROUND_HALF_EVEN).is_zero():
+                        chosen.append(i)
+        else:
+            chosen = payload[0] if mode == "row IDs" else list(accumulate(payload[0]))
+            scanned += len(chosen)
+        assert chosen == ids
+        answer = sum(Decimal(windows[i-1].split()[col-1]) <= 0 for i in chosen)
+        assert counts[who,col][1] + answer == counts[who,col][0]
+        traffic[mode + " replies"].append(json.dumps(answer) + "\n")
+    print(mode, "candidate-selection or explicit-lookup cells", scanned)
+print(subprocess.check_output(["node","-e",counter,sys.argv[2]],
+                              input=json.dumps(traffic).encode()).decode())
+```
