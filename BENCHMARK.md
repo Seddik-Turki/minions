@@ -11518,6 +11518,64 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['node','-e',counter,tmp], input=json.dumps(assignments), text=True, check=True)
 ```
 
+### Can a complete Boolean reply belong to the wrong assignment?
+
+With case IDs starting at zero in every group, two same-size groups have identical ID rosters. Among the 364 draft2020-12 assignments there are 14,641 unordered same-size pairs. Exchanging both replies in each pair would pass ID coverage in both directions. For 7,609 pairs it changes at least one verdict, producing 24,392 incorrect case verdicts summed across both directions of all such swaps. These counts describe possible assignment mix-ups under this ID scheme.
+
+For example, zero-based group 0 of `additionalProperties.json` and group 10 of `const.json` each contain six cases. The shipped validator accepts either group's local-ID reply for the other, even though five of the six verdicts differ. Prefixing each case ID with the group's unique ordinal in the pinned roster lets the validator reject both crossed replies and accept both correctly routed ones. A host can also preserve assignment identity through a trusted request/reply association.
+
+Run from the package root with `MINIONS_SCHEMA_ZIP` as above.
+
+```python
+from itertools import combinations
+import hashlib, json, os, subprocess, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+archive = Path(os.environ['MINIONS_SCHEMA_ZIP'])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == 'c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7'
+groups = []
+with ZipFile(archive) as z:
+    for name in sorted(z.namelist()):
+        parts = name.split('/')
+        if len(parts) == 4 and parts[1:3] == ['tests', 'draft2020-12'] and name.endswith('.json'):
+            for index, group in enumerate(json.loads(z.read(name))):
+                groups.append((parts[-1], index, tuple(case['valid'] for case in group['tests'])))
+same_width = changed = wrong = 0
+example = None
+for a, b in combinations(range(len(groups)), 2):
+    left, right = groups[a][2], groups[b][2]
+    if len(left) != len(right):
+        continue
+    same_width += 1
+    errors = sum(x != y for x, y in zip(left, right))
+    if errors:
+        changed += 1
+        wrong += 2 * errors
+        if example is None:
+            example = a, b
+print(len(groups), same_width, changed, wrong)
+a, b = example
+print(groups[a], groups[b])
+checker = 'skills/free-sidekick/validate-batch.mjs'
+with tempfile.TemporaryDirectory() as tmp:
+    spec = Path(tmp) / 'spec.json'
+    for qualified in [False, True]:
+        def ids(k):
+            return [f'{k}/{i}' if qualified else str(i) for i in range(len(groups[k][2]))]
+        for target, source in [(a,b), (b,a), (a,a), (b,b)]:
+            spec.write_text(json.dumps(dict(ids=ids(target), labels=[False,True])), encoding='utf-8')
+            buckets = [[], []]
+            for key, flag in zip(ids(source), groups[source][2]):
+                buckets[flag].append(key)
+            result = subprocess.run(['node', checker, '--boolean-groups', str(spec), '-'],
+                                    input=json.dumps(buckets), capture_output=True, text=True)
+            if qualified and target != source:
+                assert result.returncode == 1 and not result.stdout and 'Unexpected source ID' in result.stderr
+            else:
+                assert result.returncode == 0 and json.loads(result.stdout) == list(map(list, zip(ids(target), groups[source][2])))
+```
+
 ### Can a test-suite coverage audit finish with one keyword file offline?
 
 A maintainer asks whether at least half the cases in a JSON Schema draft are negative examples. Give one worker each top-level test file. The coordinator has the complete per-file case counts from the same revision, and each available worker returns the number of cases labeled `valid: false`. Count case occurrences within each draft, excluding optional subdirectories. This measures the composition of the fixtures. It requires no validator execution.
