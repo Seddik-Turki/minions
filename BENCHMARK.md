@@ -77089,6 +77089,10 @@ A comparison worker with both wheels can report just which target paths have new
 
 Each measurement counts one compact JSON reply body with its final LF. It assumes both sides know the release pair, glob, sort rule, bit order and packet format; identifiers and requests are outside the totals. Paths are sorted by Python string order, and position zero uses the least significant bit in byte zero. An empty change list would take only three bytes as `[]` plus LF, so the measured bitmap advantage depends on how many files changed. Coordinates also depend on roster identity, which a same-length bitmap cannot verify.
 
+Across 650 ordered substitutions of a bitmap from another target release, checking the expected byte length rejected 598 and checking unused high bits rejected two more. The remaining 50 all decoded to a wrong review queue. For example, using the 20.2 reply on the 20.1 roster omitted 59 required files and added 71 unrelated files. These substitutions enumerate this corpus and do not estimate a production error rate.
+
+A compact JSON array containing the baseline SHA-256, target SHA-256 and Base64 bitmap took 5,538 bytes for the 26 correct replies (136 extra bytes per reply). Checking the two digests against the expected pair rejected all 650 foreign replies before assignment. A target pin alone distinguishes these particular cross-target swaps. The baseline pin additionally distinguishes comparisons of the same target with different predecessors, as the stale-baseline study above illustrates. This check assumes the worker reports its actual inputs and both parties use the agreed glob and bit order. It verifies assignment identity, not the worker's selection of changed files.
+
 Run from the package root with the pinned wheel directory. The comparison worker hashes file contents. For the bitmap and position-list decodes, assignment uses only the received packet and target roster with sizes. The two-archive planner supplies the independent expected assignment.
 
 ```python
@@ -77099,6 +77103,7 @@ from zipfile import ZipFile
 
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+packets = []
 old = None
 totals, wins = Counter(), Counter()
 for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
@@ -77136,6 +77141,7 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
                     job["members"].append(p)
                     job["bytes"] += sizes[p]
                 assert [j for j in jobs if j["members"]] == truth
+            packets.append((prior.name, name, roster, bytes(mask), set(indices)))
             totals.update(costs)
             wins[min(costs,key=costs.get)] += 1
             print(name.split("-")[1],len(indices),costs)
@@ -77143,4 +77149,30 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(totals,wins)
 assert totals == {"names": 136424, "indices": 13706, "bitmap": 2002}
 assert wins == {"bitmap": 26}
+stats = Counter()
+example = None
+pinned_bytes = 0
+for old_name, new_name, roster, mask, wanted in packets:
+    expected = [pins[old_name], pins[new_name]]
+    for sender_old, sender_new, _, incoming, _ in packets:
+        tagged = [pins[sender_old], pins[sender_new], base64.b64encode(incoming).decode("ascii")]
+        body = (json.dumps(tagged, separators=(",", ":")) + "\n").encode()
+        decoded = json.loads(body)
+        if sender_new == new_name:
+            assert decoded[:2] == expected and base64.b64decode(decoded[2], validate=True) == mask
+            pinned_bytes += len(body)
+            continue
+        assert decoded[:2] != expected
+        if len(incoming) != (len(roster) + 7) // 8:
+            stats["wrong length"] += 1
+        elif int.from_bytes(incoming, "little") >> len(roster):
+            stats["nonzero padding"] += 1
+        else:
+            selected = {i for i in range(len(roster)) if incoming[i//8] & (1 << (i%8))}
+            stats["silent wrong" if selected != wanted else "same selection"] += 1
+            if selected != wanted and example is None:
+                example = (sender_new, new_name, len(wanted - selected), len(selected - wanted))
+print(stats, example, pinned_bytes)
+assert stats == {"wrong length": 598, "nonzero padding": 2, "silent wrong": 50}
+assert pinned_bytes == 5538
 ```
