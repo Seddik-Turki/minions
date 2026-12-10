@@ -43982,6 +43982,32 @@ for layout in layouts:
     print(layout, len(runs))
 ```
 
+### Which CI workers benefit from sharing a wheel download cache?
+
+Use the 18 jobs on Intel and Apple Silicon macOS 12 and 14 from the preceding plan. Each job requests the preferred wheel for each covered release. Starting with empty caches, count each distinct filename once per cache and charge its published archive size. The coordinator can compute these totals from the workers' file lists before provisioning storage.
+
+| Cache shared by | Caches | Archive fetches | Archive bytes |
+| --- | ---: | ---: | ---: |
+| One cache per job | 18 | 126 | 5,887,139,061 |
+| Jobs on the same architecture and OS version | 4 | 126 | 5,887,139,061 |
+| Jobs on the same architecture | 2 | 98 | 3,973,155,817 |
+| All jobs | 1 | 98 | 3,973,155,817 |
+
+Sharing within each runner image saves zero fetches on this panel. Sharing between macOS 12 and 14 on the same architecture eliminates all 28 repeat fetches, totaling 1,913,983,244 bytes. For example, both Intel CPython 3.11 jobs request the same 239,098,779-byte TensorFlow 2.15.0 wheel. No preferred filename crosses architectures in this fixture. This is a cold-cache traffic calculation assuming successful fetches, space to retain the files and no duplicate concurrent downloads. It excludes dependencies, cache distribution overhead and network timing.
+
+```python
+jobs = sorted(t for t in selected if t[2] in {(12, 0), (14, 0)}
+              and (t[0] != 9 or t[2] == (12, 0)))
+assert len(jobs) == 18 and set.union(*(selected[t] for t in jobs)) == seen
+for label, cache_key in [("job", lambda t: t), ("image", lambda t: t[1:]),
+                         ("architecture", lambda t: t[1]), ("shared", lambda t: None)]:
+    caches = {}
+    for t in jobs:
+        caches.setdefault(cache_key(t), set()).update(selected[t])
+    print(label, len(caches), sum(map(len, caches.values())),
+          sum(sizes[name] for cache in caches.values() for name in cache))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
