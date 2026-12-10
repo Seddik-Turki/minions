@@ -3,7 +3,8 @@ from pathlib import Path
 import runpy
 import unittest
 
-maxima = runpy.run_path(str(Path(__file__).with_name("group-csv-maxima.py")))["maxima"]
+tool = runpy.run_path(str(Path(__file__).with_name("group-csv-maxima.py")))
+maxima = tool["maxima"]
 
 
 class GroupMaximaTests(unittest.TestCase):
@@ -17,3 +18,12 @@ class GroupMaximaTests(unittest.TestCase):
         for body in ["A,NaN,1", "A,Infinity,1", "A,1_0,1", "A,2,1\nA,,1", "A,,", "A,3"]:
             with self.subTest(body=body), self.assertRaises(ValueError):
                 maxima(io.StringIO("g,v,id\n" + body), ["g"], "v", "id")
+
+    def test_closed_intervals(self):
+        def check(rows):
+            return tool["interval_maxima"](io.StringIO("g,lo,hi,id\n" + rows), ["g"], ["lo","hi"], "id")
+        self.assertEqual(check("A,1,2,tie\nA,2,3,peak\nA,-4,1.99999999999999999999999999999,out\n"), [
+            {"group": ("A",), "maximumLower": "2", "maximumUpper": "3", "candidateIds": ["tie","peak"]}])
+        for bad in ("A,,2,x", "A,0,,x", "A,4,3,x", "A,0,NaN,x"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check(bad)

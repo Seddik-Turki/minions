@@ -50494,6 +50494,8 @@ The highest lower endpoint in a group is a depth some event must reach in every 
 
 For network `ci` on 2024-08-07, the deepest point estimate was 11.98 km for `ci40865192`, with a scenario interval of 11.19–12.77 km. Event `ci40865184` measured 11.60 km with an interval of 10.82–12.38 km. Either can be the deeper event. The comparison counts IDs returned by the worker; it does not measure model tokens.
 
+For a CSV that already contains a reporting day and exact interval endpoints, run `python bench/group-csv-maxima.py intervals.csv --group-by net --group-by day --id id --bounds lower upper`. The maximum lies between `maximumLower` and `maximumUpper`; `candidateIds` includes ties and preserves input order. Both endpoints must be present on every row.
+
 Replay with the pinned USGS CSV path in `sys.argv[1]`:
 
 ```python
