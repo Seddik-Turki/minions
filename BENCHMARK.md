@@ -44008,6 +44008,44 @@ for label, cache_key in [("job", lambda t: t), ("image", lambda t: t[1:]),
           sum(sizes[name] for cache in caches.values() for name in cache))
 ```
 
+### How much wheel cache must survive between CI jobs?
+
+If a worker can run the 18 planned jobs in any order, pair the two macOS versions for each Python interpreter on the same architecture. That order reaches the minimum peak bytes that must survive between jobs to fetch each preferred filename only once.
+
+| Architecture | All macOS 12 jobs before macOS 14 | Paired by Python version (minimum) |
+| --- | ---: | ---: |
+| Apple Silicon | 875,089,127 B | 356,537,260 B |
+| Intel | 1,038,894,117 B | 500,758,532 B |
+
+The bound comes from Python 3.11 on both architectures. Whichever of its two jobs runs first, all files shared by that pair must survive until the second job. For example, a 512 MiB retention budget per architecture covers both paired schedules. The OS-first schedules each exceed that budget. This assumes serial jobs within each architecture, known future requests, and eviction immediately after the last use. The measurement excludes the current job's downloads, extracted wheels and installation workspace.
+
+Continue the cache replay. At each job boundary, sum the sizes of filenames already fetched and still needed. Comparing the measured peak to the largest unavoidable pair intersection verifies optimality for this fixture.
+
+```python
+from collections import Counter
+
+def retention(order):
+    remaining = Counter(name for job in order for name in selected[job])
+    fetched = set()
+    peak = 0
+    for job in order:
+        fetched.update(selected[job])
+        remaining.subtract(selected[job])
+        live = sum(sizes[name] for name in fetched if remaining[name] > 0)
+        peak = max(peak, live)
+    return peak
+
+for arch in ("arm64", "x86_64"):
+    panel = [job for job in jobs if job[1] == arch]
+    by_image = sorted(panel, key=lambda t: (t[2], t[0]))
+    by_python = sorted(panel)
+    common = [set.intersection(*(selected[j] for j in panel if j[0] == minor))
+              for minor in range(10, 14)]
+    bound = max(sum(sizes[name] for name in group) for group in common)
+    assert retention(by_python) == bound
+    print(arch, retention(by_image), bound, [sum(sizes[n] for n in g) for g in common])
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
