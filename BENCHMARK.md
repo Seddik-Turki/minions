@@ -78067,3 +78067,57 @@ for (const [name, packets] of Object.entries(policies)) {
 """
 subprocess.run(["node", "-e", counter], input=json.dumps(policies), text=True, check=True)
 ```
+
+## Does buying the five-minute bins pay off on the first comparison?
+
+Start one step earlier than the preceding replay. The host knows the two ordered carrier rosters and missing flags, but has no numeric delays. For each carrier, request either the exact signed minute array or the integer quotients from division by five rounded down. The host decodes each reply and checks its length against the shared roster. With bins, continue with the same United-first refinement. With exact minutes, the initial replies answer every pair and can also serve later thresholds.
+
+| Opening encoding and policy | Request tokens | Reply tokens | Total tokens |
+| --- | ---: | ---: | ---: |
+| JSON integer arrays, exact | 10 | 23,914 | 23,924 |
+| JSON integer arrays, bins plus refinement | 1,189 | 24,863 | 26,052 |
+| DEFLATE and Base64, exact | 12 | 13,042 | 13,054 |
+| DEFLATE and Base64, bins plus refinement | 1,191 | 9,714 | 10,905 |
+
+In plain JSON the two opening replies cost exactly 23,914 tokens for either representation. Refinement made the binned policy 2,128 tokens more expensive. Compressing the opening arrays changed the result: the two compressed bin replies took 8,765 tokens, leaving enough room for refinement to finish 2,149 tokens below compressed exact delivery. The policies provide the same pair verdicts; only direct exact delivery gives the host every flight's exact delay for reuse. The two compressed formats assume programmatic encoding and decoding at both ends.
+
+Counts include one compact JSON request and reply per carrier for the opening, plus the preceding refinement bodies where applicable. They exclude roster setup, prompts, transport framing and inference usage. Replay used zlib runtime 1.3.2, level 9 with zlib framing over each serialized array including its LF, then a Base64 JSON string with final LF. Tokenizer and snapshot are the same as above. Continue the preceding replay with this block.
+
+```python
+import zlib
+
+def packet(rows, compressed):
+    text = wire(rows)
+    if compressed:
+        payload = zlib.compress(text.encode("ascii"), level=9)
+        return wire(base64.b64encode(payload).decode("ascii"))
+    return text
+
+def unpack(body, compressed):
+    value = json.loads(body)
+    if compressed:
+        value = json.loads(zlib.decompress(base64.b64decode(value, validate=True)))
+    return value
+
+first_use = {}
+for compressed in (False, True):
+    codec = "deflate" if compressed else "array"
+    for field in ("exact", "bin5"):
+        opening = []
+        received = {}
+        for side, roster in enumerate(rosters):
+            request = wire([field, codec])
+            values = [actual[f] if field == "exact" else actual[f] // 5 for f in roster]
+            body = packet(values, compressed)
+            received.update(zip(roster, unpack(body, compressed), strict=True))
+            opening.append([request, body])
+        if field == "exact":
+            assert received == actual
+            first_use[codec + " exact"] = opening
+        else:
+            assert {f: 5 * v for f, v in received.items()} == bins
+            first_use[codec + " bins only"] = opening
+            first_use[codec + " bins and refine"] = opening + policies["UA first"]
+subprocess.run(["node", "-e", counter], input=json.dumps(first_use), text=True, check=True)
+print("zlib", zlib.ZLIB_RUNTIME_VERSION)
+```
