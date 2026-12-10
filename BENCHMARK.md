@@ -78762,3 +78762,68 @@ for workers in (7, 8, 16):
     assert recovered == edges
     print(len(plan["chunks"]), internal_changes, truth-internal_changes, len(edges)-internal_pairs)
 ```
+
+## Can two tie-breaking orders agree on the total while disagreeing on the aircraft sequence?
+
+The preceding schedule defines 64,866 origin changes using numeric source row ID to break tied departure timestamps. Reversing every tie gives **the same total**. To test whether that agreement establishes invariance, allow either order within each tied timestamp while keeping all other scheduled order constraints. There are 31 two-flight tie groups on 29 tails, giving 2,147,483,648 combinations. Only five groups contain flights with different origins.
+
+Enumerating admissible orders within each tail and combining their independent totals gives exactly three possible counts: **64,864, 64,866 and 64,868**. Two aircraft account for the variation. N4WKAA contributes 24 changes in source-ID order and can instead contribute 22. N877AS contributes 101 and can instead contribute 103. Reversing every tie makes the two differences cancel. The attainable totals skip both intervening odd values, so a min/max interval alone would overstate the possible outcomes.
+
+For a worker returning individual ordered source-ID pairs, the ambiguity is broader: 330,128 pairs occur in every allowed order out of 330,221 in any one schedule. The union contains 330,314 possible pairs. Even a same-origin tie can change which two source rows form a pair. Supply the tie rule before assigning exact pairs, or report the attainable totals when the task deliberately leaves tied timestamps unordered. These are properties of the exported schedule, with no inference about actual flight order.
+
+Continue the preceding aircraft sequence replay with this block.
+
+```python
+from collections import Counter
+from itertools import groupby, permutations, product
+from math import prod
+
+def changes(rows):
+    return sum(a[4] != b[4] for a, b in pairwise(rows))
+
+lower = upper = descending = variable = tied_tails = mixed = 0
+widths = Counter()
+essential = possible_edges = 0
+deltas = {0}
+examples = []
+orders_total = 1
+for tail, trace in sorted(traces.items()):
+    rows = sorted(trace)
+    blocks = [list(g) for _, g in groupby(rows, key=lambda r: r[1:3])]
+    ties = [b for b in blocks if len(b) > 1]
+    baseline = changes(rows)
+    if not ties:
+        lower += baseline
+        upper += baseline
+        descending += baseline
+        essential += len(rows) - 1
+        possible_edges += len(rows) - 1
+        continue
+    tied_tails += 1
+    widths.update(map(len, ties))
+    mixed += sum(len({r[4] for r in b}) > 1 for b in ties)
+    alternatives = [tuple(permutations(b)) for b in blocks]
+    orders_total *= prod(map(len, alternatives))
+    scores = set()
+    common = None
+    union = set()
+    for order in product(*alternatives):
+        candidate = [row for block in order for row in block]
+        scores.add(changes(candidate))
+        pairs = {(a[3], b[3]) for a, b in pairwise(candidate)}
+        common = pairs if common is None else common & pairs
+        union.update(pairs)
+    essential += len(common)
+    possible_edges += len(union)
+    lower += min(scores)
+    upper += max(scores)
+    descending += changes([r for b in blocks for r in reversed(b)])
+    if len(scores) > 1:
+        variable += 1
+        deltas = {d + v - baseline for d in deltas for v in scores}
+        examples.append((tail, baseline, sorted(scores)))
+print(tied_tails, widths, mixed, orders_total, variable, examples)
+attainable = sorted(truth + d for d in deltas)
+assert attainable[0] == lower and attainable[-1] == upper
+print(attainable, descending, essential, possible_edges)
+```
