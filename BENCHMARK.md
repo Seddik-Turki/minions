@@ -50391,6 +50391,68 @@ assert retries == {"2024-04-03":22, "2024-04-22":22, "2024-12-09":14}
 print(retries)
 ```
 
+#### How much depth variation can the catalog-wide 19% verdict tolerate?
+
+Hold the reported magnitudes and the 6,397-event roster fixed. Allow each depth to vary independently within its reported value plus or minus a common multiplier times `depthError`. This is a sensitivity scenario with no assigned probability. Every magnitude-eligible event in this export has a reported depth error. USGS defines that field in kilometers. [ComCat field definitions](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#depthError)
+
+The nominal 1,221 qualifying events clear the required 1,216 by five. At a multiplier of one, **1,202 to 1,228** events can qualify, leaving the 19% verdict open. The largest multiplier that still guarantees a pass is **761/2443**, about 0.312. At that exact multiplier the sixth vulnerable event, `us7000nxth`, can reach exactly 70 km and still qualifies. Any larger multiplier permits six losses and a failing total.
+
+Once the coordinator knows the five-event surplus, each monthly worker can send its six smallest ratios of distance to the cutoff divided by depth error among nominal qualifiers with positive error. Sorting the resulting **72 candidates** by ratio then event ID reproduces the first six from all 1,221 entries. A locally omitted event already has six predecessors in its own month. For initially deeper events, reaching equality can add a qualifier; for initially qualifying events a loss requires crossing strictly above the cutoff.
+
+Run with the pinned USGS CSV:
+
+```python
+import csv, hashlib, sys
+from fractions import Fraction
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+from collections import defaultdict
+
+inside, outside = [], []
+monthly = defaultdict(list)
+rows = nominal = missing_error = 0
+with path.open(encoding="utf-8", newline="") as stream:
+    for r in csv.DictReader(stream):
+        rows += 1
+        if Fraction(r["mag"]) < 5:
+            continue
+        depth = Fraction(r["depth"])
+        nominal += depth <= 70
+        if not r["depthError"]:
+            missing_error += 1
+            continue
+        error = Fraction(r["depthError"])
+        assert error >= 0
+        if error:
+            group = inside if depth <= 70 else outside
+            item = (abs(70-depth)/error, r["id"])
+            group.append(item)
+            if depth <= 70:
+                monthly[r["time"][:7]].append(item)
+assert missing_error == 0
+required = (19*rows+99)//100
+inside.sort()
+critical, event = inside[nominal-required]
+def bounds(scale):
+    return (nominal-sum(margin < scale for margin, _ in inside),
+            nominal+sum(margin <= scale for margin, _ in outside))
+print(rows, nominal, required, bounds(1),critical,event,bounds(critical))
+k = nominal-required+1
+candidates = [item for items in monthly.values() for item in sorted(items)[:k]]
+assert sorted(candidates)[:k] == inside[:k]
+print(k,len(candidates),len(inside),bounds(critical+Fraction(1,10**9)))
+assert (rows, nominal, required, bounds(1)) == (6397, 1221, 1216, (1202, 1228))
+assert (critical, event, len(candidates)) == (Fraction(761,2443), "us7000nxth", 72)
+with path.open(encoding="utf-8", newline="") as stream:
+    eligible = [(Fraction(r["depth"]), Fraction(r["depthError"])) for r in csv.DictReader(stream)
+                if Fraction(r["mag"]) >= 5]
+for scale in (0, critical, critical+Fraction(1,10**9), 1):
+    assert bounds(scale) == (sum(d+scale*e <= 70 for d,e in eligible),
+                             sum(d-scale*e <= 70 for d,e in eligible))
+```
+
 #### Can a current earthquake export reconstruct a past briefing?
 
 A worker preparing a retrospective can count events by occurrence time. A worker reconstructing what an analyst could see at an earlier cutoff also needs a version of the catalog available then. In the pinned December 7 export of 2024 earthquakes, every one of the 6,397 records has a last update more than 30 days after the event. This describes the latest versions in this export. Earlier bulletins could have appeared within minutes. The CSV does not contain their publication times or values. [USGS definitions of event time and last update](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#updated)
