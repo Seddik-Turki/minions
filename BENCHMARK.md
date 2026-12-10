@@ -59286,6 +59286,69 @@ for (const cap of [256, 512, 1024, 4096, 16384]) {
 console.log(pairs.length, Math.max(...pairs.map(p => p.cli)), Math.max(...pairs.map(p => p.mcp)));
 ```
 
+### Does grouping related study reads preserve a worker's receipt cache?
+
+In the research catalog at `9422e309579185775d37c6427061047907bb0935`, 286 of 1,622 topic resources linked saved receipts. Asking for every distinct receipt within each topic generated 454 reads of 301 different receipt URIs. Their 301 payload hashes were also distinct. Parent topics include their child studies, so a parent visit followed by a child visit can request the same receipt again. This workload models a catalog audit in document order.
+
+| Receipt slots for one coordinator | Body reads | Raw bytes read on misses |
+| ---: | ---: | ---: |
+| 0 | 454 | 2,202,504 |
+| 1 | 411 | 1,633,944 |
+| 4 | 372 | 1,481,062 |
+| 16 | 307 | 1,227,370 |
+| 301 | 301 | 1,207,536 |
+
+With four independent workers retaining their four most recently used receipts each, dividing the 286 linked topics into consecutive groups took 377 reads (1,500,439 bytes). Assigning the same topics round-robin took 437 reads (1,828,541 bytes). Consecutive assignments therefore avoided 60 reads and 328,102 bytes on this corpus. Both layouts gave each worker 71 or 72 topics, but receipt sizes and the number of links per topic varied. The replay assumes workers can reuse a retained receipt within the pinned snapshot. It measures simulated cache misses and raw receipt bytes, without measuring model input, time or billing.
+
+Run this ES module from the root of a clean export of the pinned commit. Each topic's links are deduplicated in their first appearance order before dispatch.
+
+```js
+import {benchmarkSections, receiptFiles, linkedUris} from './benchmark-catalog.mjs';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+
+const topics = await benchmarkSections();
+const requests = topics.flatMap(topic => linkedUris(topic.text, receiptFiles));
+const sizes = new Map();
+const digests = new Set();
+for (const uri of new Set(requests)) {
+  const bytes = await readFile(receiptFiles.get(uri));
+  sizes.set(uri, bytes.length);
+  digests.add(createHash('sha256').update(bytes).digest('hex'));
+}
+console.log('topics, linked topics, unique URIs, unique payloads', topics.length,
+            topics.filter(t => linkedUris(t.text, receiptFiles).length).length,
+            sizes.size, digests.size);
+function scan(rosters, capacity) {
+  let reads = 0, bodyBytes = 0;
+  for (const roster of rosters) {
+    const recent = new Set();
+    for (const uri of roster) {
+      if (!recent.delete(uri)) {
+        reads++;
+        bodyBytes += sizes.get(uri);
+      }
+      recent.add(uri);
+      if (recent.size > capacity) recent.delete(recent.values().next().value);
+    }
+  }
+  return [reads, bodyBytes];
+}
+const jobs = topics.map(t => linkedUris(t.text, receiptFiles)).filter(uris => uris.length);
+for (const capacity of [0, 1, 4, 16, sizes.size]) {
+  console.log(capacity, ...scan([requests], capacity));
+}
+for (const striped of [false, true]) {
+  const workers = [[], [], [], []];
+  jobs.forEach((uris, i) => {
+    const owner = striped ? i % workers.length : Math.floor(i * workers.length / jobs.length);
+    workers[owner].push(...uris);
+  });
+  console.log(striped ? 'round-robin' : 'consecutive', workers.map(r => r.length),
+              ...scan(workers, 4));
+}
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
