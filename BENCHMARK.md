@@ -54024,6 +54024,89 @@ with tarfile.open(npm) as archive:
                 if m.name.startswith("package/docs/output/") and m.name.endswith(".html")))
 ```
 
+### Can a link-audit worker reuse a relative target from another page?
+
+Across the Python 3.12.0 manual, 25 literal relative links each resolve to multiple archive members depending on the source page. For example, `index.html` can open the C API index or the standard library index. Reusing the first worker's resolved filename would send another worker to the wrong evidence even though both files exist. In these archives the resulting existence verdict happens to agree for every repeated link spelling.
+
+| HTML corpus | Distinct relative hrefs | Distinct (page, href) pairs | Hrefs with multiple target paths | Hrefs with mixed existence verdicts |
+| --- | ---: | ---: | ---: | ---: |
+| npm 11.0.0 | 96 | 532 | 0 | 0 |
+| npm 11.1.0 | 96 | 533 | 0 | 0 |
+| Python 3.12.0 | 29,993 | 61,411 | 25 | 0 |
+
+A worker can reuse the literal hrefs extracted from identical HTML. To check file existence it must resolve each path from the current page directory and look up that target in the current archive. The two-page control below gives the same HTML to both workers and includes the target file in only one directory. A coordinator caching the first verdict by page-body digest and href would incorrectly mark the second link present.
+
+Run with the two pinned npm tarballs followed by the Python manual ZIP. The check covers anchor hrefs with a nonempty relative path and tests exact regular-file membership. Hosted redirects, fragment anchors and directory-index fallback are outside its scope. It rejects documents that declare a base element.
+
+```python
+import hashlib, posixpath, sys, tarfile
+from zipfile import ZipFile
+from collections import defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = []
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self.hrefs.append(href)
+        if tag == "base":
+            raise ValueError("document base URL needs separate handling")
+
+def collect(files, pages, read):
+    groups = defaultdict(dict)
+    for page in pages:
+        links = Links()
+        links.feed(read(page).decode("utf-8"))
+        links.close()
+        for href in links.hrefs:
+            ref = urlsplit(href)
+            if ref.scheme or ref.netloc or not ref.path or ref.path.startswith("/"):
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(ref.path)))
+            groups[href][page] = (target, target in files)
+    return groups
+
+def summary(groups):
+    varied = {h:v for h,v in groups.items() if len(set(v.values())) > 1}
+    mixed = {h:v for h,v in varied.items() if len({ok for _,ok in v.values()}) > 1}
+    counts = (len(groups), sum(map(len,groups.values())), len(varied), len(mixed))
+    print(counts)
+    return counts, varied
+
+pins = ("f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+for filename, pin, pairs in zip(sys.argv[1:3], pins, (532, 533), strict=True):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    with tarfile.open(filename) as archive:
+        files = {m.name for m in archive if m.isfile()}
+        pages = sorted(n for n in files if n.startswith("package/docs/output/") and n.endswith(".html"))
+        counts, _ = summary(collect(files, pages, lambda n: archive.extractfile(n).read()))
+        assert counts == (96, pairs, 0, 0)
+filename = sys.argv[3]
+assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+with ZipFile(filename) as archive:
+    files = {m.filename for m in archive.infolist() if not m.is_dir()}
+    pages = sorted(n for n in files if n.endswith(".html"))
+    counts, varied = summary(collect(files, pages, archive.read))
+    assert counts == (29993, 61411, 25, 0)
+    targets = {target for target, exists in varied["index.html"].values() if exists}
+    assert {pages[0].split("/")[0] + "/" + rel for rel in
+            ("library/index.html", "c-api/index.html")} <= targets
+
+pages = ["guide/page.html", "reference/page.html"]
+files = set(pages) | {"guide/index.html"}
+same_body = b'<a href="index.html">Overview</a>'
+assert collect(files, pages, lambda _: same_body)["index.html"] == {
+    "guide/page.html": ("guide/index.html", True),
+    "reference/page.html": ("reference/index.html", False)}
+```
+
 ### Does a heading citation still support the same answer after an npm upgrade?
 
 The fragment `commands/npm-ls.html#depth` opens the same named heading in both manuals. A worker reading npm 11.0.0 would report a documented default depth of 1 when `--all` is absent. The 11.1.0 manual gives 0 at the same address. A coordinator that caches the answer by page and fragment alone can therefore accept a stale answer. This comparison concerns documentation; it does not measure CLI behavior.
