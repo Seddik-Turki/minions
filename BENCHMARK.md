@@ -81587,3 +81587,61 @@ print(winners)
 assert sum(winners.values()) == 4857
 assert winners[(3,)] == 3898 and sum(n for winners_at_position,n in winners.items() if 3 in winners_at_position) == 4850
 ```
+
+#### How many digests guarantee a single-file lookup under a round limit?
+
+When the changed file might be anywhere in the 4,857-path NumPy roster, an adaptive split can guarantee a result in **four rounds with at most 57 returned digests**. Allowing five rounds reduces the guarantee to 40. Eight rounds need at most 30, equaling the previous three-way strategy's worst-case digest count one round sooner. These are worst-case reply counts under the protocol below. They do not estimate where changes are likely or what each round costs in elapsed time.
+
+| Total round limit | Minimum worst-case returned digests |
+| ---: | ---: |
+| 2 | 4,829 |
+| 3 | 145 |
+| 4 | 57 |
+| 5 | 40 |
+| 6 | 34 |
+| 7 | 31 |
+| 8 | 30 |
+| 9 | 30 |
+
+The protocol always opens with six component digests. Each later split returns a digest for every child range, including the eventual singleton. For one differing range, let capacity(r,b) be the largest number of positions distinguishable with r rounds and b further digests. A split into k children costs k and each child can cover at most capacity(r−1,b−k) positions. Maximizing their product over k gives the exact capacity: balanced ranges attain the bound. A singleton needs no further split. The 4,823-file Meson roster sets the worst case. The replay checks that one fewer digest cannot cover it and constructs a tree reaching every leaf for each budget. Strategies that infer an unqueried child's status are outside this protocol.
+
+```python
+from functools import cache
+
+@cache
+def capacity(rounds, budget):
+    if rounds == 0 or budget < 2:
+        return 1
+    if rounds == 1:
+        return budget
+    return max(k * capacity(rounds-1,budget-k) for k in range(2,budget+1))
+
+def verify_tree(size, rounds, budget):
+    if size == 1:
+        return 1,0
+    k = next(k for k in range(2,min(size,budget)+1)
+             if rounds and k*capacity(rounds-1,budget-k) >= size)
+    leaves,peak = 0,0
+    for i in range(k):
+        length = (i+1)*size//k - i*size//k
+        n,cost = verify_tree(length,rounds-1,budget-k)
+        leaves += n
+        peak = max(peak,k+cost)
+    return leaves,peak
+
+largest = max(map(len,old.values()))
+for rounds in range(2,10):
+    # The first round requests one root digest for each component.
+    remaining = rounds-1
+    if remaining == 1:
+        budget = largest
+    else:
+        # Doubling avoids evaluating capacities at a budget as large as the roster.
+        upper = 2
+        while capacity(remaining,upper) < largest:
+            upper *= 2
+        budget = next(b for b in range(2,upper+1) if capacity(remaining,b) >= largest)
+    assert capacity(remaining,budget-1) < largest
+    assert verify_tree(largest,remaining,budget) == (largest,budget)
+    print(rounds, len(old)+budget)
+```
