@@ -94,10 +94,16 @@ test('research search locates real headings in the bundled benchmark', () => {
     legacy+'?maxBytes='+(ranking.bytes-1),ranking.uri+'&maxBytes=0&maxBytes='+ranking.bytes,
     legacy+'?maxBytes=1.5',legacy+'?maxBytes='+ranking.bytes,
     legacy+'?sha256='+ranking.sha256.toUpperCase(),legacy+'?sha256='];
+  const digestUri='sidekick://research/locate/';
+  const locateStart=uris.length;
+  uris.push(digestUri+ranking.sha256.toUpperCase(),digestUri+'0'.repeat(64),digestUri+'invalid');
   const input=uris.map((uri,id)=>JSON.stringify({jsonrpc:'2.0',id,method:'resources/read',params:{uri}})).join('\n')+'\n';
   const server=spawnSync(process.execPath,[bin,'serve'],{input,env,encoding:'utf8',timeout:15000});
   assert.equal(server.status,0,server.stderr);
   const answers=new Map(server.stdout.trim().split('\n').map(s=>JSON.parse(s)).map(r=>[r.id,r]));
+  assert.equal(answers.get(locateStart).result.contents[0].text,locate(ranking.sha256).stdout.trimEnd());
+  assert.equal(answers.get(locateStart+1).result.contents[0].text,'[]');
+  assert.equal(answers.get(locateStart+2).error.code,-32602);
   assert.equal(answers.get(0).result.contents[0].text,found.stdout.trimEnd());
   assert.equal(answers.get(1).result.contents[0].text,run('worker','--after-line',String(firstPage.nextAfterLine)).stdout.trimEnd());
   assert.match(answers.get(16).error.message,/maxBytes requires a nonnegative safe integer/);
@@ -2547,7 +2553,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/section/{line}{?sha256,maxBytes}','text/markdown'],['sidekick://research/search{?q,afterLine,maxBytes,limit,view}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/section/{line}{?sha256,maxBytes}','text/markdown'],['sidekick://research/locate/{sha256}','application/json'],['sidekick://research/search{?q,afterLine,maxBytes,limit,view}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 

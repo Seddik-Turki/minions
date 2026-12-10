@@ -52,10 +52,12 @@ async function savedChangesResource() {
     ...(complete?{}:{note:'This snapshot was saved before every comparison was recorded; null means unknown, not zero. The next refresh records a full comparison.'})};
 }
 const usagePanelPrefix='sidekick://usage/panel/';
-import {readSection,sectionPrefix} from './bin/research.mjs';
+import {locateSections,readSection,sectionPrefix} from './bin/research.mjs';
 const researchUri='sidekick://research/search';
+const locatePrefix='sidekick://research/locate/';
 const resourceTemplates=[
   {uriTemplate:sectionPrefix+'{line}{?sha256,maxBytes}',name:'research-section',title:'Read one bundled benchmark section',mimeType:'text/markdown'},
+  {uriTemplate:locatePrefix+'{sha256}',name:'research-locate',title:'Locate identical benchmark sections by digest',mimeType:'application/json'},
   {uriTemplate:researchUri+'{?q,afterLine,maxBytes,limit,view}',name:'research-search',title:'Search bundled benchmark headings',
     description:'Return local source ranges. Pass nextAfterLine as afterLine for another page.',mimeType:'application/json'},
   {uriTemplate:probePlanUri+'{/seed}{?since,check,model}',name:'openrouter-probe-plan',title:'Missing model checks by fixture seed and review date',
@@ -144,10 +146,15 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
-      if(typeof uri==='string' && uri.startsWith(sectionPrefix)) {
+      if(typeof uri==='string' && (uri.startsWith(sectionPrefix) || uri.startsWith(locatePrefix))) {
         try {
-          const text=await readSection(uri);
-          result={contents:[{uri,mimeType:'text/markdown',text}]};
+          if(uri.startsWith(locatePrefix)) {
+            const matches=await locateSections(uri.slice(locatePrefix.length));
+            result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(matches)}]};
+          } else {
+            const text=await readSection(uri);
+            result={contents:[{uri,mimeType:'text/markdown',text}]};
+          }
         } catch(error) {
           if(!(error instanceof RangeError)) throw error;
           return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:error.message}};
