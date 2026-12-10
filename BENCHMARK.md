@@ -59585,6 +59585,65 @@ subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(docs)
                text=True,check=True)
 ```
 
+### Does a citation that still opens preserve a documented default after an upgrade?
+
+All 1,782 section tickets from the npm 11.0.0 tarball reopened by member path, normalized heading and occurrence in npm 11.1.0. Comparing the reopened Markdown with a saved section digest found **1,762 unchanged sections and 20 changed sections**. None of the 20 old bodies occurred verbatim at another section coordinate in the new archive. The new archive also had eight additional coordinates.
+
+One of the 20 is a configuration answer that actually changed. In `package/docs/content/using-npm/config.md`, the first `depth` section gives the default without `--all` as 1 in 11.0.0 and 0 in 11.1.0. Both versions give Infinity with `--all`. For a worker asked to update a documentation-based answer, the old coordinate still locates the passage. Checking its digest identifies the need to reread the new default. A digest change alone cannot establish that every answer drawn from the passage changed. This replay compares published documentation; it does not execute either npm version.
+
+Run the script from the research checkout with the 11.0.0 tarball followed by 11.1.0. Hashes cover the UTF-8 section text returned by the section reader, including the heading and trimmed at the outer boundaries.
+
+```python
+import hashlib, json, subprocess, sys, tarfile
+from pathlib import Path
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+docs = []
+for name, pin in zip(sys.argv[1:], pins, strict=True):
+    archive = Path(name)
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+    with tarfile.open(archive) as z:
+        docs.append({m.name: z.extractfile(m).read().decode("utf-8") for m in z
+                     if m.isfile() and m.name.lower().endswith(".md")})
+script = r"""
+import {markdownSections, topicId} from './benchmark-catalog.mjs';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+function index(files) {
+  const rows = new Map();
+  for (const [file, text] of Object.entries(files)) {
+    const seen = new Map();
+    for (const {title,markdown} of markdownSections(text,4)) {
+      const id = topicId(title), ordinal = (seen.get(id) ?? 0)+1;
+      seen.set(id, ordinal);
+      const key = JSON.stringify([file,id,ordinal]);
+      rows.set(key,createHash('sha256').update(markdown).digest('hex'));
+    }
+  }
+  return rows;
+}
+const [before,after] = JSON.parse(readFileSync(0,'utf8')).map(index);
+const counts = {same:0,changed:0,absent:0};
+const examples = {};
+for (const [key, digest] of before) {
+  const status = !after.has(key) ? 'absent' : after.get(key) === digest ? 'same' : 'changed';
+  counts[status]++;
+  examples[status] ??= JSON.parse(key);
+}
+const moved = [];
+for (const [key,digest] of before) {
+  if (after.get(key) === digest) continue;
+  const matches = [...after].filter(([,d]) => d === digest).map(([k]) => JSON.parse(k));
+  if (matches.length) moved.push([JSON.parse(key),matches]);
+}
+console.log(before.size, after.size, counts, examples, 'relocated bodies', moved);
+if (before.size !== 1782 || after.size !== 1790 || counts.same !== 1762 ||
+    counts.changed !== 20 || counts.absent || moved.length) throw Error('unexpected citation census');
+"""
+subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(docs),
+               text=True,check=True)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
