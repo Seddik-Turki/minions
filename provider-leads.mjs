@@ -92,9 +92,9 @@ function hostnameOutageBounds(leads) {
   };
 }
 
-function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}, expectedSha256) {
+function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, showUpdates, providerIds, inputModalities, tokenBudget, modelKey, allPricesZero}, expectedSha256, snapshotLabel = 'Current') {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  if (expectedSha256 && sha256 !== expectedSha256.toLowerCase()) throw Error('Current catalog SHA-256 differs from the expected digest.');
+  if (expectedSha256 && sha256 !== expectedSha256.toLowerCase()) throw Error(snapshotLabel + ' catalog SHA-256 differs from the expected digest.');
   const catalog = JSON.parse(bytes);
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!record(catalog) || !Object.keys(catalog).length) throw Error('Expected a nonempty provider catalog.');
@@ -248,7 +248,7 @@ export async function* watchProviderLeads(args) {
 export async function surveyProviderLeads(args) {
   const {values, positionals} = parseArgs({
     args,
-    options: {'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'all-prices-zero':{type:'boolean'}, 'expected-catalog-sha256':{type:'string'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
+    options: {'model-key':{type:'string'}, 'token-budget':{type:'string'}, 'input-modality':{type:'string',multiple:true}, provider:{type:'string',multiple:true}, summary:{type:'boolean'}, 'show-model-updates':{type:'boolean'}, 'show-api-host':{type:'boolean'}, 'exclude-deprecated':{type:'boolean'}, 'all-prices-zero':{type:'boolean'}, 'expected-catalog-sha256':{type:'string'}, 'expected-previous-sha256':{type:'string'}, 'since-catalog':{type:'string'}, 'save-catalog':{type:'string'}},
     allowPositionals:true,
   });
   const modelKey = values['model-key'];
@@ -259,13 +259,18 @@ export async function surveyProviderLeads(args) {
     throw Error('--input-modality requires text, image, audio, video or pdf.');
   }
   const expectedSha256 = values['expected-catalog-sha256'];
-  if (expectedSha256 !== undefined && (expectedSha256.length !== 64 || /[^a-f0-9]/i.test(expectedSha256))) {
-    throw Error('--expected-catalog-sha256 requires 64 hexadecimal characters.');
-  }
+  const previousSha256 = values['expected-previous-sha256'];
   const previousFile = values['since-catalog'];
+  for (const flag of ['expected-catalog-sha256','expected-previous-sha256']) {
+    const pin = values[flag];
+    if (pin !== undefined && (pin.length !== 64 || /[^a-f0-9]/i.test(pin))) {
+      throw Error('--' + flag + ' requires 64 hexadecimal characters.');
+    }
+  }
+  if (previousSha256 !== undefined && !previousFile) throw Error('--expected-previous-sha256 requires --since-catalog.');
   const saveFile = values['save-catalog'];
   if (positionals.length > 1 || previousFile === '' || saveFile === '' || values.provider?.includes('')) {
-    throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--all-prices-zero] [--expected-catalog-sha256 HEX] [--since-catalog PREVIOUS.json] [--save-catalog NEW.json] [CURRENT.json]');
+    throw Error('Usage: node bench/survey-provider-leads.mjs [--model-key KEY] [--token-budget INPUT,OUTPUT] [--input-modality TYPE] [--provider ID] [--show-model-updates] [--show-api-host] [--exclude-deprecated] [--all-prices-zero] [--expected-catalog-sha256 HEX] [--since-catalog PREVIOUS.json [--expected-previous-sha256 HEX]] [--save-catalog NEW.json] [CURRENT.json]');
   }
   const registryBytes = await readFile(new URL('./providers.json',import.meta.url));
   const registrySha256 = createHash('sha256').update(registryBytes).digest('hex');
@@ -298,7 +303,7 @@ export async function surveyProviderLeads(args) {
   const current = survey(bytes, selection, expectedSha256);
   let report = current;
   if (previousFile) {
-    const previous = survey(await readFile(previousFile), selection);
+    const previous = survey(await readFile(previousFile), selection, previousSha256, 'Previous');
     report = compareSurveys(current,previous);
   }
   if (saveFile) {
