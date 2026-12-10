@@ -48377,6 +48377,77 @@ A Groq GPT-OSS 120B worker correctly proposed the three-page global-set countere
 Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-doc-fragment-scope.py <release.zip>`. [Replay script](bench/survey-doc-fragment-scope.py)
 
 
+### Does a new documentation page require another image inspection?
+
+In the Python 3.12.1 HTML manual, workers can reuse a complete 3.12.0 image-content inventory for all 1,576 resolvable local image occurrences. Both releases reference nine distinct files with nine distinct SHA-256 digests. Every referenced file keeps its path and digest. This saves reopening those nine assets for a content-only review when the coordinator already has their results.
+
+A placement review has a different queue. Comparing the source page, image ordinal, resolved asset path and literal alt text finds three new occurrences, all of the Python logo on the new `library/cmdline.html` page. Across the manual, that one SVG appears 1,548 times, with alt text `python logo` on 1,032 occurrences and `Logo` on 516. A result keyed only by image digest cannot report which wording a particular placement uses.
+
+Run with the pinned Python 3.12.0 and 3.12.1 manual ZIPs in release order. The replay checks HTML `img src` attributes that resolve to regular archive members. It does not render CSS, evaluate responsive image selection or grade alt text for accessibility. The rename and byte-change checks are synthetic controls; neither change occurs among the nine real assets.
+
+```python
+import hashlib, posixpath, sys
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
+
+class Images(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "base" and "href" in attrs:
+            raise ValueError("base URL requires separate resolution")
+        if tag == "img":
+            self.rows.append((attrs.get("src") or "", attrs.get("alt")))
+
+def inventory(path, pin):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == pin
+    by_path, uses = {}, []
+    with ZipFile(path) as archive:
+        files = {m.filename:m for m in archive.infolist() if not m.is_dir()}
+        for page in sorted(n for n in files if n.endswith(".html")):
+            parser = Images()
+            parser.feed(archive.read(page).decode("utf-8"))
+            parser.close()
+            for ordinal, (src, alt) in enumerate(parser.rows, 1):
+                u = urlsplit(src)
+                if u.scheme or u.netloc or not u.path or u.path.startswith("/"):
+                    continue
+                name = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(u.path)))
+                if name not in files:
+                    continue
+                rel = name.split("/", 1)[1]
+                if rel not in by_path:
+                    by_path[rel] = hashlib.sha256(archive.read(files[name])).hexdigest()
+                uses.append((page.split("/", 1)[1], ordinal, rel, alt))
+    return by_path, uses
+
+pins = ("87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+(old, old_uses), (new, uses) = [inventory(p, h) for p,h in zip(sys.argv[1:],pins,strict=True)]
+prior = set(old.values())
+new_images = {h for h in new.values() if h not in prior}
+added_uses = sorted(set(uses) - set(old_uses))
+assert old == new and len(prior) == len(old) == 9 and not new_images
+assert (len(old_uses), len(uses), len(added_uses)) == (1573, 1576, 3)
+assert not set(old_uses) - set(uses)
+assert {(p,n) for p,i,n,alt in added_uses} == {("library/cmdline.html","_static/py.svg")}
+logo = Counter(alt for p,i,n,alt in uses if n == "_static/py.svg")
+assert logo == {"python logo":1032, "Logo":516}
+print(len(new_images), added_uses, logo)
+
+# Control: the payload cache follows a rename but misses on a changed payload.
+with ZipFile(sys.argv[2]) as archive:
+    logo_bytes = archive.read("python-3.12.1-docs-html/_static/py.svg")
+control = {"renamed.svg":logo_bytes, "_static/py.svg":logo_bytes + b"\n"}
+needs_read = [n for n, data in control.items() if hashlib.sha256(data).hexdigest() not in prior]
+assert needs_read == ["_static/py.svg"]
+```
+
 ### Which saved cross-page citations survive a Python manual upgrade?
 
 Run `python bench/check-saved-html-citations.py MANUAL.zip CITATIONS.json --prefix python-3.12.1-docs-html` to recheck saved citations. Give it a JSON array such as `[["howto/clinic.html","background"]]` with page paths relative to the prefix and already-decoded element IDs. Each output row preserves the input order. `matches` is null for a missing page, zero for a missing ID and the exact count otherwise. Repeated inputs retain their rows. The checker opens only requested pages and counts explicit HTML element IDs. A successful scan returns its report even when a citation is missing.
