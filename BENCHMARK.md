@@ -46501,6 +46501,64 @@ assert observed == [(4757,5848,1091,12,6397), (2999,4400,1401,12,6397),
 assert active == {"2024-12"} and found == {"us6000ph8y", "us7000nzf3"}
 ```
 
+### Can a worker resume an earthquake update scan from its last timestamp?
+
+In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
+
+| Maximum records per reply | Nonempty replies using time alone | IDs skipped | Nonempty replies using time and ID | IDs skipped |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 2,500 | 3,897 | 6,397 | 0 |
+| 10 | 490 | 1,497 | 640 | 0 |
+| 50 | 119 | 467 | 128 | 0 |
+| 100 | 62 | 263 | 64 | 0 |
+| 500 | 13 | 86 | 13 | 0 |
+
+With a limit of 100, the third page ends at `us6000m48n` at `2024-03-29T17:37:52.040Z`. Seven more records share that timestamp, starting with `us6000m4af`. With a limit of 500, both strategies returned 13 pages even though time-only pagination dropped 86 records. Page count alone would not reveal the omission.
+
+For a worker reading a fixed export, retain the last emitted pair and request rows strictly after that pair under the same ordering. The replay compares each recovered sequence with the complete sorted input. It counts data replies and excludes a final empty poll. A live service would need compatible filtering and ordering, and records changing during pagination would require separate handling.
+
+Run with the pinned USGS CSV.
+
+```python
+import csv, hashlib, sys
+from bisect import bisect_right
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+with source.open(encoding="utf-8-sig", newline="") as stream:
+    ordered = sorted((datetime.fromisoformat(r["updated"].replace("Z","+00:00")), r["id"])
+                     for r in csv.DictReader(stream))
+times = [t for t, key in ordered]
+sizes = Counter(times)
+print(len(ordered),len(sizes),max(sizes.values()),sum(v>1 for v in sizes.values()))
+assert len({key for _, key in ordered}) == len(ordered) == 6397
+misses = []
+for cap in (1, 10, 50, 100, 500):
+    stats = []
+    for compound in (False, True):
+        start, calls, seen = 0, 0, []
+        while start < len(ordered):
+            page = ordered[start:start+cap]
+            seen.extend(page)
+            calls += 1
+            end = page[-1]
+            start = bisect_right(ordered,end) if compound else bisect_right(times,end[0])
+        if compound:
+            assert seen == ordered
+        stats.append((calls,len(ordered)-len(seen)))
+    misses.append(stats[0][1])
+    print(cap,stats)
+t,n = sizes.most_common(1)[0]
+print(t,n,[key for stamp,key in ordered if stamp==t][:3])
+assert misses == [3897, 1497, 467, 263, 86]
+assert ordered[299][0] == ordered[300][0]
+assert (ordered[299][1], ordered[300][1]) == ("us6000m48n", "us6000m4af")
+assert bisect_right(times,times[299])-300 == 7
+```
+
 #### Does receiving 95 percent of event rows finish 95 percent of daily reports?
 
 Consider an offline replay that delivers each of the 6,397 archived row versions once, at its recorded last-update timestamp. Each worker owns one UTC occurrence date. A daily report is complete when every archived row for that date has arrived. With a **79-day wait after the end of each event day**, workers received 6,082 rows (95.1%) and completed only **182 of 366 reports (49.7%)**. The smallest whole-day wait that completed at least 95% of daily reports was **716 days**: 354 reports were complete, with 13 versions still outstanding across the other 12.
