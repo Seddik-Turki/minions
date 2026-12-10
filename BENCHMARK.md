@@ -81645,3 +81645,51 @@ for rounds in range(2,10):
     assert verify_tree(largest,remaining,budget) == (largest,budget)
     print(rounds, len(old)+budget)
 ```
+
+#### Can overlapping digest groups locate one changed file in a single reply?
+
+With a shared, sorted roster of 4,857 paths, number the files from one. For each of the 13 index bits, hash the ordered file digests at positions with that bit set. When exactly one file changes, the differing group hashes spell its position in binary. Thirteen SHA-256 values (416 raw bytes) therefore locate a candidate in one reply. Zero differing groups denotes an unchanged inventory, assuming collision-free comparisons. Group hashing revisits file digests across overlapping groups.
+
+Multiple changes break the single-file assumption. Changing positions 1 and 2 in the fixture reports the unchanged position 3. On the actual NumPy upgrade, positions 1, 8 and 11 changed. Their bitwise OR is 11, which points to a genuinely changed file but misses the other two. To check completeness, have the worker include the full inventory root in the first reply (448 bytes total) and fetch the candidate's new digest when needed (32 more reply bytes). Substitute that digest into the baseline and compare the reconstructed root. Both multi-change cases fail this check and require a fallback. These raw reply counts exclude requests and roster agreement. Continue the bundled-source inventory replay.
+
+```python
+paths = sorted(p for rows in old.values() for p in rows)
+assert len(paths) == len(set(paths)) == 4857
+def vector(inventory):
+    by_path = {p:d for rows in inventory.values() for p,d in rows.items()}
+    assert sorted(by_path) == paths
+    return [by_path[p] for p in paths]
+
+def root(values):
+    return hashlib.sha256(b"".join(values)).digest()
+
+def checks(values):
+    return [root(d for i,d in enumerate(values,1) if i & (1 << b))
+            for b in range(len(values).bit_length())]
+
+baseline = vector(old)
+before_checks = checks(baseline)
+def locate(values):
+    return sum(1 << b for b,(a,z) in enumerate(zip(before_checks,checks(values),strict=True)) if a != z)
+
+def verifies(values, candidate):
+    trial = baseline.copy()
+    if 1 <= candidate <= len(trial):
+        trial[candidate-1] = values[candidate-1]
+    return root(trial) == root(values)
+
+for edits in ([],[1],[2],[4857],[1,2]):
+    values = baseline.copy()
+    for i in edits:
+        values[i-1] = hashlib.sha256(b"edited" + values[i-1]).digest()
+    candidate = locate(values)
+    print(edits,candidate,verifies(values,candidate))
+    assert verifies(values,candidate) == (len(edits) <= 1)
+    if len(edits) == 1:
+        assert candidate == edits[0]
+actual = vector(new)
+indices = [i for i,(a,b) in enumerate(zip(baseline,actual,strict=True),1) if a != b]
+candidate = locate(actual)
+print("release",indices,candidate,verifies(actual,candidate))
+assert not verifies(actual,candidate)
+```
