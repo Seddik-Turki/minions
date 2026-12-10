@@ -2,7 +2,7 @@
 
 ## Post
 
-I built Minions for those moments when my coding agent needs three lines from a build log. Claude Code or Codex can hand the log to a worker, get back the failed stage and its source lines, check them, and decide what to fix.
+I built Minions to teach Claude Code and Codex how to hand work to free models. For example, the main agent can give a worker a build log and ask which stage failed. The worker reads the log and returns the answer with the lines that support it. The main agent checks those lines and decides what to fix.
 
 I tried it on a build that broke because `assets/icons/pause.svg` was missing. In one Claude Code comparison, both approaches found the missing file, the failed asset-manifest stage and the skipped packaging step. The native subagent run used 169,836 host tokens and the parent read the log twice. Minions used 50,118 tokens including its worker and retries. That’s 70.5% fewer recorded tokens in that pilot. We didn’t measure billing.
 
@@ -10,7 +10,7 @@ What if Claude just opened the file? In a second comparison on the same 11-line 
 
 We also ran 54 Claude Code sessions on three log tasks. Direct inspection, letting Claude choose its tools, and explicit delegation each passed the answer and citation checks in 17 of 18 sessions. In the 16 matched pairs where direct inspection and delegation both passed, delegation used fewer tokens six times. It used 14.2% more tokens across those pairs and took longer in all 16. For a quick lookup I’d let Claude search. For a longer investigation I’d give the worker a clear question and ask for evidence I can check.
 
-Minions can use a free provider you connect or a tool-capable model on your machine. It can test a newly listed OpenRouter model on a sample task and use the result to guide future routing. You can also compare recorded token usage against your own baseline.
+You can connect a hosted free provider or use a tool-capable model on your own machine. If a new model appears on OpenRouter, you can ask Minions to test it on a sample task. It remembers the result when choosing a worker for similar tasks. To see whether delegating helped on your own project, compare the recorded host and worker tokens with a baseline run.
 
 ## Before publishing
 
