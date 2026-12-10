@@ -65018,6 +65018,54 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
         print(split, full, compact, spelling_diffs)
 ```
 
+#### Does omitting duplicate sensor columns still help after compression?
+
+On the same 10,299 windows, compress each assignment independently with zlib level 6. Compare full normalized rows against 540-column rows with the 212-byte position map. A persistent receiver can reuse one map across both splits. For independent assignments, charge the same plain JSON map once per block. The byte totals include each compressed stream's zlib wrapper and omit external message framing.
+
+| Rows per block | Blocks | Full compressed bytes | Reduced compressed bytes before maps | Bytes saved with one shared map | Bytes saved with one map per block |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 10,299 | 29,889,727 | 29,546,452 | 343,063 | −1,840,113 |
+| 64 | 162 | 27,883,643 | 27,526,036 | 357,395 | 323,263 |
+
+For a worker receiving a single compressed window with no prior map, including the map made **every one** of the 10,299 reduced replies larger. For blocks of up to 64 consecutive windows, 161 of 162 were smaller even after paying for a fresh map. Blocks stop at split boundaries. These figures are for zlib 1.3.2. The replay decodes each reduced stream, restores all 561 positions using the serialized map, and checks every normalized row against its original bytes.
+
+Continue the preceding pinned-archive replay:
+
+```python
+import zlib
+from itertools import islice
+
+mapping = dict(json.loads(packet))
+kept = [i for i in range(1,562) if i not in mapping]
+lookup = {col:j for j,col in enumerate(kept)}
+restore = [lookup[mapping.get(i,i)] for i in range(1,562)]
+def compare_blocks(rows, width):
+    count = original = reduced = self_contained_wins = 0
+    while block := list(islice(rows,width)):
+        cells = [row.split() for row in block]
+        full = b"".join(b" ".join(row)+b"\n" for row in cells)
+        compact = b"".join(b" ".join(row[i-1] for i in kept)+b"\n" for row in cells)
+        baseline = zlib.compress(full,6)
+        body = zlib.compress(compact,6)
+        decoded = [row.split() for row in zlib.decompress(body).splitlines()]
+        rebuilt = b"".join(b" ".join(row[i] for i in restore)+b"\n" for row in decoded)
+        assert rebuilt == zlib.decompress(baseline) == full
+        count += 1
+        original += len(baseline)
+        reduced += len(body)
+        self_contained_wins += len(body)+len(packet) < len(baseline)
+    return count, original, reduced, self_contained_wins
+
+with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for width in (1,64):
+        totals = []
+        for split in ("train","test"):
+            with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as rows:
+                totals.append(compare_blocks(rows,width))
+        print(width, tuple(map(sum,zip(*totals))))
+print(zlib.ZLIB_RUNTIME_VERSION)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
