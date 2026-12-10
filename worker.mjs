@@ -1113,7 +1113,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(typeof before!=='string' || typeof after!=='string') throw Error('Include both before and after as strings');
           if(before===after) throw Error('The replacement equals the original. Provide the changed source line');
           if(before.length>4096 || after.length>4096 || /[\r\n\0]/.test(after)) throw Error('Supply a single replacement line up to 4096 characters without newline or null characters');
-          const original=items.get(file).split(/\r\n|\n|\r/)[line-1];
+          const lines=items.get(file).split(/\r\n|\n|\r/);
+          if(lines.at(-1)==='') lines.pop();
+          const original=lines[line-1];
           if(original===undefined) throw Error('Line number exceeds the source length');
           if(original!==before) {
             const hint=original.length<=4096?' Expected before: '+JSON.stringify(original):' Source line exceeds the edit length limit';
@@ -1121,7 +1123,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           }
           receipt.tools.push(call.function.name);
           receipt.proposedEdit={file,line,before,after};
-          return `Proposed replacement for ${file}:${line}`;
+          const neighbors=[line-1,line+1].filter(n=>lines[n-1]===before);
+          const note=neighbors.length ? '. Identical adjacent text at '+neighbors.map(n=>file+':'+n).join(', ')+'. Verify the intended occurrence.' : '';
+          return `Proposed replacement for ${file}:${line}`+note;
         }
         result=await tool(call.function.name,args,items,input.lineStarts);
         receipt.tools.push(call.function.name);

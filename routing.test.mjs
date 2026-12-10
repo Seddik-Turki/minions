@@ -1237,6 +1237,28 @@ test('editFile lets a worker inspect a helper but confines its proposals to the 
   assert.equal(result.proposedEdit.file,files[0]);
   assert.equal(round,3);
 });
+test('an edit of a repeated blank line includes adjacent evidence and rejects a phantom final line',async t=>{
+  const worker=await import('./worker.mjs?fixture=adjacent-edit');
+  const file='adjacent-edit.cjs';
+  const source='start\r\n\r\n\r\n';
+  await writeFile(path.join(root,file),source);
+  let round=0;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {model,messages}=JSON.parse(opts.body);
+    const first=round===0;
+    if(round===2) assert.match(messages.at(-1).content,/exceeds the source length/);
+    const args=first ? {file} : {file,line:round===1?4:3,before:'',after:'changed'};
+    const tool={id:'step'+round++,type:'function',function:{name:first?'read_file':'propose_line_edit',arguments:JSON.stringify(args)}};
+    return Response.json({model,choices:[{message:{role:'assistant',tool_calls:[tool]}}]});
+  });
+  const result=await worker.delegate({task:'Replace the second blank line',files:[file],editFile:file,proposeEdit:true,onlyRoute:'groq'});
+  assert.equal(round,3);
+  assert.deepEqual(result.proposedEdit,{file,line:3,before:'',after:'changed'});
+  assert.match(result.answer,/Identical adjacent text at adjacent-edit\.cjs:2/);
+  assert.deepEqual([3,2].map(n=>source.split('\r\n')[n-1]),['','']);
+  assert.equal(await readFile(path.join(root,file),'utf8'),source);
+});
+
 test('a compact edit proposal matches the original line and leaves the workspace intact',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'edit-history');
