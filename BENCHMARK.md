@@ -52486,6 +52486,8 @@ A receiver can spot a missing middle reply when the next starting offset leaves 
 
 A compact JSON object mapping each of the 12 directories to its expected citation count took 59 content tokens including its final LF. Given that object in advance, the coordinator recovered the exact missing range in all 108 trials. The same check located every single omission at the other caps. This assumes a trusted roster for the same snapshot and intact surviving replies. A worker can use the resulting half-open range to rerun just the missing part.
 
+Run `python bench/plan-citation-retries.py roster.json replies.jsonl` to obtain the missing half-open ranges as `[directory,start,end]`. Supply one complete packet per line in any order. An empty replies file requests every nonempty directory. An empty `missingRanges` list means every expected position is covered. The planner validates packet structure, bounds and overlaps. Citation content and roster identity require separate verification.
+
 Continue the pinned Python documentation scan with the tokenizer directory as the second argument.
 
 ```python
