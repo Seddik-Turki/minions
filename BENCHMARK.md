@@ -43910,6 +43910,63 @@ for (project, release), (options, forced) in mirrors.items():
     print(project, release, len(preferred), len(changes), sorted(changes))
 ```
 
+### How small can a worker's preferred-wheel matrix reply be?
+
+A release coordinator needs one preferred filename or an explicit missing value for each of the 75 macOS targets. Give one worker each of the ten releases. Both sides already hold the pinned, ordered 297-filename roster and the target order used here: Python minor, architecture string, then numeric macOS version. Every covered cell has exactly one best-ranked wheel in this fixture.
+
+| Reply format | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Filename or null per target | 22,499 | 11,507 |
+| Zero-based roster position or null per target | 4,173 | 1,667 |
+| Consecutive equal positions as [count, position] runs, including null | 2,109 | 1,052 |
+
+All three formats recover the same 750 cells, including 353 missing values. Each total charges ten separate JSON replies, including their project, version, filename-roster digest, encoding label and final newline. These are serialized reply-body tokens. Providing the shared roster and target order, prompts, inference and tool framing would add their own costs. Changing the target order at one end can silently misattribute a cell even when the filename digest matches.
+
+```python
+from itertools import groupby
+import json
+
+position = {name: i for i, name in enumerate(filenames)}
+target_order = sorted(targets)
+packets = []
+totals = [0, 0, 0]
+for (project, release), (options, _) in mirrors.items():
+    names = []
+    for target in target_order:
+        matches = selected[target].intersection(options[target])
+        assert len(matches) == bool(options[target])
+        names.append(next(iter(matches), None))
+    slots = [position[name] if name is not None else None for name in names]
+    runs = [[len(list(group)), slot] for slot, group in groupby(slots)]
+    for i, (encoding, body) in enumerate([("names", names), ("slots", slots), ("runs", runs)]):
+        packet = [project, release, snapshot["filenameRosterSha256"], encoding, body]
+        wire = json.dumps(packet, separators=(",", ":")) + "\n"
+        packets.append([i, wire])
+        totals[i] += len(wire.encode())
+        p, v, digest, kind, values = json.loads(wire)
+        assert (p, v, digest) == (project, release, snapshot["filenameRosterSha256"])
+        if kind == "runs":
+            values = [slot for count, slot in values for _ in range(count)]
+        decoded = values if kind == "names" else [filenames[j] if j is not None else None for j in values]
+        assert decoded == names
+    print(project, release, len(runs))
+print(totals)
+```
+
+To reproduce the token totals, continue with Node and js-tiktoken 1.0.21 available from the working directory. Each body is tokenized separately.
+
+```python
+import subprocess
+counter = """
+const fs = require('node:fs')
+const enc = require('js-tiktoken').getEncoding('o200k_base')
+const sums = [0, 0, 0]
+for (const [i, wire] of JSON.parse(fs.readFileSync(0, 'utf8'))) sums[i] += enc.encode(wire).length
+console.log(JSON.stringify(sums))
+"""
+print(subprocess.check_output(["node", "-e", counter], input=json.dumps(packets), text=True).strip())
+```
+
 ### How many macOS CI environments select every preferred wheel?
 
 For a file-level smoke test, a coordinator can assign workers by interpreter, architecture and OS version. In the 75-target panel above, **18 environments suffice to select all 98 preferred wheel filenames** across the ten pinned releases. Each environment can run separate jobs for the releases it covers. These are planned selections based on wheel tags. Runtime testing on every supported OS remains a different coverage objective.
