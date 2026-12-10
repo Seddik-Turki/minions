@@ -48677,6 +48677,51 @@ print(sorted(sizes.items()))
 assert sizes == {(1,1):630, (2,1):76}
 ```
 
+### When should a changelog worker ask for the release ID?
+
+In the 706-ticket changelog replay, sending the release ID on every ticket costs 40,107 tokens for the request and reply. Sending each old anchor and quote first, then supplying the release ID for the 76 ambiguous tickets, costs 34,832 tokens across two exchanges. The coordinator recovers the same 706 replacement anchors and saves 5,275 body tokens (13.2%).
+
+| When release IDs are sent | First request | First reply | Follow-up request | Follow-up reply | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| With every quote | 33,756 | 6,351 | 0 | 0 | 40,107 |
+| On ambiguous quotes | 26,344 | 6,579 | 1,224 | 685 | 34,832 |
+
+Both parties already know the target page and releases. The coordinator has the old quotes and release IDs. The worker holds the new page and retains the first-round candidate sets until the follow-up. An old anchor identifies each ticket in every reply. On this corpus every singleton quote match also belongs to the original release. On another corpus, accepting a singleton without checking its release could produce a different result. The early-return policy is appropriate when exact quote recovery suffices or when that extra condition has been verified.
+
+Continue the release-context replay with Node and `js-tiktoken@1.0.21`. The unit is a separately encoded compact JSON message body including its final LF. The comparison assumes the full first request and reply each fit in one message. Prompts, transport, inference, latency and billing are outside the measurement.
+
+```python
+import json, subprocess
+tickets = sorted((origin, a[page, origin], release(contexts[0][origin]))
+                 for rows in groups.values() for origin, options in rows)
+def wire(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+def in_release(options, wanted):
+    return [k for k in options if release(contexts[1][k]) == wanted]
+
+initial = wire([[origin, quote] for origin, quote, rel in tickets])
+qualified = wire(tickets)
+eager_rows = [[origin, in_release(by_text[quote], rel)] for origin, quote, rel in json.loads(qualified)]
+first_rows = [[origin, by_text[quote]] for origin, quote in json.loads(initial)]
+first_reply = wire(first_rows)
+pending = {origin: options for origin, options in json.loads(first_reply) if len(options) != 1}
+follow = wire([[origin, rel] for origin, quote, rel in tickets if origin in pending])
+last = wire([[origin, in_release(pending[origin], rel)] for origin, rel in json.loads(follow)])
+merged = dict(json.loads(first_reply))
+merged.update(json.loads(last))
+assert len(merged) == 706 and len(pending) == 76
+assert merged == dict(eager_rows) and all(len(v) == 1 for v in merged.values())
+
+bodies = [qualified, wire(eager_rows), initial, first_reply, follow, last]
+script = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(x => enc.encode(x).length)));"""
+cost = json.loads(subprocess.check_output(["node","-e",script], input=json.dumps(bodies).encode()))
+print(cost, sum(cost[:2]), sum(cost[2:]))
+assert cost == [33756,6351,26344,6579,1224,685]
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
