@@ -215,17 +215,22 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     return result
 
 
-def followup_plan(report):
+def followup_plan(report, batch_cap=None):
+    if batch_cap is not None and batch_cap < 1:
+        raise ValueError("--batch-cap must be positive")
     groups = report.get("groups", [report])
     questions = []
     for group in groups:
         if group["verdict"] == "unresolved":
-            questions.append({
+            question = {
                 "key": group.get("key", []),
                 "unknown": group["unknown"],
                 "yesToPass": group["required"] - group["confirmedYes"],
                 "noToFail": group["upper"] - group["required"] + 1,
-            })
+            }
+            if batch_cap is not None:
+                question["nextBatchRows"] = min(batch_cap, question["yesToPass"], question["noToFail"])
+            questions.append(question)
     plan = {"questions": questions}
     if "reviewSha256" in report:
         plan["reviewSha256"] = report["reviewSha256"]
@@ -251,7 +256,11 @@ if __name__ == "__main__":
     parser.add_argument("--field-replies", metavar="JSON", help="Apply cumulative [ID, field, boolean] replies")
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
+    parser.add_argument("--batch-cap", type=int, metavar="ROWS",
+                        help="Limit the next batch of unknown rows for each unresolved decision")
     args = parser.parse_args()
+    if args.batch_cap is not None and (not args.plan_followup or args.batch_cap < 1):
+        parser.error("--batch-cap requires --plan-followup and a positive row count")
     if not args.at_least and not args.at_most:
         parser.error("Supply --at-least or --at-most")
     try:
@@ -269,7 +278,7 @@ if __name__ == "__main__":
                            error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review,
                            decision_rows=args.decision_rows)
         if args.plan_followup:
-            result = followup_plan(result)
+            result = followup_plan(result, args.batch_cap)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(str(error))

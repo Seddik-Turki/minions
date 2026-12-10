@@ -38,6 +38,20 @@ class JointRateTests(unittest.TestCase):
             {"key": [], "unknown": 3, "yesToPass": 1, "noToFail": 3}])
         self.assertEqual(plan([], 0), [])
 
+    def test_batch_cap_stops_at_earliest_possible_verdict(self):
+        plan = checker["followup_plan"]
+        for rows in range(1, 9):
+            for required in range(1, rows + 1):
+                group = {"verdict": "unresolved", "unknown": rows, "required": required,
+                         "confirmedYes": 0, "upper": rows}
+                for cap in (1, 3, 16):
+                    width = plan(group, cap)["questions"][0]["nextBatchRows"]
+                    earliest = min(required, rows - required + 1)
+                    self.assertEqual(width, min(cap, earliest))
+        self.assertEqual(plan({"verdict": "pass"}, 1)["questions"], [])
+        with self.assertRaises(ValueError):
+            plan({"verdict": "pass"}, 0)
+
     def test_fractional_target(self):
         data = "a\n" + "1\n" * 999 + "0\n"
         for pct, required, verdict in [("99.9", 999, "pass"), ("99.9000", 999, "pass"),

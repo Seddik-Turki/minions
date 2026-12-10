@@ -25718,6 +25718,45 @@ assert [sum(r[k] for r in results) for k in ("source", "shorter", "visible")] ==
 assert all(r["visible"] < r["shorter"] < r["source"] for r in results)
 ```
 
+#### How many rows can a worker retrieve before it must check the verdict again?
+
+For an unresolved group, let P be the number of additional positive rows needed to pass and F the number of additional negative rows needed to fail. Request up to `min(cap, P, F)` distinct unknown rows and recompute after their answers arrive. Each row supplies at most one confirmation, so a verdict cannot settle before the last row of that batch. Either all-positive or all-negative replies can settle it at the smaller threshold. This assumes the worker resolves each requested row and keeps the same retrieval order across batches.
+
+Use `--plan-followup --batch-cap 16` with `bench/check-csv-joint-rate.py` to include `nextBatchRows` in each unresolved group question. The field counts rows, even when a row has several unknown fields.
+
+Across the preceding ten flight masks with the visible-rate order, fixed batches of up to 16 requested 131,369 rows in 8,211 batches. Bounding each batch by the current decision thresholds requested **129,295 rows in 8,391 batches**. That saved 2,074 row lookups at the cost of 180 additional batches. The replay checks that the verdict was still open immediately before each final row, which also verifies the one-at-a-time stopping point for every group.
+
+```python
+cost = Counter()
+for mask in range(10):
+    for group in groups.values():
+        hidden = [(i, delay) for i, delay, _ in group if i % 10 == mask]
+        initial = sum(hit for i, _, hit in group if i % 10 != mask)
+        required = (len(group) + 9) // 10
+        if decide(initial, len(hidden), required) != "open":
+            continue
+        descending = initial * 10 >= len(group) - len(hidden)
+        order = sorted(hidden, key=lambda r: (-r[1] if descending else r[1], r[0]))
+        outcomes = {i: hit for i, _, hit in group}
+        yes, start = initial, 0
+        while decide(yes, len(order) - start, required) == "open":
+            need = required - yes
+            width = min(16, need, len(order) - start - need + 1)
+            batch = order[start:start + width]
+            yes += sum(outcomes[i] for i, _ in batch)
+            start += width
+            cost["adaptiveBatches"] += 1
+        last = outcomes[order[start-1][0]]
+        assert decide(yes-last, len(order)-start+1, required) == "open"
+        fixed, verdict = lookup_cost(order, outcomes, initial, required)
+        assert decide(yes, len(order)-start, required) == verdict
+        cost["exactRows"] += start
+        cost["fixedRows"] += fixed
+        cost["fixedBatches"] += (fixed+15)//16
+print(cost)
+assert cost == {"fixedRows": 131369, "fixedBatches": 8211, "exactRows": 129295, "adaptiveBatches": 8391}
+```
+
 #### How many scheduled flights departed late and arrived on time?
 
 Across 336,776 scheduled flights, **4,969** have recorded departure delays of 15 minutes or more and arrival delays of zero or less. A further 323,058 definitely miss at least one cutoff, leaving 8,749 unresolved. This puts the possible count between 4,969 and 13,718 over completions of the missing flags. The denominator here is the entire schedule, including flights that departed on time. A rate conditional on a late departure would require a different denominator.
