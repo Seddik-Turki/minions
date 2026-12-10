@@ -167,6 +167,18 @@ class JointRateTests(unittest.TestCase):
         multi = audit(io.StringIO("a,b\n1,x\n\n0,x\n"), [("a", "1")], 50, [])
         self.assertEqual(multi["rows"], 2)
 
+    def test_strict_width_refuses_to_drop_blank_records(self):
+        for newline in ("\n", "\r\n"):
+            stream = lambda rows: io.StringIO(newline.join(rows) + newline)
+            for read in (lambda f: audit(f, [("a", "1")], 50, [], strict_width=True),
+                         lambda f: checker["export_group_roster"](f, ["a"], strict_width=True)):
+                with self.assertRaises(ValueError):
+                    read(stream(["a,b", "1,x", "", "0,x"]))
+                read(stream(["a,b", "1,x", ",", "0,x"]))
+                read(stream(["a,b", '1,"first', '', 'last"']))
+            result = audit(stream(["a", "1", "", "", "0"]), [("a", "1")], 50, [], strict_width=True)
+            self.assertEqual((result["rows"], result["unknown"], result["verdict"]), (4, 2, "unresolved"))
+
     def test_error_intervals(self):
         data = "v,e\n5,0\n4,1\n6,1\n8,0.999999999999999999999999999999\n5,\n,2\n"
         report = audit(io.StringIO(data), [("v","5")], 50, [], at_most=[("v","7")], error_columns=[("v","e")])

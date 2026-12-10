@@ -112,18 +112,19 @@ def hashed_lines(stream, digest):
         yield line
 
 
-def records(reader, header):
+def records(reader, header, strict_width):
     for row in reader:
         if not row:
-            if len(header) != 1:
+            if len(header) == 1:
+                row = [""]
+            elif not strict_width:
                 continue
-            row = [""]
         if len(row) != len(header):
             raise ValueError(f"Wrong field count at line {reader.line_num}")
         yield row
 
 
-def export_group_roster(stream, group_by):
+def export_group_roster(stream, group_by, *, strict_width=False):
     if not group_by or len(set(group_by)) != len(group_by):
         raise ValueError("Roster export requires distinct --group-by columns")
     reader = csv.reader(stream, strict=True)
@@ -132,11 +133,11 @@ def export_group_roster(stream, group_by):
         if header.count(column) != 1:
             raise ValueError(f"Expected exactly one column named {column!r}")
     indices = [header.index(column) for column in group_by]
-    counts = Counter(tuple(row[i] for i in indices) for row in records(reader, header))
+    counts = Counter(tuple(row[i] for i in indices) for row in records(reader, header, strict_width))
     return sorted(counts.items())
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False, worker_batch=None, signed_zero=()):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False, worker_batch=None, signed_zero=(), strict_width=False):
     if worker_batch is not None and (worker_batch < 1 or review_id is None):
         raise ValueError("--worker-batch requires a positive width and --review-id")
     if decision_rows and review_id is None:
@@ -204,7 +205,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     total, groups = Counter(), defaultdict(Counter)
     review_keys = []
     batch_ids = defaultdict(list)
-    for row in records(reader, header):
+    for row in records(reader, header, strict_width):
         if id_index is not None:
             record_id = row[id_index]
             if not record_id or record_id in seen_ids:
@@ -336,6 +337,8 @@ def followup_plan(report, batch_cap=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file")
+    parser.add_argument("--strict-width", action="store_true",
+                        help="Reject blank records in multi-column CSVs instead of skipping them")
     parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--at-most", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--percent", help="Target percentage in steps of 0.01")
@@ -362,11 +365,11 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.export_group_roster:
         for name, value in vars(args).items():
-            if name not in {"csv_file", "group_by", "export_group_roster"} and value != parser.get_default(name):
-                parser.error("--export-group-roster takes only the CSV and --group-by columns")
+            if name not in {"csv_file", "group_by", "export_group_roster", "strict_width"} and value != parser.get_default(name):
+                parser.error("--export-group-roster takes only the CSV, --group-by columns and optional --strict-width")
         try:
             with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
-                print(json.dumps(export_group_roster(source, args.group_by), separators=(",", ":")))
+                print(json.dumps(export_group_roster(source, args.group_by, strict_width=args.strict_width), separators=(",", ":")))
         except (OSError, ValueError, csv.Error) as error:
             sys.exit(str(error))
         sys.exit(0)
@@ -397,7 +400,8 @@ if __name__ == "__main__":
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows, expected_groups=roster,
                            error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review,
-                           decision_rows=args.decision_rows, worker_batch=args.worker_batch, signed_zero=args.signed_zero)
+                           decision_rows=args.decision_rows, worker_batch=args.worker_batch, signed_zero=args.signed_zero,
+                           strict_width=args.strict_width)
         if args.plan_followup:
             result = followup_plan(result, args.batch_cap)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
