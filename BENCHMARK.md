@@ -50557,6 +50557,55 @@ assert (counts["candidates"], counts["top_two_ids"], counts["top_two_incomplete"
 print(dict(sorted(counts.items())), example)
 ```
 
+#### Can a worker reproduce a depth ranking as of an earlier date?
+
+A worker with a single catalog export can check whether its saved revisions predate a reporting cutoff. For each network and UTC event day, keep a row only when its saved `updated` timestamp is strictly before midnight UTC at the start of event day plus *D* days. Recompute the possible deepest-event IDs from those revisions and compare with the full export. This is a revision-availability check. Reconstructing the actual historical ranking would require the earlier versions of records updated after the cutoff.
+
+| D (days) | Eligible saved revisions | Groups with all rows | Groups with zero rows | Exact ID sets out of 414 | Full-export IDs missed | Extra candidate IDs |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 60 | 0 | 0 | 414 | 0 | 473 | 0 |
+| 90 | 6,138 | 224 | 21 | 381 | 34 | 11 |
+| 180 | 6,187 | 250 | 18 | 386 | 29 | 9 |
+| 365 | 6,245 | 289 | 13 | 391 | 23 | 8 |
+
+At 90 days, 157 groups matched even though some saved revisions were ineligible. A worker that needs to attest complete source coverage must track that distinction. For the `us` network on January 20, 2024, the 365-day filter returns `us6000m4wd` at 117.323 km (revision March 29, 2024). The full export instead returns `us6000m52p` at 607 km (revision February 10, 2025). The snapshot leaves the latter event’s earlier recorded depth unknown.
+
+Continue the depth-ranking replay:
+
+```python
+from datetime import date, timedelta
+
+def depth_candidates(rows):
+    intervals = [(e["id"], Decimal(e["depth"]), Decimal(e["depthError"])) for e in rows]
+    if not intervals:
+        return set()
+    floor = max(d - err for _, d, err in intervals)
+    return {i for i, d, err in intervals if d + err >= floor}
+
+for days in (60, 90, 180, 365):
+    total = Counter()
+    example = None
+    for (net, day), rows in sorted(groups.items()):
+        cutoff = date.fromisoformat(day) + timedelta(days=days)
+        assert all(e["updated"].endswith("Z") for e in rows)
+        eligible = [e for e in rows if date.fromisoformat(e["updated"][:10]) < cutoff]
+        actual = depth_candidates(rows)
+        visible = depth_candidates(eligible)
+        total["rows"] += len(eligible)
+        total["empty"] += not eligible
+        total["same"] += visible == actual
+        total["missed"] += len(actual - visible)
+        total["extra"] += len(visible - actual)
+        total["all_present"] += len(eligible) == len(rows)
+        if visible - actual and example is None:
+            example = (net, day, sorted(visible), sorted(actual))
+    expected = {60:(0,0,414,0,473,0), 90:(6138,224,21,381,34,11),
+                180:(6187,250,18,386,29,9), 365:(6245,289,13,391,23,8)}
+    fields = ("rows","all_present","empty","same","missed","extra")
+    assert tuple(total[k] for k in fields) == expected[days]
+    print(days, dict(sorted(total.items())), example)
+```
+
 #### When should six-hour workers send earthquake IDs to the coordinator?
 
 Suppose different workers hold the four six-hour UTC shifts of each network-day. The coordinator knows which shifts have events. With the same depth-error intervals as above, a shift working alone would retain every event whose upper endpoint reaches the shift's largest lower endpoint. Across the catalog those local lists contain 1,843 IDs, of which 473 survive the network-day comparison. For a day with only one occupied shift, both protocols return its candidate IDs immediately.
