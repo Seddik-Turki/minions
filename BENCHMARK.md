@@ -52343,6 +52343,69 @@ for (const [mode, replies] of Object.entries(packets)) {
 subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(comparison).encode(), check=True)
 ```
 
+### Should a worker group consecutive citations in discovery order?
+
+Scan the 515 source pages by archive path, visit links in document order, and keep the first occurrence of each destination. Preserve that sequence within each of the 12 destination-directory replies. The resulting 21,714 citations form 9,584 runs of consecutive filenames. Sending a single citation as `filename#fragment` and grouping runs of two or more gave the smallest reply total among six tested policies. The receiver recovers the ordered destinations from the replies alone.
+
+| Minimum consecutive citations needed to group a filename | Reply tokens |
+| --- | ---: |
+| 1 | 190,854 |
+| 2 | 168,263 |
+| 3 | 168,751 |
+| 4 | 170,414 |
+| 8 | 175,808 |
+| Never | 206,571 |
+
+Leaving singletons in the literal format saved 22,591 tokens compared with wrapping every run as a group. The threshold of two saved 38,308 tokens compared with repeating the filename on every citation. These figures cover compact JSON bodies with a final LF, tokenized once per directory. Discovery order here is deterministic archive traversal, not measured parallel worker completion order.
+
+Continue the pinned standard-library archive scan with the absolute `js-tiktoken` 1.0.21 directory as the second argument. Python preserves the first insertion order of the scan's destination counter.
+
+```python
+import json, subprocess
+from itertools import groupby
+by_directory = defaultdict(list)
+for path, fragment in tickets:
+    directory, name = posixpath.split(path.removeprefix("python-3.12.0-docs-html/"))
+    by_directory[directory].append((name, fragment))
+packets = {}
+run_count = sum(sum(1 for _ in groupby(rows, key=lambda row: row[0]))
+                for rows in by_directory.values())
+assert run_count == 9584
+for threshold in (1, 2, 3, 4, 8, None):
+    bodies = []
+    for directory, rows in sorted(by_directory.items()):
+        items = []
+        for name, run in groupby(rows, key=lambda row: row[0]):
+            fragments = [frag for _, frag in run]
+            if threshold is not None and len(fragments) >= threshold:
+                items.append([name, fragments])
+            else:
+                items.extend(name + "#" + frag for frag in fragments)
+        body = json.dumps([directory, items], ensure_ascii=False, separators=(",", ":")) + "\n"
+        scope, received = json.loads(body)
+        decoded = []
+        for item in received:
+            if isinstance(item, str):
+                decoded.append(tuple(item.split("#", 1)))
+            else:
+                name, fragments = item
+                decoded.extend((name, frag) for frag in fragments)
+        assert scope == directory and decoded == rows
+        bodies.append(body)
+    packets[str(threshold)] = bodies
+counter = r"""
+const enc = require(process.argv[1]).getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const [threshold, bodies] of Object.entries(packets)) {
+  const total = bodies.reduce((n,b) => n + enc.encode(b).length, 0);
+  const expected = {1:190854, 2:168263, 3:168751, 4:170414, 8:175808, None:206571};
+  require('node:assert/strict').equal(total, expected[threshold]);
+  console.log(threshold, total);
+}
+"""
+subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(packets).encode(), check=True)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
