@@ -11758,6 +11758,59 @@ print(total)
 print(next(e for e in examples if set(e[1]).isdisjoint(e[2])))
 ```
 
+### Which peak hours can a coordinator certify if one transit worker times out?
+
+Assume the coordinator has route trip totals from the active roster, three complete worker histograms, and a known service-day hour range of 0 through 26. It can count the missing trips for each route by subtraction. Without any finer information about their times, a candidate hour can share first place if assigning every missing trip there brings it level with the strongest rival. It is guaranteed to share first place if it still holds the lead or ties after every missing trip goes to its strongest rival. These bounds include ties at equality.
+
+Across 183 routes and four possible single-worker outages, treating the available counts as final gives the wrong winner set in 573 of 732 cases. The bounds settle the exact set in 12 cases, all with zero trips on the missing worker. Four more cases guarantee at least one winner while leaving ties open. In 708 cases every one of the 27 hours remains individually possible given only these inputs. This does not imply they could all tie simultaneously.
+
+For example, with worker 3 absent (zero-based), route 114 has one unaccounted trip. Hour 9 must be a peak. Hours 11, 12, 13, 14 and 16 could each tie it. Reporting hour 9 as the sole winner would claim more than the surviving evidence supports.
+
+Continue the preceding replay. The full histogram is used only to grade the verdicts. The final check independently enumerates completions for three-hour fixtures, including zero missing trips and equality at the boundary.
+
+```python
+def peak_bounds(live, missing, hours):
+    possible, guaranteed = set(), set()
+    for h in hours:
+        rival = max(live[k] for k in hours if k != h)
+        if live[h] + missing >= rival:
+            possible.add(h)
+        if live[h] >= rival + missing:
+            guaranteed.add(h)
+    return possible, guaranteed
+
+hours = range(27)
+roster = Counter(trips.values())
+stats = Counter()
+examples = {}
+for route, groups in sorted(parts.items()):
+    for absent in range(4):
+        live = sum((group for i, group in enumerate(groups) if i != absent), Counter())
+        missing = roster[route] - live.total()
+        possible, guaranteed = peak_bounds(live, missing, hours)
+        actual = leaders(truth[route])
+        assert guaranteed <= actual <= possible
+        stats["cases"] += 1
+        stats["empty_shard"] += missing == 0
+        stats["exact"] += possible == guaranteed
+        stats["some_guaranteed"] += bool(guaranteed)
+        stats["all_possible"] += len(possible) == len(hours)
+        stats["wrong_if_live_only"] += leaders(live) != actual
+        if guaranteed and missing and possible != guaranteed:
+            examples.setdefault("tie_open", (route, absent, missing, sorted(guaranteed), sorted(possible)))
+print(stats, examples)
+
+from itertools import product
+for counts in product(range(3), repeat=3):
+    live = Counter(dict(enumerate(counts)))
+    for missing in range(4):
+        completions = []
+        for placed in product(range(3), repeat=missing):
+            final = [live[h] + placed.count(h) for h in range(3)]
+            completions.append({h for h in range(3) if final[h] == max(final)})
+        assert peak_bounds(live, missing, range(3)) == (set.union(*completions), set.intersection(*completions))
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
