@@ -20,6 +20,15 @@ test('price audit export preserves nested charges and exact catalog keys', async
   const pass = run('--expected-catalog-sha256',pin,'catalog','demo');
   assert.equal(pass.status,0,pass.stderr);
   assert.equal(pass.stdout,JSON.stringify(['demo',[['A/B',true,cost],['a/b',null,null]]])+'\n');
+  const one = run('--model-key','A/B','--expected-catalog-sha256',pin,'catalog','demo');
+  assert.equal(one.status,0,one.stderr);
+  assert.equal(one.stdout,JSON.stringify(['demo',[['A/B',true,cost]]])+'\n');
+  for (const key of ['A/b','toString']) {
+    const absent = run('--model-key',key,'catalog','demo');
+    assert.equal(absent.status,1);
+    assert.equal(absent.stdout,'');
+    assert.match(absent.stderr,/Unknown catalog model key/);
+  }
   assert.equal(run('catalog','empty').stdout,'["empty",[]]\n');
   for (const args of [['catalog','toString'],['--expected-catalog-sha256','0'.repeat(64),'catalog','demo']]) {
     const fail = run(...args);
