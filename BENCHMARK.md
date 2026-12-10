@@ -11673,6 +11673,91 @@ Two independent NVIDIA Nemotron calls received the same question and the same te
 
 The `--samples-repo` [replay](bench/survey-linguist-extensions.py) groups regular files by Git blob ID across language directories. For file-level labels, preserve the path and applicable repository overrides when reusing a classification for repeated content.
 
+### Can four transit workers recover every route's busiest departure hour?
+
+On the pinned MBTA schedule for Monday, December 7, 2026, 17,922 active trips start on 183 routes. Count each trip once at the departure time of its lowest numbered stop sequence. Keep service-day hours as written: the largest observed start hour is 26. This measures scheduled trip starts. It provides no passenger counts or observed departures.
+
+Split trips into four disjoint sets by the CRC-32 of their UTF-8 trip ID modulo four. On 110 routes several hours tie for the most starts. If each worker sends only its local busiest hours, even the union of all four candidate lists misses at least one true winner on 40 routes. On five it misses every winner. Route 201 illustrates the issue: hour 6 leads with six starts overall and appears in none of the four local winner lists.
+
+Sending each worker's nonzero `[route,hour,count]` rows recovers every route's full histogram, including all ties. Across four compact JSON replies with one final LF each, 8,526 count rows take **113,994 UTF-8 bytes**, compared with **471,306 bytes** for one `[route,trip,hour]` row per trip. The smaller replies answer the count question; identifying a particular trip afterwards requires access to the source roster. Both byte counts cover reply bodies only.
+
+Pass the pinned MBTA ZIP path as the sole argument. The replay applies calendar exceptions, reconstructs the counts from serialized worker replies, and checks them against the direct trip tally.
+
+```python
+import csv, hashlib, io, sys, zipfile, zlib
+from collections import Counter, defaultdict
+from pathlib import Path
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+date = "20261207"
+with zipfile.ZipFile(feed) as z:
+    def rows(name):
+        with z.open(name + ".txt") as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
+            yield from csv.DictReader(text)
+    active = {r["service_id"] for r in rows("calendar") if r["start_date"] <= date <= r["end_date"]
+              and r["monday"] == "1"}
+    for r in rows("calendar_dates"):
+        if r["date"] == date:
+            if r["exception_type"] == "1":
+                active.add(r["service_id"])
+            else:
+                assert r["exception_type"] == "2"
+                active.discard(r["service_id"])
+    trips = {r["trip_id"]: r["route_id"] for r in rows("trips") if r["service_id"] in active}
+    first = {}
+    for r in rows("stop_times"):
+        trip = r["trip_id"]
+        if trip in trips:
+            seq = int(r["stop_sequence"])
+            if trip not in first or seq < first[trip][0]:
+                first[trip] = (seq, r["departure_time"])
+assert first.keys() == trips.keys()
+parts = defaultdict(lambda: [Counter() for _ in range(4)])
+truth = defaultdict(Counter)
+for trip, (_, clock) in first.items():
+    hour = int(clock.split(":")[0])
+    shard = zlib.crc32(trip.encode()) % 4
+    parts[trips[trip]][shard][hour] += 1
+    truth[trips[trip]][hour] += 1
+
+def leaders(hist):
+    return {h for h, n in hist.items() if n == max(hist.values())}
+tally = Counter()
+examples = []
+for route, hist in sorted(truth.items()):
+    rebuilt = sum(parts[route], Counter())
+    assert rebuilt == hist
+    peak = leaders(hist)
+    local = set().union(*(leaders(part) for part in parts[route]))
+    tally["ties"] += len(peak) > 1
+    tally["lost"] += bool(peak-local)
+    tally["all_lost"] += not (peak & local)
+    if peak-local:
+        examples.append((route, sorted(peak), sorted(local), max(hist.values())))
+print(len(trips), len(truth), max(max(h) for h in truth.values()), tally)
+
+import json
+def wire(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+total = Counter()
+decoded = defaultdict(Counter)
+for shard in range(4):
+    raw_rows = sorted([route, trip, int(first[trip][1].split(":")[0])]
+                      for trip, route in trips.items() if zlib.crc32(trip.encode()) % 4 == shard)
+    cells = sorted([route, hour, n] for route, group in parts.items()
+                   for hour, n in group[shard].items())
+    packet = wire(cells)
+    total["tripBytes"] += len(wire(raw_rows))
+    total["histogramBytes"] += len(packet)
+    total["cells"] += len(cells)
+    for route, hour, n in json.loads(packet):
+        decoded[route][hour] += n
+assert decoded == truth
+print(total)
+print(next(e for e in examples if set(e[1]).isdisjoint(e[2])))
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
