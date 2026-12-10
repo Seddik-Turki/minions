@@ -2085,6 +2085,15 @@ test('provider catalog refreshes report material limit, modality and docs change
   assert.match(malformed.stderr,/invalid JSON/);
   assert.doesNotMatch(malformed.stderr,/payload-marker|at file:/);
   assert.equal(await readFile(file,'utf8'),snapshot);
+  const aliases={zero:model('same'),charged:model('same',{cost:{input:0,output:1}})};
+  for(const entries of [Object.entries(aliases),Object.entries(aliases).reverse()]) {
+    await writeFile(state,JSON.stringify({catalog:{lab:{id:'lab',models:Object.fromEntries(entries)}}}));
+    const rejected=spawnSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
+    assert.equal(rejected.status,1);
+    assert.equal(rejected.stdout,'');
+    assert.ok(rejected.stderr.includes('conflicting free tool eligibility for ["lab","same"]'));
+    assert.equal(await readFile(file,'utf8'),snapshot);
+  }
   const repriced=await refresh({catalog:{lab:{id:'lab',models:{a:model('a',{cost:{input:1,output:1}})}}}});
   assert.deepEqual(repriced.removed.map(row=>row.model),['a','b']);
   const empty=await refresh({catalog:{lab:{id:'lab',models:{}}}});

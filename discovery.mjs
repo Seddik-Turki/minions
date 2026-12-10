@@ -181,16 +181,20 @@ export async function advertisedFreeModels() {
     throw error;
   }
   validateCatalog(catalog);
-  const models=[];
+  // Catalog keys can be aliases; routing identifies a model by its provider and embedded model ID.
+  const byId=new Map();
   for(const p of Object.values(catalog)) {
     for(const model of Object.values(p.models)) {
-      if(model.tool_call!==true || !zeroCost(model.cost)) continue;
-      models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
-        contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
+      const key=JSON.stringify([p.id,model.id]);
+      const eligible=model.tool_call===true && zeroCost(model.cost);
+      if(byId.has(key) && Boolean(byId.get(key))!==eligible) {
+        throw Error('Provider catalog has conflicting free tool eligibility for '+key);
+      }
+      byId.set(key,eligible ? {provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
+        contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)} : null);
     }
   }
-  // One row per provider/model (the catalog keys models by name, and two keys could share an id).
-  const unique=[...new Map(models.map(m=>[JSON.stringify([m.provider,m.model]),m])).values()];
+  const unique=[...byId.values()].filter(Boolean);
   return classifySnapshot({observedAt:new Date().toISOString(),source,models:unique.sort((a,b)=>a.provider.localeCompare(b.provider)||a.model.localeCompare(b.model))});
 }
 
