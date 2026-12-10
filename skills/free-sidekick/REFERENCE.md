@@ -9,6 +9,12 @@ Read this only when you need a detail the short skill does not cover.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
+## Reviewing a release tarball
+
+From the Minions package directory, run `python bench/compare-tar-members.py BEFORE.tgz AFTER.tgz --prefix package/node_modules/` with Python 3.11 or newer. Omit the prefix for an archive-wide comparison. Check the two member counts before dispatch, since an unmatched prefix gives an empty queue. Keep the archive digests, prefix and full member names with the assignment so a later reply can be checked against the same inputs.
+
+For an addition, supply the new member. For a removal, supply the old member. For a changed content digest, supply the two versions or their diff and ask the worker to cite the changed lines. For a mode or link-target change, give the worker the old and new metadata from the archives; the queue names only the fields that changed. Map the reply back to the full member name when several packages contain the same basename.
+
 ## Worker outage recovery
 
 Read [Worker recovery](WORKER-RECOVERY.md) for assignment choices, workload estimates, retry sizes, threshold decisions, global leaders, pooled percentiles and distinct-ID rankings. The same guide is available at `sidekick://guides/worker-recovery`. The guide links the packaged replay and pinned input.
