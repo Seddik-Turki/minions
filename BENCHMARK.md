@@ -79777,3 +79777,77 @@ assert Counter((k[-1],v) for k,v in wrong.items()) == Counter((k[-1],v) for k,v 
 outline_table_target = outline_table(target)
 assert {k for k,v in wrong.items() if v != outline_table_target[k]} == {a,b}
 ```
+
+#### Can an unchanged heading outline hide a changed documentation example?
+
+On the Python 3.12.0 to 3.12.1 upgrade, the sequence of main-content preformatted blocks changed on **29 of 515 shared pages**. A worker dispatched only to pages whose heading text or levels changed would miss **23 of those 29**. Comparing only the number of blocks would miss 19. In the enum HOWTO, for example, block 38 now imports `dataclass` and `field` before using them. Both the heading outline and the number of blocks stayed the same.
+
+For a text-only review, the old manual has 5,395 block occurrences and the target has 5,352. Within each page, match exact decoded block text with multiplicity, consuming each old occurrence at most once. Across the entire target this leaves **48 block occurrences to inspect**, all with distinct text. This queue includes additions and replacement text. Deleted examples, changes in order, and changes in the surrounding explanation are different review objectives and require additional checks. The replay counts all main-content `pre` elements, including shell transcripts and grammar listings. It preserves whitespace and performs no execution.
+
+Run from the repository root with the two pinned HTML archives in release order.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+Inventory = runpy.run_path("bench/audit-html-headings.py")["HeadingInventory"]
+
+class Examples(Inventory):
+    def __init__(self):
+        super().__init__("main")
+        self.blocks = []
+        self.parts = None
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag == "pre" and self.stack[-1][1] is not None:
+            assert self.parts is None
+            self.parts = []
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "pre" and self.parts is not None:
+            self.blocks.append("".join(self.parts))
+            self.parts = None
+        super().handle_endtag(tag)
+
+def snapshot(path, digest):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
+    pages = {}
+    with ZipFile(path) as z:
+        for n in z.namelist():
+            if not n.endswith(".html"):
+                continue
+            page = n.partition("/")[2]
+            parser = Examples()
+            parser.feed(z.read(n).decode("utf-8"))
+            parser.close()
+            assert parser.parts is None and page not in pages
+            pages[page] = ([(e["level"],e["text"]) for e in parser.entries], parser.blocks)
+    return pages
+
+old = snapshot(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = snapshot(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+same_headings = {p for p in old.keys() & new.keys() if old[p][0] == new[p][0]}
+changed = {p for p in old.keys() & new.keys() if old[p][1] != new[p][1]}
+print("shared, same headings, changed blocks, missed",len(old.keys() & new.keys()),
+      len(same_headings),len(changed),len(changed & same_headings))
+print("same-count changes",sum(len(old[p][1]) == len(new[p][1]) for p in changed))
+added = Counter()
+for p, (_, blocks) in new.items():
+    added.update(Counter(blocks) - Counter(old.get(p, ([],[]))[1]))
+print("total old/new blocks, unmatched new occurrences, distinct text",
+      sum(len(v[1]) for v in old.values()),sum(len(v[1]) for v in new.values()),
+      added.total(),len(added))
+page = "howto/enum.html"
+assert page in changed & same_headings
+assert len(old[page][1]) == len(new[page][1])
+assert old[page][1][37].startswith(">>> @dataclass\n")
+assert new[page][1][37].startswith(">>> from dataclasses import dataclass, field\n")
+```
