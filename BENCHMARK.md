@@ -44247,6 +44247,87 @@ for metric in (sizes, tokens):
           sum(min(a,b) for a,b in metric))
 ```
 
+#### How should four workers split a shared dependency-change table?
+
+Each worker receives its own dictionary and the indices needed for its assigned importers. Split the affected importer paths as evenly as possible by count and charge only nonempty packets. Across the same 26 upgrades, 24 had work; each layout produced 96 worker packets. Every layout reconstructed the same 740 reports and 5,626 changed entries.
+
+| Assignment rule | Total body tokens | Largest worker packet | Sum of per-upgrade largest packets |
+| --- | ---: | ---: | ---: |
+| Consecutive blocks of sorted importer paths | 107,257 | 4,246 | 36,952 |
+| Round-robin over the same sorted paths | 154,577 | 4,266 | 44,264 |
+| Greedy assignment by projected packet bytes | 133,897 | 3,854 | 37,513 |
+
+Consecutive blocks used 47,320 fewer tokens than round-robin under identical per-worker report counts. A shared entry is paid for once within a packet and again if a different worker needs it. The greedy rule reduced the largest single packet by 392 tokens relative to consecutive blocks, while increasing the total by 26,640. It considers importers with the most changed entries first, then minimizes the largest projected byte count and breaks ties by total bytes and worker index. This rule assumes the coordinator already has the deltas when assigning work. The path-only rules need just the importer roster to make the assignment.
+
+Continue the shared-table token replay. Counts cover the self-contained JSON bodies with final LF, excluding routing or prompt overhead.
+
+```python
+def worker_packet(names, literal):
+    table, indices, roster = [], {}, {}
+    for name in sorted(names):
+        roster[name] = []
+        for row in literal[name]:
+            entry = tuple(row)
+            if entry not in indices:
+                indices[entry] = len(table)
+                table.append(row)
+            roster[name].append(indices[entry])
+    return body([table, roster])
+
+def worker_names(literal, policy):
+    names = sorted(literal)
+    groups = [[] for _ in range(4)]
+    capacity, extra = divmod(len(names), 4)
+    limits = [capacity + (i < extra) for i in range(4)]
+    if policy == "contiguous":
+        start = 0
+        for i, limit in enumerate(limits):
+            groups[i] = names[start:start+limit]
+            start += limit
+    elif policy == "cyclic":
+        groups = [names[i::4] for i in range(4)]
+    else:
+        sizes = [0] * 4
+        for name in sorted(names, key=lambda n: (-len(literal[n]), n)):
+            choices = []
+            for i, group in enumerate(groups):
+                if len(group) < limits[i]:
+                    new_size = len(worker_packet(group + [name], literal).encode())
+                    projected = sizes.copy()
+                    projected[i] = new_size
+                    choices.append((max(projected), sum(projected), i, new_size))
+            _, _, i, sizes_new = min(choices)
+            groups[i].append(name)
+            sizes[i] = sizes_new
+    assert list(map(len, groups)) == limits
+    return groups
+
+for policy in ("contiguous", "cyclic", "projected-bytes"):
+    batches = []
+    for plain, _ in messages:
+        literal = json.loads(plain)
+        packets = []
+        restored = {}
+        for names in worker_names(literal, policy):
+            if names:
+                wire = worker_packet(names, literal)
+                table, roster = json.loads(wire)
+                assert restored.keys().isdisjoint(roster)
+                restored.update({p:[table[i] for i in ids] for p, ids in roster.items()})
+                packets.append(wire)
+        assert restored == literal
+        batches.append(packets)
+    proc = subprocess.run(["node","-e",counter], input=json.dumps(batches),
+                          text=True, capture_output=True, check=True)
+    costs = json.loads(proc.stdout)
+    peaks = [max(c, default=0) for c in costs]
+    measured = (sum(map(len, costs)), sum(map(sum, costs)), max(peaks), sum(peaks))
+    expected = {"contiguous":(96,107257,4246,36952), "cyclic":(96,154577,4266,44264),
+                "projected-bytes":(96,133897,3854,37513)}
+    assert measured == expected[policy]
+    print(policy, *measured)
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
