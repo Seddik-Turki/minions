@@ -1,0 +1,59 @@
+{
+  "task": "For job B only, report the tag printed by npm, the tag sent in its PUT, and whether public registry persistence is established. Cite the relevant terminal:N lines. Use the capture reader.",
+  "terminalOutput": "fixture receiver=loopback-only persistence=discard-after-ack\njob=A npm=11.0.0 manifestTag=next exit=1 uploads=0\njob=B npm=11.1.0 manifestTag=next cliTag=absent\njob=B npm notice Publishing with tag latest and default access\njob=C npm notice Publishing with tag canary and default access\njob=C PUT /t {\"dist-tags\":{\"canary\":\"1.0.0-beta.1\"}}\njob=B PUT /t {\"dist-tags\":{\"next\":\"1.0.0-beta.1\"}}\njob=B HTTP 201 exit=0",
+  "delegationId": "e542b194-5719-4346-904c-51565d7c4f74",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "**Job B**\n\n| Item | Value | Source |\n|------|-------|--------|\n| Tag printed by npm | `latest` (the notice says “Publishing with tag **latest**”) | terminal:4 |\n| Tag sent in the PUT request | `next` (the PUT payload contains `\"dist-tags\":{\"next\":\"1.0.0‑beta.1\"}`) | terminal:7 |\n| Public‑registry persistence established? | **No** – the fixture is run with `persistence=discard-after-ack`, meaning the registry does **not** keep data after acknowledgement. | terminal:1 |",
+  "attempts": [
+    {
+      "delegationId": "e542b194-5719-4346-904c-51565d7c4f74",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 3,
+      "inputTokens": 1741,
+      "outputTokens": 461,
+      "usageComplete": true,
+      "tools": [
+        "read_file",
+        "search_text"
+      ],
+      "httpAttempts": 3,
+      "rateLimits": {
+        "observedAt": "2026-12-10T09:41:57.490Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 997,
+          "resetAt": "2026-12-10T09:46:16.690Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 5877,
+          "resetAt": "2026-12-10T09:42:13.412Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 2005
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "delegationId": "e542b194-5719-4346-904c-51565d7c4f74",
+    "turn": 1,
+    "model": "openai/gpt-oss-120b",
+    "taskKind": "terminal",
+    "verdict": "accepted"
+  },
+  "assessment": "All three requested facts and line references match the synthetic capture. The quoted version on line 7 uses a nonbreaking hyphen in the answer. Exact quotation was not requested."
+}

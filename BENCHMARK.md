@@ -19175,6 +19175,12 @@ Run `python bench/replay-npm-publish-tags.py minions-npm-11.0.0.tgz minions-npm-
 
 To test precedence, add `--conflicting-tags` to the replay. It adds two cases per release, with the same prerelease package. With manifest tag `next` and CLI tag `canary`, both npm versions print and send `canary`. Reversing the two values makes both print and send `next`. The explicit CLI tag wins in all four cases. Comparing both directions distinguishes precedence from a fixed preference for either spelling.
 
+#### Can a worker distinguish npm's printed tag from the captured upload?
+
+In one live Minions trial, a worker read an eight-line synthetic transcript with interleaved jobs. The host asked about job B only. Groq's `openai/gpt-oss-120b` reported `latest` from the npm notice (line 4), `next` from the job B upload (line 7), and cited the loopback receiver's discard policy (line 1) to explain why public persistence was unverified. The answer kept the neighboring job C upload separate. All three citations matched the supplied lines. The answer used a nonbreaking hyphen in the quoted version string, so an exact-byte quotation check would need the original line.
+
+The saved receipt is `bench/receipts/npm-publish-notice-wire.json`. The worker used read_file and search_text, with three requests, 1,741 input tokens and 461 output tokens. The host accepted the answer after checking the capture. This trial tested attribution on synthetic evidence. It included no measured direct-host baseline.
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
