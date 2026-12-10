@@ -7,6 +7,21 @@ import unittest
 
 
 class RollingWindowEvidenceTest(unittest.TestCase):
+    def test_arrival_last_seen_is_scoped_to_observed_range(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.csv"
+            path.write_text("y,m,k\n2025,12,A\n2026,2,A\n2026,1,B\n2026,2,A\n")
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "y", "--month", "m", "--key", "k", "--start", "2025-12",
+                   "--through", "2026-02", "--arrivals"]
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual(result.pop("events"), [
+                {"month": "2026-01", "key": "B", "lastSeen": None},
+                {"month": "2026-02", "key": "A", "lastSeen": "2025-12"}])
+            self.assertEqual((result["firstSeen"], result["returning"]), (1, 1))
+            self.assertEqual(json.loads(subprocess.check_output(cmd + ["--summary"])), result)
+            self.assertEqual(subprocess.run(cmd + ["--absent-months", "1"], capture_output=True).returncode, 2)
+
     def test_changed_keys_have_one_source_record_per_observed_month(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "history.csv"

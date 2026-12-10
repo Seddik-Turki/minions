@@ -57,6 +57,30 @@ def read_periods(path, year_field, month_field, key_fields, start, width, eviden
     return periods, first_lines, first
 
 
+def arrival_report(args, width):
+    periods, _, first = read_periods(args.csv_file, args.year, args.month, args.key,
+                                     args.start, width, False, args.require_nonblank)
+    last = dict.fromkeys(periods[0], 0)
+    first_seen = returning = 0
+    events = []
+    for offset in range(1, len(periods)):
+        for key in sorted(periods[offset] - periods[offset - 1]):
+            prior = last.get(key)
+            if prior is None:
+                first_seen += 1
+            else:
+                returning += 1
+            if not args.summary:
+                events.append({"month": month_label(first + offset), "key": key,
+                               "lastSeen": None if prior is None else month_label(first + prior)})
+        last.update(dict.fromkeys(periods[offset], offset))
+    report = {"start": args.start, "through": args.through, "keyColumns": args.key,
+              "firstSeen": first_seen, "returning": returning}
+    if not args.summary:
+        report["events"] = events
+    return report
+
+
 def alert_report(args, width):
     periods, _, first = read_periods(args.csv_file, args.year, args.month, args.key, args.start,
                                     width, False, args.require_nonblank)
@@ -191,6 +215,8 @@ if __name__ == "__main__":
     parser.add_argument("--start", required=True, metavar="YYYY-MM", help="first month of the older window")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--through", metavar="YYYY-MM", help="last observed month for an absence-alert report")
+    parser.add_argument("--arrivals", action="store_true",
+                        help="with --through, classify keys absent the preceding month; --start seeds history")
     parser.add_argument("--absent-months", type=int, help="consecutive absent months to trigger an alert")
     parser.add_argument("--followup-months", type=int, help="months after each alert in which to check for a return")
     parser.add_argument("--count-alert-keys", action="store_true",
@@ -216,11 +242,17 @@ if __name__ == "__main__":
             parser.error("--through must be YYYY-MM")
         year, month = map(int, args.through.split("-"))
         width = (year-first_year)*12 + month-first_month
-        if first_year < 1 or width < 0 or min(args.absent_months or 0, args.followup_months or 0) < 1:
+        if args.arrivals and (args.absent_months is not None or args.followup_months is not None or args.count_alert_keys):
+            parser.error("--arrivals does not take absence-alert options")
+        if first_year < 1 or width < 0:
+            parser.error("expected an ordered month range within years 0001 through 9999")
+        if not args.arrivals and min(args.absent_months or 0, args.followup_months or 0) < 1:
             parser.error("alert mode needs an ordered month range and positive --absent-months and --followup-months")
         if (args.evidence or args.count_continuing_by or args.member_changes_by
                 or args.min_active_months != 1 or len(set(args.key)) != len(args.key)):
             parser.error("alert mode requires distinct keys and does not accept rolling-window report options")
+    elif args.arrivals:
+        parser.error("--arrivals requires --through")
     elif args.count_alert_keys:
         parser.error("--count-alert-keys requires --through")
     elif args.absent_months is not None or args.followup_months is not None:
@@ -228,7 +260,9 @@ if __name__ == "__main__":
     elif first_year < 1 or not 1 <= args.months <= (9999-first_year)*12 + 12-first_month:
         parser.error("expected a positive window length with both windows inside years 0001 through 9999")
     try:
-        if args.through:
+        if args.arrivals:
+            result = arrival_report(args, width)
+        elif args.through:
             result = alert_report(args, width)
         else:
             result = compare(args.csv_file, args.year, args.month, args.key, args.start, args.months,
