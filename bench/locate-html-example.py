@@ -2,9 +2,56 @@
 import argparse
 import hashlib
 from html.parser import HTMLParser
+from io import TextIOWrapper
 import json
 import re
 from zipfile import BadZipFile, ZipFile
+
+
+class PageTitle(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.in_title = False
+        self.done = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "body":
+            self.done = True
+        if tag == "title" and not self.done:
+            self.in_title = True
+
+    def handle_endtag(self, tag):
+        if tag in ("title", "head"):
+            self.in_title = False
+            self.done = True
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.parts.append(data)
+
+
+def find_title(raw, title):
+    wanted = " ".join(title.split())
+    if not wanted:
+        raise ValueError("Expected a nonempty page title")
+    candidates = []
+    seen = set()
+    with ZipFile(raw) as archive:
+        for info in archive.infolist():
+            if not info.filename.lower().endswith(".html"):
+                continue
+            if info.filename in seen:
+                raise ValueError(f"Repeated HTML member: {info.filename}")
+            seen.add(info.filename)
+            parser = PageTitle()
+            with archive.open(info) as source, TextIOWrapper(source, encoding="utf-8-sig") as text:
+                while not parser.done and (chunk := text.read(8192)):
+                    parser.feed(chunk)
+            parser.close()
+            if " ".join("".join(parser.parts).split()) == wanted:
+                candidates.append(info.filename)
+    return {"title": wanted, "candidates": sorted(candidates)}
 
 
 class Sessions(HTMLParser):
@@ -81,13 +128,19 @@ def lookup(raw, member, block, position):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive")
-    cli.add_argument("member", help="exact archive member path")
+    cli.add_argument("member", nargs="?", help="exact archive member path")
     cli.add_argument("block", type=int, nargs="?", help="one-based interactive block number")
     cli.add_argument("prompt", type=int, nargs="?", help="one-based prompt number within the block")
     cli.add_argument("--expect-archive-sha256", metavar="HEX")
     cli.add_argument("--find-saved", metavar="JSON", help="locate matching saved command and response lines")
+    cli.add_argument("--find-title", metavar="TITLE", help="list HTML member paths matching the full page title")
     args = cli.parse_args()
-    if args.find_saved is None and (args.block is None or args.prompt is None):
+    if args.find_title is not None:
+        if args.member is not None or args.find_saved is not None:
+            cli.error("--find-title takes only the archive and page title")
+    elif args.member is None:
+        cli.error("provide an exact member path")
+    elif args.find_saved is None and (args.block is None or args.prompt is None):
         cli.error("provide block and prompt, or --find-saved JSON")
     if args.find_saved is not None and (args.block is not None or args.prompt is not None):
         cli.error("--find-saved cannot be combined with block or prompt")
@@ -102,7 +155,9 @@ def main():
                 if digest.hexdigest() != args.expect_archive_sha256.lower():
                     raise ValueError("Archive SHA-256 differs from the expected digest")
                 raw.seek(0)
-            if args.find_saved is None:
+            if args.find_title is not None:
+                result = find_title(raw, args.find_title)
+            elif args.find_saved is None:
                 result = lookup(raw, args.member, args.block, args.prompt)
             else:
                 with open(args.find_saved, encoding="utf-8-sig") as saved:

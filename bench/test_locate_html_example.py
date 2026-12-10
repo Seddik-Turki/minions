@@ -50,3 +50,20 @@ class ExampleLookupTest(unittest.TestCase):
         for name, count in (("absent", 0), ("p", 2)):
             with self.assertRaisesRegex(ValueError, f"found {count}"):
                 lookup(data, name, 1, 1)
+
+    def test_find_title_lists_all_matching_paths(self):
+        data = io.BytesIO()
+        with ZipFile(data, "w") as archive:
+            for name in ("z/index.html", "a/index.HTML"):
+                archive.writestr(name, "<head><title>A &amp;   B</title></head>")
+            archive.writestr("only-body.html", "<body><svg><title>A &amp; B</title></svg></body>")
+        find = module["find_title"]
+        self.assertEqual(find(data, " A & B ")["candidates"], ["a/index.HTML", "z/index.html"])
+        self.assertEqual(find(data, "A")["candidates"], [])
+        with self.assertRaises(ValueError):
+            find(data, "  ")
+        with ZipFile(data, "a") as archive, warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            archive.writestr("a/index.HTML", "")
+        with self.assertRaisesRegex(ValueError, "Repeated HTML member"):
+            find(data, "A & B")
