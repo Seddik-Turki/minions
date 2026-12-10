@@ -59994,6 +59994,66 @@ print(sorted(counts.items()))
 print(sorted(relabel.items()))
 ```
 
+### Can two installed copies of a package share one source review?
+
+Both pinned npm releases contained 210 installation roots for 192 distinct package name/version pairs. Thirteen pairs appeared more than once. Within each repeated pair, every copy had the same relative regular-file names and SHA-256 digests, even when nested dependencies were included. A coordinator that checks this equality can assign one content review per pair and skip **204 duplicate regular-file reads per release**, counting each file under its own installation root and excluding nested `node_modules/` from that count.
+
+Location still matters for a worker asked to cite a dependency. For seven combinations of repeated package and declared dependency, walking up from each installation found the same dependency version at different archive paths. Four came from `tar@7.4.3` alone, covering `chownr`, `minizlib`, `mkdirp` and `yallist`. Reuse the source findings and resolve the citation from the installation named in the task. The replay checks ancestor `node_modules` directories for manifest-declared dependency names. It does not execute imports or evaluate package exports.
+
+Run after the pinned npm archive loader above.
+
+```python
+from collections import defaultdict
+import re
+root_manifest = re.compile(r"(?:^package|.*/node_modules/(?:@[^/]+/)?[^/]+)/package\.json")
+for filename in sys.argv[1:]:
+    with tarfile.open(filename) as archive:
+        files = {m.name: m for m in archive if m.isfile()}
+        groups = defaultdict(list)
+        for path, member in files.items():
+            if root_manifest.fullmatch(path):
+                pkg = json.load(archive.extractfile(member))
+                groups[pkg["name"], pkg["version"]].append(path.rsplit("/", 1)[0])
+        from pathlib import PurePosixPath
+        instances = {path: key for key, paths in groups.items() for path in paths}
+        def resolve(root, name):
+            start = PurePosixPath(root)
+            for parent in (start, *start.parents):
+                if parent.name != "node_modules":
+                    candidate = str(parent / "node_modules" / name)
+                    if candidate in instances:
+                        return candidate, instances[candidate]
+            return None, None
+        repeated = {k:v for k,v in groups.items() if len(v)>1}
+        owned_saved = 0
+        path_changes = []
+        unequal, nested = [], []
+        for key, roots in sorted(repeated.items()):
+            manifest = json.load(archive.extractfile(files[roots[0] + "/package.json"]))
+            for dep in sorted(manifest.get("dependencies", {})):
+                bindings = [resolve(path, dep) for path in roots]
+                assert len({b[1] for b in bindings}) == 1
+                if len(set(bindings)) > 1:
+                    path_changes.append((key, dep))
+            inventories = []
+            complete = []
+            for root in roots:
+                prefix = root + "/"
+                tree = {p[len(prefix):]: hashlib.sha256(archive.extractfile(m).read()).digest()
+                        for p,m in files.items() if p.startswith(prefix)}
+                owned = {p:h for p,h in tree.items() if not p.startswith("node_modules/")}
+                inventories.append(owned)
+                complete.append(tree)
+            if all(v == inventories[0] for v in inventories):
+                owned_saved += len(inventories[0]) * (len(roots)-1)
+            else: unequal.append(key)
+            if any(v != complete[0] for v in complete): nested.append(key)
+        totals = len(groups), sum(map(len, groups.values())), len(repeated), owned_saved
+        assert totals == (192, 210, 13, 204)
+        assert not unequal and not nested and len(path_changes) == 7
+        print(totals, path_changes)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
