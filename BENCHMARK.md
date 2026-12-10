@@ -73491,3 +73491,58 @@ for field in ("missingRows", "receivedUnknownRows"):
             print(field, q["key"], size, pass_at, fail_at)
     print(field, sorted(outcomes.items()))
 ```
+
+## Which package releases introduce a new project-link destination?
+
+A release reviewer checking declared destinations against an approved URL list can keep a set of exact URL strings from the previous release. Across 27 pinned pip wheels, checking each distinct destination once per release would produce 106 review items. Comparing successive inventories produces four additions, including the initial three in 20.0. The only later addition is the changelog URL in 20.2. All 25 other transitions retain the same destination set, and no destination disappears. Keeping the full release history yields the same four additions as keeping just the preceding inventory.
+
+For a worker reviewing how those links appear in the package metadata, the destination-only queue misses one change: in 24.0, the legacy `Home-page` field becomes a `Project-URL` labeled `Homepage` at the same address. Grade label-to-destination assignments separately when they are in scope. This replay treats the site root with and without a trailing slash as two literal declarations. It counts offline approval-list comparisons. Live availability and redirect behavior require their own freshness policy.
+
+Run from the package root with the pinned wheel directory as the first Python argument.
+
+```python
+from email.parser import BytesParser
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import runpy
+import sys
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = set()
+seen = set()
+full = adjacent = lifetime = 0
+changes = []
+previous_pairs = set()
+label_changes = []
+for name, digest in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as archive:
+        metadata, = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+        headers = BytesParser().parsebytes(archive.read(metadata), headersonly=True)
+    pairs = [(label.strip(), url.strip()) for label, url in
+             (v.split(",", 1) for v in headers.get_all("Project-URL", []))]
+    pairs.extend(("Home-page", url.strip()) for url in headers.get_all("Home-page", []))
+    urls = {url for _, url in pairs}
+    assert all(url.startswith(("https://", "http://")) for url in urls)
+    current_pairs = set(pairs)
+    if previous_pairs and current_pairs != previous_pairs and urls == previous:
+        label_changes.append((name.split("-")[1], sorted(current_pairs - previous_pairs),
+                              sorted(previous_pairs - current_pairs)))
+    previous_pairs = current_pairs
+    fresh = urls - previous
+    removed = previous - urls
+    if fresh or removed:
+        changes.append((name.split("-")[1], sorted(fresh), sorted(removed)))
+    assert (previous - removed) | fresh == urls
+    full += len(urls)
+    adjacent += len(fresh)
+    lifetime += len(urls - seen)
+    seen.update(urls)
+    previous = urls
+print(full, adjacent, lifetime)
+for change in changes:
+    print(change)
+print(label_changes)
+```
