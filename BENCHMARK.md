@@ -44170,6 +44170,81 @@ assert widest[:2] == (27,27)
 print(impact, widest)
 ```
 
+#### How much do workers repeat when sending all dependency report changes together?
+
+Across the 26 wheel upgrades, 740 unchanged importers needed updated transitive reports. Their 5,626 changed report entries contained only **560 distinct triples** when counted separately per upgrade. Each triple carries the target member path, its prior report digest, and its new report digest. An absent report entry uses null. Several importers often share the same triple.
+
+| One reply per upgrade | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Send every triple under each importer path | 959,065 | 483,340 |
+| Send a shared triple table plus its indices under each importer path | 137,656 | 66,378 |
+
+Indexing used 86.3% fewer reply-body tokens. It won on all 24 upgrades with affected importers. The other two could send an empty object in literal mode. The decoder restored all changed paths and before/after digests for each importer on every upgrade. This comparison assumes the coordinator already knows the release pair and holds the previous reports if it wants to apply the updates. Counts include both the dictionary and indices, compact JSON, and one LF per reply. They measure serialized reply bodies only.
+
+Continue the relative-import and transitive report replays with Node able to resolve `js-tiktoken@1.0.21`:
+
+```python
+import json
+import subprocess
+
+def body(obj):
+    return json.dumps(obj, separators=(",", ":")) + "\n"
+
+messages = []
+triples = references = 0
+prior = None
+for wheel in pins:
+    with ZipFile(Path(sys.argv[1]) / wheel) as archive:
+        current = {p: hashlib.sha256(archive.read(p)).digest() for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    graph = {p: targets(p, current) for p in current}
+    if prior is not None:
+        literal, table, by_member, indices = {}, [], {}, {}
+        for p in sorted(prior.keys() & current.keys()):
+            if prior[p] != current[p]:
+                continue
+            left, right = closure(p, prior_graph, prior), closure(p, graph, current)
+            entries = []
+            for target in sorted(left.keys() | right.keys()):
+                if left.get(target) == right.get(target):
+                    continue
+                entries.append([target, left[target].hex() if target in left else None,
+                                right[target].hex() if target in right else None])
+            if entries:
+                literal[p] = entries
+                by_member[p] = []
+                for entry in entries:
+                    key = tuple(entry)
+                    if key not in indices:
+                        indices[key] = len(table)
+                        table.append(entry)
+                    by_member[p].append(indices[key])
+        plain, indexed = body(literal), body([table, by_member])
+        dictionary, uses = json.loads(indexed)
+        assert {p:[dictionary[i] for i in ids] for p, ids in uses.items()} == json.loads(plain)
+        messages.append([plain, indexed])
+        triples += len(table)
+        references += sum(map(len, by_member.values()))
+    prior, prior_graph = current, graph
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const pairs = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(pairs.map(pair => pair.map(body => enc.encode(body).length))));
+"""
+out = subprocess.run(["node","-e",counter], input=json.dumps(messages), text=True, capture_output=True, check=True)
+tokens = json.loads(out.stdout)
+sizes = [[len(x.encode()) for x in pair] for pair in messages]
+assert (len(messages), triples, references) == (26, 560, 5626)
+assert [sum(v) for v in zip(*sizes)] == [959065,137656]
+assert [sum(v) for v in zip(*tokens)] == [483340,66378]
+assert sum(b<a for a,b in tokens) == 24
+print(triples, references)
+for metric in (sizes, tokens):
+    print([sum(v) for v in zip(*metric)], sum(b < a for a,b in metric),
+          sum(min(a,b) for a,b in metric))
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
