@@ -97,6 +97,8 @@ def main():
                         help="also search optionalDependencies at each hop, preferring its declaration on overlap")
     parser.add_argument("--follow", action="append", default=[], metavar="NAME",
                         help="follow a dependency from the preceding result; repeat for more hops")
+    parser.add_argument("--expect-target-manifest", metavar="PATH",
+                        help="require the final resolved manifest to match this exact archive member path")
     args = parser.parse_args()
     try:
         manifests = load_manifests(args.archive, args.expect_archive_sha256)
@@ -106,6 +108,8 @@ def main():
             hop = lookup(manifests, requester, name, args.include_optional)
             hops.append(hop)
             requester = hop["manifest"]
+        if args.expect_target_manifest is not None and requester != args.expect_target_manifest:
+            raise ValueError(f"Expected target manifest {args.expect_target_manifest!r}, resolved {requester!r}")
         result = hops if args.follow else hops[0]
     except (OSError, EOFError, ValueError, tarfile.TarError) as error:
         parser.exit(1, f"{error}\n")

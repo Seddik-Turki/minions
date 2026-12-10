@@ -19385,6 +19385,12 @@ Compare the 28 callers above separately against each of the five changed install
 
 For example, in 11.0.0 one shortest chain starts at `@npmcli/package-json` and goes through `normalize-package-data`, `validate-npm-package-license` and `spdx-correct` to reach `spdx-license-ids` in four hops. In 11.1.0 the caller drops its declaration of `normalize-package-data` and declares `validate-npm-package-license` directly. That old four-hop chain now cites a missing edge. A coordinator can retain the caller/target assignment while asking its worker to refresh the intervening manifest citations. Equal distances on the other 38 pairs alone cannot establish that a particular saved chain still exists.
 
+To check the shorter chain against npm 11.1.0, run the locator from the repository root. `--expect-target-manifest` verifies the exact final archive member even when another copy has the same package name and version. A mismatch exits with status 1 and empty stdout. The option checks the endpoint of the supplied chain. The breadth-first replay below measures its minimum length.
+
+```sh
+python bench/locate-npm-dependency.py npm-11.1.0.tgz package/node_modules/@npmcli/package-json/package.json validate-npm-package-license --follow spdx-correct --follow spdx-license-ids --expect-target-manifest package/node_modules/spdx-license-ids/package.json
+```
+
 Continue the preceding replay. Breadth-first search finds the minimum number of dependency declarations connecting a caller to each target.
 
 ```python

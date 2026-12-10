@@ -16,11 +16,11 @@ TARGET = "package/node_modules/demo/package.json"
 
 
 class ManifestCitationTest(unittest.TestCase):
-    def locate(self, root, target, *options):
+    def locate(self, root, target, *options, extra=()):
         with tempfile.TemporaryDirectory() as folder:
             archive = Path(folder) / "fixture.tar"
             with tarfile.open(archive, "w") as tar:
-                for name, text in [(ROOT, root), (TARGET, target)]:
+                for name, text in [(ROOT, root), (TARGET, target), *extra]:
                     raw = text.encode()
                     entry = tarfile.TarInfo(name)
                     entry.size = len(raw)
@@ -43,6 +43,25 @@ class ManifestCitationTest(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn(member, result.stderr)
                 self.assertIn(key, result.stderr)
+
+    def test_final_manifest_distinguishes_two_installed_copies(self):
+        root = '{"dependencies":{"demo":"1"}}'
+        demo = '{"name":"demo","version":"1","dependencies":{"leaf":"2"}}'
+        leaf = '{"name":"leaf","version":"2"}'
+        top = "package/node_modules/leaf/package.json"
+        nested = "package/node_modules/demo/node_modules/leaf/package.json"
+        copies = [(top, leaf), (nested, leaf)]
+        for follow, expected in [((), TARGET), (("--follow", "leaf"), nested)]:
+            with self.subTest(expected=expected):
+                plain = self.locate(root, demo, *follow, extra=copies)
+                match = self.locate(root, demo, *follow, "--expect-target-manifest", expected, extra=copies)
+                self.assertEqual(match.returncode, 0, match.stderr)
+                self.assertEqual(match.stdout, plain.stdout)
+                wrong = self.locate(root, demo, *follow, "--expect-target-manifest", top, extra=copies)
+                self.assertEqual(wrong.returncode, 1)
+                self.assertEqual(wrong.stdout, "")
+                self.assertIn(top, wrong.stderr)
+                self.assertIn(expected, wrong.stderr)
 
     def test_distinct_objects_can_repeat_a_key(self):
         result = self.locate('{"dependencies":{"demo":"1"},"devDependencies":{"demo":"2"}}',
