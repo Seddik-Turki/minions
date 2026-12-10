@@ -82662,3 +82662,61 @@ for data in (cookie + b"'caf\xe9'\n", cookie + b"'caf\xc3\xa9'\n",
         assert naive != text
         print(ascii(naive), ascii(text))
 ```
+
+#### Can a decoded line list reopen the wrong Python definition?
+
+In pip 20.0, an AST worker cites `pip/_vendor/lockfile/pidlockfile.py:25` for `class PIDLockFile(LockBase):`. Reopening line 25 with Python's `str.splitlines()` returns a blank string. A literal form feed earlier in the member creates an extra entry in that list. All 11 class or function definition lines in this file reopen with different text. This was the only affected file occurrence among 11,548 examined across the 27 pinned wheels.
+
+For a coordinator following a Python parser citation, decode using the source encoding, normalize CR, LF and CRLF as physical newlines, and split on LF. Preserve a form feed inside the resulting line. This audit concerns decoded `str.splitlines()`; the wheel import survey's literal search uses `bytes.splitlines()`, which does not split at a form feed. Pass the pinned wheel directory as the first argument. Counts are per release and member, including repeated contents across releases.
+
+```python
+import ast
+import hashlib
+import io
+import runpy
+import sys
+import tokenize
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+stats = Counter()
+example = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        for p in archive.namelist():
+            if not (p.startswith("pip/") and p.endswith(".py")):
+                continue
+            raw = archive.read(p)
+            enc, _ = tokenize.detect_encoding(io.BytesIO(raw).readline)
+            with io.TextIOWrapper(io.BytesIO(raw), encoding=enc, newline=None) as f:
+                text = f.read()
+            physical = text.split("\n")
+            display = text.splitlines()
+            stats["files"] += 1
+            if display == (physical[:-1] if physical[-1] == "" else physical):
+                continue
+            stats["affected files"] += 1
+            stats["form feeds"] += text.count("\f")
+            try:
+                tree = ast.parse(raw, filename=p)
+            except SyntaxError:
+                stats["unparsed affected"] += 1
+                continue
+            for node in ast.walk(tree):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                i = node.lineno - 1
+                stats["definitions in affected files"] += 1
+                if display[i] != physical[i]:
+                    stats["different quote"] += 1
+                    if example is None:
+                        example = (name.split("-")[1], p, i + 1, physical[i], display[i])
+print(stats, example)
+assert stats == {"files": 11548, "affected files": 1, "form feeds": 1,
+                 "definitions in affected files": 11, "different quote": 11}
+assert example[2:] == (25, "class PIDLockFile(LockBase):", "")
+```
