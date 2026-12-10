@@ -82,13 +82,32 @@ def index_replies(entries):
     return replies
 
 
+def group_roster(entries, group_by):
+    if not group_by or not isinstance(entries, list):
+        raise ValueError("Expected a grouped roster of [key, count] pairs with --group-by")
+    sizes = {}
+    for entry in entries:
+        if not isinstance(entry, list) or len(entry) != 2:
+            raise ValueError("Expected [key, count] in grouped roster")
+        key, count = entry
+        if (not isinstance(key, list) or len(key) != len(group_by)
+                or not all(isinstance(part, str) for part in key)
+                or type(count) is not int or count < 0):
+            raise ValueError("Expected a string per grouping column and a nonnegative integer count")
+        key = tuple(key)
+        if key in sizes:
+            raise ValueError(f"Repeated roster group: {key!r}")
+        sizes[key] = count
+    return sizes
+
+
 def hashed_lines(stream, digest):
     for line in stream:
         digest.update(line.encode("utf-8"))
         yield line
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False):
     if decision_rows and review_id is None:
         raise ValueError("--decision-rows requires --review-id")
     expected_digest = None
@@ -110,10 +129,13 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
             raise ValueError("Expected row count must be nonnegative")
         if group_by:
             raise ValueError("A total roster size cannot assign missing rows to groups")
+    sizes = None if expected_groups is None else group_roster(expected_groups, group_by)
     target_bps = basis_points(percent)
     if bind_review:
         definition = ["csv-joint-rate/v1", cutoffs, at_most, error_columns, review_id,
                       group_by, target_bps, expected_rows]
+        if sizes is not None:
+            definition.append(sorted(sizes.items()))
         prefix = json.dumps(definition, separators=(",", ":"), ensure_ascii=True).encode("ascii")
         digest = hashlib.sha256(prefix + bytes([0]))
         stream = hashed_lines(stream, digest)
@@ -194,6 +216,17 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     if replies:
         raise ValueError(f"Reply outside original review queue: {next(iter(replies))!r}")
     received = sum(total.values())
+    if sizes is not None:
+        for key in groups:
+            if key not in sizes:
+                raise ValueError(f"Received group outside expected roster: {key!r}")
+        for key, expected in sizes.items():
+            counts = groups[key]
+            missing = expected - sum(counts.values())
+            if missing < 0:
+                raise ValueError(f"Received too many rows for roster group {key!r} (expected {expected})")
+            counts["unknown"] += missing
+        expected_rows = sum(sizes.values())
     if expected_rows is not None:
         if received > expected_rows:
             raise ValueError(f"Received {received} rows, exceeding expected roster size {expected_rows}")
@@ -248,6 +281,7 @@ if __name__ == "__main__":
     parser.add_argument("--error-column", action="append", nargs=2, metavar=("FIELD", "RADIUS_COLUMN"),
                         default=[], help="Test the full inclusive value plus/minus radius interval")
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
+    parser.add_argument("--expected-groups", metavar="JSON", help="Roster file of [[group values], expected count] pairs in --group-by column order")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--review-id", metavar="COLUMN", help="List unresolved received rows by unique ID and field")
     parser.add_argument("--decision-rows", action="store_true",
@@ -264,6 +298,12 @@ if __name__ == "__main__":
     if not args.at_least and not args.at_most:
         parser.error("Supply --at-least or --at-most")
     try:
+        roster = None
+        if args.expected_groups is not None:
+            with open(args.expected_groups, encoding="utf-8-sig") as roster_file:
+                roster = json.load(roster_file)
+            if roster is None:
+                raise ValueError("Expected a grouped roster array")
         entries = None
         if args.field_replies is not None:
             if args.review_id is None:
@@ -274,7 +314,7 @@ if __name__ == "__main__":
                 raise ValueError("Expected a JSON array of field replies")
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by,
-                           at_most=args.at_most, expected_rows=args.expected_rows,
+                           at_most=args.at_most, expected_rows=args.expected_rows, expected_groups=roster,
                            error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review,
                            decision_rows=args.decision_rows)
         if args.plan_followup:

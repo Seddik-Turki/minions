@@ -89,6 +89,22 @@ class JointRateTests(unittest.TestCase):
             with self.subTest(expected=expected, groups=groups), self.assertRaises(ValueError):
                 partial(data, expected, groups)
 
+    def test_group_roster(self):
+        def run(roster, **options):
+            return audit(io.StringIO("id,g,a\n1,A,1\n2,A,0\n"), [("a","1")], 80, ["g"],
+                         expected_groups=roster, **options)
+
+        roster = [[["A"], 2], [["B"], 3], [["C"], 0]]
+        result = run(roster, review_id="id", bind_review=True)
+        self.assertEqual((result["receivedRows"], result["missingRows"]), (2, 3))
+        self.assertEqual([(g["rows"], g["unknown"], g["verdict"]) for g in result["groups"]],
+                         [(2, 0, "fail"), (3, 3, "unresolved"), (0, 0, "empty")])
+        self.assertEqual(result["reviewSha256"], run(roster[::-1], review_id="id", bind_review=True)["reviewSha256"])
+        self.assertNotEqual(result["reviewSha256"], run(roster[:1], review_id="id", bind_review=True)["reviewSha256"])
+        for invalid in ([], roster * 2, [[["A"], 1]], [[["A"], True]], [[["A","B"], 2]]):
+            with self.subTest(roster=invalid), self.assertRaises(ValueError):
+                run(invalid)
+
     def test_single_column_blank_records(self):
         for newline in ("\n", "\r\n"):
             for empty in ("", '""'):
