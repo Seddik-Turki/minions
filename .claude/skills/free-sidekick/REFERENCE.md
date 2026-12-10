@@ -726,6 +726,8 @@ For each candidate, use its entity ID and time window to retrieve the original o
 
 ## Checking a CSV percentage with uncertain measurements
 
+When a worker exports only some records, use the schedule to supply the expected count for each group. For example, pass `--group-by airport --group-by date --expected-groups roster.json --plan-followup` to `bench/check-csv-joint-rate.py` along with the CSV and cutoffs. The roster is a JSON array such as `[[["EWR","2013-01-26"],3]]`. In each unresolved group, `missingRows` counts absent records and `receivedUnknownRows` counts delivered records whose verdict is still unknown. Compare the number you can investigate with `yesToPass` and `noToFail` before delegating. If it is below both, that source alone cannot settle the group, even if the worker recovers every measurement.
+
 Use the joint-rate checker when a target percentage of records must satisfy several cutoffs. For example, a quality team might require at least 90% of samples to score 80 or higher and have a defect count of at most two. From the Minions package root, create the review queue with:
 
 ```sh

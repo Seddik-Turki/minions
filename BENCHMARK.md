@@ -73460,3 +73460,34 @@ for q in questions:
 print(len(questions), sum(omitted.values()), sum(blank.values()),
       sum(q["missingRows"] for q in questions), sum(q["receivedUnknownRows"] for q in questions))
 ```
+
+## Could checking just one source of missing arrival evidence settle the day?
+
+A coordinator can use the preceding follow-up report before asking someone to retrieve records. If the chosen source contains fewer rows than both `yesToPass` and `noToFail`, even resolving every row in it leaves the verdict open. On January 26 at Newark, for example, the delivered export has one unresolved measurement. Passing requires two additional qualifying flights, and failing requires two additional nonqualifying flights. Checking that one measurement can help a later decision but cannot settle the day alone.
+
+Across the same 41 unresolved airport-days, the table enumerates every possible count of qualifying flights among the rows of one source, assuming all those measurements can be recovered. All rows in the other source stay unknown. The columns describe possible verdicts after that check, not observed outcomes.
+
+| Source checked | Always unresolved | Pass or unresolved | Fail or unresolved | Pass, fail, or unresolved | Always settled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Missing records | 5 | 9 | 23 | 2 | 2 |
+| Delivered unknowns | 4 | 9 | 23 | 3 | 2 |
+
+Continue the preceding replay with its `questions` list:
+
+```python
+for field in ("missingRows", "receivedUnknownRows"):
+    outcomes = Counter()
+    for q in questions:
+        size = q[field]
+        pass_at, fail_at = q["yesToPass"], q["noToFail"]
+        possible = set()
+        for yes in range(size + 1):
+            no = size - yes
+            possible.add("pass" if yes >= pass_at else "fail" if no >= fail_at else "unresolved")
+        assert ("pass" in possible) == (size >= pass_at)
+        assert ("fail" in possible) == (size >= fail_at)
+        outcomes[tuple(sorted(possible))] += 1
+        if possible == {"unresolved"} and outcomes[("unresolved",)] == 1:
+            print(field, q["key"], size, pass_at, fail_at)
+    print(field, sorted(outcomes.items()))
+```
