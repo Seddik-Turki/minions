@@ -80503,3 +80503,74 @@ for missing in months:
         drops[status] += 1
 print("one missing, one repeated", drops)
 ```
+
+#### Which monthly counts need retrying to recover the annual verdicts?
+
+If one of the 12 monthly replies is lost, the coordinator can still settle some annual 80% decisions using the other 11 replies and the scheduled carrier counts for the missing month. Across the 12 separate single-month outages, only **79 of 185** carrier-month entries require a retry to recover all annual verdicts. In calendar order the numbers requested are 8, 6, 7, 7, 7, 7, 6, 7, 6, 5, 6 and 7. The recovered result is an annual verdict per carrier; restoring every monthly count would require the full reply.
+
+| Recovery policy | Request tokens | Reply tokens | Recovery total |
+| --- | ---: | ---: | ---: |
+| Resend entire month | 36 | 551 | 587 |
+| Request uncertain carriers by sorted roster position | 194 | 250 | 444 |
+| Request the same carriers by an integer bitmask | 72 | 250 | 322 |
+
+The mask's bit at position i selects the ith carrier in the shared, zero-based monthly roster. Every request and reply carries the month. Replies use the exact late/unknown rank encoding in ascending requested position order. At most 16 carriers appear in any roster. The totals aggregate 12 hypothetical outages, each with one request and one reply. They exclude earlier traffic, roster setup and transport framing.
+
+Write T for the required on-time count, N for the annual schedule size, and M for the missing month's scheduled flights. A surviving yes or no count that already certifies pass or fail settles the verdict. Unresolved is also final if even M more yes votes cannot reach T and even M more no votes cannot exceed N−T. Only remaining carriers need a reply. Continue the exact monthly count encoding replay with this block; it decodes the 11 surviving bodies and tests all 16 recovered carrier verdicts under each policy and outage against the complete scan.
+
+```python
+from collections import defaultdict
+traffic = defaultdict(list)
+asked_counts = []
+for missing in range(1,13):
+    roster = sorted(c for c in groups if missing in groups[c])
+    known = defaultdict(Counter)
+    for m in range(1,13):
+        if m == missing:
+            continue
+        carriers = sorted(c for c in groups if m in groups[c])
+        packet = json.loads(packets["no+unknown rank"][m-1])
+        for c, value in zip(carriers,packet,strict=True):
+            late,unknown = unrank(value)
+            known[c]["no"] += late
+            known[c]["yes"] += groups[c][m].total()-late-unknown
+    sizes = {c: sum(row.total() for row in months.values()) for c,months in groups.items()}
+    result = {}
+    for c,n in sizes.items():
+        waiting = groups[c].get(missing,Counter()).total()
+        t = required(n,80)
+        yes,no = known[c]["yes"],known[c]["no"]
+        if yes >= t or no > n-t or (yes+waiting < t and no+waiting <= n-t):
+            result[c] = verdict(n,yes,no,80)
+    ids = [i for i,c in enumerate(roster) if c not in result]
+    asked_counts.append(len(ids))
+    exact = json.loads(packets["no+unknown rank"][missing-1])
+    for policy in ("full","selective","mask"):
+        if policy == "full":
+            request = wire([missing])
+        elif policy == "selective":
+            request = wire([missing,ids])
+        else:
+            request = wire([missing,sum(1 << i for i in ids)])
+        msg = json.loads(request)
+        wanted = list(range(len(roster))) if len(msg)==1 else msg[1]
+        if policy == "mask":
+            wanted = [i for i in range(len(roster)) if msg[1] & (1 << i)]
+            assert wanted == ids
+        reply = wire([msg[0],[exact[i] for i in wanted]])
+        response_month, values = json.loads(reply)
+        assert response_month == missing
+        recovered = result.copy()
+        for i,value in zip(wanted,values,strict=True):
+            c = roster[i]
+            late,unknown = unrank(value)
+            yes = groups[c][missing].total()-late-unknown
+            recovered[c] = verdict(sizes[c],known[c]["yes"]+yes,known[c]["no"]+late,80)
+        assert recovered == {c:verdict(n,sum(row["yes"] for row in groups[c].values()),
+                                       sum(row["no"] for row in groups[c].values()),80)
+                             for c,n in sizes.items()}
+        traffic[policy+" request"].append(request)
+        traffic[policy+" reply"].append(reply)
+print("requested carriers by month",asked_counts)
+subprocess.run(["node","-e",js],input=json.dumps(traffic),text=True,check=True)
+```
