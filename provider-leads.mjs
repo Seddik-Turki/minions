@@ -41,7 +41,11 @@ function zeroTokenPrices(model) {
   return model.cost?.input === 0 && model.cost?.output === 0;
 }
 
-function priceCounts(listings, allPricesZero) {
+function supportsInputs(model, inputModalities) {
+  return inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type));
+}
+
+function priceCounts(listings, allPricesZero, inputModalities) {
   const tools = listings.filter(model => model.tool_call === true);
   const priced = tools.filter(model => model.cost?.input != null && model.cost?.output != null);
   const unreadable = priced.filter(({cost}) =>
@@ -49,6 +53,10 @@ function priceCounts(listings, allPricesZero) {
   return {listed:listings.length, toolCalling:tools.length,
     toolCallingWithZeroTokenPrices:tools.filter(zeroTokenPrices).length,
     ...(allPricesZero ? {toolCallingWithAllPricesZero:tools.filter(model => zeroCost(model.cost)).length} : {}),
+    ...(inputModalities.length ? {
+      toolCallingWithRequestedInputs:tools.filter(model => supportsInputs(model, inputModalities)).length,
+      toolCallingWithoutInputList:tools.filter(model => !Array.isArray(model.modalities?.input)).length
+    } : {}),
     toolCallingWithoutPublishedPrice:tools.length - priced.length,
     toolCallingWithUnreadablePrice:unreadable.length};
 }
@@ -115,7 +123,7 @@ function survey(bytes, {registrySha256, known, includeIntegrated, excludeDepreca
       if (candidate && (modelKey === undefined || key === modelKey) && model.tool_call === true && zeroTokenPrices(model) &&
           (!allPricesZero || zeroCost(model.cost)) &&
           !(excludeDeprecated && model.status === 'deprecated') &&
-          inputModalities.every(type => Array.isArray(model.modalities?.input) && model.modalities.input.includes(type))) {
+          supportsInputs(model, inputModalities)) {
         if (tokenBudget) {
           const capacity = assessTokenBudget(model.limit, tokenBudget, unknownLimitCounts, shortLimitCounts);
           capacityCounts[capacity]++;
@@ -161,10 +169,10 @@ function survey(bytes, {registrySha256, known, includeIntegrated, excludeDepreca
       const listings = Object.values(catalog[providerId].models);
       const models = catalog[providerId].models;
       const scoped = modelKey === undefined ? {} : {
-        modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [], allPricesZero)
+        modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [], allPricesZero, inputModalities)
       };
       const documentation = catalog[providerId].doc;
-      return {...lookup, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings, allPricesZero), ...scoped};
+      return {...lookup, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings, allPricesZero, inputModalities), ...scoped};
     }
     return lookup;
   });

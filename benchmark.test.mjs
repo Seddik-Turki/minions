@@ -1449,6 +1449,11 @@ test('provider modality lookup requires an explicit input and compares like-for-
   assert.equal(unfiltered.leads.modelListings,4);
   assert.equal(Object.hasOwn(unfiltered,'inputModalities'),false);
   assert.equal(Object.hasOwn(unfiltered,'excludeDeprecated'),false);
+  const lookup=JSON.parse(run('--provider','example','--model-key','outputOnly','--input-modality','image').stdout).lookup;
+  assert.equal(lookup.counts.toolCallingWithRequestedInputs,1);
+  assert.equal(lookup.counts.toolCallingWithoutInputList,2);
+  assert.equal(lookup.modelCounts.toolCallingWithRequestedInputs,0);
+  assert.equal(lookup.modelCounts.toolCallingWithoutInputList,0);
   const mixed={example:{models:{both:model(['audio','pdf']),audio:model(['audio']),pdf:model(['pdf'])}},
     split:{models:{audio:model(['audio']),pdf:model(['pdf'])}}};
   await writeFile(join(dir,'new'),JSON.stringify(mixed));
@@ -1460,6 +1465,9 @@ test('provider modality lookup requires an explicit input and compares like-for-
   assert.equal(empty.leads.modelListings,0);
   assert.equal(empty.excludeDeprecated,true);
   assert.deepEqual(empty.inputModalities,['video']);
+  const split=JSON.parse(run('--provider','split','--input-modality','audio','--input-modality','pdf').stdout).lookup;
+  assert.equal(split.counts.toolCallingWithRequestedInputs,0);
+  assert.equal(split.counts.toolCallingWithoutInputList,0);
   const invalid=run('--input-modality','imgae');
   assert.equal(invalid.status,1);
   assert.equal(invalid.stdout,'');
