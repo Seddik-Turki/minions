@@ -46951,6 +46951,8 @@ The extracted text is split at line boundaries with endings preserved. Each bloc
 
 Byte totals were 16,018,362 for full pairs, 8,003,363 for current pages and 492,843 for change packets. The change packet was smaller than the current page on 162 of 166 pages. For `howto/clinic.html`, most of the old text disappeared: the change packet took 62,525 bytes and the current-page packet took 189. A deletion-review task and a current-copy proofreading task can therefore favor different packets.
 
+Export the same packet from UTF-8 text files with `python bench/pack-proofreading-edits.py BEFORE.txt AFTER.txt --page-id library/example.html`. Supply an empty old file for a new page. The default is two context lines; `--context-lines 0` includes just the edits. Line endings, a UTF-8 BOM and a missing final newline are preserved as text. An unchanged file produces an empty block list. The caller chooses the text to review, such as extracted main text for HTML.
+
 Continue the preceding two-archive replay with Node able to resolve `js-tiktoken` 1.0.21.
 
 ```python
