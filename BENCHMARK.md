@@ -64954,6 +64954,70 @@ for (const line of fs.readFileSync(0, "utf8").trimEnd().split(/\r?\n/)) {
 console.log(totals);
 ```
 
+#### Can workers omit identical sensor columns without losing a recorded measurement?
+
+On the pinned UCI HAR matrices, partition the 561 numbered positions by their actual numeric values across rows. Independent scans of the 7,352 training and 2,947 test windows produce **the same 540 distinct columns**. Eighteen groups contain two identical columns each; one group contains positions 201, 206, 214 and 219. Keeping the lowest numbered position in each group leaves 21 aliases. This equality is specific to these exported windows. The published 561-position schema still matters to downstream readers.
+
+A sample can disprove equality but cannot establish it across the whole file. The first training window yields only 524 distinct values. The last split between genuinely different training columns first appears at row 28; the corresponding test split appears at row 6. The replay continues through the final row in both files before retaining any alias.
+
+For a worker handoff, send one sorted list of `[omittedPosition, retainedPosition]` pairs (212 bytes as compact JSON plus LF). Send the remaining values in their original column order, with one ASCII space between cells and LF after each row. The training and test bodies together shrink from **91,306,614 to 87,884,006 bytes**. After the one-time map the net saving is **3,422,396 bytes**. Every omitted cell also matches its representative's original decimal spelling, so the receiver can restore the full normalized rows exactly. This measures serialized bytes before compression.
+
+Run with the pinned UCI HAR ZIP:
+
+```python
+import hashlib, io, json, sys, zipfile
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+def refine(data, split):
+    groups = [tuple(range(1,562))]
+    changes = []
+    with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as rows:
+        for number, line in enumerate(rows, 1):
+            cells = line.split()
+            assert len(cells) == 561
+            refined = []
+            for group in groups:
+                if len(group) == 1:
+                    refined.append(group)
+                    continue
+                buckets = defaultdict(list)
+                for col in group:
+                    buckets[Decimal(cells[col-1].decode("ascii"))].append(col)
+                refined.extend(tuple(cols) for cols in buckets.values())
+            if len(refined) != len(groups):
+                changes.append((number,len(refined)))
+            groups = refined
+    return number, sorted(g for g in groups if len(g)>1), changes
+
+with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    duplicates = {}
+    for split in ("train","test"):
+        n, same, changes = refine(data, split)
+        duplicates[split] = same
+        assert (n, changes[-1]) == ((7352,(28,540)) if split == "train" else (2947,(6,540)))
+        print(split, n, changes)
+    assert duplicates["train"] == duplicates["test"]
+    aliases = {col: g[0] for g in duplicates["train"] for col in g[1:]}
+    assert len(aliases) == 21 and len(duplicates["train"]) == 19
+    packet = json.dumps(sorted(aliases.items()), separators=(",",":")).encode()+b"\n"
+    assert dict(json.loads(packet)) == aliases
+    print("map bytes",len(packet))
+    for split in ("train","test"):
+        full = compact = spelling_diffs = 0
+        with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as rows:
+            for line in rows:
+                cells = line.split()
+                full += len(b" ".join(cells))+1
+                compact += sum(len(x)+1 for i,x in enumerate(cells,1) if i not in aliases)
+                spelling_diffs += sum(cells[i-1]!=cells[j-1] for i,j in aliases.items())
+        assert spelling_diffs == 0
+        print(split, full, compact, spelling_diffs)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
