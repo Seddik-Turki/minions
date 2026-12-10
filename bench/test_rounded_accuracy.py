@@ -5,6 +5,7 @@ import sys
 import unittest
 from collections import defaultdict
 from fractions import Fraction
+from itertools import combinations, product
 from pathlib import Path
 
 
@@ -162,3 +163,21 @@ class RoundedAccuracyTest(unittest.TestCase):
         for replies in [[("C", "874")], [("D", "872")], [("C", "-1")], [("C", "872")] * 2]:
             with self.assertRaises(ValueError):
                 summarize(rows, "84.55", exact_counts=replies)
+
+    def test_minimum_corrections_against_all_subsets(self):
+        missing = [(name, "2") for name in "ABC"]
+        fixed = [("fixed", "1", "1")]
+        for values in product(range(3), repeat=3):
+            rows = [(name, str(value)) for name, value in zip("ABC", values)]
+            for target in ("0", "25", "50", "75", "100"):
+                def report(subset):
+                    return summarize([], target, exact_counts=subset, missing_shards=missing,
+                                     exact_shards=fixed, show_minimum=True)
+                final = report(rows)
+                ids = final["minimumExactCorrections"]
+                kept = [r for r in rows if r[0] in ids]
+                self.assertEqual(report(kept)["verdict"], final["verdict"])
+                for smaller in combinations(rows, len(kept) - 1) if kept else ():
+                    self.assertNotEqual(report(smaller)["verdict"], final["verdict"])
+        self.assertIsNone(summarize([], "50", missing_shards=missing,
+                                    show_minimum=True)["minimumExactCorrections"])

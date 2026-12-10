@@ -78350,3 +78350,15 @@ assert response.returncode == 3
 report = json.loads(response.stdout)
 assert report["verdict"] == "fail" and report["maxCorrect"] == 194345
 ```
+
+To extract the retrospective certificate with the checker, pass `--minimum-corrections` with the original shard reports and the available `--correct` replies. For a pass it takes corrections that raise the pooled lower bound the most; for a fail it takes those that reduce the upper bound the most. Independent gains add, so the first sufficient prefix in descending gain order has minimum cardinality. Equal gains use shard ID order. Baseline exact shards stay fixed. An empty list means the original reports already settled the target. A null means the exact corrections alone cannot settle it, even if a separate yes/no answer settles the displayed verdict.
+
+```python
+all_replies = base + ["--minimum-corrections"]
+for name, (count, _) in counts.items():
+    all_replies += ["--correct", name, str(count)]
+response = subprocess.run(all_replies, capture_output=True, text=True)
+assert response.returncode == 3
+certificate = json.loads(response.stdout)["minimumExactCorrections"]
+assert certificate == ["B6", "AA"]
+```

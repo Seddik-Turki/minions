@@ -15,7 +15,18 @@ def percent(text):
     return value, scale
 
 
-def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False):
+def minimum_corrections(gains, needed):
+    chosen = []
+    # Each exact correction independently tightens the same pooled bound.
+    for name in sorted(gains, key=lambda key: (-gains[key], key)):
+        if needed <= 0:
+            break
+        chosen.append(name)
+        needed -= gains[name]
+    return chosen
+
+
+def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_shards=(), exact_shards=(), answer_at_least=None, suggest_next=False, show_minimum=False):
     if rounding not in {"half-up", "half-even"}:
         raise ValueError(f"Unknown rounding rule: {rounding!r}")
     target, target_scale = percent(threshold)
@@ -57,6 +68,8 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
         upper += n
 
     seen = set()
+    corrections = {}
+    fixed_names = {name for name, _, _ in exact_shards} if show_minimum else set()
     initial_counts = ((name, count) for name, count, n in exact_shards)
     for name, count in chain(initial_counts, exact_counts):
         if name not in reports or name in seen:
@@ -69,6 +82,8 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
         if not row["minCorrect"] <= k <= row["maxCorrect"]:
             raise ValueError(f"{name}: {k} conflicts with the shard bounds "
                              f"({row['minCorrect']} to {row['maxCorrect']} possible)")
+        if show_minimum and name not in fixed_names:
+            corrections[name] = (k - row["minCorrect"], row["maxCorrect"] - k)
         lower += k - row["minCorrect"]
         upper += k - row["maxCorrect"]
         row["minCorrect"] = row["maxCorrect"] = k
@@ -77,6 +92,14 @@ def summarize(shards, threshold, rounding="half-up", exact_counts=(), missing_sh
     verdict = "pass" if lower >= required else "fail" if upper < required else "unresolved"
     result = {"observations": total, "minCorrect": lower, "maxCorrect": upper,
               "requiredCorrect": required, "verdict": verdict, "shards": reports}
+    if show_minimum:
+        chosen = None
+        if verdict != "unresolved":
+            passing = verdict == "pass"
+            gains = {name: change[0 if passing else 1] for name, change in corrections.items()}
+            slack = lower - required if passing else required - 1 - upper
+            chosen = minimum_corrections(gains, sum(gains.values()) - slack)
+        result["minimumExactCorrections"] = chosen
     if verdict == "unresolved":
         uncertain = [name for name, row in reports.items() if row["minCorrect"] != row["maxCorrect"]]
         if len(uncertain) == 1:
@@ -129,6 +152,8 @@ if __name__ == "__main__":
                         help="apply yes or no to the reported lastWorkerQuestion; repeated replies must agree on ID, count and answer")
     parser.add_argument("--suggest-next", action="store_true",
                         help="when unresolved, suggest the exact shard count with the widest range; ties use shard ID order")
+    parser.add_argument("--minimum-corrections", action="store_true",
+                        help="list a smallest subset of --correct IDs sufficient for the verdict with the original shard reports; null if an exact-only verdict is unavailable")
     parser.add_argument("--require-pass", action="store_true",
                         help="print the report and exit 3 if the pooled verdict is fail or unresolved")
     args = parser.parse_args()
@@ -139,7 +164,7 @@ if __name__ == "__main__":
         if len(replies) > 1:
             raise ValueError("Conflicting --answer-at-least replies for one outstanding question")
         result = summarize(args.shard, args.threshold, args.rounding, args.correct, args.missing_shard,
-                           args.exact_shard, next(iter(replies), None), args.suggest_next)
+                           args.exact_shard, next(iter(replies), None), args.suggest_next, args.minimum_corrections)
         if args.expect_shard:
             expected = {}
             for name, size in args.expect_shard:
