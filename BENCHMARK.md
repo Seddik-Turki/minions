@@ -74096,7 +74096,7 @@ For the preceding inclusive cutoff of zero, a sign-preserving decimal export can
 
 Across the 27 previously unresolved participant-feature groups, 187 readings rounded to zero. Retaining the decimal sign settled 16 groups as passes. For participant 4, feature 2, the confirmed count rose from 244 to 258 against a requirement of 254. The remaining 11 groups contained 74 positive-zero candidates. Checking them in source order and stopping when the group's verdict became certain took 48 exact-zero checks, and every verdict agreed with the published full-precision values.
 
-This shortcut assumes the producer rounds the original signed decimal and the wire format preserves that sign. The replay round-trips the rounded value as a JSON string. If a serializer has already normalized both spellings to zero, keep the original interval bounds. Continue the preceding replay:
+This shortcut assumes the producer rounds the original signed decimal and the wire format preserves that sign. The replay round-trips the rounded value as a JSON string. If a serializer has already normalized both spellings to zero, keep the original interval bounds. For a CSV preserving the original decimal sign, add `--signed-zero value` alongside `--error-column value radius`. The rate auditor reproduced the tightened lower and upper counts on all 27 previously unresolved groups. Select this option only when the uncertainty is due to sign-preserving rounding. A signed reading with ordinary measurement error can still straddle zero. Continue the preceding replay:
 
 ```python
 import json

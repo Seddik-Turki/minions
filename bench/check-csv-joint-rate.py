@@ -51,13 +51,18 @@ def numeric_cell(row, index, header, line):
         raise ValueError(f"Line {line}, column {header[index]!r}: {error}") from error
 
 
-def field_verdict(value, radius, low, high):
+def field_verdict(value, radius, low, high, signed_zero=False):
     if value is None or radius is None:
         return "unknown"
     left = right = value
     if radius:
         left = Fraction(value) - Fraction(radius)
         right = Fraction(value) + Fraction(radius)
+        if signed_zero and value.is_zero():
+            if value.is_signed():
+                right = 0
+            else:
+                left = 0
     if (low is not None and right < low) or (high is not None and left > high):
         return "no"
     if (low is not None and left < low) or (high is not None and right > high):
@@ -107,7 +112,7 @@ def hashed_lines(stream, digest):
         yield line
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False, worker_batch=None):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False, worker_batch=None, signed_zero=()):
     if worker_batch is not None and (worker_batch < 1 or review_id is None):
         raise ValueError("--worker-batch requires a positive width and --review-id")
     if decision_rows and review_id is None:
@@ -138,6 +143,8 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
                       group_by, target_bps, expected_rows]
         if sizes is not None:
             definition.append(sorted(sizes.items()))
+        if signed_zero:
+            definition.append({"signedZero": sorted(signed_zero)})
         prefix = json.dumps(definition, separators=(",", ":"), ensure_ascii=True).encode("ascii")
         digest = hashlib.sha256(prefix + bytes([0]))
         stream = hashed_lines(stream, digest)
@@ -151,6 +158,9 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         raise ValueError("Duplicate cutoff or grouping column")
     fields = list(dict.fromkeys([*lower, *upper]))
     errors = dict(error_columns)
+    signed_fields = set(signed_zero)
+    if len(signed_fields) != len(signed_zero) or not signed_fields.issubset(errors):
+        raise ValueError("Each --signed-zero field needs a distinct --error-column mapping")
     if len(errors) != len(error_columns) or not errors.keys() <= set(fields):
         raise ValueError("Each error column mapping must name a distinct cutoff field")
     required_columns = [*fields, *group_by, *errors.values()]
@@ -163,7 +173,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         if lower[name] > upper[name]:
             raise ValueError(f"Lower cutoff exceeds upper cutoff for {name!r}")
     checks = [(header.index(name), header.index(errors[name]) if name in errors else None,
-               lower.get(name), upper.get(name)) for name in fields]
+               lower.get(name), upper.get(name), name in signed_fields) for name in fields]
     indices = [header.index(name) for name in group_by]
     id_index = header.index(review_id) if review_id is not None else None
     seen_ids, review_rows = set(), []
@@ -185,14 +195,14 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
             unresolved_fields = []
         key = tuple(row[i] for i in indices)
         state = "yes"
-        for index, error_index, low, high in checks:
+        for index, error_index, low, high, use_sign in checks:
             value = numeric_cell(row, index, header, reader.line_num)
             radius = 0
             if error_index is not None:
                 radius = numeric_cell(row, error_index, header, reader.line_num)
                 if radius is not None and radius < 0:
                     raise ValueError(f"Negative error at line {reader.line_num}, column {header[error_index]!r}")
-            verdict = field_verdict(value, radius, low, high)
+            verdict = field_verdict(value, radius, low, high, use_sign)
             if id_index is not None and verdict == "unknown":
                 unresolved_fields.append(header[index])
             if verdict == "no" or state == "yes":
@@ -313,6 +323,8 @@ if __name__ == "__main__":
     parser.add_argument("--percent", required=True, help="Target percentage in steps of 0.01")
     parser.add_argument("--error-column", action="append", nargs=2, metavar=("FIELD", "RADIUS_COLUMN"),
                         default=[], help="Test the full inclusive value plus/minus radius interval")
+    parser.add_argument("--signed-zero", action="append", default=[], metavar="FIELD",
+                        help="Use the sign of rounded zero when the export preserves the original sign")
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--expected-groups", metavar="JSON", help="Roster file of [[group values], expected count] pairs in --group-by column order")
     parser.add_argument("--group-by", action="append", default=[])
@@ -353,7 +365,7 @@ if __name__ == "__main__":
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows, expected_groups=roster,
                            error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review,
-                           decision_rows=args.decision_rows, worker_batch=args.worker_batch)
+                           decision_rows=args.decision_rows, worker_batch=args.worker_batch, signed_zero=args.signed_zero)
         if args.plan_followup:
             result = followup_plan(result, args.batch_cap)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

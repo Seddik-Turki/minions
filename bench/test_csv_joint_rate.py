@@ -127,6 +127,23 @@ class JointRateTests(unittest.TestCase):
         self.assertEqual(run(2)["batches"][0]["packet"], ["1","3"])
         self.assertEqual(run(2, [["1","a",True]])["batches"][0]["packet"], [1,2,["3","4"]])
 
+    def test_signed_zero_requires_explicit_rounding_contract(self):
+        def run(signed, low=(), high=()):
+            return audit(io.StringIO("id,v,r\na,-0.00,0.005\nb,0.00,0.005\nc,,0.005\n"),
+                         low, 50, [], at_most=high, error_columns=[("v","r")],
+                         signed_zero=signed, review_id="id", bind_review=True)
+        high = [("v","0")]
+        unsigned = run([], high=high)
+        signed = run(["v"], high=high)
+        self.assertEqual(unsigned["unknown"], 3)
+        self.assertEqual([r["id"] for r in signed["reviewRows"]], ["b","c"])
+        self.assertEqual([r["id"] for r in run(["v"], low=high)["reviewRows"]], ["a","c"])
+        self.assertEqual(run(["v"], low=high, high=high)["unknown"], 3)
+        self.assertNotEqual(unsigned["reviewSha256"], signed["reviewSha256"])
+        for fields in (["v","v"], ["r"]):
+            with self.assertRaises(ValueError):
+                run(fields, high=high)
+
     def test_single_column_blank_records(self):
         for newline in ("\n", "\r\n"):
             for empty in ("", '""'):
