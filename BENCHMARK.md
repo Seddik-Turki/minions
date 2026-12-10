@@ -73546,3 +73546,60 @@ for change in changes:
     print(change)
 print(label_changes)
 ```
+
+## When both pip launchers are unchanged, which imported files still need review?
+
+The earlier launcher comparison found 17 adjacent upgrades with identical syntax trees in both `pip/__main__.py` and `pip/_internal/cli/main.py`. In 14 of those 17, at least one directly imported pip module changed. Across all 26 upgrades, nine changed both a launcher and its direct import inventory, 14 changed only the direct import inventory, and three changed neither. A release reviewer can assign the changed imported files separately when checking the code behind an unchanged entry point.
+
+For pip 23.2 to 23.3 the additional queue has just one member, `pip/_internal/cli/autocompletion.py`. It replaced a loop appending option-name and argument-count pairs with a list comprehension extending the same list. This is a reason to inspect that hunk. The scan makes no claim that tab completion behaved differently.
+
+The replay scans explicit absolute pip imports, including imports inside functions. For `from X import Y` it checks the module X. It compares whole-module syntax trees without positions and excludes the two launcher files from the imported set. Relative imports, transitive dependencies, dynamic loading and runtime branch selection are outside this queue. Run from the package root with the pinned wheel directory as the first Python argument.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+roots = ("pip/__main__.py", "pip/_internal/cli/main.py")
+previous = None
+counts = Counter()
+for name, digest in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as archive:
+        members = set(archive.namelist())
+        root_trees, dependencies = {}, {}
+        for root in roots:
+            tree = ast.parse(archive.read(root))
+            root_trees[root] = ast.dump(tree)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.level == 0:
+                    modules = [node.module]
+                elif isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                else:
+                    continue
+                for module in modules:
+                    if module != "pip" and not module.startswith("pip."):
+                        continue
+                    base = module.replace(".", "/")
+                    for member in (base + ".py", base + "/__init__.py"):
+                        if member in members and member not in roots:
+                            dependencies[member] = sha256(ast.dump(ast.parse(archive.read(member))).encode()).hexdigest()
+                            break
+    version = name.split("-")[1]
+    if previous is not None:
+        old_version, old_roots, old_deps = previous
+        changed = sorted(k for k in dependencies.keys() | old_deps.keys()
+                         if dependencies.get(k) != old_deps.get(k))
+        counts[old_roots != root_trees, bool(changed)] += 1
+        if old_roots == root_trees and changed:
+            print(old_version, version, len(changed), changed)
+    previous = version, root_trees, dependencies
+print(sorted(counts.items()))
+```
