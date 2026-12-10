@@ -59633,6 +59633,8 @@ The pinned UCI HAR feature table gives 561 numbered columns but only 477 distinc
 
 For example, `fBodyAcc-bandsEnergy()-1,8` names columns 303, 317 and 331. In test row 1, looking up column 317 by its name returns column 303's value of -0.99850627 instead of -0.99620895. Across both splits, every window has at least one such disagreement. Checking the quoted value would catch most redirects but miss 29. In test row 780, columns 468 and 496 both contain `-9.9996139e-001`. A value match cannot establish which column the worker read.
 
+To reopen the example directly, run `python bench/survey-har-overlap.py ARCHIVE --feature-cell test 1 317`. It returns the numbered column, its dictionary label and the original printed value `-9.9620895e-001`. Use `--feature-values test 1 "fBodyAcc-bandsEnergy()-1,8"` to see all three same-name columns together.
+
 Pass the pinned outer UCI HAR ZIP path to this replay. It compares the published decimal values exactly, preserving feature order from `features.txt`.
 
 ```python

@@ -212,6 +212,13 @@ def feature_values(data, split, row_number, name):
     return dict(split=split, row=row_number, feature=name, matches=matches)
 
 
+def feature_cell(data, split, row_number, column):
+    names, values = feature_row(data, split, row_number)
+    if not 1 <= column <= len(names):
+        raise ValueError(f"Expected a one-based feature column between 1 and {len(names)}")
+    return dict(split=split, row=row_number, column=column, feature=names[column - 1], value=values[column - 1])
+
+
 def finite_decimal(token):
     try:
         value = Decimal(token)
@@ -432,6 +439,8 @@ def main():
                          help="show test values outside training ranges and their first training witnesses")
     lookups.add_argument("--feature-maximum", nargs=2, metavar=("SPLIT", "ROW"),
                          help="return every maximum-magnitude feature and the lowest tied column")
+    lookups.add_argument("--feature-cell", nargs=3, metavar=("SPLIT", "ROW", "COLUMN"),
+                         help="reopen a one-based matrix cell with its feature label and original value text")
     lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
                         help="show all exact-name columns and their recorded values at one matrix row")
     parser.add_argument("--columns", type=int, nargs="+", metavar="ID",
@@ -445,7 +454,7 @@ def main():
         parser.error("--individual-review-budget requires --centroid-errors and a nonnegative budget")
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
-    lookup = args.feature_values or args.feature_interval or args.feature_maximum
+    lookup = args.feature_cell or args.feature_values or args.feature_interval or args.feature_maximum
     if (lookup or args.gravity_sign_changes or args.split_manifest or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
         parser.error("Feature lookups must run standalone" if not args.split_manifest else "--split-manifest must run standalone")
@@ -493,7 +502,9 @@ def main():
             except ValueError:
                 parser.error("Feature lookup expects a positive one-based row number")
             try:
-                if args.feature_values:
+                if args.feature_cell:
+                    result = feature_cell(data, split, row_number, int(criteria[0]))
+                elif args.feature_values:
                     result = feature_values(data, split, row_number, *criteria)
                 elif args.feature_maximum:
                     result = feature_maximum(data, split, row_number)
