@@ -52358,6 +52358,87 @@ for cap in (min(states), 2788, 3000, 3200, 3296, 3297):
     print(cap, size, reads)
 ```
 
+#### Can calendar offsets fit the exact weekly index below 2 KiB?
+
+The update Sundays form a regular calendar. Store the first Sunday once, then a worker count for every week through the last Sunday. A count of zero represents an empty week. Within each week, sort the occurrence dates and store positive day gaps, starting one day before the first catalog date. The packet includes that first catalog date, its calendar span, the first Sunday and the number of weeks. A worker is identified by its reconstructed UTC occurrence date.
+
+| Exact index for the pinned catalog | Body bytes | Body tokens | Worker reads |
+| --- | ---: | ---: | ---: |
+| ISO week keys with literal positions or consecutive ranges | 3,297 | 1,662 | 616 |
+| Calendar counts and gaps as JSON integers | 1,864 | 1,539 | 616 |
+| Same integers as unsigned base-128 varints, then Base64 | 1,147 | 672 | 616 |
+
+The 144-week span includes 29 weeks with no saved updates. The packed index reduced the exact mixed index by 2,150 bytes and 990 tokens. Decoding recovers the dates directly without a separate position-to-date roster. The replay checked the worker set for every week and all 6,397 returned IDs. A query outside the encoded span needs its own coverage information. Counts cover compact JSON bodies including one final LF with `js-tiktoken` 1.0.21 and `o200k_base`. Both sides already know the schema and pinned snapshot identity.
+
+Continue the weekly routing index replay:
+
+```python
+bodies = [encode(hybrid).decode("ascii")]
+import base64, json
+from itertools import accumulate
+
+first_day, sunday = min(workers), min(weeks)
+span = (max(workers)-first_day).days + 1
+week_count = (max(weeks)-sunday).days // 7 + 1
+stream = []
+for w in range(week_count):
+    end = sunday + timedelta(weeks=w)
+    offsets = sorted({(day-first_day).days for day,_ in weeks.get(end, ())})
+    stream.append(len(offsets))
+    stream.extend(b-a for a,b in zip([-1]+offsets, offsets))
+
+def pack(numbers):
+    data = bytearray()
+    for n in numbers:
+        while n >= 128:
+            data.append(128 + n % 128)
+            n //= 128
+        data.append(n)
+    return base64.b64encode(data).decode("ascii")
+
+def unpack(encoded):
+    numbers, value, shift = [], 0, 0
+    for b in base64.b64decode(encoded, validate=True):
+        value |= (b & 127) << shift
+        if b < 128:
+            numbers.append(value)
+            value = shift = 0
+        else:
+            shift += 7
+    assert shift == 0
+    return numbers
+
+for payload in (stream, pack(stream)):
+    packet = [first_day.isoformat(), span, sunday.isoformat(), week_count, payload]
+    body = (json.dumps(packet, separators=(",", ":"))+"\n").encode("ascii")
+    first, length, start, count, data = json.loads(body)
+    nums = iter(data if isinstance(data,list) else unpack(data))
+    recovered = {}
+    reads = 0
+    for w in range(count):
+        end = datetime.fromisoformat(start).date() + timedelta(weeks=w)
+        n = next(nums)
+        gaps = [next(nums) for _ in range(n)]
+        assert all(g > 0 for g in gaps)
+        indices = [v-1 for v in accumulate(gaps)]
+        assert all(0 <= i < length for i in indices)
+        days = [datetime.fromisoformat(first).date()+timedelta(days=i) for i in indices]
+        assert set(days) == {day for day,_ in weeks.get(end, ())}
+        recovered[end] = {key for day in days for updated,key in workers[day]
+                          if end-timedelta(days=6) <= updated <= end}
+        reads += n
+    assert next(nums, None) is None
+    assert {end:ids for end,ids in recovered.items() if ids} == {
+        end:{key for _,key in rows} for end,rows in weeks.items()}
+    bodies.append(body.decode("ascii"))
+    print(count, count-len(weeks), len(body), reads)
+import subprocess
+js = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(s=>enc.encode(s).length)))"""
+tokens = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(bodies).encode()))
+assert [len(b) for b in bodies] == [3297,1864,1147] and tokens == [1662,1539,672]
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
