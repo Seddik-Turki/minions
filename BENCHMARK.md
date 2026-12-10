@@ -76732,3 +76732,56 @@ for groups in (["origin"], ["origin", "month", "day"]):
         print(groups, frequencies, peak, flush=True)
     assert reports[0] == reports[1]
 ```
+
+### Should eight release reviewers split a wheel by compressed size or by source size?
+
+Across 27 pinned pip wheels (11,548 Python file occurrences), assigning whole files by uncompressed size gave a smaller busiest-worker source load on every release. It also gave a smaller maximum physical line count on all 27. Both assignments used the same largest-first rule and worker tie-break. The only change was whether the rule used each member's compressed payload size or its source byte length.
+
+The largest relative difference was pip 21.1. Splitting its 389 Python files by compressed size sent one worker 696,042 source bytes, versus 587,703 for the busiest worker under the shipped planner (18.4% more). For a source-reading assignment, the planner can use the uncompressed sizes already in the ZIP directory. Neither source bytes nor physical lines measure elapsed review time or model tokens.
+
+Run from the package root with the directory of pinned wheels. The verifier reads each selected file to check the directory sizes and count physical lines, including a final unterminated line. Run `python bench/plan-zip-workers.py WHEEL --match "pip/*.py" --workers 8` for the actual assignment.
+
+```python
+import hashlib, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+results = []
+smaller_line_peak = 0
+for name, digest in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as archive:
+        members = {z.filename: z for z in archive.infolist()
+                   if z.filename.startswith("pip/") and z.filename.endswith(".py")}
+        actual, lines = {}, {}
+        for p in members:
+            data = archive.read(p)
+            actual[p] = len(data)
+            lines[p] = data.count(b"\n") + int(bool(data) and not data.endswith(b"\n"))
+        report = plan(archive, "pip/*.py", 8)
+        owners = report["assignments"]
+        assert sorted(p for w in owners for p in w["members"]) == sorted(actual)
+        assert all(w["bytes"] == sum(actual[p] for p in w["members"]) for w in owners)
+        source_peak = max(w["bytes"] for w in owners)
+        source_lines = max(sum(lines[p] for p in w['members']) for w in owners)
+        wire_lines = [0] * 8
+        wire = [0] * 8
+        expanded = [0] * 8
+        for p in sorted(members, key=lambda p: (-members[p].compress_size, p)):
+            i = min(range(8), key=lambda i: (wire[i], i))
+            wire[i] += members[p].compress_size
+            expanded[i] += actual[p]
+            wire_lines[i] += lines[p]
+        smaller_line_peak += source_lines < max(wire_lines)
+        results.append((name.split("-")[1], len(actual), source_peak, max(expanded)))
+worst = max(results, key=lambda r: r[3] / r[2])
+print(len(results), sum(r[1] for r in results), sum(r[3] > r[2] for r in results),
+      sum(r[3] == r[2] for r in results), worst)
+print(sum(r[2] for r in results), sum(r[3] for r in results))
+assert len(results) == smaller_line_peak == 27
+assert all(source < compressed for _, _, source, compressed in results)
+assert worst == ('21.1', 389, 587703, 696042)
+```
