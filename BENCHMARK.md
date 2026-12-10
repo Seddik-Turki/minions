@@ -52230,6 +52230,75 @@ assert len(shards) == 12 and counts == {
 print(sorted(owners["datetime-objects"]))
 ```
 
+### What does a directory-scoped citation handoff cost in tokens?
+
+Suppose 12 workers each return the distinct linked destinations in one Python documentation directory. The coordinator needs every destination once, in the same order, including the broken link for diagnosis. Repeating the archive-relative path for each of the 21,714 destinations took 247,457 content tokens. Sending the directory once per reply took 206,571. When both sides already held the anchor index, omitting the filename for locally unique fragments brought the total to 139,828. The decoder recovered every original destination string, including the unmatched one.
+
+| Reply form | UTF-8 bytes | o200k_base tokens |
+| --- | ---: | ---: |
+| Full paths | 937,903 | 247,457 |
+| Directory once, filename on every citation | 768,503 | 206,571 |
+| Directory once, filename only when needed | 545,296 | 139,828 |
+
+Grouping by directory alone saves 40,886 reply tokens without requiring an anchor index. The further 66,743-token reduction assumes the coordinator can resolve a fragment against the same pinned index as the worker. The totals count each compact JSON reply with its final LF separately. They exclude the cost of building or transferring an index, requests, model reasoning and billing.
+
+Continue the pinned standard-library replay above with the HTML ZIP as the first argument and the absolute directory of `js-tiktoken` 1.0.21 as the second.
+
+```python
+import json, subprocess
+prefix = "python-3.12.0-docs-html/"
+groups = defaultdict(list)
+for path, fragment in sorted(tickets):
+    directory, filename = posixpath.split(path.removeprefix(prefix))
+    groups[directory].append((filename, fragment))
+packets = {"literal": [], "directory": [], "unique": []}
+for directory, rows in sorted(groups.items()):
+    shard = {p for p in pages if posixpath.dirname(p.removeprefix(prefix)) == directory}
+    full, qualified, short = [], [], []
+    for filename, fragment in rows:
+        assert "#" not in filename
+        path = posixpath.join(directory, filename)
+        full.append(path + "#" + fragment)
+        local = filename + "#" + fragment
+        qualified.append(local)
+        candidates = owners[fragment] & shard
+        short.append("#" + fragment if candidates == {prefix + path} else local)
+    for mode, payload in [("literal", full), ("directory", [directory, qualified]),
+                          ("unique", [directory, short])]:
+        body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
+        packets[mode].append(body)
+        decoded = json.loads(body)
+        if mode == "literal":
+            assert decoded == full
+            continue
+        scope, codes = decoded
+        restored = []
+        for code in codes:
+            name, fragment = code.split("#", 1)
+            if not name:
+                hits = [p for p in owners[fragment]
+                        if posixpath.dirname(p.removeprefix(prefix)) == scope]
+                assert len(hits) == 1
+                name = posixpath.basename(hits[0])
+            restored.append(posixpath.join(scope, name) + "#" + fragment)
+        assert restored == full
+
+counter = r"""
+const fs = require('node:fs');
+const lib = require(process.argv[1]);
+const enc = lib.getEncoding('o200k_base');
+const packets = JSON.parse(fs.readFileSync(0,'utf8'));
+for (const [mode, bodies] of Object.entries(packets)) {
+  const bytes = bodies.reduce((n, body) => n + Buffer.byteLength(body), 0);
+  const tokens = bodies.reduce((n, body) => n + enc.encode(body).length, 0);
+  const expected = {literal:[937903,247457], directory:[768503,206571], unique:[545296,139828]};
+  require('node:assert/strict').deepEqual([bytes,tokens], expected[mode]);
+  console.log(mode, bodies.length, bytes, tokens);
+}
+"""
+subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(packets).encode(), check=True)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
