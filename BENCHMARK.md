@@ -44012,6 +44012,72 @@ assert affected_releases == 24
 print(dict(totals), affected_releases, first_change)
 ```
 
+#### How many import reports need rebuilding after a wheel upgrade?
+
+A coordinator with a digest inventory for each release can give workers a smaller review queue. For each importer, index the member paths that its relative imports could match, including paths currently absent. At upgrade time, rebuild reports for added or modified Python files and for surviving importers that reference a changed, added, or removed target. Remove deleted importers from the index and the reports.
+
+Across 26 upgrades, a full rebuild would produce 11,177 file reports after the initial wheel. The incremental queue contained **4,394 reports**: 3,759 added or modified importers and 635 unchanged importers affected by target changes. It reused the other 6,783 reports (60.7%). After every upgrade the complete report map, including file paths with empty reports, matched a fresh build. This counts report constructions; every release still needs a verified inventory of member digests.
+
+The wheel study had no target-path additions or removals for unchanged importers. The final control creates an absent relative import target and later removes it. Indexing only successful matches would miss the first change.
+
+Continue the preceding replay:
+
+```python
+def potential(path, digest):
+    package = ".".join(path.split("/")[:-1])
+    paths = set()
+    for spec in parsed[digest]:
+        base = resolve_name(spec, package).replace(".", "/")
+        paths.update((base + ".py", base + "/__init__.py"))
+    return paths - {path}
+
+def refresh(old, current, watchers, reports):
+    delta = {p for p in old.keys() | current.keys() if old.get(p) != current.get(p)}
+    affected = {owner for p in delta for owner in watchers.get(p, ())} - delta
+    for p in delta & old.keys():
+        for target in potential(p, old[p]):
+            watchers[target].remove(p)
+            if not watchers[target]:
+                del watchers[target]
+        del reports[p]
+    for p in delta & current.keys():
+        for target in potential(p, current[p]):
+            watchers[target].add(p)
+    for p in affected | (delta & current.keys()):
+        reports[p] = targets(p, current)
+    return affected, len(delta & current.keys())
+
+watchers, reports, old = defaultdict(set), {}, {}
+full = added_or_changed = dependent = 0
+for wheel in pins:
+    with ZipFile(Path(sys.argv[1]) / wheel) as z:
+        current = {p: hashlib.sha256(z.read(p)).digest() for p in z.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    affected, rebuilt = refresh(old, current, watchers, reports)
+    assert reports == {p: targets(p, current) for p in current}
+    if old:
+        full += len(current)
+        added_or_changed += rebuilt
+        dependent += len(affected)
+    old = current
+print(full, added_or_changed, dependent, full-added_or_changed-dependent)
+assert (full, added_or_changed, dependent) == (11177, 3759, 635)
+
+# An unchanged caller can gain a target that did not exist in the prior wheel.
+caller_digest = next(d for d, specs in parsed.items() if ".req_file" in specs)
+empty_digest = hashlib.sha256(b"").digest()
+caller, target = "demo/caller.py", "demo/req_file.py"
+one = {caller: caller_digest}
+two = {**one, target: empty_digest}
+watchers, reports = defaultdict(set), {}
+refresh({}, one, watchers, reports)
+assert reports[caller] == {}
+assert refresh(one, two, watchers, reports) == ({caller}, 1)
+assert reports[caller] == {target: empty_digest}
+assert refresh(two, one, watchers, reports) == ({caller}, 0)
+assert reports == {caller: {}}
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
