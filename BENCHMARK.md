@@ -59778,6 +59778,51 @@ i, row = next((i, r) for i, r in test if r[64] == needle)
 print(i, row[choice-1].decode(), sum(r[choice-1] == row[choice-1] for _, r in test))
 ```
 
+#### How many decimal places does a HAR row citation need?
+
+A worker reading one of the 2,131 test rows above can send a shorter rendering of column 2. The coordinator must know the split, the exact column-64 filter, and the rounding rule. Group the candidate rows by column 2 rounded to the stated number of decimal places (nearest, ties to even). Accept a citation only when its group has one row. A worker who sends five places would need a follow-up for 668 possible source rows. At seven places only eight rows need one.
+
+| Decimal places | Distinct keys | Rows needing clarification | Largest candidate group |
+| ---: | ---: | ---: | ---: |
+| 2 | 27 | 2,128 | 724 |
+| 3 | 162 | 2,092 | 141 |
+| 4 | 774 | 1,782 | 20 |
+| 5 | 1,760 | 668 | 5 |
+| 6 | 2,090 | 81 | 3 |
+| 7 | 2,127 | 8 | 2 |
+| 8 | 2,131 | 0 | 1 |
+
+Rows 362 and 1556 both yield `-0.0170058` at seven places. An eighth place separates them as `-0.01700581` and `-0.01700584`. Eight places resolves this filtered test roster. The packaged `--also-value` lookup expects the original printed token. For a rounded reply, use the decimal comparison below, then request the original token if multiple candidates remain. Run with the pinned outer ZIP as the sole argument.
+
+```python
+import hashlib, io, sys, zipfile
+from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+
+data = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(data).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with zipfile.ZipFile(io.BytesIO(data)) as outer:
+    with zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+        lines = archive.read("UCI HAR Dataset/test/X_test.txt").splitlines()
+rows = {}
+for i, line in enumerate(lines, 1):
+    fields = line.split()
+    if fields[63] == b"-1.0000000e+000":
+        rows[i] = Decimal(fields[1].decode())
+
+for places in range(2, 9):
+    unit = Decimal(1).scaleb(-places)
+    buckets = defaultdict(list)
+    for i, value in rows.items():
+        key = value.quantize(unit, rounding=ROUND_HALF_EVEN)
+        buckets[key].append(i)
+    ambiguous = [ids for ids in buckets.values() if len(ids) > 1]
+    print(places, len(buckets), sum(map(len, ambiguous)), max(map(len, buckets.values())))
+    if places == 7:
+        print([(i, str(rows[i])) for i in ambiguous[0]])
+```
+
 #### Do matching rounded sensor keys establish duplicate train and test windows?
 
 A reviewer screening the published HAR split for duplicate feature rows can use a short key to find candidates. At four decimal places, matching the first two features flagged **188 test windows** for follow-up. Some matched more than one training row, producing **224 train/test pairs**. Comparing all 561 printed feature values found zero identical rows across the two splits.
