@@ -74445,3 +74445,16 @@ Run `python bench/replay-har-signed-zero.py ARCHIVE --plan-followup signed` to l
 | Train | Unsigned | 5,682 | 3,481 | 29 |
 
 Across both splits, the signed plan needs 3,215 exact counts for 4,159 unresolved decisions. A worker can return several counts in one message. Figures count logical requests, with no assumptions about transport or token usage.
+
+### Which sensor cells does a full-precision follow-up need?
+
+Add `--locate-cells` to either `--plan-followup` command. Each request includes the participant's window count, the count already known to meet the cutoff, and one-based rows in the split's original feature matrix. The worker reads the requested feature at those rows and counts values at or below zero. Adding its reply to the known count gives the exact numerator for every target.
+
+| Split | Rounded input | Cells in requested groups | Cells requiring full precision | Of those, at or below zero |
+| --- | --- | ---: | ---: | ---: |
+| Test | Signed | 307,853 | 3,208 | 244 |
+| Test | Unsigned | 474,305 | 7,050 | 3,639 |
+| Train | Signed | 790,610 | 7,995 | 536 |
+| Train | Unsigned | 1,211,081 | 17,718 | 9,150 |
+
+A signed negative zero already proves the original value met the inclusive cutoff. A positive zero can represent an exact zero or a small positive value, so those cells still need inspection. The figures measure logical cell lookups in groups with pending decisions. Both parties need the same split and row order. A sequential reader of the compressed text can still have to decompress the whole matrix.
