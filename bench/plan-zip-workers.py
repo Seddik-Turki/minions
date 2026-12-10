@@ -32,11 +32,21 @@ def same_contents(archive, member, previous, old):
                 return True
 
 
-def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0, previous=None):
+def execute_bits_changed(member, old):
+    return (member.create_system == old.create_system == 3
+            and ((member.external_attr ^ old.external_attr) >> 16) & 0o111 != 0)
+
+
+def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0, previous=None,
+         include_execute_changes=False):
+    if include_execute_changes and previous is None:
+        raise ValueError("--include-execute-changes requires --changed-since")
     members = selected_members(archive, pattern)
     old = selected_members(previous, pattern) if previous is not None else {}
     sizes = {name: member.file_size for name, member in members.items()
-             if name not in old or not same_contents(archive, member, previous, old[name])}
+             if (name not in old
+                 or (include_execute_changes and execute_bits_changed(member, old[name]))
+                 or not same_contents(archive, member, previous, old[name]))}
 
     assignments = [{"worker": i + 1, "bytes": 0, "members": []}
                    for i in range(min(workers, len(sizes)))]
@@ -100,6 +110,8 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("--changed-since", metavar="PREVIOUS_ZIP",
                         help="assign only new paths or files whose uncompressed contents changed")
+    parser.add_argument("--include-execute-changes", action="store_true",
+                        help="also assign shared Unix-origin members whose archived execute bits changed")
     parser.add_argument("--workers", required=True, type=int)
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
     parser.add_argument("--unavailable-worker", type=int, metavar="N",
@@ -132,7 +144,7 @@ def main():
                 previous = stack.enter_context(open_archive(args.changed_since, args.expect_previous_sha256,
                                                             "Previous archive"))
             result = plan(archive, args.match, args.workers, args.worker,
-                          args.unavailable_worker, args.completed_prefix or 0, previous)
+                          args.unavailable_worker, args.completed_prefix or 0, previous, args.include_execute_changes)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

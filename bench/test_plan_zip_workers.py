@@ -7,7 +7,7 @@ from pathlib import Path
 import runpy
 import unittest
 import warnings
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 plan = runpy.run_path(str(Path(__file__).with_name("plan-zip-workers.py")))["plan"]
 
@@ -137,6 +137,22 @@ class ZipWorkerPlanTest(unittest.TestCase):
                 result = subprocess.run(args + ["--expect-previous-sha256", "0"*64], capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (status, b""))
                 self.assertIn(diagnostic, result.stderr)
+
+    def test_execute_only_change_needs_comparable_unix_modes(self):
+        with ZipFile(io.BytesIO(), "w") as old, ZipFile(io.BytesIO(), "w") as new:
+            for name, start, end, target_system in [
+                    ("gain", 0o644, 0o744, 3), ("lose", 0o751, 0o750, 3),
+                    ("write", 0o644, 0o664, 3), ("unknown", 0o644, 0o755, 0)]:
+                for archive, mode, system in [(old, start, 3), (new, end, target_system)]:
+                    info = ZipInfo(name)
+                    info.external_attr = mode << 16
+                    info.create_system = system
+                    archive.writestr(info, b"x")
+            self.assertEqual(plan(new, "*", 1, previous=old)["memberCount"], 0)
+            report = plan(new, "*", 1, previous=old, include_execute_changes=True)
+            self.assertEqual(report["assignments"][0]["members"], ["gain", "lose"])
+            with self.assertRaisesRegex(ValueError, "requires --changed-since"):
+                plan(new, "*", 1, include_execute_changes=True)
 
     def test_ambiguous_member(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():

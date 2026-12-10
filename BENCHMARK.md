@@ -77080,3 +77080,5 @@ second = b"x = 1\ny = 2  # type: ignore\n"
 assert inspect_source(first) == inspect_source(second)
 assert locations(first)[1] != locations(second)[1]
 ```
+
+For packaging reviews, add `--include-execute-changes` to the ZIP planner's `--changed-since` command. It includes files whose owner, group or other execute bit changed when both entries record Unix as their originating system. With `--match "pip/*.py"` across the 26 pinned upgrades, this adds one assignment to the 3,759 new or changed Python source occurrences. In pip 25.3, `pip/_internal/__init__.py` changes from 100644 to 100755 with identical bytes. An independent comparison of contents and archived modes matched every selected path on every upgrade. If either entry has a different originating system, only its contents participate in the shared-path comparison. Installed permissions depend on the extractor.
