@@ -48520,6 +48520,62 @@ assert ("clinic.CConverter","py:class") in old.keys()-shared
 assert ("StopIteration.value","py:attribute") in new.keys()-shared
 ```
 
+### Which shortened API citations stay unique after a documentation upgrade?
+
+A worker citing the method `close` leaves 62 candidates in each Python manual, even when the coordinator knows the object type. The two-component suffix `ZipFile.close` identifies just `zipfile.ZipFile.close`. The table counts inventory entries by the shortest unique suffix of dot-separated name components within the same object type. Matching is case sensitive.
+
+| Python manual | One component | Two | Three | Four | Needs exact-name lookup |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3.12.0 | 6,855 | 2,562 | 138 | 28 | 24 |
+| 3.12.1 | 6,903 | 2,596 | 138 | 28 | 24 |
+
+For 24 entries in each release, even the full name is a suffix of a longer name of the same type. For example, suffix lookup for the function `open` yields 19 candidates. A worker intending the built-in function can specify the exact inventory key `open` and the type `py:function`.
+
+Fifteen shared entries lose the uniqueness of their shortest old suffix after the upgrade, even though their full keys retain the same destinations. In 3.12.0, `MISSING` of type `py:data` identifies `dataclasses.MISSING`. The 3.12.1 inventory also contains `sys.monitoring.MISSING`. When saving a citation beyond a single release, resolve it to its full key while the originating inventory is available. A later worker can check that key against the new snapshot.
+
+Continue the pinned inventory replay above.
+
+```python
+def qualify(entries):
+    candidates = defaultdict(set)
+    for name, role in entries:
+        parts = name.split(".")
+        for width in range(1, len(parts)+1):
+            candidates[".".join(parts[-width:]), role].add(name)
+    counts = Counter()
+    for name, role in entries:
+        parts = name.split(".")
+        for width in range(1, len(parts)+1):
+            if candidates[".".join(parts[-width:]), role] == {name}:
+                counts[width] += 1
+                break
+        else:
+            counts["exact required"] += 1
+    return candidates, counts
+
+for entries in (old, new):
+    candidates, counts = qualify(entries)
+    print(counts)
+    for suffix,role in (("close","py:method"),("open","py:function"),("ZipFile.close","py:method")):
+        names = sorted(candidates[suffix,role])
+        print(suffix,role,len(names),names[:3])
+prior, _ = qualify(old)
+current, _ = qualify(new)
+lost = []
+for name, role in sorted(shared):
+    parts = name.split(".")
+    for width in range(1,len(parts)+1):
+        short = ".".join(parts[-width:])
+        if prior[short, role] == {name}:
+            if current[short, role] != {name}:
+                lost.append((short,role,name,sorted(current[short,role]-{name})))
+            break
+print(len(lost), lost[:3])
+assert qualify(old)[1] == {1:6855, 2:2562, 3:138, 4:28, "exact required":24}
+assert qualify(new)[1] == {1:6903, 2:2596, 3:138, 4:28, "exact required":24}
+assert len(lost) == 15 and ("open", "py:function") in old.keys() & new.keys()
+```
+
 ### Which saved cross-page citations survive a Python manual upgrade?
 
 Run `python bench/check-saved-html-citations.py MANUAL.zip CITATIONS.json --prefix python-3.12.1-docs-html` to recheck saved citations. Give it a JSON array such as `[["howto/clinic.html","background"]]` with page paths relative to the prefix and already-decoded element IDs. Each output row preserves the input order. `matches` is null for a missing page, zero for a missing ID and the exact count otherwise. Repeated inputs retain their rows. The checker opens only requested pages and counts explicit HTML element IDs. A successful scan returns its report even when a citation is missing.
