@@ -35,7 +35,8 @@ function checkBudget(maxBytes, limitName) {
     throw new RangeError(limitName + ' requires a nonnegative safe integer');
 }
 
-export async function searchBenchmark(query, after='0', maxBytes, limitName='maxBytes', limit=20) {
+export async function searchBenchmark(query, after='0', maxBytes, limitName='maxBytes', limit=20, view='full') {
+  if(view!=='full' && view!=='brief') throw new RangeError('Search view must be full or brief');
   if (!/^[0-9]+$/.test(limit) || Number(limit)<1 || Number(limit)>20)
     throw new RangeError('Search limit must be an integer from 1 through 20');
   checkBudget(maxBytes,limitName);
@@ -62,7 +63,9 @@ export async function searchBenchmark(query, after='0', maxBytes, limitName='max
       matches.push({...section,bytes:Buffer.byteLength(text),sha256:digest,uri:sectionPrefix+section.line+'?sha256='+digest});
     } else more=true;
   }
-  return {file,total,matches,...(more?{nextAfterLine:matches.at(-1).line}:{})};
+  const cursor=more?{nextAfterLine:matches.at(-1).line}:{};
+  if(view==='brief') return {total,matches:matches.map(({heading,bytes,uri})=>({heading,bytes,uri})),...cursor};
+  return {file,total,matches,...cursor};
 }
 
 export async function readSection(start, expected, maxBytes, limitName = 'maxBytes') {

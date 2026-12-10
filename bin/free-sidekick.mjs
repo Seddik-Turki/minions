@@ -850,7 +850,7 @@ Commands:
   local [list|use <model>|off] [--runtime ollama|lmstudio|llamacpp]  Select a local tool-capable worker (default runtime: ollama)
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage history-path [--workspace DIR]  Print the resolved worker history path
-  research search <heading words> [--limit 1..20] [--after-line N] [--max-bytes N]  Page through matching benchmark headings
+  research search <heading words> [--view full|brief] [--limit 1..20] [--after-line N] [--max-bytes N]  Page through matching benchmark headings
   research read <heading-line> [--expected-sha256 HEX] [--max-bytes N]  Print the matching section as Markdown
   usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
@@ -890,9 +890,9 @@ else switch (command) {
           fail('Usage: free-sidekick research read <heading-line> [--expected-sha256 HEX] [--max-bytes N]');
         process.stdout.write(await readSection(query[0],options['expected-sha256'],options['max-bytes'],'--max-bytes'));
       } else {
-        if(action!=='search' || !query.length || Object.keys(options).some(key=>!['_','after-line','max-bytes','limit'].includes(key)))
-          fail('Usage: free-sidekick research search <heading words> [--limit 1..20] [--after-line N] | research read <heading-line>');
-        console.log(JSON.stringify(await searchBenchmark(query.join(' '),options['after-line'],options['max-bytes'],'--max-bytes',options.limit)));
+        if(action!=='search' || !query.length || Object.keys(options).some(key=>!['_','after-line','max-bytes','limit','view'].includes(key)))
+          fail('Usage: free-sidekick research search <heading words> [--view full|brief] [--limit 1..20] [--after-line N] | research read <heading-line>');
+        console.log(JSON.stringify(await searchBenchmark(query.join(' '),options['after-line'],options['max-bytes'],'--max-bytes',options.limit,options.view)));
       }
     }
     catch(error) { if(error instanceof RangeError) fail(error.message); throw error; }
