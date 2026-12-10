@@ -46550,6 +46550,63 @@ assert len(set().union(*truth.values())) == sum(map(len,truth.values())) == 6397
 assert (calls,same_hits) == ([366732,77425,624],0)
 ```
 
+### When does an exact update-date index repay its setup cost?
+
+In the same USGS snapshot, each of the 366 event-day workers sends one index record containing its event date and a sorted list of update dates. The range policy sends only the first and last dates, sending a singleton just once. Its setup costs 13,411 bytes. Sending every distinct date costs 14,334 bytes, an extra 923 bytes.
+
+| Policy | Index bytes | Request bytes | Reply bytes | Total bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Range | 13,411 | 2,167,900 | 314,865 | 2,496,176 |
+| Exact dates | 14,334 | 17,472 | 84,462 | 116,268 |
+
+Each unnecessary request costs 28 bytes for the two-date query and three bytes for the empty array reply. Avoiding 30 such requests covers the larger index. On the chronological sweep, the exact index first becomes cheaper after the tenth daily query and remains cheaper through day 1,002. Different query orders can reach that threshold on different days.
+
+The coordinator decodes every index record, sends a request only to the workers it selects, and reconstructs the ID set from their replies. Counts include each compact UTF-8 JSON body and final LF. The setup assumes workers publish their index records once for this snapshot. Transport envelopes, later refreshes, and local computation are excluded.
+
+Continue the preceding USGS replay.
+
+```python
+import json
+def wire(value):
+    return (json.dumps(value,separators=(",",":"))+"\n").encode()
+
+def replay(exact):
+    index = {}
+    setup = requests = replies = 0
+    for event,groups in partitions.items():
+        dates = sorted(groups) if exact else sorted(set(bounds[event]))
+        body = wire([event.isoformat(),[d.isoformat() for d in dates]])
+        setup += len(body)
+        owner,dates = json.loads(body)
+        index[owner] = dates
+    cumulative = [setup]
+    for offset in range((max(truth)-min(truth)).days+1):
+        day = min(truth)+timedelta(days=offset)
+        key = day.isoformat()
+        hits = set()
+        for owner,dates in index.items():
+            selected = key in dates if exact else dates[0] <= key <= dates[-1]
+            if selected:
+                request = wire([owner,key])
+                event,update = map(datetime.fromisoformat,json.loads(request))
+                ids = partitions[event.date()].get(update.date(),set())
+                reply = wire(sorted(ids))
+                hits.update(json.loads(reply))
+                requests += len(request)
+                replies += len(reply)
+        assert hits == truth.get(day,set())
+        cumulative.append(setup+requests+replies)
+    return (setup,requests,replies),cumulative
+
+ranges,running_ranges = replay(False)
+exact,running_exact = replay(True)
+print(ranges,exact)
+first = next(i for i,(a,b) in enumerate(zip(running_ranges,running_exact)) if b<a)
+assert first == 10 and all(e < r for r,e in zip(running_ranges[first:],running_exact[first:]))
+assert ranges == (13411,2167900,314865) and exact == (14334,17472,84462)
+print(first,sum(ranges),sum(exact))
+```
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
