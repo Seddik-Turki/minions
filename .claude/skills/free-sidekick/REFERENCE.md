@@ -806,6 +806,18 @@ For citations from a CSV slice, keep the source revision and the original record
 
 For a global uniqueness check, choose a partition field contained in the proposed ID and keep every occurrence of each partition value in one assignment. For an ID made from service date, carrier and flight number, keeping each service date whole suffices. Verify that the assignments cover every record and that each worker checked all its keys. When existing chunks split dates, compare the full keys for shared dates across chunks and include any duplicates found locally. A clean local result alone leaves cross-chunk collisions unresolved. [Duplicate-key replay](sidekick://benchmarks/topics/can-a-retry-be-removed-by-flight-number-and-date/can-workers-check-duplicate-ids-separately-in-csv-chunks)
 
+## Proofreading a revised page
+
+From the project containing the two UTF-8 editions, run the packer shipped with Minions. Replace `<package-root>` with the installed directory containing `bin/free-sidekick.mjs`. For example, when line 1 of the revised page states the applicable editorial rule, run:
+
+```sh
+python "<package-root>/bench/pack-proofreading-edits.py" before.txt after.txt --page-id chapter-2 --rule-line 1
+```
+
+Give the worker the packet and this field guide: "The packet is [page, edits, optionalRule]. Each edit is [start, stop, oldText, newText]. The offsets cover lines of the old edition, starting at zero and excluding stop. Judge the revised wording in newText. When present, optionalRule.text quotes the current edition and currentLine is its one-based line number. Return KEEP if the wording follows the rule, CHANGE if it violates it, or NEED_RULE if the evidence is insufficient."
+
+Omit `--rule-line` when the page has no applicable rule to cite. To cap each JSON line in bytes, use `--max-packet-bytes N`. The packer repeats the selected rule in every packet. If a verdict depends on wording outside the packet, inspect that passage before applying an edit.
+
 ## Reviewing localized text
 
 For compiled gettext catalogs, compare the shipped translations and plural-selection metadata with a rebuild. Run actual message lookups at zero, ordinary counts, and boundaries named in the rule. Different indices can select the same translated text. Compute counts locally, then give a worker the disputed message, locale, counts, selected indices and returned strings if interpretation needs more context.
