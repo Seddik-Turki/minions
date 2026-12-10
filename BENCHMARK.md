@@ -74145,3 +74145,50 @@ for key in sorted(open_groups):
             break
 print(dict(result), examples[:1])
 ```
+
+## Should a worker return more decimal places or verify exact zeros?
+
+After the signed two-decimal review, 74 positive-zero readings remained candidates across 11 unresolved participant-feature groups. Requesting all 74 again at three decimal places certified seven failures, leaving four groups open. Four places certified nine failures. Increasing precision to five, six, or eight places gave the same result. The two remaining groups both passed in the original data, but greater display precision alone could not certify them.
+
+For participant 2, feature 370, the coordinator already had 235 qualifying readings and needed 242. All 20 remaining candidates were exactly zero in the source. Seven verified zeros suffice. For participant 10, feature 372, the corresponding counts were 222 and 236. Fourteen of the 18 candidates suffice. After the four-place pass, 21 exact-zero confirmations therefore settle the last two groups. Asking the exact-zero question from the outset settled all 11 groups in 48 source-order checks in the preceding replay. These counts distinguish measurements returned from decisions certified. They do not estimate model tokens.
+
+This distinction matters when the worker can access a higher-precision source. A displayed positive zero establishes exact equality only if the source representation or an additional check guarantees it. Here the coordinator knows the sign and rounding convention, but has no lower bound on the smallest positive source value. Continue the preceding replay:
+
+```python
+pending = {key: [] for key in open_groups
+           if counts[key][1] + negative_zeros[key] < (4 * sizes[key[0]] + 4) // 5}
+for person, line in zip(people, windows, strict=True):
+    cells = line.split()
+    for key in pending:
+        if person == key[0]:
+            exact = Decimal(cells[key[1]-1])
+            q = exact.quantize(cent, rounding=ROUND_HALF_EVEN)
+            if q.is_zero() and not q.is_signed():
+                pending[key].append(exact)
+
+for places in (3, 4, 5, 6, 8):
+    unit = Decimal(1).scaleb(-places)
+    outcomes = Counter()
+    for key, values in pending.items():
+        truth, _, high = counts[key]
+        required = (4 * sizes[key[0]] + 4) // 5
+        low = high - len(values)
+        wire = json.dumps([str(v.quantize(unit, rounding=ROUND_HALF_EVEN)) for v in values])
+        measurements = list(map(Decimal, json.loads(wire)))
+        remaining = [v for q, v in zip(measurements, values, strict=True) if q.is_zero()]
+        upper = low + len(remaining)
+        assert low <= truth <= upper
+        if upper < required:
+            outcomes["settled fail"] += 1
+        else:
+            outcomes["open groups"] += 1
+            outcomes["cells still needed for full classification"] += len(remaining)
+            assert low < required
+    print(places, dict(outcomes))
+for key, values in sorted(pending.items()):
+    low = counts[key][2] - len(values)
+    required = (4 * sizes[key[0]] + 4) // 5
+    zeros = sum(v == 0 for v in values)
+    if low + zeros >= required:
+        print(key, low, required, len(values), zeros)
+```
