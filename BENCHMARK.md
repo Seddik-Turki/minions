@@ -44330,6 +44330,41 @@ for policy in ("contiguous", "cyclic", "projected-bytes"):
     print(policy, *measured)
 ```
 
+#### How much of a dependency-change dictionary crosses worker boundaries?
+
+Across the 26 pinned upgrades, 285 distinct change entries went to one worker, 94 to two, 157 to three and 24 to all four. Entries are counted separately for each upgrade. The four contiguous shares sent 1,040 copies of 560 distinct entries. Serialized once per upgrade, the entries took 94,160 bytes. Repeated copies added 79,221 bytes. These totals count only the compact JSON entry arrays. Importer names, references, enclosing arrays and separators between entries add to the actual packet sizes.
+
+This measures the duplication a coordinator could avoid if workers already shared a dictionary cache. With independent workers, each recipient still needs the values behind its references. Continue the pinned wheel replay from the repository root:
+
+```python
+from collections import Counter
+import runpy
+
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+fanout = Counter()
+once = extra = 0
+for before, after in zip(pins, list(pins)[1:]):
+    pair = [Path(sys.argv[1]) / name for name in (before, after)]
+    full, roster = plan(*pair, "pip", True, shared_deltas=True)
+    copies = Counter()
+    seen = set()
+    for worker in range(1, 5):
+        table, members = plan(*pair, "pip", True, shared_deltas=True, shard=(worker, 4))
+        copies.update(map(tuple, table))
+        assert seen.isdisjoint(members)
+        seen.update(members)
+        for member, indices in members.items():
+            assert [table[i] for i in indices] == [full[i] for i in roster[member]]
+    assert seen == set(roster) and set(copies) == set(map(tuple, full))
+    fanout.update(copies.values())
+    for entry, count in copies.items():
+        size = len(json.dumps(entry, separators=(",", ":")).encode("utf-8"))
+        once += size
+        extra += (count - 1) * size
+assert fanout == {1: 285, 2: 94, 3: 157, 4: 24}
+assert (once, extra) == (94160, 79221)
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
