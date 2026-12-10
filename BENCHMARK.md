@@ -19063,6 +19063,52 @@ assert set(registered.items()) - set(printed.items()) == {("la", "ll")}
 assert printed.items() <= registered.items()
 ```
 
+#### Which npm implementation edits would a manual-only review queue miss?
+
+Compare the command modules and their same-named Markdown pages independently. Across the 66 subcommands registered in both npm 11.0.0 and 11.1.0, only two manuals changed. A worker using those pages to choose code reviews would select `deprecate` and `ls`. Only `deprecate` also changed its command module.
+
+| Change across the two archives | Retained commands |
+| --- | ---: |
+| Both command module and same-named manual | 1 |
+| Command module only | 8 |
+| Manual only | 1 |
+| Neither | 56 |
+
+Seven of the eight code-only changes disappear when the worker removes lines consisting solely of a max-length lint directive. The remaining command is `publish`: its Markdown page kept the same bytes, while the newer module checks the manifest's `publishConfig.tag` when deciding whether the default tag applies. That gives the coordinator a concrete source edit to review. This inventory covers direct command modules and same-named Markdown pages. Shared library changes and actual publishing behavior require separate checks. The newly added `undeprecate` is outside the retained-command denominator.
+
+Continue with the two verified release pins above.
+
+```python
+def review_inputs(path, digest):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    code, docs = {}, {}
+    with tarfile.open(path) as archive:
+        for member in archive:
+            for pattern, output in [(r"package/lib/commands/([a-z-]+)\.js", code),
+                                    (r"package/docs/content/commands/npm-([a-z-]+)\.md", docs)]:
+                match = re.fullmatch(pattern, member.name)
+                if match and member.isfile():
+                    assert match[1] not in output
+                    output[match[1]] = archive.extractfile(member).read()
+    return code, docs
+
+(a, x), (b, y) = [review_inputs(*pin) for pin in pins]
+shared = a.keys() & b.keys()
+implementation = {key for key in shared if a[key] != b[key]}
+manual = {key for key in shared if x.get(key) != y.get(key)}
+for label, group in [("both", implementation & manual), ("code only", implementation-manual),
+                     ("manual only", manual-implementation)]:
+    print(label, len(group), sorted(group))
+print("neither", len(shared - implementation - manual))
+def without_lint_directives(data):
+    directives = {b"/* eslint-disable-next-line max-len */", b"// eslint-disable-next-line max-len"}
+    return [line for line in data.splitlines(keepends=True) if line.strip() not in directives]
+
+remaining = {k for k in implementation if without_lint_directives(a[k]) != without_lint_directives(b[k])}
+assert remaining == {"deprecate", "publish"}
+assert x["publish"] == y["publish"]
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
