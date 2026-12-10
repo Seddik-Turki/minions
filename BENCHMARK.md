@@ -11470,6 +11470,8 @@ Give each worker one QASPER paper and ask for an answerability flag for every qu
 
 Using the original question IDs, reversed `[ID,boolean]` pairs took 35,341 reply tokens. Grouping the same IDs into false and true lists took 32,707. Grouping saved 2,634 tokens (7.5%), with 361 smaller replies, 48 ties and zero larger replies. Every question ID decoded to its original verdict. As a control, replacing IDs with zero-based decimal strings within each assignment gave 6,844 versus 4,210 tokens. Grouping saved exactly the same 2,634 tokens (38.5%) there. Long IDs consumed much of either reply. The short-ID control assumes both parties already hold the same paper-specific roster and can associate a reply with its assignment. Requests, roster distribution and inference are outside the measurement.
 
+If the worker needs a separate mapping, send the original question IDs as one ordered JSON array per paper. The 409 roster bodies add 31,480 tokens. For one grouped reply per paper the short-ID exchange costs 35,690 tokens versus 32,707 with original IDs, an extra 2,983. For two same-sized reply rounds reusing each roster, the corresponding totals are 39,900 versus 65,414, saving 25,514. Two uses were the first strict saving on every paper individually. The second round is a reuse scenario priced at the observed reply lengths. It assumes the same worker retains the mapping between rounds. If the question packet already conveys that ordering, the separate roster cost does not apply.
+
 Set `MINIONS_QASPER` to the pinned QASPER v0.3 test archive and run from an environment where Node can resolve `js-tiktoken` 1.0.21.
 
 ```python
@@ -11495,6 +11497,8 @@ const enc = require('js-tiktoken').getEncoding('o200k_base');
 const packets = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 const size = value => enc.encode(JSON.stringify(value) + '\\n').length;
 const assert = require('node:assert/strict');
+let setup = 0;
+const breakEven = {};
 let shortPairs = 0, shortGrouped = 0;
 let questions = 0, pairs = 0, grouped = 0, wins = 0, ties = 0, losses = 0;
 for (const rows of packets) {
@@ -11508,10 +11512,21 @@ for (const rows of packets) {
   const shortLists = [[], []];
   for (const [id, flag] of short) shortLists[Number(flag)].push(id);
   shortPairs += size(short); shortGrouped += size(shortLists);
+  const rosterBody = JSON.stringify(rows.map(([id]) => id)) + '\\n';
+  const roster = JSON.parse(rosterBody);
+  const restored = JSON.parse(JSON.stringify(shortLists)).map(ids => ids.map(id => roster[Number(id)]));
+  assert.deepEqual(restored, lists);
+  const rosterCost = enc.encode(rosterBody).length;
+  setup += rosterCost;
+  const saving = size(lists) - size(shortLists);
+  assert.ok(saving > 0);
+  const uses = Math.floor(rosterCost / saving) + 1;
+  breakEven[uses] = (breakEven[uses] || 0) + 1;
   const p = size(reply), g = size(lists);
   pairs += p; grouped += g; questions += rows.length;
   if (g < p) wins++; else if (g === p) ties++; else losses++;
 }
+console.log(setup, setup + shortGrouped, setup + 2 * shortGrouped, breakEven);
 console.log(packets.length, questions, pairs, grouped, wins, ties, losses, shortPairs, shortGrouped);
 """
 subprocess.run(['node','-e',counter], input=json.dumps(packets), text=True, check=True)
