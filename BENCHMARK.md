@@ -75883,13 +75883,13 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 directory = Path(sys.argv[1]).resolve()
 child = """
 import importlib, os, sys
-root, module, symbol = sys.argv[1:]
+root, module, symbol, *command = sys.argv[1:]
 sys.path.insert(0, root)
 target = importlib.import_module(module)
 assert os.path.normcase(target.__file__).startswith(os.path.normcase(root + os.sep))
-raise SystemExit(getattr(target, symbol)(['--version']))
+raise SystemExit(getattr(target, symbol)(command))
 """
-def check(name):
+def check(name, command=("--version",)):
     wheel = directory / name
     assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
     version = name.split("-")[1]
@@ -75901,10 +75901,13 @@ def check(name):
         entry = config["console_scripts"]["pip"].split(":")
         archive.extractall(tmp)
         for root in (str(wheel), tmp):
-            process = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", child, root, *entry],
+            process = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", child, root, *entry, *command],
                                      capture_output=True, text=True, timeout=60)
             if process.returncode == 0:
-                assert process.stdout.startswith(f"pip {version} from ")
+                if command == ("--version",):
+                    assert process.stdout.startswith(f"pip {version} from ")
+                else:
+                    assert f"pip {version} from " in process.stdout and "Compatible tags:" in process.stdout
                 results.append("ok")
             else:
                 results.append(process.stderr.strip().splitlines()[-1])
@@ -75916,4 +75919,27 @@ for row in rows:
     print(*row, sep=" | ")
 assert len(rows) == 27 and all(a == b for _, a, b in rows)
 assert sum(a == "ok" for _, a, _ in rows) == 17
+```
+
+### Does a successful version check predict a working pip debug command?
+
+On the same 27 digest-checked wheels, 17 reported their version and only 13 completed `debug` on Windows with CPython 3.12.16. Successful debug runs had to print both the wheel's version and its compatible-tags section. The four releases that passed the version check but failed debug were 22.2, 22.3, 23.0 and 23.1. Every sampled release from 23.2 onward passed both commands in both layouts.
+
+Archive and extracted execution agreed on all 27 debug exit verdicts. They disagreed on the final exception for 22.3 and 23.0. In both releases the zipped run reported a `TypeError` involving `typing.TypeVar`, while the extracted run reported an `AttributeError` involving `pkgutil.ImpImporter`. A worker diagnosing either release should carry the import layout with its evidence: reproducing a failure in the archive alone would have yielded a different diagnostic from the extracted control. These checks cover startup and compatible-tag reporting; they do not compare the full debug output.
+
+Run after the wheel entry-point replay above.
+
+```python
+def debug(name):
+    return check(name, ("--isolated", "--disable-pip-version-check", "debug"))
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    debug_rows = list(pool.map(debug, pins))
+for version, zipped, extracted in debug_rows:
+    print(version, zipped, extracted, sep=" | ")
+assert [v for v, z, e in debug_rows if (z == "ok") != (e == "ok")] == []
+assert [v for v, z, e in debug_rows if z != e] == ["22.3", "23.0"]
+assert sum(z == "ok" for _, z, _ in debug_rows) == 13
+assert [v for (v, status, _), (w, debug_status, _) in zip(rows, debug_rows, strict=True)
+        if v == w and status == "ok" and debug_status != "ok"] == ["22.2", "22.3", "23.0", "23.1"]
 ```
