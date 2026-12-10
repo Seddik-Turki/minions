@@ -44078,6 +44078,72 @@ assert refresh(two, one, watchers, reports) == ({caller}, 0)
 assert reports == {caller: {}}
 ```
 
+#### How far does a changed wheel member invalidate dependency reports?
+
+A worker may be asked to report the digest of **every reachable dependency** of a Python file. Using the same direct relative-import bases as above, 740 reports for unchanged importers changed across 26 adjacent pip upgrades. The nearest changed member was one import away for 635 reports, two away for 95, three away for seven, and four away for three. Refreshing direct callers alone would miss **105 of 740** stale reports. The first indirect case was `pip/_vendor/distlib/_backport/sysconfig.py` in the upgrade to pip 20.2.
+
+The replay walks backward from added, removed, and modified members in both release graphs, then checks each unchanged importer's result against independent full traversals of its old and new dependencies. Both graphs matter: a removed target is still visible in the old graph and a newly added target is visible in the new one. Across the corpus, the resulting queue contained 4,499 reports (3,759 new or modified files plus 740 unchanged callers), out of 11,177 current files across the upgrades. The count applies to this static graph and digest-based report definition. The scan excludes the root file from its own report, including when imports form a cycle.
+
+Continue the relative-import and direct-target replays:
+
+```python
+from collections import deque
+
+def closure(root, graph, inventory):
+    pending = list(graph[root])
+    seen = {root}
+    while pending:
+        member = pending.pop()
+        if member not in seen:
+            seen.add(member)
+            pending.extend(graph[member])
+    return {p: inventory[p] for p in seen if p != root}
+
+def distances(graph, changed):
+    reverse = defaultdict(list)
+    for caller, dependencies in graph.items():
+        for dep in dependencies:
+            reverse[dep].append(caller)
+    steps = {p: 0 for p in changed if p in graph}
+    queue = deque(steps)
+    while queue:
+        p = queue.popleft()
+        for caller in reverse[p]:
+            if caller not in steps:
+                steps[caller] = steps[p] + 1
+                queue.append(caller)
+    return steps
+
+old = old_graph = None
+depths = Counter()
+first_indirect = None
+for wheel in pins:
+    with ZipFile(Path(sys.argv[1]) / wheel) as z:
+        current = {p: hashlib.sha256(z.read(p)).digest() for p in z.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    graph = {p: targets(p, current) for p in current}
+    if old is not None:
+        changed = {p for p in old.keys() | current.keys() if old.get(p) != current.get(p)}
+        prior_steps, new_steps = distances(old_graph, changed), distances(graph, changed)
+        for p in sorted(current.keys() - changed):
+            stale = closure(p, old_graph, old) != closure(p, graph, current)
+            hops = [d[p] for d in (prior_steps, new_steps) if p in d]
+            assert stale == bool(hops)
+            if hops:
+                depth = min(hops)
+                depths[depth] += 1
+                if depth > 1 and first_indirect is None:
+                    first_indirect = (wheel, p, depth)
+    old, old_graph = current, graph
+print(sorted(depths.items()), first_indirect)
+assert depths == {1:635, 2:95, 3:7, 4:3}
+# A removed dependency disappears from the new graph, even when its callers still form a cycle.
+prior = {"a":["b"], "b":["a","c"], "c":[]}
+after = {"a":["b"], "b":["a"]}
+assert distances(prior, {"c"}) == {"c":0, "b":1, "a":2}
+assert distances(after, {"c"}) == {}
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
