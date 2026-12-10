@@ -77613,3 +77613,69 @@ for filename, pin in zip(sys.argv[1:], pins, strict=True):
                     totals["unique"] += 1
             print(title, len(names), dict(totals))
 ```
+
+## How evenly can eight workers split a flight-pair comparison?
+
+Suppose each worker compares every Delta flight with every United flight sharing an origin, destination and date in the pinned 2013 flights CSV. Keep each route-day on one worker. Of 23,853 route-days served by either carrier, 1,183 have both. They contain 12,076 input flights and produce 30,952 pairs. The coordinator can compute the pair count for each job by multiplying its two carrier counts before dispatch. For JFK to SFO on October 2, six Delta flights and eight United flights produce 48 comparisons from 14 rows.
+
+Assigning the largest jobs first to the least-loaded worker gives different outcomes depending on the unit of work. Ranking and balancing by input rows gives a peak of 1,511 rows and 3,905 pairs. Using pair counts gives a peak of 1,515 rows and 3,870 pairs. Two whole-job swaps then give exactly 3,869 pairs per worker, attaining the average while keeping the peak input at 1,515 rows. The counts measure scheduled comparisons. They assume the coordinator already has both carrier counts per route-day and each pair receives one comparison; elapsed time and worker token usage were unmeasured.
+
+Run this replay with the pinned flights CSV as its argument.
+
+```python
+from collections import defaultdict
+from pathlib import Path
+import csv
+import hashlib
+import sys
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+counts = defaultdict(lambda: [0, 0])
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        carrier = row["carrier"]
+        if carrier in ("DL", "UA"):
+            key = (row["origin"], row["dest"], int(row["month"]), int(row["day"]))
+            counts[key][int(carrier == "UA")] += 1
+
+jobs = {}
+for key, (dl, ua) in counts.items():
+    if dl and ua:
+        jobs[key] = (dl + ua, dl * ua)
+
+def plan(metric):
+    loads = [[0, 0] for _ in range(8)]
+    owners = {}
+    for key in sorted(jobs, key=lambda k: (-jobs[k][metric], k)):
+        worker = min(range(8), key=lambda w: (loads[w][metric], w))
+        owners[key] = worker
+        for i, amount in enumerate(jobs[key]):
+            loads[worker][i] += amount
+    return loads, owners
+
+totals = tuple(map(sum, zip(*jobs.values())))
+print(len(counts), len(jobs), totals)
+for metric in (0, 1):
+    loads, owners = plan(metric)
+    print(max(r[0] for r in loads), max(r[1] for r in loads), loads)
+key = max(jobs, key=lambda k: jobs[k][1])
+print(key, counts[key], jobs[key], (totals[1] + 7) // 8)
+for donor in range(8):
+    if loads[donor][1] <= totals[1] // 8:
+        continue
+    receiver = min(range(8), key=lambda w: loads[w][1])
+    outgoing = {jobs[k][1]: k for k in sorted(jobs) if owners[k] == donor}
+    incoming = {jobs[k][1]: k for k in sorted(jobs) if owners[k] == receiver}
+    weight = min(n for n in outgoing if n - 1 in incoming)
+    a, b = outgoing[weight], incoming[weight - 1]
+    owners[a], owners[b] = receiver, donor
+    for i in (0, 1):
+        delta = jobs[a][i] - jobs[b][i]
+        loads[donor][i] -= delta
+        loads[receiver][i] += delta
+    print("swap", a, b)
+verified = [sum(jobs[k][1] for k in jobs if owners[k] == w) for w in range(8)]
+assert verified == [3869] * 8
+print("final peak input rows", max(r[0] for r in loads))
+```
