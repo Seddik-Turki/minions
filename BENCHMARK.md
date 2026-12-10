@@ -9348,6 +9348,36 @@ free-sidekick discover leads --provider siliconflow-cn --all-prices-zero --exclu
 
 As checked December 10, SiliconFlow's China documentation says access to all free models requires identity verification and free-model calls appear at zero cost on the account bill. Its API guide documents function calling. For onboarding, have the user verify eligibility on the provider's site before attempting a tool call with an exact model ID. The documentation describes throughput limits; a tokens-per-minute ceiling alone supplies no monthly entitlement. No authenticated inference or account verification was performed in this study. [SiliconFlow account and rate limits](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation) and [function calling](https://docs.siliconflow.cn/docs/userguide/guides/function-calling)
 
+### Can a shared documentation URL send a worker to a paid region?
+
+The pinned Models.dev snapshot gives SiliconFlow's China and international entries the same documentation URL and the same model key, `Qwen/Qwen3-8B`. Their API hosts differ. The China entry lists zero input and output prices, while the international entry lists 0.06 for both. SiliconFlow's international model page confirms $0.06 per million tokens in each direction and advertises tool support. A host caching the result of a pricing check must retain the provider and API endpoint when two regions share a documentation page. [International model pricing and capabilities](https://www.siliconflow.com/models/qwen3-8b)
+
+Minions' offline lookup returned three candidates for `--provider siliconflow-cn` and none for `--provider siliconflow`. The China catalog entries are leads for an account-level access check and tool probe. This replay used no account or inference calls. The provider's authentication guide describes restrictions on recharging and invoicing for unverified accounts. It does not establish whether an individual new account can complete a free tool call. [China account documentation](https://docs.siliconflow.cn/docs/userguide/faqs/authentication)
+
+Across the snapshot, 8,798 distinct (documentation URL, model key) pairs had a tool-capable listing with readable, nonnegative prices in both directions. Five pairs had both a zero-price listing and a positive-price listing. Reusing the zero result under those shared keys would misclassify five positive-price listings. The comparison uses literal URL and model strings and checks base input and output prices.
+
+```python
+import hashlib, json
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+raw = Path('catalog.json').read_bytes()
+assert hashlib.sha256(raw).hexdigest() == 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e'
+groups = defaultdict(list)
+for provider, entry in json.loads(raw, parse_float=Decimal).items():
+    doc = entry.get('doc')
+    for key, model in entry['models'].items():
+        if not doc or model.get('tool_call') is not True:
+            continue
+        prices = [(model.get('cost') or {}).get(field) for field in ('input', 'output')]
+        if all(type(p) in (int, Decimal) and p >= 0 for p in prices):
+            groups[doc, key].append((provider, any(p > 0 for p in prices)))
+mixed = {key: rows for key, rows in groups.items() if len({paid for _, paid in rows}) == 2}
+print(len(groups), len(mixed), sum(paid for rows in mixed.values() for _, paid in rows))
+print(sorted(mixed['https://cloud.siliconflow.com/models', 'Qwen/Qwen3-8B']))
+```
+
 ### Does a zero-price model qualify a new Together AI account for a free handoff?
 
 The community directory identifies Ternary Bonsai 27B as a zero-price Together AI model. Together's model page names the endpoint `Prism-ML/Ternary-Bonsai-27B`, describes tool calling, and lists $0 per million input and output tokens. Its account support page requires a minimum $5 credit purchase for platform access. For a new user who wants to spend zero on setup, that purchase requirement rules out recommending the route. An existing customer evaluating the model can use the exact endpoint for a tool-call probe. This review made no inference request. [Directory](https://github.com/12britz/awesome-free-models#-free-api-providers) · [Together model details](https://www.together.ai/models/prism-ml-ternary-bonsai-27b) · [Together account access](https://support.together.ai/articles/1862638756-changes-to-free-tier-and-billing-july-2025)
