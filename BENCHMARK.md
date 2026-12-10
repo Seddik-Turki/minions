@@ -44432,6 +44432,52 @@ Across the 26 pinned pip wheel upgrades, the option expanded the direct queue fr
 python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --named-submodules --explain pip/_vendor/urllib3/util/connection.py
 ```
 
+#### Can a worker reuse the same importer ticket after changing the import rule?
+
+Suppose a coordinator has saved dependency-change reports for an upgrade and turns on `--named-submodules`. Comparing importer paths alone finds newly queued work but misses reports that changed under an existing path. Decode each packet's dictionary before comparing reports: the indices have meaning only within their own packet.
+
+| Dependency scope | Identical reports | Same importer, changed report | Newly queued | Dropped |
+| --- | ---: | ---: | ---: | ---: |
+| Direct | 609 | 26 | 18 | 0 |
+| Transitive | 658 | 82 | 35 | 0 |
+
+Across 26 pinned upgrades, dispatching only new importer tickets would miss **26 of 44** new or changed direct reports and **82 of 117** transitive ones. For pip 20.0 to 20.1, the direct report for `pip/_vendor/requests/help.py` already listed `requests/__init__.py`. The expanded rule also lists `requests/__version__.py` under the same vendor directory. A coordinator can key the cache by the import rule, or compare the decoded report payloads when moving between rules. Equality here covers dependency paths and before/after digests.
+
+Run from the repository root with the pinned wheel directory as the first argument:
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = [Path(sys.argv[1]) / name for name in pins]
+for wheel in wheels:
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[wheel.name]
+for transitive in (False, True):
+    totals = Counter()
+    example = None
+    for before, after in zip(wheels, wheels[1:]):
+        reports = []
+        for named in (False, True):
+            table, uses = plan(before, after, "pip", transitive, shared_deltas=True, named_submodules=named)
+            reports.append({p: [table[i] for i in indices] for p, indices in uses.items()})
+        base, expanded = reports
+        totals["new"] += len(expanded.keys() - base.keys())
+        totals["dropped"] += len(base.keys() - expanded.keys())
+        for p in sorted(base.keys() & expanded.keys()):
+            if base[p] == expanded[p]:
+                totals["same"] += 1
+            else:
+                totals["changed"] += 1
+                if example is None:
+                    example = (before.name, after.name, p, len(base[p]), len(expanded[p]))
+    print(transitive, totals, example)
+    expected = (658, 82, 35, 0) if transitive else (609, 26, 18, 0)
+    assert tuple(totals[k] for k in ("same", "changed", "new", "dropped")) == expected
+```
+
 #### How should four workers split a shared dependency-change table?
 
 Each worker receives its own dictionary and the indices needed for its assigned importers. Split the affected importer paths as evenly as possible by count and charge only nonempty packets. Across the same 26 upgrades, 24 had work; each layout produced 96 worker packets. Every layout reconstructed the same 740 reports and 5,626 changed entries.
