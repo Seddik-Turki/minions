@@ -17047,3 +17047,49 @@ with tempfile.TemporaryDirectory() as tmp:
             assert not current.get("dependencies")
             print(version, " ".join(flags) or "default", chain[depth])
 ```
+
+## Can a worker reuse a bundled notice review after an npm upgrade?
+
+Both pinned releases contain 207 regular files under `package/node_modules/` whose basename matches the license, copying or notice pattern below. They contain 102 distinct byte sequences. Every selected path in npm 11.1.0 has the same bytes as that path in 11.0.0. A coordinator retaining the earlier path-to-digest map and completed text reviews can therefore reuse all 207 associations. For a first review, it can assign 102 distinct texts and retain the mapping to all 207 paths.
+
+Package identity changes the handoff. Among 209 installed package-manifest locations, five changed version: `@npmcli/config`, `@npmcli/package-json`, `@sigstore/protobuf-specs`, `chalk` and `spdx-license-ids`. Each of the first four has one unchanged matching file directly beside its manifest; the fifth has zero. A worker tracking version changes still needs those five manifest rows even though the notice-text queue is empty. This inventory covers the specified filenames; it does not determine license obligations or detect notices embedded in source code.
+
+Set `NPM_ARCHIVES` to the directory containing the two pinned release tarballs.
+
+```python
+from pathlib import Path
+import hashlib, os, re, tarfile
+import json
+
+snapshots = []
+for version, pin in [
+    ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+    ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+]:
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    rows = {}
+    packages = {}
+    with tarfile.open(path) as archive:
+        for member in archive:
+            if not member.isfile() or not member.name.startswith("package/node_modules/"):
+                continue
+            if re.fullmatch(r"(?:package/)?(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json", member.name):
+                data = json.load(archive.extractfile(member))
+                packages[member.name.rsplit("/", 1)[0]] = (data["name"], data["version"])
+            if not re.fullmatch(r"(?:licen[cs]e|copying|notice)(?:[.-].+)?", Path(member.name).name, re.I):
+                continue
+            assert member.name not in rows
+            rows[member.name] = hashlib.sha256(archive.extractfile(member).read()).hexdigest()
+    snapshots.append((rows, packages))
+    print(version, len(rows), len(set(rows.values())))
+(old, old_packages), (new, new_packages) = snapshots
+assert old == new and old_packages.keys() == new_packages.keys()
+assert (len(new), len(set(new.values())), len(new_packages)) == (207, 102, 209)
+updated = sorted(p for p in new_packages if old_packages[p] != new_packages[p])
+for p in updated:
+    direct = sorted(n for n in new if n.rsplit("/", 1)[0] == p)
+    print(p, old_packages[p][1], new_packages[p][1], len(direct))
+assert len(updated) == 5
+assert sum(n.rsplit("/", 1)[0] in updated for n in new) == 4
+```
