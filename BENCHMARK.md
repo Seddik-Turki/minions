@@ -16736,3 +16736,56 @@ assert (sum(weights), rounds, remainder) == (793308196, 12, 480301648)
 assert ends == {4, 5, 6, 7}
 assert sum(sorted(weights)[:7]) <= remainder < sum(sorted(weights)[:8])
 ```
+
+## Can an anchor-existence check miss an ambiguous documentation target?
+
+Across the 85 packaged npm 11.1.0 documentation pages, the parser finds 2,025 distinct page/identifier pairs. Each belongs to exactly one element. All 1,092 same-page link targets from the earlier audit therefore also pass a uniqueness check. Count each element once when its `id` and anchor `name` are identical.
+
+For a controlled regression, insert an empty span with the same ID immediately before the real version-check heading in `install.html`. The set of available identifier strings stays identical, so caching or comparing only that set misses the change. Two links now refer to an ID present on two distinct elements. A worker can report the two target coordinates and the two source coordinates, giving the maintainer enough evidence to identify the newly inserted element. This is a simulated duplicate in a pinned file. The corpus itself had no duplicate targets, and the replay does not measure browser scroll behavior.
+
+Continue the earlier same-page fragment replay. The target index below is rebuilt from the original HTML bytes.
+
+```python
+class Targets(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.locations = defaultdict(list)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        # An element may publish the same identifier as both id and name.
+        values = {attrs.get("id")}
+        if tag == "a":
+            values.add(attrs.get("name"))
+        for value in filter(None, values):
+            line, col = self.getpos()
+            self.locations[value].append((line, col+1))
+
+def target_locations(raw):
+    parser = Targets()
+    parser.feed(raw.decode("utf-8"))
+    parser.close()
+    return parser.locations
+
+with tarfile.open(archive) as tar:
+    raw_pages = {m.name: tar.extractfile(m).read() for m in tar if m.name in pages}
+locations = {name: target_locations(raw) for name, raw in raw_pages.items()}
+duplicated = [(name, key, coords) for name, keys in locations.items() for key, coords in keys.items() if len(coords)>1]
+ambiguous = {job: refs for job, refs in jobs.items() if len(locations[job[0]][job[1]]) > 1}
+print(sum(map(len,locations.values())), len(duplicated), len(ambiguous), sum(map(len,ambiguous.values())))
+
+assert sum(map(len, locations.values())) == 2025 and not duplicated
+assert all(len(locations[p][key]) == 1 for p, key in jobs)
+page, key = "package/docs/output/configuring-npm/install.html", "checking-your-version-of-npm-and-nodejs"
+original = raw_pages[page]
+needle = ('id="' + key + '"').encode()
+assert original.count(needle) == 1
+offset = original.rindex(b"<", 0, original.index(needle))
+injected = b'<span id="' + key.encode() + b'"></span>'
+mutant = target_locations(original[:offset] + injected + original[offset:])
+assert set(mutant) == set(locations[page])
+assert [k for k in mutant if len(mutant[k]) > 1] == [key]
+assert len(mutant[key]) == 2 and len(jobs[page, key]) == 2
+assert target_locations(b'<a id="x" name="x"></a>')["x"] == [(1, 1)]
+print(mutant[key], sorted(jobs[page, key]))
+```
