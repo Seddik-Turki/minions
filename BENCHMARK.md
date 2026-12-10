@@ -8130,6 +8130,34 @@ for (const keepProvider of [false, true]) {
 JS
 ```
 
+### Can one provider's tool-call flag qualify another provider for a handoff?
+
+In the same pinned catalog, 94 of 4,227 exact model keys had listings that explicitly disagreed about tool calling. Across those 94 keys, 383 listings advertised support and 124 reported no support. A coordinator that treats one positive listing as evidence for every provider of that key would mark all 124 as tool-capable. For example, `llmgateway-providers` advertised tools for `moonshot/kimi-k2.5` and `merge-gateway` reported no support for that exact key. For a task that needs a worker to read a file, use the chosen provider's listing and verify that route with a tool call. The replay compares catalog declarations only.
+
+```sh
+node --input-type=module - "$CATALOG" <<'JS'
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+const bytes = readFileSync(process.argv[2]);
+assert.equal(createHash('sha256').update(bytes).digest('hex'), 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
+const byKey = new Map();
+for (const {models} of Object.values(JSON.parse(bytes))) {
+  for (const [key, model] of Object.entries(models)) {
+    if (!byKey.has(key)) byKey.set(key, {yes: 0, no: 0});
+    const counts = byKey.get(key);
+    if (model.tool_call === true) counts.yes++;
+    if (model.tool_call === false) counts.no++;
+  }
+}
+const mixed = [...byKey.values()].filter(row => row.yes && row.no);
+const totals = [byKey.size, mixed.length, ...['yes', 'no'].map(field =>
+  mixed.reduce((sum, row) => sum + row[field], 0))];
+assert.deepEqual(totals, [4227, 94, 383, 124]);
+console.log(...totals);
+JS
+```
+
 ### Can a coordinator recover a worker's context limit from its short model name?
 
 Within a single provider, dropping everything before the last slash made 503 of 9,169 tool-calling listings ambiguous in the pinned December 9 catalog. Those listings formed 153 groups with a shared, case-sensitive short name. In 63 groups, at least two listings published different numeric context limits.
