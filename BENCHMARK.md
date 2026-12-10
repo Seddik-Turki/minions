@@ -25657,6 +25657,67 @@ for key, totals in stats.items():
     print(key, dict(totals))
 ```
 
+#### Can visible arrival rates guide the first request when a different tenth is hidden?
+
+Rotate the mask in the preceding replay through all ten row-ID residues. Every recorded arrival is concealed exactly once. For each open airport-month, use the visible arrival rate to choose the search direction: when at least 10% of visible arrivals were late, open the longest departure delays first. Otherwise start with the shortest. Freeze that order before requesting any hidden outcomes. Each batch contains up to 16 flights.
+
+| Request order | Retrieved records across ten masks |
+| --- | ---: |
+| CSV source order | 159,568 |
+| Departure delay, target the verdict needing fewer confirmations | 139,904 |
+| Departure delay, target the verdict predicted by the visible rate | 131,369 |
+
+The visible-rate rule used fewer lookups in aggregate on each of the ten masks, saving 8,535 lookups over the shorter-confirmation rule. All three returned the correct verdict in all 360 group decisions, including 90 settled before lookup. The ten masks reuse the same flights for different visible sets.
+
+The prediction was wrong once among 270 initially open decisions. In December at JFK with residue 8 hidden, only 795 of the 8,034 visible arrivals were late. The full group passed. Starting with the shortest departure delays cost 889 lookups there, against 224 for the shorter-confirmation rule and 784 in file order. The visible rate guides ordering only. The stopping test still uses confirmed outcomes and the maximum possible contribution of the unread rows.
+
+Continue the preceding replay with its `groups` and `decide` definitions:
+
+```python
+def lookup_cost(order, outcomes, yes, required):
+    remaining = len(order)
+    for start in range(0, remaining, 16):
+        batch = order[start:start + 16]
+        yes += sum(outcomes[i] for i, _ in batch)
+        remaining -= len(batch)
+        verdict = decide(yes, remaining, required)
+        if verdict != "open":
+            return len(order) - remaining, verdict
+    raise AssertionError("Fully observed group is unresolved")
+
+results = []
+for mask in range(10):
+    totals = Counter()
+    for group in groups.values():
+        hidden = [(i, delay) for i, delay, _ in group if i % 10 == mask]
+        yes = sum(hit for i, _, hit in group if i % 10 != mask)
+        required = (len(group) + 9) // 10
+        outcomes = {i: hit for i, _, hit in group}
+        truth = decide(sum(outcomes.values()), 0, required)
+        current = decide(yes, len(hidden), required)
+        if current != "open":
+            assert current == truth
+            continue
+        totals["open"] += 1
+        totals["eligible"] += len(hidden)
+        need = required - yes
+        shorter_pass = need <= len(hidden) - need + 1
+        visible_pass = yes * 10 >= len(group) - len(hidden)
+        totals["prediction_errors"] += visible_pass != (truth == "pass")
+        for policy, descending in (("source", None), ("shorter", shorter_pass),
+                                   ("visible", visible_pass)):
+            order = hidden if descending is None else sorted(hidden, key=lambda r: (-r[1] if descending else r[1], r[0]))
+            count, verdict = lookup_cost(order, outcomes, yes, required)
+            assert verdict == truth
+            totals[policy] += count
+    results.append(totals)
+print([r["visible"] for r in results])
+print(sum(results, Counter()))
+print(sum(r["visible"] < r["shorter"] for r in results),sum(r["shorter"] < r["source"] for r in results))
+assert [sum(r[k] for r in results) for k in ("source", "shorter", "visible")] == [159568, 139904, 131369]
+assert all(r["visible"] < r["shorter"] < r["source"] for r in results)
+```
+
 #### How many scheduled flights departed late and arrived on time?
 
 Across 336,776 scheduled flights, **4,969** have recorded departure delays of 15 minutes or more and arrival delays of zero or less. A further 323,058 definitely miss at least one cutoff, leaving 8,749 unresolved. This puts the possible count between 4,969 and 13,718 over completions of the missing flags. The denominator here is the entire schedule, including flights that departed on time. A rate conditional on a late departure would require a different denominator.
