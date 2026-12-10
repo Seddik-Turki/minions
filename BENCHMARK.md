@@ -51327,6 +51327,81 @@ for scenario in ("point", "shallow", "deep"):
             print(scenario, cap, shared_first, len(seen), rounds)
 ```
 
+#### How many saved worker answers suffice to audit all four maps?
+
+After dispatch, a coordinator can retain just the event IDs and Boolean depth answers needed to prove each verdict. Assume the verifier has the pinned snapshot and the four grid definitions. It can reproduce the initial counts and treat every omitted crossing interval as unknown. Count an event once even if its answer proves something at several resolutions.
+
+| Simulated worker answers | Minimum from all 91 answers | Answers collected in adaptive batches of four, shared-first | Minimum using only collected answers |
+| --- | ---: | ---: | ---: |
+| Reported point depth | 62 | 73 | 62 |
+| All uncertain shallow | 68 | 72 | 68 |
+| All uncertain deep | 73 | 77 | 73 |
+
+For the point-depth scenario, 11 of the 73 collected answers could be dropped from the audit handoff. The smaller handoff reproduced all 3,824 verdicts. All three minima apply to retaining individual event answers; allowing a verifier to trust a worker's aggregate counts would change the problem. This is a retrospective retention result. It does not tell the coordinator which 62 events to request before their answers arrive.
+
+For a passing cell require enough observed positives to reach its threshold. For a failing cell require enough observed negatives to rule out reaching it. Cells with no eligible event in common can be optimized independently. Within each connected component the replay considers both retaining and skipping every event, minimizing the total retained while satisfying every outstanding count. Continue the preceding adaptive replay:
+
+```python
+from functools import lru_cache
+
+def certificate(known):
+    constraints = []
+    for cell, ids in cells.items():
+        observed = ids & known.keys()
+        positives = {i for i in observed if known[i]}
+        if len(positives) >= need[cell]:
+            eligible, required = positives, need[cell]
+        else:
+            eligible, required = observed - positives, len(ids) - need[cell] + 1
+            if len(eligible) < required:
+                raise ValueError("Received answers do not settle every cell")
+        constraints.append((eligible, required))
+    # Join constraints only when one retained event can help both.
+    components = []
+    for ids, required in constraints:
+        linked = [(members, rules) for members, rules in components if ids & members]
+        for part in linked:
+            components.remove(part)
+        components.append((ids.union(*(members for members, _ in linked)),
+                           [(ids, required)] + [rule for _, rules in linked for rule in rules]))
+
+    selected = set()
+    for members, rules in components:
+        order = sorted(members, key=lambda i: (-sum(i in ids for ids, _ in rules), i))
+        suffix = [[sum(i in ids for i in order[pos:]) for ids, _ in rules]
+                  for pos in range(len(order) + 1)]
+        @lru_cache(None)
+        def solve(pos, outstanding):
+            if not any(outstanding):
+                return ()
+            if any(q > n for q, n in zip(outstanding, suffix[pos])):
+                return None
+            i = order[pos]
+            skip = solve(pos + 1, outstanding)
+            reduced = tuple(max(0, q - (i in ids)) for q, (ids, _) in zip(outstanding, rules))
+            tail = solve(pos + 1, reduced)
+            if tail is not None and (skip is None or 1 + len(tail) < len(skip)):
+                return (i,) + tail
+            return skip
+        selected.update(solve(0, tuple(q for _, q in rules)))
+        solve.cache_clear()
+    assert all(len(selected & ids) >= q for ids, q in constraints)
+    return selected
+
+for scenario in ("point", "shallow", "deep"):
+    answers = {r["id"]: (Fraction(r["depth"]) <= 70 if scenario == "point" else scenario == "shallow")
+               for r in events if r["id"] in union}
+    selected = certificate(answers)
+    received, _ = dispatch(answers, 4, True)
+    retained = certificate(received)
+    for width, queue in queues.items():
+        def verify(ids):
+            reply = [[i, "depth", answers[i]] for i in sorted(queue & ids)]
+            return [g["verdict"] for g in grid_report(width, reply)["groups"]]
+        assert verify(retained) == verify(selected) == verify(union)
+    print(scenario, len(selected), len(received), len(retained))
+```
+
 #### Which earthquakes could be the deepest in their network on a given UTC day?
 
 A coordinator wants a worker to return every event that could tie for the greatest depth. For this sensitivity test, let each event vary independently in the closed interval from `depth - depthError` through `depth + depthError` (km). These are scenario bounds around the catalog measurements. No probability or guaranteed bound on actual depth is assumed. Group by reporting network and UTC event date, and defer groups with missing measurements or errors. All 6,397 earthquake records in the pinned export had both fields.
