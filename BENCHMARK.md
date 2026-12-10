@@ -3921,6 +3921,69 @@ Before the outage, each airport can send 365 bits indicating which dates had **a
 
 Run `python bench/replay-airport-outages.py flights.csv` from the checkout. The command verifies the pinned export and reports the outcome of each airport outage.
 
+### Which days should a coordinator ask about when an airport misses its monthly report?
+
+For each of 185 carrier-months in the pinned 2013 NYC flights CSV, withhold each airport in turn. The alert asks whether a carrier had at least one flight with a missing arrival delay on each of *k* consecutive calendar days anywhere in the city. A day without a scheduled flight for that carrier breaks the streak. The coordinator knows the schedule and receives the other two airports' flags. A positive flag from either settles the day immediately. Otherwise, only days served by the missing airport need a possible lookup.
+
+| Consecutive days | Outages unresolved out of 555 | All pivotal days, one batch per unresolved outage | Try to confirm first, days / batches | Try to clear first, days / batches |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 106 | 2,989 | 2,387 / 1,272 | 1,677 / 143 |
+| 3 | 161 | 4,241 | 3,218 / 1,256 | 1,783 / 227 |
+| 7 | 321 | 6,434 | 4,847 / 1,137 | 1,658 / 485 |
+
+For the seven-day alert, asking first for the smallest set of days whose negative answers would break every possible streak used 1,658 daily lookups. Requesting every day that could affect the verdict used 6,434 lookups in 321 batches. The adaptive policy took 485 batches because some replies required a follow-up. Both adaptive policies reproduced the full-data verdict in every scenario. These counts measure daily flags and logical request batches assuming the missing airport can answer follow-ups. They do not measure tokens or elapsed time.
+
+Replay from the package root with the pinned CSV at `$TEMP/minions-nycflights13.csv`:
+
+```python
+import calendar, csv, hashlib, os, runpy
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(os.environ['TEMP']) / 'minions-nycflights13.csv'
+assert hashlib.sha256(path.read_bytes()).hexdigest() == 'b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42'
+plan = runpy.run_path('bench/plan-streak-evidence.py')['plan']
+days = defaultdict(dict)
+with path.open(encoding='utf-8', newline='') as stream:
+    for row in csv.DictReader(stream):
+        key = row['carrier'], int(row['month']), int(row['day'])
+        airport = row['origin']
+        days[key][airport] = days[key].get(airport, False) or row['arr_delay'] == ''
+
+for k in (2, 3, 7):
+    totals = [0] * 7
+    for carrier, month in sorted({key[:2] for key in days}):
+        for missing in ('EWR', 'JFK', 'LGA'):
+            rows, truth = [], {}
+            for day in range(1, calendar.monthrange(2013, month)[1] + 1):
+                flags = days.get((carrier, month, day), {})
+                visible = any(v for a, v in flags.items() if a != missing)
+                rows.append([day, True if visible else None if missing in flags else False])
+                truth[day] = any(flags.values())
+            expected = 'pass' if '1' * k in ''.join('1' if v else '0' for v in truth.values()) else 'fail'
+            first = plan(rows, k)
+            totals[0] += 1
+            totals[1] += first['verdict'] == 'unresolved'
+            totals[2] += len(first['pivotalIds'])
+            pivotal = set(first['pivotalIds'])
+            filled = [[d, truth[d] if d in pivotal else value] for d, value in rows]
+            assert plan(filled, k)['verdict'] == expected
+            for offset, field in ((3, 'confirmIds'), (5, 'clearIds')):
+                known = [r.copy() for r in rows]
+                answer = first
+                while answer['verdict'] == 'unresolved':
+                    ids = answer[field]
+                    assert ids
+                    for day in ids:
+                        assert known[day - 1][1] is None
+                        known[day - 1][1] = truth[day]
+                    totals[offset] += len(ids)
+                    totals[offset + 1] += 1
+                    answer = plan(known, k)
+                assert answer['verdict'] == expected
+    print(k, *totals)
+```
+
 ### What does complete carrier-day coverage cost before an airport outage?
 
 A coordinator that already holds the complete schedule can cache one bit per scheduled carrier-day at each airport. A set bit means at least one flight has a blank arrival delay. During an outage the coordinator combines the cached flags with matches from the responding workers. A second encoding starts with the preceding 46-byte airport-day summary and sends carrier bits only for dates whose summary bit is set. This lets the receiver use the first message on its own or cache both for complete coverage.
