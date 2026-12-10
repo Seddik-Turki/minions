@@ -30,7 +30,13 @@ function* sections(lines) {
   if(previous) yield {...previous,endLine:lines.length};
 }
 
-export async function searchBenchmark(query, after='0') {
+function checkBudget(maxBytes, limitName) {
+  if(maxBytes!==undefined && (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(Number(maxBytes))))
+    throw new RangeError(limitName + ' requires a nonnegative safe integer');
+}
+
+export async function searchBenchmark(query, after='0', maxBytes, limitName='maxBytes') {
+  checkBudget(maxBytes,limitName);
   const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if(!terms.length) throw new RangeError('Supply at least one benchmark heading word');
   if(!/^\d+$/.test(after) || !Number.isSafeInteger(Number(after)))
@@ -41,10 +47,15 @@ export async function searchBenchmark(query, after='0') {
   const lines=await benchmarkLines();
   for(const section of sections(lines)) {
     if(!terms.every(term=>section.heading.toLowerCase().includes(term))) continue;
+    let text;
+    if(maxBytes!==undefined) {
+      text=lines.slice(section.line-1,section.endLine).join('');
+      if(Buffer.byteLength(text)>Number(maxBytes)) continue;
+    }
     total++;
     if(section.line<=afterLine) continue;
     if(matches.length<20) {
-      const text=lines.slice(section.line-1,section.endLine).join('');
+      text ??= lines.slice(section.line-1,section.endLine).join('');
       const digest=sha256(text);
       matches.push({...section,bytes:Buffer.byteLength(text),sha256:digest,uri:sectionPrefix+section.line+'?sha256='+digest});
     } else more=true;
@@ -53,8 +64,7 @@ export async function searchBenchmark(query, after='0') {
 }
 
 export async function readSection(start, expected, maxBytes, limitName = 'maxBytes') {
-  if(maxBytes!==undefined && (!/^\d+$/.test(maxBytes) || !Number.isSafeInteger(Number(maxBytes))))
-    throw new RangeError(limitName + ' requires a nonnegative safe integer');
+  checkBudget(maxBytes,limitName);
   if(expected!==undefined && (typeof expected!=='string' || expected.length!==64 || /[^0-9a-f]/i.test(expected)))
     throw new RangeError('Expected a SHA-256 digest of 64 hexadecimal characters');
   if(!/^[1-9]\d*$/.test(start) || !Number.isSafeInteger(Number(start)))

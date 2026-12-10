@@ -56,7 +56,7 @@ import {readSection,sectionPrefix} from './bin/research.mjs';
 const researchUri='sidekick://research/search';
 const resourceTemplates=[
   {uriTemplate:sectionPrefix+'{line}{?sha256,maxBytes}',name:'research-section',title:'Read one bundled benchmark section',mimeType:'text/markdown'},
-  {uriTemplate:researchUri+'{?q,afterLine}',name:'research-search',title:'Search bundled benchmark headings',
+  {uriTemplate:researchUri+'{?q,afterLine,maxBytes}',name:'research-search',title:'Search bundled benchmark headings',
     description:'Return local source ranges. Pass nextAfterLine as afterLine for another page.',mimeType:'application/json'},
   {uriTemplate:probePlanUri+'{/seed}{?since,check,model}',name:'openrouter-probe-plan',title:'Missing model checks by fixture seed and review date',
     description:'Reads live public catalog metadata and local review history. Runs no model probes.',mimeType:'application/json'},
@@ -162,11 +162,11 @@ async function respond(msg){
       }
       if(typeof uri==='string' && (uri===researchUri || uri.startsWith(researchUri+'?'))) {
         const params=new URLSearchParams(uri.slice(researchUri.length));
-        if(uri.includes('#') || [...params.keys()].some(k=>!['q','afterLine'].includes(k) || params.getAll(k).length!==1))
-          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected q and an optional afterLine'}};
+        if(uri.includes('#') || [...params.keys()].some(k=>!['q','afterLine','maxBytes'].includes(k) || params.getAll(k).length!==1))
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected q with optional afterLine and maxBytes'}};
         const {searchBenchmark}=await import('./bin/research.mjs');
         try {
-          const report=await searchBenchmark(params.get('q') ?? '',params.get('afterLine') ?? undefined);
+          const report=await searchBenchmark(params.get('q') ?? '',params.get('afterLine') ?? undefined,params.get('maxBytes') ?? undefined);
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report)}]};
         } catch(error) {
           if(!(error instanceof RangeError)) throw error;

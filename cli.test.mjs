@@ -35,6 +35,11 @@ test('research search locates real headings in the bundled benchmark', () => {
   const lines = readFileSync(report.file,'utf8').split(/\r?\n/);
   const ranking=report.matches.find(m=>m.heading.includes('rounded ranking exchange'));
   assert.ok(ranking);
+  const within = n => JSON.parse(run('rounded','ranking','--max-bytes',String(n)).stdout);
+  assert.deepEqual(within(ranking.bytes).matches,report.matches.filter(m=>m.bytes<=ranking.bytes));
+  assert.ok(!within(ranking.bytes-1).matches.some(m=>m.line===ranking.line));
+  assert.equal(within(0).total,0);
+  assert.equal(run('worker','--max-bytes','-1').status,1);
   assert.match(lines[ranking.endLine],/^### Can a coordinator stop asking airports/);
   assert.match(lines.slice(ranking.line-1,ranking.endLine).join('\n'),/subprocess.run/);
   for(const match of report.matches) assert.equal(lines[match.line-1].replace(/^#+\s+/,''),match.heading);
@@ -2516,7 +2521,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/section/{line}{?sha256,maxBytes}','text/markdown'],['sidekick://research/search{?q,afterLine}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[['sidekick://research/section/{line}{?sha256,maxBytes}','text/markdown'],['sidekick://research/search{?q,afterLine,maxBytes}','application/json'],['sidekick://providers/openrouter/probe-plan{/seed}{?since,check,model}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
