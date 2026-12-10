@@ -53760,6 +53760,8 @@ for width in (50,100,250,500):
 
 The Python 3.12.0 manual has 515 HTML pages totaling 50,399,387 uncompressed bytes. Giving each worker 64 or 65 consecutive pages in filename order leaves one worker with 13,030,193 bytes. Assigning the largest remaining page to the least-loaded worker brings the peak to 6,302,745 bytes, within 2,821 bytes of the eight-worker average rounded up. The ZIP directory supplies the sizes before any page is opened.
 
+Run `python bench/plan-zip-workers.py MANUAL.zip --workers 8 --match "*.html"` to emit the largest-first assignments as JSON. Each nonempty assignment names its worker, member paths and total uncompressed bytes. Workers need the same archive. The planner rejects duplicate selected paths because a filename alone cannot identify which occurrence a worker should read.
+
 | Whole-page assignment | Largest worker input (bytes) | Pages per worker (range) |
 | --- | ---: | ---: |
 | Consecutive filenames | 13,030,193 | 64-65 |
