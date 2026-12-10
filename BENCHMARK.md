@@ -52733,6 +52733,74 @@ assert (len(body(literal)), len(body(summary))) == (114207, 924)
 print(linked, len(literal) - linked, len(decoded), path_labels)
 ```
 
+### Which headerless documentation tables should a worker send for review?
+
+A scan of the pinned Python 3.12.0 documentation found 364 HTML tables on 141 pages. Of those, 104 contain no `th` elements. A worker checking only for a missing `thead` would queue 105. The extra table, on `download.html` line 147, has three header cells identifying the download format and the two archive formats.
+
+| CSS class on a table with zero header cells | Tables | Pages |
+| --- | ---: | ---: |
+| `indextable` | 57 | 30 |
+| `contentstable` | 3 | 1 |
+| `docutils` | 44 | 13 |
+
+A maintainer reviewing how technical reference data is labelled can start with the 44 `docutils` locations. On `howto/clinic.html` line 1070, for example, a two-column table pairs format units with Argument Clinic converters. The first row maps `'B'` to `unsigned_char(bitwise=True)`. By comparison, the table on `index.html` line 161 arranges navigation links such as Tutorial and Library Reference. Keep the index and contents locations available for separate review. The CSS classes identify the publisher's markup conventions. They cannot establish a table's purpose or accessibility on their own.
+
+Run with the pinned HTML ZIP. Add `--locations` to print a final JSON object containing every queued page and the one-based line and character column of the opening table tag, grouped by class.
+
+```python
+import hashlib, json, sys
+from collections import defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+
+class Tables(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.tables = []
+        self.stack = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            fields = dict(attrs)
+            line, col = self.getpos()
+            table = dict(line=line, column=col + 1, classes=fields.get("class", ""),
+                         role=fields.get("role", ""), th=0, td=0, thead=0, caption=0)
+            self.tables.append(table)
+            self.stack.append(table)
+        elif self.stack and tag in ("th", "td", "thead", "caption"):
+            self.stack[-1][tag] += 1
+
+    def handle_endtag(self, tag):
+        if tag == "table":
+            self.stack.pop()
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+rows = []
+with ZipFile(source) as archive:
+    for name in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        parser = Tables()
+        parser.feed(archive.read(name).decode("utf-8"))
+        parser.close()
+        assert not parser.stack
+        rows.extend((name.split("/", 1)[1], t) for t in parser.tables)
+no_headers = [(p, t) for p,t in rows if not t["th"]]
+buckets = defaultdict(list)
+for page, table in no_headers:
+    classes = table["classes"].split()
+    bucket = next(c for c in ("indextable", "contentstable", "docutils") if c in classes)
+    buckets[bucket].append([page, table["line"], table["column"]])
+exceptions = [(p, t) for p,t in rows if t["th"] and not t["thead"]]
+assert len(rows) == 364 and len({p for p,t in rows}) == 141
+assert len(no_headers) == 104 and len(exceptions) == 1
+assert {k: len(v) for k,v in buckets.items()} == {"indextable":57, "contentstable":3, "docutils":44}
+print(exceptions)
+print([(k,len(v),len({x[0] for x in v})) for k,v in buckets.items()])
+if "--locations" in sys.argv[2:]:
+    print(json.dumps(buckets, separators=(",", ":")))
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
