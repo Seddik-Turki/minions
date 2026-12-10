@@ -42176,6 +42176,85 @@ delete_rows = [r for r in rows if r[3] == "Delete selected %(verbose_name_plural
 assert len(delete_rows) == 87 and [r[1] for r in delete_rows if r[-1]] == ["ga"]
 ```
 
+#### Can a coordinator carry placeholder verdicts across a Django upgrade?
+
+Compare the published wheels for Django [5.1.4](https://pypi.org/project/Django/5.1.4/#files), [5.1.5](https://pypi.org/project/Django/5.1.5/#files) and [5.2](https://pypi.org/project/Django/5.2/#files). These artifacts contain the deployed package catalogs; the two French test fixtures in the source distribution are outside the roster.
+
+| Upgrade | Target catalogs with identical bytes at same path | Eligible target entries covered by those files | Edited translations / added entries / dropped entries | Distinct uncached source–translation pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 5.1.4 to 5.1.5 | 1,130 / 1,130 | 7,672 / 7,672 | 0 / 0 / 0 | 0 |
+| 5.1.5 to 5.2 | 1,044 / 1,130 | 5,699 / 7,701 | 18 / 46 / 17 | 55 |
+
+For 5.2, a coordinator holding only prior catalog digests and their results can skip 1,044 files; the other 86 contain 2,002 eligible target entries. A coordinator also holding the prior exact English-source and translated-text pairs needs 55 distinct new structural verdicts once it has parsed the current roster. Original context and catalog path stay with each current entry. Removing old entries matters: blindly retaining the prior roster would still list 17 obsolete entries and omit 46 additions. All restored reason lists matched a full scan. The five flagged identities stayed the same in these three wheels. This is a count of structural checks, with no measured worker-token or elapsed-time saving.
+
+Run from the research checkout with the three wheel paths in table order. The replay hashes each wheel, uses a full scan to establish eligible target records and ground truth, and separately reconstructs their reason lists from the prior cache plus misses.
+
+```python
+import hashlib
+import io
+import runpy
+import sys
+from gettext import GNUTranslations
+from pathlib import Path
+from zipfile import ZipFile
+
+checker = runpy.run_path("bench/survey-django-translations.py")["review_fields"]
+pins = ["236e023f021f5ce7dee5779de7b286565fdea5f4ab86bae5338e3f7b69896cf0",
+        "c46eb936111fffe6ec4bc9930035524a8be98ec2f74d8a0ff351226a3e52f459",
+        "91ceed4e3a6db5aedced65e3c8f963118ea9ba753fc620831c77074e620e7d83"]
+
+def snapshot(path, digest):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
+    catalogs, rows = {}, {}
+    with ZipFile(path) as wheel:
+        for member in wheel.infolist():
+            name = member.filename
+            if not name.endswith("/LC_MESSAGES/django.mo"):
+                continue
+            assert name not in catalogs
+            data = wheel.read(member)
+            catalogs[name] = hashlib.sha256(data).digest()
+            for key, text in GNUTranslations(io.BytesIO(data))._catalog.items():
+                report = checker({key: text})
+                if report["eligible"]:
+                    reasons = tuple(report["findings"][0]["reasons"]) if report["findings"] else ()
+                    rows[name, key] = (text, reasons)
+    return catalogs, rows
+
+def compare(previous, current):
+    old_files, old = previous
+    files, new = current
+    reuse_files = {p for p in files if old_files.get(p) == files[p]}
+    shared = old.keys() & new.keys()
+    edited = {k for k in shared if new[k][0] != old[k][0]}
+    added = new.keys() - old.keys()
+    dropped = old.keys() - new.keys()
+    stale = sorted(k for k in edited if new[k][1] != old[k][1])
+    cache = {(key.partition("\x04")[-1], text): reasons for (_, key), (text, reasons) in old.items()}
+    cold = set()
+    restored = {}
+    for (member, key), (text, _) in new.items():
+        pair = key.partition("\x04")[-1], text
+        if pair not in cache:
+            cold.add(pair)
+            report = checker({key: text})
+            cache[pair] = tuple(report["findings"][0]["reasons"]) if report["findings"] else ()
+        restored[member, key] = cache[pair]
+    assert restored == {k: v[1] for k,v in new.items()}
+    print("files", len(old_files),len(files),len(reuse_files), "rows",len(old),len(new),
+          "reuse by file",sum(k[0] in reuse_files for k in new), "edit/add/drop",len(edited),len(added),len(dropped),
+          "changed verdict",len(stale),"cold pairs",len(cold),"queue",sum(bool(x) for x in restored.values()))
+    for k in stale[:4]:
+        print(ascii(k), old[k][1], new[k][1])
+    return (len(files),len(reuse_files),len(new),len(edited),len(added),len(dropped),len(stale),len(cold))
+
+snapshots = [snapshot(p, h) for p,h in zip(sys.argv[1:],pins,strict=True)]
+assert compare(snapshots[0], snapshots[1]) == (1130, 1130, 7672, 0, 0, 0, 0, 0)
+assert compare(snapshots[1], snapshots[2]) == (1130, 1044, 7701, 18, 46, 17, 0, 55)
+queues = [{key for key, (_, reasons) in rows.items() if reasons} for _, rows in snapshots]
+assert len(queues[0]) == 5 and queues[0] == queues[1] == queues[2]
+```
+
 ### Do shipped gettext catalogs agree with their translation sources?
 
 Run `python bench/compare-django-catalogs.py DJANGO_WHEEL POLIB_WHEEL` with the published Django 5.1.4 and polib 1.2.0 wheels. The replay verifies both archive digests and compiles each PO in memory with polib. It compares the rebuilt and shipped MO files using Python gettext, retaining message contexts and plural indices. [Django release files](https://pypi.org/project/Django/5.1.4/#files) · [polib release files](https://pypi.org/project/polib/1.2.0/#files)
