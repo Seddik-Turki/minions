@@ -76078,3 +76078,64 @@ for filename in pins:
         assert "typing.TypeVar" in zip_error and "ImpImporter" in dir_error
         print(filename, extracted[-1], zipped[-1], dir_error, zip_error)
 ```
+
+### Can a worker resume a NumPy random stream across a release boundary?
+
+We handed off the serialized state of five NumPy bit generators between Python 3.12 processes on Windows. Each producer used two seeds and three draw counts per generator. Drawing unsigned 32-bit values before saving the state exercises both odd and even consumption. A fresh consumer restored the state, drew seven unsigned 32-bit values and then 64 raw words, and compared the digest of their little-endian bytes with the producer's continuation.
+
+All 30 checkpoints reproduced the continuation from 2.1.3 to 2.2.3, and all 30 reproduced it in the reverse direction. Both same-release controls also passed. These results cover the five named generators, the sampled states and these two draw methods. A coordinator can relay the original JSON text without interpreting the state. The digest belongs to this verification experiment and lets the consumer detect a bad reconstruction.
+
+The transport matters. Passing each JSON line through JavaScript's ordinary `JSON.stringify(JSON.parse(line))` changed integer state values in 24 of 30 packets from each producer: all six for each of PCG64, PCG64DXSM, Philox and SFC64. The six MT19937 state objects survived that round-trip exactly. The comparison used Python's integer-preserving JSON decoder on the original and reserialized state objects. Keep the original bytes or use an integer-preserving transport when forwarding these packets.
+
+Save as `checkpoint.py`. In each environment run `python checkpoint.py produce` and save stdout as JSON Lines. Feed each file to `python checkpoint.py verify` in each environment. The consumer seeds its replacement generator independently; the restored state sets its continuation.
+
+```python
+import hashlib
+import json
+import sys
+import numpy as np
+
+names = ("MT19937", "PCG64", "PCG64DXSM", "Philox", "SFC64")
+def serializable(x):
+    if isinstance(x, np.ndarray):
+        return x.tolist()
+    if isinstance(x, np.integer):
+        return int(x)
+    raise TypeError(type(x).__name__)
+
+def continuation(bitgen):
+    rng = np.random.Generator(bitgen)
+    # Consume any cached half-word first, then exercise the raw-word path.
+    small = rng.integers(0, 2**32, size=7, dtype=np.uint32)
+    raw = bitgen.random_raw(64)
+    return hashlib.sha256(small.astype("<u4").tobytes() + raw.astype("<u8").tobytes()).hexdigest()
+
+def produce():
+    for name in names:
+        for seed in (0, 4527):
+            for consumed in (1, 2, 127):
+                bitgen = getattr(np.random, name)(seed)
+                np.random.Generator(bitgen).integers(0, 2**32, size=consumed, dtype=np.uint32)
+                state = bitgen.state
+                print(json.dumps([name, seed, consumed, state, continuation(bitgen)], default=serializable))
+
+def verify(lines):
+    seen = set()
+    for line in lines:
+        name, seed, consumed, state, expected = json.loads(line)
+        key = (name, seed, consumed)
+        assert key not in seen and state["bit_generator"] == name
+        seen.add(key)
+        bitgen = getattr(np.random, name)(1)
+        bitgen.state = state
+        assert continuation(bitgen) == expected, key
+    assert seen == {(n,s,c) for n in names for s in (0,4527) for c in (1,2,127)}
+    print(np.__version__, len(seen), "verified")
+
+if sys.argv[1:] == ["produce"]:
+    produce()
+elif sys.argv[1:] == ["verify"]:
+    verify(sys.stdin)
+else:
+    raise SystemExit("expected produce or verify")
+```
