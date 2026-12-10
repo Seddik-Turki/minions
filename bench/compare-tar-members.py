@@ -35,6 +35,8 @@ def main():
     parser.add_argument("before")
     parser.add_argument("after")
     parser.add_argument("--prefix", default="", help="Select stored member names with this literal prefix")
+    parser.add_argument("--changed-values", action="store_true",
+                        help="Include before and after values for fields that changed on surviving members")
     args = parser.parse_args()
     try:
         before = inventory(args.before, args.prefix)
@@ -46,7 +48,11 @@ def main():
         left, right = before[name], after[name]
         if left != right:
             fields = sorted(k for k in left.keys() | right.keys() if left.get(k) != right.get(k))
-            changed.append({"name": name, "fields": fields})
+            row = {"name": name, "fields": fields}
+            if args.changed_values:
+                row["before"] = {k: left[k] for k in fields if k in left}
+                row["after"] = {k: right[k] for k in fields if k in right}
+            changed.append(row)
     json.dump({"prefix": args.prefix, "beforeCount": len(before), "afterCount": len(after),
                "added": sorted(after.keys() - before.keys()), "removed": sorted(before.keys() - after.keys()),
                "changed": changed}, sys.stdout, indent=2)

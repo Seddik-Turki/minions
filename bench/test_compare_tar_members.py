@@ -26,8 +26,8 @@ class TarQueueTests(unittest.TestCase):
                         else:
                             info.size = len(body)
                             archive.addfile(info, io.BytesIO(body))
-            def compare():
-                return subprocess.run([sys.executable, CLI, old, new, "--prefix", "pkg/"],
+            def compare(*args):
+                return subprocess.run([sys.executable, CLI, old, new, "--prefix", "pkg/", *args],
                                       capture_output=True, text=True)
             write(old, [("pkg/run", 0o644, b"x"), ("pkg/link", 0o777, "a"), ("pkg/gone", 0, b"")])
             rows = [("pkg/run", 0o755, b"x"), ("pkg/link", 0o777, "b"), ("pkg/new", 0, b""),
@@ -38,6 +38,17 @@ class TarQueueTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), {"prefix":"pkg/", "beforeCount":3, "afterCount":3,
                 "added":["pkg/new"], "removed":["pkg/gone"], "changed":[
                     {"name":"pkg/link","fields":["target"]}, {"name":"pkg/run","fields":["mode"]}]})
+            result = compare("--changed-values")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            link, mode = json.loads(result.stdout)["changed"]
+            self.assertEqual((link["before"], link["after"]), ({"target": "a"}, {"target": "b"}))
+            self.assertEqual((mode["before"], mode["after"]), ({"mode": 0o644}, {"mode": 0o755}))
+            write(new, [("pkg/run", 0o644, "dest")])
+            result = compare("--changed-values")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            change, = json.loads(result.stdout)["changed"]
+            self.assertEqual(set(change["before"]), {"kind", "sha256"})
+            self.assertEqual(change["after"], {"kind": "symlink", "target": "dest"})
             write(new, rows + rows[:1])
             result = compare()
             self.assertEqual((result.returncode, result.stdout), (1, ""))

@@ -13,7 +13,7 @@ Read this only when you need a detail the short skill does not cover.
 
 From the Minions package directory, run `python bench/compare-tar-members.py BEFORE.tgz AFTER.tgz --prefix package/node_modules/` with Python 3.11 or newer. Omit the prefix for an archive-wide comparison. Check the two member counts before dispatch, since an unmatched prefix gives an empty queue. Keep the archive digests, prefix and full member names with the assignment so a later reply can be checked against the same inputs.
 
-For an addition, supply the new member. For a removal, supply the old member. For a changed content digest, supply the two versions or their diff and ask the worker to cite the changed lines. For a mode or link-target change, give the worker the old and new metadata from the archives; the queue names only the fields that changed. Map the reply back to the full member name when several packages contain the same basename.
+For an addition, supply the new member. For a removal, supply the old member. For a changed content digest, supply the two versions or their diff and ask the worker to cite the changed lines. For a mode or link-target change, add `--changed-values` to include both values in the assignment. Mode values are numeric permission bits. When the member kind changes, each side includes only its applicable changed fields. Map the reply back to the full member name when several packages contain the same basename.
 
 ## Worker outage recovery
 
