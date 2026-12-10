@@ -18779,6 +18779,50 @@ assert lines.count(removed) == 2
 assert [line for line in lines if line != removed] == new[helper][1].splitlines()
 ```
 
+#### Could a package's test workflow change while its test command stays the same?
+
+Both pinned npm releases contain 210 installation manifests and 1,208 script declarations. Every manifest path and script name in the earlier script inventory also occurs in the later one. Exactly one command string changed. In the bundled `spdx-license-ids` manifest, `pretest` changed from `eslint .` to `npm run build`. The `test` command stayed `node test.js` and `build` stayed `node build.js`. A review of script names or of the test command alone would miss the changed hook.
+
+A coordinator holding the older script inventory reconstructed the newer one from a single 83-byte replacement row containing the manifest path, script name and new command. The full later inventory in the same row format took 106,106 bytes. Both replies include the final LF. This replacement-only format suffices here because the keys match exactly. An upgrade that removes a script would require a deletion operation.
+
+For a request to reproduce the test, a worker also needs the referenced files. Inside both tarballs the package directory contains only `package.json`, `index.json` and `deprecated.json`. Neither `build.js` nor `test.js` is present. The manifest comparison establishes a declared workflow change. Running it would require additional source files.
+
+Run from the package root with the pinned npm 11.0.0 and 11.1.0 archives in that order.
+
+```python
+import json, runpy, sys
+import tarfile
+locator = runpy.run_path("bench/locate-npm-dependency.py")
+pins = ("f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+def scripts(filename, pin):
+    manifests = locator["load_manifests"](filename, pin)
+    return {path: manifest.get("scripts", {}) for path, manifest in manifests.items()}
+old, new = (scripts(filename, pin) for filename, pin in zip(sys.argv[1:], pins, strict=True))
+before = {(path, name): cmd for path, entries in old.items() for name, cmd in entries.items()}
+after = {(path, name): cmd for path, entries in new.items() for name, cmd in entries.items()}
+changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+assert before.keys() == after.keys()
+def body(rows):
+    return (json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+complete = body([[*k, after[k]] for k in sorted(after)])
+patch = body([[*k, after[k]] for k in changed])
+rebuilt = before.copy()
+for path, name, command in json.loads(patch):
+    rebuilt[path, name] = command
+assert rebuilt == after
+path = "package/node_modules/spdx-license-ids/package.json"
+assert changed == [(path, "pretest")]
+assert (before[path,"pretest"], after[path,"pretest"]) == ("eslint .", "npm run build")
+assert after[path,"build"] == "node build.js" and after[path,"test"] == "node test.js"
+for filename in sys.argv[1:]:
+    with tarfile.open(filename) as archive:
+        prefix = path.removesuffix("package.json")
+        members = sorted(m.name[len(prefix):] for m in archive if m.isfile() and m.name.startswith(prefix))
+        assert members == ["deprecated.json", "index.json", "package.json"]
+print(len(old), len(new), len(before), len(after), len(complete), len(patch))
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
