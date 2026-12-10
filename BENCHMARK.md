@@ -19341,6 +19341,43 @@ for root in sorted(old.keys() & new.keys()):
 print(len(old.keys()-new.keys()), len(new.keys()-old.keys()), sorted(counts.items()))
 ```
 
+#### Which unchanged bundled packages depend on changed files?
+
+A coordinator reusing dependency-aware reviews has a larger queue than one comparing only owned files. In each pinned npm archive, start with the five changed installations above and follow resolved dependency declarations backwards. This adds 14 unchanged installations one hop away, eight more two hops away, and one three hops away (`normalize-package-data`). Both releases yield the same 28 installation paths. The other 181 have no declared path to a changed installation under this rule.
+
+Use this queue for deciding where to check integration behavior. A dependency path establishes a reason to inspect a caller. Actual behavior depends on which code executes. The scan includes dependencies and optional dependencies of the 209 bundled installations. The outer npm package, peer dependencies and development dependencies are outside its scope. Every included declaration resolved in both archives.
+
+Continue the preceding replay from the repository root. The locator resolves each dependency relative to the requesting manifest, preserving the identities of nested copies.
+
+```python
+import runpy
+from collections import defaultdict
+
+lookup = runpy.run_path("bench/locate-npm-dependency.py")["lookup"]
+changed = {root for root in old if old[root] != new[root]}
+assert old.keys() == new.keys()
+closures = []
+for inv in (old, new):
+    manifests = {root + "/package.json": json.loads(contents["package.json"][1])
+                 for root, (_, contents) in inv.items()}
+    parents = defaultdict(set)
+    for path, manifest in manifests.items():
+        for name in manifest.get("dependencies", {}).keys() | manifest.get("optionalDependencies", {}).keys():
+            target = lookup(manifests, path, name, include_optional=True)["manifest"]
+            parents[target.removesuffix("/package.json")].add(path.removesuffix("/package.json"))
+    seen, frontier = set(changed), set(changed)
+    layers, deepest = [], []
+    while frontier:
+        frontier = set().union(*(parents[node] for node in frontier)) - seen
+        if frontier:
+            layers.append(len(frontier))
+            deepest = sorted(frontier)
+        seen.update(frontier)
+    print(layers, len(seen), len(inv)-len(seen), deepest)
+    closures.append(seen)
+assert closures[0] == closures[1]
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
