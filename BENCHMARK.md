@@ -74458,3 +74458,65 @@ Add `--locate-cells` to either `--plan-followup` command. Each request includes 
 | Train | Unsigned | 1,211,081 | 17,718 | 9,150 |
 
 A signed negative zero already proves the original value met the inclusive cutoff. A positive zero can represent an exact zero or a small positive value, so those cells still need inspection. The figures measure logical cell lookups in groups with pending decisions. Both parties need the same split and row order. A sequential reader of the compressed text can still have to decompress the whole matrix.
+
+### Can a worker stop reading the compressed matrix early?
+
+For the signed follow-up plan, the last row of each split contains a requested cell. A single forward scan therefore traverses both matrix members in full. Grouping all requests by source row still lets the worker split a requested line once and skip splitting every other line.
+
+| Split | Cell lookups | Distinct lines split | Lines traversed | Uncompressed matrix bytes traversed | Most lookups on one line |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Test | 3,208 | 1,903 | 2,947 | 26,458,166 | 7 |
+| Train | 7,995 | 4,774 | 7,352 | 66,006,256 | 7 |
+
+Across both splits this reduces line splits from 11,203 to 6,677 compared with splitting once per cell lookup. The byte counts cover the decompressed feature matrices during worker follow-up. Planner setup, verification, disk traffic, and elapsed time are outside that measurement.
+
+Run the following Python replay from the package root, passing the pinned ZIP as the first argument. The final pass checks each reconstructed count against the original data.
+
+```python
+import json
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from decimal import Decimal
+from io import BytesIO
+from zipfile import ZipFile
+
+archive = sys.argv[1]
+plan = json.loads(subprocess.check_output([
+    sys.executable, "bench/replay-har-signed-zero.py", archive,
+    "--plan-followup", "signed", "--locate-cells",
+]))
+with ZipFile(archive) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as inner:
+    for split, report in plan.items():
+        requests = report["followup"]["requests"]
+        by_row = defaultdict(list)
+        answers = Counter()
+        for item in requests:
+            for row in item["sourceRows"]:
+                by_row[row].append((item["participant"], item["feature"]))
+        last = max(by_row)
+        path = f"UCI HAR Dataset/{split}/X_{split}.txt"
+        traversed = 0
+        with inner.open(path) as source:
+            for row, line in enumerate(source, 1):
+                traversed += len(line)
+                if row in by_row:
+                    cells = line.split()
+                    for person, feature in by_row[row]:
+                        answers[person, feature] += Decimal(cells[feature - 1].decode()) <= 0
+                if row == last:
+                    break
+        print(split, len(by_row), max(map(len, by_row.values())), last, report["windows"],
+              traversed, inner.getinfo(path).file_size, sum(answers.values()))
+        # Independent full scan checks each reconstructed count, including zero replies.
+        truth = Counter()
+        subjects = f"UCI HAR Dataset/{split}/subject_{split}.txt"
+        with inner.open(path) as source, inner.open(subjects) as ids:
+            for person, line in zip(ids, source, strict=True):
+                person = int(person)
+                for feature, value in enumerate(line.split(), 1):
+                    truth[person, feature] += Decimal(value.decode()) <= 0
+        for item in requests:
+            key = item["participant"], item["feature"]
+            assert item["knownAtOrBelowZero"] + answers[key] == truth[key]
+```
