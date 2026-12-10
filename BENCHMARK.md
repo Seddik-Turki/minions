@@ -81207,3 +81207,45 @@ for release,bodies in (("3.12.0",before),("3.12.1",after)):
                 assert parser.get_doctest("".join((">>> " if i==0 else "... ")+line for i,line in enumerate(e.source.splitlines(keepends=True))), {}, "probe", None, 0).examples[0].options == e.options
     print(release,prompts,flags)
 ```
+
+### Can a wheel reviewer reuse declared license-file reads for vendored notices?
+
+Across 27 pinned pip wheels, four contained files under `pip/_vendor/` whose basenames matched the license, copying or notice rule below. There were 21 in 25.3, 21 in 26.0, 20 in 26.1 and 20 in 26.2. **All 82 file occurrences were byte-identical to a file declared in the same wheel's `License-File` headers.** If the host already has those declared bodies, it can send the vendor paths with references and omit 250,518 bytes of duplicate file contents across the four releases, before reference overhead. Keep the path for every occurrence so a reviewer can still answer where a notice shipped.
+
+The reverse lookup is incomplete. Across the four wheels, eight distinct declared bodies counted per release had no byte-identical file in the vendored filename selection. The other 23 wheels had no matching vendor filenames. The scan only covers whole files with matching basenames. It does not inventory notices embedded in source code or determine license obligations. Run with the pinned wheel directory as the first argument.
+
+```python
+import hashlib, re, runpy, sys
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+counts = Counter()
+for name in sorted(pins, key=lambda n: tuple(map(int,n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    root = "pip-" + name.split("-")[1] + ".dist-info/"
+    with ZipFile(wheel) as z:
+        members = set(z.namelist())
+        fields = BytesParser().parsebytes(z.read(root+"METADATA"),headersonly=True).get_all("License-File",[])
+        declared = set()
+        for field in fields:
+            candidates = [p for p in (root+field,root+"licenses/"+field) if p in members]
+            assert len(candidates) == 1
+            declared.add(z.read(candidates[0]))
+        files = sorted(p for p in members if p.startswith("pip/_vendor/") and
+                       re.fullmatch(r"(?:licen[sc]e|copying|notice)(?:[._-].+)?", p.rsplit("/",1)[-1], re.I))
+        covered = [p for p in files if z.read(p) in declared]
+        counts.update(files=len(files), covered=len(covered), missing=len(files)-len(covered))
+        counts["wheels with candidates"] += bool(files)
+        counts["wheels with missing text"] += len(covered) < len(files)
+        if files:
+            counts["duplicate payload bytes"] += sum(len(z.read(p)) for p in covered)
+            counts["declared bodies without vendor copy"] += len(declared - {z.read(p) for p in files})
+            print(name.split("-")[1],len(files),len(covered),next((p for p in files if p not in covered),"-"))
+print(counts)
+assert (counts["files"], counts["covered"], counts["duplicate payload bytes"]) == (82,82,250518)
+assert (counts["wheels with candidates"], counts["declared bodies without vendor copy"]) == (4,8)
+```
