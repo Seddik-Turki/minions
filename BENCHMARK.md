@@ -9721,6 +9721,45 @@ for path in sorted({row[1] for row in observed}):
         print(path, str(bound), failures)
 ```
 
+### Did a missed provider tie the shortlist's best price or beat it?
+
+Of the 27,288 comparisons between saved worker token counts and catalog model keys, the default shortlist kept the minimum modeled price in 27,275. In all 13 exceptions, every retained provider cost strictly more at the observed input/output mix. None of the exceptions changed a zero minimum into a positive one.
+
+The largest relative difference was about 11.23%. For the workload of 964 input and 2,535 output tokens and the exact catalog key `deepseek-v4-1-flash`, Kenari's listed rates were 0.1857 input and 0.3429 output. The default shortlist's best remaining offer was CheapAIModel at 0.10500765 input and 0.4200306 output. Its lower input price lost the advantage when the longer reply was counted. To reproduce the winning provider directly, use `python bench/shortlist-model-prices.py catalog.json deepseek-v4-1-flash --input-per-output 964/2535 964/2535`. The recorded attempt supplies the lengths only. These providers did not serve a measured comparison in this replay.
+
+Append this block to the saved worker token mix replay. The weighted sum uses the two token counts and the two base rates; the shared per-million denominator cancels when computing the relative difference.
+
+```python
+strict = tie_only = zero_to_positive = 0
+worst = None
+for key, entries in sorted(rates.items()):
+    if len(entries) < 2:
+        continue
+    rows = [(p, Fraction(i), Fraction(o)) for p, i, o in entries]
+    keep, _ = shortlist(entries, Fraction(1), Fraction(10))
+    for ratio, path, n, inputs, outputs in observed:
+        scores = {p: inputs*i + outputs*o for p, i, o in rows}
+        best = min(scores.values())
+        selected = min(scores[p] for p in keep)
+        assert selected >= best
+        if selected == best:
+            tie_only += any(s == best and p not in keep for p, s in scores.items())
+            continue
+        strict += 1
+        if best == 0:
+            zero_to_positive += 1
+            continue
+        increase = (selected - best) / best
+        if worst is None or increase > worst[0]:
+            worst = (increase, key, path, n, inputs, outputs, best, selected,
+                     sorted(p for p in scores if scores[p] == best),
+                     sorted(p for p in keep if scores[p] == selected))
+print(strict, tie_only, zero_to_positive)
+print(worst)
+assert (strict, tie_only, zero_to_positive) == (13, 0, 0)
+assert worst[0] == Fraction(49057769, 436777625)
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
