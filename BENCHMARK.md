@@ -79285,3 +79285,83 @@ for p in same_labels:
         offsets[deltas.pop()] += 1
 print("single line offsets", sorted(offsets.items()), "changed columns", changed_columns)
 ```
+
+#### When can a worker reopen a moved heading by label and parent?
+
+A worker with a saved page path and heading label can reopen **4,317 of 4,416** main-content headings uniquely on the 504 Python manual pages whose ordered heading levels and labels stayed the same from 3.12.0 to 3.12.1. The other 99 headings share their label with another heading on the same page. Including the nearest preceding ancestor heading's label resolves 93 more. Using the full sequence of ancestor levels and labels resolves another two. Four heading occurrences still have multiple candidates even with the full path.
+
+| Citation within the named page | Unique target | Multiple targets |
+| --- | ---: | ---: |
+| Normalized label | 4,317 | 99 |
+| Parent label and own label | 4,410 | 6 |
+| Full sequence of levels and labels through the heading | 4,412 | 4 |
+
+On `howto/unicode.html`, the “References” heading under “Introduction to Unicode” moves from line 355 to 356. Its parent distinguishes it from the page's other references heading. On `library/xml.etree.elementtree.html`, two “Reference” headings sit directly under the same top-level heading at target lines 707 and 1041. A lookup returning the first match would send both citations to line 707. Return both candidates when the caller has supplied no distinguishing evidence.
+
+The replay treats the page path as known and preserves the packaged auditor's normalized descendant text, including permalink characters. Parents come from heading levels in document order. The matching old and new heading sequences provide an ordinal cross-check for each unique result. The 12 target pages with new or changed inventories require separate review. This scope permits a coordinator that already knows the inventories match to cite by ordinal as well.
+
+```python
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import runpy, sys
+
+Inventory = runpy.run_path("bench/audit-html-headings.py")["HeadingInventory"]
+def read_pages(path, expected):
+    assert sha256(Path(path).read_bytes()).hexdigest() == expected
+    pages = {}
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            if name.endswith(".html"):
+                parser = Inventory("main")
+                parser.feed(archive.read(name).decode("utf-8"))
+                parser.close()
+                page = name.split("/", 1)[1]
+                assert page not in pages
+                pages[page] = parser.entries
+    return pages
+
+def citations(entries):
+    ancestors = []
+    rows = []
+    for entry in entries:
+        level, label = entry["level"], entry["text"]
+        while ancestors and ancestors[-1][0] >= level:
+            ancestors.pop()
+        parent = ancestors[-1][1] if ancestors else None
+        ancestors.append((level, label))
+        rows.append((label, (parent, label), tuple(ancestors)))
+    return rows
+
+before = read_pages(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+after = read_pages(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+totals = Counter()
+example = {}
+for page, entries in sorted(before.items()):
+    if page not in after:
+        continue
+    target = after[page]
+    source_keys, target_keys = citations(entries), citations(target)
+    if [r[2] for r in source_keys] != [r[2] for r in target_keys]:
+        continue
+    totals["pages"] += 1
+    totals["headings"] += len(entries)
+    indexes = [defaultdict(list) for _ in range(3)]
+    for i, row in enumerate(target_keys):
+        for index, key in zip(indexes, row):
+            index[key].append(i)
+    for i, row in enumerate(source_keys):
+        for kind, (index, key) in enumerate(zip(indexes, row)):
+            hits = index[key]
+            assert i in hits
+            if len(hits) == 1:
+                totals[kind] += 1
+            elif kind == 0 and len(indexes[1][row[1]]) == 1:
+                example.setdefault("parent resolves", (page, row[1], entries[i]["line"], target[i]["line"]))
+            elif kind == 2:
+                example.setdefault("ambiguous full path", (page, key, [target[j]["line"] for j in hits]))
+print(totals)
+for k,v in example.items():
+    print(k, ascii(v))
+```
