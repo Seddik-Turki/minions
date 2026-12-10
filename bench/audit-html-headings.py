@@ -1,5 +1,7 @@
 """Locate source-order heading level jumps in generated UTF-8 HTML."""
 import argparse
+import hashlib
+import re
 from collections import Counter
 from urllib.parse import unquote
 from html.parser import HTMLParser
@@ -147,6 +149,43 @@ class LinkedHeadings(HeadingInventory):
                 entry["fragmentLinks"].append(href)
 
 
+class BlockReader(Outline):
+    def __init__(self, scope, number):
+        super().__init__(scope)
+        self.number = number
+        self.count = 0
+        self.parts = None
+        self.block = None
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag != "pre" or (self.scope == "main" and self.stack[-1][1] is None):
+            return
+        if self.parts is not None:
+            raise ValueError("Nested pre element inside selected block")
+        self.count += 1
+        if self.count == self.number:
+            line, column = self.getpos()
+            self.block = {"number": self.number, "line": line, "column": column + 1}
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "pre" and self.parts is not None:
+            text = "".join(self.parts)
+            self.block.update(text=text, sha256=hashlib.sha256(text.encode("utf-8")).hexdigest())
+            self.parts = None
+        super().handle_endtag(tag)
+
+    def close(self):
+        super().close()
+        if self.parts is not None:
+            raise ValueError("Selected pre element has no closing tag")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("page", type=Path)
@@ -162,25 +201,46 @@ def main():
                         help="limit matches to the nearest preceding lower-level heading in the outline")
     parser.add_argument("--fragment-links", action="store_true",
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
+    mode.add_argument("--read-block", type=int, metavar="N",
+                      help="return the Nth pre element in scope, counting from one")
+    parser.add_argument("--expect-block-sha256", metavar="HEX",
+                        help="require the SHA-256 of decoded block text encoded as UTF-8")
     args = parser.parse_args()
+    if args.read_block is not None and args.read_block < 1:
+        parser.error("--read-block requires a positive block number")
+    if args.expect_block_sha256 is not None:
+        if args.read_block is None or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_block_sha256):
+            parser.error("--expect-block-sha256 requires --read-block and a 64-digit hex digest")
     if args.fragment_links and not args.inventory and args.find_heading is None:
         parser.error("--fragment-links requires --inventory or --find-heading")
     if args.parent_heading is not None and args.find_heading is None:
         parser.error("--parent-heading requires --find-heading")
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
-    if args.fragment_links:
+    if args.read_block is not None:
+        report = BlockReader(args.scope, args.read_block)
+    elif args.fragment_links:
         report = LinkedHeadings(args.scope)
     elif args.inventory or args.find_heading is not None:
         report = HeadingInventory(args.scope)
     else:
         report = Outline(args.scope)
-    with args.page.open(encoding="utf-8") as source:
-        for line in source:
-            report.feed(line)
-    report.close()
+    try:
+        with args.page.open(encoding="utf-8", newline="" if args.read_block is not None else None) as source:
+            for line in source:
+                report.feed(line)
+        report.close()
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
     if args.require_main and report.landmarks == 0:
         parser.exit(1, f"{args.page}: no main landmark found\n")
+    if args.read_block is not None:
+        if report.block is None:
+            parser.exit(1, f"Requested block {args.read_block}, found {report.count} in scope\n")
+        if args.expect_block_sha256 and report.block["sha256"] != args.expect_block_sha256.lower():
+            parser.exit(1, "Block text SHA-256 differs from the expected digest\n")
+        print(json.dumps(report.block))
+        return
     if args.find_heading is not None:
         print(json.dumps({"matches": report.find(args.find_heading, args.parent_heading)}))
         return

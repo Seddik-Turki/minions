@@ -79858,6 +79858,8 @@ A page and block number recover identical text at **5,204 of 5,352** target posi
 
 The one discretionary match matters when reviews attach to specific occurrences. In `library/sys.monitoring.html`, old block 2's callback signature occurs verbatim at target blocks 3 and 9. Either can inherit the one old occurrence in an optimal alignment. Across the manual, 47 target blocks are unmatched in every optimum. Choosing either callback copy leaves 48 to review; requiring an unambiguous old coordinate queues both copies and gives **49**. These counts concern exact example text and order. A review that depended on surrounding prose or execution state needs additional evidence.
 
+To retrieve one assigned example, run `python bench/audit-html-headings.py PAGE.html --scope main --read-block 6 --expect-block-sha256 b2a4630e62c748a84fa143bdb79721b7dfe678f2ff1b732cfb783e8a26d6fd41`. On the 3.12.1 isolating-extensions HOWTO this returns the 36-byte example starting at line 554. Its 3.12.0 location was block 5 at line 518. Using block 5 in the new page with the same pin exits 1 with empty stdout. The digest covers the UTF-8 bytes of decoded descendant text, including whitespace and original line endings. Identical copies share a digest, so occurrence-specific reviews still require context.
+
 Continue the previous example-inventory replay. For each page, the prefix and reversed-suffix longest-common-subsequence tables determine whether an optimal alignment can pair a particular old and new position, and whether an optimum can skip that target position entirely. Equal sequences have a unique full-length positional mapping even if a string repeats.
 
 ```python

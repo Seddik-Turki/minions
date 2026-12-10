@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -76,6 +77,24 @@ class HeadingAuditTest(unittest.TestCase):
             self.assertEqual(found, [{**inventory[0], "parent": None}])
             rejected = subprocess.run(cmd, capture_output=True)
             self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
+
+    def test_read_block_preserves_decoded_text_and_checks_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_bytes("<nav><pre>skip</pre></nav>\r\n<main>é<pre>A&amp;<b>β</b>\r\n"
+                             " B</pre><pre></pre></main>".encode())
+            cmd = [sys.executable, Path(__file__).with_name("audit-html-headings.py"), page, "--scope", "main"]
+            text = "A&β\r\n B"
+            digest = hashlib.sha256(text.encode()).hexdigest()
+            result = subprocess.check_output([*cmd, "--read-block", "1", "--expect-block-sha256", digest.upper()])
+            self.assertEqual(json.loads(result), {"number": 1, "line": 2, "column": 8,
+                                                 "text": text, "sha256": digest})
+            self.assertEqual(json.loads(subprocess.check_output([*cmd, "--read-block", "2"]))["text"], "")
+            for args, code in [(["--read-block", "2", "--expect-block-sha256", digest], 1),
+                               (["--read-block", "3"], 1), (["--read-block", "0"], 2),
+                               (["--expect-block-sha256", digest], 2)]:
+                run = subprocess.run([*cmd, *args], capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (code, b""))
 
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
