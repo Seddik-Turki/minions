@@ -514,6 +514,22 @@ For a review across many files, run `python bench/check-wheel-records.py --compa
 
 If the question concerns the deployed file, measure it in a fresh target using the relevant installer and platform. Record the installer version, umask and resulting mode alongside the archived mode. For example, pip 24.0 on Linux installed one archived `0755` initializer as `0711` under umask `077`. To check which generator the wheel declares, read `Generator` in the project's own `.dist-info/WHEEL`. [Installation replay](sidekick://benchmarks/topics/which-release-will-the-installer-select-for-a-python-target/does-pip-preserve-the-wheel-s-execute-bits-after-installation) [Generator comparison](sidekick://benchmarks/topics/which-release-will-the-installer-select-for-a-python-target/can-a-wheel-s-metadata-version-reveal-which-tool-built-it)
 
+## Checking npm script inputs in a release archive
+
+When a release reviewer asks whether a bundled package includes the file its test or build command needs, give the worker the archive digest, requesting manifest path and script name. Keep the path relative to that manifest. In npm 8.19.4, two packages expected their own `build.js`, while the archive's only matching filename belonged to `node-gyp`.
+
+From a scratch directory, save both packaged Python files together as UTF-8. Replace `ARCHIVE.tgz` and `SHA256` with the archive path and its independently obtained digest.
+
+```sh
+free-sidekick benchmarks read bench/check-npm-script-files.py > check-npm-script-files.py
+free-sidekick benchmarks read bench/locate-npm-dependency.py > locate-npm-dependency.py
+python check-npm-script-files.py ARCHIVE.tgz --expect-archive-sha256 SHA256 --follow-aliases
+```
+
+Read `missingRegularFiles` for the requesting manifest, starting script and expected path. An alias finding also includes its chain. For example, in npm 11.1.0 the bundled `spdx-license-ids` package declares `pretest` → `build` → `node build.js`, and its `build.js` is absent. If several scripts reach the same target, inspect the path once and retain each requesting chain.
+
+Report `counts.outsideGrammar` with the findings. Those commands need separate inspection. Check `unresolvedAliases` for cycles and undeclared targets. A successful checker exit means the inventory was produced, including any missing files it found. The checker reads archive metadata and manifests without running package scripts.
+
 ## Reviewing a dependency upgrade
 
 Identify the versions actually loaded and the command that fails. For an argument mismatch across packages, give the worker the caller and the method reached at runtime, including any downstream override. Label each excerpt with its package, version and source line. Ask which package owns the incompatible call and which exact version pair the evidence supports. Check the proposed pair against the declared dependency ranges and run the affected command. A passing version pair supports that pair; broader version recommendations need their own evidence.
