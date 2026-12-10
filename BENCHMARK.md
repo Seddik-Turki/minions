@@ -76347,3 +76347,35 @@ print(list(map(len, daily_bodies)), daily_bytes, cumulative[-1], crossing,
 assert (daily_bytes, cumulative[-1], crossing) == (8264, 53835, 161)
 assert cumulative[160:162] == [8226, 8279]
 ```
+
+### Does token counting change when the airport workers should export their daily totals?
+
+With `o200k_base`, the two daily replies cost 1,928 tokens for JFK and 1,884 for Newark, or 3,812 together. The per-replicate alternative costs 3,795 tokens through replicate 153 and 3,819 through replicate 154, counting replicates from one (the first ID is zero). The daily export therefore becomes smaller at 154 paired replicates by tokens, seven replicates earlier than by bytes. For 154 through 160 replicates the two metrics favor different choices. At 1,024 replicates the per-replicate replies cost 25,383 tokens.
+
+These counts encode each compact JSON body separately with its final LF. Requests, model prompts, message framing, billing and coordinator computation are outside the measurement. To reproduce, append the following to the paired-day and reply-size replay. The outer file transports the exact body strings to the tokenizer.
+
+```python
+payload = {"daily": [b.decode() for b in daily_bodies],
+           "replicates": [[body([a,t,*worker(a,t)]).decode() for a in airports] for t in tasks]}
+Path("airport-bodies.json").write_bytes(json.dumps(payload).encode())
+```
+
+Save the following as `count.cjs` where `js-tiktoken@1.0.21` is installed and run `node count.cjs airport-bodies.json`.
+
+```js
+const fs = require("node:fs");
+const { getEncoding } = require("js-tiktoken");
+const enc = getEncoding("o200k_base");
+const cost = body => enc.encode(body).length;
+const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const daily = input.daily.map(cost);
+const threshold = daily.reduce((a,b) => a+b, 0);
+const totals = [0];
+for (const pair of input.replicates)
+  totals.push(totals.at(-1) + cost(pair[0]) + cost(pair[1]));
+const first = totals.findIndex(n => n > threshold);
+console.log(daily, threshold, first, totals.slice(first-1, first+1), totals.at(-1));
+const assert = require("node:assert/strict");
+assert.deepEqual([daily, first, totals[first-1], totals[first], totals.at(-1)],
+                 [[1928,1884],154,3795,3819,25383]);
+```
