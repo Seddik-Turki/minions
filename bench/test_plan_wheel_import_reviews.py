@@ -27,6 +27,18 @@ class WheelReviewTests(unittest.TestCase):
             self.assertEqual(direct["removed"], sorted(before.keys() - after.keys()))
             self.assertEqual(plan(wheel(before), wheel(after), "p", True)["affectedImporters"], ["p/a.py", "p/b.py"])
 
+    def test_named_submodule_candidates(self):
+        caller = "p/sub/use.py"
+        old = {caller: "from . import child as alias, attr\nfrom ..other import sub\nfrom .wild import *"}
+        targets = {"p/sub/child.py": "", "p/other/sub/__init__.py": ""}
+        new = {**old, **targets, "p/sub/wild/unmentioned.py": ""}
+        for first, second in ((old, new), (new, old)):
+            self.assertEqual(plan(wheel(first), wheel(second), "p")["affectedImporters"], [])
+            delta = plan(wheel(first), wheel(second), "p", named_submodules=True, report_delta=caller)
+            self.assertEqual([row["path"] for row in delta["changes"]], sorted(targets))
+            result = plan(wheel(first), wheel(second), "p", named_submodules=True)
+            self.assertEqual(result["affectedImporters"], [caller])
+
     def test_bad_source(self):
         with self.assertRaisesRegex(ValueError, "p/bad.py"):
             plan(wheel({}), wheel({"p/bad.py":"from ("}), "p")

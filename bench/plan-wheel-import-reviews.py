@@ -9,7 +9,19 @@ import sys
 from zipfile import BadZipFile, ZipFile
 
 
-def snapshot(wheel, package, parsed):
+def relative_specs(tree, named_submodules):
+    specs = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            base = "." * node.level + (node.module or "")
+            specs.add(base)
+            if named_submodules:
+                prefix = base + "." if node.module else base
+                specs.update(prefix + alias.name for alias in node.names if alias.name != "*")
+    return specs
+
+
+def snapshot(wheel, package, parsed, named_submodules=False):
     inventory, reverse = {}, defaultdict(set)
     with ZipFile(wheel) as archive:
         for member in archive.infolist():
@@ -20,17 +32,16 @@ def snapshot(wheel, package, parsed):
                 raise ValueError(f"Repeated Python member: {path}")
             data = archive.read(member)
             digest = sha256(data).digest()
-            if digest not in parsed:
+            if (digest, named_submodules) not in parsed:
                 try:
                     tree = ast.parse(data, filename=path)
                 except (ValueError, SyntaxError) as error:
                     raise ValueError(f"Cannot parse {path}: {error}") from error
-                parsed[digest] = {"." * n.level + (n.module or "") for n in ast.walk(tree)
-                                  if isinstance(n, ast.ImportFrom) and n.level}
+                parsed[digest, named_submodules] = relative_specs(tree, named_submodules)
             inventory[path] = digest
     for path, digest in inventory.items():
         owner = ".".join(path.split("/")[:-1])
-        for spec in parsed[digest]:
+        for spec in parsed[digest, named_submodules]:
             try:
                 base = resolve_name(spec, owner).replace(".", "/")
             except ImportError as error:
@@ -99,7 +110,7 @@ def dependency_report(root, dependencies, inventory, transitive):
     return report
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
     if shard is not None:
@@ -109,8 +120,8 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
         if not 1 <= worker <= count:
             raise ValueError("Expected 1 <= worker number <= worker count")
     parsed = {}
-    old, previous = snapshot(before, package, parsed)
-    new, current = snapshot(after, package, parsed)
+    old, previous = snapshot(before, package, parsed, named_submodules)
+    new, current = snapshot(after, package, parsed, named_submodules)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
     if report_delta is not None or shared_deltas:
@@ -157,6 +168,8 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("--package", required=True)
     parser.add_argument("--transitive", action="store_true")
+    parser.add_argument("--named-submodules", action="store_true",
+                        help="Include wheel files matching names imported from a relative base")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report-delta", metavar="MEMBER", help="List changed dependency report entries and digests")
     mode.add_argument("--shared-deltas", action="store_true",
@@ -167,7 +180,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")

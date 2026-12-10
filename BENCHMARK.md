@@ -44422,6 +44422,16 @@ for metric in (sizes, tokens):
           sum(min(a,b) for a,b in metric))
 ```
 
+#### What changes when relative imports name a submodule?
+
+The wheel review planner follows the base in `from . import child` by default. Add `--named-submodules` to include an edge to a matching `child.py` or `child/__init__.py` in that snapshot. The same rule applies to explicit names in `from .pkg import child as alias`. A star import adds no named candidates. A package can expose an attribute with the same name as a file, so this option identifies possible dependencies for review. Runtime binding still depends on the package.
+
+Across the 26 pinned pip wheel upgrades, the option expanded the direct queue from **635 to 653** unchanged importer occurrences and the transitive queue from **740 to 775**. For pip 20.0 to 20.1, the unchanged `pip/_vendor/urllib3/util/connection.py` enters the direct queue because its named candidate `pip/_vendor/urllib3/contrib/_appengine_environ.py` changed. Inspect that edge with the two pinned wheel paths:
+
+```sh
+python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --named-submodules --explain pip/_vendor/urllib3/util/connection.py
+```
+
 #### How should four workers split a shared dependency-change table?
 
 Each worker receives its own dictionary and the indices needed for its assigned importers. Split the affected importer paths as evenly as possible by count and charge only nonempty packets. Across the same 26 upgrades, 24 had work; each layout produced 96 worker packets. Every layout reconstructed the same 740 reports and 5,626 changed entries.
