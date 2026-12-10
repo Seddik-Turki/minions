@@ -50453,6 +50453,63 @@ for scale in (0, critical, critical+Fraction(1,10**9), 1):
                              sum(d-scale*e <= 70 for d,e in eligible))
 ```
 
+#### Does the 19% catalog verdict survive uncertainty in both worker fields?
+
+The depth-only result depends on holding magnitude fixed. On the same 6,397-event roster, **362 of the 1,221 nominal qualifiers sit exactly at magnitude 5** and have a positive or missing magnitude error. The nominal pass has a surplus of just five events. Under independent intervals any positive multiplier on the magnitude errors lets enough boundary events fall below 5 to lose the guarantee. The largest multiplier guaranteeing the joint verdict is therefore **zero**.
+
+For this sensitivity check, scale each field's own reported error by the same nonnegative factor. At scale zero use the reported values. At positive scale, let a field with missing error lie on either side of its cutoff. The roster stays fixed even if a simulated magnitude would fall below the catalog query threshold. Bounds describe permitted assignments within this model; they carry no probability. Of 38 events missing a magnitude error, 30 still have unresolved joint membership at scale one. The other eight can be ruled out using depth alone.
+
+| Error multiplier | Guaranteed qualifying events | Possible qualifying events |
+| --- | ---: | ---: |
+| 0 | 1,221 | 1,221 |
+| 0.000001 | 852 | 1,242 |
+| 1 | 822 | 1,326 |
+
+A coordinator collecting one count per field can double-count losses. At scale one, varying only magnitude puts 389 nominal qualifiers at risk and varying only depth puts 19 at risk. Nine events appear in both sets. Subtracting both counts from 1,221 gives 813; accounting for their intersection gives the verified lower bound of 822. A worker with both columns can return the joint lower and upper counts directly.
+
+Continue with the pinned `path` from the preceding depth replay:
+
+```python
+import csv
+from collections import Counter
+from fractions import Fraction
+
+def flag_interval(value, error, cutoff, direction, scale):
+    if scale and error is None:
+        return False, True
+    radius = scale*(error or 0)
+    margin = direction*(value-cutoff)
+    return margin >= radius, margin >= -radius
+
+def inspect(scale):
+    counts = Counter()
+    with path.open(encoding="utf-8", newline="") as stream:
+        for r in csv.DictReader(stream):
+            m, d = Fraction(r["mag"]), Fraction(r["depth"])
+            me = Fraction(r["magError"]) if r["magError"] else None
+            de = Fraction(r["depthError"]) if r["depthError"] else None
+            assert all(e is None or e >= 0 for e in (me,de))
+            ml, mh = flag_interval(m,me,5,1,scale)
+            dl, dh = flag_interval(d,de,70,-1,scale)
+            counts["lower"] += ml and dl
+            counts["upper"] += mh and dh
+            counts["depthOnly"] += m >= 5 and dl
+            counts["magOnly"] += ml and d <= 70
+            counts["bothLosses"] += m >= 5 and d <= 70 and not ml and not dl
+            counts["missingMag"] += me is None
+            counts["missingOpen"] += me is None and mh and dh and not (ml and dl)
+            if m == 5 and d <= 70 and (me is None or me > 0):
+                counts["onBoundary"] += 1
+    return counts
+
+for scale, expected in [(0,(1221,1221)), (Fraction(1,1000000),(852,1242)), (1,(822,1326))]:
+    c = inspect(scale)
+    assert (c["lower"],c["upper"]) == expected
+    assert (c["onBoundary"],c["missingMag"]) == (362,38)
+    assert c["depthOnly"] + c["magOnly"] - 1221 + c["bothLosses"] == c["lower"]
+    print(scale, dict(c))
+```
+
 #### Can a current earthquake export reconstruct a past briefing?
 
 A worker preparing a retrospective can count events by occurrence time. A worker reconstructing what an analyst could see at an earlier cutoff also needs a version of the catalog available then. In the pinned December 7 export of 2024 earthquakes, every one of the 6,397 records has a last update more than 30 days after the event. This describes the latest versions in this export. Earlier bulletins could have appeared within minutes. The CSV does not contain their publication times or values. [USGS definitions of event time and last update](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#updated)
