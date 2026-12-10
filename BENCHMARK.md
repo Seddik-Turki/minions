@@ -46540,6 +46540,57 @@ In one synthetic Minions trial, both clock modules returned `12:00`. Groq `opena
 
 Inspect the [saved worker answer](bench/receipts/python-fallback-clock.json) or run `node bench/replay-terminal-citations.mjs --show-origin bench/receipts/python-fallback-clock.json` to reconstruct its cited lines from the supplied capture.
 
+### Can workers reuse resolved import paths when the importer bytes match?
+
+Across 27 pinned pip wheels, a cache keyed by member path and source SHA-256 had 7,620 hits. Every hit reproduced the current wheel’s direct relative-import target **paths** with named submodules enabled. The replay checks each hit against a fresh resolution in the current wheel and then updates the cache. It includes repeat appearances after a gap. Target contents can still change under the same paths, so this result covers only file discovery.
+
+A two-wheel control shows why the 7,620 matches are insufficient as a cache rule. Both wheels contain the same `p/use.py` with `from . import child`. Adding an empty `p/child.py` changes its resolved targets even though its source digest and location stay identical. A worker can reuse parsed import names and look them up in the current wheel, as the planner does. Reusing the resolved paths requires checking whether candidate files appeared or disappeared.
+
+Run this from the package root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib, runpy, sys
+from pathlib import Path
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
+wheels = sorted(pins, key=lambda name: tuple(map(int, name.split("-")[1].split("."))))
+parsed = {}
+cache = {}
+seen = wrong = 0
+for wheel in wheels:
+    path = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[wheel]
+    inventory, reverse = planner["snapshot"](path, "pip", parsed, named_submodules=True)
+    edges = planner["forward_edges"](reverse)
+    for member, digest in sorted(inventory.items()):
+        key = (member, digest)
+        targets = frozenset(edges.get(member, ()))
+        if key in cache:
+            seen += 1
+            wrong += cache[key] != targets
+        cache[key] = targets
+assert (seen, wrong) == (7620, 0)
+
+from io import BytesIO
+from zipfile import ZipFile
+
+def child_targets(include_child):
+    archive = BytesIO()
+    with ZipFile(archive, "w") as z:
+        z.writestr("p/use.py", "from . import child\n")
+        z.writestr("p/__init__.py", "")
+        if include_child:
+            z.writestr("p/child.py", "")
+    files, reverse = planner["snapshot"](archive, "p", parsed, named_submodules=True)
+    return files["p/use.py"], set(planner["forward_edges"](reverse)["p/use.py"])
+
+before, old_targets = child_targets(False)
+after, new_targets = child_targets(True)
+assert before == after and old_targets == {"p/__init__.py"}
+assert new_targets == old_targets | {"p/child.py"}
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
