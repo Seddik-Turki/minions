@@ -1,0 +1,6 @@
+[build] INFO restoring cache
+[build] ERROR cache miss; retry scheduled
+[build] INFO cache restored
+[lint] ERROR src/example.js:4 no-unused-vars
+[lint] ERROR src/example.js:9 no-undef
+[build] ERROR exit status 1
