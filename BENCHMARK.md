@@ -77546,3 +77546,68 @@ before, after = releases
 print("shared paths", len(before.keys() & after.keys()))
 print("unchanged titles", sum(after.get(p) == t for p, t in before.items()))
 ```
+
+## Can a worker's section anchor resolve a shared manual page title?
+
+For the 36 HTML pages with shared titles in each pinned Python manual, count each distinct (page, nonempty HTML id) once. In Python 3.12.0, the full title plus id identifies one element for 385 of 603 such pairs. In 3.12.1 it does so for 385 of 639. The other pairs match elements on multiple pages with that title. The inventory includes template IDs, such as `pygments_dark_css`; these counts describe the available anchors, not how often readers cite them.
+
+For example, both manuals have two pages titled `Introduction`. The id `api-intro` identifies the C API page and `library-intro` identifies the library page. A host with a pinned manual and a title-and-anchor citation can accept an exact location when exactly one element matches across the candidate pages. Otherwise request the archive member path and check the anchor there. This resolves the location; the cited content still needs review.
+
+Run from the package root with the Python 3.12.0 and 3.12.1 HTML ZIPs as arguments, in that order.
+
+```python
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from io import TextIOWrapper
+from pathlib import Path
+from zipfile import ZipFile
+import hashlib
+import runpy
+import sys
+
+PageTitle = runpy.run_path("bench/locate-html-example.py")["PageTitle"]
+
+class Ids(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.counts = Counter()
+
+    def handle_starttag(self, tag, attrs):
+        anchor = dict(attrs).get("id")
+        if anchor:
+            self.counts[anchor] += 1
+
+pins = ["87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"]
+for filename, pin in zip(sys.argv[1:], pins, strict=True):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    groups = defaultdict(list)
+    with ZipFile(filename) as archive:
+        for name in sorted(archive.namelist()):
+            if name.endswith(".html"):
+                title = PageTitle()
+                with archive.open(name) as source:
+                    with TextIOWrapper(source, encoding="utf-8") as text:
+                        while not title.done and (chunk := text.read(8192)):
+                            title.feed(chunk)
+                groups[" ".join("".join(title.parts).split())].append(name)
+        for title, names in groups.items():
+            if len(names) == 1:
+                continue
+            owners = defaultdict(dict)
+            for name in names:
+                ids = Ids()
+                ids.feed(archive.read(name).decode("utf-8"))
+                ids.close()
+                for anchor, count in ids.counts.items():
+                    owners[anchor][name] = count
+            totals = Counter()
+            for paths in owners.values():
+                if len(paths) > 1:
+                    totals["multiple pages"] += len(paths)
+                elif sum(paths.values()) > 1:
+                    totals["repeated within page"] += 1
+                else:
+                    totals["unique"] += 1
+            print(title, len(names), dict(totals))
+```
