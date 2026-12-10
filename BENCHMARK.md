@@ -51802,6 +51802,87 @@ for _ in range(5):
 print(v, '5/5 waited for connection closure')
 ```
 
+#### How much should a worker send to refresh those 37 descriptions?
+
+A coordinator caching the 3.12.0 descriptions can refresh each changed entry by URI. Each reply below includes the URI and an encoding tag. A splice keeps an unchanged prefix and suffix and supplies the new middle. Paragraph splices count paragraphs; character splices count Unicode code points in the compact JSON serialization of the paragraph array. The sender and receiver must use the same normalization, serializer and old entry. Without a cache, only the full packet stands alone.
+
+| One reply per changed description | Total body tokens |
+| --- | ---: |
+| Full new paragraphs | 5,930 |
+| Splice by paragraph | 2,527 |
+| Splice by character | 1,389 |
+| Character splice plus per-entry SHA-256 of the old value | 2,771 |
+| Cheaper of full replacement or digest-checked character splice per entry | 2,467 |
+
+All 37 decoded to the full target text. With a trusted baseline, the character splice was cheapest or tied on every entry (34 outright wins and three ties). When the baseline needs a per-entry digest, choosing full replacement on 14 entries and a checked splice on 23 saved another 304 tokens versus checking every splice. A mismatch calls for a replacement; recovery traffic is outside this count. The hashes check cache identity, and the pinned manual replay independently checks the result. Costs are separate compact JSON reply bodies with one final LF, measured with `js-tiktoken` 1.0.21 and `o200k_base`; provider and host framing are outside the measurement.
+
+Append this export to the direct-paragraph comparison above. Run the JavaScript block as a CommonJS script with the resulting JSON path as its first argument.
+
+```python
+import json
+from pathlib import Path
+rows = [[u, left[u], right[u]] for u in sorted(set(changed.values()))]
+Path("api-paragraphs.json").write_bytes(json.dumps(rows, ensure_ascii=False).encode("utf-8"))
+```
+
+```js
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const rows = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+function splice(a, b) {
+  let head = 0, tail = 0;
+  const limit = Math.min(a.length, b.length);
+  while (head < limit && a[head] === b[head]) head++;
+  while (tail < limit - head && a[a.length-1-tail] === b[b.length-1-tail]) tail++;
+  return [head, tail, b.slice(head, b.length-tail)];
+}
+function restore(a, h, t, middle) {
+  return [...a.slice(0, h), ...middle, ...a.slice(a.length-t)];
+}
+const totals = [0, 0, 0];
+const chosen = [0, 0, 0];
+let cheapest = 0, ties = 0, guarded = 0, mixed = 0, useFull = 0;
+const crypto = require("node:crypto");
+const digest = text => crypto.createHash("sha256").update(text, "utf8").digest("hex");
+for (const [uri, before, after] of rows) {
+  const [p, q, paragraphs] = splice(before, after);
+  const oldChars = Array.from(JSON.stringify(before));
+  const [h, t, chars] = splice(oldChars, Array.from(JSON.stringify(after)));
+  const packets = [[uri, "full", after], [uri, "para", p, q, paragraphs],
+                   [uri, "char", h, t, chars.join("")]];
+  const costs = packets.map((packet, i) => {
+    const body = JSON.stringify(packet) + "\n";
+    const [id, kind, x, y, z] = JSON.parse(body);
+    assert.equal(id, uri);
+    let value;
+    if (kind === "full") value = x;
+    if (kind === "para") value = restore(before, x, y, z);
+    if (kind === "char") value = JSON.parse(restore(oldChars, x, y, Array.from(z)).join(""));
+    assert.deepEqual(value, after);
+    const tokens = enc.encode(body).length;
+    totals[i] += tokens;
+    return tokens;
+  });
+  const best = Math.min(...costs);
+  chosen[costs.indexOf(best)]++;
+  if (costs.filter(n => n === best).length > 1) ties++;
+  const guardedBody = JSON.stringify([...packets[2], digest(JSON.stringify(before))]) + "\n";
+  const [id, kind, prefix, suffix, mid, baseHash] = JSON.parse(guardedBody);
+  assert.equal(digest(JSON.stringify(before)), baseHash);
+  assert.notEqual(digest(JSON.stringify([...before, "stale"])), baseHash);
+  assert.deepEqual(JSON.parse(restore(oldChars, prefix, suffix, Array.from(mid)).join("")), after);
+  const checkedCost = enc.encode(guardedBody).length;
+  guarded += checkedCost;
+  mixed += Math.min(costs[0], checkedCost);
+  if (costs[0] <= checkedCost) useFull++;
+  cheapest += best;
+}
+assert.deepEqual(totals, [5930, 2527, 1389]);
+assert.deepEqual([rows.length, cheapest, ties, guarded, mixed, useFull], [37, 1389, 3, 2771, 2467, 14]);
+console.log(rows.length, totals, chosen, cheapest, ties, guarded, mixed, useFull);
+```
+
 ### Can a worker resolve a Python API citation using the release inventory?
 
 Both pinned manuals contain a Sphinx `objects.inv` file. Give a worker the manual release, the qualified object name and its Python-domain type. The inventory supplies a relative destination, so the worker can open that page to check the cited text. Both inventory headers say `3.12`; use the archive digest to distinguish these patch releases. [Sphinx inventory documentation](https://www.sphinx-doc.org/en/master/usage/extensions/intersphinx.html)
