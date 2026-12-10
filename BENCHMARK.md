@@ -50510,6 +50510,49 @@ for scale, expected in [(0,(1221,1221)), (Fraction(1,1000000),(852,1242)), (1,(8
     print(scale, dict(c))
 ```
 
+#### Which field should an earthquake reviewer check first?
+
+At the full error multiplier, 504 events have unresolved membership in the magnitude-and-depth query. A coordinator can use the two interval flags per field to choose the review queue. **475 events need magnitude only, 14 need depth only, and 15 can require both.** Asking both field specialists in parallel for everything still unresolved dispatches 519 event-field checks in one round.
+
+For a reproducible scheduling comparison, simulate each review returning the classification from the catalog's nominal measurement. A failed field settles the conjunction immediately. On the 15 events with both fields uncertain, nine pass both nominal checks, three fail depth only, two fail magnitude only and one fails both. Checking depth first takes 486 magnitude and 29 depth reviews (**515** total); magnitude first takes 490 magnitude and 26 depth reviews (**516**). Either sequential order can require a second round. Magnitude first becomes cheaper when a depth review costs more than four-thirds of a magnitude review. The assignments use only interval classifications; the nominal answers serve as simulated reviewer replies. Actual remeasurement costs and outcomes were not observed.
+
+Continue the preceding two-field replay:
+
+```python
+assignments = {}
+answers = {}
+with path.open(encoding="utf-8", newline="") as stream:
+    for r in csv.DictReader(stream):
+        fields = {}
+        for name, cutoff, direction in (("mag",5,1), ("depth",70,-1)):
+            value = Fraction(r[name])
+            error = Fraction(r[name+"Error"]) if r[name+"Error"] else None
+            fields[name] = flag_interval(value,error,cutoff,direction,1)
+            answers[r["id"],name] = direction*(value-cutoff) >= 0
+        if all(hi for lo,hi in fields.values()) and not all(lo for lo,hi in fields.values()):
+            assignments[r["id"]] = tuple(name for name,(lo,hi) in fields.items() if not lo)
+
+def review(order):
+    calls, recovered = Counter(), {}
+    for event, needed in assignments.items():
+        recovered[event] = True
+        for field in order:
+            if field in needed:
+                calls[field] += 1
+                if not answers[event,field]:
+                    recovered[event] = False
+                    break
+    assert all(result == (answers[event,"mag"] and answers[event,"depth"])
+               for event,result in recovered.items())
+    return calls
+
+print(Counter(assignments.values()), review(("mag","depth")), review(("depth","mag")))
+print(Counter((answers[i,"mag"],answers[i,"depth"]) for i,f in assignments.items() if len(f)==2))
+assert Counter(assignments.values()) == {("mag",):475, ("depth",):14, ("mag","depth"):15}
+assert review(("mag","depth")) == {"mag":490, "depth":26}
+assert review(("depth","mag")) == {"mag":486, "depth":29}
+```
+
 #### Can a current earthquake export reconstruct a past briefing?
 
 A worker preparing a retrospective can count events by occurrence time. A worker reconstructing what an analyst could see at an earlier cutoff also needs a version of the catalog available then. In the pinned December 7 export of 2024 earthquakes, every one of the 6,397 records has a last update more than 30 days after the event. This describes the latest versions in this export. Earlier bulletins could have appeared within minutes. The CSV does not contain their publication times or values. [USGS definitions of event time and last update](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#updated)
