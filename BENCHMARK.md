@@ -11464,6 +11464,53 @@ for threshold in (100, 150, 200):
     print(threshold, false_yes, false_no, rejected, first)
 ```
 
+### How large should a research search page be?
+
+A coordinator looking for the first few eligible studies can stop after the page containing the last heading it needs. On an LF export of commit `617410bf`, searching for `worker` with a 4,096-byte section cap yielded 133 headings in source order. All four page sizes returned exactly the same lines. Each table cell counts cumulative request and reply body tokens up to the indicated heading.
+
+| Page limit | Pages for all headings | First heading | First 5 | First 20 | All 133 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 133 | 156 | 817 | 3,440 | 22,996 |
+| 5 | 27 | 629 | 629 | 2,664 | 17,810 |
+| 10 | 14 | 1,272 | 1,272 | 2,568 | 17,175 |
+| 20 | 7 | 2,519 | 2,519 | 2,519 | 16,832 |
+
+For one heading, limit 1 saved 2,363 tokens against limit 20. For the full list, limit 20 saved 6,164 tokens against limit 1. This measures scanning to a known depth. It does not measure relevance or section reads. Each request is a JSON string containing the resource URI, each response is the search report with its machine-specific file path normalized to `BENCHMARK.md`, and both bodies include a final LF. MCP framing and inference are outside the count.
+
+Reproduce from an LF export of `617410bf` with `BENCHMARK.md` and `bin/research.mjs` from that revision. Run the following as a CommonJS script in the export root with `js-tiktoken` 1.0.21 available.
+
+```js
+(async () => {
+  const {searchBenchmark} = await import('./bin/research.mjs');
+  const {getEncoding} = require('js-tiktoken');
+  const assert = require('node:assert/strict');
+  const enc = getEncoding('o200k_base');
+  const size = value => enc.encode(JSON.stringify(value) + '\n').length;
+  let reference;
+  for (const limit of [1, 5, 10, 20]) {
+    let after, totalCost = 0, pages = 0;
+    const lines = [], costs = {};
+    do {
+      const params = new URLSearchParams({q:'worker', maxBytes:'4096', limit:String(limit)});
+      if (after !== undefined) params.set('afterLine',String(after));
+      const uri = 'sidekick://research/search?' + params;
+      const report = await searchBenchmark('worker',after,4096,'maxBytes',limit);
+      const received = lines.length;
+      lines.push(...report.matches.map(row => row.line));
+      totalCost += size(uri) + size({...report,file:'BENCHMARK.md'});
+      pages++;
+      for (const target of [1,5,20,report.total])
+        if (received < target && target <= lines.length) costs[target] = totalCost;
+      after = report.nextAfterLine;
+    } while (after !== undefined);
+    assert.equal(new Set(lines).size,lines.length);
+    if (reference) assert.deepEqual(lines,reference);
+    else reference = lines;
+    console.log(limit, pages, costs);
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+```
+
 ### Does grouping still help with long question IDs in a paper review?
 
 Give each worker one QASPER paper and ask for an answerability flag for every question whose annotators agreed. Here true means every recorded annotation marked the question answerable. This encoding replay takes verdicts from the pinned test archive. There were 1,287 eligible questions in 409 papers.
