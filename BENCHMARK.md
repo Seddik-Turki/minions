@@ -73801,3 +73801,78 @@ for width in (1, 8, 32, len(names)):
                                                 input=json.dumps(bodies).encode()))
     print(width, len(bodies), sum(tokens), max(tokens))
 ```
+
+## Does a two-field flight review need two replies for every row?
+
+For each airport-day, ask whether 80% of flights with both delays recorded departed **and** arrived at most 15 minutes late. Withhold both fields on flights whose source row ID is divisible by five. This controlled omission hides 65,447 of 327,346 eligible rows across 1,095 airport-days. Each hidden flight contributes one unknown row with two field questions. The planner's batch cap counts rows. A batch of eight such flights can require up to sixteen field verdicts.
+
+The initial bounds settled 515 days. For the other 580, reviewing hidden flights in source order and stopping when the daily verdict became certain took 21,656 rows. Requesting both fields on every consulted row would cost 43,312 field verdicts. Checking departure first and asking about arrival only after a qualifying departure takes 41,127. Reversing that order takes 40,933. Either order settles the same rows: one failing field disqualifies a flight, while a qualifying flight requires both fields. Replaying the arrival-first replies through the checker reproduced the full-data verdict on every unresolved day.
+
+These are counts of field verdicts under a sequential stopping rule. A worker might read both fields in a single call, and prefetching a batch could read past the decisive row. The replay uses flights with recorded outcomes so all withheld answers can be checked. Run from the package root with the pinned flights CSV path.
+
+```python
+import csv, io, runpy, sys
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+tool = runpy.run_path("bench/check-csv-joint-rate.py")
+days = defaultdict(list)
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["dep_delay"] and row["arr_delay"]:
+            days[row["origin"], row["month"], row["day"]].append(
+                (row["rownames"], int(row["dep_delay"]), int(row["arr_delay"])))
+totals = Counter()
+for rows in days.values():
+    packet = io.StringIO()
+    writer = csv.writer(packet)
+    writer.writerow(["id", "dep", "arr"])
+    hidden = []
+    for rid, dep, arr in rows:
+        if int(rid) % 5 == 0:
+            writer.writerow([rid, "", ""])
+            hidden.append((rid, dep, arr))
+        else:
+            writer.writerow([rid, dep, arr])
+    packet.seek(0)
+    report = tool["audit"](packet, [], 80, [], at_most=[("dep","15"), ("arr","15")], review_id="id")
+    assert report["unknown"] == len(hidden)
+    assert report["reviewRows"] == [{"id": rid, "fields": ["dep", "arr"]} for rid, _, _ in hidden]
+    questions = tool["followup_plan"](report, batch_cap=8)["questions"]
+    required = (4 * len(rows) + 4) // 5
+    truth = "pass" if sum(max(dep, arr) <= 15 for _, dep, arr in rows) >= required else "fail"
+    totals["rows"] += len(rows)
+    totals["hidden"] += len(hidden)
+    if not questions:
+        assert report["verdict"] == truth
+        continue
+    q, = questions
+    assert q["nextBatchRows"] == min(8, q["yesToPass"], q["noToFail"])
+    totals["unresolved days"] += 1
+    replies = []
+    yes = no = 0
+    for rid, dep, arr in hidden:
+        replies.append([rid, "arr", arr <= 15])
+        if arr <= 15:
+            replies.append([rid, "dep", dep <= 15])
+        totals["rows consulted"] += 1
+        totals["departure first"] += 1 + int(dep <= 15)
+        totals["arrival first"] += 1 + int(arr <= 15)
+        if max(dep, arr) <= 15:
+            yes += 1
+        else:
+            no += 1
+        if yes == q["yesToPass"] or no == q["noToFail"]:
+            assert ("pass" if yes == q["yesToPass"] else "fail") == truth
+            break
+    else:
+        raise AssertionError("Exhausted hidden rows before decision")
+    packet.seek(0)
+    resolved = tool["audit"](packet, [], 80, [], at_most=[("dep","15"), ("arr","15")],
+                             review_id="id", field_replies=replies)
+    assert resolved["verdict"] == truth
+print(len(days), dict(totals))
+```
