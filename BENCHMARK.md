@@ -19079,6 +19079,60 @@ for key, old in sorted(times.items()):
 print(dict(status), examples, sorted(affected.items()))
 ```
 
+#### Which cached gap citations need review after departures change?
+
+Across the 4,688 December 5 rosters, 111 had different departure times on December 12. Rechecking every cached citation on those 111 rosters already cuts the queue from **34,596 to 19**. Using the exact additions and removals narrows it to **15**, all of which had become invalid. So the detailed change list avoided just four more checks than knowing which rosters changed. Producing the list required comparing both dates in this replay: there were 6,927 removed and 46 added distinct departure times, counted separately per pattern and stop.
+
+If a worker already provides a complete change list, the coordinator can use its old ordered timetable to update previously verified citations. A removed departure invalidates either neighboring cited pair that used it as an endpoint. An added departure strictly inside an old cited gap invalidates that gap. Changes before the first or after the last departure cannot split an old gap. Deduplicate the pairs when several changes hit one citation. This checks existing citations; finding newly qualifying gaps is a separate task.
+
+Continue the two-Saturday replay above with `times` and `later`. The feed comparison checks the identity of every invalidated pair. The small exhaustive check also exercises endpoint deletion and simultaneous additions and removals across all 4,096 pairs of six-slot rosters.
+
+```python
+from bisect import bisect_left
+from collections import Counter
+from itertools import pairwise
+
+def invalidated(old, removed, added, threshold):
+    ordered = sorted(old)
+    suspect = set()
+    for second in removed:
+        i = bisect_left(ordered, second)
+        for j in (i-1, i):
+            if 0 <= j < len(ordered)-1:
+                suspect.add((ordered[j], ordered[j+1]))
+    for second in added:
+        i = bisect_left(ordered, second)
+        if 0 < i < len(ordered):
+            suspect.add((ordered[i-1], ordered[i]))
+    return {(a,b) for a,b in suspect if b-a >= threshold}
+
+def witnesses(roster, threshold):
+    return {(a,b) for a,b in pairwise(sorted(roster)) if b-a >= threshold}
+
+small = [{i for i in range(6) if mask & (1 << i)} for mask in range(64)]
+for before in small:
+    for after in small:
+        assert invalidated(before, before-after, after-before, 2) == witnesses(before, 2)-witnesses(after, 2)
+
+counts = Counter()
+for key, old in times.items():
+    if len(old) < 10:
+        continue
+    new = later.get(key, set())
+    removed, added = old-new, new-old
+    cached = witnesses(old, 1800)
+    queue = invalidated(old, removed, added, 1800)
+    assert queue == cached-witnesses(new, 1800)
+    counts["cached"] += len(cached)
+    if removed or added:
+        counts["changedRosters"] += 1
+        counts["wholeRosterQueue"] += len(cached)
+        counts["removed"] += len(removed)
+        counts["added"] += len(added)
+    counts["deltaQueue"] += len(queue)
+print(dict(counts))
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
