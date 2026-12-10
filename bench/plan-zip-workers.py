@@ -8,7 +8,7 @@ import json
 from zipfile import BadZipFile, ZipFile
 
 
-def plan(archive, pattern, workers, worker=None, unavailable_worker=None):
+def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0):
     sizes = {}
     for member in archive.infolist():
         if member.is_dir() or not fnmatchcase(member.filename, pattern):
@@ -31,6 +31,10 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None):
             assignments[i]["members"].append(name)
             assignments[i]["bytes"] = load
         heapreplace(available, (load, i))
+    if not 0 <= completed_prefix <= len(displaced):
+        raise ValueError(f"completed prefix must be between 0 and {len(displaced)} files")
+    completed_bytes = sum(sizes[name] for name in displaced[:completed_prefix])
+    del displaced[:completed_prefix]
     if displaced:
         available = [(load, i) for load, i in available if i + 1 != unavailable_worker]
         if len(assignments) < workers:
@@ -49,7 +53,8 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None):
         if worker <= len(assignments):
             return assignments[worker - 1]
         return {"worker": worker, "bytes": 0, "members": []}
-    return {"totalBytes": sum(sizes.values()), "memberCount": len(sizes),
+    return {"totalBytes": sum(sizes.values()) - completed_bytes,
+            "memberCount": len(sizes) - completed_prefix,
             "assignments": [a for a in assignments if a["members"]]}
 
 
@@ -60,6 +65,8 @@ def main():
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
     parser.add_argument("--unavailable-worker", type=int, metavar="N",
                         help="keep surviving assignments and redistribute worker N's files")
+    parser.add_argument("--completed-prefix", type=int, metavar="COUNT",
+                        help="omit the first COUNT files of the unavailable worker after confirming completion")
     parser.add_argument("--worker", type=int, metavar="N",
                         help="return just worker N's assignment (one-based)")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
@@ -69,6 +76,8 @@ def main():
         parser.error("--workers must be positive")
     if args.worker is not None and not 1 <= args.worker <= args.workers:
         parser.error("--worker must be between 1 and --workers")
+    if args.completed_prefix is not None and args.unavailable_worker is None:
+        parser.error("--completed-prefix requires --unavailable-worker")
     if args.unavailable_worker is not None:
         if not 1 <= args.unavailable_worker <= args.workers or args.workers < 2:
             parser.error("--unavailable-worker requires a roster member and at least one survivor")
@@ -84,7 +93,8 @@ def main():
                     raise ValueError("Archive SHA-256 differs from the expected digest")
                 raw.seek(0)
             with ZipFile(raw) as archive:
-                result = plan(archive, args.match, args.workers, args.worker, args.unavailable_worker)
+                result = plan(archive, args.match, args.workers, args.worker,
+                              args.unavailable_worker, args.completed_prefix or 0)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

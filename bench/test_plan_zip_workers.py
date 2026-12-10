@@ -65,6 +65,23 @@ class ZipWorkerPlanTest(unittest.TestCase):
                         self.assertEqual(plan(archive, "*", workers, n, absent),
                                          next((row for row in rows if row["worker"] == n), empty))
 
+    def test_completed_prefix_uses_original_order_and_remaining_totals(self):
+        with ZipFile(io.BytesIO(), "w") as archive:
+            for name, size in [("a", 5), ("b", 4), ("c", 3), ("d", 2), ("e", 0)]:
+                archive.writestr(name, bytes(size))
+            # Original owner 1 has a, d, e in that order.
+            for count, pending, remaining in [(0, ["a", "d", "e"], 14),
+                                              (1, ["d", "e"], 9),
+                                              (2, ["e"], 7), (3, [], 7)]:
+                result = plan(archive, "*", 2, unavailable_worker=1, completed_prefix=count)
+                row = {"worker": 2, "bytes": remaining, "members": ["b", "c"] + pending}
+                self.assertEqual(result, {"totalBytes": remaining, "memberCount": 5 - count,
+                                          "assignments": [row]})
+                self.assertEqual(plan(archive, "*", 2, 2, 1, count), row)
+            for count in (-1, 4):
+                with self.assertRaisesRegex(ValueError, "between 0 and 3"):
+                    plan(archive, "*", 2, unavailable_worker=1, completed_prefix=count)
+
     def test_snapshot_pin_distinguishes_equal_size_edits(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "manual.zip")
