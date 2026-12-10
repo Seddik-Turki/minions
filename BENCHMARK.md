@@ -82039,3 +82039,57 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 assert totals == [10866, 3197, 251, 23273, 268681, 347712]
 print(totals, first)
 ```
+
+#### Can a worker reuse a file review when a Python module appears at a new path?
+
+Across the 26 adjacent upgrades of the pinned pip wheels, 311 Python paths appeared that were absent from the preceding wheel. Only seven contained bytes found anywhere in the previous Python inventory. Five were empty package initializers with multiple possible predecessors. The two nonempty matches each had one previous path, which disappeared in the upgrade:
+
+| Upgrade into | Previous path under `pip/` | New path under `pip/` |
+| --- | --- | --- |
+| 20.1 | `_internal/distributions/source.py` | `_internal/distributions/sdist.py` |
+| 23.0 | `_vendor/pep517/_compat.py` | `_vendor/pyproject_hooks/_compat.py` |
+
+A coordinator with a previous whitespace audit can reuse its line findings for all seven byte matches if the audit rule is unchanged and depends only on file contents. It must attach the result to the current release and path. A claim about which module a relative import resolves to needs the new package layout. Even a unique byte match establishes equality, not the maintainer's rename history. For the new empty `pip/_internal/resolution/__init__.py` in 20.1, eight older paths had the same bytes; choosing the first would invent a predecessor.
+
+Pass the pinned wheel directory as the first argument. The replay compares raw member bytes and checks whether each matching older path still exists in the new wheel, regardless of its new contents.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+previous = None
+counts = Counter()
+examples = {}
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as wheel:
+        current = {p: wheel.read(p) for p in wheel.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        old_paths = defaultdict(list)
+        for p, data in previous.items():
+            old_paths[data].append(p)
+        for p in sorted(current.keys() - previous.keys()):
+            matches = sorted(old_paths[current[p]])
+            if not matches:
+                counts["new content"] += 1
+                continue
+            counts["byte match"] += 1
+            counts["empty" if not current[p] else "nonempty"] += 1
+            remaining = [q for q in matches if q in current]
+            kind = ("one" if len(matches) == 1 else "many",
+                    "gone" if not remaining else "all present" if remaining == matches else "mixed")
+            counts[kind] += 1
+            examples.setdefault(kind, (name.split("-")[1], p, len(current[p]), len(matches), matches[:2]))
+    previous = current
+assert counts == Counter({"new content": 304, "byte match": 7, "empty": 5, "nonempty": 2,
+                          ("one", "gone"): 2, ("many", "mixed"): 3, ("many", "all present"): 2})
+print(counts)
+print(examples)
+```
