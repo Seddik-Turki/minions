@@ -43609,6 +43609,63 @@ for project, version in releases.items():
             print(" ", files[0], sorted(map(str, key - common)))
 ```
 
+### What does a Linux review worker miss when checking another platform's wheel?
+
+For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
+
+| Wheel target | Requires-Dist headers | Active direct names on target | Name lost under Linux x86-64 evaluation |
+| --- | ---: | ---: | --- |
+| macOS ARM64 | 18 | 1 | tensorflow-macos |
+| Linux AArch64 | 18 | 1 | tensorflow-cpu-aws |
+| Windows AMD64 | 18 | 1 | tensorflow-intel |
+| macOS x86-64 | 37 | 22 | None |
+| Linux x86-64 | 39 | 22 | None |
+
+The worker therefore needs both the artifact identity and the target marker environment. Selecting the `and-cuda` extra adds 15 distinct direct names on every target in this release's declarations. This measures marker evaluation only. A successful installation can also depend on transitive dependencies and the availability of compatible distributions.
+
+Run from the repository root with Python and pip installed. The replay verifies one sidecar per distinct advertised digest, evaluates the target and comparison profiles on the same headers, and prints the marker expressions used by this release.
+
+```python
+from collections import Counter
+from email.parser import BytesParser
+from pip._vendor.packaging.requirements import Requirement
+import runpy
+
+survey = runpy.run_path("bench/survey-source-wheel-files.py")
+index_url, files = survey["project_files"]("tensorflow")
+platforms = {"macosx_10_15_x86_64": ("Darwin", "x86_64"),
+             "macosx_12_0_arm64": ("Darwin", "arm64"), "win_amd64": ("Windows", "AMD64"),
+             "manylinux_2_17_x86_64.manylinux2014_x86_64": ("Linux", "x86_64"),
+             "manylinux_2_17_aarch64.manylinux2014_aarch64": ("Linux", "aarch64")}
+profiles = Counter()
+cache = {}
+for f in files:
+    name = f["filename"]
+    if not name.startswith("tensorflow-2.15.0-") or not name.endswith(".whl"):
+        continue
+    _, _, py, _, platform = name[:-4].split("-")
+    assert py in {"cp39", "cp310", "cp311"}
+    system, machine = platforms[platform]
+    digest = f["core-metadata"]["sha256"]
+    if digest not in cache:
+        raw, verified = survey["verified_sidecar"](index_url, f)
+        assert verified == digest
+        headers = BytesParser().parsebytes(raw, headersonly=True)
+        cache[digest] = [Requirement(d) for d in headers.get_all("Requires-Dist", [])]
+    deps = cache[digest]
+    def active(os_name, arch, extra=""):
+        env = {"platform_system": os_name, "platform_machine": arch,
+               "python_version": "3." + py[3:], "extra": extra}
+        return {d.name for d in deps if not d.marker or d.marker.evaluate(environment=env)}
+    target = active(system, machine)
+    linux = active("Linux", "x86_64")
+    profiles[platform, len(deps), len(target), tuple(sorted(linux - target)),
+             tuple(sorted(target - linux)), len(active(system, machine, "and-cuda") - target)] += 1
+for row, count in sorted(profiles.items()):
+    print(count, *row)
+print(sorted({str(d.marker) for deps in cache.values() for d in deps if d.marker}))
+```
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.
