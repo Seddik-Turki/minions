@@ -114,6 +114,17 @@ def next_retry(rows, candidates):
     return best[1]
 
 
+def retry_outcomes(rows, index, threshold):
+    """Test the two extreme genuine replies while every other missing slice stays unknown."""
+    trial = list(rows)
+    size = trial[index][0]
+    trial[index] = [size, 0, 0, 0]
+    _, smallest_upper = bounds(trial)
+    trial[index] = [size, size, size, size]
+    largest_lower, _ = bounds(trial)
+    return {"canConfirm": largest_lower >= threshold, "canClear": smallest_upper < threshold}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("slices", type=Path, help="JSON file of ordered slices, or identified replies when using --roster")
@@ -145,6 +156,7 @@ def main():
         if args.next_retry:
             index = next_retry(rows, positions)
             result["nextRetryId"] = roster[index][0] if index is not None else None
+            result["nextRetryOutcomes"] = retry_outcomes(rows, index, args.threshold) if index is not None else None
     print(json.dumps(result))
 
 

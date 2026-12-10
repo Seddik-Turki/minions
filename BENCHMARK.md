@@ -3542,6 +3542,7 @@ for (origin, month), reports in sorted(months.items()):
                 assert (low >= 20) == truth
                 settled.add(i)
         chosen = api['next_retry'](rows, candidates)
+        assert api['retry_outcomes'](rows, chosen, 20) == {'canConfirm': True, 'canClear': False}
         stats['parallel'] += len(candidates)
         stats['earlier'] += 1 if min(candidates) in settled else 2
         stats['selector'] += 1 if chosen in settled else 2

@@ -48,6 +48,21 @@ class StreakTests(unittest.TestCase):
                     return checker["bounds"](trial)[1], i
                 self.assertEqual(checker["next_retry"](rows, candidates), min(candidates, key=score))
 
+    def test_retry_outcomes_match_every_possible_reply(self):
+        for size in range(1, 5):
+            for left, right in itertools.product([[2], [3, 0, 1, 1], [3, 3, 3, 3]], repeat=2):
+                rows = [left, [size], right]
+                for threshold in range(1, 9):
+                    verdicts = set()
+                    for bits in itertools.product("01", repeat=size):
+                        s = "".join(bits)
+                        reply = [size, size - len(s.lstrip("1")), size - len(s.rstrip("1")),
+                                 max(map(len, s.split("0")))]
+                        lo, hi = checker["bounds"]([left, reply, right])
+                        verdicts.add("pass" if lo >= threshold else "fail" if hi < threshold else "unknown")
+                    self.assertEqual(checker["retry_outcomes"](rows, 1, threshold),
+                                     {"canConfirm": "pass" in verdicts, "canClear": "fail" in verdicts})
+
     def test_missing_slices_and_empty_slices(self):
         self.assertEqual(checker["bounds"]([[3, 0, 2, 2], [2], [0], [1], [2, 1, 0, 1]]), (2, 6))
         self.assertEqual(checker["bounds"]([]), (0, 0))
