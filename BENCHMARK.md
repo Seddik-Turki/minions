@@ -44259,6 +44259,8 @@ Each worker receives its own dictionary and the indices needed for its assigned 
 
 Consecutive blocks used 47,320 fewer tokens than round-robin under identical per-worker report counts. A shared entry is paid for once within a packet and again if a different worker needs it. The greedy rule reduced the largest single packet by 392 tokens relative to consecutive blocks, while increasing the total by 26,640. It considers importers with the most changed entries first, then minimizes the largest projected byte count and breaks ties by total bytes and worker index. This rule assumes the coordinator already has the deltas when assigning work. The path-only rules need just the importer roster to make the assignment.
 
+Export a consecutive block with `--shared-deltas --shard WORKER COUNT` on the wheel review planner, adding `--transitive` for this study. Worker numbers start at one; earlier workers take one extra importer when the division has a remainder. Decode each packet against its own table before combining the disjoint importer maps. Use the same wheel pair, package, dependency mode, and worker count for every call. An idle worker returns `[[],{}]`; the replay below skips sending idle packets.
+
 Continue the shared-table token replay. Counts cover the self-contained JSON bodies with final LF, excluding routing or prompt overhead.
 
 ```python

@@ -99,9 +99,15 @@ def dependency_report(root, dependencies, inventory, transitive):
     return report
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
+    if shard is not None:
+        if not shared_deltas:
+            raise ValueError("--shard requires --shared-deltas")
+        worker, count = shard
+        if not 1 <= worker <= count:
+            raise ValueError("Expected 1 <= worker number <= worker count")
     parsed = {}
     old, previous = snapshot(before, package, parsed)
     new, current = snapshot(after, package, parsed)
@@ -131,7 +137,12 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
     affected = before_hops.keys() | after_hops.keys()
     if shared_deltas:
         indices, by_member = {}, {}
-        for member in sorted(affected):
+        members = sorted(affected)
+        if shard is not None:
+            size, extra = divmod(len(members), count)
+            start = (worker - 1) * size + min(worker - 1, extra)
+            members = members[start:start + size + int(worker <= extra)]
+        for member in members:
             entries = changes_for(member)
             if entries:
                 by_member[member] = [indices.setdefault(entry, len(indices)) for entry in entries]
@@ -151,10 +162,12 @@ if __name__ == "__main__":
     mode.add_argument("--shared-deltas", action="store_true",
                       help="Share changed report entries across affected unchanged importers")
     mode.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
+    parser.add_argument("--shard", nargs=2, type=int, metavar=("WORKER", "COUNT"),
+                        help="Export one contiguous share of sorted affected importers (workers start at 1)")
     args = parser.parse_args()
     try:
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")

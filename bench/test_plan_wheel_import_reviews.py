@@ -65,3 +65,24 @@ class WheelReviewTests(unittest.TestCase):
         self.assertEqual(table, [("p/c.py", hashlib.sha256(b"x=y=0").hexdigest(),
                                   hashlib.sha256(b"x=y=1").hexdigest())])
         self.assertEqual(plan(wheel(old), wheel(old), "p", shared_deltas=True), [[], {}])
+
+    def test_worker_shares_decode_independently(self):
+        old = {"p/base.py":"x=0", "p/other.py":"y=0"}
+        for name in "abcde":
+            target = "base" if name < "d" else "other"
+            old[f"p/{name}.py"] = f"from .{target} import value"
+        new = {**old, "p/base.py":"x=1", "p/other.py":"y=2"}
+        def packet(shard):
+            return plan(wheel(old), wheel(new), "p", shared_deltas=True, shard=shard)
+        whole, roster = packet(None)
+        merged = {}
+        for i, names in enumerate(("ab","cd","e"), 1):
+            table, uses = packet((i,3))
+            self.assertEqual(list(uses), [f"p/{n}.py" for n in names])
+            for member, positions in uses.items():
+                merged[member] = [table[j] for j in positions]
+        self.assertEqual(merged, {m:[whole[j] for j in ids] for m,ids in roster.items()})
+        self.assertEqual(packet((6,6)), [[],{}])
+        for shard in ((0,2),(3,2),(1,0)):
+            with self.assertRaises(ValueError):
+                packet(shard)
