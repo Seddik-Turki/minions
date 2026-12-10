@@ -75019,3 +75019,58 @@ for wheel in wheels:
     previous = wheel.name.split("-")[1], path, span, quoted, tree
 print(stats)
 ```
+
+### When a wheel member changes, how much function evidence can a reviewer carry forward?
+
+Across the 26 upgrades, 31,667 top-level function occurrences matched their predecessor by member path and unique module-level function name. Whole-file digests settled 18,440 immediately. The remaining 13,227 were in modified files. Of those, 8,034 kept the same excerpt bytes, including 5,229 that moved. A coordinator can refresh those coordinates locally and reserve text comparison for the 5,193 changed excerpts.
+
+| Excerpt in a modified file | Same line range | Different line range |
+| --- | ---: | ---: |
+| Identical bytes | 2,805 | 5,229 |
+| Changed bytes | 1,883 | 3,310 |
+
+The 1,883 changed excerpts at unchanged coordinates would pass a range-only check. These counts include vendored Python files and repeat the comparison for each adjacent release. The match excludes added, removed, renamed and multiply defined names, methods, and nested functions. The citation starts at the function definition line, so it does not cover preceding decorators or surrounding module changes. Reusing the excerpt establishes what text a worker can cite; a behavior review may still need those other changes.
+
+Run this replay from the package root with the pinned wheel directory as the argument.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import re
+import runpy
+import sys
+from zipfile import ZipFile
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+cache, previous = {}, {}
+counts = Counter()
+for wheel in wheels:
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[wheel.name]
+    current = {}
+    with ZipFile(wheel) as archive:
+        for entry in archive.infolist():
+            path = entry.filename
+            if not path.startswith("pip/") or not path.endswith(".py"):
+                continue
+            raw = archive.read(entry)
+            digest = sha256(raw).digest()
+            if digest not in cache:
+                # Retain original line terminators in excerpt hashes.
+                starts = [0, *(m.end() for m in re.finditer(rb"\r\n|\r|\n", raw)), len(raw)]
+                nodes = [n for n in ast.parse(raw).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+                multiplicity = Counter(n.name for n in nodes)
+                cache[digest] = {n.name: (n.lineno, n.end_lineno, sha256(raw[starts[n.lineno-1]:starts[n.end_lineno]]).digest())
+                                 for n in nodes if multiplicity[n.name] == 1}
+            for name, record in cache[digest].items():
+                current[path, name] = (digest, record)
+    for key in previous.keys() & current.keys():
+        old_file, (a, b, old_excerpt) = previous[key]
+        new_file, (c, d, new_excerpt) = current[key]
+        counts[old_file == new_file, old_excerpt == new_excerpt, (a,b) == (c,d)] += 1
+    previous = current
+print(sorted(counts.items()))
+```
