@@ -74022,3 +74022,70 @@ for run in trial["runs"]:
         accepted = False
     assert accepted == (run["verdict"] == "accepted")
 ```
+
+## Which sensor rate decisions need measurements beyond two decimals?
+
+Suppose an analyst asks, separately for each test participant and sensor feature, whether at least 80% of that participant's windows have a feature value at or below zero. This is a synthetic quality-control rule on the pinned UCI HAR test split. Rounding 561 features to two decimals before dispatch produced nine false passes across 5,049 participant-feature decisions. A small positive measurement can round to zero and appear to pass the inclusive cutoff.
+
+Treating each rounded value as an interval with radius 0.005 certified 3,455 passes and 1,567 failures. All 5,022 settled verdicts agreed with the exact decimal data. Only 27 groups needed more precise evidence. For participant 2, feature 121, the required count was 242 of 302 windows. The rounded file appeared to show 250 qualifying windows. Only 236 were certain, and the exact count was 240. A coordinator can verify this group by requesting exact signs for ambiguous windows until the verdict settles.
+
+For one feature column, use `bench/check-csv-joint-rate.py` with `--group-by person --at-most value 0 --error-column value radius --percent 80`. The radius covers decimal rounding only. It makes no claim about sensor accuracy. The replay uses half-even rounding on the published decimal strings and cross-checks the auditor's bounds for all nine participants on the example feature. Run from the package root with the pinned UCI archive path.
+
+```python
+from collections import Counter, defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from hashlib import sha256
+from pathlib import Path
+import csv, io, runpy, sys
+from zipfile import ZipFile
+
+archive = Path(sys.argv[1])
+assert sha256(archive.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with ZipFile(archive) as outer, ZipFile(io.BytesIO(outer.read('UCI HAR Dataset.zip'))) as z:
+    def lines(suffix):
+        name, = [p for p in z.namelist() if p.endswith("/test/" + suffix)]
+        return z.read(name).decode().splitlines()
+    people = [int(v) for v in lines("subject_test.txt")]
+    windows = lines("X_test.txt")
+
+cent = Decimal("0.01")
+counts = defaultdict(lambda: [0,0,0])
+sizes = Counter(people)
+for person, line in zip(people, windows, strict=True):
+    cells = line.split()
+    assert len(cells) == 561
+    for column, text in enumerate(cells, 1):
+        exact = Decimal(text)
+        q = exact.quantize(cent, rounding=ROUND_HALF_EVEN)
+        c = counts[person, column]
+        c[0] += exact <= 0
+        c[1] += q < 0
+        c[2] += q <= 0
+summary = Counter()
+example = None
+for (person, column), (truth, low, high) in sorted(counts.items()):
+    required = (4 * sizes[person] + 4) // 5
+    assert low <= truth <= high
+    state = "pass" if low >= required else "fail" if high < required else "unresolved"
+    summary[state] += 1
+    if (truth >= required) != (high >= required):
+        summary["naive errors"] += 1
+        assert state == "unresolved"
+        if example is None:
+            example = person, column, sizes[person], truth, low, high, required
+print(len(people), len(counts), dict(summary), example)
+
+person, column, *_ = example
+stream = io.StringIO()
+writer = csv.writer(stream)
+writer.writerow(["person","value","radius"])
+for subject, line in zip(people, windows, strict=True):
+    q = Decimal(line.split()[column-1]).quantize(cent, rounding=ROUND_HALF_EVEN)
+    writer.writerow([subject, q, "0.005"])
+stream.seek(0)
+audit = runpy.run_path("bench/check-csv-joint-rate.py")["audit"]
+report = audit(stream, [], 80, ["person"], at_most=[("value","0")], error_columns=[("value","radius")])
+for group in report["groups"]:
+    _, low, high = counts[int(group["key"][0]), column]
+    assert (group["confirmedYes"], group["upper"]) == (low, high)
+```
