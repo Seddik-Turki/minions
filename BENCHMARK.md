@@ -46662,6 +46662,61 @@ For a snapshot-specific result, check each reply's snapshot identity before merg
 
 For a deterministic merge of disjoint owner lists, run `python bench/reconcile-snapshot-ids.py INDEX.json REPLY_A.json REPLY_D.json`. The index is `["S7","2030-06-12",[["A",2],["B",3],["C",0],["D",1]]]`. A reply is `["S7","2030-06-12","A",["oak","elm"]]`. Supply only received replies. The checker reports the index total, available IDs in roster order, and positive missing counts by owner. It rejects stale or foreign replies, duplicate IDs and counts inconsistent with the index before emitting a result. For an index with independently computed membership digests, add `--require-id-digests` and supply `[owner,count,sha256]` for every owner. Compute the digest over Python's `json.dumps(sorted(ids), ensure_ascii=True, separators=(",", ":")).encode("ascii")`, with no trailing newline. The verifier accepts reordered IDs and rejects a same-count substitution before emitting any report. Count-only mode relies on the snapshot labels being accurate.
 
+### When is the ID list smaller than its membership digest?
+
+In the pinned USGS snapshot, 259 of the 624 nonempty event-day/update-day groups can carry their sorted event IDs for no more bytes than a 64-character hexadecimal SHA-256 digest. Across 214 populated update dates, sending a digest for every group takes 57,259 bytes. Sending all IDs takes 99,913 bytes. Choosing the smaller representation separately for each group takes 44,128 bytes and puts 284 actual IDs in the coordinator’s cache.
+
+Those cached IDs completely answer 162 of the 214 populated dates without a worker request. If exactly one event-day worker is unavailable, the cache also recovers all its IDs in 259 of the 624 affected worker/date combinations. The other 365 combinations retain a count and digest for later verification. This distinction matters when many small groups coexist with a few large ones.
+
+Each alternative uses one compact JSON body plus LF per populated query date, with a one-character snapshot label, date, and ordered owner/count/value triples. The value is a sorted list or a hex digest. The replay measures these application bytes and checks decoded memberships against the snapshot. It assumes the coordinator knows which dates were indexed. This mixed representation is a benchmark format; the reconciliation CLI’s digest mode expects a digest in every triple.
+
+Continue the event-day partition replay above.
+
+```python
+import json
+from collections import Counter
+def encode(value):
+    return json.dumps(value,ensure_ascii=True,separators=(",",":")).encode("ascii")
+
+totals = Counter()
+for day in sorted(truth):
+    candidates = [[],[],[]]
+    cached = set()
+    for event,groups in sorted(partitions.items()):
+        if day not in groups:
+            continue
+        ids = sorted(groups[day])
+        count = len(ids)
+        digest = hashlib.sha256(encode(ids)).hexdigest()
+        literal = [event.isoformat(),count,ids]
+        hashed = [event.isoformat(),count,digest]
+        use_literal = len(encode(literal)) <= len(encode(hashed))
+        for roster,entry in zip(candidates,(hashed,literal,literal if use_literal else hashed)):
+            roster.append(entry)
+        if use_literal:
+            totals["recoverableGroups"] += 1
+            cached.update(ids)
+    for label,roster in zip(("digests","ids","mixed"),candidates):
+        body = encode(["S",day.isoformat(),roster])+b"\n"
+        totals[label] += len(body)
+        if label == "mixed":
+            snap,query,rows = json.loads(body)
+            assert (snap,query) == ('S',day.isoformat())
+            restored = set()
+            for owner,count,value in rows:
+                expected = partitions[datetime.fromisoformat(owner).date()][day]
+                if isinstance(value,list):
+                    assert len(value) == count and set(value) == expected
+                    restored.update(value)
+                else:
+                    assert count == len(expected) and value == hashlib.sha256(encode(sorted(expected))).hexdigest()
+            assert restored == cached
+    totals["cachedIds"] += len(cached)
+    totals["completeDays"] += cached == truth[day]
+print(dict(totals))
+assert totals == dict(digests=57259,ids=99913,mixed=44128,cachedIds=284,completeDays=162,recoverableGroups=259)
+```
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
