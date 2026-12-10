@@ -9550,6 +9550,58 @@ keep, _ = shortlist(control[2:], Fraction(1), Fraction(10))
 assert set(keep) == {'c'}
 ```
 
+### How many tokens does a provider price shortlist send?
+
+Use one compact JSON reply per model key. A flat reply carries a row for each provider with its ID and two base rates. A grouped reply sends each distinct pair of price strings once, alongside the IDs that quote those rates. The receiver can expand it back into exactly the same provider rows. Both formats include the model key and a final LF. The worker and coordinator agree on the format in advance.
+
+| Selection across 1,137 keys | Flat tokens | Grouped tokens | Keys where grouping is shorter |
+| --- | ---: | ---: | ---: |
+| Full priced roster | 88,562 | 72,639 | 865 |
+| Cheapest at any input/output ratio from 1 to 10 | 40,406 | 34,103 | 588 |
+| Also cover any single provider ID outage | 53,946 | 44,354 | 756 |
+
+With grouped replies throughout, preserving the cheapest fallback after a single-provider outage adds 10,251 tokens over the normal shortlist. It still sends 28,285 fewer tokens than the grouped full roster. Grouping alone saved 9,592 tokens on the outage shortlist while preserving its 3,558 provider rows. The replay measures serialized reply bodies. It excludes worker inputs, prompts, tool framing, billing, and any request to fetch prices again.
+
+Append this block to the token-mix shortlist replay with Node able to resolve `js-tiktoken@1.0.21`:
+
+```python
+import subprocess
+
+packets = []
+for key, rows in sorted(rates.items()):
+    if len(rows) < 2:
+        continue
+    normal, _ = shortlist(rows, Fraction(1), Fraction(10))
+    recovery = set(normal)
+    for lost in normal:
+        fallback, _ = shortlist([r for r in rows if r[0] != lost], Fraction(1), Fraction(10))
+        recovery.update(fallback)
+    for name, selected in [('full', rows), ('normal', [r for r in rows if r[0] in normal]),
+                           ('recovery', [r for r in rows if r[0] in recovery])]:
+        flat, grouped = [], defaultdict(list)
+        for p, i, o in sorted(selected):
+            pair = (str(i), str(o))
+            flat.append([p, *pair])
+            grouped[pair].append(p)
+        by_rate = [[i, o, providers] for (i, o), providers in sorted(grouped.items())]
+        expanded = sorted([p, i, o] for i, o, ids in json.loads(json.dumps(by_rate)) for p in ids)
+        assert expanded == flat
+        packets.append([name, [key, flat], [key, by_rate]])
+counter = r"""const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = {};
+for (const [name, flat, grouped] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  const count = body => enc.encode(JSON.stringify(body) + '\n').length;
+  const a = count(flat), b = count(grouped);
+  const row = totals[name] ??= [0, 0, 0];
+  row[0] += a;
+  row[1] += b;
+  row[2] += Number(b < a);
+}
+console.log(totals);"""
+subprocess.run(['node', '-e', counter], input=json.dumps(packets), text=True, check=True)
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
