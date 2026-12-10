@@ -17526,6 +17526,71 @@ print(sum(sum(c.values()) for c in routes.values()),
 print(routes["CR-Fitchburg"])
 ```
 
+#### Can a coordinator combine bicycle and wheelchair boarding summaries?
+
+In the pinned MBTA feed, all 97,969 trip records have `wheelchair_accessible=1`, so counting trips that also have `bikes_allowed=1` needs only the bicycle count. A different question arises at the boarding location. Among 2,314,265 fixed-stop rows allowing regular pickup, how many have both an explicitly bike-permitting trip and an explicit positive `wheelchair_boarding` label at the stop? A full join gives **1,847,777**. Each qualifying visit counts once, including repeated visits. This is a feed-wide template inventory. A rider-facing answer needs service date, applicable inherited stop labels, and current conditions. [GTFS stop and trip field definitions](https://gtfs.org/documentation/schedule/reference/)
+
+Suppose workers already supplied separate counts for bicycle permission and the stop label on the same roster. For N visits, B bicycle positives and S stop positives, the overlap can be anywhere from `max(0,B+S-N)` to `min(B,S)`. The two feed-wide counts alone allow 1,800,779 to 1,961,763. Combining those bounds separately by route and direction narrows the total to 1,847,341 through 1,848,720. **712 of 722 groups are exact**; the coordinator can request the joint count for just the other ten. For CR-Worcester direction 1, 1,050 bike-positive and 1,084 stop-positive visits out of 1,379 allow 755 through 1,050 joint positives. The worker's joined count is 835. When the joint question is known up front and a worker has both columns, it can return that count directly.
+
+Run with the pinned MBTA schedule ZIP. The follow-up request is derived using only the three first-reply counts per group. The final assertion compares the reconstructed answer for every group with the full join.
+
+```python
+import csv, hashlib, io, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+groups = defaultdict(Counter)
+trips = {}
+with ZipFile(feed) as z, z.open("trips.txt") as raw:
+    for r in csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline="")):
+        key = r["trip_id"]
+        assert key not in trips
+        b, w = (r[f] or "0" for f in ("bikes_allowed", "wheelchair_accessible"))
+        assert {b, w} <= {"0", "1", "2"}
+        trips[key] = (r["route_id"], r["direction_id"], b, w)
+
+def bounds(c):
+    n = c.total()
+    bikes = sum(v for (b,w),v in c.items() if b=="1")
+    stop = sum(v for (b,w),v in c.items() if w=="1")
+    return n, bikes, stop, max(0, bikes + stop - n), min(bikes, stop), c["1", "1"]
+
+with ZipFile(feed) as z:
+    def records(name):
+        with z.open(name) as raw:
+            yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+    stops = {r["stop_id"]:r["wheelchair_boarding"] or "0" for r in records("stops.txt")}
+    for r in records("stop_times.txt"):
+        if r["pickup_type"] not in ("", "0") or not r["stop_id"]:
+            continue
+        route, direction, bikes, wheelchair = trips[r["trip_id"]]
+        assert wheelchair == "1"
+        groups[route,direction][bikes,stops[r["stop_id"]]] += 1
+
+# Workers first send (number of visits, bike-positive visits, stop-positive visits).
+cases = {key: bounds(table) for key, table in groups.items()}
+first = {key: row[:3] for key, row in cases.items()}
+pending, resolved = [], {}
+for key, (n, bikes, stop) in first.items():
+    low, high = max(0, bikes + stop - n), min(bikes, stop)
+    if low == high:
+        resolved[key] = low
+    else:
+        pending.append(key)
+followup = {key: groups[key]["1", "1"] for key in pending}
+resolved.update(followup)
+assert resolved == {key: row[-1] for key, row in cases.items()}
+assert len(trips) == 97969 and all(t[3] == "1" for t in trips.values())
+assert (len(cases), len(pending), sum(resolved.values())) == (722, 10, 1847777)
+assert bounds(sum(groups.values(), Counter())) == (2314265, 1961763, 2153281, 1800779, 1961763, 1847777)
+assert tuple(sum(row[i] for row in cases.values()) for i in (3,4)) == (1847341, 1848720)
+assert cases["CR-Worcester", "1"] == (1379, 1050, 1084, 755, 1050, 835)
+print(len(cases), len(pending), sum(resolved.values()), cases["CR-Worcester", "1"])
+```
+
 #### How small is an exact bicycle-flag handoff for a known trip roster?
 
 Suppose the parent already holds the trip IDs and their route IDs from this feed and asks a worker to fill in the bicycle column. A compact JSON object with a code for every trip took 1,659,507 UTF-8 bytes. Sending the most frequent code for each of 371 routes plus the 286 trip-specific exceptions took 17,965 bytes (98.9% smaller). Decoding the serialized packet reproduced all 97,969 flags, including the unspecified ones. The parent should apply the default only to a trip on the agreed roster. A new trip on a familiar route needs a fresh lookup. The measurement covers the response body and assumes both sides already have the pinned feed identity and roster.
