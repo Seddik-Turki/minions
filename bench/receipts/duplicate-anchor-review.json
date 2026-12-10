@@ -1,0 +1,43 @@
+{
+  "task": "Read the audit capture. Return only a JSON object with keys fragment (string, without #), sources (array of file:line:column strings), targets (same format), and remove (a location or null if the capture cannot establish which target to remove). Include all affected links and matching targets for the ambiguous fragment only.",
+  "terminalOutput": "LINK intro.html:7:9 -> guide.html#install\nTARGET guide.html:5:1 id=overview\nTARGET guide.html:19:4 id=install\nLINK faq.html:12:3 -> guide.html#overview\nTARGET guide.html:31:8 id=install\nLINK faq.html:14:6 -> guide.html#install",
+  "delegationId": "2a29f1d0-fcb3-4d0f-a3b6-3674955e9ed5",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "{\n  \"fragment\": \"install\",\n  \"sources\": [\n    \"intro.html:7:9\",\n    \"faq.html:14:6\"\n  ],\n  \"targets\": [\n    \"guide.html:19:4\",\n    \"guide.html:31:8\"\n  ],\n  \"remove\": null\n}",
+  "attempts": [
+    {
+      "delegationId": "2a29f1d0-fcb3-4d0f-a3b6-3674955e9ed5",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 862,
+      "outputTokens": 536,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "elapsedMs": 1625
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "delegationId": "2a29f1d0-fcb3-4d0f-a3b6-3674955e9ed5",
+    "turn": 1,
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "route": "groq",
+    "taskKind": "terminal",
+    "verdict": "accepted"
+  }
+}

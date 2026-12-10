@@ -16789,3 +16789,34 @@ assert len(mutant[key]) == 2 and len(jobs[page, key]) == 2
 assert target_locations(b'<a id="x" name="x"></a>')["x"] == [(1, 1)]
 print(mutant[key], sorted(jobs[page, key]))
 ```
+
+## Can a worker report duplicate anchor locations without guessing what to remove?
+
+One synthetic audit capture interleaved two links to `#install`, its two target elements, and a separate valid `#overview` link and target. The task asked for JSON identifying the ambiguous fragment, every referring location, every target location, and the element to remove if supported by the evidence. Groq GPT-OSS-120B returned the two source coordinates and two target coordinates exactly, omitted the unrelated link and returned null for removal. Two elements sharing an identifier establishes a conflict. Choosing which element to rename or remove requires the document's intended navigation. The worker used `read_file` and two requests, with 862 input and 536 output tokens. This is one saved worker turn on synthetic input. No comparable host run or billing measurement was collected. [Saved worker receipt](bench/receipts/duplicate-anchor-review.json)
+
+Run from the package root to check the answer against the capture.
+
+```python
+import json
+from pathlib import Path
+
+r = json.loads(Path("bench/receipts/duplicate-anchor-review.json").read_text(encoding="utf-8"))
+links, anchors = {}, {}
+for line in r["terminalOutput"].splitlines():
+    if line.startswith("LINK "):
+        location, destination = line[5:].split(" -> ")
+        links.setdefault(destination, []).append(location)
+    else:
+        location, fragment = line.removeprefix("TARGET ").split(" id=")
+        destination = location.rsplit(":", 2)[0] + "#" + fragment
+        anchors.setdefault(destination, []).append(location)
+dest, = [d for d in links if len(anchors.get(d, [])) > 1]
+answer = json.loads(r["answer"])
+assert set(answer) == {"fragment", "sources", "targets", "remove"}
+assert answer["fragment"] == dest.split("#")[1] and answer["remove"] is None
+assert sorted(answer["sources"]) == sorted(links[dest])
+assert sorted(answer["targets"]) == sorted(anchors[dest])
+attempt, = r["attempts"]
+assert (attempt["requests"], attempt["inputTokens"], attempt["outputTokens"]) == (2, 862, 536)
+assert attempt["usageComplete"] and attempt["tools"] == ["read_file"]
+```
