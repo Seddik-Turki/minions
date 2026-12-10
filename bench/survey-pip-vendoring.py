@@ -2743,7 +2743,12 @@ if __name__ == "__main__":
                         help="with --from-symbol, match the dotted class/function scope or '<module>'")
     parser.add_argument("--require-one-citation", action="store_true",
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
+    parser.add_argument("--max-reply-bytes", type=int, metavar="N",
+                        help="for --python-source-line or --python-source-span, cap compact UTF-8 JSON including its final LF")
     args = parser.parse_args()
+    if args.max_reply_bytes is not None:
+        if args.max_reply_bytes < 0 or not (args.python_source_line or args.python_source_span):
+            parser.error("--max-reply-bytes needs a nonnegative limit and a source line or span")
     if (args.previous_line is not None or args.following_line is not None) and not args.match_source_line:
         parser.error("--previous-line and --following-line require --match-source-line")
     if args.at_file_end and not args.match_source_line:
@@ -3000,6 +3005,11 @@ if __name__ == "__main__":
             sys.stdout.buffer.write(compact_json_line([declaration["wheel"], requirement]))
     elif args.python_path_delta or args.apply_python_path_delta or args.changed_python_bitmap:
         sys.stdout.buffer.write(compact_json_line(result))
+    elif args.max_reply_bytes is not None:
+        body = compact_json_line(result)
+        if len(body) > args.max_reply_bytes:
+            parser.exit(1, f"Source reply requires {len(body)} bytes (limit {args.max_reply_bytes})\n")
+        sys.stdout.buffer.write(body)
     elif args.compact_examples:
         sys.stdout.buffer.write(compact_doctest_packet(result))
     else:

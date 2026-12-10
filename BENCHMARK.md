@@ -82720,3 +82720,15 @@ assert stats == {"files": 11548, "affected files": 1, "form feeds": 1,
                  "definitions in affected files": 11, "different quote": 11}
 assert example[2:] == (25, "class PIDLockFile(LockBase):", "")
 ```
+
+#### Can one wheel source citation exceed a 4 KiB reply budget?
+
+Of 3,955,481 physical Python line occurrences in the 27 pinned pip wheels, 133 have more than 4,096 UTF-8 bytes before JSON encoding. The largest observed length is 10,457 bytes. One such line is pip 22.0, `pip/_vendor/pygments/unistring.py:74`. Its complete compact JSON line reply takes 11,847 bytes including the final LF. Key names, the member path and JSON string escaping all count toward the limit.
+
+With the wheel corpus in WHEELS, run the following from the repository root:
+
+```sh
+python bench/survey-pip-vendoring.py WHEELS --python-source-line 22.0 pip/_vendor/pygments/unistring.py 74 --max-reply-bytes 11847
+```
+
+A limit of 11,846 exits 1 with empty stdout and reports the required size on stderr. A worker can request a narrower range with `--python-source-span` and the same cap. Both capped modes emit compact UTF-8 JSON with one LF. The cap covers the serialized reply body only.
