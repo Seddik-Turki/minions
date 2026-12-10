@@ -54640,6 +54640,51 @@ print("fixed", loads, "fresh", fresh)
 print("largest moved", max(moved, key=lambda p: new[p][1]))
 ```
 
+### Can a worker reuse a heading-jump citation after a manual update?
+
+Across the 515 HTML paths shared by the Python 3.12.0 and 3.12.1 manuals, 514 retain the same ordered pairs of heading levels reported as jumps by the page-scope auditor. On **209 of those 514 pages**, the source coordinates change. For example, `c-api/abstract.html` still has nine headings and one H1-to-H4 jump. Its endpoints move from lines 183 and 240 to lines 184 and 241; the columns remain 28 and 5. A worker updating an issue can keep the description of this jump and refresh both source links.
+
+After auditing both versions, 305 shared pages have identical jump lists including coordinates, counting empty lists. Only 298 have identical complete reports when the heading and main-landmark counts are also compared. These counts describe what the replay verified after parsing both archives. They do not predict which pages can skip parsing.
+
+Run this replay from the repository root with the pinned Python 3.12.0 and 3.12.1 HTML ZIP paths in that order.
+
+```python
+from pathlib import Path
+from zipfile import ZipFile
+from hashlib import sha256
+import runpy, sys
+
+Outline = runpy.run_path("bench/audit-html-headings.py")["Outline"]
+def reports(path, pin):
+    assert sha256(Path(path).read_bytes()).hexdigest() == pin
+    result = {}
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            if name.endswith(".html"):
+                key = name.split("/", 1)[1]
+                assert key not in result
+                parser = Outline("page")
+                text = archive.read(name).decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+                parser.feed(text)
+                parser.close()
+                result[key] = (parser.landmarks, parser.headings, parser.jumps)
+    return result
+
+old = reports(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = reports(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+shared = sorted(old.keys() & new.keys())
+def levels(report):
+    return [(j["from"]["level"], j["to"]["level"]) for j in report[2]]
+shifted = [p for p in shared if levels(old[p]) == levels(new[p]) and old[p][2] != new[p][2]]
+print(len(shared), sum(old[p] == new[p] for p in shared),
+      sum(old[p][2] == new[p][2] for p in shared),
+      sum(levels(old[p]) == levels(new[p]) for p in shared), len(shifted))
+print(shifted[0], old[shifted[0]], new[shifted[0]])
+print(sorted(new.keys() - old.keys()), sum(len(row[2]) for row in new.values()))
+print([(p, levels(old[p]), levels(new[p])) for p in shared if levels(old[p]) != levels(new[p])])
+print("new page levels", levels(new["library/cmdline.html"]))
+```
+
 ### What does it cost to dispatch the manual page assignments?
 
 The eight workers above already have the same pinned ZIP. Listing every assigned filename takes 8,124 tokens across eight messages. Sending zero-based positions in a shared sorted directory takes 1,038. One membership bitmap per worker takes 385, with at most 50 tokens in a message. All three forms recover the exact ordered list of pages for each worker.
