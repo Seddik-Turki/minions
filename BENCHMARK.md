@@ -16241,3 +16241,77 @@ assert stats == {"byte-identical pages": 0, "same anchor set": 0, "shared keys":
                  "stale coordinates": 1, "reusable coordinates": 1092}
 assert moved == [("package/docs/output/commands/npm-deprecate.html", "see-also", [(153, 284)], [(153, 336)])]
 ```
+
+## How much should a worker send to update a cached documentation link audit?
+
+A release coordinator already holding the complete npm 11.0.0 same-page link audit can reconstruct the 11.1.0 audit from **200 reply tokens**. The full replacement costs 13,567 tokens. Replacing the two changed page reports costs 251. The 200-token update sends two fragment records for the existing `npm-deprecate.html` page and seven for the new `npm-undeprecate.html` page. Each record includes the target-exists verdict and all referring source coordinates, so the receiver also recovers the moved `#see-also` citation.
+
+Both update formats include SHA-256 digests of the complete previous and resulting audits. Starting with a missing, otherwise untouched page fails the first check. Omitting the updates on the correct base fails the second. The full report and the two update bodies occupy 40,917, 664 and 513 UTF-8 bytes respectively, including a final LF. The token counts use `js-tiktoken` 1.0.21 with `o200k_base`. They cover one serialized reply per strategy. The worker still needs access to both audit states, and the coordinator must agree on the release pair, audit scope and canonical serialization. This revision pair has no page or fragment deletions. A protocol supporting arbitrary upgrades would also need deletion records.
+
+Continue the preceding archive comparisons with the tokenizer available to Node.
+
+```python
+import json
+import subprocess
+
+def audit(snapshot):
+    return {name: {fragment: [fragment in page.anchors, sorted(map(list, coords))]
+                   for fragment, coords in sorted(local_refs(name, page).items())}
+            for name, (_, page) in sorted(snapshot.items())}
+
+def body(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+def digest(value):
+    return hashlib.sha256(body(value).encode()).hexdigest()
+
+previous, current = audit(before), audit(after)
+assert previous.keys() <= current.keys()
+pages_to_send = {p: rows for p, rows in current.items() if previous.get(p) != rows}
+updates = {}
+for p, rows in pages_to_send.items():
+    prior = previous.get(p, {})
+    assert prior.keys() <= rows.keys()
+    updates[p] = {key: row for key, row in rows.items() if prior.get(key) != row}
+
+def restore(base, message, replace):
+    expected_base, expected_target, patches = json.loads(message)
+    if digest(base) != expected_base:
+        raise ValueError("stale audit")
+    result = json.loads(body(base))
+    for p, entries in patches.items():
+        if replace:
+            result[p] = entries
+        else:
+            result.setdefault(p, {}).update(entries)
+    if digest(result) != expected_target:
+        raise ValueError("incomplete update")
+    return result
+
+full = body(current)
+messages = [body([digest(previous), digest(current), data]) for data in (pages_to_send, updates)]
+for msg, replace in zip(messages, (True, False)):
+    assert body(restore(previous, msg, replace)) == full
+stale = dict(previous)
+del stale[next(p for p in previous if p not in updates)]
+for base, msg, reason in ((stale, messages[1], "stale audit"),
+                          (previous, body([digest(previous), digest(current), {}]), "incomplete update")):
+    try:
+        restore(base, msg, False)
+    except ValueError as error:
+        assert str(error) == reason
+    else:
+        raise AssertionError("accepted a mismatched audit")
+
+packets = [full, *messages]
+counter = """
+const fs = require('node:fs');
+const encoding = require('js-tiktoken').getEncoding('o200k_base');
+console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(s => encoding.encode(s).length)));
+"""
+tokens = json.loads(subprocess.check_output(["node", "-e", counter], input=json.dumps(packets).encode()))
+sizes = [len(msg.encode()) for msg in packets]
+print(len(updates), [len(entries) for entries in updates.values()], sizes, tokens)
+assert sizes == [40917, 664, 513] and tokens == [13567, 251, 200]
+assert sorted(map(len, updates.values())) == [2, 7]
+```
