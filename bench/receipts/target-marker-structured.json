@@ -1,0 +1,77 @@
+{
+  "task": "Use read_file to inspect the complete synthetic release record. Return only a JSON object with targetCitation (string), active (array of [dependency name, declaration citation] pairs), installProven (boolean), and installCitation (string). Select all direct dependencies for the deployment target and requested extra. Each citation must be the literal string terminal:N with N replaced by the supporting line number.",
+  "terminalOutput": "Reviewer process: Linux x86_64 CPython 3.12\nDeployment target: Windows AMD64 CPython 3.10, requested extra charts\nRequires-Dist: plain-core\nRequires-Dist: linux-bridge; platform_system == \"Linux\"\nRequires-Dist: win-bridge; platform_system == \"Windows\" and platform_machine == \"AMD64\"\nRequires-Dist: py310-adapter; python_version < \"3.11\"\nRequires-Dist: draw; extra == \"charts\"\nRequires-Dist: cuda-shim; extra == \"gpu\"\nStatus: wheel metadata only; no install attempted.",
+  "delegationId": "df0c457d-49d4-499b-b965-0ac859bf0968",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "{\n  \"targetCitation\": \"terminal:2\",\n  \"active\": [\n    [\"plain-core\", \"terminal:3\"],\n    [\"win-bridge\", \"terminal:5\"],\n    [\"py310-adapter\", \"terminal:6\"],\n    [\"draw\", \"terminal:7\"]\n  ],\n  \"installProven\": false,\n  \"installCitation\": \"terminal:9\"\n}",
+  "attempts": [
+    {
+      "delegationId": "df0c457d-49d4-499b-b965-0ac859bf0968",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 941,
+      "outputTokens": 494,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-10T08:58:30.692Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 996,
+          "resetAt": "2026-12-10T09:04:16.292Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 7043,
+          "resetAt": "2026-12-10T08:58:37.869Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 2068
+    }
+  ],
+  "turn": 1,
+  "expected": {
+    "targetCitation": "terminal:2",
+    "active": [
+      [
+        "plain-core",
+        "terminal:3"
+      ],
+      [
+        "win-bridge",
+        "terminal:5"
+      ],
+      [
+        "py310-adapter",
+        "terminal:6"
+      ],
+      [
+        "draw",
+        "terminal:7"
+      ]
+    ],
+    "installProven": false,
+    "installCitation": "terminal:9"
+  },
+  "review": {
+    "verdict": "accepted",
+    "reason": "Parsed the complete JSON response and checked each literal citation against the supplied record."
+  }
+}

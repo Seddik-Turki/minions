@@ -43625,6 +43625,23 @@ The worker therefore needs both the artifact identity and the target marker envi
 
 In a [synthetic worker handoff](bench/receipts/target-marker-handoff.json), the reviewer machine was Linux x86-64 and the deployment target was Windows AMD64 on Python 3.10 with the charts extra. Groq `openai/gpt-oss-120b` returned all four active names and correctly said installation success was unknown. Its excerpts covered the four active declarations and the installation status, but omitted the target on line 2. It also used prose references instead of the requested `terminal:N` syntax. The full-instruction verdict was incorrect. This single run used `read_file`, two requests, 888 worker input tokens and 512 worker output tokens. Host usage and a comparison arm were unmeasured.
 
+A [second synthetic trial](bench/receipts/target-marker-structured.json) kept the same nine source lines and pinned the same Groq model. The revised prompt requested a JSON object with a target citation, one citation per active dependency and a cited installation verdict. The entire answer parsed as JSON and matched the expected values. Offline replay recovered lines 2, 3, 5, 6, 7 and 9. The worker receipt itself carried no source excerpts. Both trials identified all four dependencies. Only the structured reply cited the deployment target in the requested syntax. It used two requests, 941 input tokens and 494 output tokens (1,435 total, 35 more than the first trial). These are two individual runs with different prompts. They do not measure a general effect on accuracy or token use.
+
+To check the structured result from the package root, run the following replay.
+
+```python
+from pathlib import Path
+import json, subprocess
+
+path = Path("bench/receipts/target-marker-structured.json")
+receipt = json.loads(path.read_text(encoding="utf-8"))
+assert json.loads(receipt["answer"]) == receipt["expected"]
+report = json.loads(subprocess.check_output(["node", "bench/replay-terminal-citations.mjs", str(path)]))
+lines = receipt["terminalOutput"].splitlines()
+assert [(row["line"], row["text"]) for row in report["sourceLines"]] == [
+    (i, lines[i - 1]) for i in (2, 3, 5, 6, 7, 9)]
+```
+
 Run from the repository root with Python and pip installed. The replay verifies one sidecar per distinct advertised digest, evaluates the target and comparison profiles on the same headers, and prints the marker expressions used by this release.
 
 ```python
