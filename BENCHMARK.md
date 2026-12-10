@@ -51620,6 +51620,76 @@ for k, uri in changes[:5]:
     print(k, old[uri], "=>", new[uri])
 ```
 
+#### Which of the eleven signature edits changed the tested calls?
+
+A release reviewer can give a worker the disputed call forms and request the outcome on **both** interpreters. The Python 3.12.0 and 3.12.1 Windows x86-64 embeddable distributions gave identical outcomes for the examples below across all eleven changed documentation entries. This matters for migration advice: a keyword call rejected by both releases already needed correction before the upgrade.
+
+| Entries | What the runtime check found on both versions |
+| --- | --- |
+| Eight `sys.monitoring` functions | Positional calls succeeded. Passing the arguments by keyword raised `TypeError`, including both `id=` and `tool_id=` where the manual renamed the parameter. |
+| `codecs.Codec.encode` and `decode` | Removing the displayed class prefix left the bound parameter list identical. Both positional and keyword calls reached the abstract method and raised `NotImplementedError`. |
+| `inspect.Signature.from_callable` | The old manual's `globalns=` and `localns=` each raised `TypeError`. The newly documented keywords `globals=`, `locals=` and `eval_str=True` worked together on both releases and resolved the example annotation to `int`. |
+
+Download the official [3.12.0 embeddable ZIP](https://www.python.org/ftp/python/3.12.0/python-3.12.0-embed-amd64.zip) (SHA-256 `c87f000e3dae1a572e98e81daeb622f8bc6f22664093fc9c70989b5f0018d49b`) and [3.12.1 embeddable ZIP](https://www.python.org/ftp/python/3.12.1/python-3.12.1-embed-amd64.zip) (`7a77c7471f5ceee88831a29b9460eddd784adf31b0230f188149ef0c588642d1`). Extract them separately and run this script with each extracted `python.exe -I` in a fresh process. Each probe uses a private monitoring slot in that process with events disabled. The comparison covers these call forms and outcomes; it does not test every argument or interpreter platform.
+
+```python
+import codecs
+import inspect
+import platform
+import sys
+
+assert platform.python_implementation() == "CPython"
+assert sys.version_info[:3] in {(3, 12, 0), (3, 12, 1)}
+
+def sample(x: "Alias"):
+    pass
+
+m = sys.monitoring
+slot = 3
+code = sample.__code__
+
+def outcome(fn, *args, **kwargs):
+    try:
+        return ("returned", fn(*args, **kwargs))
+    except (TypeError, NotImplementedError) as exc:
+        return (type(exc).__name__, None)
+
+calls = {
+    "free_tool_id": ([slot], ["id"]),
+    "get_events": ([slot], ["tool_id"]),
+    "get_local_events": ([slot, code], ["tool_id", "code"]),
+    "get_tool": ([slot], ["id"]),
+    "register_callback": ([slot, m.events.LINE, None], ["tool_id", "event", "func"]),
+    "set_events": ([slot, 0], ["tool_id", "event_set"]),
+    "set_local_events": ([slot, code, 0], ["tool_id", "code", "event_set"]),
+    "use_tool_id": ([slot, "trial"], ["id", "name"]),
+}
+assert m.get_tool(slot) is None
+for name, (args, old_names) in calls.items():
+    fn = getattr(m, name)
+    if name != "use_tool_id":
+        m.use_tool_id(slot, "trial")
+    try:
+        for names in (old_names, ["tool_id", *old_names[1:]]):
+            assert outcome(fn, **dict(zip(names, args, strict=True)))[0] == "TypeError", name
+        assert outcome(fn, *args)[0] == "returned", name
+    finally:
+        if m.get_tool(slot) is not None:
+            m.free_tool_id(slot)
+
+for name, value in (("encode", "x"), ("decode", b"x")):
+    bound = getattr(codecs.Codec(), name)
+    assert list(inspect.signature(bound).parameters) == ["input", "errors"]
+    assert outcome(bound, value) == outcome(bound, input=value, errors="strict") == ("NotImplementedError", None)
+
+f = inspect.Signature.from_callable
+for kw in ("globalns", "localns"):
+    assert outcome(f, sample, **{kw: {}})[0] == "TypeError"
+assert f(sample).parameters["x"].annotation == "Alias"
+assert f(sample, globals={"Alias": int}, locals={}, eval_str=True).parameters["x"].annotation is int
+print(platform.python_version(), "8 monitoring functions, 2 abstract methods, 1 signature factory: passed")
+```
+
 ### Can a worker resolve a Python API citation using the release inventory?
 
 Both pinned manuals contain a Sphinx `objects.inv` file. Give a worker the manual release, the qualified object name and its Python-domain type. The inventory supplies a relative destination, so the worker can open that page to check the cited text. Both inventory headers say `3.12`; use the archive digest to distinguish these patch releases. [Sphinx inventory documentation](https://www.sphinx-doc.org/en/master/usage/extensions/intersphinx.html)
