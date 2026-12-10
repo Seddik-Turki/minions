@@ -438,6 +438,7 @@
     "bench/survey-doc-example-decoding.py",
     "bench/survey-doc-fragment-scope.py",
     "bench/check-saved-html-citations.py",
+    "bench/lookup-sphinx-object.py",
     "bench/plan-citation-retries.py",
     "bench/survey-provider-comparisons.mjs",
     "bench/survey-provider-history.mjs",

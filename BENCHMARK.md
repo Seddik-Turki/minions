@@ -48522,6 +48522,8 @@ assert ("StopIteration.value","py:attribute") in new.keys()-shared
 
 ### Which shortened API citations stay unique after a documentation upgrade?
 
+From the Minions package directory, run `python bench/lookup-sphinx-object.py MANUAL.zip py:method ZipFile.close --suffix --require-unique`. The report lists qualified names and URIs relative to the inventory directory. Omit `--suffix` for an exact key. With `--require-unique`, zero or multiple matches print the candidates and exit 3. Pass `--expect-archive-sha256 HEX` to bind the lookup to a release. An archive digest mismatch exits 1 before any report.
+
 A worker citing the method `close` leaves 62 candidates in each Python manual, even when the coordinator knows the object type. The two-component suffix `ZipFile.close` identifies just `zipfile.ZipFile.close`. The table counts inventory entries by the shortest unique suffix of dot-separated name components within the same object type. Matching is case sensitive.
 
 | Python manual | One component | Two | Three | Four | Needs exact-name lookup |
