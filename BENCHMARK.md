@@ -16994,3 +16994,56 @@ assert len(shared) == len(html_changes) == 65
 assert man_changes == md_changes == ["npm", "npm-deprecate", "npm-ls"]
 assert old[1]["npm"].replace(b"\n11.0.0\n", b"\n11.1.0\n") == new[1]["npm"]
 ```
+
+## Did the npm ls default depth change when its help changed?
+
+A worker reviewing release notes sees the `npm ls` help change the documented `depth` default from 1 to 0 when `--all` is absent. A three-level installation distinguishes those settings: the project depends on `direct`, which depends on `transitive`, which depends on `leaf`. On Node 24.19.0 the packaged CLIs for npm 11.0.0 and 11.1.0 each produced the same five dependency paths. With no flags or `--depth=0`, the path ended at `direct`. With `--depth=1` it reached `transitive`; with `--all` it reached `leaf`; with `--all --depth=0` it stopped at `direct`. The older release already exhibited the corrected default in this local, unfiltered JSON listing.
+
+For a release-review handoff, ask the worker for the smallest installation where the old and new documented settings yield different answers. Then run both executables with the same installation. A one-level tree would make both depth settings look correct. The following replay constructs package manifests locally, requires Python 3.12 and Node, and runs the pinned CLIs in npm offline mode. Set `NPM_ARCHIVES` to the directory containing the two tarballs.
+
+```python
+import hashlib, json, os, shutil, subprocess, tarfile, tempfile
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    project = root / "fixture"
+    project.mkdir()
+    chain = ("fixture", "direct", "transitive", "leaf")
+    directory = project
+    for i, name in enumerate(chain):
+        package = {"name": name, "version": "1.0.0"}
+        if i + 1 < len(chain):
+            package["dependencies"] = {chain[i + 1]: "1.0.0"}
+        (directory / "package.json").write_text(json.dumps(package), encoding="utf8")
+        if i + 1 < len(chain):
+            directory = directory / "node_modules" / chain[i + 1]
+            directory.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items()
+           if k.upper() in {"PATH", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP"}}
+    env.update(HOME=tmp, USERPROFILE=tmp, NPM_CONFIG_OFFLINE="true",
+               NPM_CONFIG_USERCONFIG=str(root / "user.npmrc"),
+               NPM_CONFIG_GLOBALCONFIG=str(root / "global.npmrc"),
+               NPM_CONFIG_CACHE=str(root / "cache"), NPM_CONFIG_UPDATE_NOTIFIER="false")
+    for version, pin in [
+        ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+        ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+    ]:
+        archive = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+        assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+        with tarfile.open(archive) as tar:
+            tar.extractall(root / version, filter="data")
+        cli = root / version / "package/bin/npm-cli.js"
+        def tree(flags):
+            raw = subprocess.check_output([shutil.which("node"), cli, "ls", "--json", *flags],
+                                          cwd=project, env=env, timeout=30)
+            return json.loads(raw)
+        for flags, depth in [([], 1), (["--depth=0"], 1), (["--depth=1"], 2),
+                             (["--all"], 3), (["--all", "--depth=0"], 1)]:
+            current = tree(flags)
+            for child in chain[1:depth + 1]:
+                assert list(current["dependencies"]) == [child]
+                current = current["dependencies"][child]
+            assert not current.get("dependencies")
+            print(version, " ".join(flags) or "default", chain[depth])
+```
