@@ -3432,6 +3432,10 @@ print(len(missing_ids), dict(totals))
 
 The 19 unresolved airport-months contained 5,393 blank departure delays. Only **1,328** lay in a window of 20 consecutive scheduled flights that could still all have been late. The other 4,065 blanks cannot change the alert even if their values become known. This reduces a handoff to records for which new evidence can affect the decision.
 
+A second pass reduces the handoff from 1,328 blanks to **1,287 records whose value can change the alert**. Express each feasible window as the set of blank rows that must all come back late. There were 1,346 windows and 1,080 distinct sets. Removing sets that strictly contain another leaves 808 minimal sets across the 19 airport-months. The other 41 records appear only in redundant windows. They can affect which particular window qualifies, but the yes/no alert is identical for every completion if those records are omitted.
+
+For example, a March Newark window required five blank records, including source row `143624`. A second window required only the other four. Wherever row `143624` appeared, a smaller witness without it already sufficed. For every retained record, the replay verifies a distinguishing completion: mark exactly one minimal set containing that record as late and the alert fires. Flip that record alone and the alert clears.
+
 At JFK in May, only five of 108 blanks mattered. Evidence that all five were late would confirm the alert. Evidence that source row `203579` was below the 15-minute cutoff would rule it out even if every other blank qualified. Both statements are conditional. The CSV provides neither result.
 
 Summed over the 19 months, the smallest sets that could confirm every alert required 99 missing records to come back late. The smallest sets that could clear every alert required 107 records to come back below the cutoff. To confirm, take the feasible 20-flight window with the fewest blanks. To clear, visit feasible windows by ending position and, whenever a window still needs a below-cutoff record, select its rightmost blank. Each selection corresponds to a window whose blank positions are disjoint from those of every previously selected window. Thus every clearing proof needs at least that many records, and the replay verifies that the selected records hit every feasible window. These counts describe sufficient evidence under favorable answers. A source returning a mixture of outcomes can require more lookups.
@@ -3440,6 +3444,8 @@ Append this block to the unknown-delay replay.
 
 ```python
 totals = Counter()
+reductions = Counter()
+first_example = None
 for (origin, month), _, _ in changed:
     flights = [entry for day, _, _ in months[origin, month] for entry in sorted(days[origin, month, day])]
     blank = {i for i, (_, row_id, _) in enumerate(flights) if row_id in missing_ids}
@@ -3451,6 +3457,22 @@ for (origin, month), _, _ in changed:
             assert unknown
             windows.append(unknown)
     relevant = set.union(*windows)
+    distinct = set(map(frozenset, windows))
+    minimal = [w for w in distinct if not any(v < w for v in distinct)]
+    pivotal = set().union(*minimal)
+    # Every original window contains a minimal late witness.
+    assert all(any(m <= w for m in minimal) for w in distinct)
+    for i in pivotal:
+        witness_set = next(m for m in minimal if i in m)
+        assert not any(v <= (witness_set - {i}) for v in distinct)
+    reductions.update(dict(windows=len(windows), distinct=len(distinct), minimal=len(minimal),
+                           pivotal=len(pivotal), redundant=len(relevant - pivotal)))
+    if relevant - pivotal and first_example is None:
+        i = min(relevant - pivotal)
+        w = min((v for v in distinct if i in v), key=lambda v:(len(v), sorted(v)))
+        m = min((v for v in minimal if v <= w), key=lambda v:(len(v), sorted(v)))
+        first_example = (origin, month, flights[i][1], [flights[j][1] for j in sorted(w)],
+                         [flights[j][1] for j in sorted(m)])
     witness = min(windows, key=len)
     hits, packed = set(), set()
     for window in windows:
@@ -3466,7 +3488,9 @@ for (origin, month), _, _ in changed:
         print('JFK May', len(blank), len(relevant), [flights[i][1] for i in sorted(witness)],
               [flights[i][1] for i in sorted(hits)])
 assert totals == dict(blanks=5393, relevant=1328, confirm=99, clear=107)
-print(dict(totals))
+assert reductions == dict(windows=1346, distinct=1080, minimal=808, pivotal=1287, redundant=41)
+assert first_example[:3] == ('EWR', 3, 143624)
+print(dict(totals), dict(reductions), first_example)
 ```
 
 ### Can the coordinator settle a delay alert when one day is offline?
