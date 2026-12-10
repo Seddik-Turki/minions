@@ -77679,3 +77679,53 @@ verified = [sum(jobs[k][1] for k in jobs if owners[k] == w) for w in range(8)]
 assert verified == [3869] * 8
 print("final peak input rows", max(r[0] for r in loads))
 ```
+
+## Can a worker count delay gaps without emitting one row per flight pair?
+
+Give each worker complete route-days from the preceding Delta/United assignment. Ask for pairs whose **arrival delays** differ by at least 30 minutes. For each route-day the worker can sort the observed delays on each side, then scan twice. At a Delta delay of 40 minutes, for example, every United delay of 10 minutes or less qualifies in that direction. The qualifying prefix can only grow as the Delta delay increases. Swapping the two sorted lists counts the other direction. Duplicate delay values represent separate flights. After sorting, the scans take time linear in the two lists' lengths.
+
+Across the 1,183 shared route-days, Delta's delay was at least 30 minutes higher in 3,758 pairs and United's in 5,867. Another 20,827 observed pairs fell inside the threshold. The remaining 500 of the 30,952 scheduled pairs had at least one missing delay and contribute to neither verdict. On JFK to SFO on October 2 the two directional counts were 1 and 5 among 48 observed pairs. An independent SQLite join and group-by reproduced all four counts for every route-day. These are comparisons between flights sharing a route and date; they do not adjust for departure time or establish a carrier effect.
+
+When only aggregate counts are requested, each worker can sum the four integers across its assigned route-days and return those totals. This requires complete, disjoint route-day assignments. It gives the host an exact aggregate while leaving individual flight identities with the worker. Run with the pinned flights CSV as the only argument.
+
+```python
+from collections import defaultdict
+from pathlib import Path
+import csv
+import hashlib
+import sys
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(lambda: ([], []))
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["carrier"] in ("DL", "UA"):
+            key = (row["origin"], row["dest"], int(row["month"]), int(row["day"]))
+            value = int(row["arr_delay"]) if row["arr_delay"] else None
+            groups[key][int(row["carrier"] == "UA")].append(value)
+
+def count_later(later, earlier, minutes):
+    boundary = total = 0
+    for delay in later:
+        while boundary < len(earlier) and earlier[boundary] <= delay - minutes:
+            boundary += 1
+        total += boundary
+    return total
+
+def summarize(dl, ua):
+    scheduled = len(dl) * len(ua)
+    left = sorted(x for x in dl if x is not None)
+    right = sorted(x for x in ua if x is not None)
+    known = len(left) * len(right)
+    return (count_later(left, right, 30), count_later(right, left, 30),
+            known, scheduled - known)
+
+answers = {key: summarize(dl, ua) for key, (dl, ua) in groups.items() if dl and ua}
+totals = tuple(map(sum, zip(*answers.values())))
+print(len(answers), totals, answers["JFK", "SFO", 10, 2])
+assert summarize([0, 0, None], [30, -30]) == (2, 2, 4, 2)
+assert summarize([None], [None]) == (0, 0, 0, 1)
+assert totals == (3758, 5867, 30452, 500)
+assert len(answers) == 1183
+```
