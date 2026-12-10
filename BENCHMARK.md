@@ -65118,6 +65118,8 @@ To align a worker's CSV export, run `python bench/align-csv-columns.py reference
 
 Use `--plan-next candidates.csv` to scan additional rows in reference-column order. The checker chooses the first row maximizing the number of previously tied column pairs it separates. Ask the worker for that row ID at the listed one-based received positions. Other groups are already resolved or constant across that candidate row. A null `nextProbe` means no supplied row improves the mapping.
 
+When the worker is known to preserve all 540 columns and only their order is unknown, the coordinator can infer one position per tied group by elimination. Training row 86 then needs 73 returned values across 62 groups (135 positions); test row 158 needs 102 across 82 groups (184 positions). These counts are minimal for individual cell lookups on the chosen second row: leaving two positions unread in any group permits swapping their assignments. This shortcut assumes the same permutation across rows. A dropped or duplicated column can invalidate the inferred value at the unread position. The default planner requests the full split groups.
+
 Continue the full-matrix alias replay:
 
 ```python
@@ -65150,6 +65152,25 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
         received = [(first[i-1],second[i-1]) for i in permuted]
         assert [signatures[pair] for pair in received] == permuted
         print(split, seed, pairs, second_row, len(signatures))
+        # Infer the last position in each tied group by elimination.
+        positions = defaultdict(list)
+        for pos, col in enumerate(permuted):
+            positions[first[col-1]].append(pos)
+        restored = [None] * len(permuted)
+        queried = 0
+        for value, group in buckets.items():
+            lookup = {second[col-1]: col for col in group}
+            assert len(lookup) == len(group)
+            slots = positions[value]
+            for pos in slots[:-1]:
+                answer = received[pos][1]
+                restored[pos] = lookup.pop(answer)
+                queried += 1
+            (restored[slots[-1]],) = lookup.values()
+        assert restored == permuted
+        tied = [len(g) for g in buckets.values() if len(g) > 1]
+        assert (sum(tied), len(tied), queried) == ((135,62,73) if split == "train" else (184,82,102))
+        print(split, sum(tied), len(tied), queried)
 ```
 
 #### Can sensor feature names serve as unique column IDs?
