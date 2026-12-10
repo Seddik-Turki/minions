@@ -40685,6 +40685,8 @@ For each of the 27 pinned pip wheels, compare the ten final releases 3.5.0 throu
 
 For repeated questions about this installation constraint, send the wheel name and exact field value. The 27 keyed replies totaled **1,204 serialized bytes**, compared with 1,753 for the wheel names and lists of exact Python 3 minor classifiers. Reading entire metadata members would expose 108,999 uncompressed bytes before framing. The coordinator decoded the field packets and reproduced all 270 constraint decisions. A project may advertise or test a narrower range than its installation constraint permits. This check covers that one eligibility field; it does not establish full installability or runtime behavior.
 
+To get the compact replies directly, run `python bench/survey-pip-vendoring.py DIRECTORY --python-requirements 20.0 26.2`. The command verifies the requested wheel digests and emits one JSON line per release in request order. Use `--python-declarations` for source lines and wheel tags.
+
 Run from the repository root with the directory of pinned wheels as the argument. This replay used the specifier parser bundled with local pip 26.2.2. The wheel under review is read as a ZIP file.
 
 ```python

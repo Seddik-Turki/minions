@@ -2627,6 +2627,8 @@ if __name__ == "__main__":
         ("--compare-type-guards", compare_type_guards, "count direct imports under literal TYPE_CHECKING guards"),
     ]:
         comparisons.add_argument(flag, action="store_const", const=replay, dest="compare", help=help_text)
+    comparisons.add_argument("--python-requirements", nargs="+", metavar="VERSION",
+                             help="emit one compact [wheel, Requires-Python] JSON line per requested pinned release")
     comparisons.add_argument("--python-declarations", nargs="+", metavar="VERSION",
                              help="quote wheel tags and the Python requirement from each requested pinned release")
     comparisons.add_argument("--compare-permissions", type=Path, metavar="AFTER_WHEEL",
@@ -2890,9 +2892,10 @@ if __name__ == "__main__":
                                      examples=args.doctest_examples is not None)
         except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
             parser.error(str(error))
-    elif args.python_declarations:
+    elif args.python_declarations or args.python_requirements:
         try:
-            result = [python_declarations(args.directory, version) for version in args.python_declarations]
+            versions = args.python_declarations or args.python_requirements
+            result = [python_declarations(args.directory, version) for version in versions]
         except (ValueError, OSError, BadZipFile, KeyError) as error:
             parser.error(str(error))
     elif (args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines or
@@ -2938,7 +2941,12 @@ if __name__ == "__main__":
         result = args.compare([args.directory / name for name in PUBLISHED])
     else:
         result = [inspect_wheel(wheel) for wheel in wheels]
-    if args.python_path_delta or args.apply_python_path_delta or args.changed_python_bitmap:
+    if args.python_requirements:
+        for declaration in result:
+            header, = [row["text"] for row in declaration["rows"] if row["member"].endswith("/METADATA")]
+            requirement = header.split(":", 1)[1].strip()
+            sys.stdout.buffer.write(compact_json_line([declaration["wheel"], requirement]))
+    elif args.python_path_delta or args.apply_python_path_delta or args.changed_python_bitmap:
         sys.stdout.buffer.write(compact_json_line(result))
     elif args.compact_examples:
         sys.stdout.buffer.write(compact_doctest_packet(result))
