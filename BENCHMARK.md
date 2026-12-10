@@ -75348,6 +75348,53 @@ print(sorted(after.keys() - before.keys())[:5])
 print(sorted(p for p in old_stubs & new_stubs if old[p] != new[p] and p[:-1] not in new)[:5])
 ```
 
+#### Which unpaired NumPy stubs belong in a declaration review?
+
+Among stubs without a same-stem Python sibling, 118 paths qualified in 2.1.3 and 117 in 2.2.3. Of the 115 retained paths, 77 changed. Splitting those 77 by archive path gives two different assignments: 68 typing fixtures under `numpy/typing/tests/data/` and nine declarations outside test directories. Seven of the nine are under `numpy/random/`; the others are `numpy/_typing/_callable.pyi` and `numpy/polynomial/_polytypes.pyi`. The separate 17-of-66 result above covers only retained paired stubs. A coordinator reviewing declaration changes can dispatch these nine paths independently and route the 68 fixture edits to a typing-test reviewer.
+
+Two paths entered and three left the unpaired inventory. Membership tracks the presence of both the stub and its sibling, so an entry or exit alone does not prove a file was created or deleted. The replay lists those paths separately.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import sys
+import tarfile
+
+def unpaired(path, pin):
+    raw = Path(path).read_bytes()
+    assert sha256(raw).hexdigest() == pin
+    with tarfile.open(fileobj=BytesIO(raw)) as archive:
+        files = {m.name.partition("/")[2]: m for m in archive if m.isfile()}
+        return {p: sha256(archive.extractfile(m).read()).digest() for p, m in files.items()
+                if p.startswith("numpy/") and p.endswith(".pyi") and p[:-1] not in files}
+
+old, new = [unpaired(path, pin) for path, pin in zip(sys.argv[1:], (
+    "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+    "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020"), strict=True)]
+def bucket(path):
+    if path.startswith("numpy/typing/tests/data/"):
+        return "typing fixture"
+    if "/tests/" in path:
+        return "other test path"
+    return "outside test directories"
+
+counts = Counter()
+for path in sorted(old.keys() | new.keys()):
+    state = ("entered" if path not in old else "left" if path not in new else
+             "edited" if old[path] != new[path] else "same")
+    counts[bucket(path), state] += 1
+    if state in ("entered", "left"):
+        print(state, path)
+print(len(old), len(new), sorted(counts.items()))
+edited = sorted(p for p in old.keys() & new.keys() if old[p] != new[p] and bucket(p) == "outside test directories")
+print(*edited, sep="\n")
+assert (len(old), len(new), len(old.keys() & new.keys())) == (118, 117, 115)
+assert counts["typing fixture", "edited"] == 68 and len(edited) == 9
+assert sum(p.startswith("numpy/random/") for p in edited) == 7
+```
+
 ### Can an unchanged typing-test expression require a different error message?
 
 NumPy's typing test harness reads expected diagnostic text from `# E:` comments. Between 2.1.3 and 2.2.3, we found 46 negative-test `.pyi` fixtures present in both source archives. Within those files, 695 marked expression lines could be paired by identical text before the marker and a unique occurrence among marked lines in each version. Nine changed the expected diagnostic across four files. Four additional repeated-expression keys were ambiguous and excluded.
