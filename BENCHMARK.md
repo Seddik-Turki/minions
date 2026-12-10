@@ -5889,6 +5889,65 @@ console.log(packets.reduce((n,p) => n + enc.encode(JSON.stringify(p) + '\\n').le
     print(width, *result)
 ```
 
+### How many BGL assignments suffice to rule out a 24-hour streak after one lost reply?
+
+Across July–December, a fixed 19-hour width starting at each month's first hour used 236 replies and kept the monthly verdict decidable after every single loss. This is the smallest reply count among all passing fixed widths. In contrast, the 12-hour schedule in the preceding table used 368 replies.
+
+With access to the archived hourly flags, a planner can choose unequal contiguous assignments and achieve the same guarantee in **196 replies**. That count is optimal for these six months. A missing assignment covering 24 hours could contain a qualifying streak by itself, so each assignment can cover at most 23 hours. Rounding each month's length up to whole 23-hour assignments gives a lower bound of 196. The planner attained that bound with 33, 33, 32, 33, 32 and 33 assignments respectively.
+
+For this archive, the intact monthly peak is below 24. Filling a missing interval entirely with qualifying hours creates a new streak of its length plus the immediately adjacent qualifying hours on each side. The planner admits a cut only when that sum is below 24. It then finds a minimum-count path through the month's legal cuts. The replay independently withholds every chosen packet and checks the upper bound with the packaged checker. Both schedules were selected on historical data. An assignment for a future month would need its own evidence, and communicating variable cut positions has a cost outside these reply counts.
+
+Append this block to the first sustained-alert replay.
+
+```python
+threshold = 24
+fixed = Counter()
+ruled_out = set()
+plans = []
+minimum = 0
+for month in range(7, 13):
+    first = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
+    n = calendar.monthrange(2005, month)[1] * 24
+    bits = [counts[first+i] > 0 for i in range(n)]
+    minimum += (n + 22) // 23
+    assert peak(bits) < threshold
+    left, right = [0]*(n+1), [0]*(n+1)
+    for i in range(n):
+        left[i+1] = left[i] + 1 if bits[i] else 0
+    for i in reversed(range(n)):
+        right[i] = right[i+1] + 1 if bits[i] else 0
+    def safe(a, b):
+        return left[a] + b-a + right[b] < threshold
+
+    for width in range(1, threshold):
+        spans = [(i, min(i+width,n)) for i in range(0,n,width)]
+        fixed[width] += len(spans)
+        if any(not safe(a,b) for a,b in spans):
+            ruled_out.add(width)
+
+    distance = [0] + [n+1]*n
+    previous = [None]*(n+1)
+    for b in range(1,n+1):
+        for a in range(max(0,b-threshold+1), b):
+            if safe(a,b) and distance[a]+1 < distance[b]:
+                distance[b], previous[b] = distance[a]+1, a
+    packets = []
+    b = n
+    while b:
+        a = previous[b]
+        assert a is not None
+        packets.append(summary(bits[a:b]))
+        b = a
+    packets.reverse()
+    for i, row in enumerate(packets):
+        assert bounds(packets[:i] + [[row[0]]] + packets[i+1:])[1] < threshold
+    plans.append(packets)
+best = min((num,width) for width,num in fixed.items() if width not in ruled_out)
+assert best == (236, 19)
+assert minimum == sum(map(len, plans)) == 196
+print(best, [len(plan) for plan in plans], sum(map(len,plans)))
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
