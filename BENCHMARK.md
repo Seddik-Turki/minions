@@ -43669,6 +43669,54 @@ for project, pair, counts in zip(releases, packets, tokens):
 print("total tokens", list(map(sum, zip(*tokens))))
 ```
 
+### Did the patch release drop a wheel build or reorder its platform tags?
+
+When assigning one review per build across a patch upgrade, compare the optional build tag and the set of expanded interpreter, ABI and platform tag triples. Match within the same project and keep both exact filenames for evidence. In five release pairs (138 earlier and 159 later wheels), this matched 124 builds. Comparing the filename suffix literally matched 120.
+
+| Project and release pair | Shared builds | Earlier only | Later only | Shared builds with changed parsed requirements |
+| --- | ---: | ---: | ---: | ---: |
+| TensorFlow 2.15.0 to 2.15.1 | 15 | 0 | 0 | 15 |
+| NumPy 2.2.0 to 2.2.1 | 54 | 0 | 0 | 0 |
+| SciPy 1.14.0 to 1.14.1 | 18 | 6 | 14 | 18 |
+| pandas 2.2.2 to 2.2.3 | 20 | 8 | 21 | 0 |
+| PyTorch 2.5.0 to 2.5.1 | 17 | 0 | 0 | 0 |
+
+All four extra matches were in pandas. For example, the CPython 3.10 AArch64 wheel listed `manylinux_2_17_aarch64.manylinux2014_aarch64` in 2.2.2 and the same two tags in reverse order in 2.2.3. A literal comparison creates a removal and an addition for that pair. All 20 matched pandas builds kept their parsed direct requirements. TensorFlow shows why the dependency check is separate. All 15 build keys survived and every one changed its dependency set.
+
+Run from the package root with Python and pip installed. Each build key was unique within its release in this sample. A changed tag set can still overlap an earlier one. An earlier-only key therefore establishes a change in the published artifact roster. Testing a particular installation target requires checking its accepted tags.
+
+```python
+from pip._vendor.packaging.requirements import Requirement
+from pip._vendor.packaging.utils import parse_wheel_filename
+import runpy
+
+lookup = runpy.run_path("bench/survey-source-wheel-files.py")["release_dependencies"]
+def inventory(project, version):
+    table, rows = lookup(project, version)
+    result, literal = {}, {}
+    for name, index in rows:
+        dist, ver, suffix = name.split("-", 2)
+        assert ver == version and suffix not in literal
+        literal[suffix] = table[index]
+        _, _, build, tags = parse_wheel_filename(name)
+        key = build, tags
+        assert key not in result
+        result[key] = table[index]
+    return literal, result
+
+pairs = [("tensorflow", "2.15.0", "2.15.1"), ("numpy", "2.2.0", "2.2.1"),
+         ("scipy", "1.14.0", "1.14.1"), ("pandas", "2.2.2", "2.2.3"),
+         ("torch", "2.5.0", "2.5.1")]
+for project, before, after in pairs:
+    (a, old), (b, new) = inventory(project, before), inventory(project, after)
+    shared = old.keys() & new.keys()
+    changed = [s for s in shared if old[s] != new[s]]
+    parsed = [s for s in changed if set(map(Requirement, old[s])) != set(map(Requirement, new[s]))]
+    print(project, len(old), len(new), len(shared), len(old.keys()-shared),
+          len(new.keys()-shared), len(changed), len(parsed))
+    print("literal shared", len(a.keys() & b.keys()))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
