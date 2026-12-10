@@ -16382,3 +16382,49 @@ cost = json.loads(subprocess.check_output(["node", "-e", counter], input=json.du
 print(cost, [len(s.encode()) for s in measured], reverse)
 assert cost == [200, 121, 243] and [len(s.encode()) for s in measured] == [513, 292, 669]
 ```
+
+## Can a coordinator keep rollback locally without another worker reply?
+
+Yes, if it computes the inverse update before discarding the starting audit. For the same npm release pair, the receiver takes the 200-token forward reply, verifies both state digests, and derives the reverse changes by comparing the verified result with its own starting state. Its 292-byte undo record is byte-identical to the separately generated rollback reply. Using it restores the full original audit and regenerates the original forward reply. This avoids the 43 extra worker reply tokens of the reversible format regardless of rollback probability, at the cost of a local comparison and retaining the undo record. The earlier 35.5% break-even applies when choosing between two worker-supplied rollback strategies.
+
+An added fragment under an existing empty page must be removed while keeping that empty page. Creating an entirely new empty page needs a page deletion to undo it. The control below exercises both alongside a retired page. The replay works in memory. A persistent coordinator would need to save its new audit and undo record together before releasing the old state to preserve rollback across an interruption.
+
+Continue the preceding replay.
+
+```python
+def receive(active, packet):
+    prior_hash, next_hash, delta = json.loads(packet)
+    if digest(active) != prior_hash:
+        raise ValueError("unexpected starting audit")
+    candidate = apply_changes(active, delta)
+    if digest(candidate) != next_hash:
+        raise ValueError("update did not produce the expected audit")
+    local_undo = body([next_hash, prior_hash, changes(candidate, active)])
+    return candidate, local_undo
+
+updated, local_undo = receive(previous, messages[1])
+assert body(updated) == full and local_undo == undo
+restored, local_redo = receive(updated, local_undo)
+assert body(restored) == body(previous) and local_redo == messages[1]
+assert len(local_undo.encode()) == 292
+for active, message in ((stale, messages[1]), (updated, messages[1]),
+                        (previous, body([a, b, {}]))):
+    original_bytes = body(active)
+    try:
+        receive(active, message)
+    except ValueError:
+        assert body(active) == original_bytes
+    else:
+        raise AssertionError("accepted a stale or incomplete transition")
+
+# Creating a page and adding a fragment to an existing empty page have different undo operations.
+left = {"existing.html": {}, "retired.html": {"old": [True, [[2, 1]]]}}
+right = {"existing.html": {"new": [False, [[4, 1]]]}, "created.html": {}}
+fwd = body([digest(left), digest(right), changes(left, right)])
+new, inverse = receive(left, fwd)
+assert new == right
+assert json.loads(inverse)[2] == {"created.html": None, "existing.html": {"new": None},
+                                  "retired.html": left["retired.html"]}
+assert receive(new, inverse)[0] == left
+print(len(messages[1].encode()), len(local_undo.encode()), cost[0])
+```
