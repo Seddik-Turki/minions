@@ -11896,6 +11896,73 @@ assert max(final) == (stop_rows.total() + 3) // 4
 print(final, totals(row_owner, roster))
 ```
 
+### How much route reassignment buys a lighter worker load on later service dates?
+
+Reuse the optimized Monday assignment on each later date independently. Keep surviving routes with their Monday worker and place newly active routes on the lightest worker. Compare the heaviest worker's stop-time row count with two alternatives, moving at most one surviving route, or rebuilding the whole four-worker plan by descending daily row count. For the rebuild, try all 24 ways to map the new worker numbers back to Monday's workers before counting the minimum number of surviving routes that move.
+
+| December 2026 | Active routes | Monday plan reused | Best with one move | Fresh greedy plan | Surviving routes moved by fresh plan |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 and 9, each | 181 | 112,528 | 111,280 | 110,670 | 125 |
+| 10 | 182 | 112,528 | 111,280 | 110,670 | 125 |
+| 11 | 181 | 112,820 | 111,718 | 111,058 | 126 |
+| 12 | 147 | 84,379 | 82,617 | 82,068 | 100 |
+
+On Saturday one move captures 1,762 of the 2,311 rows of peak-load improvement available from this rebuild. Rebuilding gains a further 549 rows while changing the owners of 100 Monday routes in total. Thursday introduces one new route. Its initial placement is excluded from the move count. The pinned calendar ends December 12 and yields no trips on December 13, so Sunday supplies no workload comparison. These figures measure scheduled rows and route ownership. They put no price on transferring a route or its cached state.
+
+Continue the preceding replay with the original `row_owner` after the five Monday swaps. Count stop-time rows by service ID and route once, then apply calendar exceptions for each date. The one-move column tests every surviving route and every destination worker.
+
+```python
+from itertools import permutations
+
+with zipfile.ZipFile(feed) as z:
+    calendar = list(rows("calendar"))
+    changes = list(rows("calendar_dates"))
+    keys = {r["trip_id"]: (r["service_id"], r["route_id"]) for r in rows("trips")}
+    by_service = defaultdict(Counter)
+    for row in rows("stop_times"):
+        service, route = keys[row["trip_id"]]
+        by_service[service][route] += 1
+
+def assign(weights, fixed):
+    plan = {r: fixed[r] for r in weights if r in fixed}
+    load = totals(plan, weights)
+    for r in sorted(weights.keys() - plan.keys(), key=lambda r: (-weights[r], r)):
+        w = min(range(4), key=load.__getitem__)
+        plan[r] = w
+        load[w] += weights[r]
+    return plan
+
+for day, weekday in enumerate("monday tuesday wednesday thursday friday saturday sunday".split(), 7):
+    date = f"202612{day:02d}"
+    active = {r["service_id"] for r in calendar if r["start_date"] <= date <= r["end_date"] and r[weekday] == "1"}
+    for r in changes:
+        if r["date"] == date:
+            if r["exception_type"] == "1":
+                active.add(r["service_id"])
+            else:
+                assert r["exception_type"] == "2"
+                active.discard(r["service_id"])
+    weights = sum((by_service[s] for s in active), Counter())
+    if day == 7:
+        assert weights == stop_rows
+    reuse, fresh = assign(weights, row_owner), assign(weights, {})
+    common = weights.keys() & row_owner.keys()
+    moved = min(sum(labels[fresh[r]] != row_owner[r] for r in common) for labels in permutations(range(4)))
+    print(date, len(weights), len(weights)-len(common), weights.total(),
+          max(totals(reuse, weights)), max(totals(fresh, weights)), moved)
+    best = max(totals(reuse, weights))
+    loads = totals(reuse, weights)
+    for r in common:
+        origin = reuse[r]
+        for w in range(4):
+            trial = loads.copy()
+            trial[origin] -= weights[r]
+            trial[w] += weights[r]
+            best = min(best, max(trial))
+    print("one move", best)
+print("latest calendar end", max(r["end_date"] for r in calendar))
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
