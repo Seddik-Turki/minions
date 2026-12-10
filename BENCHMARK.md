@@ -76996,3 +76996,57 @@ assert stats == {"new content": 304, "matches surviving path": 2,
                  "unique relocation candidate": 2, "ambiguous lineage": 3,
                  "empty with removed match": 3}
 ```
+
+### Which same-tree changes still deserve a type-checking review?
+
+A release worker comparing default Python syntax trees can miss edits to static-analysis instructions. Across the 26 pinned pip upgrades, 3,448 same-path Python file occurrences changed bytes. Under Python 3.12, all parsed on both sides and 589 retained the same default AST with source positions excluded. Of those 589, **13 changed their inventory of type-checker directive comments**. This count uses the default parser with type comments disabled; the earlier statement-location study explicitly enabled them.
+
+For example, pip 20.2 removed `# type: ignore` from the definition of `next_phase` in `pip/_internal/cli/progress_bars.py` and added a function type comment on the following line. A worker can route this file for typing review even when the ordinary syntax-tree comparison matches. The check compares the exact text and multiplicity of comment tokens starting with a type-ignore, mypy or pyright directive. A directive moved intact to another statement can leave that inventory unchanged. An inventory difference flags a review candidate; this replay does not run a type checker or establish whether its diagnostics changed.
+
+Run with Python 3.12 and the pinned wheel directory. Added and removed paths fall outside the same-path comparison.
+
+```python
+import ast, hashlib, io, re, runpy, sys, tokenize
+from collections import Counter
+from functools import lru_cache
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+directive = re.compile(r"^#\s*(?:type\s*:\s*ignore\b|mypy\s*:|pyright\s*:)", re.I)
+@lru_cache(maxsize=256)
+def inspect_source(data):
+    try:
+        tree = ast.dump(ast.parse(data), include_attributes=False)
+    except (SyntaxError, ValueError):
+        return None, ()
+    comments = [t.string for t in tokenize.tokenize(io.BytesIO(data).readline)
+                if t.type == tokenize.COMMENT and directive.match(t.string)]
+    return hashlib.sha256(tree.encode()).digest(), tuple(sorted(comments))
+
+stats, examples = Counter(), []
+old = {}
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as z:
+        new = {p: z.read(p) for p in z.namelist() if p.startswith("pip/") and p.endswith(".py")}
+    for p in sorted(old.keys() & new.keys()):
+        if old[p] == new[p]:
+            continue
+        a, before = inspect_source(old[p])
+        b, after = inspect_source(new[p])
+        stats["changed"] += 1
+        if a is None or b is None:
+            stats["unparsed"] += 1
+        elif a == b:
+            stats["same AST"] += 1
+            if before != after:
+                stats["directive inventory changed"] += 1
+                examples.append((name.split("-")[1], p, list((Counter(after)-Counter(before)).elements())[:1],
+                                 list((Counter(before)-Counter(after)).elements())[:1]))
+    old = new
+print(stats)
+print(examples[:3])
+assert stats == {"changed": 3448, "same AST": 589, "directive inventory changed": 13}
+```
