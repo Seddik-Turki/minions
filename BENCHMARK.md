@@ -8130,6 +8130,44 @@ for (const keepProvider of [false, true]) {
 JS
 ```
 
+### Can a coordinator recover a worker's context limit from its short model name?
+
+Within a single provider, dropping everything before the last slash made 503 of 9,169 tool-calling listings ambiguous in the pinned December 9 catalog. Those listings formed 153 groups with a shared, case-sensitive short name. In 63 groups, at least two listings published different numeric context limits.
+
+For example, `llmgateway-providers` lists a 262,144-token context for `runpod/glm-5.3` and 1,048,576 for `alibaba/glm-5.3`. A worker returning just `glm-5.3` leaves the coordinator unable to tell whether a 300,000-token context requirement fits. Keeping the provider ID and full catalog key lets the coordinator look up the advertised limit. Actual request acceptance also depends on input and output limits.
+
+```sh
+node --input-type=module - "$CATALOG" <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const bytes = readFileSync(process.argv[2]);
+if (createHash('sha256').update(bytes).digest('hex') !== 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e') throw Error('Catalog snapshot differs');
+const catalog = JSON.parse(bytes);
+let listings = 0, ambiguous = 0, affected = 0, differentContext = 0;
+for (const [provider, {models}] of Object.entries(catalog)) {
+  const groups = new Map();
+  for (const [key, model] of Object.entries(models)) {
+    if (model.tool_call !== true) continue;
+    listings++;
+    const short = key.split('/').at(-1);
+    if (!groups.has(short)) groups.set(short, []);
+    groups.get(short).push({key, context: model.limit?.context});
+  }
+  for (const rows of groups.values()) {
+    if (rows.length < 2) continue;
+    ambiguous++;
+    affected += rows.length;
+    const known = rows.filter(row => Number.isSafeInteger(row.context) && row.context >= 0);
+    if (new Set(known.map(row => row.context)).size > 1) {
+      if (provider === 'llmgateway-providers' && known.some(row => row.key === 'runpod/glm-5.3')) console.log(provider, known.filter(row => ['runpod/glm-5.3','alibaba/glm-5.3'].includes(row.key)));
+      differentContext++;
+    }
+  }
+}
+console.log({listings, ambiguous, affected, differentContext});
+JS
+```
+
 ### Can a worker explain why a model left a strict-price shortlist?
 
 In one synthetic six-row trial, the host supplied before-and-after catalog evidence for three models. Larch gained a paid context tier, Elm lost tool support, and Ash dropped its last nonzero cache charge. Groq's `openai/gpt-oss-120b` correctly explained all six eligibility decisions. All six returned excerpts matched the source text and line numbers. The answer used numbered source markers where the task explicitly requested `terminal:N`, so the format check failed and the recorded overall grade was incorrect.
