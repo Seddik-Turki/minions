@@ -51541,6 +51541,85 @@ needs_read = [n for n, data in control.items() if hashlib.sha256(data).hexdigest
 assert needs_read == ["_static/py.svg"]
 ```
 
+### Can a worker reuse a signature when its documentation link survives an upgrade?
+
+Across the Python 3.12.0 and 3.12.1 manuals, 6,340 class, method and function keys kept their URI. Every one had exactly one matching signature element in each release. Eleven keys had different displayed signatures at the same destination. For example, `sys.monitoring.free_tool_id(id: int)` became `sys.monitoring.free_tool_id(tool_id: int, /)`, with the same return annotation. A copied example using a keyword argument deserves review. These results measure documentation changes. Establishing runtime compatibility requires exercising the call on both interpreters.
+
+For an evidence handoff, resolve each typed key locally and give the reviewer both signatures only when they differ. This selects 11 pairs and skips 6,329 matches after whitespace normalization and permalink removal. Added or missing keys and moved destinations need separate review. The replay takes the two manual ZIP paths in release order and verifies both hashes.
+
+```python
+from collections import defaultdict
+from hashlib import sha256
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+import re
+import sys
+import zlib
+
+class Signatures(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.found = defaultdict(list)
+        self.anchor = None
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "dt":
+            attrs = dict(attrs)
+            self.anchor = attrs.get("id") if "sig" in attrs.get("class", "").split() else None
+            self.parts = []
+
+    def handle_data(self, data):
+        if self.anchor:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "dt" and self.anchor:
+            signature = " ".join("".join(self.parts).strip().removesuffix("¶").split())
+            self.found[self.anchor].append(signature)
+            self.anchor = None
+
+def scan(path, expected):
+    assert sha256(Path(path).read_bytes()).hexdigest() == expected
+    records = {}
+    signatures = {}
+    with ZipFile(path) as archive:
+        inv, = [name for name in archive.namelist() if name.endswith("/objects.inv")]
+        base = inv.removesuffix("objects.inv")
+        data = zlib.decompress(archive.read(inv).split(b"\n", 4)[4]).decode()
+        for row in data.splitlines():
+            match = re.fullmatch(r"(.+?) (py:(?:method|function|class)) -?\d+ (\S+) .*", row)
+            if match:
+                name, kind, uri = match.groups()
+                assert (kind, name) not in records
+                records[kind, name] = uri[:-1] + name if uri.endswith("$") else uri
+        pages = defaultdict(set)
+        for uri in records.values():
+            page, sep, anchor = uri.partition("#")
+            if sep:
+                pages[page].add(anchor)
+        for page, anchors in pages.items():
+            parser = Signatures()
+            parser.feed(archive.read(base + page).decode())
+            parser.close()
+            for anchor in anchors:
+                values = parser.found[anchor]
+                if len(values) == 1:
+                    signatures[page + "#" + anchor] = values[0]
+    return records, signatures
+
+a, old = scan(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+b, new = scan(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+stable = {k: a[k] for k in a.keys() & b.keys() if a[k] == b[k]}
+checked = {k: uri for k, uri in stable.items() if uri in old and uri in new}
+changes = sorted((k, uri) for k, uri in checked.items() if old[uri] != new[uri])
+assert (len(stable), len(checked), len(changes)) == (6340, 6340, 11)
+print(len(stable), len(checked), len(changes), len(set(uri for k, uri in changes)))
+for k, uri in changes[:5]:
+    print(k, old[uri], "=>", new[uri])
+```
+
 ### Can a worker resolve a Python API citation using the release inventory?
 
 Both pinned manuals contain a Sphinx `objects.inv` file. Give a worker the manual release, the qualified object name and its Python-domain type. The inventory supplies a relative destination, so the worker can open that page to check the cited text. Both inventory headers say `3.12`; use the archive digest to distinguish these patch releases. [Sphinx inventory documentation](https://www.sphinx-doc.org/en/master/usage/extensions/intersphinx.html)
