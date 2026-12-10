@@ -53352,6 +53352,64 @@ for width in (50,100,250,500):
     print(width,len(local),len(truth-local),next(iter(sorted(truth-local)),None))
 ```
 
+### Which heading jumps belong to the article outline?
+
+All 209 jumps in the whole-page scan cross from the main document to navigation. Each of the 515 Python 3.12.0 manual pages has one `div[role=main]`. Recomputing adjacency among its headings gives zero jumps across 5,521 headings. The full scan includes another 2,783 headings in navigation and 1,753 outside either marked region.
+
+For an article-outline assignment, have the worker identify the main region before forming adjacent pairs. In this archive that rule removes all 209 whole-page findings from the article review queue. A whole-page review can retain both region labels so the reviewer can inspect transitions between landmarks. This checks heading levels only.
+
+Run with the same pinned HTML ZIP. The parser tracks nested divs because this manual marks both regions on div elements.
+
+```python
+import hashlib, sys
+from collections import Counter
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+
+class Regions(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.divs = []
+        self.main_count = 0
+        self.headings = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "div":
+            role = dict(attrs).get("role")
+            self.main_count += role == "main"
+            inherited = self.divs[-1] if self.divs else "other"
+            self.divs.append(role if role in ("main", "navigation") else inherited)
+        elif tag in ("h1","h2","h3","h4","h5","h6"):
+            self.headings.append((int(tag[1]), self.divs[-1] if self.divs else "other"))
+
+    def handle_endtag(self, tag):
+        if tag == "div":
+            self.divs.pop()
+
+def jumps(rows):
+    return [(a,b) for a,b in zip(rows, rows[1:]) if b[0] > a[0]+1]
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+regions, transitions, main_counts = Counter(), Counter(), Counter()
+article_jumps = 0
+with ZipFile(source) as archive:
+    for name in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        page = Regions()
+        page.feed(archive.read(name).decode("utf-8"))
+        page.close()
+        assert not page.divs, name
+        main_counts[page.main_count] += 1
+        regions.update(role for level,role in page.headings)
+        transitions.update((a[1],b[1]) for a,b in jumps(page.headings))
+        article_jumps += len(jumps([h for h in page.headings if h[1] == "main"]))
+print(main_counts, regions, transitions, article_jumps)
+assert main_counts == {1: 515}
+assert transitions == {("main", "navigation"): 209} and article_jumps == 0
+assert regions == {"main": 5521, "navigation": 2783, "other": 1753}
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
