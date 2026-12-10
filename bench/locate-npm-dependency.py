@@ -53,9 +53,18 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("requester", help="archive member path ending in package.json")
     parser.add_argument("dependency")
+    parser.add_argument("--follow", action="append", default=[], metavar="NAME",
+                        help="follow a dependency from the preceding result; repeat for more hops")
     args = parser.parse_args()
     try:
-        result = lookup(load_manifests(args.archive), args.requester, args.dependency)
+        manifests = load_manifests(args.archive)
+        requester = args.requester
+        hops = []
+        for name in [args.dependency, *args.follow]:
+            hop = lookup(manifests, requester, name)
+            hops.append(hop)
+            requester = hop["manifest"]
+        result = hops if args.follow else hops[0]
     except (OSError, EOFError, ValueError, tarfile.TarError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, ensure_ascii=True))
