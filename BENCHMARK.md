@@ -46883,6 +46883,66 @@ for suffixes in ((".css",), (".png", ".svg", ".jpg", ".gif", ".webp"), (".js",))
     assert eligible == 515 and same == (0 if suffixes == (".js",) else 515)
 ```
 
+### Which pages need another proofreading pass after a manual patch?
+
+A coordinator comparing entire files would send all 516 pages of the Python 3.12.1 manual for review. If the worker’s assignment is to proofread the main text, **166 pages** enter the queue: 165 surviving pages whose extracted text changed, plus the new `library/cmdline.html`. The other 350 surviving pages have exactly the same main-text character sequence, including whitespace. No version substitutions or approximate matching are needed.
+
+Link review needs a different queue. On 26 of those 350 text-identical pages the ordered list of anchor destinations changed. For example, `bugs.html` still contains the same copy and 18 links, but a translation guide link moved from `https://devguide.python.org/documenting/#translating` to `https://devguide.python.org/documentation/translating/`. Combining the proofreading queue with these 26 pages gives 192 candidates for a worker covering both checks.
+
+The comparison uses decoded HTML text nodes in main landmarks, excludes navigation and script, style and template content, and preserves source-order text without adding markup separators. It covers spelling and wording in that extraction. Markup boundaries, image alternatives, CSS visibility and rendered layout are separate review inputs. Link destinations are compared as written in the HTML.
+
+Run from the package root with the pinned 3.12.0 and 3.12.1 HTML ZIPs as arguments.
+
+```python
+import hashlib, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+Outline = runpy.run_path("bench/audit-html-headings.py")["Outline"]
+
+class Copy(Outline):
+    def __init__(self):
+        super().__init__("main")
+        self.parts = []
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag == "a" and self.stack[-1][1] is not None:
+            self.links.append(dict(attrs).get("href"))
+
+    def handle_data(self, data):
+        if self.stack and self.stack[-1][1] is not None:
+            if not any(tag in ("script", "style", "template") for tag, _ in self.stack):
+                self.parts.append(data)
+
+def inventory(path, digest):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    pages = {}
+    with ZipFile(path) as z:
+        for name in z.namelist():
+            if name.endswith(".html"):
+                data = z.read(name)
+                parser = Copy()
+                parser.feed(data.decode("utf-8"))
+                parser.close()
+                assert parser.landmarks >= 1
+                pages[name.split("/", 1)[1]] = (hashlib.sha256(data).digest(),
+                    "".join(parser.parts), parser.links)
+    return pages
+
+old = inventory(Path(sys.argv[1]), "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = inventory(Path(sys.argv[2]), "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+common = old.keys() & new.keys()
+same = {p for p in common if old[p][1] == new[p][1]}
+links_changed = sorted(p for p in same if old[p][2] != new[p][2])
+assert all(old[p][0] != new[p][0] for p in common)
+assert (len(common), len(same), len(links_changed)) == (515, 350, 26)
+assert new.keys() - old.keys() == {"library/cmdline.html"} and not old.keys() - new.keys()
+assert "bugs.html" in links_changed
+print(next((a, b) for a, b in zip(old["bugs.html"][2], new["bugs.html"][2]) if a != b))
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
