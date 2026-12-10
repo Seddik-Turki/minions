@@ -78500,3 +78500,63 @@ print("walking", [t[walk, side] for t in (separate, joint) for side in ("lo","hi
       len(unresolved(separate,walk)), len(unresolved(joint,walk)))
 assert joint[walk, "lo"] == (4590 * len(labels) + 9999) // 10000 == 1353
 ```
+
+## What should a participant send when the host asks for a combined walking share?
+
+Starting with the six rounded activity reports and known participant sizes above, ask each of the nine workers for one follow-up value about labels 1–3 combined. A whole-percent reply narrows the pooled count from 1,353–1,409 to 1,378–1,397. It settles 125 of the remaining 190 thresholds on the 0.01-point grid, leaving 65 unresolved. One decimal place determines every participant's count exactly: each roster has at most 381 windows, so one window changes the percentage by more than 0.1 points. The exact total is 1,387 walking windows out of 2,947.
+
+| One numeric reply per participant | Tokens across nine replies | Unresolved walking thresholds |
+| --- | ---: | ---: |
+| Whole percentage | 18 | 65 |
+| Percentage to one decimal place | 36 | 0 |
+| Exact walking-window count | 18 | 0 |
+| Exact count minus the host's per-participant lower bound | 18 | 0 |
+
+For this dataset, asking for the exact count gives the host more information at the same reply cost as a whole percentage. Subtracting the known lower bound saves no tokens here and requires the worker and host to compute the same bound. Counts assume one numeric body plus LF per participant and separately count each with js-tiktoken 1.0.21 o200k_base. Requests, assignment metadata, and the initial six reports are excluded. This concerns the share of sensor windows with walking labels, not elapsed walking time.
+
+Continue the previous grouped-activity replay with this block.
+
+```python
+import json
+import subprocess
+
+def display(k, n, digits):
+    return (200 * 10**digits * k + n) // (2*n)
+
+bodies = {name: [] for name in ("whole", "tenths", "count", "offset")}
+for digits in (0, 1):
+    low = high = unique = 0
+    for person, counts in sorted(by_subject.items()):
+        n = sum(counts.values())
+        k = sum(counts[a] for a in walk)
+        ranges = []
+        for a in activities:
+            shown = display(counts[a], n, 0)
+            options = [v for v in range(n+1) if display(v, n, 0) == shown]
+            ranges.append((min(options), max(options)))
+        prior_lo = max(sum(a for a,b in ranges[:3]), n-sum(b for a,b in ranges[3:]))
+        prior_hi = min(sum(b for a,b in ranges[:3]), n-sum(a for a,b in ranges[3:]))
+        answer = display(k, n, digits)
+        feasible = [v for v in range(prior_lo, prior_hi+1) if display(v, n, digits) == answer]
+        assert k in feasible
+        low += min(feasible)
+        high += max(feasible)
+        unique += len(feasible) == 1
+        if digits == 0:
+            for name, value in (("whole", answer), ("count", k), ("offset", k-prior_lo)):
+                bodies[name].append(str(value) + "\n")
+        else:
+            bodies["tenths"].append(f"{answer // 10}.{answer % 10}\n")
+    assert (low, high, unique) == ((1378, 1397, 0) if digits == 0 else (1387, 1387, 9))
+    print(digits, low, high, unique,
+          sum(low*10000 < bp*len(labels) <= high*10000 for bp in range(10001)))
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+for (const [name, list] of Object.entries(bodies)) {
+  console.log(name, list.reduce((s, text) => s + enc.encode(text).length, 0));
+}
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
+```
