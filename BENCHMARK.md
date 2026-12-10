@@ -3726,6 +3726,56 @@ peaks = [max(map(len, ('011' + ''.join(mid) + '10').split('0'))) for mid in iter
 assert peaks == [2, 2, 3, 5]
 ```
 
+### Which flight should a coordinator reopen first when one carrier is offline?
+
+For each airport-day in the pinned flights export, hide one scheduled carrier's delay flags and ask whether five consecutive departures in scheduled order had a recorded departure delay of at least 15 minutes. Break schedule ties by source row ID. A blank delay counts as false under this recorded-delay rule. The coordinator already holds the schedule, carrier assignments and the other carriers' flags.
+
+Of 11,864 single-carrier outages, 2,034 needed more evidence. Asking for every initially pivotal flight would retrieve 26,483 flags. Asking for one flight at a time and recomputing after each answer took 8,772 checks when starting with the planner's first confirmation ID, or 7,585 when starting with its first clearance ID. Every final alert agreed with a full-file scan. The clearance rule saved 1,187 individual checks against confirmation-first. Each adaptive check costs a round trip, while the pivotal flags for an outage can be requested together. These figures measure retrieved flags only.
+
+Set `MINIONS_FLIGHTS_CSV` to the pinned CSV path and run this block from the package root.
+
+```python
+import csv, hashlib, os, runpy
+from collections import defaultdict, Counter
+from pathlib import Path
+
+source = Path(os.environ['MINIONS_FLIGHTS_CSV'])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == 'b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42'
+plan = runpy.run_path('bench/plan-streak-evidence.py')['plan']
+days = defaultdict(list)
+with source.open(newline='', encoding='utf-8') as stream:
+    for r in csv.DictReader(stream):
+        key = (r['origin'], int(r['month']), int(r['day']))
+        days[key].append((int(r['sched_dep_time']), int(r['rownames']), r['carrier'],
+                          bool(r['dep_delay']) and int(r['dep_delay']) >= 15))
+counts = Counter()
+for rows in days.values():
+    rows.sort()
+    truth = {i: flag for _, i, _, flag in rows}
+    expected = 'pass' if '11111' in ''.join(str(int(f)) for f in truth.values()) else 'fail'
+    for carrier in sorted({c for _, _, c, _ in rows}):
+        visible = [[i, None if c == carrier else f] for _, i, c, f in rows]
+        initial = plan(visible, 5)
+        counts['outages'] += 1
+        if initial['verdict'] != 'unresolved':
+            assert initial['verdict'] == expected
+            continue
+        counts['unresolved'] += 1
+        counts['pivotal'] += len(initial['pivotalIds'])
+        positions = {i: pos for pos, (i, _) in enumerate(visible)}
+        for field in ['confirmIds', 'clearIds']:
+            state = [r.copy() for r in visible]
+            result = initial
+            while result['verdict'] == 'unresolved':
+                i = result[field][0]
+                assert state[positions[i]][1] is None
+                state[positions[i]][1] = truth[i]
+                counts[field] += 1
+                result = plan(state, 5)
+            assert result['verdict'] == expected
+print(dict(counts))
+```
+
 ### What does it cost to reopen the nine flights behind the delay streak?
 
 Tokenizing each of the 1,095 daily reply bodies separately with `o200k_base` gave 674,647 tokens for numeric flag arrays, 114,823 for the same flags packed into JSON strings of zeroes and ones, and 9,855 for the four-integer summaries. A host that needs to answer other questions about individual flights can still use the digit strings to recover every flag in schedule order.
