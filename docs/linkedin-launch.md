@@ -12,15 +12,13 @@ We also ran 54 Claude Code sessions on three log tasks. Direct inspection, letti
 
 Minions can use a free provider you connect or a tool-capable model on your machine. It can test a newly listed OpenRouter model on a sample task and use the result to guide future routing. You can also compare recorded token usage against your own baseline.
 
-Open your project in Claude Code or Codex, paste the Minions repository link below, and ask: "Use Minions in this project. Follow the README at the revision I supplied. Set up free workers only and show me one verified tool-backed delegation." To check the numbers first, ask it to replay the saved build-log pilot and the 54-session trace study. Both demos run offline without a provider key.
-
 ## Before publishing
 
 December 10 launch check. Signed-out requests to the repository homepage, GitHub repository API and exact checkout below each returned HTTP 404. The public community-directory link returned HTTP 200 in the same check. The candidate passed all 295 release tests across the clean-export run and a separate run of the optional tokenizer test. Both offline demos also passed from a fresh install of its tarball. Recheck public access before including the setup invitation. [Locally tested checkout](https://github.com/seddik-degla-ai/minions/tree/a185e3dfd912ad1aca002d42a293203040057ef0)
 
-If the checkout still returns 404 at posting time, the post can end after the paragraph about comparing recorded usage. Omit the final setup paragraph and repository link for that version. Readers can still see the pilot result and the larger comparison.
+The post above is ready to copy while the checkout is private or unavailable. To include setup instructions, first verify that both the tested commit URL and the README setup link open while signed out. Then append this invitation followed by the exact tested commit URL.
 
-Append the GitHub checkout URL that a reader should paste into Claude Code or Codex. Use a link to the tested commit so that the setup instructions and receipts stay together. Open that link while signed out and follow the README setup link in the same session. A 404 on either link blocks the public walkthrough.
+Open your project in Claude Code or Codex, paste the Minions repository link below, and ask: "Use Minions in this project. Follow the README at the revision I supplied. Set up free workers only and show me one verified tool-backed delegation." To check the numbers first, ask it to replay the saved build-log pilot and the 54-session trace study. Both demos run offline without a provider key.
 
 Clone from the public repository into a fresh directory and check out the commit in the post URL. Confirm that `git rev-parse HEAD` matches that commit, then replay these two commands offline with Node.js 22 or newer.
 
