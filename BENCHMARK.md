@@ -20706,6 +20706,49 @@ assert (peak_bytes, witness_bytes, largest) == (16388, 23482, 141)
 assert alerts == {3: 110, 5: 33, 10: 9}
 ```
 
+#### What does the reusable daily peak cost in tokens?
+
+Across all 1,095 airport-days, returning a peak used **one more token per day** than returning one Boolean, despite its smaller byte count. With `o200k_base`, the comma and Boolean in `,true` or `,false` encode together. The comma before each observed peak and its one-to-three digits encode separately. This makes a single yes/no reply cheaper for one predetermined threshold. A peak becomes cheaper than two separate rounds of threshold replies and also handles later thresholds without another worker call.
+
+| Worker replies over all days | Serialized body tokens |
+| --- | ---: |
+| One Boolean per day for any one of the three thresholds | 9,855 |
+| One exact peak per day | 10,950 |
+| All three Booleans in one array per day | 13,140 |
+| Three separate keyed Boolean replies per day | 29,565 |
+
+The combined array assumes both parties know the threshold order (3, 5, 10). All formats include airport, month, day and a final LF. Counts exclude prompts, tool envelopes and billing. Append this block to the replay above with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import subprocess
+
+packets = []
+for key, rows in sorted(days.items()):
+    peak = longest(row[2] for row in sorted(rows))
+    flags = [peak >= k for k in (3, 5, 10)]
+    values = [peak, *flags, flags]
+    packets.append([wire([*key, value]).decode("ascii") for value in values])
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const days = JSON.parse(fs.readFileSync(0, 'utf8'));
+const totals = [0, 0, 0, 0, 0];
+let oneTokenPremiumDays = 0;
+for (const bodies of days) {
+  const sizes = bodies.map(body => enc.encode(body).length);
+  if (sizes.slice(1, 4).every(size => size + 1 === sizes[0])) oneTokenPremiumDays++;
+  sizes.forEach((size, i) => totals[i] += size);
+}
+console.log(JSON.stringify({totals, oneTokenPremiumDays}));
+"""
+result = subprocess.run(["node", "-e", counter], input=json.dumps(packets),
+                        text=True, capture_output=True, check=True)
+print(result.stdout.strip())
+assert json.loads(result.stdout) == {
+    "totals": [10950, 9855, 9855, 9855, 13140], "oneTokenPremiumDays": 1095}
+```
+
 #### Can a worker return exact flight IDs without the coordinator's ordered roster?
 
 Send the first selected flight ID followed by positive differences between successive sorted IDs. The receiver reconstructs the IDs by cumulative addition. With this convention agreed for every array, all 1,095 airport-day replies cost **28,840 body tokens**, down from 37,295 for explicit IDs (22.7% fewer). The decoder recovered all 9,430 missing-delay IDs without any airport-day roster. It still needs the export identity to look those IDs up.
