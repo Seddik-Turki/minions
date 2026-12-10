@@ -82142,3 +82142,59 @@ for kind in ("0", "2"):
     print("direct digits, exception pairs", len(packet("".join(direct))), len(packet(edits)), len(edits))
     assert (len(pending), len(edits), len(packet(edits))) == {"0": (0, 31, 311), "2": (0, 107, 1047)}[kind]
 ```
+
+#### Can one station-pair value answer platform transfer-time lookups?
+
+The pinned MBTA feed contains 7,975 transfer records. Select the 2,487 records with `transfer_type=2` and no trip restriction at either end. Group by the ordered pair of immediate parent station IDs, keeping the stop ID where a parent is absent. This produces 156 groups. For an exact lookup, even the most frequent minimum-transfer time in each group gives a wrong answer on 2,061 rows. Of the 156 groups, 69 have multiple recorded times and account for 2,325 rows. At Braintree alone the published values range from 73 seconds for `70105` to `Braintree-01` to 545 seconds for `38671` to `MM-0109`.
+
+A coordinator asking whether a record allows a two-minute transfer can use two bounds per group. If the largest recorded minimum is at most 120 seconds, every row qualifies; if the smallest exceeds 120, every row fails. This settles 26 qualifying and 516 failing rows. The remaining 1,945 require finer information, such as the worker's verdict for each requested stop pair. The replay counts published records equally and tests the cutoff against the timetable field; it does not estimate passenger walking times or transfer frequency.
+
+Pass the pinned feed ZIP as the first argument.
+
+```python
+import csv
+import hashlib
+import io
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as archive:
+    def records(name):
+        with archive.open(name) as member:
+            return list(csv.DictReader(io.TextIOWrapper(member, encoding="utf-8-sig", newline="")))
+    stops = {r["stop_id"]: r for r in records("stops.txt")}
+    transfers = records("transfers.txt")
+groups = defaultdict(list)
+for r in transfers:
+    if r["transfer_type"] != "2" or r["from_trip_id"] or r["to_trip_id"]:
+        continue
+    a, b = r["from_stop_id"], r["to_stop_id"]
+    key = tuple(stops[p]["parent_station"] or p for p in (a, b))
+    groups[key].append((a, b, int(r["min_transfer_time"])))
+print(len(transfers), len(groups), sum(map(len,groups.values())))
+mixed = {k: v for k,v in groups.items() if len({t for a,b,t in v}) > 1}
+errors = sum(len(v) - max(Counter(t for a,b,t in v).values()) for v in groups.values())
+print(len(mixed), sum(map(len,mixed.values())), errors)
+if mixed:
+    key = max(mixed, key=lambda k: max(t for _,_,t in mixed[k])-min(t for _,_,t in mixed[k]))
+    print(key, min(mixed[key], key=lambda r:r[2]), max(mixed[key], key=lambda r:r[2]))
+counts = Counter()
+for rows in groups.values():
+    times = [t for _, _, t in rows]
+    if max(times) <= 120:
+        decision = True
+    elif min(times) > 120:
+        decision = False
+    else:
+        decision = None
+    counts[decision] += len(rows)
+    if decision is not None:
+        assert all((t <= 120) == decision for t in times)
+print(counts)
+assert (len(transfers), len(groups), len(mixed), errors) == (7975, 156, 69, 2061)
+assert counts == {True: 26, False: 516, None: 1945}
+```
