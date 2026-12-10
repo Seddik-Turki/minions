@@ -1,0 +1,108 @@
+{
+  "runs": [
+    {
+      "task": "Read the capture. Return only one JSON object with the six keys file, bytes, requestedTag, transmittedTag, fileLine, scopeLine. file is the value of files[0].path in the captured npm JSON; bytes is files[0].size. fileLine is the one-based physical capture line containing that first array entry. scopeLine is the one-based capture-scope header line. Use null for each unknown tag. Return line numbers and bytes as integers. No prose.",
+      "terminalOutput": "capture: npm JSON stdout only; argv, stderr and registry requests were not recorded\n{\n  \"name\": \"example-canary\",\n  \"version\": \"1.0.0-next.2\",\n  \"files\": [\n    {\"path\": \"next.json\", \"size\": 73, \"mode\": 420}\n  ],\n  \"entryCount\": 1\n}",
+      "expected": {
+        "file": "next.json",
+        "bytes": 73,
+        "requestedTag": null,
+        "transmittedTag": null,
+        "fileLine": 6,
+        "scopeLine": 1
+      },
+      "delegationId": "3ef9fcbe-26e3-4884-b881-430edfdf3635",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "switched": false,
+      "answer": "{\"file\":\"next.json\",\"bytes\":73,\"requestedTag\":null,\"transmittedTag\":null,\"fileLine\":6,\"scopeLine\":1}",
+      "attempts": [
+        {
+          "delegationId": "3ef9fcbe-26e3-4884-b881-430edfdf3635",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "nvidia",
+          "route": "nemotron",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1450,
+          "outputTokens": 409,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 11677
+        }
+      ],
+      "turn": 1,
+      "review": {
+        "delegationId": "3ef9fcbe-26e3-4884-b881-430edfdf3635",
+        "turn": 1,
+        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+        "taskKind": "terminal",
+        "verdict": "accepted"
+      }
+    },
+    {
+      "task": "Read the capture. Return only one JSON object with the six keys file, bytes, requestedTag, transmittedTag, fileLine, scopeLine. file is the value of files[0].path in the captured npm JSON; bytes is files[0].size. fileLine is the one-based physical capture line containing that first array entry. scopeLine is the one-based capture-scope header line. Use null for each unknown tag. Return line numbers and bytes as integers. No prose.",
+      "terminalOutput": "capture: npm JSON stdout only; argv, stderr and registry requests were not recorded\n{\n  \"name\": \"example-canary\",\n  \"version\": \"1.0.0-next.2\",\n  \"entryCount\": 2,\n  \"files\": [\n    {\"path\": \"beta.txt\", \"size\": 41, \"mode\": 420},\n    {\"path\": \"next.json\", \"size\": 73, \"mode\": 420}\n  ]\n}",
+      "expected": {
+        "file": "beta.txt",
+        "bytes": 41,
+        "requestedTag": null,
+        "transmittedTag": null,
+        "fileLine": 7,
+        "scopeLine": 1
+      },
+      "delegationId": "aa82d724-9145-4e45-870c-11cd7b143781",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "switched": false,
+      "answer": "{\n  \"file\": \"beta.txt\",\n  \"bytes\": 41,\n  \"requestedTag\": null,\n  \"transmittedTag\": null,\n  \"fileLine\": 7,\n  \"scopeLine\": 1\n}",
+      "attempts": [
+        {
+          "delegationId": "aa82d724-9145-4e45-870c-11cd7b143781",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "nvidia",
+          "route": "nemotron",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "requests": 2,
+          "inputTokens": 1471,
+          "outputTokens": 370,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 13481
+        }
+      ],
+      "turn": 1,
+      "review": {
+        "delegationId": "aa82d724-9145-4e45-870c-11cd7b143781",
+        "turn": 1,
+        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+        "taskKind": "terminal",
+        "verdict": "accepted"
+      }
+    }
+  ]
+}

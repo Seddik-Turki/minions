@@ -489,6 +489,7 @@
     "bench/receipts/npm-publish-notice-wire.json",
     "bench/receipts/npm-publish-stdout-only.json",
     "bench/receipts/npm-publish-typed-lines.json",
+    "bench/receipts/npm-publish-explicit-file.json",
     "bench/receipts/target-marker-handoff.json",
     "bench/receipts/target-marker-structured.json",
     "bench/receipts/junit-body-attribution.json",

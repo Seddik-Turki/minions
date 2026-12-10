@@ -19213,6 +19213,35 @@ A separate pinned NVIDIA run on `nvidia/nemotron-3-ultra-550b-a55b` returned val
 
 The receipt `bench/receipts/npm-publish-typed-lines.json` stores the task, capture, expected fields and all three attempts. When consuming this kind of reply, check the field values against the named package entry as well as parsing the JSON. No direct-host token baseline was measured.
 
+#### Does naming the exact JSON path help the worker cite the right file?
+
+Two fresh tasks on the same NVIDIA model explicitly defined `file` as `files[0].path` and `bytes` as `files[0].size`. The first reused the preceding stdout-only capture verbatim. The second moved the array down one line, inserted a new first file and retained the original as a second entry. Both tasks used the same prompt.
+
+| Capture | First package file | Bytes | Cited file line | Scope line |
+| --- | --- | ---: | ---: | ---: |
+| Original | next.json | 73 | 6 | 1 |
+| Reordered with a new first entry | beta.txt | 41 | 7 | 1 |
+
+Both replies parsed as complete JSON objects and matched all six expected fields, including null for each unknown tag. Both were accepted. Each run on `nvidia/nemotron-3-ultra-550b-a55b` used read_file and two requests. Input/output tokens were 1,450/409 and 1,471/370 respectively. These two successful runs show that the explicit task can work on the tested inputs. They do not isolate wording as the cause or estimate a general success rate.
+
+The saved trials are in `bench/receipts/npm-publish-explicit-file.json`. To replay the semantic check from the package root:
+
+```python
+import json
+from pathlib import Path
+
+receipt = json.loads(Path("bench/receipts/npm-publish-explicit-file.json").read_bytes())
+for run in receipt["runs"]:
+    lines = run["terminalOutput"].splitlines()
+    assert "argv, stderr and registry requests were not recorded" in lines[0]
+    entry = json.loads("\n".join(lines[1:]))["files"][0]
+    file_line = next(i for i, line in enumerate(lines, 1) if '"path":' in line)
+    expected = {"file": entry["path"], "bytes": entry["size"], "fileLine": file_line,
+                "scopeLine": 1, "requestedTag": None, "transmittedTag": None}
+    actual = json.loads(run["answer"])
+    assert actual == expected and all(type(actual[k]) is type(v) for k,v in expected.items())
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
