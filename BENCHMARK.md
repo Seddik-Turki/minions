@@ -23756,6 +23756,55 @@ WITH daily AS (
 SELECT * FROM rates ORDER BY median_daily DESC, carrier;
 ```
 
+### Can daily airline workers settle a monthly median arrival-delay target?
+
+Across 327,346 recorded arrival delays, taking the lower median of daily carrier medians gave the wrong monthly value in **135 of 185 carrier-months**. Weighting each daily median by its number of recorded flights still missed 125 values. For the simpler question “Was the monthly lower median at or below zero minutes?”, the two methods gave 24 and 22 wrong decisions respectively. The lower median here is the earlier of the two central sorted values for an even sample. The study covers recorded flights and excludes blank arrival delays.
+
+A daily worker can answer the fixed threshold with one signed integer: the count at or below zero minus the count above zero. Add the margins across all contributing days; a nonnegative total certifies that the monthly lower median met the target. This matched the sorted flight-level decision in all 185 months with data. For carrier 9E in June, the daily-median approaches gave +2 and +1 minutes. The actual lower median was -2: 658 flights met the target and 602 exceeded it. The margin certifies the threshold decision; recovering the numerical median requires more information.
+
+Run with the pinned nycflights13 CSV. The 5,419 daily groups each contain at least one recorded arrival delay. A day confirmed to have no recorded arrivals contributes zero. A missing worker reply is unresolved unless the coordinator has other evidence for its contribution.
+
+```python
+import csv, hashlib, io, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+daily = defaultdict(lambda: defaultdict(list))
+for r in csv.DictReader(io.StringIO(raw.decode("utf8"))):
+    if r["arr_delay"].strip():
+        daily[r["carrier"], int(r["month"])][int(r["day"])].append(int(r["arr_delay"]))
+
+def lower_median(values):
+    return sorted(values)[(len(values)-1)//2]
+
+counts = Counter()
+examples = []
+for key, days in sorted(daily.items()):
+    merged = [v for values in days.values() for v in values]
+    truth = lower_median(merged)
+    summaries = [(lower_median(v), len(v)) for v in days.values()]
+    equal_days = lower_median([m for m, _ in summaries])
+    cumulative = 0
+    for weighted, n in sorted(summaries):
+        cumulative += n
+        if 2*cumulative >= len(merged):
+            break
+    margin = sum(2*sum(x <= 0 for x in v)-len(v) for v in days.values())
+    assert (margin >= 0) == (truth <= 0)
+    counts["groups"] += 1
+    counts["days"] += len(days)
+    counts["flights"] += len(merged)
+    counts["equalWrongValue"] += equal_days != truth
+    counts["weightedWrongValue"] += weighted != truth
+    counts["equalWrongDecision"] += (equal_days <= 0) != (truth <= 0)
+    counts["weightedWrongDecision"] += (weighted <= 0) != (truth <= 0)
+    if ((weighted <= 0) != (truth <= 0)) and ((equal_days <= 0) != (truth <= 0)):
+        examples.append((key, len(merged), equal_days, weighted, truth, margin))
+print(dict(counts), examples[:3])
+```
+
 ### Can monthly workers reconstruct the median daily missing share?
 
 On the pinned flights CSV, taking the median of the monthly medians gave a different annual result for five of 16 carriers (9E, EV, MQ, UA and US). For 9E the shortcut gave 1.87%, even though the annual median daily share was zero.
