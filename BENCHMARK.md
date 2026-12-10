@@ -46607,6 +46607,52 @@ assert before == after and old_targets == {"p/__init__.py"}
 assert new_targets == old_targets | {"p/child.py"}
 ```
 
+### How many dependency files would workers hash twice?
+
+The 7,620 cached importer reports above contain 63,227 current target references. If every reviewer hashes its own targets, those reads cover 805,493,092 uncompressed bytes. Group the requests by **wheel and target path**, read each requested member once, and the same checks take 4,563 member reads covering 63,471,556 bytes. Looking up each importer’s current target paths in that shared digest table reproduced every transitive report, including all 812 stale verdicts.
+
+This comparison measures the digest work after the current import graph is available. Both strategies need the current target roster, since an added submodule can introduce a new path. If the coordinator already has a verified digest inventory from scanning the wheel, it can answer the lookups from that inventory with zero additional member reads. The byte totals describe uncompressed digest inputs; elapsed time and model usage were unmeasured.
+
+Continue the preceding replay with this block.
+
+```python
+from zipfile import ZipFile
+
+cache = {}
+total_slots = shared_reads = checked = stale = 0
+individual_bytes = shared_bytes = 0
+for wheel in wheels:
+    path = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[wheel]
+    inventory, reverse = planner["snapshot"](path, "pip", parsed, named_submodules=True)
+    edges = planner["forward_edges"](reverse)
+    hits = []
+    for member, digest in inventory.items():
+        current = planner["dependency_report"](member, edges, inventory, True)
+        previous = cache.get((member, digest))
+        if previous is not None:
+            hits.append((previous, current))
+        cache[member, digest] = current
+
+    # Use independently resolved current rosters, including new targets.
+    targets = {name for _, current in hits for name in current}
+    with ZipFile(path) as archive:
+        sizes = {name: archive.getinfo(name).file_size for name in targets}
+        shared_bytes += sum(sizes.values())
+        individual_bytes += sum(sizes[name] for _, current in hits for name in current)
+        shared = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in targets}
+    for previous, current in hits:
+        restored = {name: shared[name] for name in current}
+        assert restored == current
+        stale += restored != previous
+    total_slots += sum(len(current) for _, current in hits)
+    shared_reads += len(shared)
+    checked += len(hits)
+print(checked, stale, total_slots, shared_reads, individual_bytes, shared_bytes)
+assert (checked, stale, total_slots, shared_reads) == (7620, 812, 63227, 4563)
+assert (individual_bytes, shared_bytes) == (805493092, 63471556)
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
