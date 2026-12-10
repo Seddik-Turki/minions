@@ -80943,3 +80943,45 @@ for policy, counts in scores.items():
 assert scores["either"] == {(0,0):12,(1,0):4,(1,1):35,(2,1):1,(2,2):2}
 assert scores["both"] == {(0,0):12,(1,0):23,(1,1):16,(2,0):3}
 ```
+
+#### Does sharing exact example reviews across Python manual pages pay for a digest inventory?
+
+The Python 3.12.0 manual contains 2,331 rendered blocks with at least one parseable doctest prompt. Checking every block separately sends 534,060 UTF-8 bytes of decoded example text. Reusing an identical block within its page reduces this to 2,325 jobs and 533,241 bytes. Sharing reviews across the entire manual reduces it to 2,318 jobs and 531,937 bytes. Only seven distinct blocks occur on multiple pages. The largest cross-page saving is 323 bytes from block 46 of `library/datetime.html`, which also appears as block 11 of `whatsnew/3.6.html`.
+
+Compared with page-local reuse, cross-page coordination saves 1,304 bytes. Advertising one raw 32-byte SHA-256 digest per page-local job would cost 74,400 bytes before framing. That inventory costs more than the example text it removes on this snapshot. If the coordinator already holds the block digests, the inventory has no incremental transfer cost. These are body bytes for tasks whose review depends only on exact block text. The replay does not measure review time, tokens or the cost of sending results back to each page.
+
+Continue the Python manual command-to-output replay with the pinned 3.12.0 archive.
+
+```python
+from collections import Counter, defaultdict
+owners = defaultdict(list)
+with ZipFile(path) as archive:
+    for page in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        html = PreBlocks()
+        html.feed(archive.read(page).decode("utf-8"))
+        html.close()
+        for block_id,text in enumerate(html.blocks,1):
+            if ">>>" not in text:
+                continue
+            try:
+                parsed = parser.get_examples(text)
+            except ValueError:
+                continue
+            if parsed:
+                owners[text].append((page,block_id))
+work = Counter()
+jobs = Counter()
+for text, coordinates in owners.items():
+    pages = {page for page,block_id in coordinates}
+    copies = dict(each=len(coordinates), page=len(pages), manual=1)
+    for policy,n in copies.items():
+        work[policy] += n*len(text.encode("utf-8"))
+        jobs[policy] += n
+shared = [text for text,rows in owners.items() if len({p for p,i in rows}) > 1]
+print(jobs,work,len(shared))
+largest = max(shared, key=lambda t: len(t.encode())*(len({p for p,i in owners[t]})-1))
+print(len(largest.encode()),owners[largest])
+assert jobs == {"each":2331,"page":2325,"manual":2318}
+assert work == {"each":534060,"page":533241,"manual":531937}
+assert (len(shared), jobs["page"]*32) == (7,74400)
+```
