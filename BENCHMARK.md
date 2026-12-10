@@ -19596,6 +19596,53 @@ for workers in (7, 8):
             print("after swaps", check())
 ```
 
+#### Does a text-only review need to send every archive path to the worker?
+
+For a literal phrase search the coordinator can keep the path map. On the pinned npm 11.1.0 inventory, assign one ID to each of the 96 distinct license-file texts and distribute them across seven workers. Each request repeats the task and each reply returns ID/Boolean pairs. Holding the assignment, texts, IDs and task wording fixed gives the following o200k_base counts for compact JSON messages, each with a final LF.
+
+| Worker receives | Seven requests | Largest request | Seven replies |
+| --- | ---: | ---: | ---: |
+| ID, text and all associated archive paths | 35,433 | 5,307 | 295 |
+| ID and text | 33,150 | 4,788 | 295 |
+
+Keeping paths at the coordinator saves 2,283 request tokens and brings all seven requests within a 5,000-token message-body cap. The coordinator must retain the exact ID-to-path mapping for that inventory. Reversing both the rows within replies and the order of completed jobs preserves all 201 path verdicts. The phrase occurs at 97 paths. This is a deterministic handoff replay with simulated replies. It measures the task and data in the JSON bodies. Provider framing, tool schemas and live inference are outside the measurement. A local substring search suffices for the underlying question.
+
+Continue the preceding replay:
+
+```python
+task = 'For each text, report whether it contains the substring "without fee", ignoring case. Return [id,boolean] pairs.'
+rows = [{"id": i, "text": text} for i, (_, text) in enumerate(grouped)]
+weights = token_lengths([[row] for row in rows])
+jobs = [[] for _ in range(7)]
+loads = [0] * 7
+for i in sorted(range(len(rows)), key=lambda i: (-weights[i], i)):
+    w = min(range(7), key=loads.__getitem__)
+    jobs[w].append(i)
+    loads[w] += weights[i]
+
+for attach_paths in (True, False):
+    requests, replies = [], []
+    for ids in jobs:
+        items = [dict(rows[i], paths=grouped[i][0]) if attach_paths else rows[i] for i in ids]
+        request = {"task": task, "items": items}
+        requests.append(request)
+        received = json.loads(wire(request))["items"]
+        replies.append([[row["id"], "without fee" in row["text"].casefold()] for row in reversed(received)])
+    sizes = token_lengths(requests)
+    print(sum(sizes), max(sizes), sum(token_lengths(replies)))
+    restored = {}
+    for ids, reply in reversed(list(zip(jobs, replies, strict=True))):
+        pending = set(ids)
+        for i, verdict in json.loads(wire(reply)):
+            assert type(i) is int and i in pending and type(verdict) is bool
+            pending.remove(i)
+            for path in grouped[i][0]:
+                restored[path] = verdict
+        assert not pending
+    assert restored == {p: "without fee" in t.casefold() for p, t in literal}
+    print(len(restored), sum(restored.values()))
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
