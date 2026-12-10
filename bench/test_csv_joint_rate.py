@@ -109,3 +109,17 @@ class JointRateTests(unittest.TestCase):
         for extra in ("1,1,1\n", ",1,1\n"):
             with self.assertRaisesRegex(ValueError, "Empty or repeated review ID"):
                 run(data + extra)
+
+    def test_partial_field_replies(self):
+        def run(entries):
+            return audit(io.StringIO("id,a,b\nx,,\ny,,\nz,0,\n"), [("a","1"),("b","1")], 50, [],
+                         review_id="id", field_replies=entries)
+        entries = [["x","b",True], ["y","a",False]]
+        result = run(entries + entries)
+        self.assertEqual(result["reviewRows"], [{"id":"x","fields":["a"]}])
+        self.assertEqual(result["confirmedNo"], 2)
+        complete = run([["x","a",True]] + entries[::-1])
+        self.assertEqual((complete["confirmedYes"], complete["unknown"]), (1, 0))
+        for extra in (["y","a",True], ["z","b",True], ["x","c",False], ["foreign","b",True], ["x","a",1]):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                run(entries + [extra])

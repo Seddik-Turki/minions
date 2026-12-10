@@ -50524,6 +50524,8 @@ For a reproducible scheduling comparison, simulate each review returning the cla
 
 Add `--review-id id` to the catalog checker command above to export the 504 assignments as `reviewRows` in CSV order. Each row names its unresolved cutoff fields. This is a queue for individual record classification, including when a group rate is already settled. Absent roster rows have no received ID and remain in the aggregate unknown count.
 
+To apply worker answers, rerun the same checker command and snapshot with `--review-id id --field-replies replies.json`. Supply a cumulative JSON array of `[record ID, field name, boolean]` triples; the Boolean states whether the reviewed field meets its assigned cutoff(s). One false reply settles a row as negative. A partial set of positive replies leaves the remaining fields queued. Identical repeats count once; conflicting replies or fields outside the original queue fail the run. IDs alone do not bind a reply to a snapshot or cutoff definition.
+
 Continue the preceding two-field replay:
 
 ```python

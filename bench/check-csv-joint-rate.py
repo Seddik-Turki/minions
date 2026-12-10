@@ -64,7 +64,27 @@ def field_verdict(value, radius, low, high):
     return "yes"
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None):
+def index_replies(entries):
+    if not isinstance(entries, list):
+        raise ValueError("Expected a JSON array of field replies")
+    replies = {}
+    for entry in entries:
+        if (not isinstance(entry, list) or len(entry) != 3
+                or not isinstance(entry[0], str) or not isinstance(entry[1], str)
+                or type(entry[2]) is not bool):
+            raise ValueError("Expected [record ID, field name, boolean] for each field reply")
+        record_id, field, passed = entry
+        key = record_id, field
+        if key in replies and replies[key] != passed:
+            raise ValueError(f"Conflicting field replies for {key!r}")
+        replies[key] = passed
+    return replies
+
+
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None, field_replies=None):
+    if field_replies is not None and review_id is None:
+        raise ValueError("Field replies require a review ID column")
+    replies = {} if field_replies is None else index_replies(field_replies)
     if expected_rows is not None:
         if expected_rows < 0:
             raise ValueError("Expected row count must be nonnegative")
@@ -125,10 +145,22 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
             if verdict == "no" or state == "yes":
                 state = verdict
         if id_index is not None and state == "unknown":
-            review_rows.append({"id": record_id, "fields": unresolved_fields})
+            remaining = []
+            state = "yes"
+            for field in unresolved_fields:
+                answer = replies.pop((record_id, field), None)
+                if answer is False:
+                    state = "no"
+                elif answer is None:
+                    remaining.append(field)
+            if remaining and state == "yes":
+                state = "unknown"
+                review_rows.append({"id": record_id, "fields": remaining})
         total[state] += 1
         if indices:
             groups[tuple(row[i] for i in indices)][state] += 1
+    if replies:
+        raise ValueError(f"Reply outside original review queue: {next(iter(replies))!r}")
     received = sum(total.values())
     if expected_rows is not None:
         if received > expected_rows:
@@ -173,16 +205,25 @@ if __name__ == "__main__":
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--review-id", metavar="COLUMN", help="List unresolved received rows by unique ID and field")
+    parser.add_argument("--field-replies", metavar="JSON", help="Apply cumulative [ID, field, boolean] replies")
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
     args = parser.parse_args()
     if not args.at_least and not args.at_most:
         parser.error("Supply --at-least or --at-most")
     try:
+        entries = None
+        if args.field_replies is not None:
+            if args.review_id is None:
+                parser.error("--field-replies requires --review-id")
+            with open(args.field_replies, encoding="utf-8-sig") as reply_file:
+                entries = json.load(reply_file)
+            if entries is None:
+                raise ValueError("Expected a JSON array of field replies")
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows,
-                           error_columns=args.error_column, review_id=args.review_id)
+                           error_columns=args.error_column, review_id=args.review_id, field_replies=entries)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
