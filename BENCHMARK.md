@@ -50335,6 +50335,56 @@ With a 40 km cutoff, both magnitude-7.4 IDs win. Raising the cutoff to 41 km lea
 
 Scan equal-depth groups together, deepest first. Retain every row tied for its group's highest magnitude whenever that magnitude meets or exceeds the best already seen at greater depth. Each retained row wins at the cutoff equal to its own depth. Every discarded row has a strictly stronger event at the same or a greater depth, so it cannot win for any cutoff that admits it. This reduces the handoff for these follow-ups from ten rows to four. Counts of all eligible events still require the full inventory.
 
+#### Does a missing earthquake event day change a catalog percentage?
+
+In the pinned 2024 USGS export, **1,221 of 6,397** earthquakes meet both an inclusive magnitude cutoff of 5 and a depth cutoff of 70 km or less. A 19% target requires 1,216 events. This percentage describes the filtered snapshot. The complete-table check is reproducible with `python bench/check-csv-joint-rate.py catalog.csv --at-least mag 5 --at-most depth 70 --percent 19`.
+
+Suppose one worker per UTC event day counts its qualifying events. The coordinator knows the snapshot row count and the daily roster sizes. Withhold each of the 366 workers in turn. In **319** cases the survivors alone have at least 1,216 positives. The remaining **47** require more evidence. Dividing by the surviving row count instead would declare 44 of those open cases passes and three failures. All three failures disagree with the complete catalog.
+
+April 22 is one example. Its worker holds 73 events, 27 of them qualifying. The survivors have 1,194 of 6,324, below 19%. For the full snapshot the coordinator should ask whether at least **22** of the missing 73 qualify. The answer is yes. Missing April 3 yields the same 22-event question; missing December 9 needs 14. These are simulated missing replies over a fixed export.
+
+Run with the pinned CSV:
+
+```python
+import csv, hashlib, sys
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+sizes, hits = Counter(), Counter()
+with path.open(encoding="utf-8", newline="") as src:
+    for r in csv.DictReader(src):
+        assert r["time"].endswith("Z") and r["depth"] and r["mag"]
+        day = r["time"][:10]
+        sizes[day] += 1
+        hits[day] += Decimal(r["mag"]) >= 5 and Decimal(r["depth"]) <= 70
+
+n, yes = sum(sizes.values()), sum(hits.values())
+def last_pass(count, total):
+    return 10000 * count // total
+
+full = last_pass(yes, n)
+assert (n, yes, full, len(sizes)) == (6397,1221,1908,366)
+target = 1900
+verdicts = Counter()
+for d in sizes:
+    known = yes-hits[d]
+    partial = last_pass(known, n-sizes[d]) >= target
+    lower, upper = last_pass(known,n), last_pass(known+sizes[d],n)
+    status = "pass" if lower >= target else "fail" if upper < target else "open"
+    verdicts[status,partial] += 1
+print(verdicts)
+assert verdicts == {("pass", True):319, ("open",True):44, ("open",False):3}
+required = (target*n+9999)//10000
+assert required == 1216
+retries = {d: required-(yes-hits[d]) for d in sizes
+           if last_pass(yes-hits[d], n-sizes[d]) < target}
+assert retries == {"2024-04-03":22, "2024-04-22":22, "2024-12-09":14}
+print(retries)
+```
+
 #### Can a current earthquake export reconstruct a past briefing?
 
 A worker preparing a retrospective can count events by occurrence time. A worker reconstructing what an analyst could see at an earlier cutoff also needs a version of the catalog available then. In the pinned December 7 export of 2024 earthquakes, every one of the 6,397 records has a last update more than 30 days after the event. This describes the latest versions in this export. Earlier bulletins could have appeared within minutes. The CSV does not contain their publication times or values. [USGS definitions of event time and last update](https://earthquake.usgs.gov/data/comcat/data-eventterms.php#updated)
