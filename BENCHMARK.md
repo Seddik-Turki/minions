@@ -18708,6 +18708,77 @@ for archive_path in sys.argv[1:]:
         print("Declared paths without a leading shebang:", sorted(targets - shebang))
 ```
 
+#### Do identical command launchers mean their startup files are unchanged?
+
+All 17 manifest-declared command names mapped to the same entry paths in npm 11.0.0 and 11.1.0. Their archive modes and entry file bytes also matched. Following direct literal relative `require(...)` references found two commands with changed downstream files: `npm` and `npx`. Both launchers require `../lib/cli.js`, which requires `./cli/validate-engines.js`. That helper, in turn, reads the root package manifest.
+
+The same two downstream files changed on both command paths. A reviewer can compare each file once and cite both affected launchers. The helper diff removed two lint comments, leaving its message templates intact. The manifest version changed with the release. This is a file review queue. A matching launcher digest alone cannot establish identical behavior, and a changed downstream digest alone cannot establish a regression.
+
+Run with the two pinned registry tarballs in release order. The scanner follows text matching literal relative CommonJS calls and the file candidates shown below. It omits package imports and computed paths, including the `require(cliEntry)` call in npm's dispatcher. Other commands may have changes outside this scan.
+
+```python
+import hashlib, json, posixpath, re, sys, tarfile
+from collections import deque
+from pathlib import Path
+roots = re.compile(r"package(?:/node_modules/(?:@[^/]+/)?[^/]+)*/package\.json")
+requires = re.compile(rb"""\brequire\(\s*['"](\.[^'"]+)['"]\s*\)""")
+
+def inventory(filename, pin):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    with tarfile.open(filename) as archive:
+        files = {m.name: (m.mode, archive.extractfile(m).read()) for m in archive if m.isfile()}
+    commands = {}
+    for manifest, (_, body) in files.items():
+        if not roots.fullmatch(manifest):
+            continue
+        package = json.loads(body)
+        bins = package.get("bin", {})
+        if isinstance(bins, str):
+            bins = {package["name"].split("/")[-1]: bins}
+        for name, target in bins.items():
+            path = posixpath.normpath(posixpath.join(posixpath.dirname(manifest), target))
+            commands[manifest, name] = path
+    return files, commands
+
+old, a = inventory(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new, b = inventory(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+def distances(files, entry):
+    seen = {entry: 0}
+    queue = deque([entry])
+    while queue:
+        path = queue.popleft()
+        if not path.endswith((".js", ".cjs")):
+            continue
+        for raw in requires.findall(files[path][1]):
+            stem = posixpath.normpath(posixpath.join(posixpath.dirname(path), raw.decode()))
+            for target in (stem, stem + ".js", stem + ".json", stem + "/index.js"):
+                if target in files:
+                    if target not in seen:
+                        seen[target] = seen[path] + 1
+                        queue.append(target)
+                    break
+    return seen
+
+assert a == b and len(a) == 17
+changed_commands = {}
+for (_, command), entry in sorted(a.items()):
+    assert old[entry] == new[entry]
+    left, right = distances(old, entry), distances(new, entry)
+    shared = left.keys() & right.keys()
+    edits = sorted((left[p], right[p], p) for p in shared if old[p][1] != new[p][1])
+    if edits:
+        changed_commands[command] = edits
+        print(command, len(left), len(right), len(edits), edits[0])
+assert set(changed_commands) == {"npm", "npx"}
+expected = [(2, 2, "package/lib/cli/validate-engines.js"), (3, 3, "package/package.json")]
+assert all(edits == expected for edits in changed_commands.values())
+helper = expected[0][2]
+removed = b"  /* eslint-disable-next-line max-len */"
+lines = old[helper][1].splitlines()
+assert lines.count(removed) == 2
+assert [line for line in lines if line != removed] == new[helper][1].splitlines()
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
