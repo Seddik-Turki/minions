@@ -5,7 +5,8 @@ import runpy
 import unittest
 from unittest.mock import Mock, patch
 
-contacts = runpy.run_path(str(Path(__file__).with_name("survey-source-wheel-files.py")))["sidecar_contacts"]
+survey = runpy.run_path(str(Path(__file__).with_name("survey-source-wheel-files.py")))
+contacts = survey["sidecar_contacts"]
 
 
 class SidecarContactTests(unittest.TestCase):
@@ -35,3 +36,24 @@ class SidecarContactTests(unittest.TestCase):
                 if isinstance(meta, dict):
                     expected.append(wheel["url"] + ".metadata")
                 self.assertEqual(urls, expected)
+
+    def test_dependency_lookup_selects_exact_build_and_keeps_markers(self):
+        lookup = survey["wheel_dependencies"]
+        filename = "some_pkg-1.0-cp312-cp312-win_amd64.whl"
+        raw = b'Name: some-pkg\nVersion: 1.0\nRequires-Dist: a; sys_platform == "win32"\nRequires-Dist: b\n'
+        wheel = {"filename": filename, "url": "https://files.example/" + filename,
+                 "hashes": {"sha256": "a" * 64}, "core-metadata": {"sha256": hashlib.sha256(raw).hexdigest()}}
+        other = dict(wheel, filename=filename.replace("win_amd64", "linux_x86_64"))
+        for entries in ([other, wheel], [other], [wheel, wheel]):
+            fetch = Mock(side_effect=[json.dumps({"files": entries}).encode(), raw])
+            with patch.dict(lookup.__globals__, fetch=fetch):
+                if entries == [other, wheel]:
+                    result = lookup(filename)
+                    self.assertEqual(result["requiresDist"], ['a; sys_platform == "win32"', 'b'])
+                    self.assertEqual(result["filename"], filename)
+                    self.assertEqual(fetch.call_args.args[0].full_url, wheel["url"] + ".metadata")
+                else:
+                    with self.assertRaisesRegex(ValueError, "Expected one listing"):
+                        lookup(filename)
+                    self.assertEqual(fetch.call_count, 1)
+                self.assertEqual(fetch.call_args_list[0].args[0].full_url, "https://pypi.org/simple/some-pkg/")

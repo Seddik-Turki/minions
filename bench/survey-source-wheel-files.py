@@ -68,25 +68,53 @@ def metadata_contacts(raw):
     return result
 
 
-def sidecar_contacts(project, version):
-    index = urllib.request.Request(f"https://pypi.org/simple/{project}/", headers={
+def project_files(project):
+    url = f"https://pypi.org/simple/{project}/"
+    index = urllib.request.Request(url, headers={
         "Accept": "application/vnd.pypi.simple.v1+json", "Accept-Encoding": "gzip"})
-    prefix = f"{project}-{version}-"
-    candidates = [f for f in json.loads(fetch(index))["files"]
-                  if f["filename"].startswith(prefix) and f["filename"].endswith("-none-any.whl")]
-    if len(candidates) != 1:
-        raise ValueError(f"Expected one pure wheel for {project} {version}, found {len(candidates)}")
-    wheel = candidates[0]
+    return url, json.loads(fetch(index))["files"]
+
+
+def verified_sidecar(index_url, wheel):
     metadata = wheel.get("core-metadata")
     digest = metadata.get("sha256") if isinstance(metadata, dict) else None
     if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError(f"No metadata SHA-256 for {wheel['filename']}")
-    url = urllib.parse.urljoin(index.full_url, wheel["url"])
+    url = urllib.parse.urljoin(index_url, wheel["url"])
     raw = fetch(urllib.request.Request(url + ".metadata", headers={"Accept-Encoding": "gzip"}))
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError(f"Metadata digest mismatch: {wheel['filename']}")
+    return raw, digest
+
+
+def sidecar_contacts(project, version):
+    url, files = project_files(project)
+    prefix = f"{project}-{version}-"
+    candidates = [f for f in files
+                  if f["filename"].startswith(prefix) and f["filename"].endswith("-none-any.whl")]
+    if len(candidates) != 1:
+        raise ValueError(f"Expected one pure wheel for {project} {version}, found {len(candidates)}")
+    wheel = candidates[0]
+    raw, digest = verified_sidecar(url, wheel)
     return {"project": project, "version": version, "wheelSha256": wheel["hashes"]["sha256"],
             "metadataSha256": digest, **metadata_contacts(raw)}
+
+
+def wheel_dependencies(filename):
+    project, separator, rest = filename.partition("-")
+    if (not separator or not rest.endswith(".whl") or "/" in rest or "\\" in rest
+            or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._]*[A-Za-z0-9])?", project)):
+        raise ValueError("Expected an exact wheel filename")
+    url, files = project_files(re.sub(r"[._]+", "-", project).lower())
+    matches = [f for f in files if f["filename"] == filename]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one listing for {filename}, found {len(matches)}")
+    wheel = matches[0]
+    raw, digest = verified_sidecar(url, wheel)
+    headers = BytesParser().parsebytes(raw, headersonly=True)
+    return {"project": headers["Name"], "version": headers["Version"], "filename": filename,
+            "wheelSha256": wheel["hashes"]["sha256"], "metadataSha256": digest,
+            "requiresDist": headers.get_all("Requires-Dist", [])}
 
 
 def compare(project, version, metadata_only=False, contacts_only=False):
@@ -118,12 +146,18 @@ def compare(project, version, metadata_only=False, contacts_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--wheel-dependencies", metavar="FILENAME", help="Read dependency declarations for an exact wheel")
     mode.add_argument("--sidecar-contacts", action="store_true", help="Read contacts from verified PyPI metadata sidecars")
     mode.add_argument("--contacts", action="store_true", help="Read declared author and maintainer fields in nine wheels")
     mode.add_argument("--dependencies", action="store_true", help="Compare dependency headers in six releases")
     mode.add_argument("--requests-history", action="store_true", help="Compare 17 consecutive Requests releases")
     args = parser.parse_args()
-    if args.requests_history:
+    if args.wheel_dependencies is not None:
+        try:
+            results = wheel_dependencies(args.wheel_dependencies)
+        except (ValueError, OSError) as exc:
+            parser.exit(1, f"{exc}\n")
+    elif args.requests_history:
         from collections import Counter
         from packaging.requirements import Requirement
 

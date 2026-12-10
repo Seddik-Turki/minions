@@ -43561,6 +43561,8 @@ A release name and version alone can identify several dependency inventories. Ac
 
 PyTorch had two textual forms of its dependency declarations across groups of five and twelve wheels. Both produced the same parsed set, including the marked Triton requirement. TensorFlow retained three different parsed sets across groups of three, three and nine wheels. For example, its CPython 3.10 macOS ARM64 wheel declares a conditional dependency on `tensorflow-macos==2.15.0` that its macOS x86-64 wheel omits. Preserve the artifact mapping when reporting a release inventory. Selecting dependencies for installation also requires evaluating markers, extras and the target environment.
 
+For a single artifact, run `python bench/survey-source-wheel-files.py --wheel-dependencies tensorflow-2.15.0-cp310-cp310-macosx_12_0_arm64.whl`. This returns the exact filename, advertised wheel digest, verified metadata digest and the ordered `requiresDist` headers, including unevaluated markers. The ARM64 example returns 18 declarations. Substituting the exact x86-64 filename from the replay returns 37.
+
 Run from the repository root with Python and pip installed. The replay compares parsed requirement objects as sets, ignoring duplicate declarations in that column and retaining markers without evaluating them.
 
 ```python
