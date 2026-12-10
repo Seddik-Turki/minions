@@ -3747,6 +3747,8 @@ A simulated order error changes the result even when the worker returns every re
 
 Encoding also matters for an ordered channel. Plain JSON boolean arrays in request order cost 30,551 reply tokens across those same outages, compared with 55,000 for numeric 0/1 arrays. Reversed `[ID, boolean]` replies cost 107,871 reply tokens and support out-of-order delivery. Each format uses the same 81,388 request tokens. The coordinator already knows which pinned export supplies the IDs.
 
+A worker can include every ID once and group the IDs by flag. Send two lists in the agreed order `[false IDs, true IDs]`. The coordinator checks each ID against the outstanding request, requires full coverage, and restores the flags in request order. With IDs reversed within each list, this used 82,916 reply tokens and recovered all 26,483 flags. It saved 24,955 reply tokens overall versus sending one ID/boolean pair per flight. It was smaller on 1,546 replies, tied on 143 and larger on 345. Reordering IDs within a list preserves their meaning. Moving an ID to the wrong list changes its verdict even when coverage passes. This complete-reply format assumes both lists arrive together.
+
 Set `MINIONS_FLIGHTS_CSV` to the pinned CSV path and run this block from the package root with js-tiktoken 1.0.21 available to Node.
 
 ```python
@@ -3808,19 +3810,47 @@ print(dict(counts))
 counter = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+function decodeGroups(ids, body) {
+  const [no, yes] = JSON.parse(body);
+  const remaining = new Set(ids);
+  const decoded = new Map();
+  for (const [flag, list] of [[false, no], [true, yes]]) {
+    for (const id of list) {
+      if (!remaining.delete(id)) throw Error('unexpected or repeated ID');
+      decoded.set(id, flag);
+    }
+  }
+  if (remaining.size) throw Error('missing ID');
+  return decoded;
+}
+const assert = require('node:assert/strict');
+assert.throws(() => decodeGroups([10, 20], '[[10],[]]'), /missing ID/);
+assert.throws(() => decodeGroups([10, 20], '[[10],[10]]'), /repeated ID/);
+assert.throws(() => decodeGroups([10, 20], '[[10],[30]]'), /unexpected/);
 for (const [policy, exchanges] of Object.entries(groups)) {
   let requests = 0, replies = 0, flags = 0, booleans = 0, keyed = 0;
+  let grouped = 0, cheaper = 0, tied = 0;
   for (const [ids, bits] of exchanges) {
     requests += enc.encode(JSON.stringify(ids) + '\\n').length;
     replies += enc.encode(JSON.stringify(bits) + '\\n').length;
     if (policy === 'all pivotal') {
       booleans += enc.encode(JSON.stringify(bits.map(Boolean)) + '\\n').length;
       const pairs = ids.map((id, i) => [id, Boolean(bits[i])]).reverse();
-      keyed += enc.encode(JSON.stringify(pairs) + '\\n').length;
+      const pairTokens = enc.encode(JSON.stringify(pairs) + '\\n').length;
+      keyed += pairTokens;
+      const groups = [[], []];
+      for (const [id, flag] of pairs) groups[Number(flag)].push(id);
+      const body = JSON.stringify(groups) + '\\n';
+      const decoded = decodeGroups(ids, body);
+      if (!ids.every((id, i) => decoded.get(id) === Boolean(bits[i]))) throw Error('wrong flag');
+      const groupTokens = enc.encode(body).length;
+      grouped += groupTokens;
+      if (groupTokens < pairTokens) cheaper++;
+      if (groupTokens === pairTokens) tied++;
     }
     flags += bits.length;
   }
-  if (policy === 'all pivotal') console.log('boolean and reversed keyed reply tokens', booleans, keyed);
+  if (policy === 'all pivotal') console.log('boolean, keyed, grouped tokens and grouped wins/ties', booleans, keyed, grouped, cheaper, tied);
   console.log(policy, flags, exchanges.length, requests, replies, requests + replies);
 }
 """
