@@ -65066,6 +65066,48 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
 print(zlib.ZLIB_RUNTIME_VERSION)
 ```
 
+#### Can a single sensor window catch a column-order mistake?
+
+An operator checking a new matrix loader can keep a numbered reference row and compare the output at the same window. For this regression test, one window is enough if its 540 retained values are all different. Every permutation that moves a retained value to another position then changes the row. Permutations among copies of the same full-matrix column remain indistinguishable from values alone. This test detects an ordering error applied to the reference window; the full scans above establish which columns are duplicates.
+
+| Split | Windows that distinguish all 540 values | First such row (one-based) | Row with widest minimum gap | Smallest gap on that row |
+| --- | ---: | ---: | ---: | ---: |
+| Train (7,352 rows) | 32 | 1,738 | 4,527 | 0.00001065 |
+| Test (2,947 rows) | 35 | 100 | 1,957 | 0.00001556 |
+
+For exact comparisons, any listed witness works. For a worker matching values back to positions by nearest reference value, choose the row with the widest minimum gap. On training row 4,527, an absolute change strictly below 0.000005325 per value still allows unique nearest matches; on test row 1,957 the corresponding bound is 0.00000778. At exactly half the gap a midpoint can tie. These bounds apply to the recorded feature scales and the chosen row.
+
+Continue the full-matrix alias replay:
+
+```python
+from collections import Counter
+
+retained = [i for i in range(1,562) if i not in aliases]
+with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split in ("train","test"):
+        histogram = Counter()
+        best_width, first_best = 0, 0
+        safest_gap, safest_row = Decimal(0), None
+        with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as rows:
+            for number, line in enumerate(rows, 1):
+                cells = line.split()
+                values = [Decimal(cells[i-1].decode("ascii")) for i in retained]
+                width = len(set(values))
+                histogram[width] += 1
+                if width == len(retained):
+                    ordered = sorted(values)
+                    gap = min(b-a for a,b in zip(ordered,ordered[1:]))
+                    if gap > safest_gap:
+                        safest_gap, safest_row = gap, number
+                if width > best_width:
+                    best_width, first_best = width, number
+        expected = {"train":(1738,32,4527,Decimal("0.00001065")),
+                    "test":(100,35,1957,Decimal("0.00001556"))}
+        assert best_width == len(retained) == 540
+        assert (first_best,histogram[best_width],safest_row,safest_gap) == expected[split]
+        print(split, first_best, histogram[best_width], safest_row, safest_gap)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
