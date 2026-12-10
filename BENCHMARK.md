@@ -41986,6 +41986,73 @@ The source archive contained 6,809 regular files and the wheel contained 3,658. 
 
 Gemini 3.5 Flash Lite read a 21-line capture containing the upstream MANIFEST.in and the local results (773 input and 233 output tokens, two requests). It identified the docs and tests graft directives and correctly limited its conclusion to archive contents. Its citation for package equality covered only path parity on line 21. The parent checked line 20 for the independent byte comparison. Use a local inventory to establish exhaustive counts, then supply the manifest and discrepant groups when release intent needs interpretation. No parent-token comparison was run.
 
+### Can a localization worker narrow a release review to translations that fail to render?
+
+Before asking a bilingual worker to review translations, a coordinator can exercise the compiled catalogs with a different marker for each named string field. In the pinned Django 5.1.4 source archive, 1,151 compiled `django.mo` files contained **7,678 eligible singular translation entries** across the package and test trees. Python rendered 7,676 translations with every marker present. Two raised exceptions. Both came from the French catalog under `tests/i18n/other`; all 7,672 eligible entries under `django/` passed. Counting the entire source distribution as the installed application would incorrectly report two production failures.
+
+The two rows give a reviewer different work. One translation changed the lookup key `person` to `personne`, raising `KeyError`. The other kept the key but omitted the conversion character, raising `ValueError`. Restoring `%(person)s` in each translation produced a string containing the supplied name. Passing this check establishes that these fields survive substitution. It cannot establish that the translation assigns each value the right meaning.
+
+A live Groq worker (openai/gpt-oss-120b) received the archive path and the two source/translation pairs. It identified both defects, proposed the two substitutions reproduced below and described them as test cases. Its receipt recorded two requests, 841 input tokens and 607 output tokens. The deterministic scan had already isolated the cases; the worker supplied the diagnosis and proposed repairs.
+
+Run the block with the pinned source tarball as its argument. The unit is one compiled catalog entry, including contextual entries. The scan considers source messages with at least one plain named `%s` field, permitting escaped percent signs. Plural forms, untranslated entries absent from the compiled catalog and other formatting conventions are outside the count.
+
+```python
+import gettext
+from hashlib import sha256
+from pathlib import Path
+import re
+import sys
+import tarfile
+from collections import Counter
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "de450c09e91879fa5a307f696e57c851955c910a438a35e6b4c895e86bedc82a"
+directive = re.compile(r"%%|%\(([^()]+)\)s|%")
+totals = Counter()
+by_tree = Counter()
+issues = []
+with tarfile.open(path) as archive:
+    for member in archive:
+        if not member.isfile() or not member.name.endswith("/LC_MESSAGES/django.mo"):
+            continue
+        totals["catalogs"] += 1
+        catalog = gettext.GNUTranslations(archive.extractfile(member))
+        for key, translation in catalog._catalog.items():
+            if not isinstance(key, str) or not key:
+                continue
+            source = key.split("\x04")[-1]
+            # Only plain named %s fields and escaped percent signs on the source side.
+            parts = list(directive.finditer(source))
+            fields = sorted({m[1] for m in parts if m[1]})
+            if not fields or any(m[0] == "%" for m in parts):
+                continue
+            values = {k: f"@@MINIONS_{i}@@" for i,k in enumerate(fields)}
+            expected = source % values
+            assert all(v not in source and v not in translation and v in expected for v in values.values())
+            totals["rows"] += 1
+            tree = member.name.split("/")[1]
+            by_tree[tree, "eligible"] += 1
+            try:
+                rendered = translation % values
+            except (TypeError, ValueError, KeyError, OverflowError) as exc:
+                reason = type(exc).__name__
+            else:
+                reason = "missing" if any(v not in rendered for v in values.values()) else "ok"
+            totals[reason] += 1
+            if reason != "ok":
+                by_tree[tree, "review"] += 1
+                issues.append((member.name,source,translation,reason))
+print(totals, by_tree)
+assert totals == {"catalogs": 1151, "rows": 7678, "ok": 7676, "KeyError": 1, "ValueError": 1}
+assert by_tree == {("django", "eligible"): 7672, ("tests", "eligible"): 6, ("tests", "review"): 2}
+fixes = {"%(personne)s": "%(person)s", "%(person).": "%(person)s."}
+for member, source, translation, reason in issues:
+    old, = [pattern for pattern in fixes if pattern in translation]
+    fixed = translation.replace(old, fixes[old])
+    assert fixed % {"person": "Camille"} == fixed.replace("%(person)s", "Camille")
+    print(member, reason, repr(translation), "=>", repr(fixed))
+```
+
 ### Do shipped gettext catalogs agree with their translation sources?
 
 Run `python bench/compare-django-catalogs.py DJANGO_WHEEL POLIB_WHEEL` with the published Django 5.1.4 and polib 1.2.0 wheels. The replay verifies both archive digests and compiles each PO in memory with polib. It compares the rebuilt and shipped MO files using Python gettext, retaining message contexts and plural indices. [Django release files](https://pypi.org/project/Django/5.1.4/#files) · [polib release files](https://pypi.org/project/polib/1.2.0/#files)
