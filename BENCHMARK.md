@@ -6065,6 +6065,57 @@ print(outcomes)
 PY
 ```
 
+### Can a coordinator recover a BGL alert by looking up individual missing hours?
+
+Suppose the host retains the hourly flags for the rest of the month and a separate evidence source can look up any hour from the missing day. Withhold each of 184 UTC days in turn. Run the packaged evidence planner, reveal only the requested hour IDs from the archive, and replan after each batch. Every final verdict agreed with a full monthly scan.
+
+| Alert threshold | Hours requested per batch | Hours looked up across outages | Batch requests | Most rounds in one outage |
+| --- | --- | ---: | ---: | ---: |
+| 6 hours | All hours that can affect the verdict | 3,000 | 125 | 1 |
+| 6 hours | Smallest set that could confirm | 2,869 | 497 | 5 |
+| 6 hours | Smallest set that could clear | 670 | 216 | 6 |
+| 24 hours | All hours that can affect the verdict | 4,365 | 184 | 1 |
+| 24 hours | Smallest set that could confirm | 4,345 | 184 | 1 |
+| 24 hours | Smallest set that could clear | 235 | 235 | 6 |
+
+At 24 hours, the archive contained no qualifying monthly streak. Looking for a break first required 235 individual hour checks, compared with 4,365 for requesting every pivotal hour up front. It also required 51 more batch requests. At six hours, 59 outages were already settled before a lookup and the policies retried the same remaining 125. These are counts of retrieved facts and batches under simulated withholding. A reader with only daily summaries would need an additional source for the known hourly flags.
+
+Append this block to the first sustained-alert replay.
+
+```python
+plan = runpy.run_path('bench/plan-streak-evidence.py')['plan']
+for threshold in (6, 24):
+    costs = {field: Counter() for field in ('pivotalIds', 'confirmIds', 'clearIds')}
+    for month in range(7, 13):
+        first = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
+        n = calendar.monthrange(2005, month)[1] * 24
+        truth = [counts[first+h] > 0 for h in range(n)]
+        verdict = 'pass' if peak(truth) >= threshold else 'fail'
+        for start in range(0, n, 24):
+            for field, cost in costs.items():
+                rows = [[h, None if start <= h < start+24 else flag] for h,flag in enumerate(truth)]
+                rounds = 0
+                while True:
+                    result = plan(rows, threshold)
+                    if result['verdict'] != 'unresolved':
+                        assert result['verdict'] == verdict
+                        break
+                    requested = result[field]
+                    assert requested and all(rows[h][1] is None for h in requested)
+                    for h in requested:
+                        rows[h][1] = truth[h]
+                    rounds += 1
+                    cost['hours'] += len(requested)
+                cost['outagesRetried'] += rounds > 0
+                cost['rounds'] += rounds
+                cost['maxRounds'] = max(cost['maxRounds'], rounds)
+    actual = [(c['hours'], c['rounds'], c['maxRounds']) for c in costs.values()]
+    expected = {6:[(3000,125,1),(2869,497,5),(670,216,6)],
+                24:[(4365,184,1),(4345,184,1),(235,235,6)]}
+    assert actual == expected[threshold]
+    print(threshold, actual)
+```
+
 ### Which of two offline daily workers can affect a 30-hour BGL alert?
 
 Across 2,730 within-month pairs of missing days, the surviving summaries ruled out the alert in 2,470 cases. Of the 260 unresolved pairs, only one missing day could contribute to a 30-hour streak in 82 cases. Both could contribute in the other 178. Requesting all candidate replies at once would take 438 requests across those 260 cases, compared with 520 requests to both workers. These are counts of requests in a replay.
