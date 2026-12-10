@@ -9,7 +9,7 @@ In one Claude Code build-log pilot, the native subagent run used **169,836 host 
 With Git, Node.js 22+ and access to the repository, run these commands to replay the pilot. If you already have the tester checkout, run just the last command from its root. The replay runs offline and prints both saved answers, their tool calls and token counts.
 
 ```sh
-git clone --branch codex/batch-reply-validator --single-branch https://github.com/seddik-degla-ai/minions.git
+git clone --branch codex/batch-reply-validator --single-branch https://github.com/Seddik-Turki/minions.git
 cd minions
 node bin/free-sidekick.mjs demo --build-log-pilot
 ```
@@ -40,7 +40,7 @@ For setup and account limits, see [provider discovery](#find-new-free-providers)
 
 Open your own project in Codex or Claude Code. If the host asks you to sign in, finish its normal sign-in first, then paste the message below.
 
-> Use Minions in this project from <https://github.com/seddik-degla-ai/minions/tree/codex/batch-reply-validator>. Follow its FreeOnly setup and verify one live delegation. If GitHub returns 404, look for a local Minions checkout or ask me for its path.
+> Use Minions in this project from <https://github.com/Seddik-Turki/minions/tree/codex/batch-reply-validator>. Follow its FreeOnly setup and verify one live delegation. If GitHub returns 404, look for a local Minions checkout or ask me for its path.
 
 To run a new delegation, you'll need Node.js 22+ and access to a free inference route. Hosted workers use the provider's free allowance. Local workers use your hardware. Your main Claude Code or Codex session uses its usual plan.
 
@@ -65,7 +65,7 @@ node bin/free-sidekick.mjs demo
 
 With the CLI on your PATH, run `free-sidekick demo` from any directory. The demo prints the original log lines below the findings so you can check each citation. This replay works without an API key or network connection. Use `free-sidekick demo --json` to inspect the saved answer, serving model, cited lines and original worker usage. Its `recordedAttempts` show the requests and tokens used to produce the saved answer. The `receiptFile` path starts at the Minions installation directory. From any project with the CLI on PATH, run `free-sidekick benchmarks receipt bench/receipts/bundled-demo-stdio.json` to read the full packaged trial. If you launch Minions with Node, use the same CLI path you used for the demo and replace `demo --json` with `benchmarks receipt bench/receipts/bundled-demo-stdio.json`.
 
-If you’d use this on your own build logs, [star Minions on GitHub](https://github.com/seddik-degla-ai/minions).
+If you’d use this on your own build logs, [star Minions on GitHub](https://github.com/Seddik-Turki/minions).
 
 ### Compare two research passages offline
 
@@ -92,7 +92,7 @@ The replay checks the UTF-8 passage inputs against the saved SHA-256 digest for 
 
 To invite a tester from GitHub, open [Ask your coding agent](#ask-your-coding-agent) on the branch or commit you want tested and copy the heading link. Share that link and the setup prompt, replacing the repository URL in the prompt with the URL of that same branch or commit. For a tester using a local copy, share the [Git bundle instructions](#testing-from-a-git-bundle) or the [tarball instructions](#testing-from-an-npm-tarball) with the matching file. If Claude reports an invalid API key before it can run a tool, see the [host sign-in check](docs/MANUAL.md#claude-reports-an-invalid-api-key-before-calling-a-worker).
 
-For setup from the tester branch, verify the checkout against the remote branch and report the installed commit. Identify a local Minions checkout by its Git remote and `bin/free-sidekick.mjs`. Guide the tester through any repository or provider sign-in privately. For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/seddik-degla-ai/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If the tester already has repository access, have them sign in privately through Git on that laptop and retry. For read-only testing of this private, personal-account repository, use the [Git bundle setup](#testing-from-a-git-bundle) below. Inviting a personal-repository collaborator grants write access. [GitHub repository permissions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository) An existing checkout can have its own credentials. Keep its remote URL private.
+For setup from the tester branch, verify the checkout against the remote branch and report the installed commit. Identify a local Minions checkout by its Git remote and `bin/free-sidekick.mjs`. Guide the tester through any repository or provider sign-in privately. For an unattended setup, check access to the exact HTTPS invitation URL before cloning. In a child process set `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, then run `git -c credential.interactive=never ls-remote --exit-code https://github.com/Seddik-Turki/minions.git refs/heads/codex/batch-reply-validator`. A commit and ref confirm that this Git client can read the tester branch. If the tester already has repository access, have them sign in privately through Git on that laptop and retry. For read-only testing of this private, personal-account repository, use the [Git bundle setup](#testing-from-a-git-bundle) below. Inviting a personal-repository collaborator grants write access. [GitHub repository permissions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository) An existing checkout can have its own credentials. Keep its remote URL private.
 
 ### Testing from an npm tarball
 
@@ -104,7 +104,7 @@ For this package path, run `npm install --offline --ignore-scripts --no-audit --
 
 ### Verify the installation in your host
 
-1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/seddik-degla-ai/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory.
+1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/Seddik-Turki/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory.
    If the user named a branch, check `git branch --show-current` in a candidate checkout. For a different branch, clone separately with `git clone --branch "<branch>" --single-branch <repository-url> "<stable-directory>"` so any ongoing work in the existing checkout stays in place. For a trial of the latest branch, compare `git rev-parse HEAD` with the commit from `git ls-remote --exit-code origin "refs/heads/<branch>"`. A local branch can have the expected name and still point to an earlier commit. If the commits differ, use a fresh branch clone in a stable directory. For both latest-branch and pinned trials, check `git status --porcelain` before reusing a checkout. If local changes affect the launcher, skills or other installation files, use a separate stable clone. A modified launcher still reports the release commit. For a pinned trial in the separate clone, use `git checkout --detach <requested-commit>` and confirm `git rev-parse HEAD` before running setup. Include the selected commit in the installation report.
    For a private HTTPS clone, Git alone is sufficient. The tester needs repository read access. Check the effective helper with `git config --show-scope --get-all credential.helper`. If Git opens an account chooser, select the account with access. If the chooser stalls, cancel the pending clone before retrying. When a saved sign-in exists but the terminal reports `could not read Username`, insert `-c credential.https://github.com.username=YOUR_LOGIN` immediately after `git` in both the clone and remote verification commands. Replace `YOUR_LOGIN` with the tester's GitHub username. The helper supplies the credential. If sign-in is needed, guide the tester through Git's private interactive prompt. Keep tokens out of URLs and chat.
    If this chat already exposes Minions’ `delegate`, check the existing connection before starting provider setup. In the intended project, create a temporary text file with a fresh random marker on line 2. Pass only its relative path in `files`, ask for the marker and its location, and set `nativeFallback: false`. Keep the marker out of the task text. Request the full receipt (`compact: false`). Verify the marker, filename and line against the file. Confirm that the serving attempt recorded a file-reading tool. OpenCode records `read` or `grep`; API workers record `read_file` or `search_text`. Remove the temporary file afterward. Check the launcher with `doctor --workspace "<project>"` from the requested checkout, and read `fallbackPolicy` from `sidekick://session/capabilities`. For a branch trial with an already-open host, save the full receipt JSON locally and run `node bin/free-sidekick.mjs runtime --compare HOST_JSON` in the selected checkout. If the receipt lacks `servingRuntime`, use the JSON from `sidekick://session/runtime` instead. If the fingerprints differ, compare the full host runtime report to see which files differ. The hashes cover the exact installed bytes. Older worktrees can retain CRLF where a fresh clone has LF at the same commit. Check the active launcher with doctor, register the intended checkout if needed, then reopen the host and repeat the comparison. Reopen the host after updating a server that predates the runtime resource. Once the runtime, registration and `FreeOnly` policy match the request, the successful file read verifies the setup. Report the serving route and finish there. A shell process can lack a credential available to the host.
@@ -174,7 +174,7 @@ To find out whether a new model suits your task, start with the suggested tasks 
 Run these commands inside Claude Code:
 
 ```text
-/plugin marketplace add seddik-degla-ai/minions
+/plugin marketplace add Seddik-Turki/minions
 /plugin install free-sidekick@free-sidekick
 ```
 
@@ -193,7 +193,7 @@ For a separate provider-key file, set `SIDEKICK_ENV_FILE` to its absolute path i
 ### Project install for Codex or Claude Code
 
 ```sh
-git clone --branch codex/batch-reply-validator --single-branch https://github.com/seddik-degla-ai/minions.git
+git clone --branch codex/batch-reply-validator --single-branch https://github.com/Seddik-Turki/minions.git
 cd minions
 git rev-parse HEAD
 node bin/free-sidekick.mjs install --workspace "/path/to/your/project" --fallback FreeOnly
