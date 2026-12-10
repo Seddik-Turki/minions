@@ -19643,6 +19643,27 @@ for attach_paths in (True, False):
     print(len(restored), sum(restored.values()))
 ```
 
+#### Can a worker distinguish a literal substring from a whole word?
+
+A live trial sent six synthetic ID/text pairs to the NVIDIA worker on `nvidia/nemotron-3-ultra-550b-a55b`. It read the capture and returned six valid JSON pairs with the correct IDs and Boolean types. Five verdicts agreed with a local case-insensitive substring search. The exception was ID 18: `The label says without fees.` contains the requested substring `without fee` even though the final word is plural. The worker returned false. It correctly rejected the intervening article, doubled space and newline in three other cases.
+
+The attempt used `read_file`, two requests, 1,325 input tokens and 574 output tokens, with complete recorded usage. The host graded the turn incorrect. This single trial used synthetic examples; the preceding full-inventory replies were simulated. For a literal scan the local predicate supplies both the answer and a way to score the worker. No matched direct-host usage measurement was taken.
+
+Replay the saved answer by ID from the package root:
+
+```python
+import json
+from pathlib import Path
+
+run = json.loads(Path("bench/receipts/literal-phrase-ids.json").read_bytes())
+source = json.loads(run["terminalOutput"])
+truth = {i: "without fee" in text.casefold() for i, text in source}
+rows = json.loads(run["answer"])
+assert all(type(i) is int and type(v) is bool for i, v in rows)
+assert len(rows) == len(truth) and dict(rows).keys() == truth.keys()
+assert [i for i, v in rows if v != truth[i]] == [18]
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.

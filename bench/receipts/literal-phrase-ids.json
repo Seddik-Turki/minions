@@ -1,0 +1,70 @@
+{
+  "task": "Read the capture as JSON. For every [id,text] return [id,boolean] for whether the decoded text contains the literal substring \"without fee\", ignoring case. Return only a JSON array. Preserve IDs. No prose.",
+  "terminalOutput": "[[71,\"Copies may circulate WITHOUT FEE.\"],[4,\"Copies may circulate without a fee.\"],[33,\"Two adjacent words: without\\nfee.\"],[18,\"The label says without fees.\"],[90,\"Permission without  fee requires approval.\"],[7,\"No phrase here.\"]]",
+  "expected": [
+    [
+      71,
+      true
+    ],
+    [
+      4,
+      false
+    ],
+    [
+      33,
+      false
+    ],
+    [
+      18,
+      true
+    ],
+    [
+      90,
+      false
+    ],
+    [
+      7,
+      false
+    ]
+  ],
+  "delegationId": "ad907a70-71ab-429e-abd5-f73184b674a2",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  "switched": false,
+  "answer": "[[71, true], [4, false], [33, false], [18, false], [90, false], [7, false]]",
+  "attempts": [
+    {
+      "delegationId": "ad907a70-71ab-429e-abd5-f73184b674a2",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "nvidia",
+      "route": "nemotron",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "requests": 2,
+      "inputTokens": 1325,
+      "outputTokens": 574,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 19328
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "delegationId": "ad907a70-71ab-429e-abd5-f73184b674a2",
+    "turn": 1,
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "taskKind": "terminal",
+    "verdict": "incorrect"
+  }
+}
