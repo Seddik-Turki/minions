@@ -75287,3 +75287,45 @@ print(dict(returns))
 print(example_returns.get("replaced"))
 print(dict(comment_status), comment_examples)
 ```
+
+## Can a Python implementation diff identify all of the typing stubs worth reviewing?
+
+None of the 27 pinned pip wheels contains a `.pyi` member under `pip/`. For a corpus with separately shipped type declarations, we compared two pinned NumPy source distributions. NumPy 2.1.3 contained 79 same-directory, same-stem `.pyi` and `.py` pairs under `numpy/`. Version 2.2.3 retained all 79 and contained 16 additional pairs.
+
+| Stub across the 79 retained paths | Implementation unchanged | Implementation changed |
+| --- | ---: | ---: |
+| Unchanged | 6 | 7 |
+| Changed | 17 | 49 |
+
+A coordinator dispatching typing review only for changed implementations would miss 17 of the 66 changed stubs among the retained pairs. For example, `numpy/_array_api_info.py` had identical bytes, while its stub changed the imports used for `Never` to a direct import from `typing_extensions`. A release reviewer can hash both files independently, assign the stub-only changes to the typing worker, and check newly paired paths separately. The comparison measures changed file bytes; it does not establish type-checker or runtime effects. It excludes stubs without a Python source sibling, including declarations for compiled modules.
+
+Run the following with the NumPy 2.1.3 and 2.2.3 PyPI source archives, in that order.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import sys
+import tarfile
+
+pins = ("aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+        "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
+snapshots = []
+for path, pin in zip(map(Path, sys.argv[1:]), pins, strict=True):
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    hashes = {}
+    with tarfile.open(path, "r:gz") as archive:
+        for item in archive:
+            member = item.name.partition("/")[2]
+            if item.isfile() and member.startswith("numpy/") and member.endswith((".pyi", ".py")):
+                assert member not in hashes
+                hashes[member] = sha256(archive.extractfile(item).read()).digest()
+    snapshots.append({p: (h, hashes[p[:-1]]) for p, h in hashes.items() if p.endswith(".pyi") and p[:-1] in hashes})
+before, after = snapshots
+counts, examples = Counter(), {}
+for p in sorted(before.keys() & after.keys()):
+    outcome = tuple(a != b for a, b in zip(before[p], after[p], strict=True))
+    counts[outcome] += 1
+    examples.setdefault(outcome, p)
+print(len(before), len(after), dict(counts), examples)
+```
