@@ -220,11 +220,13 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         for key in groups:
             if key not in sizes:
                 raise ValueError(f"Received group outside expected roster: {key!r}")
+        missing_by_group = {}
         for key, expected in sizes.items():
             counts = groups[key]
             missing = expected - sum(counts.values())
             if missing < 0:
                 raise ValueError(f"Received too many rows for roster group {key!r} (expected {expected})")
+            missing_by_group[key] = missing
             counts["unknown"] += missing
         expected_rows = sum(sizes.values())
     if expected_rows is not None:
@@ -241,6 +243,11 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         result["reviewRows"] = review_rows
     if indices:
         result["groups"] = [{"key": key, **summarize(groups[key], target_bps)} for key in sorted(groups)]
+        if sizes is not None:
+            for group in result["groups"]:
+                missing = missing_by_group[group["key"]]
+                group["receivedRows"] = group["rows"] - missing
+                group["missingRows"] = missing
     if decision_rows:
         summaries = result.get("groups", [result])
         unresolved = {g.get("key", ()) for g in summaries if g["verdict"] == "unresolved"}
@@ -261,6 +268,9 @@ def followup_plan(report, batch_cap=None):
                 "yesToPass": group["required"] - group["confirmedYes"],
                 "noToFail": group["upper"] - group["required"] + 1,
             }
+            if "missingRows" in group:
+                question["missingRows"] = group["missingRows"]
+                question["receivedUnknownRows"] = group["unknown"] - group["missingRows"]
             if batch_cap is not None:
                 question["nextBatchRows"] = min(batch_cap, question["yesToPass"], question["noToFail"])
             questions.append(question)

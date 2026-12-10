@@ -73416,3 +73416,47 @@ for key, values in sorted(groups.items()):
     shifts[sparse["verdict"], truth] += 1
 print(len(groups), missing, sorted(shifts.items()))
 ```
+
+## Which unresolved airport-days need another export?
+
+A missing flight record and a delivered record with a blank delay both widen the arrival-rate bounds. They call for different follow-ups: retrieve the absent record, or request evidence for the delivered flight. With a grouped schedule, `check-csv-joint-rate.py --plan-followup` reports `missingRows` and `receivedUnknownRows` for each unresolved group. These counts identify the kind of evidence to request. A roster of counts alone cannot name an omitted flight or guarantee its delay can be recovered.
+
+In a controlled export of the same flights, omit the blank-delay rows with even record IDs and deliver the rest. This leaves 4,681 records absent and 4,749 delivered without a delay. Only 41 airport-days need further evidence for the 80% target. Those days contain 496 omitted records and 476 delivered blanks. Run from the package root with the pinned flights CSV path as the first argument.
+
+```python
+import csv, io, runpy, sys
+from collections import Counter
+from pathlib import Path
+from hashlib import sha256
+
+source = Path(sys.argv[1])
+assert sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+tool = runpy.run_path("bench/check-csv-joint-rate.py")
+roster, omitted, blank = Counter(), Counter(), Counter()
+export = io.StringIO()
+writer = csv.writer(export)
+writer.writerow(["origin", "month", "day", "delay"])
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        key = tuple(row[f] for f in ("origin", "month", "day"))
+        roster[key] += 1
+        if not row["arr_delay"] and int(row["rownames"]) % 2 == 0:
+            omitted[key] += 1
+        else:
+            writer.writerow([*key, row["arr_delay"]])
+            blank[key] += int(not row["arr_delay"])
+export.seek(0)
+report = tool["audit"](export, [], 80, ["origin", "month", "day"],
+                       at_most=[("delay", "15")],
+                       expected_groups=[[list(k), n] for k, n in roster.items()])
+for group in report["groups"]:
+    key = group["key"]
+    assert group["missingRows"] == omitted[key]
+    assert group["receivedRows"] == roster[key] - omitted[key]
+    assert group["unknown"] == omitted[key] + blank[key]
+questions = tool["followup_plan"](report)["questions"]
+for q in questions:
+    assert (q["missingRows"], q["receivedUnknownRows"]) == (omitted[q["key"]], blank[q["key"]])
+print(len(questions), sum(omitted.values()), sum(blank.values()),
+      sum(q["missingRows"] for q in questions), sum(q["receivedUnknownRows"] for q in questions))
+```

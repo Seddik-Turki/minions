@@ -105,6 +105,15 @@ class JointRateTests(unittest.TestCase):
             with self.subTest(roster=invalid), self.assertRaises(ValueError):
                 run(invalid)
 
+    def test_followup_separates_absent_and_received_unknown(self):
+        report = audit(io.StringIO("g,a\nA,\nA,1\n"), [("a","1")], 75, ["g"],
+                       expected_groups=[[["A"], 4], [["B"], 1], [["C"], 0]])
+        self.assertEqual([(g["receivedRows"], g["missingRows"]) for g in report["groups"]],
+                         [(2, 2), (0, 1), (0, 0)])
+        questions = checker["followup_plan"](report)["questions"]
+        self.assertEqual([(q["key"], q["missingRows"], q["receivedUnknownRows"]) for q in questions],
+                         [(("A",), 2, 1), (("B",), 1, 0)])
+
     def test_single_column_blank_records(self):
         for newline in ("\n", "\r\n"):
             for empty in ("", '""'):
