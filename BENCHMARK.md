@@ -74308,3 +74308,52 @@ for mode in ("row IDs", "row gaps", "rebuild"):
 print(subprocess.check_output(["node","-e",counter,sys.argv[2]],
                               input=json.dumps(traffic).encode()).decode())
 ```
+
+## Which sensor candidate lists should a worker rebuild under a scan budget?
+
+A coordinator can choose separately for each of the 27 groups: send the target row gaps, or send the participant and feature and let the worker reconstruct the rows. With budget for 2,000 cell selections, the lowest combined request and reply cost among those two choices is 385 tokens. Six groups use reconstruction, the other 21 use gaps, and the plan uses 1,920 cell selections. Sending gaps for every group costs 578 tokens. The count replies and recovered decisions are identical under either choice for each group.
+
+| Cell budget | Groups rebuilt | Cells used | Minimum round-trip body tokens | Greedy tokens |
+| ---: | ---: | ---: | ---: | ---: |
+| 187 | 0 | 187 | 578 | 578 |
+| 500 | 1 | 481 | 532 | 532 |
+| 1,000 | 2 | 763 | 492 | 492 |
+| 2,000 | 6 | 1,920 | 385 | 385 |
+| 4,000 | 12 | 3,877 | 299 | 301 |
+| 8,621 | 27 | 8,621 | 189 | 189 |
+
+The budget charges one cell per explicit lookup or one per participant window scanned to select candidates. This assumes indexed access for explicit lookups and counts each feature scan independently. It does not price archive decompression or elapsed time. The exact calculation retains the best saving at every attainable scan cost. Greedy takes whole groups in descending order of token savings per extra cell and skips those that no longer fit. At 4,000 cells this leaves two tokens on the table. Continue the preceding replay with the same inputs.
+
+```python
+from fractions import Fraction
+
+keys = sorted(candidates)
+packets = {f"{i}/{mode}": [traffic[mode][i]] for i in range(len(keys))
+           for mode in ("row gaps", "rebuild", "rebuild replies")}
+lines = subprocess.check_output(["node","-e",counter,sys.argv[2]],
+                                input=json.dumps(packets).encode()).decode().splitlines()
+tokens = {line.rsplit(" ",1)[0]: int(line.rsplit(" ",1)[1]) for line in lines}
+base_cells = sum(map(len, candidates.values()))
+base_tokens = sum(tokens[f"{i}/row gaps"] + tokens[f"{i}/rebuild replies"] for i in range(len(keys)))
+items = [(sizes[key[0]] - len(candidates[key]), tokens[f"{i}/row gaps"] - tokens[f"{i}/rebuild"])
+         for i, key in enumerate(keys)]
+# For each attainable extra cell count keep the largest token saving and a witness.
+states = {0: (0, ())}
+for i, (extra, saving) in enumerate(items):
+    for spent, (saved, chosen) in list(states.items()):
+        cost = spent + extra
+        if cost not in states or states[cost][0] < saved + saving:
+            states[cost] = saved + saving, chosen + (i,)
+order = sorted(range(len(items)), key=lambda i: (-Fraction(items[i][1],items[i][0]), keys[i]))
+for budget in (187, 500, 1000, 2000, 4000, 8621):
+    spent, (saved, chosen) = max(((cost, state) for cost, state in states.items()
+                                  if base_cells + cost <= budget), key=lambda item: (item[1][0], -item[0]))
+    assert sum(items[i][0] for i in chosen) == spent and sum(items[i][1] for i in chosen) == saved
+    greedy_cells, greedy_tokens = base_cells, base_tokens
+    for i in order:
+        extra, saving = items[i]
+        if greedy_cells + extra <= budget:
+            greedy_cells += extra
+            greedy_tokens -= saving
+    print(budget, len(chosen), base_cells+spent, base_tokens-saved, greedy_tokens)
+```
