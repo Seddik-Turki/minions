@@ -59691,6 +59691,8 @@ Suppose a worker supplies the test split, a numbered feature column and the exac
 | Printed value, participant and activity | 1,533,204 | 120,063 |
 | Printed value and adjacent column's printed value | 1,603,766 | 49,501 |
 
+Use `python bench/survey-har-overlap.py ARCHIVE --find-feature-rows test 64 --printed-value=-1.0000000e+000` to list the 2,131 candidate rows in source order. The command matches the original token byte for byte. For instance, `--printed-value=-1` returns an empty list on this column even though it denotes the same number. Use the equals sign to pass a negative token as one command-line argument.
+
 The adjacent-column rule uses the next column except at the right edge, where it uses the previous one. It resolves 99,207 of the initially ambiguous citations. It still leaves 49,501 without a unique source row. A coordinator reopening an existing quote can enumerate candidates under its stated evidence. A worker producing a fresh citation can include the one-based row directly. Counts use the exact ASCII tokens shipped in the pinned test matrix and count each cell in a tied group once.
 
 Run with the outer UCI HAR ZIP as the sole argument:

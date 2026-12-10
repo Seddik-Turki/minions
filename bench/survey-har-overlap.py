@@ -219,6 +219,24 @@ def feature_cell(data, split, row_number, column):
     return dict(split=split, row=row_number, column=column, feature=names[column - 1], value=values[column - 1])
 
 
+def matching_feature_rows(data, split, column, printed_value):
+    if split not in ("train", "test"):
+        raise ValueError("Expected train or test for feature row lookup")
+    names = feature_names(data)
+    if not 1 <= column <= len(names):
+        raise ValueError(f"Expected a one-based feature column between 1 and {len(names)}")
+    rows = []
+    token = printed_value.encode("ascii")
+    with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
+        for index, line in enumerate(source, 1):
+            cells = line.split()
+            if len(cells) != len(names):
+                raise ValueError(f"Feature count differs from dictionary at {split} row {index}")
+            if cells[column - 1] == token:
+                rows.append(index)
+    return dict(split=split, column=column, feature=names[column - 1], value=printed_value, rows=rows)
+
+
 def finite_decimal(token):
     try:
         value = Decimal(token)
@@ -439,6 +457,10 @@ def main():
                          help="show test values outside training ranges and their first training witnesses")
     lookups.add_argument("--feature-maximum", nargs=2, metavar=("SPLIT", "ROW"),
                          help="return every maximum-magnitude feature and the lowest tied column")
+    lookups.add_argument("--find-feature-rows", nargs=2, metavar=("SPLIT", "COLUMN"),
+                         help="find one-based rows containing the exact printed value in a numbered column")
+    parser.add_argument("--printed-value", metavar="TEXT",
+                        help="with --find-feature-rows, match this exact ASCII token (use = for negative exponents)")
     lookups.add_argument("--feature-cell", nargs=3, metavar=("SPLIT", "ROW", "COLUMN"),
                          help="reopen a one-based matrix cell with its feature label and original value text")
     lookups.add_argument("--feature-values", nargs=3, metavar=("SPLIT", "ROW", "NAME"),
@@ -454,8 +476,10 @@ def main():
         parser.error("--individual-review-budget requires --centroid-errors and a nonnegative budget")
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
+    if (args.printed_value is not None) != bool(args.find_feature_rows):
+        parser.error("--find-feature-rows and --printed-value must be used together")
     lookup = args.feature_cell or args.feature_values or args.feature_interval or args.feature_maximum
-    if (lookup or args.gravity_sign_changes or args.split_manifest or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
+    if (lookup or args.find_feature_rows or args.gravity_sign_changes or args.split_manifest or args.feature_changes or args.training_range_exceptions is not None) and any((args.centroid_errors, args.review_rows, args.centroid,
                                     args.label_lookup, args.balanced_review)):
         parser.error("Feature lookups must run standalone" if not args.split_manifest else "--split-manifest must run standalone")
     if args.centroid_errors and (args.review_rows or args.centroid or args.label_lookup or args.balanced_review):
@@ -484,6 +508,14 @@ def main():
         if args.training_range_exceptions is not None:
             try:
                 result = training_range_exceptions(data, *args.training_range_exceptions)
+            except (ValueError, KeyError) as error:
+                parser.error(str(error))
+            print(json.dumps(result))
+            return
+        if args.find_feature_rows:
+            split, column = args.find_feature_rows
+            try:
+                result = matching_feature_rows(data, split, int(column), args.printed_value)
             except (ValueError, KeyError) as error:
                 parser.error(str(error))
             print(json.dumps(result))
