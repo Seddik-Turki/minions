@@ -81782,3 +81782,44 @@ for k in (2,3):
     print(k,total,percentile(50),percentile(95),distribution[len(paths)],
           sum(count for size,count in distribution.items() if size <= 7))
 ```
+
+#### When are complementary digest groups worth sending?
+
+For each of the 13 index bits, also hash the ordered digests of files where the bit is zero. If that group is unchanged, every changed index must have the bit set. Intersect these required bits with the possible bits from the original checks. The added 13 hashes cost 416 raw reply bytes, so they reduce total traffic only if they remove more than 13 candidates from the follow-up. Both policies include a full inventory root to verify reconstruction.
+
+For the observed NumPy changes at 1, 8 and 11 there are no common set bits. All seven candidates survive and total reply bytes rise from 672 to 1,088. For the distinct scenario of exactly two adjacent changed paths in the sorted roster, the extra hashes reduce total reply bytes on 4,494 of 4,856 pairs, tie on 200, and cost more on 162. Adjacency alone is no guarantee: at the binary boundary 4,095/4,096, every file remains a candidate. These counts weight each adjacent pair once, assume unchanged ordering and exclude request traffic. Continue the overlapping-group replay.
+
+```python
+from collections import Counter
+n = len(paths)
+bits = n.bit_length()
+def zero_checks(values):
+    return [root(d for i,d in enumerate(values,1) if not i & (1 << b)) for b in range(bits)]
+
+old_zero = zero_checks(baseline)
+def compare(values):
+    upper = locate(values)
+    lower = sum(1 << b for b,(a,z) in enumerate(zip(old_zero,zero_checks(values),strict=True)) if a == z)
+    ids = [i for i in range(1,n+1) if (i | upper) == upper and (i & lower) == lower]
+    trial = baseline.copy()
+    for i in ids:
+        trial[i-1] = values[i-1]
+    assert root(trial) == root(values)
+    return len(ids),32*(1+2*bits+len(ids))
+print("release",compare(actual))
+outcomes = Counter()
+for i in range(1,n):
+    upper,lower = i | (i+1), i & (i+1)
+    candidates = [j for j in range(1,min(n,upper)+1) if j | upper == upper]
+    paired = sum(j & lower == lower for j in candidates)
+    saving = len(candidates)-paired-bits
+    outcomes["smaller" if saving>0 else "larger" if saving<0 else "equal"] += 1
+print("adjacent pairs",outcomes)
+for i in (1,3071,4095):
+    values = baseline.copy()
+    for j in (i,i+1):
+        values[j-1] = hashlib.sha256(b"edited"+values[j-1]).digest()
+    print(i,i+1,compare(values))
+assert compare(actual) == (7,1088)
+assert outcomes == {"smaller":4494,"equal":200,"larger":162}
+```
