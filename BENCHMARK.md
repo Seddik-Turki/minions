@@ -76315,6 +76315,14 @@ For the same 2013 JFK and Newark data, compare two reply formats. A per-replicat
 
 The two daily replies cost 4,147 and 4,117 bytes, or 8,264 bytes together. For replicate IDs starting at zero in order, 160 paired replicates cost 8,226 reply bytes. The 161st takes the cumulative size to 8,279 bytes, making the daily export smaller from that point onward. At 1,024 replicates the per-replicate replies total 53,835 bytes in 2,048 messages. This crossing applies to these exact packet layouts and counts one final LF per compact JSON body. It excludes requests, envelopes, computation and tokens. The daily alternative also requires permission to share each day's aggregate and capacity for a larger single reply.
 
+From the package root, each airport worker can emit its measured daily packet with Python's standard library. The coordinator needs both packets and NumPy (tested with 2.1.3 and 2.2.3). It checks the pinned contents and date order before computing the 26th and 999th sorted differences as exact fractions of a minute. Either packet order works.
+
+```sh
+python bench/replay-airport-bootstrap.py export flights.csv JFK > jfk.json
+python bench/replay-airport-bootstrap.py export flights.csv EWR > ewr.json
+python bench/replay-airport-bootstrap.py combine jfk.json ewr.json
+```
+
 Run after the paired-day replay above with its pinned CSV and sampling configuration.
 
 ```python
