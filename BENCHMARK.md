@@ -19289,6 +19289,58 @@ for archive, sha in pins:
     print(report["id"], len(actual), report["unpackedSize"], len(top), len(installs), len(nested), nested[:1])
 ```
 
+#### How much bundled code needs another review when npm updates?
+
+Suppose a release worker has already reviewed the regular files shipped inside each bundled package. Across npm 11.0.0 and 11.1.0, all 209 installation paths survive. At 204 paths, the declared name and version stayed the same and every owned file had identical relative path, contents and permission mode. All five version changes had file changes. A coordinator with a verified prior inventory could therefore send five package directories for inspection. Across their 49 distinct relative paths (counted separately per installation), 18 changed, including added or removed files.
+
+| Bundled package | Paths across both releases | Changed paths |
+| --- | ---: | ---: |
+| @npmcli/config | 15 | 2 |
+| @npmcli/package-json | 10 | 4 |
+| @sigstore/protobuf-specs | 14 | 7 |
+| chalk | 7 | 3 |
+| spdx-license-ids | 3 | 2 |
+
+Version-based selection happened to identify every changed installation in this release pair. Reusing a verdict on file contents requires checking the contents it covered. A verdict that depends on resolved dependencies also requires checking those dependencies. The replay assigns each file to its nearest installed package root so nested copies are counted once. Pass the two pinned archive paths in release order.
+
+```python
+import hashlib, json, re, sys, tarfile
+from collections import Counter
+from pathlib import Path
+
+def inventory(archive, pin):
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == pin
+    files = {}
+    with tarfile.open(archive) as tar:
+        for member in tar:
+            if member.name.startswith("package/node_modules/"):
+                assert member.isfile() and member.name not in files
+                files[member.name] = (member.mode, tar.extractfile(member).read())
+    roots = {p.removesuffix("/package.json") for p in files if re.fullmatch(
+        r"package/node_modules/(?:.*/node_modules/)?(?:@[^/]+/)?[^/]+/package\.json", p)}
+    owned = {root: {} for root in roots}
+    for path, value in files.items():
+        owner = next(parent.as_posix() for parent in Path(path).parents if parent.as_posix() in roots)
+        owned[owner][path[len(owner)+1:]] = value
+    result = {}
+    for root, contents in owned.items():
+        manifest = json.loads(contents["package.json"][1])
+        result[root] = ((manifest["name"], manifest["version"]), contents)
+    return result
+
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+old, new = [inventory(Path(p), pin) for p, pin in zip(sys.argv[1:], pins, strict=True)]
+counts = Counter()
+for root in sorted(old.keys() & new.keys()):
+    (a, before), (b, after) = old[root], new[root]
+    counts[a == b, before == after] += 1
+    if before != after:
+        paths = before.keys() | after.keys()
+        print(root, len(paths), sum(before.get(p) != after.get(p) for p in paths))
+print(len(old.keys()-new.keys()), len(new.keys()-old.keys()), sorted(counts.items()))
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
