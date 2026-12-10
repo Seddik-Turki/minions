@@ -52293,6 +52293,71 @@ print("exact mixed", len(body), count, sum(isinstance(v[0],list) for v in hybrid
 assert (len(body), count) == (3297, 616)
 ```
 
+#### How should a coordinator spend a fixed byte budget across update weeks?
+
+A separate range limit for every week spends the same effort on sparse and dense weeks. Instead give the whole routing index one byte cap. For each week, offer the literal position list and each of the largest-gap range covers from the preceding replay. Minimize total worker reads subject to the serialized index fitting the cap.
+
+| Index cap (bytes) | Bytes used | Worker reads | Empty reads |
+| ---: | ---: | ---: | ---: |
+| 2,555 | 2,555 | 6,420 | 5,804 |
+| 2,788 | 2,788 | 1,940 | 1,324 |
+| 3,000 | 3,000 | 960 | 344 |
+| 3,200 | 3,199 | 647 | 31 |
+| 3,296 | 3,289 | 617 | 1 |
+| 3,297 | 3,297 | 616 | 0 |
+
+At the same 2,788 bytes used by the one-range-per-week policy, allocating space across weeks cut worker reads from 7,936 to **1,940**. At 3,000 bytes it cost 344 empty reads to recover all 6,397 IDs. The dynamic program retains only plans for which no smaller plan already has as few reads. These minima apply to the listed weekly encodings. Other gap choices or wire formats could give a different tradeoff.
+
+Continue the preceding replay. Each selected index is serialized and decoded before comparing the returned event IDs in all 115 weeks.
+
+```python
+def expand(entry):
+    if isinstance(entry[0], int):
+        return entry
+    return [i for a,b in entry for i in range(a,b+1)]
+
+options = {}
+for end, rows in sorted(weeks.items()):
+    ids = sorted({positions[day] for day, _ in rows})
+    runs = intervals(ids, len(ids))
+    choices = [ids] + [intervals(ids, k) for k in range(1, len(runs)+1)]
+    options[end.isoformat()] = choices
+
+# Null placeholders allow the fixed JSON object overhead to be counted once.
+overhead = len(encode(dict.fromkeys(options))) - 4 * len(options)
+states = {overhead: (0, ())}
+for choices in options.values():
+    next_states = {}
+    for j, entry in enumerate(choices):
+        width = len(encode(entry)) - 1
+        count = len(expand(entry))
+        for used, (reads, path) in states.items():
+            size = used + width
+            if size <= 3297 and (size not in next_states or reads+count < next_states[size][0]):
+                next_states[size] = (reads+count, path+(j,))
+    states = {}
+    best = float("inf")
+    for size, value in sorted(next_states.items()):
+        if value[0] < best:
+            states[size] = value
+            best = value[0]
+
+for cap in (min(states), 2788, 3000, 3200, 3296, 3297):
+    size = max(s for s in states if s <= cap)
+    reads, path = states[size]
+    body = encode({label: choices[j] for (label,choices),j in zip(options.items(),path,strict=True)})
+    assert len(body) == size
+    observed = 0
+    for label, entry in json.loads(body).items():
+        end = datetime.fromisoformat(label).date()
+        selected = expand(entry)
+        rows = {i for n in selected for day,i in workers[roster[n]] if end-timedelta(days=6) <= day <= end}
+        assert rows == {i for _,i in weeks[end]}
+        observed += len(selected)
+    assert observed == reads
+    print(cap, size, reads)
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
