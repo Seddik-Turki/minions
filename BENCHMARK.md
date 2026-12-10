@@ -11464,6 +11464,73 @@ for threshold in (100, 150, 200):
     print(threshold, false_yes, false_no, rejected, first)
 ```
 
+### Can a coordinator reopen a saved study after the benchmark grows?
+
+For each of the 247 section links in `b9fc8c88`, check its original heading line and SHA-256 against the 371 sections in `5a4f08a1`. Six still opened directly. Another 238 had byte-identical text at a different line. The remaining three digests had no match. For example, the section starting at line 98 moved to line 200 with digest `fc31bec72164235f0f7ff236468ea39a1ca2b28b9d259541433a0d282315e83f`. A coordinator with a saved digest could therefore recover the exact text of 244 of the 247 sections across these revisions.
+
+Run from a Git checkout containing both commits. The replay reads the stored LF blobs and checks every old digest against the shipped lookup on a disposable copy of the target revision.
+
+```python
+import hashlib, json, re, subprocess, tempfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+old = 'b9fc8c8855757035ca848e3a4f1db4311b86c2f3'
+new = '5a4f08a17a961ac25f4e4e4c78b220f3785c504c'
+def blob(rev, name):
+    return subprocess.check_output(['git', 'show', rev + ':' + name])
+def sections(data):
+    fence = None
+    starts = []
+    lines = data.split(b'\n')
+    for i, line in enumerate(lines):
+        mark = re.match(rb'^ {0,3}(`{3,}|~{3,})(.*)$', line)
+        if fence:
+            if mark and mark[1].startswith(fence) and not mark[2].strip():
+                fence = None
+        elif mark:
+            fence = mark[1]
+        elif re.match(rb'^ {0,3}#{1,6}\s+\S', line):
+            starts.append(i)
+    return {a+1: hashlib.sha256(b'\n'.join(lines[a:b]) + (b'\n' if b < len(lines) else b'')).hexdigest()
+            for a, b in zip(starts, starts[1:] + [len(lines)])}
+before = sections(blob(old, 'BENCHMARK.md'))
+target = blob(new, 'BENCHMARK.md')
+after = sections(target)
+locations = defaultdict(list)
+for line, digest in after.items():
+    locations[digest].append(line)
+counts = Counter()
+example = None
+for line, digest in before.items():
+    if after.get(line) == digest:
+        counts['direct'] += 1
+    elif locations[digest]:
+        counts['moved'] += 1
+        if example is None:
+            example = (line, locations[digest], digest)
+    else:
+        counts['absent'] += 1
+print(len(before), len(after), dict(counts), example)
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / 'bin').mkdir()
+    (root / 'BENCHMARK.md').write_bytes(target)
+    (root / 'bin/research.mjs').write_bytes(blob(new, 'bin/research.mjs'))
+    script = """
+import {locateSections} from './bin/research.mjs';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+for (const [digest, lines] of JSON.parse(readFileSync(0,'utf8'))) {
+  const found = await locateSections(digest);
+  assert.deepEqual(found.map(hit => hit.line),lines);
+}
+"""
+    cases = [[digest, locations[digest]] for digest in sorted(set(before.values()))]
+    subprocess.run(['node','--input-type=module','-e',script], cwd=root,
+                   input=json.dumps(cases), text=True, check=True)
+```
+
 ### How large should a research search page be?
 
 A coordinator looking for the first few eligible studies can stop after the page containing the last heading it needs. On an LF export of commit `617410bf`, searching for `worker` with a 4,096-byte section cap yielded 133 headings in source order. All four page sizes returned exactly the same lines. Each table cell counts cumulative request and reply body tokens up to the indicated heading.
