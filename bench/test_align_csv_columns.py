@@ -54,3 +54,18 @@ class ColumnAlignmentTests(unittest.TestCase):
                     "p,b,a,b\nq,b,a,b\n"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 apply(bad)
+
+    def test_infer_last_with_interleaved_groups(self):
+        ref = {"s": list("xxxzz")}
+        received = {"s": list("zxzxx")}
+        report = tool["align"](ref, received)
+        plan, values = tool["select_next"](ref, report, io.StringIO("p,a,b,b,,y\n"), infer_last=True)
+        self.assertEqual(plan["receivedPositions"], [1, 2, 4])
+        def apply(reply):
+            return tool["apply_reply"](ref, received, report, plan, values, io.StringIO(reply))
+        expected = tool["align"]({**ref, "p": values}, {**received, "p": ["y","b","","a","b"]})
+        self.assertEqual(apply("p,y,b,a\n"), expected)
+        self.assertEqual(expected["ambiguousGroups"], [{"received":[2,5], "reference":[2,3]}])
+        for bad in ("p,y,a,a\n", "p,q,b,a\n", "p,y,b\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                apply(bad)

@@ -54,7 +54,7 @@ def align(reference, received):
     return {"rows": len(reference), "receivedToReference": mapping, "ambiguousGroups": ambiguous}
 
 
-def select_next(reference, report, stream):
+def select_next(reference, report, stream, *, infer_last=False):
     """Maximize newly distinguished pairs, using file order to break ties."""
     best = best_values = None
     width = len(report["receivedToReference"])
@@ -70,7 +70,8 @@ def select_next(reference, report, stream):
             sizes = Counter(values[i-1] for i in columns)
             if len(sizes) > 1:
                 separated += (len(columns)**2 - sum(n*n for n in sizes.values())) // 2
-                positions.extend(group["received"])
+                slots = group["received"]
+                positions.extend(slots[:-1] if infer_last else slots)
         if separated and (best is None or separated > best["separatedPairs"]):
             best = {"rowId": row_id, "receivedPositions": sorted(positions), "separatedPairs": separated}
             best_values = values
@@ -93,13 +94,20 @@ def apply_reply(reference, received, report, plan, values, stream):
 
     # Resolved positions and constant groups need no worker lookup.
     row = [values[col-1] if col is not None else None for col in report["receivedToReference"]]
-    for group in report["ambiguousGroups"]:
-        first, *rest = group["reference"]
-        if all(values[col-1] == values[first-1] for col in rest):
-            for pos in group["received"]:
-                row[pos-1] = values[first-1]
     for pos, answer in zip(wanted, answers, strict=True):
         row[pos-1] = answer
+    for group in report["ambiguousGroups"]:
+        slots = group["received"]
+        missing = [pos for pos in slots if row[pos-1] is None]
+        if not missing:
+            continue
+        remaining = Counter(values[col-1] for col in group["reference"])
+        remaining.subtract(row[pos-1] for pos in slots if row[pos-1] is not None)
+        if min(remaining.values()) < 0 or len(+remaining) != 1:
+            raise ValueError("Reply values do not fit the selected column group")
+        inferred = next(iter(+remaining))
+        for pos in missing:
+            row[pos-1] = inferred
     return align({**reference, row_id: values}, {**received, row_id: row})
 
 
@@ -109,7 +117,11 @@ if __name__ == "__main__":
     parser.add_argument("received")
     parser.add_argument("--plan-next", metavar="CANDIDATES", help="Choose a discriminating row from reference-order CSV")
     parser.add_argument("--reply", metavar="CSV", help="Apply the selected row's values in requested position order")
+    parser.add_argument("--infer-last", action="store_true",
+                        help="Infer the last value in each split group assuming a fixed column permutation")
     args = parser.parse_args()
+    if args.infer_last and args.plan_next is None:
+        parser.error("--infer-last requires --plan-next")
     if args.reply is not None and args.plan_next is None:
         parser.error("--reply requires --plan-next")
     try:
@@ -120,7 +132,7 @@ if __name__ == "__main__":
         report = align(reference, received)
         if args.plan_next is not None:
             with open(args.plan_next, encoding="utf-8-sig", newline="") as candidates:
-                plan, values = select_next(reference, report, candidates)
+                plan, values = select_next(reference, report, candidates, infer_last=args.infer_last)
             if args.reply is None:
                 report["nextProbe"] = plan
             else:
