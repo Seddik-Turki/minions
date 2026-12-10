@@ -46616,6 +46616,52 @@ for cap in (10, 32, 33, 50, 100, 500):
     print(cap, len(pages), (len(ordered) + cap - 1) // cap, min(map(len, pages)), max(map(len, pages)))
 ```
 
+### Can monthly workers share one update cursor after a partial scan?
+
+A coordinator reading the pinned earthquake export asks each occurrence-month worker for its first page in ascending `(updated, id)` order. Each worker has a valid cursor for its own partition. Persisting only the furthest cursor across unfinished workers can discard unread rows after a restart. Persisting only the earliest is sufficient for coverage here, but requires deduplicating previously received rows.
+
+| Records allowed per worker on the first request | Unfinished workers | IDs already received | Unread IDs lost using the furthest cursor | Previously received IDs replayed using the earliest cursor |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 12 | 120 | 5,533 | 110 |
+| 50 | 12 | 600 | 5,093 | 550 |
+| 100 | 12 | 1,200 | 4,543 | 1,100 |
+| 500 | 8 | 5,892 | 450 | 3,500 |
+
+At a page size of 100, January held the earliest cursor and December the furthest. The first unread row lost on resuming every worker from December's position was `us6000m24p`, updated March 9, 2024 at 21:39:41.040 UTC. Saving a cursor per unfinished month recovered exactly the outstanding set with zero repeated IDs at all four limits. The trial assumes durable first-page results, known partition completion, and a fixed snapshot. Counts cover records revisited across the entire resumed scan.
+
+Continue the preceding update-since scan using its parsed `records` list.
+
+```python
+from bisect import bisect_right
+from collections import defaultdict
+partitions = defaultdict(list)
+for key, occurred, updated in records:
+    partitions[occurred.strftime("%Y-%m")].append((updated, key))
+for rows in partitions.values():
+    rows.sort()
+
+observed = []
+for cap in (10, 50, 100, 500):
+    first = {m: rows[:cap] for m, rows in partitions.items()}
+    pending = {m for m in first if len(first[m]) < len(partitions[m])}
+    seen = {row for rows in first.values() for row in rows}
+    truth = {row for rows in partitions.values() for row in rows}
+    remaining = truth - seen
+    cursors = {m: first[m][-1] for m in pending}
+    def resume(positions):
+        return {row for m in pending for row in partitions[m][bisect_right(partitions[m], positions[m]):]}
+    assert resume(cursors) == remaining
+    fast = resume(dict.fromkeys(pending, max(cursors.values())))
+    slow = resume(dict.fromkeys(pending, min(cursors.values())))
+    assert not (fast & seen) and seen | slow == truth
+    observed.append((cap, len(pending), len(seen), len(remaining-fast), len(slow & seen)))
+    print(observed[-1])
+    if cap == 100:
+        print("first skipped", min(remaining-fast), "cursor owners", min(cursors,key=cursors.get),max(cursors,key=cursors.get))
+assert observed == [(10,12,120,5533,110), (50,12,600,5093,550),
+                    (100,12,1200,4543,1100), (500,8,5892,450,3500)]
+```
+
 #### Does receiving 95 percent of event rows finish 95 percent of daily reports?
 
 Consider an offline replay that delivers each of the 6,397 archived row versions once, at its recorded last-update timestamp. Each worker owns one UTC occurrence date. A daily report is complete when every archived row for that date has arrived. With a **79-day wait after the end of each event day**, workers received 6,082 rows (95.1%) and completed only **182 of 366 reports (49.7%)**. The smallest whole-day wait that completed at least 95% of daily reports was **716 days**: 354 reports were complete, with 13 versions still outstanding across the other 12.
