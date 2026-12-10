@@ -75163,6 +75163,10 @@ A worker given an exact wheel, member path, class name and method name still fac
 
 In pip 20.0, `PackageFinder.search_scope` in `pip/_internal/index.py` has a getter at line 672 and a setter at line 677. The decorators distinguish them. In pip 22.0, two declarations of `Lines.__getitem__` in `pip/_vendor/rich/containers.py` both carry `@overload` and take two positional arguments. Line 79 annotates the index as `int` and line 83 as `slice`. A coordinator can request the argument annotation for this ambiguity. A source line or excerpt remains necessary if the available fields still tie on another archive.
 
+**Reopening by declaration order.** We followed the 1,876 method occurrences that had a same-name sibling in the old wheel and a subsequent release in the study. For 1,835, the same decorator and argument syntax remained at the same ordinal within the file, class and method name. None survived at a different ordinal. For 26, the old ordinal was outside the new list. The remaining 15 still had a declaration at that position, but its lexical identity had changed. In 14 the argument syntax changed and in one the decorators changed.
+
+For example, the second `PackageFinder.search_scope` declaration remained a setter from pip 21.1 to 21.2. It moved from line 670 to 653 and gained the `SearchScope` annotation on its argument. An ordinal finds a candidate for the new citation. A worker asked to verify the old signature must also check the declaration itself. This comparison requires the old file path and class name to match exactly. It does not infer renames or runtime behavior.
+
 The replay counts each definition directly inside a module-level class once per wheel, including vendored code. Run it from the package root with the pinned wheel directory as its argument.
 
 ```python
@@ -75178,7 +75182,9 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 directory = Path(sys.argv[1])
 totals, first = Counter(), {}
 cache = {}
-for name in sorted(pins):
+previous, ordinal_counts, ordinal_examples = {}, Counter(), {}
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')))):
+    current = defaultdict(list)
     wheel = directory / name
     assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
     with ZipFile(wheel) as archive:
@@ -75198,6 +75204,8 @@ for name in sorted(pins):
                                 methods.append((cls.name, f.name, decorators, args, f.lineno))
                 cache[digest] = methods
             methods = cache[digest]
+            for row in methods:
+                current[(path,) + row[:2]].append(row)
             totals["definitions"] += len(methods)
             for width, label in ((2, "name"), (3, "decorators"), (4, "decoratorsAndArgs")):
                 groups = defaultdict(list)
@@ -75208,6 +75216,24 @@ for name in sorted(pins):
                         totals[label, "groups"] += 1
                         totals[label, "definitions"] += len(lines)
                         first.setdefault(label, (name, path, key[:2], lines))
+    if previous:
+        for key, old in previous.items():
+            if len(old) < 2:
+                continue
+            new = current.get(key, [])
+            new_index = {row[2:4]: i for i, row in enumerate(new)}
+            assert len(new_index) == len(new)
+            for i, row in enumerate(old):
+                identity = row[2:4]
+                j = new_index.get(identity)
+                outcome = ("same slot" if j == i else "moved") if j is not None else "absent"
+                if j is None and i < len(new):
+                    ordinal_counts["changed decorators" if old[i][2] != new[i][2] else "changed arguments"] += 1
+                slot = "in range" if i < len(new) else "out of range"
+                ordinal_counts[outcome, slot] += 1
+                ordinal_examples.setdefault((outcome, slot), (prior, name, key, i+1, j+1 if j is not None else None))
+    previous, prior = current, name
+print(dict(ordinal_counts), ordinal_examples)
 print(dict(totals))
 print(first)
 ```
