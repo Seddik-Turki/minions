@@ -11853,6 +11853,49 @@ hist_bytes = sum(len(wire(sorted([r, h, n] for r, counts in group.items() for h,
 print(hist_bytes)
 ```
 
+### Does balancing transit trips also balance the stop-time rows a worker reads?
+
+The same 17,922 active trips account for 438,074 rows in `stop_times.txt`. If each worker receives all the selected stop-time rows for its routes, the trip-balanced plan gives workers almost equal trip counts but assigns between 102,226 and 115,106 rows to a worker. To plan for per-row work, count the rows per route first and use those counts as the weights.
+
+| Whole-route assignment | Largest trip count | Largest stop-time row count |
+| --- | ---: | ---: |
+| Greedy by trip count | 4,481 | 115,106 |
+| Greedy by stop-time row count | 4,741 | 109,529 |
+| Row-weighted plan with five route swaps | 4,860 | 109,519 |
+
+The last plan reaches the minimum possible peak row count. Distributing 438,074 integer rows over four workers requires at least one to receive 109,519. The workers retain 46, 46, 46 and 45 whole routes, so a single missing reply still leaves at least 137 routes fully answerable. The tradeoff is visible in the trip column for a worker that also does per-trip processing. These loads assume partitioned input or a dispatcher. Four workers independently scanning the entire compressed feed would each incur a full scan, and obtaining exact route weights itself requires reading the stop-time rows or reusing a prior count for the same snapshot.
+
+Continue the preceding replay. The five swaps below are a witness for this feed and date. Recomputing the loads from the resulting ownership map checks the bound directly.
+
+```python
+stop_rows = Counter()
+with zipfile.ZipFile(feed) as z:
+    for row in rows("stop_times"):
+        trip = row["trip_id"]
+        if trip in trips:
+            stop_rows[trips[trip]] += 1
+assert stop_rows.keys() == roster.keys()
+row_owner, row_load = {}, [0] * 4
+for route in sorted(stop_rows, key=lambda r: (-stop_rows[r], r)):
+    w = min(range(4), key=row_load.__getitem__)
+    row_owner[route] = w
+    row_load[w] += stop_rows[route]
+
+def totals(assignment, weights):
+    return [sum(weights[r] for r, w in assignment.items() if w == i) for i in range(4)]
+
+for assignment in (owners, row_owner):
+    print(totals(assignment, roster), totals(assignment, stop_rows), sorted(Counter(assignment.values()).items()))
+print(stop_rows.total(), (stop_rows.total()+3)//4)
+
+for a, b in [("11", "134"), ("19", "441"), ("7", "83"), ("119", "40"), ("424", "CR-Needham")]:
+    row_owner[a], row_owner[b] = row_owner[b], row_owner[a]
+final = totals(row_owner, stop_rows)
+assert row_owner.keys() == roster.keys() and sum(final) == stop_rows.total()
+assert max(final) == (stop_rows.total() + 3) // 4
+print(final, totals(row_owner, roster))
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
