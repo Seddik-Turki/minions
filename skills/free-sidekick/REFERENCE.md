@@ -1331,6 +1331,21 @@ When a merge duplicates records, group each input by the proposed key locally. F
 
 When a child row determines whether its parent contributes to a total, identify qualifying parent IDs first. Check the sum against those parent records. Two different parents can have equal measure values. For a worker-written query, supply the schema, dialect, matching rule and empty-result behavior. Run a fixture with repeated children, equal-valued parents and a near match excluded by the rule. In the SQLite label study, both candidate queries agreed on 190,632 labels, but a lowercase prefix separated them on five places. [Join totals](sidekick://benchmarks/topics/auditing-totals-after-joining-multilingual-labels) · [SQL repair fixture](sidekick://benchmarks/topics/testing-the-sql-repair-with-a-distinguishing-fixture)
 
+## Auditing timestamp pagination
+
+When a worker pages through a fixed export of updated records, agree on the snapshot, the timestamp column, a unique ID and the ordering of both fields. For update queries, use the revision timestamp. An earthquake's occurrence time can precede its latest catalog update by months. Save the last durably received timestamp and ID for each unfinished partition, preserving the source timestamp precision.
+
+From a scratch directory, save the packaged checker as a UTF-8 Python file. For a CSV with columns `updated` and `id`, run:
+
+```sh
+free-sidekick benchmarks read bench/audit-csv-cursor.py > audit-csv-cursor.py
+python audit-csv-cursor.py snapshot.csv --time-column updated --id-column id --page-size 100 --whole-groups
+```
+
+Inspect `skippedRecords` before accepting a timestamp-only cursor. Add `--list-skipped` if the reviewer needs the actual IDs. In the pinned 6,397-record earthquake export, strict timestamp-only paging skipped 263 IDs at this limit. Keeping timestamps and IDs together took 64 pages. A worker with access to the full snapshot could instead keep each equal-time group together in 67 pages. If `wholeGroups.pages` is null, at least one group exceeds the limit. That strategy requires a larger page or a source that supports a tie-breaker.
+
+This checker models a fixed export sorted by UTC timestamp and literal ID. For a live service, verify its ordering, supported cursor filters and behavior when records change during a scan.
+
 ## Reviewing ranked and paginated results
 
 Establish whether top N means exactly N records, all records tied at the boundary, or the first N distinct scores. Apply the eligibility filter before ranking. Keep the score alone in the ranking window when equal scores must share a rank. Use a stable ID for the final display order. Check membership by ID at a tied cutoff. [Top-N replay](sidekick://benchmarks/topics/reviewing-a-top-n-report-with-tied-values)
