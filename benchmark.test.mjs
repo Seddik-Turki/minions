@@ -1445,6 +1445,16 @@ test('provider modality lookup requires an explicit input and compares like-for-
   assert.equal(scanned.status,0,scanned.stderr);
   assert.deepEqual(JSON.parse(scanned.stdout).added[0].models,['updated']);
   assert.deepEqual(JSON.parse(scanned.stdout).inputModalities,['image']);
+  const selection=['--provider','example','--model-key','updated','--input-modality','image','--summary'];
+  const gained=JSON.parse(run(...selection,'--since-catalog','old').stdout).lookup;
+  assert.deepEqual(gained.previousModelInputs,['text']);
+  assert.deepEqual(gained.modelInputs,['image','text']);
+  const reversed=JSON.parse(execFileSync(process.execPath,[script,...selection,'--since-catalog','new','old'],{cwd:dir}));
+  assert.equal(reversed.removed.modelListings,1);
+  assert.deepEqual(reversed.lookup.previousModelInputs,['image','text']);
+  assert.deepEqual(reversed.lookup.modelInputs,['text']);
+  const same=JSON.parse(run(...selection,'--since-catalog','new').stdout);
+  assert.equal(Object.hasOwn(same.lookup,'previousModelInputs'),false);
   const unfiltered=JSON.parse(run('--summary').stdout);
   assert.equal(unfiltered.leads.modelListings,4);
   assert.equal(Object.hasOwn(unfiltered,'inputModalities'),false);

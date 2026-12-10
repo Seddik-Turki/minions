@@ -157,8 +157,14 @@ function survey(bytes, {registrySha256, known, includeIntegrated, excludeDepreca
     else if (Object.hasOwn(catalog,providerId)) status = 'no-eligible-listings';
     const lookup = {providerId, status};
     if (includeIntegrated) lookup.integratedProvider = known.has(providerId);
-    if (tokenBudget && modelKey !== undefined && Object.hasOwn(catalog, providerId) && Object.hasOwn(catalog[providerId].models, modelKey)) {
-      const limit = catalog[providerId].models[modelKey].limit;
+    const models = Object.hasOwn(catalog, providerId) ? catalog[providerId].models : {};
+    const scopedModel = modelKey !== undefined && Object.hasOwn(models, modelKey) ? models[modelKey] : undefined;
+    if (inputModalities.length && scopedModel) {
+      const types = scopedModel.modalities?.input;
+      lookup.modelInputs = Array.isArray(types) ? [...new Set(types.filter(type => typeof type === 'string'))].sort() : null;
+    }
+    if (tokenBudget && scopedModel) {
+      const limit = scopedModel.limit;
       lookup.modelLimits = {};
       for (const field of Object.keys(tokenBudget)) {
         const value = limit?.[field];
@@ -167,7 +173,6 @@ function survey(bytes, {registrySha256, known, includeIntegrated, excludeDepreca
     }
     if (status === 'no-eligible-listings') {
       const listings = Object.values(catalog[providerId].models);
-      const models = catalog[providerId].models;
       const scoped = modelKey === undefined ? {} : {
         modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [], allPricesZero, inputModalities)
       };
@@ -202,17 +207,21 @@ function difference(left, right) {
 
 function compareSurveys(current, previous) {
   const {leads, modelUpdateDates, ...summary} = current;
-  if (current.tokenBudget && current.modelKey !== undefined && (current.lookup || current.lookups)) {
-    const prior = new Map((previous.lookups ?? [previous.lookup]).map(row => [row.providerId, row.modelLimits ?? null]));
-    const withPreviousLimits = row => {
-      const before = prior.get(row.providerId);
+  if ((current.tokenBudget || current.inputModalities) && current.modelKey !== undefined && (current.lookup || current.lookups)) {
+    const prior = new Map((previous.lookups ?? [previous.lookup]).map(row => [row.providerId, row]));
+    const withPreviousValues = row => {
+      const old = prior.get(row.providerId);
+      if (JSON.stringify(old.modelInputs) !== JSON.stringify(row.modelInputs))
+        row = {...row, previousModelInputs:old.modelInputs ?? null};
+      if (!current.tokenBudget) return row;
+      const before = old.modelLimits ?? null;
       const after = row.modelLimits ?? null;
       const changed = Boolean(before) !== Boolean(after) ||
         Object.keys(current.tokenBudget).some(field => before?.[field] !== after?.[field]);
       return changed ? {...row, previousModelLimits:before} : row;
     };
-    if (current.lookup) summary.lookup = withPreviousLimits(current.lookup);
-    else summary.lookups = current.lookups.map(withPreviousLimits);
+    if (current.lookup) summary.lookup = withPreviousValues(current.lookup);
+    else summary.lookups = current.lookups.map(withPreviousValues);
   }
   let updated;
   if (modelUpdateDates) {
