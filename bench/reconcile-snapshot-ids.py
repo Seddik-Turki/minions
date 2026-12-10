@@ -1,6 +1,8 @@
 """Reconcile disjoint owner ID lists against a snapshot-specific count index."""
 import argparse
+import hashlib
 import json
+import re
 from pathlib import Path
 
 
@@ -15,17 +17,29 @@ def identifier(value):
     return isinstance(value, str) and bool(value.strip())
 
 
-def reconcile(index_path, reply_paths):
+def id_digest(ids):
+    payload = json.dumps(sorted(ids), ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("ascii")).hexdigest()
+
+
+def reconcile(index_path, reply_paths, *, require_id_digests=False):
     snapshot, query, roster = read_packet(index_path, 3)
     if not identifier(snapshot) or not identifier(query) or not isinstance(roster, list):
         raise ValueError("Expected [snapshot, query, owner-count pairs]")
-    counts = {}
+    counts, digests = {}, {}
     for pair in roster:
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise ValueError("Expected an [owner, count] pair")
-        owner, count = pair
+        if not isinstance(pair, list) or len(pair) != (3 if require_id_digests else 2):
+            raise ValueError("Unexpected owner index entry shape")
+        owner, count = pair[:2]
         if not identifier(owner) or owner in counts or type(count) is not int or count < 0:
             raise ValueError(f"Invalid or repeated owner/count pair: {pair!r}")
+        if require_id_digests:
+            digest = pair[2]
+            if not isinstance(digest, str) or not re.fullmatch("[0-9a-fA-F]{64}", digest):
+                raise ValueError(f"Invalid membership digest for {owner!r}")
+            digests[owner] = digest.lower()
+            if count == 0 and digests[owner] != id_digest([]):
+                raise ValueError(f"Invalid empty membership digest for {owner!r}")
         counts[owner] = count
 
     received, seen = {}, set()
@@ -40,6 +54,8 @@ def reconcile(index_path, reply_paths):
         unique = set(ids)
         if len(unique) != len(ids) or not unique.isdisjoint(seen):
             raise ValueError(f"{path}: repeated event ID")
+        if require_id_digests and id_digest(ids) != digests[owner]:
+            raise ValueError(f"{path}: membership digest differs for {owner!r}")
         seen.update(unique)
         received[owner] = ids
 
@@ -53,9 +69,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("index", type=Path, help="JSON [snapshot, query, [[owner, count], ...]]")
     parser.add_argument("replies", type=Path, nargs="*", help="each JSON [snapshot, query, owner, [ids]]")
+    parser.add_argument("--require-id-digests", action="store_true",
+                        help="require [owner, count, SHA256] entries and verify received ID sets")
     args = parser.parse_args()
     try:
-        result = reconcile(args.index, args.replies)
+        result = reconcile(args.index, args.replies, require_id_digests=args.require_id_digests)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))

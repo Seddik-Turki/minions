@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -30,3 +31,22 @@ class ReconciliationTest(unittest.TestCase):
                 self.assertEqual((failure.returncode, failure.stdout),(1,b""), reply)
             complete = json.loads(run(d,packet("B",["S7","day","B",ids]),a).stdout)
             self.assertEqual((complete["missingCount"],len(complete["availableIds"])), (0,6))
+
+    def test_digest_checks_membership_independently_of_reply_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            index, reply = Path(tmp)/"index", Path(tmp)/"reply"
+            digest = hashlib.sha256(b'["ash","oak"]').hexdigest()
+            empty = hashlib.sha256(b"[]").hexdigest()
+            command = [sys.executable, Path(__file__).with_name("reconcile-snapshot-ids.py"),
+                       "--require-id-digests", index, reply]
+            def check(roster, ids):
+                index.write_text(json.dumps(["S7","day",roster]), encoding="utf-8")
+                reply.write_text(json.dumps(["S7","day","A",ids]), encoding="utf-8")
+                return subprocess.run(command, capture_output=True)
+            roster = [["A",2,digest.upper()],["B",0,empty]]
+            good = check(roster, ["oak","ash"])
+            self.assertEqual(json.loads(good.stdout)["availableIds"], ["oak","ash"])
+            for result in (check(roster, ["oak","elm"]), check([["A",2]], ["oak","ash"]),
+                           check([["A",2,"xyz"]], ["oak","ash"]),
+                           check([["A",2,digest],["B",0,digest]], ["oak","ash"])):
+                self.assertEqual((result.returncode,result.stdout), (1,b""))
