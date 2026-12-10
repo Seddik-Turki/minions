@@ -48520,6 +48520,62 @@ assert ("clinic.CConverter","py:class") in old.keys()-shared
 assert ("StopIteration.value","py:attribute") in new.keys()-shared
 ```
 
+### Does a removed inventory key mean the saved Python citation is broken?
+
+Only **14 of the 28 removed name/type keys** lose their original HTML anchor between Python 3.12.0 and 3.12.1. The other 14 old URLs still open a unique element. Joining removed and added inventory entries by exact destination gives one replacement key for each of those 14, without guessing from a similar name.
+
+| Change in the newer inventory | Keys | Example |
+| --- | ---: | --- |
+| Same name and URI, different object type | 9 | `importlib.resources.Anchor` changes from `py:data` to `py:class` |
+| Same URI and object type, different name | 5 | `tkinter.EXCEPTION` becomes `_tkinter.EXCEPTION` in the index |
+| Old HTML page exists, old ID missing, name absent | 14 | `howto/clinic.html` no longer contains `module-clinic` |
+
+A coordinator reviewing the 28 lookup failures can send 14 missing-anchor cases for passage recovery and 14 cases for citation-key updates. In the reverse check, 14 of the 110 added keys already had a unique target at the same URL in the old manual; the other 96 have no ID there. These results establish documentation identity and link validity. They do not establish a runtime rename or unchanged API behavior.
+
+Continue the two-inventory replay above. The checker reopens each affected page in the opposite ZIP and counts its matching element IDs independently of the inventory comparison.
+
+```python
+def reopen(keys, source_inventory, target_inventory, archive_path):
+    by_name = defaultdict(set)
+    for name, role in target_inventory:
+        by_name[name].add(role)
+    counts = Counter()
+    examples = {}
+    with ZipFile(archive_path) as archive:
+        inv, = (p for p in archive.namelist() if p.endswith("/objects.inv"))
+        prefix = inv.rpartition("/")[0] + "/"
+        pages = {}
+        for name, role in sorted(keys):
+            uri, = source_inventory[name,role]
+            page, _, fragment = uri.partition("#")
+            if page not in pages:
+                try:
+                    body = archive.read(prefix + page)
+                except KeyError:
+                    pages[page] = None
+                else:
+                    ids = Ids()
+                    ids.feed(body.decode("utf-8"))
+                    ids.close()
+                    pages[page] = ids.ids
+            matches = None if pages[page] is None else pages[page][unquote(fragment)]
+            verdict = (bool(by_name[name]), matches)
+            counts[verdict] += 1
+            examples.setdefault(verdict, (name, role, uri, sorted(by_name[name])))
+    return counts, examples
+
+removed = reopen(old.keys()-new.keys(), old, new, sys.argv[2])
+added = reopen(new.keys()-old.keys(), new, old, sys.argv[1])
+print(removed, added)
+assert removed[0] == {(False,0):14, (True,1):9, (False,1):5}
+assert added[0] == {(False,0):96, (True,1):9, (False,1):5}
+replacements = [(k,j) for k in old.keys()-new.keys() for j in new.keys()-old.keys()
+                if old[k] == new[j]]
+assert len({k for k,j in replacements}) == len({j for k,j in replacements}) == len(replacements) == 14
+assert sum(k[0] == j[0] for k,j in replacements) == 9
+assert sum(k[1] == j[1] for k,j in replacements) == 5
+```
+
 ### Which shortened API citations stay unique after a documentation upgrade?
 
 From the Minions package directory, run `python bench/lookup-sphinx-object.py MANUAL.zip py:method ZipFile.close --suffix --require-unique`. The report lists qualified names and URIs relative to the inventory directory. Omit `--suffix` for an exact key. With `--require-unique`, zero or multiple matches print the candidates and exit 3. Pass `--expect-archive-sha256 HEX` to bind the lookup to a release. An archive digest mismatch exits 1 before any report.
