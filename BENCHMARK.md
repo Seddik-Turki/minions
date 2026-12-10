@@ -77082,3 +77082,65 @@ assert locations(first)[1] != locations(second)[1]
 ```
 
 For packaging reviews, add `--include-execute-changes` to the ZIP planner's `--changed-since` command. It includes files whose owner, group or other execute bit changed when both entries record Unix as their originating system. With `--match "pip/*.py"` across the 26 pinned upgrades, this adds one assignment to the 3,759 new or changed Python source occurrences. In pip 25.3, `pip/_internal/__init__.py` changes from 100644 to 100755 with identical bytes. An independent comparison of contents and archived modes matched every selected path on every upgrade. If either entry has a different originating system, only its contents participate in the shared-path comparison. Installed permissions depend on the extractor.
+
+### How small can the changed-file reply be when the coordinator has the target roster?
+
+A comparison worker with both wheels can report just which target paths have new or changed Python source. A coordinator holding the target's ordered path list and uncompressed file sizes can then assign those files to reviewers itself. Across 26 adjacent pip upgrades, literal path lists took 136,424 bytes, zero-based position lists took 13,706, and Base64 membership bitmaps took 2,002. Each of the 78 decoded replies reproduced the shipped planner's ordered members and byte load for every worker. The bitmap was the smallest of these three formats on every measured upgrade, including pip 24.3, where the 40 changed paths took 1,398 bytes as names, 145 as positions, or 75 as a bitmap.
+
+Each measurement counts one compact JSON reply body with its final LF. It assumes both sides know the release pair, glob, sort rule, bit order and packet format; identifiers and requests are outside the totals. Paths are sorted by Python string order, and position zero uses the least significant bit in byte zero. An empty change list would take only three bytes as `[]` plus LF, so the measured bitmap advantage depends on how many files changed. Coordinates also depend on roster identity, which a same-length bitmap cannot verify.
+
+Run from the package root with the pinned wheel directory. The comparison worker hashes file contents. For the bitmap and position-list decodes, assignment uses only the received packet and target roster with sizes. The two-archive planner supplies the independent expected assignment.
+
+```python
+import base64, hashlib, json, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+old = None
+totals, wins = Counter(), Counter()
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as z:
+        sizes = {i.filename: i.file_size for i in z.infolist()
+                 if i.filename.startswith("pip/") and i.filename.endswith(".py")}
+        roster = sorted(sizes)
+        hashes = {p: hashlib.sha256(z.read(p)).digest() for p in roster}
+        if old is not None:
+            indices = [i for i,p in enumerate(roster) if hashes[p] != old.get(p)]
+            mask = bytearray((len(roster)+7)//8)
+            for i in indices:
+                mask[i//8] |= 1 << (i%8)
+            replies = {"names": [roster[i] for i in indices], "indices": indices,
+                       "bitmap": base64.b64encode(mask).decode("ascii")}
+            with ZipFile(prior) as previous:
+                truth = plan(z, "pip/*.py", 8, previous=previous)["assignments"]
+            costs = {}
+            for kind, value in replies.items():
+                body = (json.dumps(value, separators=(",", ":"))+"\n").encode()
+                costs[kind] = len(body)
+                packet = json.loads(body)
+                if kind == "bitmap":
+                    bits = base64.b64decode(packet, validate=True)
+                    selected = [p for i,p in enumerate(roster) if bits[i//8] & (1 << (i%8))]
+                elif kind == "indices":
+                    selected = [roster[i] for i in packet]
+                else:
+                    selected = packet
+                jobs = [{"worker": i+1, "members": [], "bytes": 0} for i in range(8)]
+                for p in sorted(selected, key=lambda p: (-sizes[p], p)):
+                    job = min(jobs, key=lambda j: (j["bytes"], j["worker"]))
+                    job["members"].append(p)
+                    job["bytes"] += sizes[p]
+                assert [j for j in jobs if j["members"]] == truth
+            totals.update(costs)
+            wins[min(costs,key=costs.get)] += 1
+            print(name.split("-")[1],len(indices),costs)
+    old, prior = hashes, path
+print(totals,wins)
+assert totals == {"names": 136424, "indices": 13706, "bitmap": 2002}
+assert wins == {"bitmap": 26}
+```
