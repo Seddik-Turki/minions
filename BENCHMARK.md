@@ -65219,6 +65219,53 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
             print(split, mode, len(request), len(reply), len(request) + len(reply))
 ```
 
+#### Can a worker reuse a fixed follow-up row for a different starting window?
+
+Suppose the coordinator already has one rounded sensor window from a worker and can ask for either of the two known calibration rows above. We tried every other window in its split as the starting row, excluding both calibration rows. Training row 86 resolved the full 540-column permutation on only 27 of 7,350 starting windows. Reversing the order and trying row 4,527 first resolved 148. On the test split, row 158 was the better first choice of the two by this measure.
+
+| Split | First follow-up row | Complete after first | Need backup | Most pairs still tied | Backup cells across all starts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 86 | 27 | 7,323 | 46 | 106,704 |
+| Train | 4,527 | 148 | 7,202 | 24 | 54,151 |
+| Test | 158 | 112 | 2,833 | 34 | 26,208 |
+| Test | 1,957 | 8 | 2,937 | 64 | 53,396 |
+
+The backup row resolved every remaining tie under the fixed-permutation assumption. For a still-tied group of size *k*, the backup row distinguishes all *k* columns, so a worker can return *k* − 1 cells and the coordinator can infer the last. The last column totals only those backup cells. Choosing an order to minimize the entire exchange would also require counting the first request and reply.
+
+Continue the preceding replay with the same rounded values and retained columns:
+
+```python
+with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split, a, b in (("train", 86, 4527), ("test", 158, 1957)):
+        member = f"UCI HAR Dataset/{split}/X_{split}.txt"
+        def row_values(line):
+            cells = rounded(line)
+            return [cells[col-1] for col in retained]
+        with data.open(member) as stream:
+            calibration = {n: row_values(line) for n, line in enumerate(stream, 1) if n in (a, b)}
+        assert len(set(zip(calibration[a], calibration[b]))) == len(retained)
+        for first_id, backup_id in ((a, b), (b, a)):
+            first = calibration[first_id]
+            complete = total_extra = max_tied = seeds = 0
+            with data.open(member) as stream:
+                for n, line in enumerate(stream, 1):
+                    if n in calibration:
+                        continue
+                    seed = row_values(line)
+                    pairs = Counter(zip(seed, first, strict=True))
+                    remaining = sum(size*(size-1)//2 for size in pairs.values())
+                    seeds += 1
+                    complete += remaining == 0
+                    max_tied = max(max_tied, remaining)
+                    if remaining:
+                        total_extra += len(retained) - len(pairs)
+                        assert len(set(zip(seed, first, calibration[backup_id], strict=True))) == len(retained)
+            expected = {86:(7350,27,46,106704), 4527:(7350,148,24,54151),
+                        158:(2945,112,34,26208), 1957:(2945,8,64,53396)}
+            assert (seeds, complete, max_tied, total_extra) == expected[first_id]
+            print(split, first_id, seeds, complete, seeds-complete, max_tied, total_extra)
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
