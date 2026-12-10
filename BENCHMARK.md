@@ -77391,3 +77391,54 @@ python bench/compare-wheel-headers.py PREVIOUS.whl TARGET.whl --field Classifier
 ```
 
 The output lists added and removed values for each changed header. It includes one occurrence per duplicate and uses lowercase header names. Omitting the field filter compares all headers, including Version. An empty JSON object means no selected header changed. The comparison excludes the description body and header ordering, and requires exactly one top-level metadata file per archive.
+
+### Does an unchanged License-File list identify unchanged review material?
+
+Across the 27 pinned pip wheels, 21 published at least one `License-File` header. All 139 declared file occurrences resolved unambiguously in this corpus: 116 under the wheel metadata directory's `licenses/` subdirectory and 23 directly in the metadata directory. Each of the six wheels without a declaration still shipped `LICENSE.txt` directly in its metadata directory.
+
+Across adjacent releases, 115 declared paths appeared on both sides. Seventeen changed bytes. **Thirteen of those changes occurred on 11 upgrades with identical declaration lists.** For example, the pip 26.0 headers named the same files as 25.3, but both `AUTHORS.txt` and the vendored idna `LICENSE.md` changed. A coordinator can use a header diff to identify declarations that appeared or disappeared. To find edits at retained paths, ask a worker to compare the referenced payloads. These measurements identify changed review material; they do not classify the substance of those edits.
+
+Run from the package root with the pinned wheel directory. The two candidate locations are verified against the actual members of these archives, rather than inferred from the basename alone.
+
+```python
+import hashlib, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+from email.parser import BytesParser
+from collections import Counter
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+stats = Counter()
+previous = None
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    version = name.split("-")[1]
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    root = f"pip-{version}.dist-info/"
+    with ZipFile(path) as archive:
+        metadata = BytesParser().parsebytes(archive.read(root+"METADATA"), headersonly=True)
+        declared = metadata.get_all("License-File", [])
+        assert len(declared) == len(set(declared))
+        members = set(archive.namelist())
+        if not declared and root+"LICENSE.txt" in members:
+            stats["undeclared direct LICENSE.txt"] += 1
+        current = {}
+        for field in declared:
+            candidates = [p for p in (root+"licenses/"+field, root+field) if p in members]
+            assert len(candidates) == 1, (version, field, candidates)
+            current[field] = archive.read(candidates[0])
+            stats["under licenses" if candidates[0].startswith(root+"licenses/") else "direct"] += 1
+        stats["with declarations" if declared else "without declarations"] += 1
+    if previous is not None:
+        edited = sorted(k for k in current.keys() & previous.keys() if current[k] != previous[k])
+        stats["shared"] += len(current.keys() & previous.keys())
+        stats["edited"] += len(edited)
+        if edited:
+            stats["stable lists with edits"] += current.keys() == previous.keys()
+            print(version, current.keys() == previous.keys(), edited)
+            stats["edits on stable lists"] += len(edited) * (current.keys() == previous.keys())
+    previous = current
+print(stats)
+assert stats["shared"] == 115 and stats["edited"] == 17
+assert (stats["edits on stable lists"], stats["stable lists with edits"]) == (13, 11)
+assert (stats["under licenses"], stats["direct"], stats["undeclared direct LICENSE.txt"]) == (116, 23, 6)
+```
