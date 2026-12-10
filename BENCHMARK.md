@@ -25274,6 +25274,80 @@ Define the tolerance before ranking carriers. Of 327,346 flights with a recorded
 
 Ranking the 16 carriers by the fraction of their recorded arrivals meeting each criterion reversed 74 of 120 carrier pairs. HA led the one-sided measure (299 of 342); US led the two-sided measure (11,459 of 19,831). For a replay on the [pinned flights CSV](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), run the [CSV checker](bench/check-percentile-limit.py) with `flights.csv --group carrier --value arr_delay --limit 15`, then add `--absolute`. Compare `atOrBelow / observed` across carriers using the integer counts. The two-sided result measures schedule adherence in recorded minutes; passenger preference for early arrivals is a different question.
 
+#### How many flight records must workers revisit to confirm 50,000 late departures also arrived late?
+
+In the pinned NYC flights CSV, 327,346 flights have both delay measurements and 9,430 lack at least one. Of the complete records, **57,877** had delays of at least 15 minutes at both departure and arrival. Suppose a worker holds the rows for one carrier and month, and has already returned the number of complete records and the two separate late counts. Across 185 groups those margins bound the joint total at **11 through 71,054**. The coordinator can settle five groups immediately.
+
+To certify the total reached **50,000**, asking first for the group with the widest remaining interval took **77 requests and 269,551 row visits**. Asking in descending order of interval width per row took **124 requests and 242,081 row visits**. That second policy saved 27,470 row visits at the price of 47 more requests. A deployed coordinator can use its own request and scan costs to decide which resource matters.
+
+Across one independent query for each initially undecided integer threshold, the two orders cost 10,032,633,891 and 9,282,405,694 row visits respectively. As an illustrative pricing model, charge a fixed setup cost equivalent to scanning 350 rows for each request. The best fixed order for this uniform sweep sorts by width divided by row count plus setup cost, using `width / (rows + 350)`. It costs 10,470,065,671 row equivalents, versus 10,962,796,341 for widest first and 10,971,906,094 for width per row. Each remaining integer threshold incurs the next group's full cost, which gives the same adjacent-pair ordering argument as the transit example. The model assumes prepartitioned data and a fresh scan per request. No provider calls or wall-clock timings enter these totals.
+
+Run with the pinned flights CSV:
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict
+from fractions import Fraction
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+rows = defaultdict(lambda: [0, 0, 0, 0])
+missing = 0
+with path.open(encoding="utf-8", newline="") as stream:
+    for flight in csv.DictReader(stream):
+        if not flight["dep_delay"] or not flight["arr_delay"]:
+            missing += 1
+            continue
+        dep = int(flight["dep_delay"]) >= 15
+        arr = int(flight["arr_delay"]) >= 15
+        counts = rows[flight["carrier"], int(flight["month"])]
+        for i, value in enumerate((1, dep, arr, dep and arr)):
+            counts[i] += value
+
+lower, upper, cost = {}, {}, {}
+for key, (n, dep, arr, _) in rows.items():
+    lower[key], upper[key], cost[key] = max(0, dep+arr-n), min(dep, arr), n
+width = {k: upper[k]-lower[k] for k in rows if upper[k]>lower[k]}
+by_width = sorted(width, key=lambda k: (-width[k], k))
+by_rate = sorted(width, key=lambda k: (-Fraction(width[k], cost[k]), k))
+
+def scan(order, target):
+    lo, hi = sum(lower.values()), sum(upper.values())
+    visits = asked = total_work = 0
+    for key in order:
+        total_work += (hi-lo)*cost[key]
+        if lo < target <= hi:
+            visits += cost[key]
+            asked += 1
+        answer = rows[key][3]
+        lo += answer-lower[key]
+        hi -= upper[key]-answer
+    assert lo == hi == sum(v[3] for v in rows.values())
+    return total_work, asked, visits
+
+print(missing, sum(cost.values()), len(rows), len(width), sum(lower.values()), sum(upper.values()), sum(v[3] for v in rows.values()))
+print(scan(by_width, 50000), scan(by_rate, 50000))
+def request_count(order):
+    left = sum(width.values())
+    total = 0
+    for key in order:
+        total += left
+        left -= width[key]
+    return total
+
+print(request_count(by_width), request_count(by_rate))
+overhead = 350
+by_total = sorted(width, key=lambda k: (-Fraction(width[k], cost[k]+overhead), k))
+def charged(order):
+    return scan(order, 50000)[0] + overhead*request_count(order)
+print([charged(order) for order in (by_width, by_rate, by_total)])
+assert (missing, sum(cost.values()), sum(v[3] for v in rows.values())) == (9430, 327346, 57877)
+assert scan(by_width, 50000) == (10032633891, 77, 269551)
+assert scan(by_rate, 50000) == (9282405694, 124, 242081)
+assert charged(by_total) == 10470065671
+```
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
