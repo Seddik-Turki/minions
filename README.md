@@ -294,3 +294,7 @@ From a source checkout, run `npm test` for the Node.js suite and `python -B -m u
 ## License
 
 All rights reserved. A license has yet to be selected.
+
+## License
+
+Minions is available under the [MIT License](LICENSE). Third-party code, datasets and fixtures retain their respective licenses.

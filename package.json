@@ -1,5 +1,6 @@
 {
   "name": "free-sidekick",
+  "license": "MIT",
   "version": "0.3.0",
   "description": "Delegate logs, source files and screenshots to free workers from Claude Code or Codex.",
   "type": "module",
