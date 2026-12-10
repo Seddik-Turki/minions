@@ -59680,6 +59680,56 @@ with zipfile.ZipFile(io.BytesIO(inner)) as archive:
         print(split, rows, different, equal, affected, example, equal_example)
 ```
 
+#### Can a coordinator recover a missing HAR row from the quoted sensor value?
+
+Suppose a worker supplies the test split, a numbered feature column and the exact printed value, but omits the row number. Over all 2,947 test windows and 561 columns, 148,708 cell citations match more than one row. For column 64 alone, the token `-1.0000000e+000` occurs in 2,131 rows. Restricting that lookup to participant 18 leaves 297 candidates. Further restricting it to activity 5 leaves 73.
+
+| Evidence available in addition to the split and column | Citations identifying one row | Citations identifying multiple rows |
+| --- | ---: | ---: |
+| Printed value | 1,504,559 | 148,708 |
+| Printed value and participant | 1,526,543 | 126,724 |
+| Printed value, participant and activity | 1,533,204 | 120,063 |
+| Printed value and adjacent column's printed value | 1,603,766 | 49,501 |
+
+The adjacent-column rule uses the next column except at the right edge, where it uses the previous one. It resolves 99,207 of the initially ambiguous citations. It still leaves 49,501 without a unique source row. A coordinator reopening an existing quote can enumerate candidates under its stated evidence. A worker producing a fresh citation can include the one-based row directly. Counts use the exact ASCII tokens shipped in the pinned test matrix and count each cell in a tied group once.
+
+Run with the outer UCI HAR ZIP as the sole argument:
+
+```python
+import hashlib, io, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+archive = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(archive).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with zipfile.ZipFile(io.BytesIO(archive)) as outer:
+    inner = outer.read("UCI HAR Dataset.zip")
+with zipfile.ZipFile(io.BytesIO(inner)) as data:
+    base = "UCI HAR Dataset/test/"
+    subjects = data.read(base + "subject_test.txt").split()
+    activities = data.read(base + "y_test.txt").split()
+    matrix = [line.split() for line in data.read(base + "X_test.txt").splitlines()]
+assert len(subjects) == len(activities) == len(matrix) == 2947
+assert all(len(row) == 561 for row in matrix)
+for scope in ([()] * len(matrix), subjects, list(zip(subjects, activities))):
+    unique = 0
+    largest = (0, 0)
+    for col, values in enumerate(zip(*matrix), 1):
+        counts = Counter(zip(scope, values))
+        unique += sum(n == 1 for n in counts.values())
+        peak = max(counts.values())
+        if peak > largest[0]:
+            key = next(k for k, n in counts.items() if n == peak)
+            largest = (peak, col, key)
+    print(unique, len(matrix)*len(matrix[0])-unique, largest)
+ambiguous = 0
+for col in range(561):
+    neighbor = col + 1 if col < 560 else col - 1
+    counts = Counter((row[col], row[neighbor]) for row in matrix)
+    ambiguous += sum(n for n in counts.values() if n > 1)
+print("ambiguous with adjacent value", ambiguous)
+```
+
 #### Do matching rounded sensor keys establish duplicate train and test windows?
 
 A reviewer screening the published HAR split for duplicate feature rows can use a short key to find candidates. At four decimal places, matching the first two features flagged **188 test windows** for follow-up. Some matched more than one training row, producing **224 train/test pairs**. Comparing all 561 printed feature values found zero identical rows across the two splits.
