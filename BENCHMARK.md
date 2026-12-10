@@ -75150,3 +75150,64 @@ for filename, pin in sorted(pins.items()):
                     widest = width, filename, path, name, start, end
 print({scope: sorted(hist.items()) for scope, hist in widths.items()}, widest)
 ```
+
+### What distinguishes two method citations with the same qualified name?
+
+A worker given an exact wheel, member path, class name and method name still faced multiple candidate definitions for 2,024 of 96,764 method occurrences. Adding the ordered decorator expressions reduced that to 361. Adding the full parsed argument list, including annotations and defaults, distinguished every remaining definition in this corpus. These are lexical source identities, independent of which implementation is active at runtime.
+
+| Fields available within a pinned wheel member | Ambiguous groups | Definitions in those groups |
+| --- | ---: | ---: |
+| Class and method names | 911 | 2,024 |
+| Names and ordered decorators | 159 | 361 |
+| Names, decorators and parsed arguments | 0 | 0 |
+
+In pip 20.0, `PackageFinder.search_scope` in `pip/_internal/index.py` has a getter at line 672 and a setter at line 677. The decorators distinguish them. In pip 22.0, two declarations of `Lines.__getitem__` in `pip/_vendor/rich/containers.py` both carry `@overload` and take two positional arguments. Line 79 annotates the index as `int` and line 83 as `slice`. A coordinator can request the argument annotation for this ambiguity. A source line or excerpt remains necessary if the available fields still tie on another archive.
+
+The replay counts each definition directly inside a module-level class once per wheel, including vendored code. Run it from the package root with the pinned wheel directory as its argument.
+
+```python
+import ast
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+directory = Path(sys.argv[1])
+totals, first = Counter(), {}
+cache = {}
+for name in sorted(pins):
+    wheel = directory / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        for path in archive.namelist():
+            if not (path.startswith("pip/") and path.endswith(".py")):
+                continue
+            raw = archive.read(path)
+            digest = sha256(raw).digest()
+            if digest not in cache:
+                methods = []
+                for cls in ast.parse(raw).body:
+                    if isinstance(cls, ast.ClassDef):
+                        for f in cls.body:
+                            if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                                decorators = tuple(ast.dump(d) for d in f.decorator_list)
+                                args = ast.dump(f.args)
+                                methods.append((cls.name, f.name, decorators, args, f.lineno))
+                cache[digest] = methods
+            methods = cache[digest]
+            totals["definitions"] += len(methods)
+            for width, label in ((2, "name"), (3, "decorators"), (4, "decoratorsAndArgs")):
+                groups = defaultdict(list)
+                for method in methods:
+                    groups[method[:width]].append(method[-1])
+                for key, lines in groups.items():
+                    if len(lines) > 1:
+                        totals[label, "groups"] += 1
+                        totals[label, "definitions"] += len(lines)
+                        first.setdefault(label, (name, path, key[:2], lines))
+print(dict(totals))
+print(first)
+```
