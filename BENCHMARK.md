@@ -18774,6 +18774,61 @@ for key, stamps in times.items():
 print(dict(tallies), example)
 ```
 
+#### Which service gaps remain provable when an hourly worker goes offline?
+
+Keep the same 4,688 eligible pattern-stop pairs and ask whether **any two consecutive departures are at least 30 minutes apart**. Withhold each of the eight hours in turn. Of 37,504 pair-hour decisions, the coordinator can certify 24,550 as yes, certify zero as no, and send 12,954 for retry. Every certified answer agrees with the complete timetable. Treating a missing response as an empty hour instead produces 9,630 false positives and 41 false negatives. Removing departures can create an apparent gap between survivors or hide a real gap at the beginning or end of service.
+
+These bounds assume a known eligible pair roster, complete data from the surviving hours, and any subset of whole-second departures in the missing hour. With departures on both sides, filling every missing second gives the smallest possible gap maximum and leaving the hour empty gives the largest. With departures on only one side, an empty hour gives the minimum; a single departure at the far edge attains the maximum. The coordinator needs only the surviving hours' endpoints and largest internal gaps to compute these quantities. Arrival observations and service outside the 09:00 to 17:00 window are outside this question.
+
+Continue the December 5 departure-gap replay with its `times` map. The small exhaustive fixture checks both bounds against every completion, including missing hours at the edges. For the feed, the replay uses individual surviving timestamps to calculate the endpoint and gap summaries.
+
+```python
+from collections import Counter
+from itertools import combinations, pairwise
+
+def largest(stamps):
+    return max((b - a for a, b in pairwise(stamps)), default=0)
+
+def bounds(known, start, end):
+    left = [s for s in known if s < start]
+    right = [s for s in known if s > end]
+    fixed = max(largest(left), largest(right))
+    if left and right:
+        return max(fixed, start - left[-1], right[0] - end), max(fixed, right[0] - left[-1])
+    if left:
+        return fixed, max(fixed, end - left[-1])
+    if right:
+        return fixed, max(fixed, right[0] - start)
+    return 0, end - start
+
+def subsets(items):
+    return (s for n in range(len(items) + 1) for s in combinations(items, n))
+
+for start in range(6):
+    hidden = list(range(start, start + 3))
+    for known in subsets(sorted(set(range(8)) - set(hidden))):
+        possible = [largest(sorted((*known, *reply))) for reply in subsets(hidden)]
+        assert bounds(known, hidden[0], hidden[-1]) == (min(possible), max(possible))
+
+counts = Counter()
+for stamps in times.values():
+    if len(stamps) < 10:
+        continue
+    truth = largest(sorted(stamps)) >= 1800
+    for hour in range(9, 17):
+        start = hour * 3600
+        end = start + 3599
+        known = sorted(s for s in stamps if not start <= s <= end)
+        low, high = bounds(known, start, end)
+        verdict = "yes" if low >= 1800 else "no" if high < 1800 else "retry"
+        counts[verdict] += 1
+        assert verdict == "retry" or (verdict == "yes") == truth
+        empty_guess = largest(known) >= 1800
+        if empty_guess != truth:
+            counts["falseYes" if empty_guess else "falseNo"] += 1
+print(dict(counts))
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
