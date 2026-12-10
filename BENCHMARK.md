@@ -59367,23 +59367,27 @@ Append this block to the preceding receipt-cache replay and run it against the s
 ```js
 // Each segment starts with an empty four-receipt LRU cache.
 const n = jobs.length;
-const cost = Array.from({length:n}, () => Array(n+1).fill(0));
-for (let start = 0; start < n; start++) {
-  const recent = new Set();
-  let bytes = 0;
-  for (let end = start; end < n; end++) {
-    for (const uri of jobs[end]) {
-      if (!recent.delete(uri)) bytes += sizes.get(uri);
-      recent.add(uri);
-      if (recent.size > 4) recent.delete(recent.values().next().value);
+function segmentCosts(weights) {
+  const cost = Array.from({length:n}, () => Array(n+1).fill(0));
+  for (let start = 0; start < n; start++) {
+    const recent = new Set();
+    let weight = 0;
+    for (let end = start; end < n; end++) {
+      for (const uri of jobs[end]) {
+        if (!recent.delete(uri)) weight += weights.get(uri);
+        recent.add(uri);
+        if (recent.size > 4) recent.delete(recent.values().next().value);
+      }
+      cost[start][end+1] = weight;
     }
-    cost[start][end+1] = bytes;
   }
+  return cost;
 }
-function loads(a,b,c) {
-  return [cost[0][a], cost[a][b], cost[b][c], cost[c][n]];
+const cost = segmentCosts(sizes);
+function loads(a,b,c, matrix = cost) {
+  return [matrix[0][a], matrix[a][b], matrix[b][c], matrix[c][n]];
 }
-function bestCuts(minJobs, maxJobs) {
+function bestCuts(minJobs, maxJobs, matrix = cost) {
   let best = null;
   function valid(len) { return minJobs <= len && len <= maxJobs; }
   for (let a=1; a<n-2; a++) {
@@ -59392,11 +59396,11 @@ function bestCuts(minJobs, maxJobs) {
       if (!valid(b-a)) continue;
       for (let c=b+1; c<n; c++) {
         if (!valid(c-b) || !valid(n-c)) continue;
-        const bytes = loads(a,b,c);
-        const peak = Math.max(...bytes);
-        const total = bytes.reduce((x,y) => x+y, 0);
+        const weights = loads(a,b,c,matrix);
+        const peak = Math.max(...weights);
+        const total = weights.reduce((x,y) => x+y, 0);
         if (!best || peak < best.peak || (peak === best.peak && total < best.total))
-          best = {cuts:[a,b,c], bytes, peak, total};
+          best = {cuts:[a,b,c], weights, peak, total};
       }
     }
   }
@@ -59408,9 +59412,56 @@ for (const limits of [[71,72],[60,83],[1,n]]) {
   const ends = [0,...best.cuts,n];
   for (let i=0; i<4; i++) {
     const [,bytes] = scan([jobs.slice(ends[i],ends[i+1]).flat()],4);
-    if (bytes !== best.bytes[i]) throw Error('segment mismatch');
+    if (bytes !== best.weights[i]) throw Error('segment mismatch');
   }
   console.log(limits, JSON.stringify(best));
+}
+```
+
+### Would byte-balanced workers meet a token allowance?
+
+With four workers, a four-receipt cache per worker and a 112,000-token allowance per worker for receipt bodies read on cache misses, the unrestricted byte-optimal cuts put **115,121 tokens** on the busiest worker. Moving two boundaries, from 45/135/213 to **43/135/211**, reduced the peak to **111,492 tokens** and put all four workers within the allowance. Under either of the tighter topic-count restrictions, the best token peak exceeded the allowance.
+
+| Allowed topics per worker | Peak tokens with byte-optimal cuts | Lowest achievable peak tokens | Token-optimal cuts |
+| --- | ---: | ---: | --- |
+| 71–72 | 135,790 | 135,790 | 71, 142, 214 |
+| 60–83 | 126,315 | 126,315 | 60, 120, 203 |
+| Any nonempty group | 115,121 | 111,492 | 43, 135, 211 |
+
+Each token-optimal plan reads 438,427 tokens across the four workers. The allowance is cumulative across cache misses in an assignment. It excludes prompts, framing and outputs. The replay encodes each complete UTF-8 receipt separately with `o200k_base` and checks the winning loads with a second LRU implementation.
+
+Append this block to the two preceding receipt-cache replays in the same pinned export, with `js-tiktoken` 1.0.21 available to Node.
+
+```js
+import {createRequire} from 'node:module';
+const enc = createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base');
+const tokens = new Map();
+for (const uri of sizes.keys()) {
+  const text = await readFile(receiptFiles.get(uri), 'utf8');
+  tokens.set(uri, enc.encode(text).length);
+}
+const tokenCost = segmentCosts(tokens);
+for (const limits of [[71,72], [60,83], [1,n]]) {
+  const byBytes = bestCuts(...limits);
+  const byTokens = bestCuts(...limits, tokenCost);
+  const atByteCuts = loads(...byBytes.cuts, tokenCost);
+  const check = [0, ...byTokens.cuts, n];
+  for (let i=0; i<4; i++) {
+    const misses = new Map();
+    let total = 0, clock = 0;
+    for (const uri of jobs.slice(check[i],check[i+1]).flat()) {
+      if (!misses.has(uri)) {
+        total += tokens.get(uri);
+        if (misses.size === 4) {
+          const oldest = [...misses].sort((a,b) => a[1]-b[1])[0][0];
+          misses.delete(oldest);
+        }
+      }
+      misses.set(uri, ++clock);
+    }
+    if (total !== byTokens.weights[i]) throw Error('token replay mismatch');
+  }
+  console.log(limits, Math.max(...atByteCuts), byTokens.cuts, byTokens.peak, byTokens.total);
 }
 ```
 
