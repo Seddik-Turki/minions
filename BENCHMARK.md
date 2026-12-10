@@ -73677,3 +73677,65 @@ for wheel, digest in pins.items():
 print(sorted(stats.items()), paths.most_common())
 print(version_only)
 ```
+
+## How many unchanged importers point to one version-only initializer edit?
+
+Across the 26 adjacent pinned pip upgrades, the direct dependency report with absolute imports changed for 2,121 unchanged importer occurrences. Including parent initializers raised the count to 5,374. Of the 3,253 additional occurrences, 2,003 had exactly one changed dependency: the top-level initializer, whose revised bytes could be reproduced by replacing the old release's version assignment. Those 2,003 assignments refer to just 18 distinct release-pair edits. A coordinator reviewing what changed in the dependency can assign each shared edit once and retain the importer list for attribution. Investigating how each importer uses the version is a separate task.
+
+For pip 23.3 to 24.0, `--package pip --absolute-imports --shared-deltas` lists 60 affected importers. Adding `--parent-initializers` lists 324. All 264 extra importers reference the same single table entry for `pip/__init__.py`, including `pip/__main__.py`. The counts describe direct file-digest comparisons. They do not measure worker token usage or runtime behavior.
+
+Run from the package root with the pinned wheel directory as the first Python argument.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
+parsed = {}
+previous = None
+totals = Counter()
+for name, digest in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    modes = []
+    for include in (False, True):
+        files, reverse = planner["snapshot"](wheel, "pip", parsed, absolute_imports=True,
+                                             parent_initializers=include)
+        modes.append(planner["forward_edges"](reverse))
+    version = name.split("-")[1]
+    init = "pip/__init__.py"
+    with ZipFile(wheel) as archive:
+        init_bytes = archive.read(init)
+    if previous:
+        old_files, old_modes, old_version, old_init = previous
+        before = b'__version__ = "' + old_version.encode() + b'"'
+        after = b'__version__ = "' + version.encode() + b'"'
+        version_only = old_init.count(before) == 1 and old_init.replace(before, after) == init_bytes
+        version_tickets = []
+        for member in files.keys() & old_files.keys():
+            if files[member] != old_files[member]:
+                continue
+            changes = []
+            for old_edges, new_edges in zip(old_modes, modes):
+                old = {p: old_files[p] for p in old_edges.get(member, ())}
+                new = {p: files[p] for p in new_edges.get(member, ())}
+                changes.append({p for p in old.keys() | new.keys() if old.get(p) != new.get(p)})
+            direct, expanded = changes
+            totals["direct"] += bool(direct)
+            totals["expanded"] += bool(expanded)
+            if expanded and not direct:
+                totals["added"] += 1
+                if expanded == {init} and version_only:
+                    version_tickets.append(member)
+        if version_tickets:
+            totals["shared version edits"] += 1
+            totals["version tickets"] += len(version_tickets)
+            print(old_version, version, len(version_tickets))
+    previous = files, modes, version, init_bytes
+print(dict(totals))
+```
