@@ -76937,3 +76937,62 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(wrong, extra, missing)
 assert (wrong, extra, missing) == (24, 1810, 196)
 ```
+
+### Which newly added Python paths have an exact-content predecessor?
+
+Across 26 adjacent pip wheel upgrades, 311 Python paths appeared that were absent from the preceding wheel. For 304, the complete file bytes occurred nowhere in the previous wheel's selected Python sources. Seven had a byte-for-byte match. Only two had exactly one matching path in each wheel with the old path gone:
+
+| Target release | Removed path | Added path | Bytes |
+| --- | --- | --- | ---: |
+| 20.1 | `pip/_internal/distributions/source.py` | `pip/_internal/distributions/sdist.py` | 4,086 |
+| 23.0 | `pip/_vendor/pep517/_compat.py` | `pip/_vendor/pyproject_hooks/_compat.py` | 138 |
+
+The other five matches were empty files. Two matched only prior paths that still existed, and three had a removed match with multiple possible source or destination paths. A coordinator can attach the two unique predecessor paths to review tickets while retaining the new path as the assignment. Matching bytes establish an unchanged body. Import paths, packaging behavior and the author's intent still require separate evidence. Moves with edited contents fall outside this comparison.
+
+Run from the package root with the pinned wheel directory. The replay compares decompressed bytes across all selected paths in both releases, including surviving paths when checking uniqueness.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+stats = Counter()
+candidates = []
+old = {}
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as z:
+        new = {p: z.read(p) for p in z.namelist() if p.startswith("pip/") and p.endswith(".py")}
+    if old:
+        old_paths, new_paths = defaultdict(set), defaultdict(set)
+        for p, data in old.items():
+            old_paths[data].add(p)
+        for p, data in new.items():
+            new_paths[data].add(p)
+        for p in sorted(new.keys() - old.keys()):
+            data = new[p]
+            prior = old_paths.get(data, set())
+            removed = prior - new.keys()
+            if not prior:
+                kind = "new content"
+            elif not removed:
+                kind = "matches surviving path"
+            elif len(prior) == len(new_paths[data]) == 1:
+                kind = "unique relocation candidate"
+            else:
+                kind = "ambiguous lineage"
+            stats[kind] += 1
+            if kind == "unique relocation candidate":
+                candidates.append((name.split("-")[1], next(iter(prior)), p, len(data)))
+            if removed and not data:
+                stats["empty with removed match"] += 1
+    old = new
+print(stats)
+print(candidates)
+assert stats == {"new content": 304, "matches surviving path": 2,
+                 "unique relocation candidate": 2, "ambiguous lineage": 3,
+                 "empty with removed match": 3}
+```
