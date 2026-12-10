@@ -18886,6 +18886,59 @@ for stamps in times.values():
 print(dict(counts), dict(with_count))
 ```
 
+#### How many reply tokens do the three hourly retry formats use?
+
+Across the same 12,954 retries, listing every departure took **180,709 tokens**. Sending the first and last departure plus the 30-minute internal-gap flag took **103,783**. A small change for sparse hours reduced that to **102,326**. The worker returns the literal list for zero, one or two departures and a three-element summary for three or more. The array length tells the coordinator how to decode it. The study had 36 empty hours, 30 with one departure, 661 with two and 12,227 with at least three.
+
+All three formats use integer seconds from the start of the assigned hour. A flag of 1 means the hour contains two consecutive departures at least 1,800 seconds apart. In a three-element reply the first and last departures can have others between them, so the coordinator uses the flag for the interior and the endpoints for the two outer gaps. The replay checks this decoding against the full timetable on every retry. The 78,383-token reduction (43.4%) covers compact JSON reply bodies with one final LF per reply. The coordinator already knows the assigned pair, hour and threshold. Request bodies, model prompts and billing are outside the measurement.
+
+Continue the December 5 replay with `times`, `bounds` and `largest` in scope. Make `js-tiktoken@1.0.21` available to Node via its module path.
+
+```python
+import json, subprocess
+from collections import Counter
+
+packets = []
+widths = Counter()
+for stamps in times.values():
+    if len(stamps) < 10:
+        continue
+    ordered = sorted(stamps)
+    for start in range(9*3600, 17*3600, 3600):
+        end = start + 3599
+        known = [s for s in ordered if not start <= s <= end]
+        low, high = bounds(known, start, end)
+        if not low < 1800 <= high:
+            continue
+        offsets = [s-start for s in ordered if start <= s <= end]
+        summary = [offsets[0], offsets[-1], int(largest(offsets) >= 1800)] if offsets else []
+        compact = offsets if len(offsets) <= 2 else summary
+        if len(compact) < 3:
+            decoded = [start+s for s in compact]
+            internal = largest(decoded) >= 1800
+        else:
+            decoded = [start+compact[0], start+compact[1]]
+            internal = bool(compact[2])
+        # The two endpoints may have intervening stops; omit their mutual gap.
+        visible = sorted(known + decoded)
+        gaps = [b-a for a, b in pairwise(visible) if not (start <= a and b <= end)]
+        assert (internal or max(gaps, default=0) >= 1800) == (largest(ordered) >= 1800)
+        widths[min(3, len(offsets))] += 1
+        packets.append([offsets, summary, compact])
+
+counter = '''
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = [0, 0, 0];
+for (const row of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  row.forEach((body, i) => { totals[i] += enc.encode(JSON.stringify(body) + '\\n').length; });
+}
+console.log(totals.join(' '));
+'''
+print(sorted(widths.items()), flush=True)
+subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
