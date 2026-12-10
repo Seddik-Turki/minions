@@ -112,6 +112,21 @@ class HeadingAuditTest(unittest.TestCase):
                 run = subprocess.run([*cmd, *args], capture_output=True)
                 self.assertEqual((run.returncode, run.stdout), (2, b""))
 
+    def test_read_numbered_prompt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_bytes(b"<pre>&gt;&gt;&gt; f()\r\n1\r\n&gt;&gt;&gt; f()\r\n2\r\n</pre>")
+            cmd = [sys.executable, Path(__file__).with_name("audit-html-headings.py"), page]
+            for number in (1, 2):
+                result = json.loads(subprocess.check_output([*cmd, "--read-block", "1", "--prompt", str(number)]))
+                self.assertEqual((result["prompt"], result["source"], result["expectedOutput"]),
+                                 (number, "f()\n", f"{number}\n"))
+                self.assertNotIn("text", result)
+            for args, status in [(["--prompt", "1"], 2), (["--read-block", "1", "--prompt", "0"], 2),
+                                 (["--read-block", "1", "--prompt", "3"], 1)]:
+                run = subprocess.run([*cmd, *args], capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (status, b""))
+
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

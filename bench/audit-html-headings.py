@@ -211,12 +211,16 @@ def main():
                       help="return the Nth pre element in scope, counting from one")
     mode.add_argument("--find-block-sha256", metavar="HEX",
                       help="return the numbers and positions of all blocks with this decoded-text SHA-256")
+    parser.add_argument("--prompt", type=int, metavar="N",
+                        help="return source and expected output for the Nth doctest prompt in --read-block")
     parser.add_argument("--expect-block-sha256", metavar="HEX",
                         help="require the SHA-256 of decoded block text encoded as UTF-8")
     args = parser.parse_args()
     block_mode = args.read_block is not None or args.find_block_sha256 is not None
     if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
         parser.error("--find-block-sha256 requires a 64-digit hex digest")
+    if args.prompt is not None and (args.read_block is None or args.prompt < 1):
+        parser.error("--prompt requires --read-block and a positive prompt number")
     if args.read_block is not None and args.read_block < 1:
         parser.error("--read-block requires a positive block number")
     if args.expect_block_sha256 is not None:
@@ -253,7 +257,21 @@ def main():
             parser.exit(1, f"Requested block {args.read_block}, found {report.count} in scope\n")
         if args.expect_block_sha256 and report.block["sha256"] != args.expect_block_sha256.lower():
             parser.exit(1, "Block text SHA-256 differs from the expected digest\n")
-        print(json.dumps(report.block))
+        if args.prompt is not None:
+            import doctest
+            block = report.block.copy()
+            text = block.pop("text")
+            try:
+                examples = doctest.DocTestParser().get_examples(text.replace("\r\n", "\n"))
+            except ValueError as error:
+                parser.exit(1, f"Cannot parse doctest block: {error}\n")
+            if args.prompt > len(examples):
+                parser.exit(1, f"Requested prompt {args.prompt}, found {len(examples)} in block\n")
+            example = examples[args.prompt - 1]
+            block.update(prompt=args.prompt, source=example.source, expectedOutput=example.want)
+            print(json.dumps(block))
+        else:
+            print(json.dumps(report.block))
         return
     if args.find_heading is not None:
         print(json.dumps({"matches": report.find(args.find_heading, args.parent_heading)}))

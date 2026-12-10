@@ -80823,3 +80823,7 @@ for table in tables:
     print(len(table), conflicts, errors)
 print(next((key, list(counts)[:2]) for key,counts in tables[2].items() if len(counts) > 1))
 ```
+
+To reopen the second increment in the extracted 3.12.0 manual, run
+`python bench/audit-html-headings.py extending/newtypes_tutorial.html --read-block 52 --prompt 6`.
+Prompt 5 expects `1` and prompt 6 expects `2`. The JSON includes the block location and digest, prompt number, parsed source and expected output. Add `--expect-block-sha256 HEX` to check the decoded block against a saved digest before reading the prompt.
