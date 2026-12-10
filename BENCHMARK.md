@@ -81249,3 +81249,49 @@ print(counts)
 assert (counts["files"], counts["covered"], counts["duplicate payload bytes"]) == (82,82,250518)
 assert (counts["wheels with candidates"], counts["declared bodies without vendor copy"]) == (4,8)
 ```
+
+#### Does a matching wheel RECORD digest identify one declared notice path?
+
+The recorded SHA-256 and byte count link all 82 vendor notice occurrences to declared files with identical contents. For 74 occurrences the match identifies a single declared path. For eight it identifies two. A worker answering a text question can read either identical copy; a worker reporting which paths match should return both. Matching digest and size establishes no unique provenance for those eight occurrences.
+
+The replay checks every selected file against the archive bytes and compares every candidate body byte for byte. As a control, flipping one byte of each vendor body preserves the recorded size and leaves the manifest lookup unchanged, but recomputing the digest rejects all 82 altered bodies. This is a synthetic stale-manifest control. All original wheel archives matched their pins. Continue the vendor notice replay with the same wheel directory.
+
+```python
+import base64, csv, io
+from collections import defaultdict
+
+def signature(body):
+    digest = base64.urlsafe_b64encode(hashlib.sha256(body).digest()).rstrip(b"=").decode()
+    return ("sha256=" + digest, str(len(body)))
+
+audit = Counter()
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    root = "pip-" + name.split("-")[1] + ".dist-info/"
+    with ZipFile(wheel) as z:
+        rows = list(csv.reader(io.StringIO(z.read(root+"RECORD").decode(), newline="")))
+        record = {p:(digest,size) for p,digest,size in rows}
+        assert len(record) == len(rows)
+        meta = BytesParser().parsebytes(z.read(root+"METADATA"), headersonly=True)
+        targets = defaultdict(list)
+        for field in meta.get_all("License-File", []):
+            paths = [p for p in (root+field,root+"licenses/"+field) if p in record]
+            assert len(paths) == 1
+            p = paths[0]
+            assert signature(z.read(p)) == record[p]
+            targets[record[p]].append(p)
+        for p in z.namelist():
+            if not (p.startswith("pip/_vendor/") and
+                    re.fullmatch(r"(?:licen[sc]e|copying|notice)(?:[._-].+)?", p.rsplit("/",1)[-1], re.I)):
+                continue
+            body = z.read(p)
+            choices = targets[record[p]]
+            assert signature(body) == record[p]
+            assert choices and all(z.read(q) == body for q in choices)
+            audit[len(choices)] += 1
+            altered = bytes([body[0] ^ 1]) + body[1:]
+            assert len(altered) == len(body) and signature(altered) != record[p]
+print("number of declared paths per vendor match", sorted(audit.items()))
+assert audit == {1:74, 2:8}
+```
