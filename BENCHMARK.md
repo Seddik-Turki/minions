@@ -8168,6 +8168,43 @@ console.log({listings, ambiguous, affected, differentContext});
 JS
 ```
 
+### Can a coordinator use a model's update date to decide when to refresh its token limits?
+
+Across two models.dev snapshots with 10,051 and 10,056 listings, 9,166 exact provider/model pairs advertised tool calling in both. Seven changed at least one advertised input, output or combined context limit. All seven retained the same published `last_updated` date. A host that refreshed cached limits only when that field changed would have missed every revision in this comparison.
+
+Six changes came from `volcengine-coding-plan`, where a previously absent input limit became explicit. For `glm-5.3-flash`, an exact lookup with `--token-budget 32768,4096` went from unknown capacity to a shortlist addition. The reported input limit became 1,048,576, context rose from 1,000,000 to 1,048,576 and output stayed at 131,072. The seventh change was Hugging Face's `thinkingmachines/Inkling`, whose context and output limits both doubled from 524,288. These are changes in published metadata. The replay makes no inference calls.
+
+Run with the two saved catalog files in chronological order.
+
+```sh
+node --input-type=module - "$PREVIOUS_CATALOG" "$CURRENT_CATALOG" <<'JS'
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const read = (path, expected) => {
+  const bytes = readFileSync(path);
+  if (createHash('sha256').update(bytes).digest('hex') !== expected) throw Error('Catalog digest differs');
+  return JSON.parse(bytes);
+};
+const old = read(process.argv[2], 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
+const current = read(process.argv[3], '7fc6018ee7e22fd6299a82f33446ea00f022f9bfe08002b5a362534f13d17036');
+let shared = 0, changed = 0, sameDate = 0;
+const fields = ['input','output','context'];
+for (const [provider, record] of Object.entries(current)) {
+  for (const [key, model] of Object.entries(record.models)) {
+    const before = old[provider]?.models[key];
+    if (before?.tool_call !== true || model.tool_call !== true) continue;
+    shared++;
+    const delta = fields.filter(field => (before.limit?.[field] ?? null) !== (model.limit?.[field] ?? null));
+    if (!delta.length) continue;
+    console.log(provider, key, before.limit, model.limit, before.last_updated, model.last_updated);
+    changed++;
+    if (before.last_updated === model.last_updated && model.last_updated) sameDate++;
+  }
+}
+console.log({shared, changed, sameDate});
+JS
+```
+
 ### Can a worker explain why a model left a strict-price shortlist?
 
 In one synthetic six-row trial, the host supplied before-and-after catalog evidence for three models. Larch gained a paid context tier, Elm lost tool support, and Ash dropped its last nonzero cache charge. Groq's `openai/gpt-oss-120b` correctly explained all six eligibility decisions. All six returned excerpts matched the source text and line numbers. The answer used numbered source markers where the task explicitly requested `terminal:N`, so the format check failed and the recorded overall grade was incorrect.
