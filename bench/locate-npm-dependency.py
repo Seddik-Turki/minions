@@ -47,12 +47,21 @@ def load_manifests(filename, expected_sha256=None):
     return manifests
 
 
-def lookup(manifests, requester, dependency):
+def lookup(manifests, requester, dependency, include_optional=False):
     if requester not in manifests:
         raise ValueError(f"Unknown requesting manifest: {requester}")
-    dependencies = manifests[requester].get("dependencies", {})
+    manifest = manifests[requester]
+    field = "dependencies"
+    if include_optional:
+        optional = manifest.get("optionalDependencies", {})
+        if not isinstance(optional, dict):
+            raise ValueError(f"Expected optionalDependencies to be an object at {requester}")
+        if dependency in optional:
+            field = "optionalDependencies"
+    dependencies = manifest.get(field, {})
     if not isinstance(dependencies, dict) or dependency not in dependencies:
-        raise ValueError(f"{requester} does not declare {dependency} in dependencies")
+        searched = "dependencies or optionalDependencies" if include_optional else field
+        raise ValueError(f"{requester} does not declare {dependency} in {searched}")
     parts = dependency.split("/")
     if (len(parts) != (2 if dependency.startswith("@") else 1)
             or any(part in {"", ".", ".."} or "\\" in part for part in parts)):
@@ -65,9 +74,12 @@ def lookup(manifests, requester, dependency):
             target = manifests[path]
             if not all(isinstance(target.get(field), str) for field in ("name", "version")):
                 raise ValueError(f"Missing package name or version at {path}")
-            return {"requester": requester, "dependency": dependency,
-                    "declared": dependencies[dependency], "manifest": path,
-                    "name": target["name"], "version": target["version"]}
+            result = {"requester": requester, "dependency": dependency,
+                      "declared": dependencies[dependency], "manifest": path,
+                      "name": target["name"], "version": target["version"]}
+            if include_optional:
+                result["declarationField"] = field
+            return result
     raise ValueError(f"No bundled manifest found for {dependency} from {requester}")
 
 
@@ -78,6 +90,8 @@ def main():
     parser.add_argument("dependency")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
                         help="verify the complete archive bytes before resolving a citation")
+    parser.add_argument("--include-optional", action="store_true",
+                        help="also search optionalDependencies at each hop, preferring its declaration on overlap")
     parser.add_argument("--follow", action="append", default=[], metavar="NAME",
                         help="follow a dependency from the preceding result; repeat for more hops")
     args = parser.parse_args()
@@ -86,7 +100,7 @@ def main():
         requester = args.requester
         hops = []
         for name in [args.dependency, *args.follow]:
-            hop = lookup(manifests, requester, name)
+            hop = lookup(manifests, requester, name, args.include_optional)
             hops.append(hop)
             requester = hop["manifest"]
         result = hops if args.follow else hops[0]

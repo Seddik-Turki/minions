@@ -16,7 +16,7 @@ TARGET = "package/node_modules/demo/package.json"
 
 
 class ManifestCitationTest(unittest.TestCase):
-    def locate(self, root, target):
+    def locate(self, root, target, *options):
         with tempfile.TemporaryDirectory() as folder:
             archive = Path(folder) / "fixture.tar"
             with tarfile.open(archive, "w") as tar:
@@ -27,7 +27,7 @@ class ManifestCitationTest(unittest.TestCase):
                     tar.addfile(entry, io.BytesIO(raw))
             digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             return subprocess.run([sys.executable, str(SCRIPT), str(archive), ROOT, "demo",
-                                   "--expect-archive-sha256", digest], capture_output=True, text=True)
+                                   "--expect-archive-sha256", digest, *options], capture_output=True, text=True)
 
     def test_duplicate_fields_do_not_produce_a_citation(self):
         root = '{"dependencies":{"demo":"1"}}'
@@ -49,3 +49,14 @@ class ManifestCitationTest(unittest.TestCase):
                              '{"name":"demo","version":"1"}')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["declared"], "1")
+
+    def test_optional_lookup_is_explicit_and_preserves_overrides(self):
+        target = '{"name":"demo","version":"2"}'
+        optional_only = '{"optionalDependencies":{"demo":"^2"}}'
+        self.assertEqual(self.locate(optional_only, target).returncode, 1)
+        for root in (optional_only, '{"dependencies":{"demo":"1"},"optionalDependencies":{"demo":"^2"}}'):
+            with self.subTest(root=root):
+                result = self.locate(root, target, "--include-optional")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                row = json.loads(result.stdout)
+                self.assertEqual((row["declared"], row["declarationField"]), ("^2", "optionalDependencies"))
