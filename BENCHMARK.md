@@ -81079,3 +81079,38 @@ assert counts == {"prefix matched":30,"pair only":13,"new pair":24}
 ```
 
 To inspect the setup for the class definition in the extracted 3.12.1 manual, run `python bench/audit-html-headings.py howto/enum.html --read-block 38 --prompt 2 --include-setup`. The optional `setup` array contains the parsed source and expected output of each earlier prompt in that block, in order. It is empty for the first prompt. The reader parses the example without executing it.
+
+#### Should a reviewer receive the setup once for several target prompts?
+
+For the 37 prompts with changed transcripts in Python 3.12.1, sending each prompt with its setup took 9,099 UTF-8 bytes in 37 messages. Grouping targets within a block took 4,982 bytes in 15 messages, saving 4,117 bytes (45.2%). The largest grouped message grew from the separate policy's 781-byte maximum to 785 bytes. A host enforcing a per-message cap should check both total traffic and peak size.
+
+Both packet formats carry the page path, block number and one-based target prompt numbers. The grouped format sends the transcript through the last target once. For target j, the first j command/output pairs reproduce the full history including that target. The receiver already knows the manual version and packet format. Counts cover compact UTF-8 JSON bodies with a final LF. The following wire-format replay compares the recovered targets and every setup entry with the separate-message decoder. It models review assignments and does not measure live worker usage.
+
+```python
+import json
+def packet(record):
+    return json.dumps(record,ensure_ascii=False,separators=(",",":")).encode("utf-8") + b"\n"
+
+sizes = defaultdict(list)
+for (page,number),text in after.items():
+    if (page,text) in old_pages:
+        continue
+    transcript = list(prefixes(text))
+    ids = [i for i,p in enumerate(transcript,1) if p not in prefixes_by_page[page]]
+    if not ids:
+        continue
+    expected = {}
+    for i in ids:
+        body = packet([page,number,i,transcript[i-1]])
+        p,b,j,history = json.loads(body)
+        expected[p,b,j] = history
+        sizes["separate"].append(len(body))
+    body = packet([page,number,ids,transcript[ids[-1]-1]])
+    p,b,targets,history = json.loads(body)
+    assert {(p,b,j):history[:j] for j in targets} == expected
+    sizes["shared"].append(len(body))
+for policy,values in sizes.items():
+    print(policy,len(values),sum(values),max(values))
+assert (len(sizes["shared"]), sum(sizes["shared"]), max(sizes["shared"])) == (15,4982,785)
+assert (len(sizes["separate"]), sum(sizes["separate"]), max(sizes["separate"])) == (37,9099,781)
+```
