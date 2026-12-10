@@ -110,12 +110,18 @@ def dependency_report(root, dependencies, inventory, transitive):
     return report
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False):
+def report_payload(member, entries):
+    return {"member": member, "changes": [
+        {"path": path, "before": prior, "after": latest}
+        for path, prior, latest in entries]}
+
+
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
     if shard is not None:
-        if not shared_deltas:
-            raise ValueError("--shard requires --shared-deltas")
+        if not (shared_deltas or report_digests):
+            raise ValueError("--shard requires --shared-deltas or --report-digests")
         worker, count = shard
         if not 1 <= worker <= count:
             raise ValueError("Expected 1 <= worker number <= worker count")
@@ -124,7 +130,7 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
     new, current = snapshot(after, package, parsed, named_submodules)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
-    if report_delta is not None or shared_deltas:
+    if report_delta is not None or shared_deltas or report_digests:
         before_edges = forward_edges(previous)
         after_edges = forward_edges(current)
 
@@ -137,16 +143,14 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
         if report_delta is not None:
             if report_delta not in old and report_delta not in new:
                 raise ValueError(f"Unknown Python member: {report_delta}")
-            return {"member": report_delta, "changes": [
-                {"path": p, "before": prior, "after": latest}
-                for p, prior, latest in changes_for(report_delta)]}
+            return report_payload(report_delta, changes_for(report_delta))
     changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
     before_hops = callers(previous, changed, transitive)
     after_hops = callers(current, changed, transitive)
     if explain is not None:
         return explain_member(explain, old, new, changed, before_hops, after_hops)
     affected = before_hops.keys() | after_hops.keys()
-    if shared_deltas:
+    if shared_deltas or report_digests:
         indices, by_member = {}, {}
         members = sorted(affected)
         if shard is not None:
@@ -155,9 +159,14 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
             members = members[start:start + size + int(worker <= extra)]
         for member in members:
             entries = changes_for(member)
-            if entries:
+            if not entries:
+                continue
+            if report_digests:
+                body = json.dumps(report_payload(member, entries), separators=(",", ":")) + "\n"
+                by_member[member] = sha256(body.encode("ascii")).hexdigest()
+            else:
                 by_member[member] = [indices.setdefault(entry, len(indices)) for entry in entries]
-        return [list(indices), by_member]
+        return by_member if report_digests else [list(indices), by_member]
     return {"addedOrModified": sorted(changed & new.keys()), "removed": sorted(old.keys() - new.keys()),
             "affectedImporters": sorted(affected)}
 
@@ -172,6 +181,8 @@ if __name__ == "__main__":
                         help="Include wheel files matching names imported from a relative base")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--report-delta", metavar="MEMBER", help="List changed dependency report entries and digests")
+    mode.add_argument("--report-digests", action="store_true",
+                      help="Map each affected importer to the SHA-256 of its canonical report delta")
     mode.add_argument("--shared-deltas", action="store_true",
                       help="Share changed report entries across affected unchanged importers")
     mode.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
@@ -180,7 +191,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")

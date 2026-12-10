@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 from pathlib import Path
 import runpy
 import unittest
@@ -77,6 +78,21 @@ class WheelReviewTests(unittest.TestCase):
         self.assertEqual(table, [("p/c.py", hashlib.sha256(b"x=y=0").hexdigest(),
                                   hashlib.sha256(b"x=y=1").hexdigest())])
         self.assertEqual(plan(wheel(old), wheel(old), "p", shared_deltas=True), [[], {}])
+
+    def test_report_digests_use_canonical_member_reports(self):
+        old = {"p/a.py": "from . import café", "p/b.py": "from . import café"}
+        new = {**old, "p/café.py": "value = 1"}
+        def run(**kwargs):
+            return plan(wheel(old), wheel(new), "p", named_submodules=True, **kwargs)
+        result = run(report_digests=True)
+        self.assertEqual(list(result), ["p/a.py", "p/b.py"])
+        for index, (name, digest) in enumerate(result.items(), 1):
+            body = json.dumps(run(report_delta=name), separators=(",", ":")) + "\n"
+            self.assertEqual(digest, hashlib.sha256(body.encode("ascii")).hexdigest())
+            self.assertEqual(run(report_digests=True, shard=(index, 2)), {name: digest})
+        self.assertNotEqual(*result.values())
+        self.assertEqual(run(report_digests=True, shard=(3, 3)), {})
+        self.assertEqual(plan(wheel(old), wheel(new), "p", report_digests=True), {})
 
     def test_worker_shares_decode_independently(self):
         old = {"p/base.py":"x=0", "p/other.py":"y=0"}

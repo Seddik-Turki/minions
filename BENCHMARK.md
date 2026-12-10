@@ -44478,6 +44478,10 @@ for transitive in (False, True):
     assert tuple(totals[k] for k in ("same", "changed", "new", "dropped")) == expected
 ```
 
+To compare saved reports across settings, run `--report-digests` on each side and compare hashes by importer path. It also supports `--shard WORKER COUNT`. Each value is the SHA-256 of the corresponding `--report-delta MEMBER` JSON object in output field order, compact separators, ASCII escapes and one LF. Normalize the final newline if hashing command output on Windows. The hash covers the member name and its ordered changes. Keep the wheel pair and analysis settings alongside the manifest when recording provenance. Fetch the full report for any new or changed hash that needs inspection.
+
+Across the same 26 upgrades with named submodules enabled, the direct manifests occupied 66,169 bytes versus 103,506 for the full shared-delta packets. For transitive reports the totals were 78,656 versus 146,159. These are canonical JSON body sizes including one LF per upgrade. They exclude later requests for changed reports. Every manifest entry matched a report independently reconstructed from its packet dictionary and references.
+
 #### How should four workers split a shared dependency-change table?
 
 Each worker receives its own dictionary and the indices needed for its assigned importers. Split the affected importer paths as evenly as possible by count and charge only nonempty packets. Across the same 26 upgrades, 24 had work; each layout produced 96 worker packets. Every layout reconstructed the same 740 reports and 5,626 changed entries.
