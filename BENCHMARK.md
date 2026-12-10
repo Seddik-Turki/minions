@@ -78879,3 +78879,74 @@ for workers in (7, 8, 16, 32):
     seams = [i for i in range(even, len(ordered), even) if ordered[i-1][0] == ordered[i][0]]
     print(workers, even, cap, cap-even, len(seams), needed(cap-1))
 ```
+
+## What does perfect aircraft load balance cost to dispatch?
+
+On the tail-sorted flight projection, eight contiguous whole-tail assignments peak at 41,902 rows. An alternative is to assign whole tails in decreasing order of row count to the least-loaded worker. Break equal counts by ascending tail number and equal worker loads by ascending worker number. On this snapshot, all eight workers then receive exactly 41,783 rows, the arithmetic minimum for the peak. The price is fragmentation: their ownership spans 3,533 runs in the sorted roster, up from eight. This is a count of contiguous runs, not a measured number of disk reads.
+
+| Assignment representation | Peak rows | Total request tokens | Largest request in tokens |
+| --- | ---: | ---: | ---: |
+| Contiguous, one inclusive physical-line range per worker | 41,902 | 55 | 7 |
+| Balanced, list of zero-based aircraft ordinals per worker | 41,783 | 11,137 | 1,402 |
+| Balanced, Base64 membership bitmap per worker | 41,783 | 2,841 | 366 |
+
+Removing 119 rows from the busiest worker costs 2,786 additional request tokens with the tested bitmap format. Each bitmap body decodes to the same ordered aircraft IDs as the list; the eight decoded sets cover all 4,043 aircraft exactly once. A worker given ordinals or bits must already know the ordered tail roster and how to locate the corresponding flights. If all workers also know the per-tail counts and scheduling rule, they could compute their assignments locally; dispatch costs for that protocol were not measured. Token counts use js-tiktoken 1.0.21 o200k_base on eight separate compact JSON bodies with LF. Snapshot setup, acknowledgments, tool calls and inference are excluded.
+
+Continue the aircraft schedule sequence replay using its sorted CSV projection and tail traces.
+
+```python
+import base64
+import json
+import subprocess
+
+roster = sorted(traces)
+weights = [len(traces[t]) for t in roster]
+def wire(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+out.seek(0)
+plan = planner["plan_chunks"](out, max_chunks=8, group_field="tail")
+messages = {"line spans": [], "ordinals": [], "bitmap": []}
+for chunk in plan["chunks"]:
+    body = wire([chunk["firstLine"], chunk["lastLine"]])
+    lo, hi = json.loads(body)
+    assert hi - lo + 1 == chunk["records"]
+    messages["line spans"].append(body)
+
+loads = [0]*8
+owner = {}
+for i in sorted(range(len(weights)), key=lambda i: (-weights[i], i)):
+    w = min(range(8), key=lambda j: (loads[j], j))
+    loads[w] += weights[i]
+    owner[i] = w
+seen = set()
+runs = 0
+for w in range(8):
+    ids = [i for i in range(len(weights)) if owner[i] == w]
+    runs += 1 + sum(b != a+1 for a,b in pairwise(ids))
+    body = wire(ids)
+    messages["ordinals"].append(body)
+    bits = bytearray((len(roster)+7)//8)
+    for i in ids:
+        bits[i//8] |= 1 << (i%8)
+    bitmap = wire(base64.b64encode(bits).decode("ascii"))
+    messages["bitmap"].append(bitmap)
+    raw = base64.b64decode(json.loads(bitmap), validate=True)
+    decoded = [i for i in range(len(roster)) if raw[i//8] & (1 << (i%8))]
+    assert decoded == json.loads(body)
+    assert seen.isdisjoint(decoded)
+    seen.update(decoded)
+    assert sum(weights[i] for i in decoded) == loads[w]
+assert len(seen) == len(roster)
+print("loads", loads, "runs", runs)
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+for (const [name, bodies] of Object.entries(groups)) {
+  const sizes = bodies.map(body => enc.encode(body).length);
+  console.log(name, sizes.reduce((a,b) => a+b, 0), Math.max(...sizes));
+}
+"""
+subprocess.run(["node","-e",counter],input=json.dumps(messages),text=True,check=True)
+```
