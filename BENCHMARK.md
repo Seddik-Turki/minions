@@ -46544,6 +46544,8 @@ Inspect the [saved worker answer](bench/receipts/python-fallback-clock.json) or 
 
 Across 27 pinned pip wheels, a cache keyed by member path and source SHA-256 had 7,620 hits. Every hit reproduced the current wheel’s direct relative-import target **paths** with named submodules enabled. The replay checks each hit against a fresh resolution in the current wheel and then updates the cache. It includes repeat appearances after a gap. Target contents can still change under the same paths, so this result covers only file discovery.
 
+The answer changes when a worker caches a report containing target file digests. Of the 7,620 hits, 4,322 had no direct relative targets under this rule. Among the remaining 3,298 hits, **679 direct reports had stale digests** even though every target path still matched. A worker checking all reachable targets had **812 stale reports**. A check limited to direct targets would therefore have approved 133 stale transitive reports. In pip 20.2, for example, the unchanged `pip/_vendor/distlib/_backport/sysconfig.py` still had the same direct dependencies and digests as in 20.1, but the reachable `pip/_vendor/distlib/__init__.py` changed.
+
 A two-wheel control shows why the 7,620 matches are insufficient as a cache rule. Both wheels contain the same `p/use.py` with `from . import child`. Adding an empty `p/child.py` changes its resolved targets even though its source digest and location stay identical. A worker can reuse parsed import names and look them up in the current wheel, as the planner does. Reusing the resolved paths requires checking whether candidate files appeared or disappeared.
 
 Run this from the package root with the pinned wheel directory as the first argument.
@@ -46557,7 +46559,8 @@ planner = runpy.run_path("bench/plan-wheel-import-reviews.py")
 wheels = sorted(pins, key=lambda name: tuple(map(int, name.split("-")[1].split("."))))
 parsed = {}
 cache = {}
-seen = wrong = 0
+seen = wrong = empty = direct_changes = closure_changes = indirect_only = 0
+example = None
 for wheel in wheels:
     path = Path(sys.argv[1]) / wheel
     assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[wheel]
@@ -46565,12 +46568,25 @@ for wheel in wheels:
     edges = planner["forward_edges"](reverse)
     for member, digest in sorted(inventory.items()):
         key = (member, digest)
-        targets = frozenset(edges.get(member, ()))
+        direct = {p: inventory[p] for p in edges.get(member, ())}
+        closure = planner["dependency_report"](member, edges, inventory, True)
         if key in cache:
+            previous_wheel, prior_direct, prior_closure = cache[key]
             seen += 1
-            wrong += cache[key] != targets
-        cache[key] = targets
-assert (seen, wrong) == (7620, 0)
+            empty += not direct
+            wrong += direct.keys() != prior_direct.keys()
+            direct_changes += direct != prior_direct
+            closure_changes += closure != prior_closure
+            if direct == prior_direct and closure != prior_closure:
+                indirect_only += 1
+                if example is None:
+                    different = sorted(p for p in closure.keys() | prior_closure.keys()
+                                       if closure.get(p) != prior_closure.get(p))
+                    example = previous_wheel, wheel, member, different[0]
+        cache[key] = wheel, direct, closure
+assert (seen, wrong, empty) == (7620, 0, 4322)
+assert (direct_changes, closure_changes, indirect_only) == (679, 812, 133)
+print(example)
 
 from io import BytesIO
 from zipfile import ZipFile
