@@ -9,14 +9,21 @@ import json
 from zipfile import BadZipFile, ZipFile
 
 
-def selected_members(archive, pattern):
+def selected_members(archive, pattern, root="", target_root=""):
     members = {}
+    found_root = not root
     for member in archive.infolist():
-        if member.is_dir() or not fnmatchcase(member.filename, pattern):
+        if not member.filename.startswith(root):
             continue
-        if member.filename in members:
+        found_root = True
+        name = target_root + member.filename[len(root):]
+        if member.is_dir() or not fnmatchcase(name, pattern):
+            continue
+        if name in members:
             raise ValueError(f"duplicate selected member: {member.filename}")
-        members[member.filename] = member
+        members[name] = member
+    if not found_root:
+        raise ValueError(f"Archive directory not found: {root}")
     return members
 
 
@@ -38,11 +45,18 @@ def execute_bits_changed(member, old):
 
 
 def plan(archive, pattern, workers, worker=None, unavailable_worker=None, completed_prefix=0, previous=None,
-         include_execute_changes=False):
+         include_execute_changes=False, compare_roots=None):
     if include_execute_changes and previous is None:
         raise ValueError("--include-execute-changes requires --changed-since")
-    members = selected_members(archive, pattern)
-    old = selected_members(previous, pattern) if previous is not None else {}
+    previous_root = current_root = ""
+    if compare_roots is not None:
+        if previous is None:
+            raise ValueError("--compare-roots requires --changed-since")
+        previous_root, current_root = (name.removesuffix("/") + "/" for name in compare_roots)
+        if "/" in (previous_root, current_root):
+            raise ValueError("--compare-roots expects two nonempty archive directory names")
+    members = selected_members(archive, pattern, current_root, current_root)
+    old = selected_members(previous, pattern, previous_root, current_root) if previous is not None else {}
     sizes = {name: member.file_size for name, member in members.items()
              if (name not in old
                  or (include_execute_changes and execute_bits_changed(member, old[name]))
@@ -110,6 +124,8 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("--changed-since", metavar="PREVIOUS_ZIP",
                         help="assign only new paths or files whose uncompressed contents changed")
+    parser.add_argument("--compare-roots", nargs=2, metavar=("PREVIOUS_DIR", "TARGET_DIR"),
+                        help="compare only these archive directories by relative path; --match uses full target names")
     parser.add_argument("--include-execute-changes", action="store_true",
                         help="also assign shared Unix-origin members whose archived execute bits changed")
     parser.add_argument("--workers", required=True, type=int)
@@ -144,7 +160,8 @@ def main():
                 previous = stack.enter_context(open_archive(args.changed_since, args.expect_previous_sha256,
                                                             "Previous archive"))
             result = plan(archive, args.match, args.workers, args.worker,
-                          args.unavailable_worker, args.completed_prefix or 0, previous, args.include_execute_changes)
+                          args.unavailable_worker, args.completed_prefix or 0, previous, args.include_execute_changes,
+                          args.compare_roots)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

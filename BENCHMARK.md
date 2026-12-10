@@ -77223,3 +77223,11 @@ assert (totals["identical"], totals["edited"], totals["added"], totals["removed"
 assert totals["identical bytes"] == 271783
 assert (identical["entry_points.txt"], identical["WHEEL"]) == (16, 8)
 ```
+
+To generate this content review queue for pip 25.2 and 25.3, supply the directory pair explicitly:
+
+```sh
+python bench/plan-zip-workers.py pip-25.3-py3-none-any.whl --changed-since pip-25.2-py3-none-any.whl --compare-roots pip-25.2.dist-info pip-25.3.dist-info --workers 8
+```
+
+The two roots are literal archive directory names. The planner pairs files beneath them by relative path, applies any `--match` glob to the full target path, and emits target paths that workers can open directly. A missing root produces an error; a present root with no matching files yields an empty queue. The option also works with worker lookup and the existing digest checks. Across all 26 pinned upgrades, the CLI reproduced all 124 edited or newly added target metadata files and their exact aggregate byte counts per upgrade.

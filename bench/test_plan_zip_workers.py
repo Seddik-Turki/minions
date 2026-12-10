@@ -154,6 +154,22 @@ class ZipWorkerPlanTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "requires --changed-since"):
                 plan(new, "*", 1, include_execute_changes=True)
 
+    def test_pair_literal_directories_and_keep_target_names(self):
+        with ZipFile(io.BytesIO(), "w") as old, ZipFile(io.BytesIO(), "w") as new:
+            for z, root, text in [(old, "pkg[1]", "first"), (new, "pkg[2]", "second")]:
+                z.writestr(root + "/sub/same.py", "equal")
+                z.writestr(root + "/sub/edit.py", text)
+                z.writestr(root + "-outside/other.py", text)
+            new.writestr("pkg[2]/sub/new.py", "")
+            opts = dict(previous=old, compare_roots=["pkg[1]/", "pkg[2]"])
+            report = plan(new, "*.py", 2, **opts)
+            self.assertEqual([j["members"] for j in report["assignments"]],
+                             [["pkg[2]/sub/edit.py"], ["pkg[2]/sub/new.py"]])
+            self.assertEqual(plan(new, "pkg?2?/sub/edit.py", 2, worker=1, **opts)["bytes"], 6)
+            for roots in (["absent", "pkg[2]"], ["pkg[1]", "absent"]):
+                with self.assertRaisesRegex(ValueError, "directory not found"):
+                    plan(new, "*", 2, previous=old, compare_roots=roots)
+
     def test_ambiguous_member(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
