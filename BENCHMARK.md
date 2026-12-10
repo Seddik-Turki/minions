@@ -4079,6 +4079,59 @@ for k, policy, request, reply in packets:
 subprocess.run(['node', '-e', counter], input=json.dumps(comparison), text=True, check=True)
 ```
 
+### Can last month's airport reply pass the calendar check?
+
+Replay a coordinator receiving an older reply for the right airport and carrier. For each unresolved streak query, substitute the immediately preceding month's airport flags, provided the airport served the carrier that month. January has no preceding month in the pinned file. July and August are the only adjacent equal-length months within this calendar year.
+
+| Streak length | Substitutions | Length rejected | Known-false conflict | Accepted, verdict unchanged | Accepted, false alert | Accepted, missed alert |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 98 | 87 | 1 | 6 | 4 | 0 |
+| 3 | 145 | 127 | 1 | 11 | 6 | 0 |
+| 7 | 296 | 265 | 3 | 20 | 7 | 1 |
+
+In August, AA had a citywide seven-day streak beginning August 8. Replacing only EWR's August reply with its July flags removed every qualifying window. The reverse error also occurred: substituting LGA's July flags for FL produced a two-day alert beginning August 22 where the complete August data had none. Across the three thresholds the planner accepted 55 stale replies, 18 of which changed a verdict. Each observation is a threshold-specific simulated substitution. These counts do not estimate how frequently real workers return stale data.
+
+Append this block to the first airport streak replay. It requires the planner's `last_source_digits` argument.
+
+```python
+from collections import Counter
+
+counts = defaultdict(Counter)
+examples = {}
+for k, policy, request, _ in packets:
+    if policy != 'pivotal':
+        continue
+    airport, carrier, month, _ = request
+    if month == 1:
+        continue
+    def airport_month(m):
+        return [days.get((carrier, m, d), {}) for d in range(1, calendar.monthrange(2013, m)[1] + 1)]
+    current, previous = airport_month(month), airport_month(month - 1)
+    if not any(airport in row for row in previous):
+        continue
+    stale = ''.join('1' if row.get(airport) else '0' for row in previous)
+    rows = [[d, True if any(v for a, v in row.items() if a != airport)
+             else None if airport in row else False] for d, row in enumerate(current, 1)]
+    expected = 'pass' if '1' * k in ''.join('1' if any(row.values()) else '0' for row in current) else 'fail'
+    try:
+        observed = plan(rows, k, last_source_digits=stale)['verdict']
+    except ValueError as error:
+        if len(current) != len(stale):
+            assert 'one binary digit per roster row' in str(error)
+            status = 'wrong length'
+        else:
+            assert 'conflicts with known false' in str(error)
+            status = 'flag conflict'
+    else:
+        status = 'same verdict' if observed == expected else 'false ' + observed
+        if observed != expected:
+            examples.setdefault(status, (k, airport, carrier, month, expected, observed))
+    counts[k][status] += 1
+for k, result in counts.items():
+    print(k, dict(result))
+print(examples)
+```
+
 ### What does complete carrier-day coverage cost before an airport outage?
 
 A coordinator that already holds the complete schedule can cache one bit per scheduled carrier-day at each airport. A set bit means at least one flight has a blank arrival delay. During an outage the coordinator combines the cached flags with matches from the responding workers. A second encoding starts with the preceding 46-byte airport-day summary and sends carrier bits only for dates whose summary bit is set. This lets the receiver use the first message on its own or cache both for complete coverage.
