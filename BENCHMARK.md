@@ -48593,6 +48593,38 @@ assert b[key] == "descr.__get__(self, obj, type=None)"
 print(Counter(page for page, fragment in edits).most_common())
 ```
 
+### How often does a changed changelog lead still appear under another anchor?
+
+All **706** old normalized lead paragraphs that differ at their original changelog anchors still appear as section leads somewhere else on the 3.12.1 changelog page. Searching that page for the complete saved lead gives exactly one candidate for **630** citations and two candidates for the remaining **76**. Each candidate names an element ID that is unique on the page.
+
+For example, the old quote from `#build` occurs under `#id11` in the new changelog. The old quote from `#id390` occurs under both `#id399` and `#id483`. A worker can return all matching anchors for the latter and ask the coordinator for the surrounding release heading before choosing one. These counts measure exact normalized quote recovery. Checking a claim that depends on the release or subsection also requires verifying that context, even for a unique quote match.
+
+Continue the preceding lead-paragraph replay. Search all sections on the new changelog page, including anchors outside the old citation roster.
+
+```python
+from collections import defaultdict
+page = "whatsnew/changelog.html"
+with ZipFile(sys.argv[2]) as archive:
+    parser = LeadParagraph()
+    parser.feed(archive.read("python-3.12.1-docs-html/" + page).decode("utf-8"))
+    parser.close()
+by_text = defaultdict(list)
+for fragment, text in parser.leads.items():
+    if text and ids[page][fragment] == 1:
+        by_text[text].append(fragment)
+groups = defaultdict(list)
+for key in edits:
+    if key[0] == page:
+        candidates = by_text[a[key]]
+        groups[len(candidates)].append((key[1], candidates))
+print({count:len(rows) for count,rows in sorted(groups.items())})
+for count in sorted(groups):
+    print(count,groups[count][0][0],groups[count][0][1][:4])
+assert {count:len(rows) for count, rows in groups.items()} == {1:630, 2:76}
+assert ("build", ["id11"]) in groups[1]
+assert ("id390", ["id399", "id483"]) in groups[2]
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
