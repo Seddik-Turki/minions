@@ -1,4 +1,8 @@
 import io
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 import runpy
 import unittest
@@ -32,6 +36,25 @@ class SavedCitationsTest(unittest.TestCase):
             self.assertEqual([r["matches"] for r in actual], [0, 0, 1, None])
             with self.assertRaisesRegex(ValueError, "empty normalized quote"):
                 check(archive, [["page", "old", "   "]], "", True)
+
+    def test_require_original_leads(self):
+        cli = Path(__file__).with_name("check-saved-html-citations.py")
+        with tempfile.TemporaryDirectory() as folder:
+            archive_path = Path(folder) / "manual.zip"
+            roster = Path(folder) / "quotes.json"
+            with ZipFile(archive_path, "w") as archive:
+                archive.writestr("p", '<section id="rel"><section id="a"><p>same</p></section>'
+                                 '<section id="b"><p>same</p></section></section>'
+                                 '<section id="old"><p>changed</p></section>')
+            for row, status in ((["p", "a", "same", "rel"], 0), (["p", "old", "same"], 3),
+                                (["p", "a", "same", "wrong"], 3), (["gone", "a", "same"], 3)):
+                with self.subTest(row=row):
+                    roster.write_text(json.dumps([["p", "b", "same"], row]), encoding="utf-8")
+                    args = [sys.executable, "-I", str(cli), str(archive_path), str(roster)]
+                    lookup = subprocess.run(args + ["--locate-leads"], capture_output=True, check=True)
+                    gated = subprocess.run(args + ["--require-original-leads"], capture_output=True)
+                    self.assertEqual(gated.returncode, status, gated.stderr)
+                    self.assertEqual(gated.stdout, lookup.stdout)
 
     def test_bad_roster_and_ambiguous_page(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():

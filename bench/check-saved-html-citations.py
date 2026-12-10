@@ -107,14 +107,18 @@ def main():
     parser.add_argument("--prefix", default="", help="directory inside the ZIP containing the manual")
     parser.add_argument("--locate-leads", action="store_true",
                         help="read [page, ID, quote, optional enclosing section ID] rows")
+    parser.add_argument("--require-original-leads", action="store_true",
+                        help="locate leads and exit 3 if any saved ID no longer identifies its quote")
     args = parser.parse_args()
     try:
         citations = json.loads(args.citations.read_text(encoding="utf-8-sig"))
         with ZipFile(args.archive) as archive:
-            rows = check(archive, citations, args.prefix, args.locate_leads)
+            rows = check(archive, citations, args.prefix, args.locate_leads or args.require_original_leads)
     except (OSError, BadZipFile, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(rows, separators=(",", ":")))
+    if args.require_original_leads and any(row["id"] not in row["candidateIds"] for row in rows):
+        raise SystemExit(3)
 
 
 if __name__ == "__main__":
