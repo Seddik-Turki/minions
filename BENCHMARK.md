@@ -78298,3 +78298,55 @@ for carrier in sorted(possible, key=lambda c: (possible[c][0] - possible[c][1], 
     if upper < threshold:
         break
 ```
+
+## Which exact carrier replies suffice to settle the 59.37% target?
+
+The shipped `bench/check-rounded-accuracy.py` accepts an inclusive decimal threshold. Give it each carrier's observed denominator and on-time percentage displayed to exactly two decimal places, with the sixteen expected shard IDs and sizes. With `--suggest-next` it asks for B6, EV, UA and AA in that order on these data. Applying each answer through `--correct` gives upper bounds of 194,347, 194,347, 194,346 and 194,344. The third maximum still permits a pass by equality. The fourth excludes the required 194,346. With `--require-pass`, both unresolved and fail exit 3; a host deciding whether to contact another worker must read the JSON verdict.
+
+How many replies would a reviewer need to keep as evidence once the exact counts are available? Enumerating all sixteen singletons and 120 pairs against the original rounded reports gives a unique smallest sufficient pair: AA and B6. Their exact counts reduce the original upper bound by two and three respectively, leaving 194,345, one below the target. The CLI reaches the same fail verdict with just these two corrections. This is a retrospective certificate: choosing this pair in advance requires knowing how far each actual count falls below its rounded upper bound. The width-based suggestion works from the summaries available at dispatch.
+
+Continue the preceding replay from the package root. The CLI sequence was also checked on the byte-identical script extracted from a fresh offline npm pack.
+
+```python
+from itertools import combinations
+import json
+import subprocess
+
+checker = Path("bench/check-rounded-accuracy.py")
+base = [sys.executable, str(checker), "--threshold", "59.37", "--suggest-next", "--require-pass"]
+for name, (y, n) in sorted(counts.items()):
+    u = rounded_units(y, n, 10000)
+    base += ["--expect-shard", name, str(n), "--shard", name, f"{u // 100}.{u % 100:02}", str(n)]
+args = base.copy()
+asked = []
+while True:
+    response = subprocess.run(args, capture_output=True, text=True)
+    assert response.returncode == 3, response.stderr
+    report = json.loads(response.stdout)
+    assert report["requiredCorrect"] == 194346
+    print(asked, report["minCorrect"], report["maxCorrect"], report["verdict"])
+    if report["verdict"] == "fail":
+        break
+    assert report["verdict"] == "unresolved"
+    name = report["nextExactShard"]["shard"]
+    assert name not in asked
+    asked.append(name)
+    args += ["--correct", name, str(counts[name][0])]
+assert asked == ["B6", "EV", "UA", "AA"]
+
+initial_upper = sum(b for a, b in possible.values())
+gain = {name: b - counts[name][0] for name, (a, b) in possible.items()}
+for size in range(1, len(counts) + 1):
+    certificates = [ids for ids in combinations(sorted(counts), size)
+                    if initial_upper - sum(gain[name] for name in ids) < threshold]
+    if certificates:
+        print("minimum", size, certificates)
+        break
+check = base.copy()
+for name in ("AA", "B6"):
+    check += ["--correct", name, str(counts[name][0])]
+response = subprocess.run(check, capture_output=True, text=True)
+assert response.returncode == 3
+report = json.loads(response.stdout)
+assert report["verdict"] == "fail" and report["maxCorrect"] == 194345
+```
