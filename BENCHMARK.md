@@ -75167,6 +75167,10 @@ In pip 20.0, `PackageFinder.search_scope` in `pip/_internal/index.py` has a gett
 
 For example, the second `PackageFinder.search_scope` declaration remained a setter from pip 21.1 to 21.2. It moved from line 670 to 653 and gained the `SearchScope` annotation on its argument. An ordinal finds a candidate for the new citation. A worker asked to verify the old signature must also check the declaration itself. This comparison requires the old file path and class name to match exactly. It does not infer renames or runtime behavior.
 
+**Return annotations.** Across adjacent upgrades, 88,376 method pairs matched on member path, class, method name, ordered decorators and parsed arguments. The inline return annotation still changed on 969 pairs: 728 gained an annotation, 241 replaced an existing expression, and zero lost one. The other 87,407 had the same return annotation syntax, including cases where both lacked one. For an API annotation review, inspect the return expression separately when using these fields to locate the method.
+
+In pip 21.2 and 21.3, `Command.parse_args` in `pip/_internal/cli/base_command.py` starts at line 91 with the same arguments. Its annotation changed from `Tuple[Any, Any]` to `Tuple[Values, List[str]]`, while the return statement remained `return self.parser.parse_args(args)`. This measures source annotations only. It does not normalize equivalent type spellings, resolve imports, read type comments or establish changes in returned values.
+
 The replay counts each definition directly inside a module-level class once per wheel, including vendored code. Run it from the package root with the pinned wheel directory as its argument.
 
 ```python
@@ -75182,6 +75186,8 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 directory = Path(sys.argv[1])
 totals, first = Counter(), {}
 cache = {}
+returns = Counter()
+example_returns = {}
 previous, ordinal_counts, ordinal_examples = {}, Counter(), {}
 for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')))):
     current = defaultdict(list)
@@ -75201,7 +75207,8 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')
                             if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                                 decorators = tuple(ast.dump(d) for d in f.decorator_list)
                                 args = ast.dump(f.args)
-                                methods.append((cls.name, f.name, decorators, args, f.lineno))
+                                annotation = ast.dump(f.returns) if f.returns is not None else None
+                                methods.append((cls.name, f.name, decorators, args, annotation, f.lineno))
                 cache[digest] = methods
             methods = cache[digest]
             for row in methods:
@@ -75218,14 +75225,26 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')
                         first.setdefault(label, (name, path, key[:2], lines))
     if previous:
         for key, old in previous.items():
-            if len(old) < 2:
-                continue
             new = current.get(key, [])
             new_index = {row[2:4]: i for i, row in enumerate(new)}
             assert len(new_index) == len(new)
             for i, row in enumerate(old):
                 identity = row[2:4]
                 j = new_index.get(identity)
+                if j is not None:
+                    prev_type, new_type = row[4], new[j][4]
+                    if prev_type == new_type:
+                        change = "unchanged"
+                    elif prev_type is None:
+                        change = "added"
+                    elif new_type is None:
+                        change = "removed"
+                    else:
+                        change = "replaced"
+                    returns[change] += 1
+                    example_returns.setdefault(change, (prior, name, key, prev_type, new_type))
+                if len(old) < 2:
+                    continue
                 outcome = ("same slot" if j == i else "moved") if j is not None else "absent"
                 if j is None and i < len(new):
                     ordinal_counts["changed decorators" if old[i][2] != new[i][2] else "changed arguments"] += 1
@@ -75236,4 +75255,6 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')
 print(dict(ordinal_counts), ordinal_examples)
 print(dict(totals))
 print(first)
+print(dict(returns))
+print(example_returns.get("replaced"))
 ```
