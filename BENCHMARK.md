@@ -76186,3 +76186,62 @@ counts = compare_recipes(sys.argv[1])
 print(dict(counts))
 assert counts == {"recipe bytes": 527, "state bytes": 44999, "correct": 30, "different after float draws": 30}
 ```
+
+### Can a replacement simulation worker reproduce a task without its predecessor's state?
+
+For retryable jobs that can start from the beginning, assign each logical task a stable integer ID. In this experiment the coordinator fixed the experiment seed, PCG64 generator and sampling operation. Each task ID selected its own NumPy `SeedSequence` child through `spawn_key=(task_id,)`. A replacement needed only that ID and the shared experiment definition. Keep the same ID when retrying, give intentional replicates distinct IDs, and keep IDs stable when reordering the queue. This recipe addresses whole-task reruns; resuming partway through a task still requires restoring or reconstructing its position.
+
+We simulated 1,024 tasks of varying draw counts on eight logical workers. Creating each task's stream directly reproduced the output of the corresponding coordinator-spawned child for every task, even in reverse order. In eight single-worker outages, all 128 displaced tasks per outage reproduced their original bytes on retry. With one advancing stream per worker, every displaced task changed when retried in reverse order on its neighbor after that neighbor finished its own jobs. All unaffected tasks kept their original output. Reversing the entire healthy queue changed all 1,024 worker-stream results. Comparisons use each policy's own healthy baseline.
+
+The same replay passed on NumPy 2.1.3 and 2.2.3 with Python 3.12 on Windows. These are simulated assignments and exact output checks; the experiment measures reproducibility rather than execution time or statistical independence.
+
+```python
+from hashlib import sha256
+import numpy as np
+
+seed = 4527
+workers = 8
+tasks = range(1024)
+def generator(sequence):
+    return np.random.Generator(np.random.PCG64(sequence))
+
+def result(rng, task):
+    values = rng.integers(0, 2**32, size=1 + task % 17, dtype=np.uint32)
+    return values.astype("<u4").tobytes()
+
+def task_result(task):
+    return result(generator(np.random.SeedSequence(seed, spawn_key=(task,))), task)
+
+children = np.random.SeedSequence(seed).spawn(len(tasks))
+expected = {t: result(generator(children[t]), t) for t in tasks}
+assert len(set(expected.values())) == len(tasks)
+assert {t: task_result(t) for t in reversed(tasks)} == expected
+
+def by_worker(order, offline=None):
+    streams = [generator(s) for s in np.random.SeedSequence(seed).spawn(workers)]
+    outputs = {}
+    for t in order:
+        owner = t % workers
+        if owner != offline:
+            outputs[t] = result(streams[owner], t)
+    if offline is not None:
+        replacement = streams[(offline + 1) % workers]
+        for t in reversed(tasks):
+            if t % workers == offline:
+                outputs[t] = result(replacement, t)
+    return outputs
+
+healthy = by_worker(tasks)
+reverse = by_worker(reversed(tasks))
+changed = sum(reverse[t] != healthy[t] for t in tasks)
+retry_diffs = []
+for offline in range(workers):
+    observed = by_worker(tasks, offline)
+    displaced = [t for t in reversed(tasks) if t % workers == offline]
+    assert all(observed[t] == healthy[t] for t in tasks if t % workers != offline)
+    retry_diffs.append(sum(observed[t] != healthy[t] for t in displaced))
+    assert all(task_result(t) == expected[t] for t in displaced)
+print(np.__version__, changed, retry_diffs, sha256(b"".join(expected.values())).hexdigest())
+assert changed == 1024 and retry_diffs == [128] * workers
+assert sha256(b"".join(expected.values())).hexdigest() == "5e89f76cda9f62a5f51f768c91a933c31f0516e6ef1e99285d806fc40f52b535"
+```
