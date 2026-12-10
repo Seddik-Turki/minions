@@ -76474,3 +76474,61 @@ print(outcomes)
 assert outcomes == {"negative": 66793, "positive": 1}
 assert reversals == [(361, 0, 361, Fraction(635, 2223))]
 ```
+
+### Can the coordinator rule out whole ranges of missing dates at once?
+
+A worker can send the same two daily totals per date. The coordinator chooses a threshold halfway between the annual airport means. For each airport, delay minutes minus the threshold times the flight count is negative when its mean is below that threshold. With positive counts on every retained date, a range of possible gap endpoints can be dismissed together if even the highest possible retained JFK balance is negative and the lowest possible retained Newark balance is positive.
+
+On the two pinned 365-day packets, the screen certifies 54,343 of 66,794 gaps this way. It visits 29,159 tree nodes and compares the two means directly for the remaining 12,451 gaps, recovering the same single reversal and zero ties. These are operation counts. The method uses linear storage and can still require quadratic work when many endpoints survive the screen, including when the airport means coincide on every interval.
+
+Run with `jfk` and `ewr` loaded by the one-day replay above. The tree stores the minimum JFK prefix balance and maximum Newark prefix balance for each range. Strict comparisons leave equality for the exact check.
+
+```python
+from fractions import Fraction
+from itertools import accumulate
+
+def screen(jfk, ewr):
+    n = len(jfk)
+    assert n == len(ewr) and n >= 2
+    assert all(count > 0 for rows in (jfk, ewr) for _, count in rows)
+    means = [Fraction(sum(m for m, _ in rows), sum(k for _, k in rows))
+             for rows in (jfk, ewr)]
+    threshold = sum(means) / 2
+    def balances(rows):
+        weights = (m * threshold.denominator - k * threshold.numerator for m, k in rows)
+        return list(accumulate(weights, initial=0))
+    j, e = balances(jfk), balances(ewr)
+    # Each node summarizes a range of possible gap endpoints (exclusive stops).
+    def build(lo, hi):
+        if lo == hi:
+            return (lo, hi, j[lo], e[lo], ())
+        mid = (lo + hi) // 2
+        left, right = build(lo, mid), build(mid + 1, hi)
+        return (lo, hi, min(left[2], right[2]), max(left[3], right[3]), (left, right))
+    root = build(1, n)
+    checked = positive = ties = nodes = 0
+    sums = [[list(accumulate(col, initial=0)) for col in zip(*rows)] for rows in (jfk, ewr)]
+    for start in range(n):
+        last = n - 1 if start == 0 else n
+        stack = [root]
+        while stack:
+            lo, hi, jmin, emax, children = stack.pop()
+            nodes += 1
+            if hi <= start or lo > last:
+                continue
+            if j[-1] + j[start] < jmin and e[-1] + e[start] > emax:
+                continue
+            if children:
+                stack.extend(children)
+                continue
+            checked += 1
+            (jm, jc), (em, ec) = [[p[-1] + p[start] - p[lo] for p in group] for group in sums]
+            diff = jm * ec - em * jc
+            positive += diff > 0
+            ties += diff == 0
+    return checked, positive, ties, nodes
+
+result = screen(jfk, ewr)
+print(result)
+assert result == (12451, 1, 0, 29159)
+```
