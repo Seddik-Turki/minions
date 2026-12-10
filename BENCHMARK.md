@@ -3445,6 +3445,7 @@ Append this block to the unknown-delay replay.
 ```python
 totals = Counter()
 reductions = Counter()
+packets = []
 first_example = None
 for (origin, month), _, _ in changed:
     flights = [entry for day, _, _ in months[origin, month] for entry in sorted(days[origin, month, day])]
@@ -3460,6 +3461,11 @@ for (origin, month), _, _ in changed:
     distinct = set(map(frozenset, windows))
     minimal = [w for w in distinct if not any(v < w for v in distinct)]
     pivotal = set().union(*minimal)
+    roster = [flights[i][1] for i in sorted(blank)]
+    selected = [flights[i][1] for i in sorted(pivotal)]
+    ranks = [j for j, i in enumerate(sorted(blank)) if i in pivotal]
+    mask = ''.join('1' if i in pivotal else '0' for i in sorted(blank))
+    packets.append([roster, selected, ranks, mask])
     # Every original window contains a minimal late witness.
     assert all(any(m <= w for m in minimal) for w in distinct)
     for i in pivotal:
@@ -3491,6 +3497,37 @@ assert totals == dict(blanks=5393, relevant=1328, confirm=99, clear=107)
 assert reductions == dict(windows=1346, distinct=1080, minimal=808, pivotal=1287, redundant=41)
 assert first_example[:3] == ('EWR', 3, 143624)
 print(dict(totals), dict(reductions), first_example)
+```
+
+### How should the host send flight IDs to an outside evidence worker?
+
+For the 19 unresolved airport-months, requesting all 5,393 blank-delay IDs took 16,198 tokens. Sending just the 1,287 IDs that could change an alert took **3,880 tokens**. Both formats identify rows directly in the pinned flight export.
+
+If the evidence worker already has the same ordered roster of blanks, the host can request exactly those 1,287 rows using 2,593 tokens of zero-based positions or 1,841 tokens of selection masks. Each mask is a JSON string with one digit per blank in schedule order. Without that shared roster, transmitting the roster and mask took **18,039 tokens** for this one lookup, exceeding even the request for all IDs. The mask therefore helps when the worker can derive or reuse the roster independently.
+
+The replay decodes every request to the same ordered source IDs. Counts cover one compact JSON request body plus LF per airport-month, encoded separately with `o200k_base`. Both sides already know the airport-month and snapshot for each message. No provider was contacted and the cost of obtaining or returning the evidence is outside the measurement.
+
+Append this block to the preceding evidence-selection replay with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import subprocess
+counter = """
+const assert = require('node:assert/strict');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const totals = [0,0,0,0];
+for (const packet of packets) {
+  const bodies = packet.map(body => JSON.stringify(body) + '\\n');
+  const [roster, selected, ranks, mask] = bodies.map(s => JSON.parse(s));
+  assert.equal(mask.length, roster.length);
+  assert.deepEqual(ranks.map(i => roster[i]), selected);
+  assert.deepEqual(roster.filter((_, i) => mask[i] === '1'), selected);
+  bodies.forEach((s,i) => totals[i] += enc.encode(s).length);
+}
+assert.deepEqual(totals, [16198, 3880, 2593, 1841]);
+console.log(totals);
+"""
+subprocess.run(['node', '-e', counter], input=json.dumps(packets), text=True, check=True)
 ```
 
 ### Can the coordinator settle a delay alert when one day is offline?
