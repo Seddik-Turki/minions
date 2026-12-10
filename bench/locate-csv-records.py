@@ -1,4 +1,7 @@
-"""Find exact field matches and physical record spans in a UTF-8 CSV or quoted TSV export."""
+"""Find exact field matches and physical record spans in a UTF-8 CSV or quoted TSV export.
+
+A blank physical record is an empty field in a single-column export.
+"""
 import argparse
 import csv
 import json
@@ -15,7 +18,9 @@ def record_spans(reader, header):
     for row in reader:
         start, end = end + 1, reader.line_num
         if not row:
-            continue
+            if len(header) != 1:
+                continue
+            row = [""]
         if len(row) != len(header):
             raise ValueError(f"Record on lines {start}-{end} has {len(row)} fields, expected {len(header)}")
         yield start, end, row

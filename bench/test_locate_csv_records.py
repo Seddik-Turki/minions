@@ -15,6 +15,25 @@ locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_one_column_missing_records_keep_their_lines_in_worker_plans(self):
+        for newline in ("\n", "\r\n"):
+            data = newline.join(["a", "1", "", '""', "0", ""])
+            result = locate(io.StringIO(data), "a", "", "a", None)
+            self.assertEqual((result["records"], result["matches"]), (4, 2))
+            self.assertEqual([(r["firstLine"], r["lastLine"]) for r in result["items"]],
+                             [(3, 3), (4, 4)])
+            for opts in ({"size": 2}, {"max_chunks": 2}):
+                chunks = module["plan_chunks"](io.StringIO(data), **opts)["chunks"]
+                self.assertEqual([(r["firstLine"], r["lastLine"], r["records"]) for r in chunks],
+                                 [(2, 3, 2), (4, 5, 2)])
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp, "single.csv")
+                path.write_bytes(data.encode())
+                with path.open(encoding="utf-8", newline="") as stream:
+                    plan = module["plan_byte_chunks"](stream, len(data.encode()), ",", None)
+                self.assertEqual(plan["records"], 4)
+                self.assertEqual(plan["chunks"][0]["packetBytes"], len(data.encode()))
+
     def test_group_without_match_has_no_witness(self):
         data = "id,site,delay,dep\na,X,1,0\nb,Y,,\nc,X,,1\nd,Z,,\n"
         result = locate(io.StringIO(data), "delay", "", "id", None, group_by=["site"],
