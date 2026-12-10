@@ -3434,6 +3434,70 @@ for left, right, n in itertools.product(short, short, range(4)):
         assert merged_peak([packet(left), packet((fill,) * n), packet(right)]) == endpoint
 ```
 
+### Is a yes/no retry cheaper than recovering a missing day's streak summary?
+
+For the 852 unresolved 20-flight alerts above, the coordinator can send the airport, month, day, threshold, trailing streak before the missing day and leading streak after it. The worker checks its ordered flags with those two runs attached and returns a JSON integer, 1 or 0. This works because the coordinator already ruled out a qualifying streak entirely in the surviving days. Three replies confirmed an alert and 849 cleared one. Each agreed with a full monthly scan.
+
+| Retry protocol | Request tokens | Reply tokens | Total |
+| --- | ---: | ---: | ---: |
+| Airport and date, return four-integer summary | 6,816 | 7,668 | 14,484 |
+| Airport, date, threshold and both boundary counts, return verdict | 11,928 | 1,704 | 13,632 |
+
+The longer question consumed six extra tokens per retry. The verdict saved seven reply tokens, leaving a net saving of one token in each case. These counts use a pre-agreed meaning for each packet, compact JSON plus LF, and separate `o200k_base` encodings for requests and replies. Recovering the summary also lets the coordinator answer future thresholds for the same ordered flights.
+
+Run this after the daily summary and outage blocks with `js-tiktoken` 1.0.21 available to Node.
+
+```python
+import subprocess
+exchanges = []
+yes = 0
+for (origin, month), reports in sorted(months.items()):
+    packets = [summary for _, _, summary in reports]
+    flags_by_day = [flags for _, flags, _ in reports]
+    truth = longest(itertools.chain.from_iterable(flags_by_day)) >= 20
+    for i, (day, flags, (n, _, _, _)) in enumerate(reports):
+        before = packets[:i]
+        after = packets[i+1:]
+        lower = merged_peak(before + [[n, 0, 0, 0]] + after)
+        upper = merged_peak(before + [[n, n, n, n]] + after)
+        if lower >= 20 or upper < 20:
+            continue
+        left = 0
+        for size, leading, trailing, _ in reversed(before):
+            left += trailing
+            if trailing < size:
+                break
+        right = 0
+        for size, leading, trailing, _ in after:
+            right += leading
+            if leading < size:
+                break
+        request = [origin, month, day, 20, left, right]
+        airport, m, d, threshold, carry_in, carry_out = json.loads(json.dumps(request))
+        local = [late for _, _, late in sorted(days[airport, m, d])]
+        verdict = longest(itertools.chain(itertools.repeat(True, carry_in), local,
+                                          itertools.repeat(True, carry_out))) >= threshold
+        assert verdict == truth
+        yes += verdict
+        exchanges.append([request[:3], packet(local), request, int(verdict)])
+assert (len(exchanges), yes) == (852, 3)
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const totals = [0, 0, 0, 0];
+let wins = 0, ties = 0, losses = 0;
+for (const row of rows) {
+  const sizes = row.map(body => enc.encode(JSON.stringify(body) + '\\n').length);
+  sizes.forEach((size, i) => totals[i] += size);
+  const delta = sizes[2] + sizes[3] - sizes[0] - sizes[1];
+  if (delta < 0) wins++; else if (delta === 0) ties++; else losses++;
+}
+require('node:assert/strict').deepEqual([...totals, wins, ties, losses], [6816, 7668, 11928, 1704, 852, 0, 0]);
+console.log(totals, wins, ties, losses);
+"""
+subprocess.run(['node', '-e', counter], input=json.dumps(exchanges), text=True, check=True)
+```
+
 ### What does it cost to reopen the nine flights behind the delay streak?
 
 Tokenizing each of the 1,095 daily reply bodies separately with `o200k_base` gave 674,647 tokens for numeric flag arrays, 114,823 for the same flags packed into JSON strings of zeroes and ones, and 9,855 for the four-integer summaries. A host that needs to answer other questions about individual flights can still use the digit strings to recover every flag in schedule order.
