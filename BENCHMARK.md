@@ -62256,6 +62256,48 @@ assert len(shared) == 84 and len(body_changes) == 6
 print(sum(map(len,new.values())), sum(len(new[p]) for p in body_changes+added))
 ```
 
+### How much new manual text does a section-level review require?
+
+The seven npm manual files queued above contain 147,885 bytes. Splitting the new archive at each roff `.SH` or `.SS` heading gives 1,260 sections across all pages. Comparing matching sections with npm 11.0.0 queues 43 new or changed occurrences totaling 41,790 bytes. Their new contents comprise 26 distinct byte strings totaling 22,009 bytes. No old section disappeared, and the shared headings retained their relative order within each file.
+
+For example, the config manual has 164 sections and only one changed section, occupying 362 bytes. A worker reviewing its new text needs the archive path and exact heading line to identify it. No heading line repeats within a new page here. If several tickets share the same bytes, the coordinator can send that content once and retain each ticket’s path and heading. These sizes exclude identifiers, old text and message framing. Reviewing a change against its baseline also requires access to the old section.
+
+Continue the preceding pinned manual-page replay. This partition uses the literal heading directives in these generated files. It includes each heading line in its section and excludes the separately checked release stamp.
+
+```python
+from collections import Counter
+def sections(data):
+    rows = {}
+    counts = Counter()
+    key = None
+    for line in data.split(b"\n", 1)[1].splitlines(keepends=True):
+        if line.startswith((b".SH ",b".SS ")):
+            label = line.rstrip(b"\r\n")
+            counts[label] += 1
+            key = label, counts[label]
+            rows[key] = bytearray()
+        assert key is not None
+        rows[key].extend(line)
+    return rows
+
+totals = Counter()
+unique_bodies = set()
+for path in sorted(new):
+    after = sections(new[path])
+    before = sections(old[path]) if path in old else {}
+    assert [k for k in after if k in before] == [k for k in before if k in after], path
+    changed = [k for k in after if before.get(k) != after[k]]
+    unique_bodies.update(bytes(after[k]) for k in changed)
+    totals.update(sections=len(after), queued=len(changed), bytes=sum(len(after[k]) for k in changed),
+                  removed=len(before.keys()-after.keys()), repeated=sum(k[1]>1 for k in after))
+    if changed:
+        print(path,len(after),len(changed),sum(len(after[k]) for k in changed))
+print(totals)
+print(len(unique_bodies),sum(map(len,unique_bodies)))
+assert totals == dict(bytes=41790, sections=1260, queued=43, removed=0, repeated=0)
+assert (len(unique_bodies),sum(map(len,unique_bodies))) == (26,22009)
+```
+
 ### Can a worker stop at unchanged command launchers when reviewing a release?
 
 A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
