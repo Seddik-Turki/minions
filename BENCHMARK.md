@@ -75702,3 +75702,32 @@ Run each command from that directory. The checker reads the file without executi
 uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 --with numpy==2.1.3 python -m mypy --no-incremental --config-file= trial.py
 uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 --with numpy==2.2.3 python -m mypy --no-incremental --config-file= trial.py
 ```
+
+### Can a worker distinguish a new checker warning from a runtime regression?
+
+A worker reviewing a dependency upgrade can check three things on identical consumer code: the diagnostic location, the checker settings, and the runtime result. Using mypy 1.15.0 on Python 3.12, the default check passed on NumPy 2.1.3. On 2.2.3 it exited 1 with `attr-defined` on line 5, where the consumer calls the string method `upper()` on the result of a numeric sum. The equivalent mistake using the dtype string on line 8 passed the default check on both releases. At runtime both calls raised `AttributeError` on a `numpy.float32` in both environments. The formatting control returned the string `3.0` in both. The upgrade exposed an existing bug for the dtype-class spelling.
+
+With `--warn-return-any`, both environments also reported `no-any-return` on lines 5 and 8. That warning depends on the declared `str` return type in this fixture. Count the distinct affected lines separately from the number of messages: the newer run produced three messages across two lines.
+
+Save as `consumer.py` and run it in each isolated environment from the preceding study. Use `python -m mypy --no-incremental --config-file= consumer.py`, repeat with `--warn-return-any`, and run `python consumer.py` in each. The fixture catches the exceptions so all three outcomes are visible.
+
+```python
+import numpy as np
+from numpy.typing import NDArray
+
+def class_dtype(values: NDArray[np.float64]) -> str:
+    return np.sum(a=values, dtype=np.float32).upper()
+
+def string_dtype(values: NDArray[np.float64]) -> str:
+    return np.sum(a=values, dtype="float32").upper()
+
+def format_sum(values: NDArray[np.float64]) -> str:
+    return f"{np.sum(a=values, dtype=np.float32):.1f}"
+
+values = np.array([1.0, 2.0], dtype=np.float64)
+for consumer in (class_dtype, string_dtype, format_sum):
+    try:
+        print(consumer.__name__, consumer(values))
+    except AttributeError as error:
+        print(consumer.__name__, type(error).__name__, str(error))
+```
