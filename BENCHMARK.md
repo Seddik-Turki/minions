@@ -75774,3 +75774,77 @@ for observed in (trial, trial["versionLabeled"]):
     print(wrapper is None, correct)
     assert (wrapper is None, correct) == ((True, 3) if observed is trial else (False, 5))
 ```
+
+### Which NumPy documentation examples changed their expected output?
+
+For a documentation upgrade, a worker can review examples whose code still parses to the same syntax tree but whose expected text changed. Across the pinned NumPy 2.1.3 and 2.2.3 sources, 4,702 examples paired uniquely by module path, enclosing class/function names and parsed example code. Eight changed expected text. None of the paired examples changed its effective per-example `SKIP` setting with the default flag off. The scan excluded 228 repeated keys from pairing. It parsed 5,264 examples from 264 Python modules in the old release and 5,316 from 266 in the new one. Five examples per release lacked a parseable Python syntax tree.
+
+Two spot checks demonstrate why the worker needs both releases. With default scalar printing, the int8 sum example displayed `np.int8(-128)` on both installed wheels, although the older docstring expected `-128`. For `np.arange(10)` with the print threshold set to 5, the newer wheel actually added `shape=(10,)` to the displayed array, matching the documentation edit. The first edit brought a stale expectation into line with observed behavior; the second tracked a changed display. These checks cover those two examples under the stated settings.
+
+Run the scan with the two pinned source archives in release order using Python 3.12. It visits AST docstrings in `numpy/` Python modules outside `/tests/`. Runner-wide flags, standalone manuals and dynamically assigned docstrings are outside its scope. To repeat the runtime spot checks in each isolated wheel environment, print `repr(np.ones(128, dtype=np.int8).sum(dtype=np.int8))`, then set `np.set_printoptions(threshold=5)` and print `repr(np.arange(10))`.
+
+```python
+import ast
+import doctest
+from collections import Counter, defaultdict
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import sys
+import tarfile
+
+def snapshot(path, pin):
+    raw = Path(path).read_bytes()
+    assert sha256(raw).hexdigest() == pin
+    found = defaultdict(list)
+    counts = Counter()
+    parser = doctest.DocTestParser()
+    def visit(node, scope):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            doc = ast.get_docstring(node)
+            if doc and ">>>" in doc:
+                counts["prompt docstrings"] += 1
+                try:
+                    examples = parser.get_examples(doc)
+                except ValueError:
+                    counts["unparsed docstrings"] += 1
+                    examples = []
+                for ex in examples:
+                    counts["parsed examples"] += 1
+                    try:
+                        syntax = ast.dump(ast.parse(ex.source))
+                    except SyntaxError:
+                        counts["unparsed examples"] += 1
+                        continue
+                    found[scope, syntax].append((ex.options.get(doctest.SKIP, False), ex.want, ex.source))
+        for child in ast.iter_child_nodes(node):
+            label = (child.name,) if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) else ()
+            visit(child, scope + label)
+    with tarfile.open(fileobj=BytesIO(raw)) as archive:
+        for m in archive:
+            path = m.name.partition("/")[2]
+            if m.isfile() and path.startswith("numpy/") and path.endswith(".py") and "/tests/" not in path:
+                counts["modules"] += 1
+                visit(ast.parse(archive.extractfile(m).read()), (path,))
+    return found, counts
+
+(old, oc), (new, nc) = [snapshot(path, pin) for path, pin in zip(sys.argv[1:], (
+    "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+    "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020"), strict=True)]
+totals = Counter()
+for key in sorted(old.keys() & new.keys()):
+    if len(old[key]) != 1 or len(new[key]) != 1:
+        totals["ambiguous keys"] += 1
+        continue
+    (a, aw, _), = old[key]
+    (b, bw, code), = new[key]
+    totals["paired"] += 1
+    if a != b:
+        totals["skip enabled" if b else "skip disabled"] += 1
+        print(key[0], code.strip())
+    if aw != bw:
+        totals["expected output changed"] += 1
+        print(key[0], repr(code[:180]), repr(aw[:160]), repr(bw[:160]))
+print(oc, nc, totals)
+assert totals == {"paired": 4702, "ambiguous keys": 228, "expected output changed": 8}
+```
