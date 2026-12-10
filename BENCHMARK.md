@@ -25348,6 +25348,64 @@ assert scan(by_rate, 50000) == (9282405694, 124, 242081)
 assert charged(by_total) == 10470065671
 ```
 
+#### Which missing flights can still affect a joint delay threshold?
+
+An operator asks whether at least 18% of **all 336,776 scheduled rows** meet both 15-minute delay thresholds. The complete-record calculation gives 57,877 of 327,346, below 18%. That denominator excludes 9,430 rows. Workers can settle **681** of those immediately: the recorded departure delay is below 15 minutes, so no arrival value can make both tests pass. Another 494 have a late departure and unknown arrival; 8,255 lack both measurements.
+
+The coordinator can add three counts from each worker: confirmed yes, confirmed no, and unresolved. The scheduled-row total is **57,877 yes, 270,150 no, 8,749 unresolved**. Reaching 18% requires 60,620 positives, so a follow-up needs evidence for at least **2,743** additional positives to certify a pass. These bounds describe possible completions of missing flags. If the operator treats cancellations as a separate outcome, that requires its own definition and evidence.
+
+At carrier-month level, 74 groups pass and 94 fail regardless of how the missing flags resolve. In the other 17 groups, complete records alone would have suggested 13 failures and four passes. For 9E in March, 260 of 1,510 complete records qualify. On all 1,627 scheduled rows, the lower and upper counts are 260 and 375, straddling the required 293. Returning only the complete-case percentage loses that distinction.
+
+Continue the preceding flights replay:
+
+```python
+from collections import Counter, defaultdict
+from itertools import product
+
+def late(text):
+    return None if text == "" else int(text) >= 15
+
+def joint(a, b):
+    if a is False or b is False:
+        return "no"
+    if a is None or b is None:
+        return "open"
+    return "yes"
+
+counts = defaultdict(Counter)
+patterns = Counter()
+with path.open(encoding="utf-8", newline="") as stream:
+    for r in csv.DictReader(stream):
+        a, b = late(r["dep_delay"]), late(r["arr_delay"])
+        key = r["carrier"], int(r["month"])
+        counts[key][joint(a,b)] += 1
+        patterns[a,b] += 1
+
+def verdict(lo, hi, n):
+    return "pass" if 100*lo >= 18*n else "fail" if 100*hi < 18*n else "open"
+
+decisions = Counter()
+for key, bucket in counts.items():
+    n, yes, unknown = bucket.total(), bucket["yes"], bucket["open"]
+    complete, _, _, matched = rows[key]
+    assert yes == matched
+    decisions[verdict(yes, yes, complete), verdict(yes, yes+unknown, n)] += 1
+total = sum(counts.values(), Counter())
+assert total == {"yes":57877, "no":270150, "open":8749}
+assert (patterns[False,None], patterns[True,None], patterns[None,None]) == (681,494,8255)
+assert decisions == {("fail","fail"):94, ("pass","pass"):74, ("fail","open"):13, ("pass","open"):4}
+required = (18*total.total()+99)//100
+assert required-total["yes"] == 2743
+march = counts["9E",3]
+assert (rows["9E",3][0], march.total(), march["yes"], march["open"]) == (1510,1627,260,115)
+print(total, decisions, required)
+for a,b in product((False, True, None), repeat=2):
+    outcomes = {x and y for x,y in product(
+        (False,True) if a is None else (a,), (False,True) if b is None else (b,))}
+    expected = "open" if len(outcomes) == 2 else "yes" if True in outcomes else "no"
+    assert joint(a,b) == expected
+```
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
