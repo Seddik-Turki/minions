@@ -234,7 +234,12 @@ if __name__ == "__main__":
                         help="With --shared-deltas, emit each ordered reference list once with its importer paths")
     parser.add_argument("--members-file", metavar="JSON",
                         help="Return shared deltas only for the listed importer paths")
+    parser.add_argument("--max-reply-bytes", type=int, metavar="N",
+                        help="Reject shared-delta packets larger than N bytes including their final LF")
     args = parser.parse_args()
+    if args.max_reply_bytes is not None:
+        if not args.shared_deltas or args.max_reply_bytes < 0:
+            parser.error("--max-reply-bytes requires --shared-deltas and a nonnegative byte limit")
     try:
         requested = None
         if args.members_file is not None:
@@ -246,7 +251,10 @@ if __name__ == "__main__":
                       args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers, args.group_reports)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
-            sys.stdout.buffer.write(body.encode("utf-8") + b"\n")
+            packet = body.encode("utf-8") + b"\n"
+            if args.max_reply_bytes is not None and len(packet) > args.max_reply_bytes:
+                raise ValueError(f"Worker packet requires {len(packet)} bytes (limit {args.max_reply_bytes})")
+            sys.stdout.buffer.write(packet)
         else:
             print(body)
     except (OSError, BadZipFile, ValueError) as error:

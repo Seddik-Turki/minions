@@ -74707,6 +74707,8 @@ The worker body includes a packet-local table of changed paths and digests, foll
 
 Report order saved 13,686 bytes overall against path order with the same importer counts per worker, but increased the largest packet by 4,294 bytes. It sent fewer bytes on 15 upgrades, more on five, and the same on six. A coordinator with a per-worker body limit can compare the largest serialized packet before dispatch. These byte counts cover the worker payload alone.
 
+Use `--max-reply-bytes N` with `--shared-deltas` to enforce a transport limit on the final serialized packet. For pip 23.3 to 24.0, the first path-ordered share with `--package pip --absolute-imports --parent-initializers --transitive --shared-deltas --group-reports --shard 1 4` fits exactly at 10,893 bytes including LF. At 10,892 the command exits 1, reports the required size and writes no packet. The coordinator can then request a shorter importer list.
+
 To export a custom assignment, save each worker's importer paths as a JSON array and use `--members-file FILE --shared-deltas --group-reports` with the same wheels and import options. On the 324-importer example, all four report-ordered exports reconstructed the original path and digest reports when decoded against their own local tables. Run the layout replay from the package root with the pinned wheel directory as its argument.
 
 ```python

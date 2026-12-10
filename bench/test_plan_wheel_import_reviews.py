@@ -4,6 +4,9 @@ import io
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 from zipfile import ZipFile
 
@@ -19,6 +22,22 @@ def wheel(members):
 
 
 class WheelReviewTests(unittest.TestCase):
+    def test_shared_packet_byte_limit(self):
+        script = Path(__file__).with_name("plan-wheel-import-reviews.py")
+        with tempfile.TemporaryDirectory() as directory:
+            before, after = (Path(directory) / name for name in ("old.whl", "new.whl"))
+            for path, value in ((before, "1"), (after, "2")):
+                path.write_bytes(wheel({"p/a.py": "from .b import x", "p/b.py": "x=" + value}).getvalue())
+            cmd = [sys.executable, str(script), str(before), str(after), "--package", "p", "--shared-deltas"]
+            for flags in ([], ["--group-reports"], ["--shard", "2", "2"]):
+                raw = subprocess.check_output(cmd + flags)
+                size = len(raw)
+                self.assertTrue(raw.endswith(b"\n"))
+                self.assertEqual(subprocess.check_output(cmd + flags + ["--max-reply-bytes", str(size)]), raw)
+                short = subprocess.run(cmd + flags + ["--max-reply-bytes", str(size-1)], capture_output=True)
+                self.assertEqual((short.returncode, short.stdout), (1, b""))
+                self.assertIn(f"requires {size} bytes (limit {size-1})".encode(), short.stderr)
+
     def test_group_reports_retains_membership_and_distinct_reference_lists(self):
         old = {"p/a.py": "from .x import v", "p/b.py": "from .y import v",
                "p/c.py": "from .x import v", "p/x.py": "v=0", "p/y.py": "v=0"}
