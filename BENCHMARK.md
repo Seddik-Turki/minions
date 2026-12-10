@@ -5765,6 +5765,78 @@ print(statuses)
 assert statuses == {"exact": 105, "need_counts": 971, "need_full": 52}
 ```
 
+### Can a host confirm a sustained BGL alert when an hourly summary is missing for a day?
+
+Assign one worker per UTC day to report a streak summary over its 24 hours. An hour qualifies when the archive records at least one tagged log row during that hour. An hour with no recorded tag contributes zero, including hours without log rows. An offline worker leaves all 24 positions unknown. This rule describes evidence in the archive and makes no inference about unobserved machine health.
+
+For July through December 2005, the full monthly peaks were 5, 6, 5, 4, 6 and 4 consecutive qualifying hours. Taking only the best daily peak missed November's six-hour run: November 21 ended with five qualifying hours and November 22 started with one.
+
+Withholding each of the 184 daily replies in turn gives different retry decisions for different alert policies. At six hours, surviving reports already confirmed the alert in 59 outages. At 24 hours, the missing day could by itself meet the threshold in every case. At 30 hours, a missing day would also need enough adjacent qualifying hours, so the coordinator could rule the alert out in 181 cases.
+
+| Threshold | Confirmed | Ruled out | Needs evidence |
+| --- | ---: | ---: | ---: |
+| 6 hours | 59 | 0 | 125 |
+| 24 hours | 0 | 0 | 184 |
+| 30 hours | 0 | 181 | 3 |
+
+The replay uses the packaged streak checker and independently scans the full hourly sequence at both possible extremes for every missing day.
+
+```sh
+python - "$BGL_ZIP" <<'PY'
+import calendar, hashlib, itertools, runpy, sys, zipfile
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+archive = Path(sys.argv[1])
+digest = hashlib.sha256()
+with archive.open('rb') as source:
+    for block in iter(lambda: source.read(1 << 20), b''):
+        digest.update(block)
+assert digest.hexdigest() == 'd67fd82a711aea0157a9b83175892c6ee60e384a2ddf5bc51f39118453816da8'
+bounds = runpy.run_path('bench/check-streak-summaries.py')['bounds']
+counts = Counter()
+with zipfile.ZipFile(archive) as z, z.open('BGL.log') as log:
+    for line in log:
+        if line.startswith(b'- '):
+            continue
+        epoch = int(line.split(None, 2)[1])
+        counts[epoch // 3600] += 1
+
+def peak(bits):
+    return max((sum(1 for _ in group) for yes, group in itertools.groupby(bits) if yes), default=0)
+
+def summary(bits):
+    return [len(bits), sum(1 for _ in itertools.takewhile(bool, bits)),
+            sum(1 for _ in itertools.takewhile(bool, reversed(bits))), peak(bits)]
+
+outcomes = Counter()
+for month in range(7, 13):
+    first = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
+    n = calendar.monthrange(2005, month)[1]
+    daily = [[counts[first + 24*d + h] > 0 for h in range(24)] for d in range(n)]
+    replies = [summary(day) for day in daily]
+    actual = peak(itertools.chain.from_iterable(daily))
+    assert bounds(replies) == (actual, actual)
+    print(month, max(row[3] for row in replies), actual)
+    if month == 11:
+        print('November boundary', [(d, replies[d-1][2], replies[d][1]) for d in range(1,n)
+                                    if replies[d-1][2] + replies[d][1] == actual])
+    for d in range(n):
+        lo, hi = bounds(replies[:d] + [[24]] + replies[d+1:])
+        for fill, endpoint in [(False, lo), (True, hi)]:
+            assert peak(itertools.chain.from_iterable(daily[:d] + [[fill]*24] + daily[d+1:])) == endpoint
+        assert lo <= actual <= hi
+        outcomes['exact'] += lo == hi
+        for threshold in [6, 24, 30]:
+            verdict = 'pass' if lo >= threshold else 'fail' if hi < threshold else 'unresolved'
+            outcomes[threshold, verdict] += 1
+assert outcomes == Counter({(6,'pass'):59, (6,'unresolved'):125, (24,'unresolved'):184,
+                            (30,'fail'):181, (30,'unresolved'):3})
+print(outcomes)
+PY
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
