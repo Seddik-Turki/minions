@@ -23926,6 +23926,75 @@ console.log(totals, outcomes);
 subprocess.run(["node", "-e", counter], input=json.dumps(records), text=True, check=True)
 ```
 
+#### Which daily workers can a median search skip without changing its pivots?
+
+The coordinator already knows the count, smallest delay and largest delay for every contributing day. A pivot below the minimum has count zero; one at or above the maximum has the full count. Those checks answered 4,186 and 8,838 requests locally. Another 3,645 counts were forced inside the range. For example, a two-flight day with different delays has exactly one flight at or below any pivot between its minimum (inclusive) and maximum (exclusive). On larger days, earlier replies constrain the count because it cannot decrease as the pivot increases.
+
+This eliminated **16,669 of 46,794** daily queries. The coordinator sent 30,125 queries and recovered the same numerical lower median in all 185 carrier-months using the same midpoint sequence. Under the preceding one-message-per-worker convention, search requests fell from 118,444 to 78,167 tokens and replies from 93,588 to 60,250. Including the same 43,357 setup tokens, total serialized body cost fell from **255,389 to 181,774** (28.8%). This measures protocol messages in the pinned replay. Host prompts, billing and elapsed time were unmeasured.
+
+Continue with `daily` and `lower_median` from the daily airline replay and `js-tiktoken@1.0.21` on Node's module path. For an interior pivot the coordinator starts with bounds 1 and the daily count minus one, tightens them with prior answers from that day, and contacts the worker only if the two bounds differ. The replay checks each count against the daily records before using it.
+
+```python
+import json, subprocess
+from bisect import bisect_right
+
+bodies = [[], [], [], []]
+counts = Counter()
+for days in daily.values():
+    parts = [sorted(v) for v in days.values()]
+    headers = [(len(v), v[0], v[-1]) for v in parts]
+    rank = (sum(n for n, _, _ in headers)+1)//2
+    lo, hi = min(h[1] for h in headers), max(h[2] for h in headers)
+    history = [[] for _ in headers]
+    while lo < hi:
+        pivot = (lo+hi)//2
+        total = 0
+        for v, (n, first, last), seen in zip(parts, headers, history):
+            if pivot < first:
+                k = 0
+                counts["belowMinimum"] += 1
+            elif pivot >= last:
+                k = n
+                counts["atOrAboveMaximum"] += 1
+            else:
+                # At least one value is <= pivot and at least one is > pivot.
+                low = max([1] + [c for t,c in seen if t <= pivot])
+                high = min([n-1] + [c for t,c in seen if t >= pivot])
+                if low == high:
+                    k = low
+                    counts["insideKnownCount"] += 1
+                else:
+                    k = bisect_right(v, pivot)
+                    bodies[2].append(pivot)
+                    bodies[3].append(k)
+                    seen.append((pivot, k))
+                    counts["queried"] += 1
+            # Independent full-contact count for the same pivot.
+            actual = bisect_right(v, pivot)
+            assert k == actual
+            bodies[0].append(pivot)
+            bodies[1].append(actual)
+            total += k
+        if total >= rank:
+            hi = pivot
+        else:
+            lo = pivot+1
+    assert lo == lower_median([x for v in parts for x in v])
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const cache = new Map();
+function size(x) {
+  if (!cache.has(x)) cache.set(x, enc.encode(JSON.stringify(x) + '\\n').length);
+  return cache.get(x);
+}
+console.log(JSON.parse(fs.readFileSync(0,'utf8')).map(g => g.reduce((s,x) => s+size(x), 0)));
+"""
+print(dict(counts), flush=True)
+subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
+```
+
 ### Can monthly workers reconstruct the median daily missing share?
 
 On the pinned flights CSV, taking the median of the monthly medians gave a different annual result for five of 16 carriers (9E, EV, MQ, UA and US). For 9E the shortcut gave 1.87%, even though the annual median daily share was zero.
