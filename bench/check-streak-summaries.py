@@ -89,13 +89,41 @@ def candidate_retries(rows, threshold):
     return candidates[::-1]
 
 
+def next_retry(rows, candidates):
+    """Minimize the upper bound after a hypothetical all-clear reply, breaking ties by source order."""
+    if not candidates:
+        return None
+    left_peaks = dict.fromkeys(candidates)
+    carry = peak = 0
+    for i, row in enumerate(rows):
+        if i in left_peaks:
+            left_peaks[i] = peak
+        size, leading, trailing, internal = row if len(row) == 4 else row * 4
+        carry, peak = append_slice(carry, peak, size, leading, trailing, internal)
+    carry = peak = 0
+    best = None
+    for i in reversed(range(len(rows))):
+        if i in left_peaks:
+            # An all-clear nonempty slice separates the prefix from the suffix.
+            score = (max(left_peaks[i], peak), i)
+            if best is None or score < best:
+                best = score
+        row = rows[i]
+        size, leading, trailing, internal = row if len(row) == 4 else row * 4
+        carry, peak = append_slice(carry, peak, size, trailing, leading, internal)
+    return best[1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("slices", type=Path, help="JSON file of ordered slices, or identified replies when using --roster")
     parser.add_argument("--roster", type=Path, help="JSON array of [ID, size] assignments in source order")
     parser.add_argument("--threshold", type=int, required=True)
     parser.add_argument("--retry-ids", action="store_true", help="Include missing assignment IDs that could contribute to the alert")
+    parser.add_argument("--next-retry", action="store_true", help="Suggest one candidate to query first when checking whether an alert can be cleared")
     args = parser.parse_args()
+    if args.next_retry and args.roster is None:
+        parser.error("--next-retry requires --roster")
     if args.retry_ids and args.roster is None:
         parser.error("--retry-ids requires --roster")
     if args.threshold < 1:
@@ -110,9 +138,13 @@ def main():
         parser.exit(1, f"{error}\n")
     verdict = "pass" if lower >= args.threshold else "fail" if upper < args.threshold else "unresolved"
     result = {"lower": lower, "upper": upper, "threshold": args.threshold, "verdict": verdict}
-    if args.retry_ids:
+    if args.retry_ids or args.next_retry:
         positions = candidate_retries(rows, args.threshold) if verdict == "unresolved" else []
-        result["retryIds"] = [roster[i][0] for i in positions]
+        if args.retry_ids:
+            result["retryIds"] = [roster[i][0] for i in positions]
+        if args.next_retry:
+            index = next_retry(rows, positions)
+            result["nextRetryId"] = roster[index][0] if index is not None else None
     print(json.dumps(result))
 
 

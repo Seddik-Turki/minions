@@ -5869,7 +5869,9 @@ For July 1 and 19 missing together, the monthly peak could range from five to 30
 ```python
 from collections import Counter
 from itertools import combinations
-candidate_retries = runpy.run_path('bench/check-streak-summaries.py')['candidate_retries']
+checker = runpy.run_path('bench/check-streak-summaries.py')
+candidate_retries = checker['candidate_retries']
+choose_next = checker['next_retry']
 threshold = 30
 cases = Counter()
 retry_costs = Counter()
@@ -5912,6 +5914,7 @@ for month in range(7, 13):
                 settles.add(i)
         first_choices = {'earlier': min(touched), 'later': max(touched),
                          'smallestUpper': min(touched, key=priority)}
+        assert choose_next(rows, touched) == first_choices['smallestUpper']
         for policy, chosen in first_choices.items():
             retry_costs[policy] += 1 if chosen in settles else 2
         retry_costs['hindsight'] += 1 if settles else 2

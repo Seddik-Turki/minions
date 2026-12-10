@@ -36,6 +36,18 @@ class StreakTests(unittest.TestCase):
         self.assertEqual(checker["candidate_retries"](rows, 5), [2, 5])
         self.assertEqual(checker["candidate_retries"](rows[::-1], 5), [0, 3])
 
+    def test_next_retry_matches_recomputing_each_candidate(self):
+        options = ([0], [1], [3], [2, 2, 2, 2], [3, 0, 1, 1], [2, 1, 0, 1])
+        for rows in itertools.product(options, repeat=4):
+            lower, upper = checker["bounds"](list(rows))
+            for threshold in range(lower + 1, upper + 1):
+                candidates = checker["candidate_retries"](rows, threshold)
+                def score(i):
+                    trial = list(rows)
+                    trial[i] = [rows[i][0], 0, 0, 0]
+                    return checker["bounds"](trial)[1], i
+                self.assertEqual(checker["next_retry"](rows, candidates), min(candidates, key=score))
+
     def test_missing_slices_and_empty_slices(self):
         self.assertEqual(checker["bounds"]([[3, 0, 2, 2], [2], [0], [1], [2, 1, 0, 1]]), (2, 6))
         self.assertEqual(checker["bounds"]([]), (0, 0))
