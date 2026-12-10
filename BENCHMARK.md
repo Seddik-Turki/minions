@@ -80985,3 +80985,57 @@ assert jobs == {"each":2331,"page":2325,"manual":2318}
 assert work == {"each":534060,"page":533241,"manual":531937}
 assert (len(shared), jobs["page"]*32) == (7,74400)
 ```
+
+#### How much example text needs fresh review after a Python patch release?
+
+Assume every parseable interactive example in the Python 3.12.0 HTML manual already has a review that depends only on the decoded block text. On upgrading to 3.12.1, exact text lookup within the same page leaves **16 blocks totaling 12,818 UTF-8 bytes** to review. Checking only the old text at the same page and block number leaves 50 blocks totaling 18,849 bytes. The page lookup therefore avoids reissuing 34 blocks and 6,031 bytes. Searching other pages in the previous manual adds no hits for this upgrade.
+
+| Previous-release lookup | Current blocks sent | Decoded example bytes sent |
+| --- | ---: | ---: |
+| No prior reviews | 2,333 | 534,901 |
+| Same page and block number | 50 | 18,849 |
+| Same page, any block number | 16 | 12,818 |
+| Any page and block number | 16 | 12,818 |
+
+The coordinator has both pinned archives and can build the indexes locally. Every current occurrence is checked against the frozen previous-release cache; misses do not populate that cache during the replay. All 16 misses have distinct text. Fourteen distinct old texts disappear entirely. This comparison measures example bodies only. A review that depends on runtime behavior, surrounding prose or external files also needs those dependencies checked before reuse.
+
+Run with the command-to-output replay parser, the 3.12.0 archive as the first argument and the 3.12.1 archive as the second.
+
+```python
+def review_bodies(zpath):
+    bodies = {}
+    with ZipFile(zpath) as archive:
+        for member in sorted(n for n in archive.namelist() if n.endswith(".html")):
+            html = PreBlocks()
+            html.feed(archive.read(member).decode("utf-8"))
+            html.close()
+            for i,text in enumerate(html.blocks,1):
+                if ">>>" not in text:
+                    continue
+                try:
+                    prompts = parser.get_examples(text)
+                except ValueError:
+                    continue
+                if prompts:
+                    bodies[member.split("/",1)[1],i] = text
+    return bodies
+
+target = Path(sys.argv[2])
+assert hashlib.sha256(target.read_bytes()).hexdigest() == "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"
+before, after = review_bodies(path), review_bodies(target)
+old_pages = {(page,text) for (page,_),text in before.items()}
+old_text = set(before.values())
+misses = defaultdict(list)
+for coordinate,text in after.items():
+    misses["cold"].append(text)
+    if before.get(coordinate) != text:
+        misses["coordinate"].append(text)
+    if (coordinate[0],text) not in old_pages:
+        misses["page"].append(text)
+    if text not in old_text:
+        misses["manual"].append(text)
+for policy,bodies in misses.items():
+    print(policy,len(bodies),sum(len(t.encode()) for t in bodies),len(set(bodies)))
+print("deleted distinct bodies",len(old_text-set(after.values())))
+assert [(len(misses[k]), sum(len(t.encode()) for t in misses[k])) for k in ("cold","coordinate","page","manual")] == [(2333,534901),(50,18849),(16,12818),(16,12818)]
+```
