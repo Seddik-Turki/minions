@@ -51722,6 +51722,9 @@ class Paragraphs(HTMLParser):
         if tag not in self.void:
             self.stack.append(tag)
 
+    def paragraph_value(self):
+        return " ".join("".join(self.paragraph).split())
+
     def handle_data(self, data):
         if self.paragraph is not None:
             self.paragraph.append(data)
@@ -51730,7 +51733,7 @@ class Paragraphs(HTMLParser):
         if tag in self.void or not self.stack or self.stack[-1] != tag:
             return
         if tag == "p" and self.paragraph is not None:
-            self.groups[-1]["text"].append(" ".join("".join(self.paragraph).split()))
+            self.groups[-1]["text"].append(self.paragraph_value())
             self.paragraph = None
         elif tag == "dd" and self.stack[-2:] == ["dl", "dd"]:
             group = self.groups[-1]
@@ -51742,12 +51745,12 @@ class Paragraphs(HTMLParser):
             self.groups.pop()
         self.stack.pop()
 
-def paragraphs(path, uris):
+def paragraphs(path, uris, parser_type=Paragraphs):
     result = {}
     with ZipFile(path) as archive:
         prefix, = [n.removesuffix("objects.inv") for n in archive.namelist() if n.endswith("/objects.inv")]
         for page, group in groupby(sorted(uris), key=lambda uri: uri.partition("#")[0]):
-            parser = Paragraphs()
+            parser = parser_type()
             parser.feed(archive.read(prefix + page).decode())
             parser.close()
             for uri in group:
@@ -51881,6 +51884,63 @@ for (const [uri, before, after] of rows) {
 assert.deepEqual(totals, [5930, 2527, 1389]);
 assert.deepEqual([rows.length, cheapest, ties, guarded, mixed, useFull], [37, 1389, 3, 2771, 2467, 14]);
 console.log(rows.length, totals, chosen, cheapest, ties, guarded, mixed, useFull);
+```
+
+#### Can a worker reuse citations when an API paragraph reads identically?
+
+Of the 6,292 entries whose inventory URI, displayed signature and normalized direct paragraphs matched, 74 changed their ordered list of linked labels or literal hrefs within those paragraphs. On 23 of the 74, even the linked labels matched in order within every paragraph. Checking the label and quote alone would miss those 23. The other 51 changed which text was linked or the order of linked labels. A coordinator reviewing paragraph wording and these inline citations would queue 111 of the 6,329 stable-signature entries: 37 with changed text plus 74 with unchanged text and changed links.
+
+For example, the linked `__exit__()` label on `contextmanager.__exit__` pointed back to itself in 3.12.0. In 3.12.1 it points to `object.__exit__` in the data model reference. Both target IDs exist in both manuals. Reopening the old link successfully would still give the reviewer the wrong destination for the newer release. This comparison uses paragraph boundaries and ordered (label, href) pairs. A match does not establish equivalent target content, exact link placement within repeated wording, or coverage of links in lists and examples.
+
+Append this block to the direct-paragraph replay with the same two pinned manual archives.
+
+```python
+class LinkedParagraphs(Paragraphs):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.label = None
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if self.paragraph is not None and tag == "a":
+            self.href = dict(attrs).get("href")
+            self.label = []
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        if self.label is not None:
+            self.label.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.label is not None:
+            if self.href is not None:
+                self.links.append((" ".join("".join(self.label).split()), self.href))
+            self.label = None
+        super().handle_endtag(tag)
+
+    def paragraph_value(self):
+        value = tuple(self.links)
+        self.links.clear()
+        return value
+
+unchanged = {u for u in comparable.values() if left[u] == right[u]}
+links0 = paragraphs(sys.argv[1], unchanged, LinkedParagraphs)
+links1 = paragraphs(sys.argv[2], unchanged, LinkedParagraphs)
+assert links0.keys() == links1.keys() == unchanged
+delta = sorted(u for u in unchanged if links0[u] != links1[u])
+
+def labels(blocks):
+    return [[label for label, href in block] for block in blocks]
+
+retargeted = [u for u in delta if labels(links0[u]) == labels(links1[u])]
+print(len(unchanged), len(delta), len(retargeted))
+assert (len(unchanged), len(delta), len(retargeted)) == (6292, 74, 23)
+assert sum(u in delta for u in comparable.values()) == 74
+example = "library/stdtypes.html#contextmanager.__exit__"
+assert example in retargeted
+for links in (links0, links1):
+    print([href for block in links[example] for label, href in block if label == "__exit__()"])
 ```
 
 ### Can a worker resolve a Python API citation using the release inventory?
