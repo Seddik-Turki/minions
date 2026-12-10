@@ -8,6 +8,18 @@ audit = checker["audit"]
 
 
 class JointRateTests(unittest.TestCase):
+    def test_export_group_roster(self):
+        export = checker["export_group_roster"]
+        data = 'carrier,month\n"two,parts",02\nA,2\n"two,parts",02\n'
+        self.assertEqual(export(io.StringIO(data), ["month", "carrier"]),
+                         [(("02", "two,parts"), 2), (("2", "A"), 1)])
+        self.assertEqual(export(io.StringIO("g\n\n"), ["g"]), [(("",), 1)])
+        self.assertEqual(export(io.StringIO("g\n"), ["g"]), [])
+        for data, keys in [("g\n", []), ("g\n", ["g", "g"]), ("g,g\n", ["g"]),
+                           ("a,b\nx\n", ["a"]), ("a,b\n", ["c"])]:
+            with self.subTest(data=data, keys=keys), self.assertRaises(ValueError):
+                export(io.StringIO(data), keys)
+
     def test_missing_and_exact_boundary(self):
         csv = "g,a,b\nx,0.10,2\nx,,1\ny,0,\ny,,2\n"
         result = audit(io.StringIO(csv), [("a", ".1"), ("b", "2")], 50, ["g"])

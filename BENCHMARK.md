@@ -79122,7 +79122,11 @@ with tempfile.TemporaryDirectory() as folder:
         for row in csv.DictReader(source):
             if row["tailnum"]:
                 writer.writerow([row["carrier"], row["month"], row["arr_delay"]])
-    roster.write_text(json.dumps([[[c, str(m)], sum(v.values())] for (c,m),v in groups.items()]))
+    roster.write_bytes(subprocess.check_output([
+        sys.executable, "bench/check-csv-joint-rate.py", str(path),
+        "--export-group-roster", "--group-by", "carrier", "--group-by", "month"]))
+    assert {tuple(key): n for key, n in json.loads(roster.read_bytes())} == {
+        (c, str(m)): sum(v.values()) for (c, m), v in groups.items()}
     def check(file, *extra):
         cmd = [sys.executable, "bench/check-csv-joint-rate.py", str(file), "--at-most", "arr_delay", "15",
                "--percent", "80", "--group-by", "carrier", "--group-by", "month", *extra]

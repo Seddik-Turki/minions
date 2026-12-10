@@ -112,6 +112,30 @@ def hashed_lines(stream, digest):
         yield line
 
 
+def records(reader, header):
+    for row in reader:
+        if not row:
+            if len(header) != 1:
+                continue
+            row = [""]
+        if len(row) != len(header):
+            raise ValueError(f"Wrong field count at line {reader.line_num}")
+        yield row
+
+
+def export_group_roster(stream, group_by):
+    if not group_by or len(set(group_by)) != len(group_by):
+        raise ValueError("Roster export requires distinct --group-by columns")
+    reader = csv.reader(stream, strict=True)
+    header = next(reader, [])
+    for column in group_by:
+        if header.count(column) != 1:
+            raise ValueError(f"Expected exactly one column named {column!r}")
+    indices = [header.index(column) for column in group_by]
+    counts = Counter(tuple(row[i] for i in indices) for row in records(reader, header))
+    return sorted(counts.items())
+
+
 def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, expected_groups=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False, worker_batch=None, signed_zero=()):
     if worker_batch is not None and (worker_batch < 1 or review_id is None):
         raise ValueError("--worker-batch requires a positive width and --review-id")
@@ -180,13 +204,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     total, groups = Counter(), defaultdict(Counter)
     review_keys = []
     batch_ids = defaultdict(list)
-    for row in reader:
-        if not row:
-            if len(header) != 1:
-                continue
-            row = [""]
-        if len(row) != len(header):
-            raise ValueError(f"Wrong field count at line {reader.line_num}")
+    for row in records(reader, header):
         if id_index is not None:
             record_id = row[id_index]
             if not record_id or record_id in seen_ids:
@@ -320,7 +338,7 @@ if __name__ == "__main__":
     parser.add_argument("csv_file")
     parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--at-most", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
-    parser.add_argument("--percent", required=True, help="Target percentage in steps of 0.01")
+    parser.add_argument("--percent", help="Target percentage in steps of 0.01")
     parser.add_argument("--error-column", action="append", nargs=2, metavar=("FIELD", "RADIUS_COLUMN"),
                         default=[], help="Test the full inclusive value plus/minus radius interval")
     parser.add_argument("--signed-zero", action="append", default=[], metavar="FIELD",
@@ -339,7 +357,21 @@ if __name__ == "__main__":
                         help="Limit the next batch of unknown rows for each unresolved decision")
     parser.add_argument("--worker-batch", type=int, metavar="ROWS",
                         help="Export ordered review IDs per unresolved group with useful stopping thresholds")
+    parser.add_argument("--export-group-roster", action="store_true",
+                        help="Count full-schedule rows per --group-by key for --expected-groups")
     args = parser.parse_args()
+    if args.export_group_roster:
+        for name, value in vars(args).items():
+            if name not in {"csv_file", "group_by", "export_group_roster"} and value != parser.get_default(name):
+                parser.error("--export-group-roster takes only the CSV and --group-by columns")
+        try:
+            with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
+                print(json.dumps(export_group_roster(source, args.group_by), separators=(",", ":")))
+        except (OSError, ValueError, csv.Error) as error:
+            sys.exit(str(error))
+        sys.exit(0)
+    if args.percent is None:
+        parser.error("the following arguments are required: --percent")
     if args.worker_batch is not None and (args.plan_followup or args.decision_rows):
         parser.error("--worker-batch selects its own output and cannot be combined with --plan-followup or --decision-rows")
     if args.batch_cap is not None and (not args.plan_followup or args.batch_cap < 1):
