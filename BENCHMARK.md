@@ -15992,3 +15992,49 @@ assert counts == {"pairs": 35, "outages": 420, "exact with calendar alone": 0,
                   "exact with schedule": 24, "narrower upper": 59,
                   "exact despite scheduled flights": 3}
 ```
+
+## Does returning every day cost more tokens than returning the monthly peak and boundaries?
+
+On the same 420 carrier/airport/month assignments, a JSON array containing month length, leading run, trailing run and longest run costs 3,780 reply tokens. The coordinator already knows the calendar length, so dropping that field costs 2,940. Sending a quoted string with one binary digit per day costs 5,285. Encoding those same flags as a single unsigned decimal JSON integer costs **1,507 tokens** and is smaller than the three-number summary on every assignment. The coordinator can also answer later questions about individual dates from the integer. Across all 35 carrier/airport pairs, decoding every month and combining the results reproduces the full-year peak.
+
+Day 1 uses the least significant bit. The known month length restores trailing false days, including an entirely false month represented by zero. Each value fits in 31 bits for these calendar months. The comparison assumes an already matched assignment, a shared definition of a qualifying flight day, and code to encode and decode the flags. It measures separately serialized reply bodies with a final LF using `js-tiktoken` 1.0.21 and `o200k_base`. It excludes prompts, IDs, envelopes, and any effort a worker spends calculating the integer.
+
+Continue the preceding annual-outage replay with the tokenizer available to Node.
+
+```python
+import subprocess
+
+bodies = []
+for pair, days in sorted(pairs.items()):
+    restored = []
+    for m in range(1, 13):
+        n = calendar.monthrange(2013, m)[1]
+        flags = [days.get((m, d), False) for d in range(1, n+1)]
+        four = summary(flags)
+        digits = "".join("1" if flag else "0" for flag in flags)
+        mask = sum(int(flag) << i for i, flag in enumerate(flags))
+        row = [json.dumps(value, separators=(",", ":")) + "\n"
+               for value in (four, four[1:], digits, mask)]
+        a, b, c, packed = map(json.loads, row)
+        unpacked = [bool(packed & (1 << i)) for i in range(n)]
+        assert unpacked == flags and packed >> n == 0
+        assert a == [n, *b] == summary([v == "1" for v in c]) == summary(unpacked)
+        restored.append(summary(unpacked))
+        bodies.append(row)
+    assert annual(restored) == peak([days.get((m, d), False) for m in range(1, 13)
+                                     for d in range(1, calendar.monthrange(2013, m)[1]+1)])
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+const counts = rows.map(row => row.map(body => enc.encode(body).length));
+console.log(JSON.stringify(counts));
+"""
+costs = json.loads(subprocess.check_output(["node", "-e", counter], input=json.dumps(bodies).encode()))
+totals = [sum(row[i] for row in costs) for i in range(4)]
+comparison = Counter((row[3] > row[1]) - (row[3] < row[1]) for row in costs)
+print(len(bodies), totals, sorted(comparison.items()))
+assert len(bodies) == 420 and totals == [3780, 2940, 5285, 1507]
+assert comparison == {-1: 420}
+```
