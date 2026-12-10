@@ -52536,6 +52536,65 @@ for length in (1, 4, 13, 26, 52, 144):
           sum(p < s for p,s in zip(pairs,separate)), sum(p < budget for p in pairs))
 ```
 
+### Can workers reuse a weekly route after one late record arrives?
+
+In 230 of 6,397 simulated insertions, dispatching with the old index would miss the incoming earthquake. Each trial withholds a different event from the pinned catalog, builds the old routing relation, then restores that event while the workers read the current rows. A route is the pair of update week and occurrence day. Removing one record deletes its route exactly when it is the only record with that pair. Of the 616 distinct routes, 230 had a single record, spread across 96 update weeks. The other 6,167 insertions already had a worker scheduled for their occurrence day. These counts describe a leave-one-out experiment on one snapshot. They do not estimate the frequency of late arrivals in the live feed.
+
+For example, event `us6000m0xl` occurred on January 1, 2024 and belongs to the update week ending November 22, 2026. Without that event, the packet skips the January 1 worker for that week. If the ingestion process supplies the incoming event’s two dates, adding that one worker to the affected week restores complete routing for an insertion. A coordinator with only the old packet needs a refreshed index or a scan that includes previously unscheduled workers.
+
+Run this block from the package root with the pinned CSV path as the first argument.
+
+```python
+import base64, csv, hashlib, io, runpy, sys
+from collections import Counter
+from datetime import date, timedelta
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+with path.open(encoding="utf-8-sig", newline="") as source:
+    rows = list(csv.DictReader(source))
+assert all(r[field].endswith("Z") for r in rows for field in ("updated", "time"))
+
+def route(row):
+    updated = date.fromisoformat(row["updated"][:10])
+    return updated + timedelta(days=(6 - updated.weekday()) % 7), row["time"][:10]
+
+counts = Counter(map(route, rows))
+singletons = {pair for pair, n in counts.items() if n == 1}
+assert (len(rows), len(counts), len(singletons), len({w for w, _ in singletons})) == (6397, 616, 230, 96)
+
+# Check the exporter on one missing route and one route shared by other records.
+export = runpy.run_path("bench/audit-csv-cursor.py")["weekly_routes"]
+for unique in (True, False):
+    record = next(r for r in rows if (counts[route(r)] == 1) == unique)
+    sunday, owner = route(record)
+    for withheld in (True, False):
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(r for r in rows if not withheld or r["id"] != record["id"])
+        stream.seek(0)
+        anchor, _, _, _, data = export(stream, "updated", "id", "time", sunday, 1)
+        numbers = []
+        value = shift = 0
+        for b in base64.b64decode(data, validate=True):
+            value += (b & 127) << shift
+            if b < 128:
+                numbers.append(value)
+                value = shift = 0
+            else:
+                shift += 7
+        assert shift == 0 and numbers[0] == len(numbers) - 1
+        day = date.fromisoformat(anchor) - timedelta(days=1)
+        owners = []
+        for gap in numbers[1:]:
+            day += timedelta(days=gap)
+            owners.append(day.isoformat())
+        assert (owner in owners) == (not withheld or not unique)
+        print(record["id"], sunday, owner, withheld, owner in owners)
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
