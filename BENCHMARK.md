@@ -25485,6 +25485,71 @@ for field, pct in (("onTime",10), ("under15",20)):
     print(outcomes)
 ```
 
+#### Can an airport's separate delay counts substitute for its missing recovery count?
+
+Simulate three interruptions on the 327,346 flights with both delay fields recorded. For each carrier-month, two airports return their exact count of late departures that arrived on time. The third airport's saved summary gives its paired-row count and late-departure count, but its paired recovery count is missing. The target is at least 10% recovered among departures at least 15 minutes late. The denominator is known. Compare two choices: use just the saved departure summary, or also read the airport's on-time arrival count over the same rows.
+
+| Missing recovery count | Pass with both summaries | Fail | Still need a reply | No late departures | Extra decisions from arrival count |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EWR | 28 | 48 | 105 | 4 | 0 |
+| JFK | 28 | 59 | 94 | 4 | 1 |
+| LGA | 35 | 18 | 128 | 4 | 2 |
+
+The extra arrival count settled just **three of 555 airport/group scenarios**. For Hawaiian Airlines at JFK in February, six of 28 departures were late and 24 arrivals were on time. At most four of the six could have missed an on-time arrival, so at least two recovered. One recovery sufficed for the 10% target. For SkyWest at LGA in January and August, zero on-time arrivals ruled out a recovery. For every remaining open group the coordinator can ask a yes/no question: did the omitted airport contribute at least the remaining number of recoveries needed? The replay checks each such reply against the original paired rows. If the airport has lost the pairing entirely, both verdicts remain compatible with its separate counts.
+
+Continue with the pinned `source` path from the preceding replay:
+
+```python
+from collections import Counter, defaultdict
+import csv
+
+airport_rows = defaultdict(Counter)
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        if row["dep_delay"] and row["arr_delay"]:
+            key = row["carrier"], int(row["month"])
+            pair = int(row["dep_delay"]) >= 15, int(row["arr_delay"]) <= 0
+            airport_rows[key, row["origin"]][pair] += 1
+
+def margins(c):
+    return sum(c.values()), c[True,False]+c[True,True], c[False,True]+c[True,True]
+
+def decision(lo, hi, late):
+    if late == 0:
+        return "empty"
+    if 10*lo >= late:
+        return "pass"
+    return "fail" if 10*hi < late else "open"
+
+airports = ("EWR","JFK","LGA")
+keys = sorted({key for key, airport in airport_rows})
+expected = {"EWR":(28,48,105,4,0), "JFK":(28,59,94,4,1), "LGA":(35,18,128,4,2)}
+for absent in airports:
+    status = Counter()
+    for key in keys:
+        omitted = airport_rows[key,absent]
+        surviving = sum((airport_rows[key,a] for a in airports if a != absent), Counter())
+        n, late, ontime = margins(omitted)
+        denominator = late + margins(surviving)[1]
+        observed = surviving[True,True]
+        coarse = decision(observed, observed+late, denominator)
+        lo = observed + max(0, late+ontime-n)
+        hi = observed + min(late, ontime)
+        fine = decision(lo, hi, denominator)
+        actual = observed + omitted[True,True]
+        truth = decision(actual, actual, denominator)
+        assert lo <= actual <= hi and fine in (truth, "open")
+        assert coarse in (fine, "open")
+        if fine == "open":
+            ask_at_least = (denominator+9)//10 - observed
+            assert max(0, late+ontime-n) < ask_at_least <= min(late, ontime)
+            assert (omitted[True,True] >= ask_at_least) == (truth == "pass")
+        status[fine] += 1
+        status["newlySettled"] += coarse == "open" and fine != "open"
+    assert tuple(status[k] for k in ("pass","fail","open","empty","newlySettled")) == expected[absent]
+    print(absent, dict(status))
+```
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
