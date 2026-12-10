@@ -1,0 +1,36 @@
+import itertools
+import runpy
+import unittest
+from pathlib import Path
+
+plan = runpy.run_path(str(Path(__file__).with_name("plan-streak-evidence.py")))["plan"]
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_all_completions_and_minimum_certificates(self):
+        for n in range(6):
+            for flags in itertools.product((True, False, None), repeat=n):
+                missing = frozenset(i for i, flag in enumerate(flags) if flag is None)
+                choices = [frozenset(s) for k in range(len(missing)+1)
+                           for s in itertools.combinations(missing, k)]
+                for threshold in range(1, n+2):
+                    def alert(s):
+                        bits = [flag is True or i in s for i, flag in enumerate(flags)]
+                        return any(all(bits[j:j+threshold]) for j in range(n-threshold+1))
+                    answers = {s: alert(s) for s in choices}
+                    result = plan(list(map(list, enumerate(flags))), threshold)
+                    pivotal = {i for i in missing if any(answers[s] != answers[s | {i}] for s in choices)}
+                    self.assertEqual(result["pivotalIds"], sorted(pivotal))
+                    verdict = "pass" if all(answers.values()) else "fail" if not any(answers.values()) else "unresolved"
+                    self.assertEqual(result["verdict"], verdict)
+                    if pivotal:
+                        yes, no = map(frozenset, [result["confirmIds"], result["clearIds"]])
+                        self.assertTrue(answers[yes])
+                        self.assertFalse(answers[missing - no])
+                        self.assertEqual(len(yes), min(len(s) for s in choices if answers[s]))
+                        self.assertEqual(len(no), min(len(s) for s in choices if not answers[missing-s]))
+
+    def test_invalid_input_even_after_confirmed_window(self):
+        for row in [[1, False], [True, None], ["", True], [2, 1], None]:
+            with self.assertRaises(ValueError):
+                plan([[1, True], row], 1)
