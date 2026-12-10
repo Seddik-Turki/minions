@@ -73995,6 +73995,8 @@ Both calls used read_file and two requests each. Worker usage was 869 input and 
 
 To check an actual reply, save its complete text in REPLY.json and the selected batch packet in PACKET.json. Run `python bench/verify-csv-worker-prefix.py SOURCE.csv PACKET.json REPLY.json --id-column id --at-most dep 15 --at-most arr 15`. Supply cutoff columns in reply order. This verifier checks full numeric rows against a trusted source and accepts exactly the ordered prefix through the decisive row (or the full batch if it never settles). A successful check reports the number of verified rows.
 
+For the arrival-first packets in the preceding token replay, put the fields in that order and add `--at-most arr 15 --at-most dep 15 --allow-short-failures` after the ID option. With this flag a worker may omit trailing fields once a supplied source measurement exceeds its cutoff. An arrival of exactly 15 still requires the departure measurement. The verifier accepted all 2,964 conditional-threshold packets in the replay, covering 21,656 returned rows, including 2,379 that omitted departure after a failing arrival.
+
 ```python
 import csv, io, json
 from pathlib import Path

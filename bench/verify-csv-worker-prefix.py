@@ -6,7 +6,7 @@ import json
 import sys
 
 
-def verify(source, packet, answer, id_column, cutoffs):
+def verify(source, packet, answer, id_column, cutoffs, *, allow_short_failures=False):
     if not isinstance(packet, list) or not isinstance(answer, list):
         raise ValueError("Expected a packet array and a reply array")
     yes = no = None
@@ -44,15 +44,21 @@ def verify(source, packet, answer, id_column, cutoffs):
         if inspected >= len(answer):
             raise ValueError(f"Missing reply row for {key!r}")
         row = answer[inspected]
-        if not isinstance(row, list) or len(row) != 1 + len(fields) or row[0] != key:
+        if not isinstance(row, list) or not 2 <= len(row) <= 1 + len(fields) or row[0] != key:
             raise ValueError(f"Expected ordered row for {key!r}")
-        values = [Decimal(rows[key][i]) for i in indices]
+        supplied = len(row) - 1
+        if supplied < len(fields) and not allow_short_failures:
+            raise ValueError(f"Expected all cutoff fields for {key!r}")
+        values = [Decimal(rows[key][i]) for i in indices[:supplied]]
         for value, stated in zip(values, row[1:]):
             if type(stated) not in (int, Decimal) or not value.is_finite() or value != stated:
                 raise ValueError(f"Measurement differs from source for {key!r}")
+        passed = all(v <= limit for v, limit in zip(values, limits))
+        if passed and supplied < len(fields):
+            raise ValueError(f"Insufficient evidence to classify {key!r}")
         inspected += 1
         if yes is not None:
-            if all(v <= limit for v, limit in zip(values, limits)):
+            if passed:
                 yes -= 1
             else:
                 no -= 1
@@ -70,6 +76,8 @@ if __name__ == "__main__":
     parser.add_argument("reply_json")
     parser.add_argument("--id-column", required=True)
     parser.add_argument("--at-most", nargs=2, action="append", required=True, metavar=("FIELD", "LIMIT"))
+    parser.add_argument("--allow-short-failures", action="store_true",
+                        help="Allow trailing measurements to be omitted after a verified upper cutoff failure")
     args = parser.parse_args()
     try:
         with open(args.packet_json, encoding="utf-8-sig") as f:
@@ -77,6 +85,7 @@ if __name__ == "__main__":
         with open(args.reply_json, encoding="utf-8-sig") as f:
             answer = json.load(f, parse_float=Decimal)
         with open(args.source_csv, encoding="utf-8-sig", newline="") as f:
-            print(json.dumps(verify(f, packet, answer, args.id_column, args.at_most)))
+            print(json.dumps(verify(f, packet, answer, args.id_column, args.at_most,
+                                    allow_short_failures=args.allow_short_failures)))
     except (ValueError, InvalidOperation, OSError, csv.Error) as error:
         sys.exit(str(error))

@@ -19,6 +19,18 @@ class PrefixTests(unittest.TestCase):
             self.assertEqual(verify(source, run["packet"], run["expected"], "id",
                                     [("dep","15"),("arr","15")]), {"verifiedRows": 3})
 
+    def test_short_failure_needs_verified_evidence(self):
+        def run(row, allow=True):
+            source = io.StringIO("id,a,b,c\nx,15,16,\n")
+            return verify(source, ["x"], [row], "id", [("a","15"),("b","15"),("c","15")],
+                          allow_short_failures=allow)
+        self.assertEqual(run(["x",15,16]), {"verifiedRows": 1})
+        for row in (["x"], ["x",15], ["x",16], ["x",15,True], ["x",15,17]):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                run(row)
+        with self.assertRaises(ValueError):
+            run(["x",15,16], False)
+
     def test_decisive_prefix(self):
         def check(reply, packet=None):
             if packet is None:
