@@ -75667,3 +75667,38 @@ hits = [(key, i) for key, i, j, shape in remaining if shape is not None]
 assert len(hits) == 6 and len(set(hits)) == 3
 assert all(shape == (0, ["a", "dtype"]) for _, _, _, shape in remaining if shape is not None)
 ```
+
+### Does mypy infer a different result for a call with the same argument names?
+
+A worker can turn the overload-location queue into a checker experiment by holding the consumer code and mypy version fixed while changing the installed NumPy wheel. On Windows with Python 3.12 and mypy 1.15.0, both runs below exited successfully. Two of five calls changed from `Any` to a specific inferred result.
+
+| Call on a float64 array | NumPy 2.1.3 | NumPy 2.2.3 |
+| --- | --- | --- |
+| `sum`, dtype class `np.float32` | Any | float32 scalar |
+| `sum`, same class and `axis=0` | Any | float32 scalar or ndarray with float32 dtype |
+| `mean`, dtype class `np.float32` | float32 scalar | float32 scalar |
+| `sum`, dtype string `"float32"` | Any | Any |
+| `mean`, dtype string `"float32"` | Any | Any |
+
+The table abbreviates mypy's displayed types. For the scalar, mypy printed `numpy.floating[numpy._typing._32Bit]` with the older release and `numpy.floating[numpy._typing._nbit_base._32Bit]` with the newer one. The checker saw the entire installed release, so this experiment cannot attribute the change to a single declaration. These results describe static inference for this annotated input.
+
+Save the following as `trial.py` in an empty directory.
+
+```python
+import numpy as np
+from numpy.typing import NDArray
+
+def examine(values: NDArray[np.float64]) -> None:
+    reveal_type(np.sum(a=values, dtype=np.float32))
+    reveal_type(np.sum(a=values, dtype=np.float32, axis=0))
+    reveal_type(np.mean(a=values, dtype=np.float32))
+    reveal_type(np.sum(a=values, dtype="float32"))
+    reveal_type(np.mean(a=values, dtype="float32"))
+```
+
+Run each command from that directory. The checker reads the file without executing its calls.
+
+```sh
+uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 --with numpy==2.1.3 python -m mypy --no-incremental --config-file= trial.py
+uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 --with numpy==2.2.3 python -m mypy --no-incremental --config-file= trial.py
+```
