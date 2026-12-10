@@ -1,5 +1,7 @@
 """Locate source-order heading level jumps in generated UTF-8 HTML."""
 import argparse
+from collections import Counter
+from urllib.parse import unquote
 from html.parser import HTMLParser
 import json
 from pathlib import Path
@@ -103,6 +105,48 @@ class HeadingInventory(Outline):
         self.finish_headings(0)
 
 
+class LinkedHeadings(HeadingInventory):
+    """Keep advertised fragment links to unique IDs on the heading or its ancestors."""
+    def __init__(self, scope):
+        super().__init__(scope)
+        self.ids = Counter()
+        self.ancestor_ids = []
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        element_id = attributes.get("id")
+        if element_id:
+            self.ids[element_id] += 1
+        if tag not in VOID:
+            self.ancestor_ids.append(element_id)
+        super().handle_starttag(tag, attrs)
+        if tag != "a" or not self.open_headings:
+            return
+        href = attributes.get("href") or ""
+        classes = (attributes.get("class") or "").split()
+        if "headerlink" in classes and href.startswith("#") and len(href) > 1:
+            depth, entry, _ = self.open_headings[-1]
+            try:
+                fragment = unquote(href[1:], errors="strict")
+            except UnicodeDecodeError:
+                return
+            if fragment in self.ancestor_ids[:depth]:
+                self.links.append((entry, href, fragment))
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        del self.ancestor_ids[len(self.stack):]
+
+    def close(self):
+        super().close()
+        for entry in self.entries:
+            entry["fragmentLinks"] = []
+        for entry, href, fragment in self.links:
+            if self.ids[fragment] == 1 and href not in entry["fragmentLinks"]:
+                entry["fragmentLinks"].append(href)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("page", type=Path)
@@ -116,12 +160,21 @@ def main():
                       help="return all headings matching the case-sensitive normalized text")
     parser.add_argument("--parent-heading", metavar="TEXT",
                         help="limit matches to the nearest preceding lower-level heading in the outline")
+    parser.add_argument("--fragment-links", action="store_true",
+                        help="include Sphinx headerlinks to unique heading or ancestor IDs")
     args = parser.parse_args()
+    if args.fragment_links and not args.inventory and args.find_heading is None:
+        parser.error("--fragment-links requires --inventory or --find-heading")
     if args.parent_heading is not None and args.find_heading is None:
         parser.error("--parent-heading requires --find-heading")
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
-    report = HeadingInventory(args.scope) if args.inventory or args.find_heading is not None else Outline(args.scope)
+    if args.fragment_links:
+        report = LinkedHeadings(args.scope)
+    elif args.inventory or args.find_heading is not None:
+        report = HeadingInventory(args.scope)
+    else:
+        report = Outline(args.scope)
     with args.page.open(encoding="utf-8") as source:
         for line in source:
             report.feed(line)

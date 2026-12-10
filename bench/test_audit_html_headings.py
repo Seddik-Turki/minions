@@ -57,6 +57,26 @@ class HeadingAuditTest(unittest.TestCase):
                 rejected = subprocess.run([*base, *args], capture_output=True)
                 self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
 
+    def test_fragment_links_check_target_identity_and_scope(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "page.html"
+            page.write_text('<main><section id="café"><h2 id="title">Intro'
+                            '<a class="headerlink" href="#caf%C3%A9"></a>'
+                            '<a class="headerlink" href="#caf%C3%A9"></a>'
+                            '<a class="headerlink" href="#title"></a>'
+                            '<a class="headerlink" href="#outside"></a>'
+                            '<a class="headerlink" href="other#title"></a></h2></section>'
+                            '<h3 id="dup">Next<a class="headerlink" href="#dup"></a></h3></main>'
+                            '<nav id="outside"><b id="dup"></b></nav>', encoding="utf-8")
+            cmd = [sys.executable, script, page, "--scope", "main", "--fragment-links"]
+            inventory = json.loads(subprocess.check_output([*cmd, "--inventory"]))["inventory"]
+            self.assertEqual([x["fragmentLinks"] for x in inventory], [["#caf%C3%A9", "#title"], []])
+            found = json.loads(subprocess.check_output([*cmd, "--find-heading", "Intro"]))["matches"]
+            self.assertEqual(found, [{**inventory[0], "parent": None}])
+            rejected = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((rejected.returncode, rejected.stdout), (2, b""))
+
     def test_required_landmark(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

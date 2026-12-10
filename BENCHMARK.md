@@ -79466,6 +79466,8 @@ Of the 224 saved Python changelog links that still showed the same heading level
 
 Across all 812 old heading links, 104 retained their full hierarchy at the old fragment, 120 retained only their final level and label, and 588 had a different final heading or no matching heading link. Looking up the full saved sequence of levels and normalized heading labels on the target page gave exactly one candidate for each of the 812. For all **708** whose fragment changed, a separate section parser found that the old and recovered sections also had the same normalized first paragraph. This checks the relocation of the section; a claim about a later paragraph still needs its own citation check.
 
+To recover the URL from the newer manual, run `python bench/audit-html-headings.py changelog.html --scope main --find-heading "Core and Builtins¶" --parent-heading "Python 3.12.0 final¶" --fragment-links`. The match carries `fragmentLinks: ["#id2"]` on 3.12.1. Changing the parent to “Python 3.12.1 final¶” returns `#core-and-builtins`. The optional field contains same-page Sphinx headerlinks whose decoded ID occurs exactly once on the page and belongs to the heading or an ancestor. An empty list leaves the source line and column available for inspection.
+
 Continue the preceding permalink replay with this block. It reads only the changelog from each pinned ZIP and uses the saved-citation checker's paragraph extraction as a second check.
 
 ```python
