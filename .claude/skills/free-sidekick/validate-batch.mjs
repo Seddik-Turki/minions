@@ -43,7 +43,7 @@ try {
   }
   const strictJson = args[0] === '--strict-json';
   if (strictJson) args.shift();
-  const mode = ['--plan-jsonl-token-batches', '--plan-jsonl-batches', '--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
+  const mode = ['--boolean-groups', '--plan-jsonl-token-batches', '--plan-jsonl-batches', '--jsonl-row-budget', '--check-spec', '--check-selective-key', '--plan-retry', '--plan-jsonl-retry', '--validate-jsonl', '--merge', '--score', '--score-selective', '--score-selective-summary'].includes(args[0]) ? args.shift() : 'validate';
   const planning = mode === '--plan-retry' || mode === '--plan-jsonl-retry';
   const checkSelectiveKey = mode === '--check-selective-key';
   const selective = checkSelectiveKey || mode === '--score-selective' || mode === '--score-selective-summary';
@@ -71,8 +71,8 @@ try {
   if (!specFile || ((mode === '--check-spec' || mode === '--jsonl-row-budget' || batchPlan) && replyFiles.length !== 0) ||
       (scoring && (!keyFile || !replyFiles.length)) || (mode === '--merge' && replyFiles.length < 2) ||
       (checkSelectiveKey && (!keyFile || replyFiles.length !== 0)) ||
-      ((mode === 'validate' || mode === '--validate-jsonl') && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
-    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches [--expect-release ID] SPEC.json BYTES or --plan-jsonl-token-batches [--expect-release ID] SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
+      (['validate', '--validate-jsonl', '--boolean-groups'].includes(mode) && replyFiles.length !== 1) || (planning && !replyFiles.length)) {
+    throw Error('Usage: node validate-batch.mjs [--expect-spec-sha256 HEX] [--strict-json] SPEC.json REPLY.txt or --boolean-groups SPEC.json REPLY.txt or --plan-retry SPEC.json REPLY.txt [...] or --validate-jsonl [--expect-release ID] SPEC.json REPLY.jsonl or --plan-jsonl-retry [--expect-release ID] SPEC.json REPLY.jsonl [...] or --check-spec SPEC.json or --jsonl-row-budget SPEC.json or --plan-jsonl-batches [--expect-release ID] SPEC.json BYTES or --plan-jsonl-token-batches [--expect-release ID] SPEC.json TOKENS [ENCODING] or --check-selective-key SPEC.json KEY.json or --merge SPEC.json FIRST.txt RETRY.txt [...] or --score SPEC.json KEY.json REPLY.txt [...] or (--score-selective | --score-selective-summary) SPEC.json KEY.json REPLY.txt [...]');
   }
   if (replyFiles.filter(file => file === '-').length > 1) {
     throw Error('Standard input can supply only one reply.');
@@ -143,7 +143,13 @@ try {
     const raw = read(file);
     const text = strictJson ? raw : raw.trim();
     const fence = !strictJson && /^```json[ \t]*\r?\n([\s\S]*?)\r?\n```$/i.exec(text);
-    return parseLabels(fence ? fence[1] : text);
+    const parsed = parseLabels(fence ? fence[1] : text);
+    if (mode !== '--boolean-groups') return parsed;
+    if (allowed.size !== 2 || !allowed.has(false) || !allowed.has(true))
+      throw Error('Grouped replies require both boolean labels in the specification.');
+    if (!Array.isArray(parsed) || parsed.length !== 2 || !parsed.every(Array.isArray))
+      throw Error('Expected two ID lists in false, true order.');
+    return parsed.flatMap((group, index) => group.map(id => [id, index === 1]));
   }
   function validatedLabels(files) {
     const result = new Map();

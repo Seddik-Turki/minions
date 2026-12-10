@@ -1570,3 +1570,23 @@ test('matched report keeps host output when the cache-inclusive total is unknown
   });
   assert.ok(text.includes('10 (10–10) [1/5] | 5 (1–5) [4/5]'));
 });
+
+test('boolean group replies restore assignment order and require full coverage', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'minions-boolean-groups-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const checker = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs',import.meta.url));
+  const run = groups => spawnSync(process.execPath,[checker,'--boolean-groups','spec','-'],
+    {cwd:dir,input:JSON.stringify(groups),encoding:'utf8'});
+  await writeFile(join(dir,'spec'),JSON.stringify({ids:['a','b','c'],labels:[true,false]}));
+  const valid = run([['c','a'],['b']]);
+  assert.equal(valid.status,0,valid.stderr);
+  assert.deepEqual(JSON.parse(valid.stdout),[['a',false],['b',true],['c',false]]);
+  for (const bad of [[['a'],['b']], [['a','b'],['a','c']], [['a','z'],['b','c']],
+                     [['c','a'],['b'],[]], ['a',['b','c']]]) {
+    const result = run(bad);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+  }
+  await writeFile(join(dir,'spec'),JSON.stringify({ids:['a'],labels:['false','true']}));
+  assert.match(run([[],['a']]).stderr,/require both boolean labels/);
+});
