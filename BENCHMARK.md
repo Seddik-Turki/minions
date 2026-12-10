@@ -43812,6 +43812,37 @@ for choices in product(range(2), repeat=3):
           sum(minor == 13 for minor, arch, os in common))
 ```
 
+### Which wheel files must a macOS mirror keep?
+
+A coordinator building an offline mirror can ask each release reviewer for two things: the filenames to retain and a target that requires each file. In the pinned inventory, 98 wheels matched at least one of the 75 standard CPython/macOS targets. Across the ten releases, retaining 68 files preserves every previously covered target for its specified project and version.
+
+| Project | Matching files, earlier/later | Minimum files, earlier/later |
+| --- | ---: | ---: |
+| TensorFlow | 6 / 6 | 6 / 6 |
+| NumPy | 16 / 16 | 8 / 8 |
+| SciPy | 12 / 16 | 6 / 8 |
+| pandas | 8 / 10 | 8 / 10 |
+| PyTorch | 4 / 4 | 4 / 4 |
+
+For example, the NumPy 2.2.1 CPython 3.10 Apple Silicon wheel tagged `macosx_11_0_arm64` covers macOS 11 through 14 in the panel. The `macosx_14_0_arm64` alternative covers only the last target. Keeping the former preserves a filename match for both deployment floors. Choosing between compatible builds may affect performance or features. This study measures file count and tag coverage only.
+
+Continue the macOS replay. Each retained wheel has at least one target for which it is the sole candidate, so every valid mirror must keep it. The union check verifies that these mandatory files suffice. For inventories where that check fails, the mandatory set supplies only a lower bound.
+
+```python
+for project, old, new in pairs:
+    for release in (old, new):
+        hits = {}
+        for name in filenames:
+            dist, version, _, tags = parse_wheel_filename(name)
+            if dist == project and str(version) == release:
+                hits[name] = {t for t, accepted in targets.items() if accepted & tags}
+        options = {t: [name for name in hits if t in hits[name]] for t in targets}
+        forced = {names[0] for names in options.values() if len(names) == 1}
+        covered = {t for t in targets if options[t]}
+        assert set().union(*(hits[name] for name in forced)) == covered
+        print(project, release, len(covered), sum(map(bool, hits.values())), len(forced))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
