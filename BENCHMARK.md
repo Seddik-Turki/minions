@@ -79459,3 +79459,75 @@ print(outcomes, changelog)
 for outcome, example in examples.items():
     print(outcome, ascii(example))
 ```
+
+#### Can a changelog link keep the right label but point to the wrong release?
+
+Of the 224 saved Python changelog links that still showed the same heading level and label after the 3.12.0 to 3.12.1 update, **120** had moved into a different heading hierarchy. For example, `#core-and-builtins` now opens “Core and Builtins” under **Python 3.12.1 final**. The original **Python 3.12.0 final** section moved to `#id2`. A worker checking only the URL and the visible heading would accept the newer release as evidence about the older one.
+
+Across all 812 old heading links, 104 retained their full hierarchy at the old fragment, 120 retained only their final level and label, and 588 had a different final heading or no matching heading link. Looking up the full saved sequence of levels and normalized heading labels on the target page gave exactly one candidate for each of the 812. For all **708** whose fragment changed, a separate section parser found that the old and recovered sections also had the same normalized first paragraph. This checks the relocation of the section; a claim about a later paragraph still needs its own citation check.
+
+Continue the preceding permalink replay with this block. It reads only the changelog from each pinned ZIP and uses the saved-citation checker's paragraph extraction as a second check.
+
+```python
+from collections import defaultdict
+def changelog_keys(path, expected):
+    assert sha256(Path(path).read_bytes()).hexdigest() == expected
+    with ZipFile(path) as archive:
+        name, = [n for n in archive.namelist() if n.endswith("/whatsnew/changelog.html")]
+        parser = Links()
+        parser.feed(archive.read(name).decode("utf-8"))
+        parser.close()
+    assert len(parser.links) == parser.headings
+    stack, by_fragment = [], {}
+    for fragment, entry in parser.links:
+        while stack and stack[-1][0] >= entry["level"]:
+            stack.pop()
+        stack.append((entry["level"], entry["text"]))
+        assert fragment not in by_fragment and parser.ids[fragment] == 1
+        by_fragment[fragment] = tuple(stack)
+    return by_fragment
+
+source = changelog_keys(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+target = changelog_keys(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+candidates = defaultdict(list)
+for fragment, key in target.items():
+    candidates[key].append(fragment)
+outcomes = Counter()
+direct = Counter()
+sample = {}
+for fragment, key in source.items():
+    hit = target.get(fragment)
+    if hit == key:
+        status = "same hierarchy"
+    elif hit and hit[-1] == key[-1]:
+        status = "same label only"
+    else:
+        status = "changed or missing"
+    direct[status] += 1
+    matches = candidates[key]
+    outcomes[status, len(matches)] += 1
+    sample.setdefault(status, (fragment, key, hit, matches))
+print("direct", direct, "hierarchy candidates", outcomes)
+print("example", ascii(sample.get("same label only")))
+def leads(path):
+    reader = runpy.run_path("bench/check-saved-html-citations.py")["SectionLeads"]()
+    with ZipFile(path) as archive:
+        name, = [n for n in archive.namelist() if n.endswith("/whatsnew/changelog.html")]
+        reader.feed(archive.read(name).decode("utf-8"))
+    reader.close()
+    return {ids[-1]: quote for quote, paths in reader.by_quote.items() for ids in paths}
+
+prior, updated = leads(sys.argv[1]), leads(sys.argv[2])
+checks = Counter()
+for fragment, key in source.items():
+    replacement, = candidates[key]
+    if replacement == fragment:
+        continue
+    if fragment not in prior or replacement not in updated:
+        checks["lead unavailable"] += 1
+    elif prior[fragment] == updated[replacement]:
+        checks["same lead"] += 1
+    else:
+        checks["different lead"] += 1
+print("changed fragment lead checks", checks)
+```
