@@ -74089,3 +74089,59 @@ for group in report["groups"]:
     _, low, high = counts[int(group["key"][0]), column]
     assert (group["confirmedYes"], group["upper"]) == (low, high)
 ```
+
+## Does preserving negative zero reduce sensor follow-ups?
+
+For the preceding inclusive cutoff of zero, a sign-preserving decimal export can settle some rounded measurements immediately. The literal `-0.00` can come from a negative reading or an exact negative zero. Either qualifies. The literal `0.00` may represent exact zero or a small positive reading. For that case the worker needs to answer just one question: was the source value exactly zero?
+
+Across the 27 previously unresolved participant-feature groups, 187 readings rounded to zero. Retaining the decimal sign settled 16 groups as passes. For participant 4, feature 2, the confirmed count rose from 244 to 258 against a requirement of 254. The remaining 11 groups contained 74 positive-zero candidates. Checking them in source order and stopping when the group's verdict became certain took 48 exact-zero checks, and every verdict agreed with the published full-precision values.
+
+This shortcut assumes the producer rounds the original signed decimal and the wire format preserves that sign. The replay round-trips the rounded value as a JSON string. If a serializer has already normalized both spellings to zero, keep the original interval bounds. Continue the preceding replay:
+
+```python
+import json
+
+open_groups = {key for key, (_, lo, hi) in counts.items()
+               if lo < (4 * sizes[key[0]] + 4) // 5 <= hi}
+negative_zeros = Counter()
+positive_zeros = defaultdict(list)
+for index, (person, line) in enumerate(zip(people, windows, strict=True), 1):
+    for col, text in enumerate(line.split(), 1):
+        key = person, col
+        if key not in open_groups:
+            continue
+        exact = Decimal(text)
+        rounded = exact.quantize(cent, rounding=ROUND_HALF_EVEN)
+        received = Decimal(json.loads(json.dumps(str(rounded))))
+        if received.is_zero():
+            if received.is_signed():
+                assert exact <= 0
+                negative_zeros[key] += 1
+            else:
+                positive_zeros[key].append(exact == 0)
+
+result = Counter()
+examples = []
+for key in sorted(open_groups):
+    truth, lo, hi = counts[key]
+    required = (4 * sizes[key[0]] + 4) // 5
+    lower = lo + negative_zeros[key]
+    flags = positive_zeros[key]
+    assert lower + len(flags) == hi and lower + sum(flags) == truth
+    result["unsigned candidates"] += hi - lo
+    if lower >= required:
+        result["new passes"] += 1
+        examples.append((key, lo, lower, required))
+        continue
+    result["open groups"] += 1
+    result["positive-zero candidates"] += len(flags)
+    y, n = required - lower, hi - required + 1
+    for passed in flags:
+        result["exact-zero checks"] += 1
+        y -= int(passed)
+        n -= int(not passed)
+        if y == 0 or n == 0:
+            assert (y == 0) == (truth >= required)
+            break
+print(dict(result), examples[:1])
+```
