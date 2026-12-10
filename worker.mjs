@@ -675,20 +675,21 @@ async function addPublicDocuments(input,docs,signal) {
       input.items.set(citation,doc.text);
       continue;
     }
-    const lines=doc.text.split(/\r\n|[\r\n]/);
-    if(lines.at(-1)==='') lines.pop();
+    const lines=sourceLines(doc.text);
     if(last>lines.length) throw Error('Document line range exceeds source length');
-    input.items.set(citation,lines.slice(first-1,last).join('\n'));
+    // Keep a selected blank final line representable when this slice is read again.
+    const selected=lines.slice(first-1,last);
+    input.items.set(citation,selected.join('\n')+(selected.at(-1)===''?'\n':''));
     input.lineStarts.set(citation,first);
   }
 }
 function terminalRecords(text) {
   return stripVTControlCharacters(text).replace(/\r\n?/g,'\n');
 }
-function sourceLinesFor(file, content) {
+function sourceLines(content) {
   const lines=content.split(/\r\n|[\r\n]/);
-  // A final terminator closes the last log record. Earlier empty records retain their line numbers.
-  if((file==='<terminal>' || isLog(file)) && lines.at(-1)==='') lines.pop();
+  // The final terminator closes a line. Earlier empty lines keep their coordinates.
+  if(lines.at(-1)==='') lines.pop();
   return lines;
 }
 // UTF-16 offsets are used by search columns and read continuations.
@@ -732,7 +733,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
   }
   const excerpts=[];
   function linesFor(file) {
-    if(!records.has(file)) records.set(file,sourceLinesFor(file,items.get(file)));
+    if(!records.has(file)) records.set(file,sourceLines(items.get(file)));
     return records.get(file);
   }
   if(multipleLogs) {
@@ -786,7 +787,7 @@ async function tool(name,args,items,lineStarts) {
     for (const [file,content] of items) {
       if(args.file!==undefined && file!==args.file) continue;
       const first=lineStarts.get(file)??1;
-      const lines=sourceLinesFor(file,content);
+      const lines=sourceLines(content);
       const start=args.line!==undefined?args.line-first:args.reverse?lines.length-1:0;
       for(let i=start;i>=0 && i<lines.length;i+=args.reverse?-1:1) {
         const line=lines[i];
@@ -804,7 +805,7 @@ async function tool(name,args,items,lineStarts) {
   const content=items.get(args.file);
   const first=lineStarts.get(args.file)??1;
   if (name === 'overview') {
-    const lines=sourceLinesFor(args.file,content);
+    const lines=sourceLines(content);
     const stride=Math.max(1,Math.ceil(lines.length/18));
     const samples=[];
     const sample=i=>(first+i)+': '+lines[i].slice(0,wholeCharacterEnd(lines[i],160));
@@ -824,7 +825,7 @@ async function tool(name,args,items,lineStarts) {
   if (name === 'read_file') {
     const start = args.line ?? first;
     if (!Number.isSafeInteger(start) || start < first) throw Error('Invalid starting line');
-    const lines=sourceLinesFor(args.file,content);
+    const lines=sourceLines(content);
     if(args.column!==undefined || args.byteColumn!==undefined) {
       const line=lines[start-first];
       if(line===undefined) throw Error('Position outside line');
@@ -950,7 +951,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   if(filenames.some(file=>jsFile.test(file))) availableTools.push(checkJsTool);
   if(hasJson) availableTools.push(checkJsonTool);
   const capture=items.get('<terminal>');
-  const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && sourceLinesFor('<terminal>',capture).length<=80;
+  const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && sourceLines(capture).length<=80;
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':
@@ -1124,8 +1125,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           if(typeof before!=='string' || typeof after!=='string') throw Error('Include both before and after as strings');
           if(before===after) throw Error('The replacement equals the original. Provide the changed source line');
           if(before.length>4096 || after.length>4096 || /[\r\n\0]/.test(after)) throw Error('Supply a single replacement line up to 4096 characters without newline or null characters');
-          const lines=items.get(file).split(/\r\n|\n|\r/);
-          if(lines.at(-1)==='') lines.pop();
+          const lines=sourceLines(items.get(file));
           const original=lines[line-1];
           if(original===undefined) throw Error('Line number exceeds the source length');
           if(original!==before) {

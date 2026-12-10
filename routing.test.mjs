@@ -292,13 +292,13 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const base='https://github.com/example/docs/blob/main/guide.md';
   const file=base+'#L3-L4';
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
-  const second=raw+'#L2';
+  let second=raw+'#L2';
   let downloads=0;
   let citationAnswer;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
-      return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\nuse --brief\r\noutside\r\n');
+      return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\nuse --brief\r\n\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
     const calls=[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
@@ -327,6 +327,10 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file,line:4,text:'use --brief'},
     {file:second,line:2,text:'revision 3'}
   ]);
+  second=raw+'#L5';
+  citationAnswer=undefined;
+  const blank=await worker.delegate({...args,publicDocs:[file,second]});
+  assert.equal(JSON.parse(blank.answer).at(-1),'5: ');
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L4-L2']}),/Invalid document line range/);
   await assert.rejects(worker.delegate({...args,publicDocs:[base+'#L6']}),/exceeds source length/);
 });
@@ -1003,7 +1007,7 @@ test('compact source receipts quote cited local code with original line numbers'
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'The helper divides by 1000 (delay[1].js:2). See also line 2 and line 98.'}
+      ? {role:'assistant',content:'The helper divides by 1000 (delay[1].js:2). Check (delay[1].js:3) too.'}
       : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
     return Response.json({model,choices:[{message}]});
   });
