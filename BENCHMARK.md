@@ -59836,6 +59836,50 @@ if (additions !== 8 || changedOrder !== 0 || appendWrong !== 1 || misplaced !== 
     newTokens.join() !== '912,927,914') throw Error('unexpected insertion replay');
 ```
 
+### Can a coordinator reuse a whole-page review when the indexed sections match?
+
+Across the 157 Markdown files shared by npm 11.0.0 and 11.1.0, 151 files were identical and all six edited files had at least one change visible in the ordered level-two through level-four section bodies. Even so, a worker reading only the changed sections would miss a separate edit before the first indexed heading in `package/README.md`. The old line 3 contained the npm version badge and the new line 3 is blank. Another 25 shared files had no indexed section in the newer release. Use a whole-file digest to decide whether a whole-page review can be reused. A section comparison can narrow the follow-up read once a file changes.
+
+Run this after the npm archive loader in the citation replay above. The synthetic control edits only an introduction and leaves every indexed section identical.
+
+```python
+script = r"""
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {markdownSections} from './benchmark-catalog.mjs';
+const [before, after] = JSON.parse(readFileSync(0, 'utf8'));
+const sections = text => markdownSections(text, 4).map(row => row.markdown);
+function introduction(text, bodies) {
+  if (!bodies.length) return text;
+  const first = text.indexOf(bodies[0]);
+  assert.ok(first >= 0);
+  assert.equal(text.indexOf(bodies[0], first + 1), -1);
+  return text.slice(0, first);
+}
+const shared = Object.keys(before).filter(path => Object.hasOwn(after, path));
+let changed = 0, visible = 0, unindexed = 0;
+const changedIntroductions = [];
+for (const path of shared) {
+  const next = sections(after[path]);
+  if (!next.length) unindexed++;
+  if (before[path] === after[path]) continue;
+  changed++;
+  const old = sections(before[path]);
+  if (JSON.stringify(old) !== JSON.stringify(next)) visible++;
+  if (introduction(before[path], old) !== introduction(after[path], next)) {
+    changedIntroductions.push(path);
+  }
+}
+assert.deepEqual([shared.length, changed, visible, unindexed], [157, 6, 6, 25]);
+assert.deepEqual(changedIntroductions, ['package/README.md']);
+const original = '# Demo\nOld introduction\n\n## Usage\nRun the command.\n';
+assert.deepEqual(sections(original), sections(original.replace('Old', 'New')));
+console.log(shared.length, changed, visible, unindexed, changedIntroductions);
+"""
+subprocess.run(["node", "--input-type=module", "-e", script],
+               input=json.dumps(docs).encode("utf-8"), check=True)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
