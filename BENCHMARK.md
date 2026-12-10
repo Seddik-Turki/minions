@@ -53508,6 +53508,65 @@ with tarfile.open(npm) as archive:
                 if m.name.startswith("package/docs/output/") and m.name.endswith(".html")))
 ```
 
+### Does a heading citation still support the same answer after an npm upgrade?
+
+The fragment `commands/npm-ls.html#depth` opens the same named heading in both manuals. A worker reading npm 11.0.0 would report a documented default depth of 1 when `--all` is absent. The 11.1.0 manual gives 0 at the same address. A coordinator that caches the answer by page and fragment alone can therefore accept a stale answer. This comparison concerns documentation; it does not measure CLI behavior.
+
+Of 1,335 old page-and-heading-ID pairs, 1,251 remain heading targets in the new archive. For 1,216 of those, the normalized heading block is identical. The other 35 changed across six pages. Another 84 old pairs are absent from the new heading inventory, and 94 new pairs were added. A release-review worker checking textual evidence can narrow its queue to the 35 changed blocks and 84 missing heading targets before deciding which prior answers need revision.
+
+The comparison unit starts at the heading and ends immediately before the next heading of any level, or at end of page. It concatenates decoded HTML text nodes and collapses whitespace. Link destinations, whitespace-sensitive examples and content nested under later headings require their own checks.
+
+Run with the npm 11.0.0 and 11.1.0 tarballs in release order.
+
+```python
+import hashlib, sys, tarfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+class Blocks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.blocks = {}
+        self.parts = None
+        self.ids = set()
+
+    def handle_starttag(self, tag, attrs):
+        anchor = dict(attrs).get("id")
+        if anchor:
+            assert anchor not in self.ids
+            self.ids.add(anchor)
+        if tag in ("h1","h2","h3","h4","h5","h6"):
+            assert anchor
+            self.parts = []
+            self.blocks[anchor] = self.parts
+
+    def handle_data(self, data):
+        if self.parts is not None:
+            self.parts.append(data)
+
+def inventory(filename, expected):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == expected
+    result = {}
+    with tarfile.open(filename) as archive:
+        for member in archive:
+            if member.name.startswith("package/docs/output/") and member.name.endswith(".html"):
+                parser = Blocks()
+                parser.feed(archive.extractfile(member).read().decode("utf-8"))
+                parser.close()
+                for anchor, parts in parser.blocks.items():
+                    result[member.name, anchor] = " ".join("".join(parts).split())
+    return result
+
+old = inventory(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new = inventory(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+shared = old.keys() & new.keys()
+changed = sorted(k for k in shared if old[k] != new[k])
+print(len(old),len(new),len(shared),len(changed),len(old.keys()-shared),len(new.keys()-shared))
+assert (len(shared)-len(changed),len(changed),len({p for p,a in changed})) == (1216,35,6)
+key = ("package/docs/output/commands/npm-ls.html","depth")
+assert "otherwise 1 Type:" in old[key] and "otherwise 0 Type:" in new[key]
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
