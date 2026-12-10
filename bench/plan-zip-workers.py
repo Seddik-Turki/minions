@@ -6,7 +6,7 @@ import json
 from zipfile import BadZipFile, ZipFile
 
 
-def plan(archive, pattern, workers):
+def plan(archive, pattern, workers, worker=None):
     sizes = {}
     for member in archive.infolist():
         if member.is_dir() or not fnmatchcase(member.filename, pattern):
@@ -22,9 +22,14 @@ def plan(archive, pattern, workers):
     for name in sorted(sizes, key=lambda n: (-sizes[n], n)):
         load, i = available[0]
         load += sizes[name]
-        assignments[i]["members"].append(name)
-        assignments[i]["bytes"] = load
+        if worker is None or worker == i + 1:
+            assignments[i]["members"].append(name)
+            assignments[i]["bytes"] = load
         heapreplace(available, (load, i))
+    if worker is not None:
+        if worker <= len(assignments):
+            return assignments[worker - 1]
+        return {"worker": worker, "bytes": 0, "members": []}
     return {"totalBytes": sum(sizes.values()), "memberCount": len(sizes),
             "assignments": [a for a in assignments if a["members"]]}
 
@@ -34,12 +39,16 @@ def main():
     parser.add_argument("archive")
     parser.add_argument("--workers", required=True, type=int)
     parser.add_argument("--match", default="*", help="case-sensitive glob over the full member name")
+    parser.add_argument("--worker", type=int, metavar="N",
+                        help="return just worker N's assignment (one-based)")
     args = parser.parse_args()
     if args.workers < 1:
         parser.error("--workers must be positive")
+    if args.worker is not None and not 1 <= args.worker <= args.workers:
+        parser.error("--worker must be between 1 and --workers")
     try:
         with ZipFile(args.archive) as archive:
-            result = plan(archive, args.match, args.workers)
+            result = plan(archive, args.match, args.workers, args.worker)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

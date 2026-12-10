@@ -22,6 +22,18 @@ class ZipWorkerPlanTest(unittest.TestCase):
             self.assertEqual(plan(archive, "absent", 20)["assignments"], [])
             self.assertEqual(len(plan(archive, "empty.html", 20)["assignments"]), 1)
 
+    def test_lookup_preserves_full_plan_including_idle_workers(self):
+        with ZipFile(io.BytesIO(), "w") as archive:
+            for i, size in enumerate((4, 4, 2, 1, 0, 0)):
+                archive.writestr(str(i), bytes(size))
+            for workers, glob in ((3, "*"), (9, "*"), (2, "absent"), (2, "[45]")):
+                full = plan(archive, glob, workers)["assignments"]
+                by_worker = {row["worker"]: row for row in full}
+                for worker in range(1, workers + 1):
+                    empty = {"worker": worker, "bytes": 0, "members": []}
+                    self.assertEqual(plan(archive, glob, workers, worker),
+                                     by_worker.get(worker, empty))
+
     def test_ambiguous_member(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
