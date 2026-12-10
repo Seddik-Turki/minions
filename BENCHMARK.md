@@ -78362,3 +78362,79 @@ assert response.returncode == 3
 certificate = json.loads(response.stdout)["minimumExactCorrections"]
 assert certificate == ["B6", "AA"]
 ```
+
+## How many exact participant counts are needed to document an activity-share verdict?
+
+Treat each UCI HAR test participant as one worker. For a single activity, each worker gives the percentage of their windows bearing that label rounded half up to a whole percent, plus the exact denominator. Across 2,947 labeled windows, nine participants and six activities, 433 of the 60,006 activity/threshold combinations remain unresolved at 0.01-percentage-point spacing from 0% through 100%. Exact participant counts settle 236 as pass and 197 as fail. This measures label frequency in recorded windows. Each activity is audited separately using only its own reports.
+
+For every unresolved combination, enumerate all 512 subsets of exact participant replies. Retaining the selected counts alongside the original rounded reports reproduces the verdict. The checker returns a minimum-size subset in all 433 cases.
+
+| Exact counts needed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Activity/threshold cases | 100 | 93 | 74 | 59 | 41 | 35 | 18 | 9 | 4 |
+
+For example, deciding whether activity 2 accounts for at least 15.95% requires 471 windows. Exactly 471 carry the label, and omitting any one participant's correction leaves a possible count below 471. At the opposite end, one exact count is sufficient in 100 cases. The minimum concerns evidence retained after exact counts become available; it does not predict the first participant the host should ask.
+
+Run from the package root with the pinned UCI HAR outer ZIP as the argument.
+
+```python
+from collections import Counter, defaultdict
+from io import BytesIO
+from itertools import combinations
+from pathlib import Path
+from zipfile import ZipFile
+import hashlib
+import runpy
+import sys
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with ZipFile(path) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+    def column(name):
+        return list(map(int, archive.read("UCI HAR Dataset/test/" + name).split()))
+    subjects, labels = column("subject_test.txt"), column("y_test.txt")
+by_subject = defaultdict(Counter)
+for person, activity in zip(subjects, labels, strict=True):
+    by_subject[person][activity] += 1
+
+summarize = runpy.run_path("bench/check-rounded-accuracy.py")["summarize"]
+hist = Counter()
+outcomes = Counter()
+examples = {}
+for activity in sorted(set(labels)):
+    shards, corrections, bounds = [], [], {}
+    for person, counts in sorted(by_subject.items()):
+        n, y = sum(counts.values()), counts[activity]
+        shown = (200 * y + n) // (2 * n)
+        sid = str(person)
+        shards.append((sid, str(shown), str(n)))
+        corrections.append((sid, str(y)))
+        feasible = [k for k in range(n + 1) if (200 * k + n) // (2 * n) == shown]
+        bounds[sid] = (min(feasible), max(feasible), y)
+    subsets = []
+    names = tuple(bounds)
+    for size in range(len(names) + 1):
+        for ids in combinations(names, size):
+            lo = sum(y if i in ids else a for i, (a, b, y) in bounds.items())
+            hi = sum(y if i in ids else b for i, (a, b, y) in bounds.items())
+            subsets.append((ids, lo, hi))
+    lo, hi = subsets[0][1:]
+    for bp in range(10001):
+        required = (bp * len(labels) + 9999) // 10000
+        if not lo < required <= hi:
+            continue
+        target = f"{bp // 100}.{bp % 100:02}"
+        report = summarize(shards, target, exact_counts=corrections, show_minimum=True)
+        chosen = report["minimumExactCorrections"]
+        passing = labels.count(activity) >= required
+        usable = [(ids, a, b) for ids, a, b in subsets if (a >= required if passing else b < required)]
+        assert len(chosen) == len(usable[0][0])
+        assert any(set(ids) == set(chosen) for ids, _, _ in usable)
+        assert report["verdict"] == ("pass" if passing else "fail")
+        hist[len(chosen)] += 1
+        outcomes[report["verdict"]] += 1
+        examples.setdefault((len(chosen), report["verdict"]), (activity, target, chosen, required))
+print(len(subjects), len(by_subject), dict(sorted(hist.items())), dict(outcomes))
+print("example requiring all nine", examples[9, "pass"])
+assert sum(hist.values()) == 433 and hist[9] == 4
+```
