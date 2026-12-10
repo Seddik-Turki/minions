@@ -181,6 +181,10 @@ When the host has a complete UTF-8 JSON Lines reply, run `node validate-batch.mj
 
 Assign the worker a release and a set of source pages. Ask it to group links by target page and decoded fragment, check the target once, and return every referring page, line and column for each missing anchor. A successful fetch establishes that the page was reachable. Check its anchors before deciding whether a fragment resolves. When the source changes, reopen the actual link at each saved position. In the npm 11.0.0 to 11.1.0 replay one link stayed on line 153 but moved 52 columns.
 
+For a fragment with several target elements, ask for both sets of coordinates: the links that refer to it and the elements that define it. Count an element once if its ID and name match. If the capture gives no evidence about which element the author intended, leave the removal decision open. For generated pages, compare the complete output bytes before treating pages as aliases, then trace each affected link to its authoring source. Keep both output paths even when they lead to one Markdown edit.
+
+Run `free-sidekick research search "duplicate anchor locations"` for a saved tool-backed worker answer and its offline check. The example separates the conflicting targets from an unrelated valid link.
+
 If the coordinator already holds the previous audit, it can request changed fragment records with all occurrence locations and explicit removals. Agree on serialization, verify the starting audit digest before applying changes to a copy, then verify the resulting digest before replacing the active audit. For rollback, derive the inverse while the old audit is available and save it with the verified new state. The benchmark demonstrates these operations in memory.
 
 Find the offline examples with `free-sidekick research search "documentation anchor"` for source positions and `free-sidekick research search "cached documentation link audit"` for release updates. Open the digest-bearing section URI returned by search.
