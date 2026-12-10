@@ -224,6 +224,8 @@ For a question about changed lines, measure a unified diff with its file labels 
 
 To reuse a previous file comparison, add `--member-digests` and match the ordered pair `(beforeSha256, afterSha256)` against the reviewed ticket. Check that the earlier review answered the same question. Two edits can end at identical bytes after starting from different versions. Carry the release and path forward when checking callers or packaging behavior.
 
+For Python warning audits, record the source SHA-256, interpreter and version, scan mode (AST parse or compilation), optimization level and warning filters. Reuse findings when these match. Keep a successful empty warning list distinct from a failed scan, and attach the current release and member path to each diagnostic. If the question is whether a module compiles, compile its source to a code object without executing it. A top-level `return` passes an AST-only parse and fails compilation. [Parse and compile replay](sidekick://benchmarks/topics/identifying-bundled-dependencies-in-a-pip-wheel/can-a-parse-only-receipt-answer-whether-the-release-compiles)
+
 When dispatching extracted ZIP members under a file-byte limit, plan with each member's uncompressed size. For a limit on the entire message, also count the encoded content, paths and framing in the serialized packet.
 
 For changes hidden by equal compressed sizes, add `--same-size-examples 3`. For possible moves, use `--move-candidates` and inspect the listed paths. Several files can have identical bytes. [Pinned wheel replay](sidekick://benchmarks/topics/can-executable-permissions-identify-wheel-commands/can-file-sizes-identify-the-python-changes-to-hand-to-a-release-reviewer)
