@@ -1,3 +1,4 @@
+import hashlib
 import io
 from pathlib import Path
 import runpy
@@ -44,3 +45,14 @@ class WheelReviewTests(unittest.TestCase):
         self.assertEqual(plan(wheel(new), wheel(both), "p", True, a)["snapshot"], "after")
         with self.assertRaisesRegex(ValueError, "Unknown Python member"):
             plan(wheel(old), wheel(new), "p", True, "p/absent.py")
+
+    def test_delta_tracks_reachability(self):
+        old = {"p/a.py":"from .b import x", "p/b.py":"from .c import y", "p/c.py":"y = 1"}
+        new = {**old, "p/b.py":"from .a import x"}
+        def delta(transitive):
+            return plan(wheel(old), wheel(new), "p", transitive, report_delta="p/a.py")["changes"]
+        def digest(text):
+            return hashlib.sha256(text.encode()).hexdigest()
+        b = {"path":"p/b.py", "before":digest(old["p/b.py"]), "after":digest(new["p/b.py"])}
+        self.assertEqual(delta(False), [b])
+        self.assertEqual(delta(True), [b, {"path":"p/c.py", "before":digest(old["p/c.py"]), "after":None}])

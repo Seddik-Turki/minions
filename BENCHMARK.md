@@ -44086,6 +44086,10 @@ The replay walks backward from added, removed, and modified members in both rele
 
 Run `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --transitive` to obtain the review queue. Omit `--transitive` for direct dependencies only. Rebuild `addedOrModified` and `affectedImporters`, and drop the `removed` reports. Each list contains sorted wheel member paths. The planner inspects source under the specified top-level package without executing it. Add `--explain MEMBER` to return one shortest import chain to a changed member, the snapshot containing that chain, and whether the endpoint was added, modified, or removed. Equal-length chains in both snapshots prefer the newer wheel. A reusable result applies to the selected direct or transitive report mode.
 
+For a complete dependency report comparison, use `--report-delta MEMBER` in place of `--explain MEMBER`, with the same direct or transitive setting. Each changed entry carries its path and its before/after SHA-256. Null means the path was absent from that member’s report in that snapshot. The file itself can still exist in both wheels.
+
+Of the 740 stale transitive reports for unchanged importers, 553 contained more than one changed target file. Full report comparisons produced 5,626 differing entries: 5,593 referenced files whose wheel entries changed, and 33 entered or left the reachable set despite identical file bytes. Those 33 differences occurred across 31 reports. The widest delta was 27 targets for `pip/_vendor/rich/_log_render.py` in the upgrade to pip 22.1. A single chain suffices to justify a refresh; applying a cached report update requires accounting for every differing entry.
+
 Continue the relative-import and direct-target replays:
 
 ```python
@@ -44118,6 +44122,8 @@ def distances(graph, changed):
 
 old = old_graph = None
 depths = Counter()
+impact = Counter()
+widest = None
 first_indirect = None
 for wheel in pins:
     with ZipFile(Path(sys.argv[1]) / wheel) as z:
@@ -44128,7 +44134,21 @@ for wheel in pins:
         changed = {p for p in old.keys() | current.keys() if old.get(p) != current.get(p)}
         prior_steps, new_steps = distances(old_graph, changed), distances(graph, changed)
         for p in sorted(current.keys() - changed):
-            stale = closure(p, old_graph, old) != closure(p, graph, current)
+            prior_report = closure(p, old_graph, old)
+            next_report = closure(p, graph, current)
+            differences = {t for t in prior_report.keys() | next_report.keys()
+                           if prior_report.get(t) != next_report.get(t)}
+            stale = bool(differences)
+            if stale:
+                touched = differences & changed
+                impact["reports"] += 1
+                impact["multipleChanges"] += len(touched) > 1
+                impact["changedTargets"] += len(touched)
+                impact["reportEntries"] += len(differences)
+                impact["reachOnly"] += len(differences - touched)
+                impact["reportsWithReachOnly"] += bool(differences - touched)
+                if widest is None or len(differences) > widest[0]:
+                    widest = (len(differences), len(touched), wheel, p)
             hops = [d[p] for d in (prior_steps, new_steps) if p in d]
             assert stale == bool(hops)
             if hops:
@@ -44144,6 +44164,10 @@ prior = {"a":["b"], "b":["a","c"], "c":[]}
 after = {"a":["b"], "b":["a"]}
 assert distances(prior, {"c"}) == {"c":0, "b":1, "a":2}
 assert distances(after, {"c"}) == {}
+assert impact == {"reports":740,"multipleChanges":553,"changedTargets":5593,"reportEntries":5626,
+                  "reachOnly":33,"reportsWithReachOnly":31}
+assert widest[:2] == (27,27)
+print(impact, widest)
 ```
 
 #### Can a worker reuse a resolved relative import after a file moves?

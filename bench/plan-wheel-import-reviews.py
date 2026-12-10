@@ -78,7 +78,23 @@ def explain_member(member, old, new, changed, before_hops, after_hops):
             "snapshot": snapshot_name, "chain": chain, "targetChange": reason}
 
 
-def plan(before, after, package, transitive=False, explain=None):
+def dependency_report(root, reverse, inventory, transitive):
+    dependencies = defaultdict(list)
+    for target, importers in reverse.items():
+        for importer in importers:
+            dependencies[importer].append(target)
+    pending = [root]
+    report = {}
+    while pending:
+        for target in dependencies.get(pending.pop(), ()):
+            if target != root and target not in report:
+                report[target] = inventory[target].hex()
+                if transitive:
+                    pending.append(target)
+    return report
+
+
+def plan(before, after, package, transitive=False, explain=None, report_delta=None):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
     parsed = {}
@@ -86,6 +102,14 @@ def plan(before, after, package, transitive=False, explain=None):
     new, current = snapshot(after, package, parsed)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
+    if report_delta is not None:
+        if report_delta not in old and report_delta not in new:
+            raise ValueError(f"Unknown Python member: {report_delta}")
+        left = dependency_report(report_delta, previous, old, transitive)
+        right = dependency_report(report_delta, current, new, transitive)
+        return {"member": report_delta, "changes": [
+            {"path": p, "before": left.get(p), "after": right.get(p)}
+            for p in sorted(left.keys() | right.keys()) if left.get(p) != right.get(p)]}
     changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
     before_hops = callers(previous, changed, transitive)
     after_hops = callers(current, changed, transitive)
@@ -102,9 +126,11 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("--package", required=True)
     parser.add_argument("--transitive", action="store_true")
-    parser.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--report-delta", metavar="MEMBER", help="List changed dependency report entries and digests")
+    mode.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
     args = parser.parse_args()
     try:
-        print(json.dumps(plan(args.before, args.after, args.package, args.transitive, args.explain), separators=(",", ":")))
+        print(json.dumps(plan(args.before, args.after, args.package, args.transitive, args.explain, args.report_delta), separators=(",", ":")))
     except (OSError, BadZipFile, ValueError) as error:
         parser.exit(1, f"{error}\n")
