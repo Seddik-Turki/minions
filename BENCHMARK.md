@@ -65116,6 +65116,8 @@ Keep that first row and scan the same split in file order for a second row that 
 
 To align a worker's CSV export, run `python bench/align-csv-columns.py reference.csv received.csv`. Use headerless probe files containing the same identified rows: first cell is the row ID, remaining cells are the values in each export's column order. Row order may differ. Match the formatting on both sides first; this tool compares literal cell text, so `0.000` and `-0.000` are distinct. The one-based `receivedToReference` map excludes the ID column. Null entries have multiple possible assignments listed in `ambiguousGroups`. Add another reference row to distinguish those positions. If no permutation fits all rows, the checker exits with an error.
 
+Use `--plan-next candidates.csv` to scan additional rows in reference-column order. The checker chooses the first row maximizing the number of previously tied column pairs it separates. Ask the worker for that row ID at the listed one-based received positions. Other groups are already resolved or constant across that candidate row. A null `nextProbe` means no supplied row improves the mapping.
+
 Continue the full-matrix alias replay:
 
 ```python

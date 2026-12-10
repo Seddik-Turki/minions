@@ -25,3 +25,16 @@ class ColumnAlignmentTests(unittest.TestCase):
         for bad in ["", "s,x,x,y\n", "r,x,y,y\n", "r,x,x,y\nr,x,x,y\n", "r,x,x,y\ns,x\n", ",x,x,y\n"]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 compare("r,x,x,y\n", bad)
+
+    def test_next_probe(self):
+        ref = tool["read_probe"](io.StringIO("r,x,x,x,z,z\n"))
+        received = tool["read_probe"](io.StringIO("r,z,x,z,x,x\n"))
+        report = tool["align"](ref, received)
+        def plan(text):
+            return tool["plan_next"](ref, report, io.StringIO(text))
+        self.assertEqual(plan("r,x,x,x,z,z\na,1,1,1,3,4\nb,1,2,3,4,4\nc,4,5,6,7,7\n"),
+                         {"rowId":"b","receivedPositions":[2,4,5],"separatedPairs":3})
+        self.assertIsNone(plan("a,1,1,1,4,4\n"))
+        for bad in ("r,x,x,x,z,wrong\n", "a,1,2\n", "a,1,2,3,4,5\na,1,2,3,4,5\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                plan(bad)
