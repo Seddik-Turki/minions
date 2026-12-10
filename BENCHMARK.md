@@ -43545,6 +43545,68 @@ for project, version in releases.items():
 print(totals, encodings)
 ```
 
+### Can a worker reuse one dependency inventory across platform wheels?
+
+A release name and version alone can identify several dependency inventories. Across seven selected PyPI releases, 274 wheel filenames advertised 24 distinct metadata digests when grouped within each release. A worker fetched one sidecar per group, verified its SHA-256, and attributed the resulting headers to the filenames carrying that digest. That required 24 sidecar responses plus seven project listings. The check relies on the index's filename-to-digest mapping and downloads no wheel binaries.
+
+| Release | Wheels | Metadata digests | Distinct sorted Requires-Dist lists | Distinct parsed requirement sets |
+| --- | ---: | ---: | ---: | ---: |
+| NumPy 2.2.0 | 54 | 5 | 1 | 1 |
+| pandas 2.2.3 | 41 | 2 | 1 | 1 |
+| Pillow 11.0.0 | 74 | 2 | 1 | 1 |
+| SciPy 1.14.1 | 32 | 4 | 1 | 1 |
+| PyArrow 18.1.0 | 41 | 3 | 2 | 1 |
+| PyTorch 2.5.1 | 17 | 5 | 2 | 1 |
+| TensorFlow 2.15.0 | 15 | 3 | 3 | 3 |
+
+PyTorch had two textual forms of its dependency declarations across groups of five and twelve wheels. Both produced the same parsed set, including the marked Triton requirement. TensorFlow retained three different parsed sets across groups of three, three and nine wheels. For example, its CPython 3.10 macOS ARM64 wheel declares a conditional dependency on `tensorflow-macos==2.15.0` that its macOS x86-64 wheel omits. Preserve the artifact mapping when reporting a release inventory. Selecting dependencies for installation also requires evaluating markers, extras and the target environment.
+
+Run from the repository root with Python and pip installed. The replay compares parsed requirement objects as sets, ignoring duplicate declarations in that column and retaining markers without evaluating them.
+
+```python
+from collections import defaultdict
+from email.parser import BytesParser
+from hashlib import sha256
+from urllib.parse import urljoin
+from urllib.request import Request
+from pip._vendor.packaging.requirements import Requirement
+import json, runpy
+
+fetch = runpy.run_path("bench/survey-source-wheel-files.py")["fetch"]
+releases = {"numpy": "2.2.0", "pandas": "2.2.3", "pillow": "11.0.0",
+            "scipy": "1.14.1", "pyarrow": "18.1.0", "torch": "2.5.1", "tensorflow": "2.15.0"}
+for project, version in releases.items():
+    base = f"https://pypi.org/simple/{project}/"
+    index = json.loads(fetch(Request(base, headers={
+        "Accept": "application/vnd.pypi.simple.v1+json", "Accept-Encoding": "gzip"})))
+    wheels = sorted((f for f in index["files"] if f["filename"].endswith(".whl")
+                     and f["filename"].split("-")[:2] == [project, version]),
+                    key=lambda f: f["filename"])
+    assert wheels and len({f["filename"] for f in wheels}) == len(wheels)
+    groups = defaultdict(list)
+    for wheel in wheels:
+        groups[wheel["core-metadata"]["sha256"]].append(wheel)
+    requirements = defaultdict(list)
+    for digest, files in groups.items():
+        url = urljoin(base, files[0]["url"]) + ".metadata"
+        raw = fetch(Request(url, headers={"Accept-Encoding": "gzip"}))
+        assert sha256(raw).hexdigest() == digest
+        headers = BytesParser().parsebytes(raw, headersonly=True)
+        assert headers["Name"].lower() == project and headers["Version"] == version
+        key = tuple(sorted(headers.get_all("Requires-Dist", [])))
+        requirements[key].extend(f["filename"] for f in files)
+    print(project, len(wheels), len(groups), sorted(map(len, requirements.values())))
+    parsed = defaultdict(list)
+    for deps, files in requirements.items():
+        key = frozenset(Requirement(value) for value in deps)
+        parsed[key].extend(files)
+    print("  parsed sets", sorted(map(len, parsed.values())))
+    if len(parsed) > 1:
+        common = set.intersection(*(set(key) for key in parsed))
+        for key, files in parsed.items():
+            print(" ", files[0], sorted(map(str, key - common)))
+```
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.
