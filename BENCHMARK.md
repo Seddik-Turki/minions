@@ -81039,3 +81039,41 @@ for policy,bodies in misses.items():
 print("deleted distinct bodies",len(old_text-set(after.values())))
 assert [(len(misses[k]), sum(len(t.encode()) for t in misses[k])) for k in ("cold","coordinate","page","manual")] == [(2333,534901),(50,18849),(16,12818),(16,12818)]
 ```
+
+#### Which prompts in a changed block retain all earlier commands and expected output?
+
+The 16 Python 3.12.1 blocks flagged for fresh review contain 67 prompts. For 30, the same page in 3.12.0 contains a block with an identical sequence of parsed commands and expected outputs from the start through that prompt. Another 13 retain the individual command and output, but have no matching sequence through that point. The other 24 have no matching command/output pair on the old page.
+
+For example, block 38 of the enum HOWTO now begins with `from dataclasses import dataclass, field`. The `CreatureDataMixin` definition that follows still matches an old command and output. A worker reviewing whether that definition's imports appear earlier in the block needs the updated sequence. For such reviews, comparing the sequence through the cited prompt leaves 37 prompts to inspect. This rule only checks the parsed transcript: page prose, code outside prompts, doctest matching flags and runtime dependencies may need separate evidence. Continue the preceding release comparison.
+
+```python
+def prefixes(text):
+    transcript = []
+    for e in parser.get_examples(text):
+        transcript.append((e.source,e.want))
+        yield tuple(transcript)
+
+pairs_by_page = defaultdict(set)
+prefixes_by_page = defaultdict(set)
+for (page,_),text in before.items():
+    for prefix in prefixes(text):
+        pairs_by_page[page].add(prefix[-1])
+        prefixes_by_page[page].add(prefix)
+
+counts = Counter()
+first = {}
+for (page,number),text in after.items():
+    if (page,text) in old_pages:
+        continue
+    for i,prefix in enumerate(prefixes(text),1):
+        if prefix in prefixes_by_page[page]:
+            state = "prefix matched"
+        elif prefix[-1] in pairs_by_page[page]:
+            state = "pair only"
+        else:
+            state = "new pair"
+        counts[state] += 1
+        first.setdefault(state,(page,number,i,prefix[-1][0][:80]))
+print(counts,first)
+assert counts == {"prefix matched":30,"pair only":13,"new pair":24}
+```
