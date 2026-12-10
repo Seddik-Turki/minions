@@ -42255,6 +42255,97 @@ queues = [{key for key, (_, reasons) in rows.items() if reasons} for _, rows in 
 assert len(queues[0]) == 5 and queues[0] == queues[1] == queues[2]
 ```
 
+#### Which changed catalogs need a plural-behavior review?
+
+Between the Django 5.1.5 and 5.2 wheels, all 86 changed compiled catalogs contain at least one changed message entry. Of these, 50 changed singular entries and headers, 21 changed singular entries, plural forms and headers, 14 changed only plural forms and headers, and one changed only singular entries. A reviewer looking only at singular messages would skip 14 files. A plural form here is one compiled (message key, form index) entry.
+
+Nine catalog headers changed the plural-selection expression: three Hebrew and six Portuguese. Four of those nine have no plural message key in common across the two releases. For the rest, ask a worker to compare the template returned for each shared message **at a count**, rather than comparing the text at equal form indices. In the range 0 through 1,000,000, only four pairs of old and new indices are reachable for each language. Their smallest witness counts are 0, 1, 2 and 20 for Hebrew, and 0, 1, 2 and 1,000,000 for Portuguese. The million-count probe covers a Portuguese transition that smaller counts miss.
+
+Checking the 45 shared catalog/message pairs at these witnesses requires 180 template comparisons. All selected slots exist. Exactly 23 keys change the returned template on at least one count. For example, at zero the Portuguese byte template changed from `%(size)d bytes` to `%(size)d byte`. These checks cover template selection for the stated nonnegative integer range; final number formatting, fallback chains and newly added or removed plural keys need separate checks.
+
+Run with the Django 5.1.5 and 5.2 wheel paths, in order. Reuse witness counts only for catalogs with the same pair of selector headers.
+
+```python
+from collections import Counter, defaultdict
+from gettext import GNUTranslations
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
+import sys
+
+def read(path, digest):
+    assert sha256(Path(path).read_bytes()).hexdigest() == digest
+    with ZipFile(path) as z:
+        names = [n for n in z.namelist() if n.endswith("/LC_MESSAGES/django.mo")]
+        assert len(set(names)) == len(names)
+        return {n: z.read(n) for n in names}
+
+old = read(sys.argv[1], "c46eb936111fffe6ec4bc9930035524a8be98ec2f74d8a0ff351226a3e52f459")
+new = read(sys.argv[2], "91ceed4e3a6db5aedced65e3c8f963118ea9ba753fc620831c77074e620e7d83")
+assert old.keys() == new.keys()
+groups = defaultdict(list)
+headers = Counter()
+rows = Counter()
+rule_cache = {}
+checks = Counter()
+witnesses = {}
+for name in sorted(old):
+    if old[name] == new[name]:
+        continue
+    a, b = (GNUTranslations(BytesIO(blob)) for blob in (old[name], new[name]))
+    changes = set()
+    for key in (a._catalog.keys() | b._catalog.keys()) - {""}:
+        if a._catalog.get(key) == b._catalog.get(key):
+            continue
+        kind = "plural form" if isinstance(key, tuple) else "singular"
+        changes.add(kind)
+        action = "added" if key not in a._catalog else "removed" if key not in b._catalog else "edited"
+        rows[kind, action] += 1
+    for key in a.info().keys() | b.info().keys():
+        if a.info().get(key) != b.info().get(key):
+            headers[key] += 1
+            changes.add("headers")
+    groups[tuple(sorted(changes))].append(name)
+    rules = a.info().get("plural-forms"), b.info().get("plural-forms")
+    if rules[0] == rules[1]:
+        continue
+    if rules not in rule_cache:
+        first = {}
+        for n in range(1000001):
+            first.setdefault((a.plural(n), b.plural(n)), n)
+        rule_cache[rules] = first
+    # Only concrete catalog slots are compared. An absent slot has a separate outcome.
+    keys_a, keys_b = ({k[0] for k in c._catalog if isinstance(k, tuple)} for c in (a, b))
+    shared = keys_a & keys_b
+    checks["catalogs"] += 1
+    checks["no shared plural keys"] += not shared
+    for key in sorted(shared):
+        checks["keys"] += 1
+        changed_at = []
+        for (i, j), n in rule_cache[rules].items():
+            checks["slot comparisons"] += 1
+            left, right = a._catalog.get((key, i)), b._catalog.get((key, j))
+            checks["absent slots"] += left is None or right is None
+            if left != right:
+                changed_at.append(n)
+                witnesses.setdefault(name, (key, n, left, right))
+        checks["changed templates"] += bool(changed_at)
+print({k: (len(v), v[0]) for k,v in groups.items()})
+print(rows, headers)
+print(checks)
+print([sorted(rep.values()) for rep in rule_cache.values()])
+for example in witnesses.values():
+    print(ascii(example))
+assert {k: len(v) for k,v in groups.items()} == {
+    ("headers", "singular"): 50, ("headers", "plural form", "singular"): 21,
+    ("singular",): 1, ("headers", "plural form"): 14}
+assert checks == {"slot comparisons": 180, "keys": 45, "changed templates": 23,
+                  "catalogs": 9, "no shared plural keys": 4, "absent slots": 0}
+assert sorted(sorted(rep.values()) for rep in rule_cache.values()) == [
+    [0, 1, 2, 20], [0, 1, 2, 1000000]]
+```
+
 ### Do shipped gettext catalogs agree with their translation sources?
 
 Run `python bench/compare-django-catalogs.py DJANGO_WHEEL POLIB_WHEEL` with the published Django 5.1.4 and polib 1.2.0 wheels. The replay verifies both archive digests and compiles each PO in memory with polib. It compares the rebuilt and shipped MO files using Python gettext, retaining message contexts and plural indices. [Django release files](https://pypi.org/project/Django/5.1.4/#files) · [polib release files](https://pypi.org/project/polib/1.2.0/#files)
