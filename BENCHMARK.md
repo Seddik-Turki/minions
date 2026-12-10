@@ -81399,3 +81399,48 @@ for name,pattern in whl:
 print(rows)
 assert [(s,w) for _,s,w in rows] == [(26,0),(1,0),(2,0),(4823,0),(1,0),(4,0),(0,1),(0,1),(0,1)]
 ```
+
+#### Does an unchanged bundled notice preserve the previous source review queue?
+
+NumPy 2.1.3 and 2.2.3 ship byte-identical `LICENSES_bundled.txt` files. All six component patterns select exactly the same relative paths across releases, totaling 4,857 component/file entries. Even so, three retained files changed content: `.spin/cmds.py`, `numpy/_core/src/multiarray/dragon4.c` and `numpy/linalg/lapack_lite/clapack_scrub.py`. The 4,823 Meson files all retained their digests.
+
+A coordinator can reuse the previous path roster in this pair. To update reviews that depend only on file bytes, compare the matched member digests and send the three changed files for review. The result says nothing about whether those changes affect licensing or runtime behavior. Run with the pinned 2.1.3 and 2.2.3 source archives, in that order.
+
+```python
+import fnmatch, hashlib, re, sys, tarfile
+from pathlib import Path
+
+def inventory(path, version, pin):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as tar:
+        notice = tar.extractfile(f"numpy-{version}/LICENSES_bundled.txt").read()
+    pairs = re.findall(r"^Name: ([^\r\n]+)\r?\nFiles: ([^\r\n]+)", notice.decode(), re.M)
+    files = {pair:{} for pair in pairs}
+    with tarfile.open(path, "r|gz") as tar:
+        for member in tar:
+            if not member.isfile():
+                continue
+            relative = member.name.removeprefix(f"numpy-{version}/")
+            matches = [pair for pair in pairs if fnmatch.fnmatchcase(relative,pair[1])]
+            if matches:
+                digest = hashlib.sha256(tar.extractfile(member).read()).digest()
+                for pair in matches:
+                    assert relative not in files[pair]
+                    files[pair][relative] = digest
+    return notice,files
+
+before,old = inventory(Path(sys.argv[1]), "2.1.3", "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761")
+after,new = inventory(Path(sys.argv[2]), "2.2.3", "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
+print("notice identical",before == after,"added declarations",new.keys()-old.keys(),"removed",old.keys()-new.keys())
+assert before == after and old.keys() == new.keys()
+changed = []
+for pair in old:
+    if pair in new:
+        a,b = old[pair],new[pair]
+        modified = sorted(p for p in a.keys() & b.keys() if a[p] != b[p])
+        assert a.keys() == b.keys()
+        changed.extend(modified)
+        print(pair[0],len(a),len(b),len(b.keys()-a.keys()),len(a.keys()-b.keys()),len(modified),modified[:1])
+assert sum(map(len,new.values())) == 4857
+assert sorted(changed) == [".spin/cmds.py","numpy/_core/src/multiarray/dragon4.c","numpy/linalg/lapack_lite/clapack_scrub.py"]
+```
