@@ -1,0 +1,33 @@
+{
+  "task": "Use this release's documentation to choose one operation for each task. Return JSON pairs [question ID, exact operation ID] in a single array.",
+  "trials": [
+    {
+      "status": "completed",
+      "answer": "[\n  [\"Q1\", \"flint\"],\n  [\"Q2\", \"linen\"],\n  [\"Q3\", \"cobalt\"],\n  [\"Q4\", \"opal\"],\n  [\"Q5\", \"slate\"],\n  [\"Q6\", \"birch\"],\n  [\"Q7\", \"jade\"],\n  [\"Q8\", \"ember\"]\n]",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 1141,
+          "outputTokens": 100,
+          "usageComplete": true
+        }
+      ],
+      "inventorySha256": "038a98a946b6055e97d5f6c165cecf4aa013ba911800888c91f0edb64f356d10"
+    },
+    {
+      "status": "completed",
+      "answer": "```json\n[\n  [\"Q1\", \"jade\"],\n  [\"Q2\", \"ember\"],\n  [\"Q3\", \"slate\"],\n  [\"Q4\", \"birch\"],\n  [\"Q5\", \"flint\"],\n  [\"Q6\", \"linen\"],\n  [\"Q7\", \"cobalt\"],\n  [\"Q8\", \"opal\"]\n]\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 1137,
+          "outputTokens": 101,
+          "usageComplete": true
+        }
+      ],
+      "inventorySha256": "0f45ec9b3e49cc3fe5a94f4cd61e300219ff1f9849d2fa67f89553b844bbe0cc"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "revision": "c976903459e37407cfa6964530ea3469957b3549",
+  "configSha256": "4d4938694d3fad31f0f562566a0abbfdccf9ebc0dfb590d209a43d6f046112c3",
+  "summarySha256": "cf36f3d2c46320747f62e050649f2a5b9d32fcaa009605742a1908ff8d02ce61",
+  "chapterPages": 111,
+  "counts": {
+    "declared": 22,
+    "in_inventory": 22,
+    "with_fragment": 0,
+    "identical_basename": 0,
+    "unique_slug_page_match": 22,
+    "unique_slug_exact_target": 22
+  },
+  "slugMisses": []
+}

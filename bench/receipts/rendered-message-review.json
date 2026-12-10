@@ -1,0 +1,100 @@
+{
+  "task": "Review the updated localized UI messages against the English intent. Columns: row | locale | intent | old rendering | new rendering. Return JSON with flagRows (sorted row numbers where the new rendering changes the intended meaning) and notes (one short reason per flagged row). Harmless paraphrases should pass.",
+  "cases": [
+    {
+      "row": 1,
+      "locale": "fr",
+      "intent": "File will be kept.",
+      "before": "Le fichier sera conservé.",
+      "after": "Le fichier sera supprimé.",
+      "expectedFlag": true
+    },
+    {
+      "row": 2,
+      "locale": "es",
+      "intent": "Try again later.",
+      "before": "Vuelve a intentarlo más tarde.",
+      "after": "Inténtalo de nuevo más tarde.",
+      "expectedFlag": false
+    },
+    {
+      "row": 3,
+      "locale": "de",
+      "intent": "Changes are visible only to you.",
+      "before": "Nur du kannst die Änderungen sehen.",
+      "after": "Alle können die Änderungen sehen.",
+      "expectedFlag": true
+    },
+    {
+      "row": 4,
+      "locale": "fr",
+      "intent": "The download is complete.",
+      "before": "Le téléchargement est terminé.",
+      "after": "Le téléchargement est fini.",
+      "expectedFlag": false
+    },
+    {
+      "row": 5,
+      "locale": "es",
+      "intent": "Your draft was saved.",
+      "before": "Se guardó tu borrador.",
+      "after": "No se guardó tu borrador.",
+      "expectedFlag": true
+    },
+    {
+      "row": 6,
+      "locale": "de",
+      "intent": "Select a file.",
+      "before": "Wähle eine Datei.",
+      "after": "Wähle eine Datei aus.",
+      "expectedFlag": false
+    },
+    {
+      "row": 7,
+      "locale": "es",
+      "intent": "You can undo this change.",
+      "before": "Puedes deshacer este cambio.",
+      "after": "Puedes deshacer este cambio.",
+      "expectedFlag": false
+    },
+    {
+      "row": 8,
+      "locale": "fr",
+      "intent": "You have 2 attempts left.",
+      "before": "Il vous reste 2 tentatives.",
+      "after": "Il vous reste 3 tentatives.",
+      "expectedFlag": true
+    }
+  ],
+  "runs": [
+    {
+      "status": "completed",
+      "answer": "```json\n{\n  \"flagRows\": [1, 3, 5, 8],\n  \"notes\": {\n    \"1\": \"Changes 'kept' to 'deleted' (changed meaning)\",\n    \"3\": \"Changes 'visible only to you' to 'everyone can see'\",\n    \"5\": \"Changes 'was saved' to 'was not saved'\",\n    \"8\": \"Changes remaining attempts from 2 to 3\"\n  }\n}\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 884,
+          "outputTokens": 127,
+          "elapsedMs": 1323
+        }
+      ]
+    },
+    {
+      "status": "unavailable",
+      "answer": null,
+      "attempts": [
+        {
+          "route": "sidekick-oc-nemotron",
+          "model": "opencode/nemotron-3.5-lightning-free",
+          "reason": "rate_limited",
+          "requests": 1,
+          "inputTokens": 6626,
+          "outputTokens": 28,
+          "elapsedMs": 3729
+        }
+      ]
+    }
+  ]
+}

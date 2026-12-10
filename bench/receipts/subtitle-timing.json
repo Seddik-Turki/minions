@@ -1,0 +1,8 @@
+{
+  "input": "WEBVTT\n\nC8\n00:00.000 --> 00:02.500\nMira: Ready?\n\nC2\n00:01.500 --> 00:03.000\nSol: Ready.\n\nC7\n00:03.000 --> 00:03.750\nBegin.\n\nC1\n00:04.000 --> 00:04.749\nHold.\n\nC9\n00:04.800 --> 00:06.300\nThen start.\n\nC5\n00:04.750 --> 00:05.750\nCheck the signal.\n\nC3\n00:06.500 --> 00:06.500\nDone.",
+  "task": "Review this subtitles track in file order. Report only rows violating these rules, keyed by original cue ID. Start times must be nondecreasing relative to the previous cue; end must be strictly after start. For positive durations only, our editorial minimum is 750 ms inclusive. Overlap by itself is allowed. Give the violated rule and the numeric evidence for each.",
+  "route": "sidekick-gemini-lite",
+  "inputTokens": 981,
+  "outputTokens": 246,
+  "answer": "**C2**\n* Violated rule: Start times must be nondecreasing relative to the previous cue\n* Numeric evidence: Previous start 00:00.000, current start 00:01.5ns (00:01.500)\n\n**C1**\n* Violated rule: Editorial minimum duration for positive durations is 750 ms inclusive\n* Numeric evidence: Duration is 749 ms (from 00:04.000 to 00:04.749)\n\n**C5**\n* Violated rule: Start times must be nondecreasing relative to the previous cue\n* Numeric evidence: Previous start 00:04.800, current start 00:04.750\n\n**C3**\n* Violated rule: End must be strictly after start\n* Numeric evidence: Start 00:06.500, end 00:06.500 (duration 0 ms)"
+}

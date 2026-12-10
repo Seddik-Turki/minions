@@ -1,0 +1,180 @@
+{
+  "fixture": {
+    "rules": {
+      ".gitignore": "*.log\n!keep.log\ncache/\n!cache/report.csv\nbuild/*\n!build/manifest.json\n",
+      "src/.gitignore": "!trace.log\nkeep.log\n"
+    },
+    "paths": [
+      "logs/app.log",
+      "keep.log",
+      "cache/report.csv",
+      "build/manifest.json",
+      "build/old.bin",
+      "src/trace.log",
+      "src/keep.log",
+      "src/plain.txt",
+      "tracked.log"
+    ],
+    "tracked": [
+      "tracked.log"
+    ]
+  },
+  "task": "Read the supplied synthetic repository evidence. For each listed path report whether Git treats it as ignored in the current index state. Return just a JSON object mapping each of the exact paths to true or false. Include all paths.",
+  "gitVersion": "2.54.0.windows.1",
+  "gitResults": {
+    "logs/app.log": {
+      "ignored": true,
+      "rule": ".gitignore:1:*.log\tlogs/app.log"
+    },
+    "keep.log": {
+      "ignored": false,
+      "rule": ".gitignore:2:!keep.log\tkeep.log"
+    },
+    "cache/report.csv": {
+      "ignored": true,
+      "rule": ".gitignore:3:cache/\tcache/report.csv"
+    },
+    "build/manifest.json": {
+      "ignored": false,
+      "rule": ".gitignore:6:!build/manifest.json\tbuild/manifest.json"
+    },
+    "build/old.bin": {
+      "ignored": true,
+      "rule": ".gitignore:5:build/*\tbuild/old.bin"
+    },
+    "src/trace.log": {
+      "ignored": false,
+      "rule": "src/.gitignore:1:!trace.log\tsrc/trace.log"
+    },
+    "src/keep.log": {
+      "ignored": true,
+      "rule": "src/.gitignore:2:keep.log\tsrc/keep.log"
+    },
+    "src/plain.txt": {
+      "ignored": false,
+      "rule": ""
+    },
+    "tracked.log": {
+      "ignored": false,
+      "rule": ""
+    }
+  },
+  "prediction": {
+    "delegationId": "13bcc728-82c0-4c9f-acb4-8a1e6f0f40c7",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "```json\n{\n  \"logs/app.log\": true,\n  \"keep.log\": false,\n  \"cache/report.csv\": false,\n  \"build/manifest.json\": false,\n  \"build/old.bin\": true,\n  \"src/trace.log\": false,\n  \"src/keep.log\": true,\n  \"src/plain.txt\": false,\n  \"tracked.log\": false\n}\n```",
+    "attempts": [
+      {
+        "delegationId": "13bcc728-82c0-4c9f-acb4-8a1e6f0f40c7",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 737,
+        "outputTokens": 120,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 1434
+      }
+    ],
+    "turn": 1
+  },
+  "explanation": {
+    "task": "Explain why cache/report.csv stays ignored while build/manifest.json is included. Cite the decisive pattern and line for each. Use only the synthetic input and diagnostic records. Two short sentences.",
+    "worker": {
+      "delegationId": "513afac2-2dac-41f2-922f-2f8af4393b90",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "The file cache/report.csv is ignored because of the decisive pattern `cache/` at line 4, which overrides the later exception. Meanwhile, build/manifest.json is included because the negative pattern `!build/manifest.json` at line 7 successfully overrides the broader exclusion.",
+      "sourceLines": [
+        {
+          "file": "<terminal>",
+          "line": 4,
+          "text": "cache/"
+        }
+      ],
+      "attempts": [
+        {
+          "delegationId": "513afac2-2dac-41f2-922f-2f8af4393b90",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 714,
+          "outputTokens": 82,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1418
+        }
+      ],
+      "turn": 1
+    }
+  },
+  "recordsOnly": {
+    "task": "Interpret these two git check-ignore --verbose records. Cite the original .gitignore filename and line numbers embedded in Git's records. Explain why the parent directory matters. Two sentences.",
+    "worker": {
+      "delegationId": "d0e66e43-22bd-483e-8db5-6fdcc7bc57cc",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "Git's output references `.gitignore` at line 3 for the first record and line 6 for the second record. The parent directory matters because Git evaluates ignore rules hierarchically, meaning a parent's ignore pattern applies to all its nested contents unless explicitly overridden.",
+      "attempts": [
+        {
+          "delegationId": "d0e66e43-22bd-483e-8db5-6fdcc7bc57cc",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 640,
+          "outputTokens": 72,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1553
+        }
+      ],
+      "turn": 1
+    }
+  }
+}

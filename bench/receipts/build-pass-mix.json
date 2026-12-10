@@ -1,0 +1,30 @@
+{
+  "raw": "period,queue,passed,total\nbefore,alpha,81,90\nbefore,beta,2,10\nafter,alpha,19,20\nafter,beta,24,80",
+  "derived": "Verified rates and build shares:\nperiod | alpha pass | beta pass | alpha share | beta share | combined pass\nbefore | 90% | 20% | 90% | 10% | 83%\nafter | 95% | 30% | 20% | 80% | 43%",
+  "runs": [
+    {
+      "input": "raw",
+      "prompt": "Write a brief release-team update explaining the overall change. Give aggregate rates, both within-queue directions, the change in workload mix, and what this evidence establishes about why the mix changed.",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 669,
+      "outputTokens": 333,
+      "answer": "**Release-Team Update**\n\n* **Overall Change:** Aggregate pass rates shifted from 83.0% (83/100) before to 43.0% (43/100) after.\n* **Within-Queue Directions:** \n  * Alpha pass rates declined from 90.0% (81/90) to 95.0% (19/20). *(Wait, re-verify counts: Alpha went from 81/90 [90.0%] to 19/20 [95.0%], showing an increase).*\n  * Beta pass rates increased from 20.0% (2/10) to 30.0% (24/80).\n* **Workload Mix:** The proportion of total volume from the Alpha queue dropped significantly from 90.0% (90/100) before to 20.0% (20/100) after, while the Beta queue workload surged from 10.0% (10/100) to 80.0% (80/100).\n* **Evidence of Why the Mix Changed:** The provided data only shows the counts of passed and total items per queue across the two periods; it lacks any contextual evidence, logs, or metrics explaining *why* the workload shifted so heavily toward the lower-passing Beta queue."
+    },
+    {
+      "input": "derived",
+      "prompt": "Write a brief release-team update explaining the overall change. Give aggregate rates, both within-queue directions, the change in workload mix, and what this evidence establishes about why the mix changed.",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 698,
+      "outputTokens": 251,
+      "answer": "**Release-Team Update**\n\n* **Overall Change:** The combined pass rate dropped significantly from 83% to 43% following a major shift in the workload mix.\n* **Aggregate Rates & Within-Queue Directions:** \n  * **Alpha queue:** Pass rate increased from 90% to 95%.\n  * **Beta queue:** Pass rate increased from 20% to 30%.\n  * *Note: Pass rates improved within both individual queues, despite the drop in the aggregate rate.*\n* **Change in Workload Mix:** The volume shifted dramatically away from Alpha and toward Beta. Alpha's share of builds dropped from 90% to 20%, while Beta's share surged from 10% to 80%.\n* **Evidence Conclusion (Why the mix changed):** This evidence establishes Simpson's Paradox. The aggregate pass rate plummeted because the workload shifted heavily toward the historically lower-performing Beta queue (which went from 10% to 80% of the workload), even though pass rates improved within both individual queues."
+    },
+    {
+      "input": "derived",
+      "prompt": "Write a brief release-team update explaining the overall change. Give aggregate rates, both within-queue directions, the change in workload mix, and what this evidence establishes about why the mix changed. Distinguish the arithmetic explanation of the combined rate from the operational reason builds were assigned differently. State explicitly if the latter is unknown.",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 750,
+      "outputTokens": 325,
+      "answer": "**Release-Team Update**\n\n* **Overall Change:** The combined pass rate dropped significantly from 83% to 43% between the \"before\" and \"after\" periods.\n* **Within-Queue Rates:** \n  * The alpha queue pass rate increased from 90% to 95%.\n  * The beta queue pass rate increased from 20% to 30%.\n* **Workload Mix:** The proportion of builds assigned to the alpha queue dropped dramatically from 90% to 20% (an alpha share change from 90% to 20%), while the beta queue's share surged from 10% to 80% (a beta share change from 10% to 80%).\n* **Evidence Regarding Why the Mix Changed:** This evidence establishes that the drop in the combined pass rate was driven entirely by a massive shift in workload toward the much lower-performing beta queue (which went from 10% to 80% of the volume). \n* **Arithmetic Explanation vs. Operational Reason:** \n  * *Arithmetic explanation:* The combined pass rate fell because a much higher volume of work was directed to the beta queue, which has a drastically lower pass rate (30% after) compared to the alpha queue (95% after).\n  * *Operational reason:* The operational reason *why* builds were assigned differently is unknown from the provided data."
+    }
+  ]
+}

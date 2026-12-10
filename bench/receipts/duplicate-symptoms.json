@@ -1,0 +1,104 @@
+{
+  "task": "Each row contains two synthetic issue descriptions. Return only a JSON array of row numbers that report the same observable failure, with the same preconditions and direction. Shared words alone are insufficient. Do not infer the underlying root cause.",
+  "cases": [
+    {
+      "id": 1,
+      "a": "Pending receipt shows zero output tokens; after wait the counts are correct.",
+      "b": "Output count is zero after wait; the running receipt showed tokens.",
+      "sameSymptom": false
+    },
+    {
+      "id": 2,
+      "a": "Project install loses the existing MCP entry for another plugin.",
+      "b": "Installing Minions at project scope overwrites the other plugin’s registered server.",
+      "sameSymptom": true
+    },
+    {
+      "id": 3,
+      "a": "On Windows, retrying an expired login keeps using the rejected key.",
+      "b": "Windows login retries successfully after expiry but Linux keeps using the rejected key.",
+      "sameSymptom": false
+    },
+    {
+      "id": 4,
+      "a": "The usage dashboard counts the same completed turn twice after a repeated wait.",
+      "b": "Replaying wait duplicates a completed turn in the usage panel.",
+      "sameSymptom": true
+    },
+    {
+      "id": 5,
+      "a": "A direct route falls back to the gateway after a 429 despite an exact provider pin.",
+      "b": "A pinned gateway route falls back to a direct endpoint after a 429.",
+      "sameSymptom": false
+    },
+    {
+      "id": 6,
+      "a": "Compact receipts quote the next line when the capture uses carriage returns.",
+      "b": "In a carriage-return capture the compact citation points one line too far down.",
+      "sameSymptom": true
+    },
+    {
+      "id": 7,
+      "a": "Missing Cloudflare account ID is reported as a missing key, even though a key is saved.",
+      "b": "Cloudflare key saved, account ID absent: setup incorrectly asks for the key again.",
+      "sameSymptom": true
+    },
+    {
+      "id": 8,
+      "a": "Disabling the reminder hook also disables capture.",
+      "b": "Disabling the capture hook also disables reminders.",
+      "sameSymptom": false
+    },
+    {
+      "id": 9,
+      "a": "A cancelled worker increments the completed count.",
+      "b": "A completed worker increments the cancelled count.",
+      "sameSymptom": false
+    },
+    {
+      "id": 10,
+      "a": "On restart, project-scoped fallback reverts from FreeOnly to AllowNative.",
+      "b": "Restart forgets the project's FreeOnly choice and restores native fallback.",
+      "sameSymptom": true
+    },
+    {
+      "id": 11,
+      "a": "The key prompt echoes the credential during typing.",
+      "b": "A credential is masked during typing but printed after the probe.",
+      "sameSymptom": false
+    },
+    {
+      "id": 12,
+      "a": "A project registration contains a relative Node path and fails when launched outside the checkout.",
+      "b": "Launching elsewhere breaks the project's MCP registration because its Node executable path is relative.",
+      "sameSymptom": true
+    }
+  ],
+  "answer": "```json\n[4, 6, 12]\n```",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "usage": [
+    {
+      "requests": 2,
+      "inputTokens": 1029,
+      "outputTokens": 37,
+      "elapsedMs": 1690
+    }
+  ],
+  "lexicalTopThree": [
+    {
+      "id": 9,
+      "score": 1
+    },
+    {
+      "id": 8,
+      "score": 0.75
+    },
+    {
+      "id": 5,
+      "score": 0.5294117647058824
+    }
+  ]
+}

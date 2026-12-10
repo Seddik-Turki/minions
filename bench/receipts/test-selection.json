@@ -1,0 +1,9 @@
+{
+  "task": "Read the synthetic test inventory and changes. Choose the single test you would run first to detect each change. Return one JSON object mapping M1 through M5 to test IDs T1 through T6.",
+  "inventory": "Test inventory (attempt, server hint ms, cap ms => expected delay ms)\nT1 default: 0, null, 5000 => 100\nT2 second retry: 2, null, 5000 => 400\nT3 immediate hint: 1, 0, 5000 => 0\nT4 positive hint: 1, 900, 5000 => 900\nT5 ceiling: 5, null, 500 => 500\nT6 negative hint: 1, -1, 5000 => 200\nIndependent changes to retry scheduling:\nM1 stop clamping to the cap.\nM2 require the server hint to be strictly positive to use it.\nM3 replace exponential growth with 100 times (attempt plus one).\nM4 use the smaller of the valid server hint and the computed delay.\nM5 accept negative server hints.",
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "inputTokens": 859,
+  "outputTokens": 80,
+  "workerAnswer": "```json\n{\n  \"M1\": \"T5\",\n  \"M2\": \"T3\",\n  \"M3\": \"T2\",\n  \"M4\": \"T4\",\n  \"M5\": \"T6\"\n}\n```"
+}

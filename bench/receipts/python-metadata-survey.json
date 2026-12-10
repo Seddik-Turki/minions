@@ -1,0 +1,46 @@
+{
+  "survey": {
+    "installedNameVersionPairs": 33,
+    "omittedRecords": {},
+    "targets": {
+      "3.10.0": {
+        "admits": 25,
+        "missing": 3,
+        "excludes": 5,
+        "invalid": 0
+      },
+      "3.11.0": {
+        "admits": 30,
+        "missing": 3,
+        "excludes": 0,
+        "invalid": 0
+      },
+      "3.12.0": {
+        "admits": 30,
+        "missing": 3,
+        "excludes": 0,
+        "invalid": 0
+      },
+      "3.13.0": {
+        "admits": 30,
+        "missing": 3,
+        "excludes": 0,
+        "invalid": 0
+      },
+      "3.14.0": {
+        "admits": 30,
+        "missing": 3,
+        "excludes": 0,
+        "invalid": 0
+      }
+    }
+  },
+  "workerTrial": {
+    "input": "Synthetic metadata audit, 47 fixed package versions. Each row classifies the same 47 versions using only the Requires-Python field. No package installation or test was attempted.\nTarget | admits | excludes | missing\n3.10.0 | 29 | 14 | 4\n3.11.0 | 43 | 0 | 4\n3.12.0 | 43 | 0 | 4\n3.13.0 | 43 | 0 | 4\n3.14.0 | 43 | 0 | 4",
+    "task": "Write a two-sentence migration-ticket update. Which targets tie for the fewest declared exclusions? How many packages are proven to install on Python 3.14 by this evidence, and what remains to verify?",
+    "route": "sidekick-gemini-lite",
+    "inputTokens": 766,
+    "outputTokens": 105,
+    "answer": "The targets 3.11.0, 3.12.0, 3.13.0, and 3.14.0 tie for the fewest declared exclusions with 0. Zero packages are proven to install on Python 3.14 by this evidence because only metadata was audited without installation or testing, and actual package installation and verification of the 4 missing packages remain to be tested."
+  }
+}

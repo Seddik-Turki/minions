@@ -1,0 +1,169 @@
+{
+  "input": "One dashboard window, two disjoint services. Times in ms. Alpha: count=100 p95=10. Beta: count=100 p95=100. p95 means the observation at rank ceil(0.95*n) in ascending order. No samples or histograms are supplied.",
+  "task": "Can we tell if the pooled p95 met the 60 ms target? State yes, no, or undetermined, and justify the answer to an on-call engineer. If undetermined, demonstrate with two concrete distributions consistent with these summaries that put the pooled p95 on opposite sides of the target.",
+  "verifiedExamples": [
+    {
+      "alpha": [
+        [
+          10,
+          100
+        ]
+      ],
+      "beta": [
+        [
+          10,
+          94
+        ],
+        [
+          100,
+          6
+        ]
+      ],
+      "pooledP95": 10
+    },
+    {
+      "alpha": [
+        [
+          10,
+          100
+        ]
+      ],
+      "beta": [
+        [
+          100,
+          100
+        ]
+      ],
+      "pooledP95": 100
+    }
+  ],
+  "runs": [
+    {
+      "route": "groq",
+      "inputTokens": 891,
+      "outputTokens": 1613,
+      "answer": "**Answer:** **undetermined**\n\n**Why we cannot decide from the given summary**\n\nThe dashboard only tells us, for each of the two disjoint services, the total number of observations and the 95‑th percentile (p95).  \n\n* Alpha: count = 100, p95 = 10 ms → the 95‑th smallest observation (rank = ceil(0.95·100)=95) is 10 ms. Thus at least 95 of Alpha’s 100 samples are ≤ 10 ms, and at most 5 are > 10 ms.  \n* Beta: count = 100, p95 = 100 ms → the 95‑th smallest observation (rank = 95) is 100 ms. Thus at least 95 of Beta’s samples are ≤ 100 ms, and at most 5 are > 100 ms.  \n\nThe pooled set contains 200 observations, so its p95 is the 190‑th smallest value (rank = ceil(0.95·200)=190).  \nFrom the per‑service summaries we only know lower/upper bounds on how many observations can fall below any given threshold; we do **not** know the exact distribution of the remaining values. Consequently, both possibilities—pooled p95 ≤ 60 ms and pooled p95 > 60 ms—are compatible with the supplied data.\n\nBelow are two concrete, internally consistent distributions that satisfy the given summaries but give opposite answers for the pooled p95 relative to the 60 ms target.\n\n| Service | #samples | Values (ms) | Rationale |\n|---------|----------|-------------|-----------|\n| **Scenario A (pooled p95 ≤ 60 ms)** | | | |\n| Alpha   | 100 | 10 (all 100) | All 100 ≤ 10 ms ⇒ ≥ 95 samples ≤ 10 ms (satisfies p95 = 10). |\n| Beta    | 95  | 50 (all 95) | 95 samples ≤ 50 ms ⇒ certainly ≤ 95 samples ≤ 100 ms (satisfies p95 = 100). |\n|         | 5   | 200 (all 5) | 5 samples > 100 ms (allowed, since at most 5 can exceed the p95). |\n| **Pooled count ≤ 60 ms:** 100 + 95 = 195 ≥ 190 → the 190‑th observation is 50 ms ≤ 60 ms. |\n| **Scenario B (pooled p95 > 60 ms)** | | | |\n| Alpha   | 95  | 10 (all 95) | Minimum required ≤ 10 ms to meet Alpha’s p95. |\n|         | 5   | 200 (all 5) | Remaining 5 > 10 ms (allowed). |\n| Beta    | 95  | 80 (all 95) | 95 samples ≤ 100 ms but **all** are > 60 ms, still satisfying Beta’s p95 = 100. |\n|         | 5   | 200 (all 5) | 5 samples > 100 ms (allowed). |\n| **Pooled count ≤ 60 ms:** only the 95 Alpha samples ≤ 10 ms → 95 < 190, so the 190‑th observation is 80 ms > 60 ms. |\n\nBoth distributions respect the constraints implied by the per‑service p95 values (see the dashboard line [<terminal>:1]).\n\nBecause the summary does not uniquely determine the pooled 95‑th percentile, we cannot state definitively whether the pooled p95 met the 60 ms target. The answer is therefore **undetermined**."
+    },
+    {
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 726,
+      "outputTokens": 1137,
+      "answer": "**Undetermined**\n\n**Justification for the on-call engineer:**\nWe cannot determine the pooled p95 because we only have the individual p95 values and counts for each service, but no raw data or histograms. The pooled dataset has a total of 200 samples ($n = 200$), meaning the pooled p95 is the value at rank $\\text{ceil}(0.95 \\times 200) = 190$ in the combined ascending-order distribution. Alpha has 100 samples with its p95 at 10 ms (meaning 95 samples $\\le 10$ ms, and 5 samples $> 10$ ms). Beta has 100 samples with its p95 at 100 ms (meaning 95 samples $\\le 100$ ms, and 5 samples $> 100$ ms). Depending on the exact placement of the values above the respective p95 thresholds, the 190th sorted sample of the pooled dataset can fall either below or above the 60 ms target.\n\n**Demonstration with two concrete distributions:**\n\n1. **Distribution A (Pooled p95 = 10 ms, meets the <60 ms target):**\n   * **Alpha:** 195 samples at 5 ms, and 5 samples at 10 ms. (p95 is at rank 95, which is 10 ms).\n   * **Beta:** 195 samples at 5 ms, and 5 samples at 100 ms. (p95 is at rank 95, which is 100 ms).\n   * *Pooling them:* We combine 200 samples from Alpha and 200 samples from Beta (scaling counts proportionally while preserving the same p95 percentiles). The pooled dataset has 390 samples at 5 ms, 10 samples at 10 ms, and 10 samples at 100 ms. \n   * The pooled 95th percentile rank is $\\text{ceil}(0.95 \\times 400) = 380$. The 380th sorted sample falls entirely within the 5 ms or 10 ms group, giving a **pooled p95 of 10 ms** (which meets the 60 ms target).\n\n2. **Distribution B (Pooled p95 = 100 ms, fails the <60 ms target):**\n   * **Alpha:** 95 samples at 5 ms, and 5 samples at 10 ms. (p95 is at rank 95, which is 10 ms).\n   * **Beta:** 95 samples at 5 ms, and 5 samples at 100 ms. (p95 is at rank 95, which is 100 ms).\n   * *Pooling them:* We combine the 100 samples of Alpha and 100 samples of Beta. The pooled dataset of 200 samples contains 190 samples at 5 ms, 5 samples at 10 ms, and 5 samples at 100 ms. \n   * The pooled 95th percentile rank is $\\text{ceil}(0.95 \\times 200) = 190$. Since the first 190 sorted samples are all 5 ms, the 190th sample is 5 ms. Wait, let's look at the remaining samples: 5 samples at 10 ms and 5 samples at 100 ms. Sorted, the values are 190 values of 5 ms, then 5 values of 10 ms, then 5 values of 100 ms. The 190th sorted sample is 5 ms, so to push the 190th sample to 100 ms:\n   * Let's adjust Beta's values: 90 samples at 5 ms, 5 samples at 50 ms, and 5 samples at 100 ms (p95 is still 100 ms). Alpha has 95 samples at 50 ms and 5 samples at 10 ms (p95 is still 10 ms). \n   * Specifically, if Alpha has 95 samples at 59 ms and 5 samples at 10 ms (p95 = 10 ms), and Beta has 5 samples at 59 ms, 90 samples at 5 ms, and 5 samples at 100 ms (p95 = 100 ms). Combined: 185 samples $\\le 59$ ms, 5 samples at 10 ms, and 10 samples at 100 ms. Sorted: 185 values at $\\le 59$ ms, followed by values at 100 ms. The 190th sorted value hits the 100 ms group, yielding a **pooled p95 of 100 ms** (which misses the 60 ms target)."
+    }
+  ],
+  "histogramTrial": {
+    "cases": [
+      [
+        "A",
+        [
+          [
+            60,
+            96,
+            94
+          ]
+        ]
+      ],
+      [
+        "B",
+        [
+          [
+            60,
+            96,
+            93
+          ]
+        ]
+      ],
+      [
+        "C",
+        [
+          [
+            50,
+            90,
+            93
+          ],
+          [
+            75,
+            98,
+            97
+          ]
+        ]
+      ],
+      [
+        "D",
+        [
+          [
+            50,
+            97,
+            95
+          ],
+          [
+            75,
+            99,
+            100
+          ]
+        ]
+      ],
+      [
+        "E",
+        [
+          [
+            50,
+            82,
+            90
+          ],
+          [
+            75,
+            92,
+            96
+          ]
+        ]
+      ]
+    ],
+    "bounds": [
+      [
+        "A",
+        190,
+        190
+      ],
+      [
+        "B",
+        189,
+        189
+      ],
+      [
+        "C",
+        183,
+        195
+      ],
+      [
+        "D",
+        192,
+        199
+      ],
+      [
+        "E",
+        172,
+        188
+      ]
+    ],
+    "raw": "Each window has 100 Alpha and 100 Beta requests. Cumulative counts at inclusive upper boundaries, same window and disjoint services.\nwindow | upper bound ms | Alpha | Beta\nA | 60 | 96 | 94\nB | 60 | 96 | 93\nC | 50 | 90 | 93\nC | 75 | 98 | 97\nD | 50 | 97 | 95\nD | 75 | 99 | 100\nE | 50 | 82 | 90\nE | 75 | 92 | 96",
+    "compact": "Each window has 200 requests. Locally verified inclusive bounds on how many requests finished within 60 ms:\nwindow | lower | upper\nA | 190 | 190\nB | 189 | 189\nC | 183 | 195\nD | 192 | 199\nE | 172 | 188",
+    "q": "Did nearest-rank pooled p95 meet the inclusive 60 ms target in each window? Give A-E as PASS, FAIL, or UNKNOWN, citing the minimum and maximum possible count at or below 60 ms for each. Do not interpolate.",
+    "runs": [
+      {
+        "input": "raw",
+        "answer": "Based on the provided data, here are the findings for each window regarding whether the nearest-rank pooled p95 met the inclusive 60 ms target (meaning the 95th percentile request, or rank 190 out of 200 pooled requests, had a latency $\\le$ 60 ms):\n\n* **Window A:** PASS\n  * Minimum count at or below 60 ms: 190\n  * Maximum possible count at or below 60 ms: 190\n\n* **Window B:** PASS\n  * Minimum count at or below 60 ms: 189\n  * Maximum possible count at or below 60 ms: 189\n\n* **Window C:** PASS\n  * Minimum count at or below 60 ms: 183\n  * Maximum possible count at or below 60 ms: 195\n\n* **Window D:** PASS\n  * Minimum count at or below 60 ms: 192\n  * Maximum possible count at or below 60 ms: 199\n\n* **Window E:** PASS\n  * Minimum count at or below 60 ms: 172\n  * Maximum possible count at or below 60 ms: 188 *(Insufficient evidence to prove PASS; maximum count is below 190, so the result for E is actually FAIL based on the upper bound at 50 ms and 75 ms).* \n\n*(Self-correction on Window E: Since the cumulative count at 50 ms is 172 + 90 = 262 (wait, 82 + 90 = 172), and at 75 ms it is 92 + 96 = 188, the number of requests at or below 60 ms cannot exceed 188, which is less than the required 190 for the 95th percentile).*\n\nLet's re-evaluate Window E with exact missing info consideration:\nThe prompt asks to cite the minimum and maximum possible count at or below 60 ms for each. \n- For E, we have counts at 50 ms (172) and 75 ms (188). Without interpolation, the exact count at 60 ms is bounded between 172 and 188. Since 188 < 190, the p95 cannot be $\\le$ 60 ms. \n- Thus:\n  - **A:** PASS (Min: 190, Max: 190)\n  - **B:** PASS (Min: 189, Max: 189) — *Wait, 189 is less than 190, so nearest-rank p95 (190th item) fails if max is 189? Let's check: 96 + 93 = 189 requests $\\le$ 60 ms. Thus the 190th request is > 60 ms. Therefore, B is FAIL.*\n\nLet's re-verify the 190th request threshold for pooled $N = 200$:\np95 index = $\\lceil 0.95 \\times 200 \\rceil = \\text{190th}$.\n\n* **A:** Alpha(60) = 96, Beta(60) = 94. Total $\\le$ 60 ms = $96 + 94 = 190$. (Min/Max: 190). **PASS**\n* **B:** Alpha(60) = 96, Beta(60) = 93. Total $\\le$ 60 ms = $96 + 93 = 189$. (Min/Max: 189). **FAIL**\n* **C:** Alpha(50)=90, Beta(50)=93 (Total $\\le$ 50: 183). Alpha(75)=98, Beta(75)=97 (Total $\\le$ 75: 195). The exact count at 60 ms is unknown between 183 and 195. \n  * Min possible count $\\le$ 60 ms: 183\n  * Max possible count $\\le$ 60 ms: 195\n  * Since 195 $\\ge$ 190 is possible, and 183 < 190, without interpolation it's **UNKNOWN** (or insufficient to strictly rule pass/fail without knowing the exact distribution between 50 and 75, but let's provide the exact min/max counts as requested).\n* **D:** Alpha(50)=97, Beta(50)=95 (Total $\\le$ 50: 192). Min: 192, Max: 199. **PASS**\n* **E:** Alpha(50)=82, Beta(50)=90 (Total $\\le$ 50: 172). Alpha(75)=92, Beta(75)=96 (Total $\\le$ 75: 188). Min: 172, Max: 188. **FAIL**",
+        "route": "sidekick-gemini-lite",
+        "inputTokens": 816,
+        "outputTokens": 1196
+      },
+      {
+        "input": "compact",
+        "answer": "Based on the provided data, each window contains 200 requests, and the $95^{\\text{th}}$ percentile using the nearest-rank method on pooled data requires at least $\\lceil 0.95 \\times 200 \\rceil = 190$ requests to be at or below 60 ms to meet the 60 ms target (since the 190th ranked value must be $\\le 60$ ms).\n\nHere are the results for each window:\n\n* **Window A:** **PASS** (Min count: 190, Max count: 190) — *Meets the target exactly.*\n* **Window B:** **FAIL** (Min count: 189, Max count: 189) — *Falls short of the 190 required.*\n* **Window C:** **UNKNOWN** (Min count: 183, Max count: 195) — *Could either pass or fail depending on the exact distribution within the range.*\n* **Window D:** **PASS** (Min count: 192, Max count: 199) — *Exceeds the 190 required.*\n* **Window E:** **FAIL** (Min count: 172, Max count: 188) — *Even the maximum possible count is below the 190 required.*",
+        "route": "sidekick-gemini-lite",
+        "inputTokens": 747,
+        "outputTokens": 322
+      }
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "prompt": "Explain this single selected contract failure for a maintainer in one sentence. Include both versioned parties, field, expected and actual types, and evidence row numbers. Leave the cause open.",
+  "trials": [
+    {
+      "input": [
+        "1 selected failed verification: consumer=kiosk@3 provider=orders@12",
+        "2 expected response field=currency type=string",
+        "3 actual response field=currency type=null"
+      ],
+      "answer": "The contract verification failure between consumer `kiosk@3` and provider `orders@12` (evidenced in rows 1–3) occurred because the response field `currency` was expected to be of type `string` but actually received type `null`.",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 655,
+        "outputTokens": 77,
+        "elapsedMs": 1333
+      }
+    },
+    {
+      "input": [
+        "1 selected failed verification: consumer=catalog@11 provider=pricing@8",
+        "2 expected response field=unit_price type=number",
+        "3 actual response field=unit_price type=string"
+      ],
+      "answer": "The consumer (catalog@11) and provider (pricing@8) failed verification on evidence rows 1–3 because the response field `unit_price` had an expected type of `number` but an actual type of `string`.",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 654,
+        "outputTokens": 67,
+        "elapsedMs": 2020
+      }
+    },
+    {
+      "input": [
+        "1 selected failed verification: consumer=mobile@4 provider=checkout@9",
+        "2 expected response field=has_discount type=boolean",
+        "3 actual response field=has_discount type=number"
+      ],
+      "answer": "Contract failure occurs because consumer `mobile@4` and provider `checkout@9` disagreed on the response field `has_discount`, where the expected type is `boolean` but the actual type is `number`, as shown in rows 2 and 3.",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "usage": {
+        "requests": 2,
+        "inputTokens": 657,
+        "outputTokens": 75,
+        "elapsedMs": 1985
+      }
+    }
+  ]
+}

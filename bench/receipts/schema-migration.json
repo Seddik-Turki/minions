@@ -1,0 +1,76 @@
+{
+  "input": [
+    "release: field ticket_id type integer -> string; v2 permits leading zeros",
+    "release: physical missing markers [empty] -> [empty, NA]; nullable fields remain nullable",
+    "release: field score type number -> number; maximum 100 -> 120",
+    "consumer invoice: parses ticket_id as integer and must preserve the exact published identifier",
+    "consumer retention: treats literal NA as a real observation; missing values are excluded",
+    "consumer chart: rejects scores above 100",
+    "consumer archive: copies source bytes without parsing, filtering or validation"
+  ],
+  "task": "For each consumer in input order, return a JSON array with name, action (adapt or unchanged), evidence (array of 1-based row numbers, all and only relevant rows), and one short recommendation. Report consumer compatibility with this release. Address leading zeros, missing marker semantics and the accepted score range where relevant.",
+  "expected": [
+    [
+      "invoice",
+      "adapt",
+      [
+        1,
+        4
+      ]
+    ],
+    [
+      "retention",
+      "adapt",
+      [
+        2,
+        5
+      ]
+    ],
+    [
+      "chart",
+      "adapt",
+      [
+        3,
+        6
+      ]
+    ],
+    [
+      "archive",
+      "unchanged",
+      [
+        7
+      ]
+    ]
+  ],
+  "runs": [
+    {
+      "route": "gemini-lite",
+      "status": "completed",
+      "answer": "```json\n[\n  {\n    \"name\": \"invoice\",\n    \"action\": \"adapt\",\n    \"evidence\": [1, 4],\n    \"recommendation\": \"Update ticket_id parsing from integer to string to support leading zeros.\"\n  },\n  {\n    \"name\": \"retention\",\n    \"action\": \"adapt\",\n    \"evidence\": [2, 5],\n    \"recommendation\": \"Account for new 'NA' missing markers instead of treating them as valid observations.\"\n  },\n  {\n    \"name\": \"chart\",\n    \"action\": \"adapt\",\n    \"evidence\": [3, 6],\n    \"recommendation\": \"Raise the maximum accepted score limit from 100 to 120.\"\n  },\n  {\n    \"name\": \"archive\",\n    \"action\": \"unchanged\",\n    \"evidence\": [7],\n    \"recommendation\": \"No changes needed as raw byte copying bypasses schema parsing.\"\n  }\n]\n```",
+      "attempts": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 785,
+          "outputTokens": 244,
+          "requests": 2,
+          "elapsedMs": 1966
+        }
+      ]
+    },
+    {
+      "route": "groq",
+      "status": "unavailable",
+      "answer": null,
+      "attempts": [
+        {
+          "model": "openai/gpt-oss-120b",
+          "reason": "request_rejected",
+          "inputTokens": 4883,
+          "outputTokens": 281,
+          "requests": 7,
+          "elapsedMs": 3369
+        }
+      ]
+    }
+  ]
+}

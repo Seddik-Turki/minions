@@ -7,10 +7,74 @@ import {listCaptures,validCaptureId} from './bin/capture-output.mjs';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter,providerSummary,providerDossier,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {discoverDocs} from './public-docs.mjs';
+import {getDefaultAutoSelectFamilyAttemptTimeout, setDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
+
+const connectAttemptMs = Number(process.env.SIDEKICK_CONNECT_ATTEMPT_MS);
+const validTimeout = Number.isInteger(connectAttemptMs) && connectAttemptMs >= 10 && connectAttemptMs <= 2147483647;
+setDefaultAutoSelectFamilyAttemptTimeout(validTimeout ? connectAttemptMs : Math.max(5000, getDefaultAutoSelectFamilyAttemptTimeout()));
 const jobs=createJobs();
 let notifySink=message=>process.stdout.write(JSON.stringify(message)+'\n');
-const {version}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const {version,files:packageFiles}=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
+const useCasesUri='sidekick://guides/use-cases';
+const guideSearchPrefix=useCasesUri+'/search/';
+const receiptPrefix='sidekick://guides/receipts/';
+const imagePrefix='sidekick://guides/images/';
+const replayPrefix='sidekick://guides/replays/';
+const fixturePrefix='sidekick://guides/fixtures/';
+const guideFiles=new Map();
+for(const file of packageFiles) {
+  if(/^bench\/fixtures\/[a-z0-9-]+\.(?:xml|txt|json)$/.test(file)) guideFiles.set(fixturePrefix+file.split('/').pop(),file);
+  const name=file.split('/').pop();
+  if(/^bench\/[a-z0-9-]+\.(?:mjs|py)$/.test(file)) guideFiles.set(replayPrefix+name,file);
+  if(/^bench\/receipts\/[a-z0-9-]+\.json$/.test(file)) guideFiles.set(receiptPrefix+name,file);
+  if(/^bench\/fixtures\/[a-z0-9-]+\.png$/.test(file)) guideFiles.set(imagePrefix+name,file);
+}
+const guideUris=new Map(Array.from(guideFiles, ([uri,file]) => [file,uri]));
+function guideTerm(word) {
+  return word.length > 3 && word.endsWith('s') && !/(ss|us|is)$/.test(word)
+    ? word.slice(0, -1) : word;
+}
+function guideWords(text) {
+  return new Set((text.toLowerCase().match(/[a-z0-9]+/g) || []).map(guideTerm));
+}
+const questionStopWords = new Set('a an the i you we it its is was are were be have has had how why what which where can could would should do does did my me our their that this those these so and or but if to from of at by on for with in out as s t ll'.split(' '));
+// Rank natural-language questions by distinctive words in this guide.
+function rankGuideQuestion(sections, terms) {
+  const docs = sections.map(({uri,title,text}) => ({
+    uri, title, heading: guideWords(title), body: guideWords(text.replace(/\]\([^)]*\)/g, ']'))
+  }));
+  const scores = docs.map(() => 0);
+  const queryWords = new Set(terms.filter(term => term.length >= 2 && !questionStopWords.has(term)).map(guideTerm));
+  let knownWords = 0;
+  for (const term of queryWords) {
+    const frequency = docs.filter(doc => doc.body.has(term)).length;
+    if (frequency) knownWords++;
+    if (!frequency || frequency > docs.length / 2) continue;
+    const weight = Math.log((docs.length + 1) / frequency);
+    docs.forEach((doc, index) => {
+      if (!doc.body.has(term)) return;
+      scores[index] += weight * (doc.heading.has(term) ? 3 : 1);
+    });
+  }
+  // Suppress incidental matches when most query words never occur in the guide.
+  if (knownWords < Math.ceil(queryWords.size / 4)) return [];
+  return docs.map(({uri,title}, index) => ({uri,title,score:scores[index]}))
+    .filter(hit => hit.score > 0)
+    .sort((a,b) => b.score-a.score);
+}
+async function useCaseSections() {
+  const guide=await readFile(new URL('./docs/WORKER-USE-CASES.md',import.meta.url),'utf8');
+  const headings=[...guide.matchAll(/^#{2,3} (.+)$/gm)];
+  return headings.map((heading,i)=>{
+    const title=heading[1].trim();
+    const id=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'');
+    const text=guide.slice(heading.index,headings[i+1]?.index).trim()
+      .replace(/\]\(\.\.\/(bench\/[^)]+)\)/g,(link,file) => guideUris.has(file) ? ']('+guideUris.get(file)+')' : link);
+    return {uri:useCasesUri+'/'+id,title,text};
+  });
+}
 const resources=[
+  {uri:useCasesUri,name:'Worker use cases and benchmark evidence by topic',mimeType:'application/json'},
   {uri:'sidekick://providers/free/vision',name:'Hosted candidates advertising image input, tool calling and zero listed prices; account access unverified',mimeType:'application/json'},
   {uri:'sidekick://providers/free',name:'Zero-price model listings grouped by access requirements; refreshed daily on read',mimeType:'application/json'},
   {uri:'sidekick://providers/changes',name:'What the last saved catalog refresh added, removed or changed; read from the saved snapshot, never refreshed',mimeType:'application/json'},
@@ -53,7 +117,15 @@ const resourceTemplates=[
   {uriTemplate:captureBeforePrefix+'{id}',name:'older-captures',title:'Older workspace captures',
     description:'Read the next page using the last capture ID from the previous page.',mimeType:'application/json'},
   {uriTemplate:usagePanelPrefix+'{period}',name:'usage-panel',title:'Minions usage dashboard',
-    description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'}
+    description:'CLI panel for session, today, 7d, 30d, or all.',mimeType:'text/plain'},
+  {uriTemplate:guideSearchPrefix+'{query}',name:'search-use-case-evidence',description:'Find up to five guide topics by keywords or a short question. Encode the query as one URI segment.',mimeType:'application/json'},
+  {uriTemplate:useCasesUri+'/{id}',name:'use-case-evidence',description:'One section of the packaged research guide. Read the use-cases index for valid topic URIs.',mimeType:'text/markdown'},
+  {uriTemplate:receiptPrefix+'{filename}',name:'benchmark-receipt',description:'Packaged benchmark evidence linked from use-case sections.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{filename}/outline',name:'benchmark-receipt-outline',description:'Original byte size and top-level fields or array length, without the receipt contents.',mimeType:'application/json'},
+  {uriTemplate:receiptPrefix+'{filename}/value/{pointer}',name:'benchmark-receipt-value',description:'One JSON value. Percent-encode a JSON Pointer (for example %2Fbatches%2F0).',mimeType:'application/json'},
+  {uriTemplate:fixturePrefix+'{filename}',name:'benchmark-text-fixture',description:'Original packaged text, XML or JSON input used in a guide trial.'},
+  {uriTemplate:replayPrefix+'{filename}',name:'benchmark-replay-source',description:'Read the source of a packaged benchmark script.',mimeType:'text/plain'},
+  {uriTemplate:imagePrefix+'{filename}',name:'benchmark-image',description:'Original packaged screenshot cited in a guide topic.',mimeType:'image/png'}
 ];
 const compact={type:'boolean',description:'Set false for full attempts, tool use and token counts.'};
 const initialWait={type:'integer',minimum:0,maximum:60000,description:'Milliseconds to wait for an initial result. If still running, collect the same worker with wait_many. Omit to wait for completion; background returns immediately.'};
@@ -128,6 +200,72 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      if(typeof uri==='string' && (uri.startsWith(receiptPrefix) || uri.startsWith(imagePrefix) || uri.startsWith(replayPrefix) || uri.startsWith(fixturePrefix))) {
+        const projection=uri.startsWith(receiptPrefix) && uri.slice(receiptPrefix.length).match(/^([a-z0-9-]+\.json)\/(outline|value\/([^/]+))$/);
+        const file=guideFiles.get(projection ? receiptPrefix+projection[1] : uri);
+        if(!file) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown benchmark resource'}};
+        const bytes=await readFile(new URL('./'+file,import.meta.url));
+        if(projection) {
+          let value=JSON.parse(bytes.toString('utf8'));
+          if(projection[2]==='outline') {
+            value={bytes:bytes.length,...(Array.isArray(value) ? {length:value.length} : {keys:Object.keys(value)})};
+          } else {
+            let pointer;
+            try { pointer=decodeURIComponent(projection[3]); } catch { /* invalid pointer */ }
+            if(!pointer?.startsWith('/') || /~(?![01])/.test(pointer)) {
+              return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected a percent-encoded JSON Pointer'}};
+            }
+            for(const token of pointer.slice(1).split('/')) {
+              const key=token.replace(/~1/g,'/').replace(/~0/g,'~');
+              if(value===null || typeof value!=='object' || !Object.hasOwn(value,key)
+                || (Array.isArray(value) && !/^(0|[1-9]\d*)$/.test(key))) {
+                return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown receipt field'}};
+              }
+              value=value[key];
+            }
+          }
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(value)}]};
+          break;
+        }
+        const content=uri.startsWith(imagePrefix)
+          ? {uri,mimeType:'image/png',blob:bytes.toString('base64')}
+          : {uri,mimeType:file.endsWith('.json')?'application/json':file.endsWith('.xml')?'application/xml':'text/plain',text:bytes.toString('utf8')};
+        result={contents:[content]};
+        break;
+      }
+      if(uri===useCasesUri || (typeof uri==='string' && uri.startsWith(useCasesUri+'/'))) {
+        const sections=await useCaseSections();
+        if(uri.startsWith(guideSearchPrefix)) {
+          const encoded=uri.slice(guideSearchPrefix.length);
+          let query='';
+          try { query=decodeURIComponent(encoded); } catch { /* Report malformed input below. */ }
+          const terms=[...new Set(query.toLowerCase().match(/[a-z0-9]+/g) || [])];
+          if(!terms.length || query.length>512 || query.includes('/')) {
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected search words in a single URI segment (up to 512 characters).'}};
+          }
+          const required = terms.map(guideTerm);
+          const contains = (words, term) => words.has(term) || (term.length >= 4 && words.has(term + 'ing'));
+          let matches = [];
+          for (const {uri, title, text} of sections) {
+            const body = guideWords(text.replace(/\]\([^)]*\)/g, ']'));
+            if (!required.every(term => contains(body, term))) continue;
+            const heading = guideWords(title);
+            matches.push({uri, title, score: required.filter(term => contains(heading, term)).length});
+          }
+          matches.sort((a,b) => b.score-a.score);
+          if(!matches.length && terms.length>=4) matches=rankGuideQuestion(sections,terms);
+          const topics=matches.slice(0,5).map(({uri,title})=>({uri,title}));
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({total:matches.length,topics})}]};
+        } else if(uri===useCasesUri) {
+          const topics=sections.map(({uri,title})=>({uri,title}));
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify({document:'docs/WORKER-USE-CASES.md',topics})}]};
+        } else {
+          const section=sections.find(s=>s.uri===uri);
+          if(!section) return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Unknown use case'}};
+          result={contents:[{uri,mimeType:'text/markdown',text:section.text}]};
+        }
+        break;
+      }
       if(typeof uri==='string' && uri.startsWith(usagePanelPrefix)) {
         const since=uri.slice(usagePanelPrefix.length);
         if(!['session','today','7d','30d','all'].includes(since)) return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Invalid dashboard period'}};

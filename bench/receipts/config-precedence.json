@@ -1,0 +1,20 @@
+{
+  "input": "Overlay the layers from lowest to highest priority. Null means this layer makes no assignment; empty string, false and zero are actual values. Ignore file assignments to ownerTag. These are invented settings and labels.\ndefault: {\"mode\":\"slow\",\"zone\":\"west\",\"limit\":4,\"debug\":true,\"title\":\"base\",\"ownerTag\":\"base\",\"retry\":2,\"format\":\"text\",\"color\":\"blue\",\"theme\":\"light\"}\nfile: {\"mode\":\"fast\",\"limit\":9,\"ownerTag\":\"file-only\",\"format\":\"csv\",\"color\":\"red\"}\nprofile: {\"zone\":\"north\",\"retry\":5,\"title\":\"profile\",\"color\":\"green\"}\nenv: {\"limit\":0,\"debug\":false,\"zone\":null,\"format\":\"json\",\"title\":\"\"}\ncli: {\"mode\":\"safe\",\"retry\":null,\"format\":\"plain\"}",
+  "design": "Claude Code proposed the precedence and exception task. Codex created a synthetic configuration.",
+  "runs": [
+    {
+      "task": "For every default key return [effective value, winning layer, one-based source line of that layer] in a single JSON object keyed by setting. Treat each layer as one physical input line; the rule is line 1.",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 808,
+      "outputTokens": 151,
+      "answer": "```json\n{\n  \"mode\": [\"safe\", \"cli\", 6],\n  \"zone\": [\"north\", \"profile\", 4],\n  \"limit\": [0, \"env\", 5],\n  \"debug\": [false, \"env\", 5],\n  \"title\": [\"\", \"env\", 5],\n  \"retry\": [5, \"profile\", 4],\n  \"format\": [\"plain\", \"cli\", 6],\n  \"color\": [\"green\", \"profile\", 4],\n  \"theme\": [\"light\", \"default\", 2]\n}\n```"
+    },
+    {
+      "task": "The result is missing the ownerTag key. Return only the missing key with its effective value, winning layer and original source line under exactly the same rules.",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1276,
+      "outputTokens": 45,
+      "answer": "```json\n{\n  \"ownerTag\": [\"base\", \"default\", 2]\n}\n```"
+    }
+  ]
+}

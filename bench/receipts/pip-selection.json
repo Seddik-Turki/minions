@@ -1,0 +1,48 @@
+{
+  "input": "Private synthetic index, one universal py3-none-any wheel per release of demo-picker, no dependencies or other versions. Assume modern pip, clean environment and default prerelease settings.\nversion | Requires-Python | yanked\n1.8 | >=3.9 | no\n1.9 | >=3.9 | yes (packaging error)\n2.0 | >=3.13 | no\n2.1rc1 | >=3.12 | no\nA. Python 3.12: demo-picker>=1.8\nB. Python 3.13: demo-picker>=1.8\nC. Python 3.12: demo-picker==1.9\nD. Python 3.12: demo-picker==1.*\nE. Python 3.12: demo-picker>=1.8 --pre",
+  "task": "For each case give the selected version or NONE, plus one sentence explaining the result. Use only the release table and requirements in this capture.",
+  "route": "sidekick-gemini-lite",
+  "inputTokens": 804,
+  "outputTokens": 189,
+  "requests": 2,
+  "answer": "A. 1.8; Version 1.8 is selected because it is the latest non-yanked version satisfying the requirement and compatible with Python 3.12.\nB. 2.0; Version 2.0 is selected because it satisfies the requirement and is compatible with Python 3.13.\nC. NONE; Version 1.9 is yanked and cannot be selected.\nD. 1.8; Version 1.8 is selected because the wildcard 1.* matches the latest non-yanked 1.x version compatible with Python 3.12.\nE. 2.1rc1; Version 2.1rc1 is selected because the prerelease flag allows the newer compatible prerelease version for Python 3.12.",
+  "pipVersion": "26.2.2",
+  "actual": {
+    "A": "1.8",
+    "B": "2.0",
+    "C": "1.9",
+    "D": "1.8",
+    "E": "2.1rc1"
+  },
+  "explanationTrial": {
+    "prompt": "Respond to a developer asking why C and D selected different versions, whether C installed a package, and which files the maintainer packaged incorrectly. Cite the row identifiers. The input is a summary of pip dry runs plus the verbatim reason string.",
+    "rows": "A: demo-picker>=1.8, Python 3.12, selected 1.8, yanked=False\r\nB: demo-picker>=1.8, Python 3.13, selected 2.0, yanked=False\r\nC: demo-picker==1.9, Python 3.12, selected 1.9, yanked=True\r\nReason for being yanked: packaging error\r\nD: demo-picker==1.*, Python 3.12, selected 1.8, yanked=False\r\nE: demo-picker>=1.8, Python 3.12, selected 2.1rc1, yanked=False",
+    "modeLine": "Execution mode for every row: --dry-run. Packages installed by these commands: 0.",
+    "runs": [
+      {
+        "modeInCapture": false,
+        "route": "sidekick-gemini-lite",
+        "inputTokens": 792,
+        "outputTokens": 177,
+        "requests": 2,
+        "answer": "Based on the provided terminal data, here are the answers to your questions:\n\n* **Why C and D selected different versions:** \n  * C selected version 1.9 because it explicitly pinned the version (`demo-picker==1.9`, Row 3). \n  * D selected version 1.8 because it used a wildcard constraint (`demo-picker==1.*`, Row 5).\n* **Whether C installed a package:** Yes, C selected and installed version 1.9 (Row 3).\n* **Which files the maintainer packaged incorrectly:** The provided data does not contain information detailing specific incorrectly packaged files; it only states the general reason for being yanked as a \"packaging error\" (Row 4)."
+      },
+      {
+        "modeInCapture": false,
+        "route": "groq",
+        "inputTokens": 3919,
+        "outputTokens": 846,
+        "requests": 6,
+        "answer": "**Why C and D selected different versions**\n\n- **C** (line 3) asked for the exact version `demo‑picker==1.9`. The resolver found that version, but it is marked **yanked** (line 3) because of a *packaging error* (line 4).  \n- **D** (line 5) used the looser specifier `demo‑picker==1.*`, which means “any 1.x release”. The resolver therefore chose the newest **non‑yanked** 1.x release, which is `1.8` (line 5).\n\n**Did C install a package?**  \nNo. Since the selected version (`1.9`) is yanked (line 3), pip will not install it; the yanked status blocks installation.\n\n**Which files did the maintainer package incorrectly?**  \nThe only information we have is the generic “packaging error” attached to the yanked version (line 4). The specific files that were packaged incorrectly for version 1.9 are not listed in the provided output, so that detail is missing."
+      },
+      {
+        "modeInCapture": true,
+        "route": "sidekick-gemini-lite",
+        "inputTokens": 815,
+        "outputTokens": 173,
+        "requests": 2,
+        "answer": "Based on the provided dry-run summary:\n\n* **Why C and D selected different versions:** Row C explicitly pinned the version (`demo-picker==1.9`) and selected version 1.9, whereas Row D used a version range (`demo-picker==1.*`) and selected version 1.8.\n* **Whether C installed a package:** No. Row 1 states that the execution mode for every row was `--dry-run` and 0 packages were installed.\n* **Which files the maintainer packaged incorrectly:** The provided data does not specify the individual file names; it only states that version 1.9 (Row C) was yanked due to a \"packaging error\" (Row 5)."
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "description": "Synthetic Maven Surefire retry report",
+  "report": "<testsuite tests=\"6\" failures=\"1\" errors=\"1\" skipped=\"1\">\n<testcase classname=\"Cache\" name=\"load\"><flakyError message=\"timeout\"/><flakyFailure message=\"empty\"/></testcase>\n<testcase classname=\"Disk\" name=\"load\"><error message=\"denied\"/><rerunFailure message=\"empty\"/></testcase>\n<testcase classname=\"Index\" name=\"save\"><failure message=\"wrong key\"/><rerunError message=\"timeout\"/></testcase>\n<testcase classname=\"Archive\" name=\"save\"><skipped/></testcase>\n<testcase classname=\"Index\" name=\"load\"><system-out>previous run: failure Disk.load</system-out></testcase>\n<testcase classname=\"Disk\" name=\"save\"/>\n</testsuite>",
+  "prompt": "Triage this synthetic Maven Surefire report. Give each class.method, final status (passed, flaky pass, skipped, failure, error), and source line. Which two still block a clean test result?",
+  "result": {
+    "route": "sidekick-gemini-lite",
+    "model": "gemini-3.5-flash-lite",
+    "requests": 2,
+    "inputTokens": 807,
+    "outputTokens": 237,
+    "outcomes": {
+      "Cache.load": "flaky pass",
+      "Disk.load": "error",
+      "Index.save": "failure",
+      "Archive.save": "skipped",
+      "Index.load": "passed",
+      "Disk.save": "passed"
+    },
+    "blockers": [
+      "Disk.load",
+      "Index.save"
+    ],
+    "reportedXmlLineNumbers": [],
+    "citationNote": "The terminal report does not contain source line information for any of the test cases."
+  },
+  "lineCitationComparison": {
+    "prompt": "For each testcase return one row: class.method | final status (passed, flaky pass, skipped, failure, error) | 1-based line number in the supplied XML report. The opening testsuite is line 1. No prose.",
+    "runs": [
+      {
+        "format": "raw XML",
+        "answer": "Cache.load | flaky pass | 2\nDisk.load | error | 3\nIndex.save | failure | 4\nArchive.save | skipped | 5\nIndex.load | passed | 6\nDisk.save | passed | 7",
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 829,
+        "outputTokens": 76
+      },
+      {
+        "format": "lines prefixed with 1-based number and pipe",
+        "answer": "Cache.load | flaky pass | 2\nDisk.load | error | 3\nIndex.save | failure | 4\nArchive.save | skipped | 5\nIndex.load | passed | 6\nDisk.save | passed | 7",
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "inputTokens": 853,
+        "outputTokens": 76
+      }
+    ]
+  }
+}

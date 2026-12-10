@@ -1,0 +1,236 @@
+{
+  "source": "One Claude Code session supplied paraphrases for eight author-selected intents with tools disabled. It knew the project from earlier turns. Relevant guide sections were chosen before observing rankings.",
+  "questions": [
+    {
+      "query": "I have a photo of a spreadsheet that's rotated sideways. How do I pull the numbers out accurately?",
+      "relevant": [
+        "Reading small tilted table screenshots",
+        "Enlarging and straightening a small table before OCR"
+      ],
+      "returned": [
+        "How much evidence reaches the parent for a known request ID?",
+        "Filtering stale contracts out of migration documentation",
+        "A digit-mismatch check alongside expert-rated translation triage",
+        "Visible confirmation-dialog wording",
+        "Reading small tilted table screenshots"
+      ]
+    },
+    {
+      "query": "The button looks like it says Submit on screen, but how do I check what a screen reader will announce for it?",
+      "relevant": [
+        "Screenshot review and accessible names"
+      ],
+      "returned": [
+        "Visible confirmation-dialog wording",
+        "How much evidence reaches the parent for a known request ID?",
+        "Suggesting destinations for broken documentation links",
+        "A digit-mismatch check alongside expert-rated translation triage",
+        "Screenshot review and accessible names"
+      ]
+    },
+    {
+      "query": "A docs page I link to got moved, so how do I find and fix all the links that now point to the wrong place?",
+      "relevant": [
+        "Suggesting destinations for broken documentation links",
+        "Published chapter redirects in the Rust Book"
+      ],
+      "returned": [
+        "Suggesting destinations for broken documentation links",
+        "How much evidence reaches the parent for a known request ID?",
+        "Enlarging and straightening a small table before OCR",
+        "Reconstructing parent links across exported traces",
+        "Release engineering and review"
+      ]
+    },
+    {
+      "query": "We have a pile of vague support tickets, so how do I decide which ones are worth escalating?",
+      "relevant": [
+        "Delegating a fixed budget of uncertain tickets",
+        "Replicating the delegation budget on six other ticket queues"
+      ],
+      "returned": [
+        "Routing support tickets to an intent queue",
+        "Delegating a fixed budget of uncertain tickets",
+        "How much evidence reaches the parent for a known request ID?",
+        "Visible confirmation-dialog wording",
+        "A digit-mismatch check alongside expert-rated translation triage"
+      ]
+    },
+    {
+      "query": "After we changed a Python function's signature, our checks disagree on whether old calls still work, so which result should I trust?",
+      "relevant": [
+        "Checking Python callers after an API signature change"
+      ],
+      "returned": [
+        "Checking Python callers after an API signature change",
+        "Finding an iterator API from a behavior description",
+        "Enlarging and straightening a small table before OCR",
+        "A digit-mismatch check alongside expert-rated translation triage",
+        "Filtering stale contracts out of migration documentation"
+      ]
+    },
+    {
+      "query": "I have two spans in a trace that seem related, so how can I work out why they belong to the same request?",
+      "relevant": [
+        "Reconstructing parent links across exported traces"
+      ],
+      "returned": [
+        "How much evidence reaches the parent for a known request ID?",
+        "Reading a single benchmark receipt field",
+        "Filtering stale contracts out of migration documentation",
+        "Visible confirmation-dialog wording",
+        "First research pass, November 29, 2026"
+      ]
+    },
+    {
+      "query": "The release notes don't mention a behavior, so how can I tell if that means nothing changed or they just left it out?",
+      "relevant": [
+        "Answering release questions when the notes are silent",
+        "Answering version-specific questions across a longer release history"
+      ],
+      "returned": [
+        "Answering release questions when the notes are silent",
+        "Filtering stale contracts out of migration documentation",
+        "Visible confirmation-dialog wording",
+        "Release engineering and review",
+        "Reading a single benchmark receipt field"
+      ]
+    },
+    {
+      "query": "A customer's order export has column names I don't recognise, so how do I map them to our fields?",
+      "relevant": [
+        "Mapping unfamiliar column names during an import"
+      ],
+      "returned": [
+        "Mapping unfamiliar column names during an import",
+        "How much evidence reaches the parent for a known request ID?",
+        "Reconstructing parent links across exported traces",
+        "Importing CSV records with quoted fields and embedded newlines",
+        "Finding API functions with names or descriptions alone"
+      ]
+    }
+  ],
+  "validation": [
+    {
+      "query": "Two versions of my SQLite query run at different speeds, so how can I compare their execution plans to see why?",
+      "relevant": [
+        "SQLite plan comparison"
+      ]
+    },
+    {
+      "query": "In a table screenshot with grouped column headers, how do I tell a real zero from a cell that's simply empty?",
+      "relevant": [
+        "Transcribing a screenshot with grouped table headers"
+      ]
+    },
+    {
+      "query": "How can I check that nothing was accidentally left out of this release's list of artifacts compared with the last one?",
+      "relevant": [
+        "Checking a release manifest for missing products"
+      ]
+    },
+    {
+      "query": "How do I tell whether my pods restarted more between two Kubernetes status snapshots, and why?",
+      "relevant": [
+        "Comparing container restarts across two status snapshots"
+      ]
+    }
+  ],
+  "scenarioQuestionSource": "Claude Code wrote one question per supplied scenario with tools disabled. Expected topics were fixed from those scenarios before scoring.",
+  "scenarios": [
+    {
+      "query": "A bug fix I put on our 2.x maintenance branch seems to have disappeared in a later release, so how do I work out when and why it was reverted?",
+      "relevant": [
+        "Checking whether a release contains a backport"
+      ]
+    },
+    {
+      "query": "Our Java build failed a few tests at first but passed on the automatic retry, so how do I tell which ones were flaky?",
+      "relevant": [
+        "Triaging Maven Surefire retries"
+      ]
+    },
+    {
+      "query": "I published a package to npm and some files I expected aren't in the tarball, so how do I find out why they were left out?",
+      "relevant": [
+        "Checking the contents of an npm release"
+      ]
+    },
+    {
+      "query": "A couple of builds that should be in our release's file list are missing, so how can I tell what got dropped?",
+      "relevant": [
+        "Checking a release manifest for missing products"
+      ]
+    },
+    {
+      "query": "My pytest -k and -m filters are running tests I didn't expect, so how do I check what the expression actually selects?",
+      "relevant": [
+        "Checking which pytest cases a CI filter selects"
+      ]
+    },
+    {
+      "query": "I renamed and reordered some parameters on a Python function, so how can I tell which existing callers will still work?",
+      "relevant": [
+        "Checking Python callers after an API signature change"
+      ]
+    },
+    {
+      "query": "Some normal-size text in our app looks hard to read against its background, so how do I check whether it fails accessibility contrast rules?",
+      "relevant": [
+        "Checking normal-text contrast near the threshold"
+      ]
+    },
+    {
+      "query": "A supplier's CSV export has addresses that contain line breaks inside a field, and my import splits them into separate rows, so how do I read it correctly?",
+      "relevant": [
+        "Importing CSV records with quoted fields and embedded newlines"
+      ]
+    }
+  ],
+  "recentSource": "Fresh Claude Code Sonnet session, tools disabled, eight author-selected scenarios. Labels chosen before observing rankings. Seven queries have relevant sections, which may cover only part of a question. One asks about visual confusables beyond the existing normalization trial and is retained separately.",
+  "recent": [
+    {
+      "query": "Our git history lists the same people under several author names and emails, like \"J. Smith\", \"john.smith@old-corp.com\" and \"jsmith\"; how do I work out which entries belong to the same person so contribution counts are accurate?",
+      "relevant": [
+        "Counting release contributors with Git mailmap"
+      ]
+    },
+    {
+      "query": "I have the original English subtitles and a retranslated version, and I need to find the lines where the retranslation doesn't just reword things but actually changes what is being said; how can I catch those?",
+      "relevant": [
+        "Reviewing caption edits for changes in meaning"
+      ]
+    },
+    {
+      "query": "How can I check an .srt file for lines that break timing rules, such as cues that overlap, display for too short or too long a time, or exceed a maximum reading speed?",
+      "relevant": [
+        "Checking subtitle timing and editorial duration rules"
+      ]
+    },
+    {
+      "query": "I have p50, p95 and p99 latency numbers exported from two different service dashboards covering the same time window, and I need a single combined p95 and p99 for the two services together; what's the right way to do that?",
+      "relevant": [
+        "Checking a pooled latency target from service dashboards"
+      ]
+    },
+    {
+      "query": "My app reads settings from defaults, a config file, environment variables, and command-line flags, and some keys are set in several places; how do I determine which value actually wins for each key?",
+      "relevant": [
+        "Resolving configuration precedence from a written policy"
+      ]
+    },
+    {
+      "query": "We're moving our project from Python 3.8 to 3.12, and I need to know whether every package pinned in our requirements.txt has a pip-installable version compatible with the new interpreter; how do I check?",
+      "relevant": [
+        "Screening a Python environment before an interpreter migration"
+      ]
+    },
+    {
+      "query": "I have a crosswalk table mapping fields from our old metadata schema to a new one, including some one-to-many and renamed fields; how do I apply it to convert our existing records without losing data?",
+      "relevant": [
+        "Applying a published metadata crosswalk"
+      ]
+    }
+  ],
+  "recentCoverageGap": "Our user ID list contains entries that look identical or nearly identical, like Latin \"a\" versus Cyrillic \"а\" or a zero versus the letter O; how can I find which IDs are confusable with one another?"
+}

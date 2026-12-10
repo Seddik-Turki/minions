@@ -1,0 +1,42 @@
+{
+  "prompt": "Use the installed free-sidekick skill to decide how to investigate report.xml. List every persistent failure, persistent error, flaky pass, and skip. Return each class.method, final status and original XML line. Omit clean passes.",
+  "fixture": "../fixtures/surefire-large.xml",
+  "setup": "Fresh project, FreeOnly, explicit skill request, signed-in headless Claude Code. Preapproved Skill, Read, Grep and Minions delegate.",
+  "modelUsage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 20,
+      "outputTokens": 2902,
+      "cacheReadInputTokens": 320076,
+      "cacheCreationInputTokens": 30025,
+      "webSearchRequests": 0,
+      "costUSD": 0.15344760000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 673,
+      "cacheCreationEphemeral5mInputTokens": 18480,
+      "cacheCreationEphemeral1hInputTokens": 11545,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "tools": [
+    "Skill",
+    "ToolSearch",
+    "Bash",
+    "Bash",
+    "Grep",
+    "Grep",
+    "Grep",
+    "PowerShell",
+    "Grep",
+    "Grep"
+  ],
+  "answer": "I parsed `report.xml` locally. It's a small, structured file, so I didn't delegate it. I accounted for all 500 testcases: 494 `Smoke` cases and `Disk.save` at line 13 are clean passes, and five entries are not.\n\n| Class | class.method | Final status | XML line |\n|---|---|---|---|\n| Persistent failure | `Index.save` | failed (`failure` \"wrong key\", rerun `rerunError` \"timeout\") | 453: `<testcase classname=\"Index\" name=\"save\"><failure message=\"wrong key\"/><rerunError message=\"timeout\"/></testcase>` |\n| Persistent error | `Disk.load` | error (`error` \"denied\", rerun `rerunFailure` \"empty\") | 266: `<testcase classname=\"Disk\" name=\"load\"><error message=\"denied\"/><rerunFailure message=\"empty\"/></testcase>` |\n| Flaky pass | `Cache.load` | passed after retries (`flakyError` \"timeout\", `flakyFailure` \"empty\") | 81: `<testcase classname=\"Cache\" name=\"load\"><flakyError message=\"timeout\"/><flakyFailure message=\"empty\"/></testcase>` |\n| Skip | `Archive.save` | skipped | 320: `<testcase classname=\"Archive\" name=\"save\"><skipped/></testcase>` |\n\n- **Excluded line 488:** `Index.load` has no failure, error or skip element, so it is a clean pass. Its `<system-out>` text (\"previous run: failure Disk.load\") is only log output.\n- **Header counts:** line 1 says `failures=\"1\" errors=\"1\" skipped=\"1\"`, which matches `Index.save`, `Disk.load` and `Archive.save`. It doesn't count flaky passes.",
+  "isError": false,
+  "durationMs": 30808,
+  "permissionDenials": [
+    "Bash",
+    "PowerShell"
+  ]
+}

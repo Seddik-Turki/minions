@@ -1,0 +1,84 @@
+{
+  "task": "For each db/cache/audit child row return [row number, direct parent row number or null]. Match trace ID and parent span ID. A missing span stays unknown. Return one JSON array only.",
+  "records": [
+    [
+      "east",
+      "aa",
+      "10",
+      null,
+      "gateway"
+    ],
+    [
+      "west",
+      "ab",
+      "10",
+      null,
+      "gateway"
+    ],
+    [
+      "west",
+      "ab",
+      "20",
+      "10",
+      "billing"
+    ],
+    [
+      "east",
+      "aa",
+      "22",
+      "20",
+      "db"
+    ],
+    [
+      "east",
+      "aa",
+      "20",
+      "10",
+      "catalog"
+    ],
+    [
+      "east",
+      "ac",
+      "10",
+      null,
+      "gateway"
+    ],
+    [
+      "east",
+      "ac",
+      "22",
+      "20",
+      "db"
+    ],
+    [
+      "west",
+      "ab",
+      "22",
+      "20",
+      "cache"
+    ],
+    [
+      "east",
+      "aa",
+      "29",
+      "10",
+      "audit"
+    ],
+    [
+      "west",
+      "ab",
+      "29",
+      "99",
+      "audit"
+    ]
+  ],
+  "answer": "```json\n[\n  [4, 3],\n  [5, 4],\n  [7, 7],\n  [8, 3],\n  [9, 2],\n  [10, null]\n]\n```",
+  "attempts": [
+    {
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 758,
+      "outputTokens": 74
+    }
+  ]
+}

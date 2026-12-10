@@ -12,6 +12,16 @@ import {ollamaBase} from './ollama.mjs';
 import {localRuntimes, localRuntimeIds, localOnlyRoute, isLocalRuntime, localChatUrl, inspectLocalRuntimeModel, probeToolUse, localProbeMs} from './local-runtimes.mjs';
 import {runCliWorker, findOpenCode, openCodePreflight} from './cli-worker.mjs';
 const exec = promisify(execFile);
+function isTransientFetchFailure(error) {
+  if (error.message !== 'fetch failed') return false;
+  function isConnectError(cause) {
+    if (!cause) return false;
+    if (['ETIMEDOUT', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT'].includes(cause.code)) return true;
+    if (Array.isArray(cause.errors) && cause.errors.length) return cause.errors.every(isConnectError);
+    return isConnectError(cause.cause);
+  }
+  return isConnectError(error.cause);
+}
 const activeRoutes = new Map();
 // Inferred and gateway cooldowns are re-checked within six hours. A provider's own Retry-After is a
 // minimum wait and is honored in full; `free-sidekick reset <route>` clears it early.
@@ -259,7 +269,8 @@ export async function catalog(routeList=routes,entries) {
     for(const {rateLimits} of attempts) {
       if(rateLimits?.observedAt && (!lastObservedQuota || rateLimits.observedAt>=lastObservedQuota.observedAt)) lastObservedQuota=rateLimits;
     }
-    const lastAttempt = attempts.at(-1);
+    const routeOutcomes = attempts.filter(e => e.reason !== 'transient_network');
+    const lastAttempt = routeOutcomes.at(-1);
     const latestReview=reviewHistory.at(-1);
     const lastReview=lastAttempt?.delegationId && history.findLast(e=>e.kind==='answer_review' &&
       e.delegationId===lastAttempt.delegationId && (e.turn??1)===(lastAttempt.turn??1));
@@ -305,7 +316,7 @@ export async function catalog(routeList=routes,entries) {
       history.findLast(e => e.reason === 'paid_usage_reported' && Date.parse(e.time) > resetAt)?.time;
     const performance={};
     for (const kind of ['text','source','terminal','image','edit']) {
-      const recent=attempts.filter(e=>e.taskKind===kind).slice(-20);
+      const recent=routeOutcomes.filter(e=>e.taskKind===kind).slice(-20);
       const completed=recent.filter(e=>!e.error);
       const latestReviews=new Map();
       for(const review of reviewHistory) {
@@ -371,7 +382,7 @@ export async function capabilityReport({view='full'}={}) {
   }
   const discovered=await discoveredModelHistory(entries);
   return {observedAt:new Date(now).toISOString(),configuredProviders:groups.size,enabledRoutes:enabled.length,
-    readyRoutes,fallbackPolicy:await projectFallbackPolicy(),providers:Array.from(groups,([provider,models])=>({provider,models})),
+    readyRoutes,...await readFallbackPolicy(),providers:Array.from(groups,([provider,models])=>({provider,models})),
     ...(discovered?{discoveredModelHistory:discovered}:{})};
 }
 // Past results for exact OpenRouter free models that ran only through discovery (never a curated route). Read from
@@ -489,6 +500,7 @@ const jsonFile=/\.(?:json|jsonl|ndjson)$/i;
 const checkJsonTool=fn('check_json','Validate a complete supplied JSON file or every nonblank JSONL/NDJSON record locally. Returns the first parser error with its location when available.',{file:str},['file']);
 const jsFile=/\.[cm]?js$/i;
 const checkJsTool=fn('check_js','Check the supplied JavaScript snapshot with node --check. For .js, set mode when the project uses CommonJS. Default is module for .js and .mjs, commonjs for .cjs.',{file:str,mode:{type:'string',enum:['module','commonjs']}},['file']);
+const wholeFileRead = fn('read_file','Read the supplied short file in full with numbered lines.',{file:str},['file']);
 const functions = [
   fn('overview','Inspect distributed samples, symbols, errors and total line counts across the full file.',{file:str},['file']),
   fn('read_file','Read up to 80 numbered lines. Supply a one-based column to read a 1024-character window on one line. The result gives nextColumn when more text follows.',{file:str,line:{type:'integer',minimum:1},column:{type:'integer',minimum:1}},['file']),
@@ -647,6 +659,43 @@ function citedSourceLines(answer,{items,lineStarts}) {
   function linesFor(file) {
     if(!records.has(file)) records.set(file,items.get(file).split(/\r?\n/));
     return records.get(file);
+  }
+  if(files.length===1 && files[0]==='<terminal>') {
+    const file=files[0];
+    const lines=linesFor(file);
+    // A table row can differ from a physical line. Accept row citations only for
+    // transcripts where the parent explicitly numbered the corresponding records.
+    function addNumberedRow(line,offset) {
+      if(!Number.isSafeInteger(line) || line<1 || line>lines.length) return;
+      const label=/^\s*(\d+)(?:[.:)]?\s+|\s*\|)/.exec(lines[line-1]);
+      if(label && Number(label[1])===line) references.push({file,line,offset});
+    }
+    const jsonText=answer.trim().replace(/^\x60\x60\x60(?:json)?\s*([\s\S]*?)\s*\x60\x60\x60$/i,'$1');
+    if(jsonText.startsWith('{') || jsonText.startsWith('[')) {
+      let data;
+      try { data=JSON.parse(jsonText); } catch { /* Other citation formats still apply. */ }
+      for(const row of Array.isArray(data)?data:[data]) {
+        if(Array.isArray(row?.evidence)) {
+          for(const line of row.evidence) addNumberedRow(line,0);
+        }
+      }
+    }
+    const rowCitation=/\brows?\s+(\d+(?:(?:\s*[-–]\s*|,\s*(?:and\s+)?|\s+and\s+)\d+){0,5})\b/gi;
+    for(const match of answer.matchAll(rowCitation)) {
+      const expression=match[1];
+      const numbers=[...expression.matchAll(/\d+/g)];
+      let previous;
+      const rowNumbers=[];
+      for(const number of numbers) {
+        const value=Number(number[0]);
+        const range=previous && /[-–]/.test(expression.slice(previous.index+previous[0].length,number.index));
+        const start=range ? Number(previous[0])+1 : value;
+        if(!Number.isSafeInteger(value) || start<1 || start>value || value>lines.length) break;
+        for(let line=start;line<=value && rowNumbers.length<6;line++) rowNumbers.push(line);
+        previous=number;
+      }
+      for(const line of rowNumbers) addNumberedRow(line,match.index);
+    }
   }
   const multipleLogs=files.length>1 && files.every(isLog);
   if(multipleLogs) {
@@ -839,6 +888,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   if(hasJson) availableTools.push(checkJsonTool);
   const capture=items.get('<terminal>');
   const smallCapture=capture!==undefined && capture.length<=9000 && items.size===1 && !pictures.length && capture.split('\n').length<=80;
+  // A full read fits in one response. An overview can omit the only relevant line.
+  const singleText = filenames.length === 1 && /\.(?:txt|md)$/i.test(filenames[0]) && !pictures.length && !input.editFiles
+    ? items.get(filenames[0]) : undefined;
+  const readFirst = smallCapture || (singleText !== undefined && singleText.length <= 9000 && singleText.split('\n').length <= 80);
   let allowFollowUpTools=large || items.size>1 || hasJson || (capture!==undefined && !smallCapture);
   const instruction=visionOnly?'Answer only what was requested, inside the original image bounds. Ignore padding from rendering or resizing. Omit unrequested scenery.':
     selfContained?'Answer the self-contained question directly. State any information that is missing.':
@@ -888,7 +941,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const allowGroqRead=finalRound && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
-    const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
+    const roundTools=readyForEdit?[editTool]:readFirst && round===0 ? [wholeFileRead] : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
     if(isLocalRuntime(route.platform) && !pictures.length) {
@@ -1013,7 +1066,10 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
           receipt.proposedEdit={file,line,before,after};
           return `Proposed replacement for ${file}:${line}`;
         }
-        result=await tool(call.function.name,args,items,input.lineStarts);
+        // Some providers still emit optional offsets omitted from the first-round schema.
+        const readArgs = readFirst && round === 0 && call.function.name === 'read_file' ? {file: args.file} : args;
+        result=await tool(call.function.name,readArgs,items,input.lineStarts);
+        if(call.function.name==='overview' && !(direct && route.platform==='groq')) allowFollowUpTools=true;
         receipt.tools.push(call.function.name);
         if(items.has(args.file)) {
           receipt.targetedFiles??=[];
@@ -1039,18 +1095,21 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
   }
   throw Error('Worker round budget reached');
 }
-async function projectFallbackPolicy() {
-  const files=[path.join(process.env.SIDEKICK_ROOT??process.cwd(),'.sidekick','fallback-policy'),
-    path.join(os.homedir(),'.free-sidekick','fallback-policy')];
-  for(const file of files) {
+async function readFallbackPolicy() {
+  const files = [
+    ['project', path.join(process.env.SIDEKICK_ROOT ?? process.cwd(), '.sidekick', 'fallback-policy')],
+    ['user', path.join(os.homedir(), '.free-sidekick', 'fallback-policy')]
+  ];
+  for (const [fallbackPolicySource, file] of files) {
     try {
-      const value=(await readFile(file,'utf8')).trim();
-      return ['FreeOnly','AllowNative'].includes(value)?value:'invalid';
+      const value = (await readFile(file, 'utf8')).trim();
+      const fallbackPolicy = ['FreeOnly', 'AllowNative'].includes(value) ? value : 'invalid';
+      return {fallbackPolicy, fallbackPolicySource};
     } catch (error) {
-      if(error.code!=='ENOENT') return 'invalid';
+      if (error.code !== 'ENOENT') return {fallbackPolicy: 'invalid', fallbackPolicySource};
     }
   }
-  return 'unset';
+  return {fallbackPolicy: 'unset', fallbackPolicySource: 'unset'};
 }
 function withParentAction(result) {
   if (result.parentAction) return result;
@@ -1060,11 +1119,12 @@ function withParentAction(result) {
 export async function applyFallbackPolicy(result) {
   if (result?.status === 'unavailable') return withParentAction(result);
   if (result?.status !== 'native_fallback') return result;
-  const policy=await projectFallbackPolicy();
-  if (policy==='AllowNative' || policy==='unset') return {...result,fallbackPolicy:policy,
+  const settings=await readFallbackPolicy();
+  const policy=settings.fallbackPolicy;
+  if (policy==='AllowNative' || policy==='unset') return {...result,...settings,
     fallbackReason:'The host may launch a native child if the user permits host-plan usage.'};
-  return withParentAction({...result,status:'unavailable',fallbackPolicy:policy,
-    fallbackReason:policy==='FreeOnly'?'Configured policy requires free workers':'Unable to verify project fallback policy'});
+  return withParentAction({...result,status:'unavailable',...settings,
+    fallbackReason:policy==='FreeOnly'?'Configured policy requires free workers':'Unable to verify '+settings.fallbackPolicySource+' fallback policy'});
 }
 // The curated route for an exact OpenRouter model ID, if any.
 const curatedOpenRouter=candidate=>routes.find(route=>route.id===candidate.route && route.platform==='openrouter' && route.model===candidate.model)
@@ -1336,7 +1396,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         signal.throwIfAborted();
       }
       receipt.error=e.message;
-      receipt.reason=e.reason || (e.name==='TimeoutError'?'timeout':'worker_error');
+      receipt.reason=e.reason || (isTransientFetchFailure(e) ? 'transient_network' : e.name==='TimeoutError' ? 'timeout' : 'worker_error');
       if(receipt.reason==='rate_limited') {
         limitedProviders.add(r.platform);
         if(r.platform==='opencode' && !e.cooldown) {
@@ -1377,7 +1437,10 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
         if(taskKind==='terminal' || taskKind==='source') sourceLines=citedSourceLines(answer,items);
       } catch {}
       return {delegationId,name,status:'completed',served:{provider:r.platform,model:r.model},switched:attempts.length>1,
-        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),attempts};
+        answer,...(proposedEdit?{proposedEdit}:{}),...(sourceLines.length?{sourceLines}:{}),
+        ...(sourceLines.some(line=>isLog(line.file) && line.file!==sourceLines[0].file) && files.every(isLog) && {
+          verificationHint:'Minions copied sourceLines from the supplied logs. To verify totals or exclusions, search each log for all matching records, check that the search was complete, and recompute from those matches. Read surrounding lines where interpretation is unclear.'
+        }),attempts};
     }
   }
   const sizedOut=attempts.filter(a=>a.reason==='context_too_large').length;

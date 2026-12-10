@@ -1,0 +1,174 @@
+{
+  "source": "https://huggingface.co/datasets/google-research-datasets/paws",
+  "config": "labeled_final",
+  "split": "test",
+  "offset": 1793,
+  "length": 24,
+  "task": "For each pair, decide whether both sentences express the same meaning. Return a JSON object with exactly one entry per ID: 1 for equivalent, 0 for a change in meaning. No explanation.",
+  "rows": [
+    {
+      "id": 1794,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1795,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1796,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1797,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1798,
+      "label": 0,
+      "sameWordMultiset": true
+    },
+    {
+      "id": 1799,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1800,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1801,
+      "label": 1,
+      "sameWordMultiset": true
+    },
+    {
+      "id": 1802,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1803,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1804,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1805,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1806,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1807,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1808,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1809,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1810,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1811,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1812,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1813,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1814,
+      "label": 1,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1815,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1816,
+      "label": 0,
+      "sameWordMultiset": false
+    },
+    {
+      "id": 1817,
+      "label": 1,
+      "sameWordMultiset": false
+    }
+  ],
+  "batches": [
+    {
+      "ids": [
+        1794,
+        1795,
+        1796,
+        1797,
+        1798,
+        1799,
+        1800,
+        1801,
+        1802,
+        1803,
+        1804,
+        1805
+      ],
+      "answer": "```json\n{\n  \"1794\": 1,\n  \"1795\": 0,\n  \"1796\": 1,\n  \"1797\": 1,\n  \"1798\": 0,\n  \"1799\": 0,\n  \"1800\": 1,\n  \"1801\": 1,\n  \"1802\": 1,\n  \"1803\": 0,\n  \"1804\": 1,\n  \"1805\": 0\n}\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1323,
+      "outputTokens": 157
+    },
+    {
+      "ids": [
+        1806,
+        1807,
+        1808,
+        1809,
+        1810,
+        1811,
+        1812,
+        1813,
+        1814,
+        1815,
+        1816,
+        1817
+      ],
+      "answer": "```json\n{\n  \"1806\": 0,\n  \"1807\": 0,\n  \"1808\": 1,\n  \"1809\": 1,\n  \"1810\": 1,\n  \"1811\": 1,\n  \"1812\": 0,\n  \"1813\": 1,\n  \"1814\": 1,\n  \"1815\": 0,\n  \"1816\": 0,\n  \"1817\": 0\n}\n```",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1389,
+      "outputTokens": 157
+    }
+  ]
+}

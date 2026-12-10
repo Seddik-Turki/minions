@@ -1,0 +1,20 @@
+{
+  "upstream": "https://github.com/python/cpython/tree/v3.13.0/Lib",
+  "sha256": {
+    "textwrap.py": "26836f5c17cdb4ffdeaff1a5146ed61a262aa410bdf3ad204e2bd0792f010d5e",
+    "test_textwrap.py": "72e5da91dbb14d19811eb3daf529abe62e7ccbab3bc3bb313fbe3cd08f4e9a0f"
+  },
+  "task": "For each independent change to CPython textwrap, select one existing test from the supplied names to run first. Return a JSON object mapping A,B,C,D,E to exact Class.test_method strings.",
+  "input": "A Expand tabs using the default tab width regardless of configuration.\nB Treat hyphens as word separators even when the caller disables this.\nC Leave single spaces between sentences even when extra spacing is requested.\nD Keep trailing whitespace chunks at line boundaries when wrapping.\nE Leave embedded whitespace characters untouched during the replacement pass.\nAvailable tests:\nWrapTestCase.test_simple\nWrapTestCase.test_empty_string\nWrapTestCase.test_empty_string_with_initial_indent\nWrapTestCase.test_whitespace\nWrapTestCase.test_fix_sentence_endings\nWrapTestCase.test_wrap_short\nWrapTestCase.test_wrap_short_1line\nWrapTestCase.test_hyphenated\nWrapTestCase.test_hyphenated_numbers\nWrapTestCase.test_em_dash\nWrapTestCase.test_unix_options\nWrapTestCase.test_funky_hyphens\nWrapTestCase.test_punct_hyphens\nWrapTestCase.test_funky_parens\nWrapTestCase.test_drop_whitespace_false\nWrapTestCase.test_drop_whitespace_false_whitespace_only\nWrapTestCase.test_drop_whitespace_false_whitespace_only_with_indent\nWrapTestCase.test_drop_whitespace_whitespace_only\nWrapTestCase.test_drop_whitespace_leading_whitespace\nWrapTestCase.test_drop_whitespace_whitespace_line\nWrapTestCase.test_drop_whitespace_whitespace_only_with_indent\nWrapTestCase.test_drop_whitespace_whitespace_indent\nWrapTestCase.test_split\nWrapTestCase.test_break_on_hyphens\nWrapTestCase.test_bad_width\nWrapTestCase.test_no_split_at_umlaut\nWrapTestCase.test_umlaut_followed_by_dash\nWrapTestCase.test_non_breaking_space\nWrapTestCase.test_narrow_non_breaking_space\nMaxLinesTestCase.test_simple\nMaxLinesTestCase.test_spaces\nMaxLinesTestCase.test_placeholder\nMaxLinesTestCase.test_placeholder_backtrack\nLongWordTestCase .test_break_long\nLongWordTestCase .test_nobreak_long\nLongWordTestCase .test_max_lines_long\nLongWordWithHyphensTestCase.test_break_long_words_on_hyphen\nLongWordWithHyphensTestCase.test_break_long_words_not_on_hyphen\nLongWordWithHyphensTestCase.test_break_on_hyphen_but_not_long_words\nLongWordWithHyphensTestCase.test_do_not_break_long_words_or_on_hyphens\nIndentTestCases.test_fill\nIndentTestCases.test_initial_indent\nIndentTestCases.test_subsequent_indent\nDedentTestCase.test_dedent_nomargin\nDedentTestCase.test_dedent_even\nDedentTestCase.test_dedent_uneven\nDedentTestCase.test_dedent_declining\nDedentTestCase.test_dedent_preserve_internal_tabs\nDedentTestCase.test_dedent_preserve_margin_tabs\nIndentTestCase.test_indent_nomargin_default\nIndentTestCase.test_indent_nomargin_explicit_default\nIndentTestCase.test_indent_nomargin_all_lines\nIndentTestCase.test_indent_no_lines\nIndentTestCase.test_roundtrip_spaces\nIndentTestCase.test_roundtrip_tabs\nIndentTestCase.test_roundtrip_mixed\nIndentTestCase.test_indent_default\nIndentTestCase.test_indent_explicit_default\nIndentTestCase.test_indent_all_lines\nIndentTestCase.test_indent_empty_lines\nShortenTestCase.test_simple\nShortenTestCase.test_placeholder\nShortenTestCase.test_empty_string\nShortenTestCase.test_whitespace\nShortenTestCase.test_width_too_small_for_placeholder\nShortenTestCase.test_first_word_too_long_but_placeholder_fits",
+  "picks": {
+    "A": "DedentTestCase.test_dedent_preserve_internal_tabs",
+    "B": "WrapTestCase.test_break_on_hyphens",
+    "C": "WrapTestCase.test_fix_sentence_endings",
+    "D": "WrapTestCase.test_drop_whitespace_false",
+    "E": "DedentTestCase.test_dedent_preserve_internal_tabs"
+  },
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "inputTokens": 1706,
+  "outputTokens": 121
+}

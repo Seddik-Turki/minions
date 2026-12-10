@@ -1,0 +1,85 @@
+{
+  "dataset": "csv-spectrum@2.0.0",
+  "source": "https://registry.npmjs.org/csv-spectrum/-/csv-spectrum-2.0.0.tgz",
+  "prompt": "Reconstruct all CSV files as header-keyed JSON records. Return only one JSON object keyed by the supplied IDs, each value an array of records. All cells are strings. Preserve embedded CRLF, LF, empty fields and UTF-8. Use conventional comma-separated CSV quoting.",
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "requests": 2,
+  "inputTokens": 1034,
+  "outputTokens": 842,
+  "fixtures": [
+    {
+      "id": "f1",
+      "file": "comma_in_quotes.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f2",
+      "file": "empty_crlf.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f3",
+      "file": "empty.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f4",
+      "file": "escaped_quotes.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f5",
+      "file": "json.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f6",
+      "file": "location_coordinates.csv",
+      "pythonMatchesPublished": false,
+      "workerMatchesPublished": false
+    },
+    {
+      "id": "f7",
+      "file": "newlines_crlf.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f8",
+      "file": "newlines.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f9",
+      "file": "quotes_and_newlines.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f10",
+      "file": "simple_crlf.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f11",
+      "file": "simple.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    },
+    {
+      "id": "f12",
+      "file": "utf8.csv",
+      "pythonMatchesPublished": true,
+      "workerMatchesPublished": true
+    }
+  ],
+  "limitations": "Fixture-level scores from one batch. The location_coordinates reference is an object and gives a phone number different from its CSV. Both returned the input number. The worker also omitted two characters in its coordinate string."
+}

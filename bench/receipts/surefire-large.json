@@ -1,0 +1,81 @@
+{
+  "fixture": "../fixtures/surefire-large.xml",
+  "selectedLines": [
+    "81 | <testcase classname=\"Cache\" name=\"load\"><flakyError message=\"timeout\"/><flakyFailure message=\"empty\"/></testcase>",
+    "266 | <testcase classname=\"Disk\" name=\"load\"><error message=\"denied\"/><rerunFailure message=\"empty\"/></testcase>",
+    "320 | <testcase classname=\"Archive\" name=\"save\"><skipped/></testcase>",
+    "453 | <testcase classname=\"Index\" name=\"save\"><failure message=\"wrong key\"/><rerunError message=\"timeout\"/></testcase>"
+  ],
+  "expected": [
+    [
+      "Cache.load",
+      "flaky pass",
+      81
+    ],
+    [
+      "Disk.load",
+      "error",
+      266
+    ],
+    [
+      "Archive.save",
+      "skipped",
+      320
+    ],
+    [
+      "Index.save",
+      "failure",
+      453
+    ]
+  ],
+  "runs": [
+    {
+      "input": "full XML file",
+      "prompt": "Find every persistent failure, persistent error, flaky pass and skip. Return rows class.method | status (failure/error/flaky pass/skipped) | original XML line, opening testsuite is line 1. Omit clean passes.",
+      "route": "sidekick-gemini-lite",
+      "requests": 8,
+      "inputTokens": 18442,
+      "outputTokens": 251,
+      "tools": [
+        "overview",
+        "search_text",
+        "search_text",
+        "search_text",
+        "search_text",
+        "search_text",
+        "search_text"
+      ],
+      "answer": "Disk.load | error | 266\nArchive.save | skipped | 320\nIndex.save | failure | 453",
+      "correctStatuses": 3,
+      "correctLineNumbers": 3
+    },
+    {
+      "input": "four selected lines prefixed with original line and pipe",
+      "prompt": "Find every persistent failure, persistent error, flaky pass and skip. Return rows class.method | status (failure/error/flaky pass/skipped) | original XML line, opening testsuite is line 1. Omit clean passes.",
+      "route": "sidekick-gemini-lite",
+      "requests": 2,
+      "inputTokens": 766,
+      "outputTokens": 58,
+      "tools": [
+        "read_file"
+      ],
+      "answer": "Cache.load | flaky pass | 1\nDisk.load | error | 2\nArchive.save | skipped | 3\nIndex.save | failure | 4",
+      "correctStatuses": 4,
+      "correctLineNumbers": 0
+    },
+    {
+      "input": "single JSON array of four {originalXmlLine,xml} records",
+      "prompt": "Find every persistent failure, persistent error, flaky pass and skip. Return rows class.method | status (failure/error/flaky pass/skipped) | original XML line, opening testsuite is line 1. Omit clean passes. Copy the originalXmlLine field verbatim for each citation.",
+      "route": "sidekick-gemini-lite",
+      "requests": 2,
+      "inputTokens": 868,
+      "outputTokens": 157,
+      "tools": [
+        "read_file"
+      ],
+      "answer": "Cache.load | flaky pass | <testcase classname=\"Cache\" name=\"load\"><flakyError message=\"timeout\"/><flakyFailure message=\"empty\"/></testcase>\nDisk.load | failure | <testcase classname=\"Disk\" name=\"load\"><error message=\"denied\"/><rerunFailure message=\"empty\"/></testcase>\nArchive.save | skipped | <testcase classname=\"Archive\" name=\"save\"><skipped/></testcase>\nIndex.save | error | <testcase classname=\"Index\" name=\"save\"><failure message=\"wrong key\"/><rerunError message=\"timeout\"/></testcase>",
+      "correctStatuses": 2,
+      "correctLineNumbers": 0
+    }
+  ]
+}

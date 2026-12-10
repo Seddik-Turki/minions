@@ -1,0 +1,99 @@
+{
+  "version": "2.1.332 (Claude Code)",
+  "question": "What is the recorded status of zero-based batch 7? Read the supplied URI from MCP server minions. Reply with the status word only.",
+  "expected": "unavailable",
+  "uris": [
+    "sidekick://guides/receipts/banking-worker-holdout.json",
+    "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7%2Fstatus"
+  ],
+  "runs": [
+    {
+      "arm": "full",
+      "bytes": 22048,
+      "answer": "unavailable",
+      "turns": 3,
+      "input": 8,
+      "cacheRead": 10112,
+      "cacheWrite": 14811,
+      "output": 168,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 5968,
+      "totalInput": 24931,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json"
+      ]
+    },
+    {
+      "arm": "field",
+      "bytes": 13,
+      "answer": "unavailable",
+      "turns": 3,
+      "input": 8,
+      "cacheRead": 11848,
+      "cacheWrite": 1520,
+      "output": 189,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 3482,
+      "totalInput": 13376,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7%2Fstatus"
+      ]
+    },
+    {
+      "arm": "field",
+      "bytes": 13,
+      "answer": "unavailable",
+      "turns": 3,
+      "input": 8,
+      "cacheRead": 13368,
+      "cacheWrite": 0,
+      "output": 189,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 11025,
+      "totalInput": 13376,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7%2Fstatus"
+      ]
+    },
+    {
+      "arm": "full",
+      "bytes": 22048,
+      "answer": "unavailable",
+      "turns": 3,
+      "input": 8,
+      "cacheRead": 24923,
+      "cacheWrite": 0,
+      "output": 168,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 7314,
+      "totalInput": 24931,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json"
+      ]
+    }
+  ]
+}

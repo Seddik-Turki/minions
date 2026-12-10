@@ -1,0 +1,239 @@
+{
+  "task": "For each observed Python call decide whether it binds to the AFTER signature. Return a JSON array of [id, \"binds\" or \"breaks\"] pairs. Judge argument binding only.",
+  "inventory": [
+    {
+      "id": "C01",
+      "before": "(x, y=0)",
+      "after": "(x, *, y=0)",
+      "args": [
+        3,
+        4
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": "C02",
+      "before": "(x, y=0)",
+      "after": "(x, *, y=0)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "y": 4
+      }
+    },
+    {
+      "id": "C03",
+      "before": "(item, **kw)",
+      "after": "(item, /, **kw)",
+      "args": [],
+      "kwargs": {
+        "item": 3
+      }
+    },
+    {
+      "id": "C04",
+      "before": "(item, **kw)",
+      "after": "(item, /, **kw)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "tag": 4
+      }
+    },
+    {
+      "id": "C05",
+      "before": "(x, timeout=5)",
+      "after": "(x, limit=5, **kw)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "timeout": 4
+      }
+    },
+    {
+      "id": "C06",
+      "before": "(x, timeout=5)",
+      "after": "(x, limit=5, **kw)",
+      "args": [
+        3,
+        4
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": "C07",
+      "before": "(x, *rest)",
+      "after": "(x, extra=0)",
+      "args": [
+        3,
+        4,
+        5
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": "C08",
+      "before": "(x, *rest)",
+      "after": "(x, extra=0)",
+      "args": [
+        3,
+        4
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": "C09",
+      "before": "(*, x=0, y=0)",
+      "after": "(*, x, y=0)",
+      "args": [],
+      "kwargs": {
+        "y": 4
+      }
+    },
+    {
+      "id": "C10",
+      "before": "(*, x=0, y=0)",
+      "after": "(*, x, y=0)",
+      "args": [],
+      "kwargs": {
+        "x": 3
+      }
+    },
+    {
+      "id": "C11",
+      "before": "(x, /, **kw)",
+      "after": "(x, **kw)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "x": 4
+      }
+    },
+    {
+      "id": "C12",
+      "before": "(x, /, **kw)",
+      "after": "(x, **kw)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "tag": 4
+      }
+    },
+    {
+      "id": "C13",
+      "before": "(a, b=0)",
+      "after": "(b, a=0)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "b": 4
+      }
+    },
+    {
+      "id": "C14",
+      "before": "(a, b=0)",
+      "after": "(b, a=0)",
+      "args": [
+        3,
+        4
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": "C15",
+      "before": "(x, *, retries=1)",
+      "after": "(x, *, attempts=1)",
+      "args": [
+        3
+      ],
+      "kwargs": {
+        "retries": 4
+      }
+    },
+    {
+      "id": "C16",
+      "before": "(x, *, retries=1)",
+      "after": "(x, *, attempts=1)",
+      "args": [
+        3
+      ],
+      "kwargs": {}
+    }
+  ],
+  "pairs": [
+    [
+      "C01",
+      "breaks"
+    ],
+    [
+      "C02",
+      "binds"
+    ],
+    [
+      "C03",
+      "breaks"
+    ],
+    [
+      "C04",
+      "binds"
+    ],
+    [
+      "C05",
+      "breaks"
+    ],
+    [
+      "C06",
+      "breaks"
+    ],
+    [
+      "C07",
+      "breaks"
+    ],
+    [
+      "C08",
+      "breaks"
+    ],
+    [
+      "C09",
+      "breaks"
+    ],
+    [
+      "C10",
+      "binds"
+    ],
+    [
+      "C11",
+      "breaks"
+    ],
+    [
+      "C12",
+      "binds"
+    ],
+    [
+      "C13",
+      "breaks"
+    ],
+    [
+      "C14",
+      "breaks"
+    ],
+    [
+      "C15",
+      "breaks"
+    ],
+    [
+      "C16",
+      "binds"
+    ]
+  ],
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "inputTokens": 1265,
+  "outputTokens": 191
+}

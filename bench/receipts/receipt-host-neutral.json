@@ -1,0 +1,111 @@
+{
+  "version": "2.1.332 (Claude Code)",
+  "question": "What is the recorded status of zero-based batch 7? Use MCP server minions. Reply with the status word only.",
+  "note": "A Minions receipt URI returns the full JSON. Append /outline for its size and top-level fields. Append /value/ and a percent-encoded JSON Pointer to read an individual field.",
+  "startingUri": "sidekick://guides/receipts/banking-worker-holdout.json",
+  "expected": "unavailable",
+  "runs": [
+    {
+      "arm": "plain",
+      "answer": "unavailable",
+      "turns": 3,
+      "input": 8,
+      "cacheRead": 10142,
+      "cacheWrite": 14826,
+      "output": 168,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 3732,
+      "totalInput": 24976,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json"
+      ],
+      "successfulReads": [
+        "sidekick://guides/receipts/banking-worker-holdout.json"
+      ]
+    },
+    {
+      "arm": "project-note",
+      "answer": "unavailable",
+      "turns": 4,
+      "input": 10,
+      "cacheRead": 15500,
+      "cacheWrite": 3996,
+      "output": 318,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 12301,
+      "totalInput": 19506,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json/outline",
+        "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7"
+      ],
+      "successfulReads": [
+        "sidekick://guides/receipts/banking-worker-holdout.json/outline",
+        "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7"
+      ]
+    },
+    {
+      "arm": "project-note",
+      "answer": "unavailable",
+      "turns": 4,
+      "input": 10,
+      "cacheRead": 18700,
+      "cacheWrite": 772,
+      "output": 306,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 7638,
+      "totalInput": 19482,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json/outline",
+        "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7"
+      ],
+      "successfulReads": [
+        "sidekick://guides/receipts/banking-worker-holdout.json/outline",
+        "sidekick://guides/receipts/banking-worker-holdout.json/value/%2Fbatches%2F7"
+      ]
+    },
+    {
+      "arm": "plain",
+      "answer": "unavailable",
+      "turns": 3,
+      "input": 8,
+      "cacheRead": 24968,
+      "cacheWrite": 0,
+      "output": 168,
+      "model": [
+        "claude-sonnet-5-5"
+      ],
+      "durationMs": 3326,
+      "totalInput": 24976,
+      "tools": [
+        "ToolSearch",
+        "ReadMcpResourceTool"
+      ],
+      "readUris": [
+        "sidekick://guides/receipts/banking-worker-holdout.json"
+      ],
+      "successfulReads": [
+        "sidekick://guides/receipts/banking-worker-holdout.json"
+      ]
+    }
+  ]
+}

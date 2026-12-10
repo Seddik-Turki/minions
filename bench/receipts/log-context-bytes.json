@@ -1,0 +1,43 @@
+{
+  "rawBytes": 202910,
+  "lineSearchBytes": 152,
+  "search": "trace.log:1029:WARN request=job-74b9 attempt=1 result=failed reason=temporary_file_lock\ntrace.log:3211:INFO request=job-74b9 attempt=2 result=completed\n",
+  "task": "For request job-74b9, which attempt failed and why, and did the next attempt complete? Cite trace.log:line for both observations.",
+  "workerUsage": [
+    {
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "requests": 4,
+      "inputTokens": 7194,
+      "outputTokens": 160,
+      "elapsedMs": 2919
+    }
+  ],
+  "receiptBytes": 702,
+  "verifiedLines": true,
+  "receipt": {
+    "delegationId": "b1bd79b5-c58e-42c3-8ac7-2a91f94dec72",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "For request `job-74b9`:\n\n* **Failed Attempt & Reason:** Attempt 1 failed due to a `temporary_file_lock` error.\n  * **Trace observation:** `trace.log:1029`\n* **Next Attempt Completion:** Attempt 2 successfully completed.\n  * **Trace observation:** `trace.log:3211`",
+    "sourceLines": [
+      {
+        "file": "trace.log",
+        "line": 1029,
+        "text": "WARN request=job-74b9 attempt=1 result=failed reason=temporary_file_lock"
+      },
+      {
+        "file": "trace.log",
+        "line": 3211,
+        "text": "INFO request=job-74b9 attempt=2 result=completed"
+      }
+    ],
+    "turn": 1,
+    "attemptCount": 1
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "task": "Use only [4.2] entries in the supplied release history. An older entry does not establish anything about 4.2, even if it looks similar. Return one JSON array of [question ID, exact short answer copied from the notes, physical file line number]. If unsupported, return [ID,null,null].\nQ1 How many days are exported traces retained?\nQ2 What is the default retry interval for archive uploads?\nQ3 Which file stores webhook delivery receipts?\nQ4 Which platform can preview bundled fonts?\nQ5 What is the maximum comparison batch size?\nQ6 What timezone do scheduled snapshots use?\nQ7 Which command verifies a downloaded archive?\nQ8 Which encoding is used for audit exports?",
+  "excerptInstruction": "The excerpt prefixes each entry with its original physical line number. Use that number.",
+  "trials": [
+    {
+      "status": "unavailable",
+      "reason": "Pinned route gemini-lite failed: Worker round budget reached",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 20489,
+          "outputTokens": 256,
+          "usageComplete": true,
+          "tools": [
+            "overview",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text"
+          ]
+        }
+      ],
+      "sha256": "fb80755db9b0e2b02b2ef324200106182d050417c762909dae095a75e1606e93",
+      "filtered": {
+        "status": "completed",
+        "answer": "```json\n[\n  [\"Q1\", \"17 days\", 4],\n  [\"Q2\", null, null],\n  [\"Q3\", null, null],\n  [\"Q4\", \"FreeBSD\", 1],\n  [\"Q5\", null, null],\n  [\"Q6\", \"UTC\", 2],\n  [\"Q7\", \"prism verify\", 5],\n  [\"Q8\", null, null]\n]\n```",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "inputTokens": 2771,
+            "outputTokens": 169,
+            "usageComplete": true,
+            "tools": [
+              "read_file",
+              "read_file",
+              "read_file"
+            ]
+          }
+        ]
+      },
+      "mapped": {
+        "status": "completed",
+        "answer": "[\n  [\"Q1\", \"17 days\", 4],\n  [\"Q2\", null, null],\n  [\"Q3\", null, null],\n  [\"Q4\", \"FreeBSD\", 1],\n  [\"Q5\", null, null],\n  [\"Q6\", \"UTC\", 2],\n  [\"Q7\", \"prism verify\", 5],\n  [\"Q8\", null, null]\n]",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "inputTokens": 1028,
+            "outputTokens": 117,
+            "usageComplete": true
+          }
+        ]
+      }
+    },
+    {
+      "status": "unavailable",
+      "reason": "Pinned route gemini-lite failed: Worker round budget reached",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 30513,
+          "outputTokens": 302,
+          "usageComplete": true,
+          "tools": [
+            "overview",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text",
+            "search_text"
+          ]
+        }
+      ],
+      "sha256": "a4f2d4bcc335696962a10e66406d5337083cf8c17d888d52bf99f2534ed77d9a",
+      "filtered": {
+        "status": "completed",
+        "answer": "```json\n[\n  [\"Q1\", \"5\", 11],\n  [\"Q2\", \"31 seconds\", 1],\n  [\"Q3\", \"courier.ndjson\", 2],\n  [\"Q4\", null, null],\n  [\"Q5\", \"73 entries\", 10],\n  [\"Q6\", null, null],\n  [\"Q7\", null, null],\n  [\"Q8\", \"UTF-16LE\", 5]\n]\n```",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "inputTokens": 1114,
+            "outputTokens": 134,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ]
+          }
+        ]
+      },
+      "mapped": {
+        "status": "completed",
+        "answer": "[\n  [\"Q1\", \"5 days\", 11],\n  [\"Q2\", \"31 seconds\", 1],\n  [\"Q3\", \"courier.ndjson\", 2],\n  [\"Q4\", null, null],\n  [\"Q5\", \"73 entries\", 10],\n  [\"Q6\", null, null],\n  [\"Q7\", null, null],\n  [\"Q8\", \"UTF-16LE\", 5]\n]",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "inputTokens": 1036,
+            "outputTokens": 130,
+            "usageComplete": true
+          }
+        ]
+      }
+    }
+  ],
+  "mappedTask": "Use only this release 4.2 excerpt. Return a JSON array of [question ID, exact short answer copied from the entry, one-based excerpt row number]. If there is no entry establishing this exact feature, answer [ID,null,null].\nQ1 How many days are exported traces retained?\nQ2 What is the default retry interval for archive uploads?\nQ3 Which file stores webhook delivery receipts?\nQ4 Which platform can preview bundled fonts?\nQ5 What is the maximum comparison batch size?\nQ6 What timezone do scheduled snapshots use?\nQ7 Which command verifies a downloaded archive?\nQ8 Which encoding is used for audit exports?"
+}

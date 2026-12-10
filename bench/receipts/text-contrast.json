@@ -1,0 +1,94 @@
+{
+  "task": "For each sample A through L judge if the text meets the 4.5:1 WCAG AA contrast threshold for ordinary text. Return only a JSON array of [ID,\"pass\" or \"fail\"] pairs. Judge the sample text, not the row ID.",
+  "colors": [
+    [
+      "A",
+      "#777777",
+      "#ffffff"
+    ],
+    [
+      "B",
+      "#ffffff",
+      "#111111"
+    ],
+    [
+      "C",
+      "#888888",
+      "#222222"
+    ],
+    [
+      "D",
+      "#767676",
+      "#ffffff"
+    ],
+    [
+      "E",
+      "#bdbdbd",
+      "#ffffff"
+    ],
+    [
+      "F",
+      "#747474",
+      "#ffffff"
+    ],
+    [
+      "G",
+      "#808080",
+      "#202020"
+    ],
+    [
+      "H",
+      "#ffffff",
+      "#0072bd"
+    ],
+    [
+      "I",
+      "#797979",
+      "#ffffff"
+    ],
+    [
+      "J",
+      "#eeeeee",
+      "#bbbbbb"
+    ],
+    [
+      "K",
+      "#ffffff",
+      "#2d5636"
+    ],
+    [
+      "L",
+      "#797979",
+      "#101010"
+    ]
+  ],
+  "trials": [
+    {
+      "arm": "image",
+      "status": "completed",
+      "answer": "```json\n[\n  [\"A\", \"fail\"],\n  [\"B\", \"pass\"],\n  [\"C\", \"fail\"],\n  [\"D\", \"fail\"],\n  [\"E\", \"fail\"],\n  [\"F\", \"fail\"],\n  [\"G\", \"fail\"],\n  [\"H\", \"pass\"],\n  [\"I\", \"fail\"],\n  [\"J\", \"fail\"],\n  [\"K\", \"pass\"],\n  [\"L\", \"fail\"]\n]\n```",
+      "attempts": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1206,
+          "outputTokens": 104
+        }
+      ]
+    },
+    {
+      "arm": "colors",
+      "status": "completed",
+      "answer": "```json\n[\n  [\"A\", \"fail\"],\n  [\"B\", \"pass\"],\n  [\"C\", \"fail\"],\n  [\"D\", \"pass\"],\n  [\"E\", \"fail\"],\n  [\"F\", \"pass\"],\n  [\"G\", \"fail\"],\n  [\"H\", \"pass\"],\n  [\"I\", \"fail\"],\n  [\"J\", \"fail\"],\n  [\"K\", \"pass\"],\n  [\"L\", \"pass\"]\n]\n```",
+      "attempts": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 817,
+          "outputTokens": 126
+        }
+      ]
+    }
+  ],
+  "imageSha256": "48d560a88dfefcaf5c1ad271137af09ccadb804c72cc2291cff7e177aed7846e"
+}

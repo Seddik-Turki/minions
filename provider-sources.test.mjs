@@ -1,0 +1,178 @@
+// Recorded public free-tier lists used by the provider-sources feature. These checks run offline against the
+// pinned fixtures in bench/fixtures/provider-sources/ and guard what the adapters may rely on: provenance,
+// licenses, structure, freshness markers and the known disagreements with Minions' own provider records.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync, readdirSync} from 'node:fs';
+
+const dir = new URL('./bench/fixtures/provider-sources/', import.meta.url);
+const read = name => readFileSync(new URL(name, dir));
+const manifest = JSON.parse(read('sources.json'));
+const data = id => JSON.parse(read(manifest.sources.find(s => s.id === id).file));
+const ours = JSON.parse(readFileSync(new URL('./providers.json', import.meta.url), 'utf8'));
+
+test('every recorded source is pinned to a commit, hashed and accompanied by its license', () => {
+  assert.equal(manifest.sources.length, 3);
+  const listed = new Set(['sources.json']);
+  for (const source of manifest.sources) {
+    assert.match(source.repository, /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/, source.id);
+    assert.match(source.commit, /^[0-9a-f]{40}$/, source.id);
+    assert.ok(!Number.isNaN(Date.parse(source.committedAt)), source.id);
+    assert.equal(createHash('sha256').update(read(source.file)).digest('hex'), source.sha256, source.file + ' changed after recording');
+    const license = read(source.licenseFile).toString('utf8');
+    if (source.license === 'MIT') assert.match(license, /^MIT License\s/, source.id);
+    else if (source.license === 'CC0-1.0') assert.match(license, /^Creative Commons Legal Code\s[\s\S]*CC0 1\.0 Universal/, source.id);
+    else assert.fail('unexpected license ' + source.license);
+    for (const field of ['freshness', 'structure', 'omission']) assert.ok(source[field]?.length > 20, source.id + ' ' + field);
+    listed.add(source.file).add(source.licenseFile);
+  }
+  assert.deepEqual(readdirSync(dir).sort(), [...listed].sort(), 'every fixture file is described in sources.json');
+  assert.ok(manifest.retired.some(r => r.id.startsWith('cheahjs') && /404/.test(r.result)), 'the vanished list stays on record');
+});
+
+test('free-llm-api-hub keeps per-provider verification dates and marks unconfirmed values as unverified', () => {
+  const hub = data('free-llm-api-hub');
+  assert.equal(hub.providers.length, 9);
+  assert.match(hub.last_verified_note, /"?unverified"?/);
+  for (const provider of hub.providers) {
+    assert.match(provider.id, /^[a-z0-9-]+$/);
+    assert.match(provider.last_verified, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok([true, false, 'unverified'].includes(provider.card_required), provider.id + ' card_required');
+    assert.ok(Array.isArray(provider.models) && provider.models.every(m => typeof m.id === 'string'), provider.id);
+    assert.ok(provider.sources.every(url => url.startsWith('https://')), provider.id);
+  }
+  // Mixed types are real: an adapter must map the string to unknown, never to true or false.
+  const cards = new Set(hub.providers.map(p => typeof p.card_required));
+  assert.deepEqual([...cards].sort(), ['boolean', 'string']);
+  // All dates equal the single day of commits: the list is stale as of the recording.
+  assert.deepEqual([...new Set(hub.providers.map(p => p.last_verified))], ['2026-09-25']);
+});
+
+test('mnfst data.json lists per-model rate limits as free text and publishes no number as an em dash', () => {
+  const mnfst = data('mnfst');
+  assert.match(mnfst.lastUpdated, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(mnfst.providers.length, 16);
+  assert.deepEqual([...new Set(mnfst.providers.map(p => p.category))].sort(), ['inference_provider', 'provider_api']);
+  const limits = mnfst.providers.flatMap(p => p.models.map(m => m.rateLimit));
+  assert.ok(limits.every(limit => typeof limit === 'string' && limit.length > 0));
+  assert.ok(limits.includes('—'), 'an em dash marks an unpublished limit');
+  assert.ok(mnfst.footnotes.every(note => Number.isInteger(note.id) && typeof note.text === 'string'));
+  const referenced = mnfst.providers.map(p => p.footnoteRef).filter(ref => ref !== null && ref !== undefined);
+  assert.ok(referenced.every(ref => mnfst.footnotes.some(note => note.id === ref)), 'every footnote reference resolves');
+});
+
+test('open-free-llm-api status.json carries catalog dates and a summary consistent with its rows', () => {
+  const status = data('open-free-llm-api');
+  assert.equal(status.catalog_updated_at, '2026-12-01');
+  assert.equal(status.providers.length, status.summary.total_providers);
+  assert.equal(status.providers.reduce((sum, p) => sum + p.free_models_count, 0), status.summary.total_free_models);
+  const byStatus = status.providers.reduce((counts, p) => ({...counts, [p.status]: (counts[p.status] ?? 0) + 1}), {});
+  assert.equal(byStatus.Operational ?? 0, status.summary.operational);
+  // Real rows an adapter must tolerate: an empty base URL and a slug that is not URL-safe.
+  assert.deepEqual(status.providers.filter(p => !p.base_url).map(p => p.slug).sort(), ['cline', 'perch-ai']);
+  assert.deepEqual(status.providers.filter(p => !/^[a-z0-9-]+$/.test(p.slug)).map(p => p.slug), ['grok-(xai)']);
+  assert.ok(status.providers.every(p => !p.base_url || p.base_url.startsWith('https://')));
+});
+
+test('the recorded conflicts with Minions provider records are present in both places', () => {
+  const lookup = {
+    'free-llm-api-hub': (provider) => data('free-llm-api-hub').providers.find(p => p.id.includes(provider === 'gemini' ? 'google' : provider)),
+    mnfst: (provider) => data('mnfst').providers.find(p => p.name.toLowerCase().includes(provider)),
+    'open-free-llm-api': (provider) => data('open-free-llm-api').providers.find(p => p.slug.includes(provider === 'gemini' ? 'google' : provider))
+  };
+  assert.equal(manifest.expectedConflicts.length, 4);
+  for (const conflict of manifest.expectedConflicts) {
+    const row = lookup[conflict.source](conflict.provider);
+    assert.ok(row, conflict.provider + ' is listed by ' + conflict.source);
+    const text = JSON.stringify(row);
+    const fragment = {mistral: '$10 observed on a Free account', groq: '200,000 TPD', gemini: '500 RPD', nvidia: '40 RPM'}[conflict.provider];
+    assert.ok(text.includes(fragment), conflict.provider + ': ' + fragment);
+    assert.ok(ours.some(p => p.id === conflict.provider), conflict.provider + ' is a Minions provider');
+  }
+  // What the sources add that Minions lacks today: a daily token cap for Groq.
+  assert.doesNotMatch(ours.find(p => p.id === 'groq').freeTier, /TPD|tokens\/day|tokens per day/i);
+  // And where Minions' own observation differs: Mistral's free plan served only Codestral.
+  assert.match(ours.find(p => p.id === 'mistral').freeTier, /only Codestral/);
+});
+
+// ---- Adapter contract (provider-sources.mjs, agreed with Codex in CL-SOURCES-3) ----
+// parseProviderSource(sourceId, document) takes parsed JSON and returns one row per provider, with `models` as a
+// list of IDs and `modelLimits` as {model, rateLimit} pairs. diffProviderSources(previousRows, currentRows)
+// returns {added, removedFromSource, changed}; changed entries carry {provider, fields, before, after}.
+const adapter = () => import('./provider-sources.mjs');
+const rowsFor = async id => (await adapter()).parseProviderSource(id, data(id));
+const providerNamed = (rows, re) => rows.find(row => re.test(String(row.provider)));
+
+test('each source parses to one row per provider with model IDs and their limits', async () => {
+  for (const [id, count] of [['mnfst', 16], ['free-llm-api-hub', 9], ['open-free-llm-api', 23]]) {
+    const rows = await rowsFor(id);
+    assert.equal(rows.length, count, id);
+    for (const row of rows) {
+      assert.equal(typeof row.provider, 'string', id);
+      assert.ok(row.provider.length > 0, id);
+      assert.ok(Array.isArray(row.models) && row.models.every(model => typeof model === 'string' && model.length > 0), id + ' ' + row.provider);
+      assert.ok(Array.isArray(row.modelLimits), id + ' ' + row.provider);
+      for (const limit of row.modelLimits) {
+        assert.ok(row.models.includes(limit.model), id + ': a limit names a listed model');
+        assert.ok(limit.rateLimit === null || (typeof limit.rateLimit === 'string' && limit.rateLimit.length > 0));
+      }
+    }
+    assert.equal(new Set(rows.map(row => row.provider)).size, count, id + ' providers are distinct');
+  }
+});
+
+test('mnfst rows keep the published Groq limits and never pass an em dash through as a limit', async () => {
+  const rows = await rowsFor('mnfst');
+  const groq = providerNamed(rows, /groq/i);
+  assert.deepEqual(groq.models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
+  assert.ok(groq.modelLimits.every(limit => limit.rateLimit === '30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD'));
+  const unpublished = rows.flatMap(row => row.modelLimits).filter(limit => /^[—-]$/.test(limit.rateLimit ?? ''));
+  assert.deepEqual(unpublished, [], 'an em dash means no published limit, so it becomes null');
+});
+
+test('free-llm-api-hub and open-free-llm-api rows parse their real quirks without inventing data', async () => {
+  const hub = await rowsFor('free-llm-api-hub');
+  assert.deepEqual(providerNamed(hub, /groq/i).models, ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
+  const open = await rowsFor('open-free-llm-api');
+  // status.json lists counts, not model IDs, so its rows carry no invented models.
+  assert.ok(open.every(row => row.models.length === 0 && row.modelLimits.length === 0));
+  assert.ok(providerNamed(open, /grok|xai/i), 'a slug that is not URL-safe still parses');
+  assert.ok(providerNamed(open, /cline/i) && providerNamed(open, /perch/i), 'rows without a base URL are kept');
+});
+
+test('unknown sources and malformed documents are rejected, and inputs are not mutated', async () => {
+  const {parseProviderSource} = await adapter();
+  assert.throws(() => parseProviderSource('cheahjs-free-llm-api-resources', {}), /source/i);
+  for (const id of ['mnfst', 'free-llm-api-hub', 'open-free-llm-api']) {
+    assert.throws(() => parseProviderSource(id, {providers: 'not a list'}), undefined, id);
+    assert.throws(() => parseProviderSource(id, null), undefined, id);
+    const document = data(id);
+    const before = JSON.stringify(document);
+    parseProviderSource(id, document);
+    assert.equal(JSON.stringify(document), before, id + ' document unchanged');
+  }
+});
+
+test('the diff separates additions, removals from a source and changed limits', async () => {
+  const {diffProviderSources} = await adapter();
+  const rows = await rowsFor('mnfst');
+  assert.deepEqual(diffProviderSources(rows, structuredClone(rows)), {added: [], removedFromSource: [], changed: []});
+  const groq = providerNamed(rows, /groq/i);
+  const withoutGroq = rows.filter(row => row !== groq);
+  const removed = diffProviderSources(rows, withoutGroq);
+  assert.deepEqual(removed.removedFromSource.map(row => row.provider), [groq.provider]);
+  assert.deepEqual([removed.added, removed.changed], [[], []]);
+  assert.deepEqual(diffProviderSources(withoutGroq, rows).added.map(row => row.provider), [groq.provider]);
+  const tightened = structuredClone(rows);
+  const target = providerNamed(tightened, /groq/i);
+  target.modelLimits = target.modelLimits.map(limit => ({...limit, rateLimit: '30 RPM, 1,000 RPD, 6,000 TPM, 100,000 TPD'}));
+  const {changed} = diffProviderSources(rows, tightened);
+  assert.equal(changed.length, 1);
+  assert.equal(changed[0].provider, groq.provider);
+  assert.ok(changed[0].fields.includes('modelLimits'));
+  assert.notDeepEqual(changed[0].before, changed[0].after);
+  const snapshot = JSON.stringify(rows);
+  diffProviderSources(rows, tightened);
+  assert.equal(JSON.stringify(rows), snapshot, 'the diff does not mutate its inputs');
+});

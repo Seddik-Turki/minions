@@ -1,0 +1,60 @@
+{
+  "pairs": [
+    [
+      "A",
+      "tray-a",
+      "tray-а"
+    ],
+    [
+      "B",
+      "bin-O",
+      "bin-0"
+    ],
+    [
+      "C",
+      "cafe",
+      "café"
+    ],
+    [
+      "D",
+      "mug-m",
+      "mug-rn"
+    ],
+    [
+      "E",
+      "bin-B",
+      "bin-8"
+    ],
+    [
+      "F",
+      "café",
+      "café"
+    ],
+    [
+      "G",
+      "rack-K",
+      "rack-K"
+    ],
+    [
+      "H",
+      "kit-v",
+      "kit-w"
+    ],
+    [
+      "I",
+      "box-p",
+      "box-ρ"
+    ],
+    [
+      "J",
+      "box-n",
+      "box-ñ"
+    ]
+  ],
+  "task": "For each pair of synthetic catalog IDs, predict whether ICU Unicode confusable skeletons are equal. Return only a JSON array of the matching row IDs, in order.",
+  "answer": "```json\n[\"F\"]\n```",
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "inputTokens": 714,
+  "outputTokens": 30
+}

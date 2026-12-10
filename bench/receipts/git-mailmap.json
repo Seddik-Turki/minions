@@ -1,0 +1,23 @@
+{
+  "mailmap": [
+    "Ada North <ada@example.org> <dev1@example.org>",
+    "Bo Lee <bo@example.org> B Lee <shared@example.org>",
+    "Cy Lee <cy@example.org> C Lee <shared@example.org>",
+    "<ops@example.org> <old-ops@example.org>"
+  ],
+  "authors": [
+    "Ada N <dev1@example.org>",
+    "A North <DEV1@example.org>",
+    "Ada North <ada@example.org>",
+    "B Lee <shared@example.org>",
+    "C Lee <shared@example.org>",
+    "Unlisted <shared@example.org>",
+    "Old Ops <old-ops@example.org>",
+    "Ops Team <ops@example.org>"
+  ],
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "inputTokens": 809,
+  "outputTokens": 85,
+  "answer": "```json\n{\n  \"ada@example.org\": 3,\n  \"bo@example.org\": 1,\n  \"cy@example.org\": 1,\n  \"shared@example.org\": 1,\n  \"ops@example.org\": 2\n}\n```"
+}

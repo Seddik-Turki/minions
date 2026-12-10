@@ -651,7 +651,7 @@ test('installed host instructions match the skill on targeted search and the lea
     // The repository's tracked host copies are what a fresh install writes.
     for (const file of ['CLAUDE.md', 'AGENTS.md'])
       assert.equal(block(await readFile(new URL('./' + file, import.meta.url), 'utf8')), claude, file);
-    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md']) {
+    for (const host of ['.claude', '.agents']) for (const name of ['SKILL.md', 'MODELS.md', 'REFERENCE.md', 'validate-batch.mjs']) {
       const installed = await readFile(path.join(workspace, host, 'skills', 'free-sidekick', name), 'utf8');
       const tracked = await readFile(new URL(`./${host}/skills/free-sidekick/${name}`, import.meta.url), 'utf8');
       assert.equal(tracked.replace(/\r\n/g, '\n'), installed.replace(/\r\n/g, '\n'), host + '/' + name);
@@ -853,6 +853,12 @@ test('connect opencode and doctor refuse an OpenCode CLI without the isolation o
   const ready=keyed.stdout.split('\n').filter(line=>line.includes(' ready_to_try '));
   assert.ok(ready.length>0 && ready.every(line=>/^\s+groq\s/.test(line)),keyed.stdout);
   assert.ok(keyed.stdout.includes(ready.length+' ready to try'),keyed.stdout);
+  const partialHelp=(await readFile(oldBin,'utf8')).replace('Usage: opencode run','--standalone Usage: opencode run');
+  await writeFile(oldBin,partialHelp);
+  const partial=spawnSync(process.execPath,[bin,'connect','opencode','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:60000});
+  assert.equal(partial.status,1);
+  assert.match(partial.stderr,/does not list --archived in "opencode run --help"/);
+  assert.deepEqual(await readdir(workspace),[]);
   assert.equal(existsSync(ran),false,'only --help ever ran');
 });
 test('skill upgrades update managed files and preserve local or legacy edits',async()=>{
@@ -1675,7 +1681,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
   assert.equal(replies.size,requests.length);
 
   // Discoverable as a template, not as a tool or a fixed resource.
-  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+  assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[[prefix+'{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/panel/{period}','text/plain'],['sidekick://guides/use-cases/search/{query}','application/json'],['sidekick://guides/use-cases/{id}','text/markdown'],['sidekick://guides/receipts/{filename}','application/json'],['sidekick://guides/receipts/{filename}/outline','application/json'],['sidekick://guides/receipts/{filename}/value/{pointer}','application/json'],['sidekick://guides/fixtures/{filename}',undefined],['sidekick://guides/replays/{filename}','text/plain'],['sidekick://guides/images/{filename}','image/png']]);
   assert.match(replies.get(1).result.resourceTemplates[0].description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -1855,6 +1861,16 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
     assert.doesNotMatch(out, /synthetic-secret-value/, 'no credential is printed');
     return out;
   }
+  const projectPolicy=path.join(project,'.sidekick','fallback-policy');
+  const userPolicy=path.join(home,'.free-sidekick','fallback-policy');
+  await mkdir(path.dirname(projectPolicy),{recursive:true});
+  await mkdir(path.dirname(userPolicy),{recursive:true});
+  assert.match(await doctor({}),/Fallback policy: unset .*no policy configured/);
+  assert.match(await doctor({[userPolicy]:'AllowNative'}),/AllowNative \(user\) — host may offer/);
+  assert.match(await doctor({[projectPolicy]:'FreeOnly'}),/FreeOnly \(project\) — native handoff disabled/);
+  assert.match(await doctor({[projectPolicy]:'typo'}),/!! Fallback policy: invalid \(project\).*native handoff disabled/);
+  await rm(projectPolicy);
+  await rm(userPolicy);
   const claude = 'Claude Code project registration (.mcp.json)', codexProject = 'Codex project registration (.codex/config.toml)';
   const codexUser = `Codex user registration (${userToml})`;
   const staleLine = (what, launcher) => ` !! ${what} points to a Minions launcher that is missing or not a file: ${launcher}`;
@@ -1870,6 +1886,13 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);
+  assert.doesNotMatch(out, /different Minions installation/);
+  const alternate = path.join(dir, 'alternate', 'bin', 'free-sidekick.mjs');
+  await mkdir(path.dirname(alternate), {recursive: true});
+  await writeFile(alternate, "throw Error('doctor must never execute this file');");
+  out = await doctor({[projectToml]: tomlEntry(alternate)});
+  assert.ok(out.includes('Registered launcher uses a different Minions installation: ' + alternate), out);
+  assert.ok(out.includes('Its default .env comes from that installation.'), out);
   // The reverse, and a directory in place of the launcher.
   out = await doctor({[projectToml]: tomlEntry(folder), [userToml]: tomlEntry(bin)});
   assert.ok(out.includes(staleLine(codexProject, folder)) && out.includes(` ok ${codexUser}: launcher found`), out);
@@ -2542,9 +2565,19 @@ test('default delegate advertises nativeFallback, and false suppresses the nativ
   for(const [label,result] of [['omitted',omitted],['true',allowed]]) {
     assert.equal(result.status,'native_fallback',`${label}: ${JSON.stringify(result)}`);
     assert.equal(result.fallbackPolicy,'AllowNative',label);
+    assert.equal(result.fallbackPolicySource,'project',label);
   }
   assert.equal(refused.status,'unavailable',JSON.stringify(refused));
   assert.match(refused.parentAction,/own permitted tools/);
+  await mkdir(path.join(home,'.free-sidekick'),{recursive:true});
+  await writeFile(path.join(home,'.free-sidekick','fallback-policy'),'FreeOnly');
+  assert.equal((await call({})).fallbackPolicySource,'project');
+  await rm(path.join(workspace,'.sidekick','fallback-policy'));
+  const inherited=await call({});
+  assert.equal(inherited.status,'unavailable');
+  assert.equal(inherited.fallbackPolicy,'FreeOnly');
+  assert.equal(inherited.fallbackPolicySource,'user');
+
 });
 
 test('long investigation reminder counts small results and restarts on delegation', async () => {
@@ -2655,4 +2688,45 @@ test('provider findings survive CLI retries and concurrent saves and are visible
   const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://providers/inspect/'+id}})+'\n';
   const reply=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...opts,input}));
   assert.deepEqual(JSON.parse(reply.result.contents[0].text).localResearch,dossier.localResearch);
+});
+
+test('classification batch validator preserves IDs and rejects unmappable answers', async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'minions-batch-'));
+  t.after(() => rm(cwd, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs', import.meta.url));
+  await writeFile(path.join(cwd, 'spec.json'), JSON.stringify({ids: ['Q-07', 'Q-02'], labels: [0, 1]}));
+  async function run(answer) {
+    await writeFile(path.join(cwd, 'reply.txt'), answer);
+    return spawnSync(process.execPath, [script, 'spec.json', 'reply.txt'], {cwd, encoding: 'utf8'});
+  }
+  const valid = await run('```json\r\n[["Q-02",1],["Q-07",0]]\r\n```');
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.deepEqual(JSON.parse(valid.stdout), [['Q-07', 0], ['Q-02', 1]]);
+  for (const answer of ['[["1",0],["2",1]]', '[["Q-07",0],["Q-07",1]]',
+    '[["Q-07",0]]', '[["Q-07","0"],["Q-02",1]]', 'Here: [["Q-07",0],["Q-02",1]]']) {
+    const rejected = await run(answer);
+    assert.equal(rejected.status, 1, answer);
+    assert.equal(rejected.stdout, '');
+  }
+});
+
+test('batch labels retain their decimal value through JSON parsing and output', async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), 'minions-decimal-label-'));
+  t.after(() => rm(cwd, {recursive: true, force: true}));
+  const script = fileURLToPath(new URL('./skills/free-sidekick/validate-batch.mjs', import.meta.url));
+  await writeFile(path.join(cwd, 'spec.json'), '{"ids":["a"],"labels":[0,1,0.125,9007199254740992]}');
+  for (const [literal, expectedStatus] of [
+    ['9007199254740993', 1], ['1.0000000000000001', 1], ['1e-400', 1], ['1e400', 1],
+    ['1.00', 0], ['125e-3', 0], ['0.000e-500', 0], ['9007199254740992', 0]
+  ]) {
+    await writeFile(path.join(cwd, 'reply.json'), '[["a",' + literal + ']]');
+    const run = spawnSync(process.execPath, [script, 'spec.json', 'reply.json'], {cwd, encoding: 'utf8'});
+    assert.equal(run.status, expectedStatus, literal + ': ' + run.stderr);
+    if (expectedStatus === 1) assert.match(run.stderr, /loses precision/);
+    else assert.deepEqual(JSON.parse(run.stdout), [['a', Number(literal)]]);
+  }
+  await writeFile(path.join(cwd, 'spec.json'), '{"ids":["a"],"labels":[9007199254740993]}');
+  const run = spawnSync(process.execPath, [script, 'spec.json', 'reply.json'], {cwd, encoding: 'utf8'});
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /loses precision/);
 });

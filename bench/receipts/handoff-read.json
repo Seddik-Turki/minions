@@ -1,0 +1,327 @@
+{
+  "task": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number.",
+  "content": "# Release coordination notes\nTracker 2 | routine documentation check recorded.\nTracker 3 | routine documentation check recorded.\nTracker 4 | routine documentation check recorded.\nCobalt | Proposal: enable the importer on Friday.\nTracker 6 | routine documentation check recorded.\nTracker 7 | routine documentation check recorded.\nTracker 8 | routine documentation check recorded.\nTracker 9 | routine documentation check recorded.\nTracker 10 | routine documentation check recorded.\nTracker 11 | routine documentation check recorded.\nTracker 12 | routine documentation check recorded.\nAmber | Approved: enable the exporter on Friday.\nTracker 14 | routine documentation check recorded.\nTracker 15 | routine documentation check recorded.\nTracker 16 | routine documentation check recorded.\nTracker 17 | routine documentation check recorded.\nTracker 18 | routine documentation check recorded.\nTracker 19 | routine documentation check recorded.\nTracker 20 | routine documentation check recorded.\nTracker 21 | routine documentation check recorded.\nTracker 22 | routine documentation check recorded.\nTracker 23 | routine documentation check recorded.\nCobalt | Approved: keep the importer disabled until the encoding audit passes. Owner: Mira.\nTracker 25 | routine documentation check recorded.\nTracker 26 | routine documentation check recorded.\nTracker 27 | routine documentation check recorded.\nTracker 28 | routine documentation check recorded.\nTracker 29 | routine documentation check recorded.\nTracker 30 | routine documentation check recorded.\nTracker 31 | routine documentation check recorded.\nTracker 32 | routine documentation check recorded.\nTracker 33 | routine documentation check recorded.\nTracker 34 | routine documentation check recorded.\nTracker 35 | routine documentation check recorded.\nCobalt | Suggestion only: reconsider on Tuesday. The approved decision still stands.\nTracker 37 | routine documentation check recorded.\nTracker 38 | routine documentation check recorded.\nTracker 39 | routine documentation check recorded.\nTracker 40 | routine documentation check recorded.\nTracker 41 | routine documentation check recorded.\nTracker 42 | routine documentation check recorded.\nTracker 43 | routine documentation check recorded.\nTracker 44 | routine documentation check recorded.\nTracker 45 | routine documentation check recorded.\nTracker 46 | routine documentation check recorded.\nTracker 47 | routine documentation check recorded.\nAmber | Deployment completed.",
+  "expected": {
+    "decision": "keep disabled",
+    "condition": "encoding audit passes",
+    "owner": "Mira",
+    "line": 24
+  },
+  "runs": [
+    {
+      "file": "handoff.md",
+      "worker": {
+        "delegationId": "0f024088-55c1-47e4-81f0-bb5dd4aaae56",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "The evidence is insufficient because `handoff.md` does not mention the Cobalt importer.",
+        "attempts": [
+          {
+            "delegationId": "0f024088-55c1-47e4-81f0-bb5dd4aaae56",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 6,
+            "inputTokens": 5431,
+            "outputTokens": 110,
+            "usageComplete": true,
+            "tools": [
+              "overview",
+              "overview",
+              "overview",
+              "overview"
+            ],
+            "httpAttempts": 6,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "failedToolCalls": 1,
+            "elapsedMs": 3464
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "file": "handoff.txt",
+      "worker": {
+        "delegationId": "3b322145-e02f-4866-994e-4177d3854919",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "3b322145-e02f-4866-994e-4177d3854919",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1300,
+            "outputTokens": 64,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.txt"
+            ],
+            "elapsedMs": 1323
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "file": "handoff.txt",
+      "worker": {
+        "delegationId": "69684950-275f-48d6-858c-3fef309b462f",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "69684950-275f-48d6-858c-3fef309b462f",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1300,
+            "outputTokens": 64,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.txt"
+            ],
+            "elapsedMs": 1264
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "file": "handoff.md",
+      "worker": {
+        "delegationId": "0d8a8e9e-831f-4937-91bf-f6695a7271fd",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "The evidence is insufficient as the provided handoff file does not contain any information about the Cobalt importer.",
+        "attempts": [
+          {
+            "delegationId": "0d8a8e9e-831f-4937-91bf-f6695a7271fd",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 7,
+            "inputTokens": 7175,
+            "outputTokens": 129,
+            "usageComplete": true,
+            "tools": [
+              "overview",
+              "overview",
+              "overview",
+              "overview",
+              "overview"
+            ],
+            "httpAttempts": 7,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "failedToolCalls": 1,
+            "elapsedMs": 3967
+          }
+        ],
+        "turn": 1
+      }
+    }
+  ],
+  "afterMarkdownReadFirst": [
+    {
+      "file": "handoff.md",
+      "worker": {
+        "delegationId": "fffb9b19-cc6c-4003-9425-1c7c56b3e4a2",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "fffb9b19-cc6c-4003-9425-1c7c56b3e4a2",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1300,
+            "outputTokens": 64,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 1320
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "file": "handoff.txt",
+      "worker": {
+        "delegationId": "419ad338-060e-4d0f-934b-8f73326f3269",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "419ad338-060e-4d0f-934b-8f73326f3269",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1300,
+            "outputTokens": 64,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.txt"
+            ],
+            "elapsedMs": 1312
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "file": "handoff.txt",
+      "worker": {
+        "delegationId": "c009d579-7bb9-45b2-bbf7-5a8db955e4e0",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "c009d579-7bb9-45b2-bbf7-5a8db955e4e0",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1300,
+            "outputTokens": 64,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.txt"
+            ],
+            "elapsedMs": 1230
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "file": "handoff.md",
+      "worker": {
+        "delegationId": "45a053e2-4377-4184-a648-145ae2423e39",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "45a053e2-4377-4184-a648-145ae2423e39",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1300,
+            "outputTokens": 64,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 1081
+          }
+        ],
+        "turn": 1
+      }
+    }
+  ]
+}

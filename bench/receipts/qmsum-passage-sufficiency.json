@@ -1,0 +1,75 @@
+{
+  "task": "Independently assess each candidate passage against the reference answer. For each (case, A/B), list the reference facts directly supported, cite turn numbers and identify missing facts. Verdict full, partial or none. No external information. Return only a JSON array with case, candidate, verdict, support and missing. Evaluate passages independently. No edits.",
+  "reviewer": "Fresh Claude Code session, sonnet alias, tools disabled",
+  "selection": "Both gains in qmsum-six-meetings.json; local/worker ordering alternated, selection identity withheld from reviewer. Only the excerpts and the reference answer were provided for each case.",
+  "cases": [
+    {
+      "file": "Bed008.json",
+      "queryIndex": 4,
+      "localStart": 368,
+      "candidates": {
+        "A": 368,
+        "B": 680
+      },
+      "review": [
+        {
+          "case": 1,
+          "candidate": "A",
+          "verdict": "none",
+          "support": "Turn 370 has Professor B saying a way must be found to encapsulate/compact the factors (compatibility with current state), a general discussion of combining considerations. It does not mention combining influences mathematically, asking Grad D to explain solutions, weighted combination, mixture of experts, belief-nets, or the lack of consensus.",
+          "missing": "Professor B emphasizing the need to combine influences mathematically; asking Grad D to elaborate on solutions; weighted combination and mixture of experts as computation methods; belief-nets mechanism; no consensus on which method to use in belief-nets."
+        },
+        {
+          "case": 1,
+          "candidate": "B",
+          "verdict": "partial",
+          "support": "Turn 683 has Grad D explaining how belief-nets are defined (each node given its parents) and specifying the conditional probability of Y given X1..XN, and turn 685 says 'we would like to do this kind of combination'. This supports the belief-nets mechanism and the need for combination. Turn 686 has Professor B checking that everyone follows before Grad D goes on, which loosely matches B prompting Grad D to continue explaining.",
+          "missing": "Weighted combination and mixture of experts as specific computation methods; explicit statement by Professor B on the necessity of combining influences mathematically; the lack of consensus on which method to apply in belief-nets."
+        }
+      ]
+    },
+    {
+      "file": "TS3011d.json",
+      "queryIndex": 1,
+      "localStart": 112,
+      "candidates": {
+        "A": 224,
+        "B": 112
+      },
+      "review": [
+        {
+          "case": 2,
+          "candidate": "A",
+          "verdict": "partial",
+          "support": "Turn 229: User Interface says voice recognition is hard to learn (and not for the elderly). Turn 230: Industrial Designer says the remote has two parts, the basic part is what everybody can use, so it is easy to use.",
+          "missing": "Industrial Designer's point that an advanced user would like to explore additional functions."
+        },
+        {
+          "case": 2,
+          "candidate": "B",
+          "verdict": "none",
+          "support": "Turns 112-119 discuss the remote being dull, limited functions, and considering another market segment or a more basic design. None address ease of use, voice recognition, the two-part remote, or advanced users.",
+          "missing": "User Interface's claim that voice recognition is hard to learn; Industrial Designer's point about the two parts and that everyone can use the basic part; the advanced user exploring additional functions."
+        }
+      ]
+    }
+  ],
+  "adjacentTurnCheck": [
+    {
+      "file": "TS3011d.json",
+      "turns": [
+        232,
+        239
+      ],
+      "finding": "Turn 232 supplies the missing advanced-user point."
+    },
+    {
+      "file": "Bed008.json",
+      "turns": [
+        688,
+        695
+      ],
+      "finding": "The next eight turns add probability normalization and an averaging suggestion but still do not establish all methods and the final decision."
+    }
+  ]
+}

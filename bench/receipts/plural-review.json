@@ -1,0 +1,46 @@
+{
+  "runtime": "Node 24.19.0 / ICU 78.3",
+  "task": "Columns are row, message ID, count, before selector, after selector. Return JSON with changes (only sampled rows where the selector actually changed, arrays [id,count,before,after,row] in input order), wordingVerdict (\"incorrect\", \"correct\", or \"unknown\"), and one sentence for a translation reviewer. Only selector labels are provided.",
+  "input": [
+    "1 pl-count 0 many many",
+    "2 pl-count 1 one one",
+    "3 pl-count 2 =2 =2",
+    "4 pl-count 5 many many",
+    "5 pl-count 12 many many",
+    "6 pl-count 22 few other",
+    "7 pl-count 1.5 other other",
+    "8 ar-count 0 zero zero",
+    "9 ar-count 1 one one",
+    "10 ar-count 2 two two",
+    "11 ar-count 3 few few",
+    "12 ar-count 11 =11 =11",
+    "13 ar-count 100 other other",
+    "14 en-place 1 one one",
+    "15 en-place 2 =2 =2",
+    "16 en-place 3 few few",
+    "17 en-place 4 other other",
+    "18 en-place 11 other other",
+    "19 en-place 12 other other",
+    "20 en-place 13 other other",
+    "21 en-place 21 one one",
+    "22 en-place 22 two other",
+    "23 en-place 23 few few",
+    "24 ja-count 0 =0 =0",
+    "25 ja-count 1 other other",
+    "26 ja-count 2 other other",
+    "27 ja-count 5 other other"
+  ],
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "answer": "```json\n{\n  \"changes\": [\n    [6, \"pl-count\", 22, \"few\", \"other\", 6],\n    [22, \"en-place\", 22, \"two\", \"other\", 22]\n  ],\n  \"wordingVerdict\": \"correct\",\n  \"reviewerNote\": \"The plural selector labels correctly transitioned from 'few' to 'other' for row 6 and from 'two' to 'other' for row 22.\"\n}\n```",
+  "attempts": [
+    {
+      "requests": 2,
+      "inputTokens": 1057,
+      "outputTokens": 133,
+      "elapsedMs": 1585
+    }
+  ]
+}

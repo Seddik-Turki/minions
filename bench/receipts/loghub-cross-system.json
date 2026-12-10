@@ -1,0 +1,194 @@
+{
+  "Android": {
+    "numbers": {
+      "correct_pairs": 77276,
+      "wrong_merges": 0,
+      "missed_pairs": 4539
+    },
+    "sizes": {
+      "correct_pairs": 77276,
+      "wrong_merges": 0,
+      "missed_pairs": 4539
+    }
+  },
+  "Apache": {
+    "numbers": {
+      "correct_pairs": 656245,
+      "wrong_merges": 0,
+      "missed_pairs": 0
+    },
+    "sizes": {
+      "correct_pairs": 656245,
+      "wrong_merges": 0,
+      "missed_pairs": 0
+    }
+  },
+  "BGL": {
+    "numbers": {
+      "correct_pairs": 281701,
+      "wrong_merges": 0,
+      "missed_pairs": 26351
+    },
+    "sizes": {
+      "correct_pairs": 281701,
+      "wrong_merges": 0,
+      "missed_pairs": 26351
+    }
+  },
+  "Hadoop": {
+    "numbers": {
+      "correct_pairs": 247281,
+      "wrong_merges": 0,
+      "missed_pairs": 363
+    },
+    "sizes": {
+      "correct_pairs": 247281,
+      "wrong_merges": 0,
+      "missed_pairs": 363
+    }
+  },
+  "HDFS": {
+    "numbers": {
+      "correct_pairs": 246146,
+      "wrong_merges": 0,
+      "missed_pairs": 8677
+    },
+    "sizes": {
+      "correct_pairs": 246146,
+      "wrong_merges": 0,
+      "missed_pairs": 8677
+    }
+  },
+  "HealthApp": {
+    "numbers": {
+      "correct_pairs": 207046,
+      "wrong_merges": 0,
+      "missed_pairs": 0
+    },
+    "sizes": {
+      "correct_pairs": 207046,
+      "wrong_merges": 0,
+      "missed_pairs": 0
+    }
+  },
+  "HPC": {
+    "numbers": {
+      "correct_pairs": 193104,
+      "wrong_merges": 0,
+      "missed_pairs": 548
+    },
+    "sizes": {
+      "correct_pairs": 193104,
+      "wrong_merges": 0,
+      "missed_pairs": 548
+    }
+  },
+  "Linux": {
+    "numbers": {
+      "correct_pairs": 66546,
+      "wrong_merges": 0,
+      "missed_pairs": 437647
+    },
+    "sizes": {
+      "correct_pairs": 66546,
+      "wrong_merges": 0,
+      "missed_pairs": 437647
+    }
+  },
+  "Mac": {
+    "numbers": {
+      "correct_pairs": 13861,
+      "wrong_merges": 0,
+      "missed_pairs": 14770
+    },
+    "sizes": {
+      "correct_pairs": 13861,
+      "wrong_merges": 0,
+      "missed_pairs": 14770
+    }
+  },
+  "OpenSSH": {
+    "numbers": {
+      "correct_pairs": 241165,
+      "wrong_merges": 0,
+      "missed_pairs": 32577
+    },
+    "sizes": {
+      "correct_pairs": 241165,
+      "wrong_merges": 0,
+      "missed_pairs": 32577
+    }
+  },
+  "OpenStack": {
+    "numbers": {
+      "correct_pairs": 259304,
+      "wrong_merges": 0,
+      "missed_pairs": 194215
+    },
+    "sizes": {
+      "correct_pairs": 259304,
+      "wrong_merges": 0,
+      "missed_pairs": 194215
+    }
+  },
+  "Proxifier": {
+    "numbers": {
+      "correct_pairs": 123245,
+      "wrong_merges": 0,
+      "missed_pairs": 780387
+    },
+    "sizes": {
+      "correct_pairs": 123658,
+      "wrong_merges": 0,
+      "missed_pairs": 779974
+    }
+  },
+  "Spark": {
+    "numbers": {
+      "correct_pairs": 250783,
+      "wrong_merges": 0,
+      "missed_pairs": 3095
+    },
+    "sizes": {
+      "correct_pairs": 251103,
+      "wrong_merges": 0,
+      "missed_pairs": 2775
+    }
+  },
+  "Thunderbird": {
+    "numbers": {
+      "correct_pairs": 253137,
+      "wrong_merges": 0,
+      "missed_pairs": 250507
+    },
+    "sizes": {
+      "correct_pairs": 253137,
+      "wrong_merges": 0,
+      "missed_pairs": 250507
+    }
+  },
+  "Windows": {
+    "numbers": {
+      "correct_pairs": 419814,
+      "wrong_merges": 0,
+      "missed_pairs": 9382
+    },
+    "sizes": {
+      "correct_pairs": 419814,
+      "wrong_merges": 0,
+      "missed_pairs": 9382
+    }
+  },
+  "Zookeeper": {
+    "numbers": {
+      "correct_pairs": 213354,
+      "wrong_merges": 0,
+      "missed_pairs": 4011
+    },
+    "sizes": {
+      "correct_pairs": 213354,
+      "wrong_merges": 0,
+      "missed_pairs": 4011
+    }
+  }
+}

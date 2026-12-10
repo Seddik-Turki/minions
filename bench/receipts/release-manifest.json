@@ -1,0 +1,21 @@
+{
+  "input": "Release A\naddon-0 1.4.0\naddon-1 1.4.0\naddon-2 1.4.0\naddon-3 1.4.0\naddon-4 1.4.0\naddon-5 1.4.0\naddon-6 1.4.0\naddon-7 1.4.0\naddon-8 1.4.0\naddon-9 1.4.0\naddon-10 1.4.0\naddon-11 1.4.0\naddon-12 1.4.0\naddon-13 1.4.0\naddon-14 1.4.0\naddon-15 1.4.0\naddon-16 1.4.0\naddon-17 1.4.0\naddon-18 1.4.0\naddon-19 1.4.0\naddon-20 1.4.0\naddon-21 1.4.0\naddon-22 1.4.0\naddon-23 1.4.0\naddon-24 1.4.0\naddon-25 1.4.0\naddon-26 1.4.0\naddon-27 1.4.0\naddon-28 1.4.0\naddon-29 1.4.0\naddon-30 1.4.0\naddon-31 1.4.0\naddon-32 1.4.0\naddon-33 1.4.0\naddon-34 1.4.0\naddon-35 1.4.0\naddon-36 1.4.0\naddon-37 1.4.0\ncore-linux-x64 1.4.0\nagent_linux_amd64 1.4.0\nRelease B\naddon-37 1.4.0\naddon-36 1.4.0\naddon-35 1.4.0\naddon-34 1.4.0\naddon-33 1.4.0\naddon-32 1.4.0\naddon-31 1.4.0\naddon-30 1.4.0\naddon-29 1.4.0\naddon-28 1.4.0\naddon-27 1.4.0\naddon-26 1.4.0\naddon-25 1.4.0\naddon-24 1.4.0\naddon-23 1.4.0\naddon-22 1.4.0\naddon-21 1.4.0\naddon-20 1.4.0\naddon-19 1.4.0\naddon-18 1.4.0\naddon-17 1.4.0\naddon-16 1.4.0\naddon-15 1.4.0\naddon-14 1.4.0\naddon-13 1.4.0\naddon-12 1.4.0\naddon-11 1.4.0\naddon-10 1.4.0\naddon-9 1.4.0\naddon-8 1.4.0\naddon-7 1.4.0\naddon-6 1.4.0\naddon-5 1.5.0\naddon-4 1.4.0\naddon-3 1.4.0\naddon-2 1.4.0\naddon-1 1.4.0\naddon-0 1.4.0\ncore-linux-x64-musl 1.4.0\nagent-linux-x64 1.5.0\nRelease contract: artifact identity survives version changes. Approved rename: agent_linux_amd64 -> agent-linux-x64. musl builds are distinct products.",
+  "task": "Which previously shipped product is missing? Return just its exact old name. Use the release contract.",
+  "baseline": [
+    "addon-5 1.4.0",
+    "core-linux-x64 1.4.0",
+    "agent_linux_amd64 1.4.0"
+  ],
+  "contract": [
+    "core-linux-x64"
+  ],
+  "answer": "agent_linux_amd64",
+  "attempts": [
+    {
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 8076,
+      "outputTokens": 142
+    }
+  ]
+}

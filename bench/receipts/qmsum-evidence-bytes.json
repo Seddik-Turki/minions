@@ -1,0 +1,72 @@
+{
+  "revision": "83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e",
+  "encoding": "Compact UTF-8 JSON arrays of {start,end,text} windows, no trailing newline",
+  "cases": [
+    {
+      "file": "Bro019.json",
+      "index": 1,
+      "bytes": {
+        "allThree": 2666,
+        "localFirst": 541,
+        "workerOrFallback": 541,
+        "withContinuation": 1638
+      }
+    },
+    {
+      "file": "Bed008.json",
+      "index": 4,
+      "bytes": {
+        "allThree": 3230,
+        "localFirst": 882,
+        "workerOrFallback": 985,
+        "withContinuation": 2349
+      }
+    },
+    {
+      "file": "covid_4.json",
+      "index": 1,
+      "bytes": {
+        "allThree": 9371,
+        "localFirst": 3109,
+        "workerOrFallback": 3109,
+        "withContinuation": 5731
+      }
+    },
+    {
+      "file": "TS3011d.json",
+      "index": 1,
+      "bytes": {
+        "allThree": 2235,
+        "localFirst": 811,
+        "workerOrFallback": 594,
+        "withContinuation": 1425
+      }
+    },
+    {
+      "file": "education_13.json",
+      "index": 4,
+      "bytes": {
+        "allThree": 8387,
+        "localFirst": 4086,
+        "workerOrFallback": 4086,
+        "withContinuation": 6160
+      }
+    },
+    {
+      "file": "IS1003a.json",
+      "index": 5,
+      "bytes": {
+        "allThree": 1518,
+        "localFirst": 366,
+        "workerOrFallback": 736,
+        "withContinuation": 1206
+      }
+    }
+  ],
+  "totalBytes": {
+    "allThree": 27407,
+    "localFirst": 9795,
+    "workerOrFallback": 10051,
+    "withContinuation": 18509
+  }
+}

@@ -518,3 +518,70 @@ node bench/matched-direct-vs-minions.mjs report --out DIR --receipts receipts.js
 ```
 
 The runner uses `bench/fixtures/padded-trace.mjs` for the fixtures, `scripts/Summarize-Benchmark.mjs` for token and traffic accounting, and the request-trace scorer. It needs a signed-in Claude Code, the `claude-sonnet-5-5` model and a configured free worker, and it writes its transcripts to `DIR`. Compact receipts for all 54 runs are in [`bench/receipts/matched-direct-vs-minions-2026-11-29.json`](bench/receipts/matched-direct-vs-minions-2026-11-29.json). They hold the fixture hashes, the prompts and allowed tools, each run's token, turn, duration, cost-estimate, tool-call, worker and scoring fields, and no transcripts, local paths or file contents. Compared with local search, these runs agree in direction with the single pairs earlier in this document, where delegation added host tokens: +135% on the 480-line log, +34% against native search on the 5,000-line log, and +210 tokens on Claude Code's 100-line lookup.
+
+## Reading one known receipt field in Claude Code
+
+Four independent single-turn Sonnet 5.5 sessions received the same question about batch 7. The harness read both representations from the real Minions MCP server and supplied one response as prompt evidence. The order was full receipt, field, field, full receipt. All four answered `unavailable` in six output tokens.
+
+| Supplied evidence | MCP content bytes | Host input tokens in each run | Correct |
+| --- | ---: | ---: | ---: |
+| Full receipt | 22,048 | 12,231 | 2/2 |
+| Status field only | 13 | 2,974 | 2/2 |
+
+The field reduced total host input by 9,257 tokens (75.7%) per turn on this fixture. Total input includes ordinary input, cache reads and cache creation. Cache warmth differed by run. This is a payload comparison for a known path. It excludes interactive tool discovery, deciding the path and multi-turn retrieval. Dollar savings and subscription quota consumption were unmeasured.
+
+The [four run records](bench/receipts/receipt-host-input.json) include cache categories and model IDs. Run `node bench/measure-receipt-host.mjs` to repeat with a signed-in Claude Code installation and access to claude-sonnet-5-5. The benchmark consumes host quota.
+
+### Retrieving the field through MCP
+
+Four fresh Sonnet 5.5 sessions received the same question and a resource URI. Each discovered the resource reader with ToolSearch, read the assigned URI once, and answered correctly in three turns. The full/field/field/full order and two runs per arm match the direct-payload comparison above.
+
+| Resource | Host input per session, including cache | Host output per session | Correct |
+| --- | ---: | ---: | ---: |
+| Full receipt | 24,931 | 168 | 2/2 |
+| Known status field | 13,376 | 189 | 2/2 |
+
+The field saved 11,555 host input tokens per session (46.3%) on this lookup. This includes tool discovery, retrieval and answering. Both arms received their URI, so the experiment excludes finding the field path. Cache warmth differed, and latency varied across repeats. No billing or weekly-quota effect was measured.
+
+Run `node bench/measure-receipt-host.mjs --mcp` for the tool-backed comparison. The harness checks successful tool results and the exact requested URI. The [MCP run records](bench/receipts/receipt-host-mcp.json) include observed tool names, input categories, output tokens and the returned status word.
+
+### Starting from the receipt URI alone
+
+Four fresh Claude Code sessions received the same receipt URI and status question. The full-read arm was instructed to read the receipt. The selective arm received the generic outline and JSON Pointer syntax, without a field path. All four answered correctly and their recorded MCP reads succeeded.
+
+| Assigned workflow | Host input tokens | Output tokens | Model turns |
+| --- | --- | --- | --- |
+| Full receipt | 24,943 and 24,943 | 168 and 168 | 3 each |
+| Outline then selected value | 18,757 and 18,401 | 334 and 326 | 4 each |
+
+The selective workflow averaged 6,364 fewer host input tokens (25.5%) on this receipt, including cache reads and writes. Both selective sessions inspected the outline first. One then opened the entire eighth batch, while the other opened only its status field. The additional model turn and higher output usage matter when comparing latency or cost. This fixture measured lookup from a known receipt URI with a prescribed strategy. How an unprompted agent chooses a strategy remains unmeasured.
+
+The [discovery run records](bench/receipts/receipt-host-discovery.json) include successful URIs and individual cache categories. Run `node bench/measure-receipt-host.mjs --discover` for four live signed-in host sessions.
+
+### Allowing the host to choose a receipt format
+
+Four fresh Claude Code sessions received the same base URI and question. Two ran in an empty project. The other two ran in a project whose CLAUDE.md described three available formats (full receipt, outline, and JSON Pointer value). The note supplied neither a field path nor a preferred strategy. No session was told which format to use in the user prompt.
+
+Both plain-project sessions opened the whole receipt, answered correctly in three turns and consumed 24,976 host input tokens each. Both sessions with the project note opened the outline and then the entire eighth batch. They also answered correctly, taking four turns and consuming 19,506 and 19,482 host input tokens. The mean difference was 5,482 input tokens (21.9%), including cache reads and writes. The note arm generated 318 and 306 output tokens versus 168 each and took longer on both runs. This measures one short note on one lookup. It does not measure loading that note across unrelated work or how often a host loads optional skills.
+
+Run `node bench/measure-receipt-host.mjs --neutral` to reproduce. The [neutral-prompt receipt](bench/receipts/receipt-host-neutral.json) includes the exact question, note, observed tool calls and usage categories.
+
+### Finding a trial from a plain-language task
+
+Claude Code wrote eight questions from task descriptions with file tools disabled. The session had earlier project context. We identified acceptable guide sections before scoring, then sent each question to the MCP search resource. A relevant section came first for 4/8 questions and appeared within five results for 7/8. The trace-span question returned no relevant section in the five shown. The tilted-table and screen-reader questions each placed a relevant trial fifth.
+
+These eight author-selected intents measure navigation within the current guide. They do not estimate the success rate for user traffic. Run `node bench/score-guide-search.mjs` to score the current server, or inspect the [questions and original rankings](bench/receipts/guide-search-questions.json).
+
+Applying the short-query plural normalization to the question ranker brought the trace-span trial into fourth place. On the original eight questions, first-place hits stayed at 4/8 and top-five hits rose to 8/8. The support-ticket trial moved down one position. On four further Claude-written questions covering different tasks, three relevant sections ranked first. The missing-release-artifact question missed the top five. Replay the separate set with `node bench/score-guide-search.mjs --validation`. These are small, purposively selected sets.
+
+On the same twelve questions, the original search placed a relevant trial first on 7/12. Removing common conversational words locally raised that to 9/12. A free worker rewrote the twelve questions together without seeing the trial titles and reached 8/12. All three methods missed the release-artifact trial. The rewrite also dropped the release-notes trial out of the top five. The single gemini-lite batch reported 951 input and 138 output tokens. These figures cover the batch and do not measure the latency or host-token cost of twelve separate retries.
+
+Question ranking now filters common conversational words locally. Replaying the original user questions against the revised server reproduced the local result (9/12 first, 11/12 within five). The guide search runs without a provider call. These same questions informed the change and do not test generalization to new domains. [Three-way rankings and worker receipt](bench/receipts/guide-query-rewrites.json)
+
+### Finding the guide from a user question
+
+Claude Code wrote eight questions from eight supplied scenarios with repository tools disabled. The expected guide for each scenario was fixed before scoring. Through the MCP search resource, the intended guide ranked first for all eight questions. The scenarios covered Git backports, Maven retries, npm package contents, release artifacts, pytest filters, Python callers, text contrast and CSV imports. The search implementation and guide wording stayed fixed during this run.
+
+This measures retrieval of known guides for a small set of in-scope questions. It leaves answer quality and the handling of questions outside the guide unmeasured. Replay with `node bench/score-guide-search.mjs --scenarios`. [Questions and expected guides](bench/receipts/guide-search-questions.json)
+
+Six unrelated questions tested whether guide search returns an empty result. The original search returned an empty result only for bicycle brake repair. Requiring at least one quarter of a question’s distinct non-stopwords to occur somewhere in the guide also rejected questions about violin tuning, sewing and telescope alignment. Questions about watering basil and renewing a library card still returned unrelated guides. The cutoff was selected on these six cases. Top-five retrieval on the existing 20 in-scope questions remained 20/20.

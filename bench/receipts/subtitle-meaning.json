@@ -1,0 +1,259 @@
+{
+  "rows": [
+    [
+      "K83",
+      "Mira: Don't start the pump yet.",
+      "Mira: Do not start the pump yet."
+    ],
+    [
+      "K12",
+      "Sol: Bring fifteen labels.",
+      "Sol: Bring fifty labels."
+    ],
+    [
+      "K67",
+      "Mira: I'll join after lunch.",
+      "Mira: I will join after lunch."
+    ],
+    [
+      "K01",
+      "Jo: The west door is jammed.",
+      "Bo: The west door is jammed."
+    ],
+    [
+      "K80",
+      "Sol: Wait until the lamp goes out.",
+      "Sol: Wait until the lamp lights up."
+    ],
+    [
+      "K33",
+      "Jo: It starts at half past ten.",
+      "Jo: It starts at 10:30."
+    ],
+    [
+      "K14",
+      "Mira: It might rain.",
+      "Mira: It will rain."
+    ],
+    [
+      "K56",
+      "Sol: It isn't locked.",
+      "Sol: It's unlocked."
+    ]
+  ],
+  "truth": [
+    "K12",
+    "K01",
+    "K80",
+    "K14"
+  ],
+  "task": "The approved transcript and draft captions are aligned by cue ID. Report only IDs where speaker attribution or meaning changed. Equivalent time expressions, contractions, and paraphrases are allowed. Return a JSON array of the IDs in input order.",
+  "input": "cue | approved transcript | draft caption\nK83 | Mira: Don't start the pump yet. | Mira: Do not start the pump yet.\nK12 | Sol: Bring fifteen labels. | Sol: Bring fifty labels.\nK67 | Mira: I'll join after lunch. | Mira: I will join after lunch.\nK01 | Jo: The west door is jammed. | Bo: The west door is jammed.\nK80 | Sol: Wait until the lamp goes out. | Sol: Wait until the lamp lights up.\nK33 | Jo: It starts at half past ten. | Jo: It starts at 10:30.\nK14 | Mira: It might rain. | Mira: It will rain.\nK56 | Sol: It isn't locked. | Sol: It's unlocked.",
+  "runs": [
+    {
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 828,
+      "outputTokens": 47,
+      "answer": "```json\n[\"K12\", \"K01\", \"K80\", \"K14\"]\n```"
+    },
+    {
+      "route": "groq",
+      "inputTokens": 3277,
+      "outputTokens": 604,
+      "answer": "[\"K12\",\"K01\",\"K80\",\"K14\"]"
+    }
+  ],
+  "holdout": {
+    "author": "Claude Code, Sonnet; labels withheld from workers",
+    "rows": [
+      {
+        "id": "m4x9",
+        "before": "Marcus: I didn't say the launch is late.",
+        "after": "Marcus: I said the launch isn't late.",
+        "changed": true
+      },
+      {
+        "id": "c81e",
+        "before": "Lena: Let's meet tomorrow at ten.",
+        "after": "Lena: Let's get together tomorrow at 10.",
+        "changed": false
+      },
+      {
+        "id": "r5t2",
+        "before": "Omar: The new vendor is cheaper than the old one.",
+        "after": "Omar: The old vendor costs more than the new one.",
+        "changed": false
+      },
+      {
+        "id": "j0k7",
+        "before": "Sofia: Team B closed more tickets than Team A.",
+        "after": "Sofia: Team A closed more tickets than Team B.",
+        "changed": true
+      },
+      {
+        "id": "w3p6",
+        "before": "Tomas: We finalized the contract before the audit began.",
+        "after": "Tomas: We finalized the contract after the audit began.",
+        "changed": true
+      },
+      {
+        "id": "d92a",
+        "before": "Ines: The server migrated first, then the database moved.",
+        "after": "Ines: After the server migrated, the database moved.",
+        "changed": false
+      },
+      {
+        "id": "h6y1",
+        "before": "Keiko: Raj said the invoice was approved.",
+        "after": "Keiko: I said the invoice was approved.",
+        "changed": true
+      },
+      {
+        "id": "b7n4",
+        "before": "Dev: According to Maya, the demo moved to Friday.",
+        "after": "Dev: Maya told us the demo moved to Friday.",
+        "changed": false
+      },
+      {
+        "id": "t18z",
+        "before": "Nadia: Not all of the tests passed.",
+        "after": "Nadia: Some of the tests failed.",
+        "changed": false
+      },
+      {
+        "id": "f5c3",
+        "before": "Hugo: Not every client wants the new plan.",
+        "after": "Hugo: No client wants the new plan.",
+        "changed": true
+      },
+      {
+        "id": "v2q8",
+        "before": "Elena: I'll send the draft once Sam signs off.",
+        "after": "Elena: Once Sam signs off, I'll send the draft.",
+        "changed": false
+      },
+      {
+        "id": "e49m",
+        "before": "Wei: The report is due by Thursday.",
+        "after": "Wei: The report is due after Thursday.",
+        "changed": true
+      },
+      {
+        "id": "s0u5",
+        "before": "Aisha: Carlos will present the budget.",
+        "after": "Carlos: Aisha will present the budget.",
+        "changed": true
+      },
+      {
+        "id": "g7h2",
+        "before": "Bruno: Please update the slides before the call.",
+        "after": "Bruno: Could you refresh the slides ahead of the call?",
+        "changed": false
+      },
+      {
+        "id": "y6d1",
+        "before": "Yara: Our response time is no worse than last quarter's.",
+        "after": "Yara: Our response time is at least as good as last quarter's.",
+        "changed": false
+      },
+      {
+        "id": "a3z9",
+        "before": "Felix: Ana didn't approve the plan.",
+        "after": "Felix: Ana approved the plan.",
+        "changed": true
+      }
+    ],
+    "runs": [
+      {
+        "status": "completed",
+        "answer": "```json\n[\"m4x9\", \"r5t2\", \"j0k7\", \"w3p6\", \"h6y1\", \"t18z\", \"f5c3\", \"e49m\", \"s0u5\", \"a3z9\"]\n```",
+        "reason": null,
+        "route": "sidekick-gemini-lite",
+        "requests": 2,
+        "usageComplete": true,
+        "inputTokens": 1130,
+        "outputTokens": 83
+      },
+      {
+        "status": "unavailable",
+        "answer": null,
+        "reason": "Pinned route groq failed: Provider HTTP 400",
+        "route": "groq",
+        "requests": 7,
+        "usageComplete": false,
+        "inputTokens": 4940,
+        "outputTokens": 302
+      }
+    ]
+  },
+  "hostPair": {
+    "design": "Two fresh Claude Code sessions, direct first, same synthetic file, labels withheld, Minions installed in both.",
+    "runs": [
+      {
+        "arm": "direct",
+        "task": "Read captions.txt directly with Read and do the review yourself. The approved transcript and draft captions are aligned by cue ID. Report only IDs where speaker attribution or meaning changed. Equivalent time expressions, contractions, and paraphrases are allowed. Return a JSON array of the IDs in input order.",
+        "answer": "[\"m4x9\",\"j0k7\",\"w3p6\",\"h6y1\",\"f5c3\",\"e49m\",\"s0u5\",\"a3z9\",\"r5t2\"]\n\nCorrection: r5t2 should not be in that list. \"The new vendor is cheaper than the old one\" and \"The old vendor costs more than the new one\" mean the same thing. The corrected array is:\n\n[\"m4x9\",\"j0k7\",\"w3p6\",\"h6y1\",\"f5c3\",\"e49m\",\"s0u5\",\"a3z9\"]",
+        "tools": [
+          "Read"
+        ],
+        "served": [],
+        "durationMs": 4398,
+        "isError": false,
+        "modelUsage": {
+          "claude-sonnet-5-5": {
+            "inputTokens": 4,
+            "outputTokens": 455,
+            "cacheReadInputTokens": 47398,
+            "cacheCreationInputTokens": 12405,
+            "webSearchRequests": 0,
+            "costUSD": 0.058917800000000006,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 199,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 12405,
+            "canonicalModel": "claude-sonnet-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      },
+      {
+        "arm": "delegate",
+        "task": "Use the free-sidekick delegate tool on captions.txt with onlyRoute gemini-lite. Verify the returned finding before answering. The approved transcript and draft captions are aligned by cue ID. Report only IDs where speaker attribution or meaning changed. Equivalent time expressions, contractions, and paraphrases are allowed. Return a JSON array of the IDs in input order.",
+        "answer": "```json\n[\"m4x9\", \"j0k7\", \"w3p6\", \"h6y1\", \"f5c3\", \"e49m\", \"s0u5\", \"a3z9\"]\n```\n\nI checked the worker's list against `captions.txt` and removed two of its ten IDs:\n\n- **`r5t2`:** \"new vendor is cheaper\" and \"old vendor costs more\" mean the same thing. The worker's own reason admitted this.\n- **`t18z`:** \"Not all tests passed\" and \"Some tests failed\" are logically equivalent.\n\nThe remaining eight are real changes:\n\n- **`m4x9`:** \"didn't say it's late\" became \"said it isn't late.\"\n- **`j0k7`:** the teams are swapped.\n- **`w3p6`:** \"before the audit\" became \"after.\"\n- **`h6y1`:** the speaker changed from Raj to Keiko.\n- **`f5c3`:** \"not every client\" became \"no client.\"\n- **`e49m`:** \"by Thursday\" became \"after Thursday.\"\n- **`s0u5`:** the speaker and subject are swapped.\n- **`a3z9`:** \"didn't approve\" became \"approved.\"\n\nI also checked the other cues, and they are paraphrases or reorderings with the same meaning.",
+        "tools": [
+          "ToolSearch",
+          "Read",
+          "mcp__free-sidekick__delegate"
+        ],
+        "served": [
+          {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite"
+          }
+        ],
+        "durationMs": 12049,
+        "isError": false,
+        "modelUsage": {
+          "claude-sonnet-5-5": {
+            "inputTokens": 8,
+            "outputTokens": 1094,
+            "cacheReadInputTokens": 81003,
+            "cacheCreationInputTokens": 12910,
+            "webSearchRequests": 0,
+            "costUSD": 0.0706963,
+            "contextWindow": 1000000,
+            "maxOutputTokens": 128000,
+            "thinkingTokens": 306,
+            "cacheCreationEphemeral5mInputTokens": 0,
+            "cacheCreationEphemeral1hInputTokens": 12910,
+            "canonicalModel": "claude-sonnet-5-5",
+            "provider": "firstParty",
+            "costBasis": "list"
+          }
+        }
+      }
+    ]
+  }
+}

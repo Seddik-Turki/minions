@@ -1,0 +1,32 @@
+[
+  {
+    "arm": "masked",
+    "task": "Choose the documented callable ID matching each behavior. Return a JSON array of [question ID, exact callable ID] pairs.",
+    "status": "completed",
+    "answer": "```json\n[\n  [\"Q1\", \"F06\"],\n  [\"Q2\", \"F14\"],\n  [\"Q3\", \"F20\"],\n  [\"Q4\", \"F11\"],\n  [\"Q5\", \"F09\"],\n  [\"Q6\", \"F01\"],\n  [\"Q7\", \"F12\"],\n  [\"Q8\", \"F18\"],\n  [\"Q9\", \"F16\"],\n  [\"Q10\", \"F08\"]\n]\n```",
+    "attempts": [
+      {
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "usageComplete": true,
+        "inputTokens": 6944,
+        "outputTokens": 220
+      }
+    ]
+  },
+  {
+    "arm": "names",
+    "task": "Choose the Python itertools callable matching each behavior. Return a JSON array of [question ID, exact callable name] pairs.",
+    "status": "completed",
+    "answer": "```json\n[\n  [\"Q1\", \"accumulate\"],\n  [\"Q2\", \"batched\"],\n  [\"Q3\", \"compress\"],\n  [\"Q4\", \"dropwhile\"],\n  [\"Q5\", \"takewhile\"],\n  [\"Q6\", \"filterfalse\"],\n  [\"Q7\", \"pairwise\"],\n  [\"Q8\", \"combinations_with_replacement\"],\n  [\"Q9\", \"starmap\"],\n  [\"Q10\", \"zip_longest\"]\n]\n```",
+    "attempts": [
+      {
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "usageComplete": true,
+        "inputTokens": 809,
+        "outputTokens": 135
+      }
+    ]
+  }
+]

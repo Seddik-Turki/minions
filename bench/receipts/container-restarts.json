@@ -1,0 +1,188 @@
+{
+  "snapshots": {
+    "earlier": [
+      {
+        "metadata": {
+          "name": "shop",
+          "uid": "u1"
+        },
+        "status": {
+          "containerStatuses": [
+            {
+              "name": "api",
+              "restartCount": 3,
+              "state": {
+                "running": {}
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "OOMKilled",
+                  "exitCode": 137
+                }
+              }
+            },
+            {
+              "name": "metrics",
+              "restartCount": 0,
+              "state": {
+                "running": {}
+              },
+              "lastState": {}
+            }
+          ]
+        }
+      },
+      {
+        "metadata": {
+          "name": "jobs",
+          "uid": "u2"
+        },
+        "status": {
+          "containerStatuses": [
+            {
+              "name": "api",
+              "restartCount": 7,
+              "state": {
+                "running": {}
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "Error",
+                  "exitCode": 137
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "metadata": {
+          "name": "mail",
+          "uid": "u4"
+        },
+        "status": {
+          "containerStatuses": [
+            {
+              "name": "sender",
+              "restartCount": 2,
+              "state": {
+                "running": {}
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "Error",
+                  "exitCode": 137
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "later": [
+      {
+        "metadata": {
+          "name": "jobs",
+          "uid": "u3"
+        },
+        "status": {
+          "containerStatuses": [
+            {
+              "name": "api",
+              "restartCount": 1,
+              "state": {
+                "running": {}
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "OOMKilled",
+                  "exitCode": 137
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "metadata": {
+          "name": "mail",
+          "uid": "u4"
+        },
+        "status": {
+          "containerStatuses": [
+            {
+              "name": "new-sidecar",
+              "restartCount": 0,
+              "state": {
+                "waiting": {
+                  "reason": "ImagePullBackOff"
+                }
+              },
+              "lastState": {}
+            },
+            {
+              "name": "sender",
+              "restartCount": 2,
+              "state": {
+                "terminated": {
+                  "reason": "Completed",
+                  "exitCode": 0
+                }
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "Error",
+                  "exitCode": 137
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "metadata": {
+          "name": "shop",
+          "uid": "u1"
+        },
+        "status": {
+          "containerStatuses": [
+            {
+              "name": "metrics",
+              "restartCount": 1,
+              "state": {
+                "waiting": {
+                  "reason": "CrashLoopBackOff"
+                }
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "Error",
+                  "exitCode": 137
+                }
+              }
+            },
+            {
+              "name": "api",
+              "restartCount": 4,
+              "state": {
+                "running": {}
+              },
+              "lastState": {
+                "terminated": {
+                  "reason": "OOMKilled",
+                  "exitCode": 137
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "task": "For every later container return [pod UID,container name,current state kind,current reason or null,last terminated reason or null,restart-count delta or null]. Use lowercase state kinds running/waiting/terminated. Match earlier rows by UID and container name; use null for unmatched rows. Return only a JSON array.",
+  "answer": "[\n  [\"u3\", \"api\", \"running\", null, \"OOMKilled\", null],\n  [\"u4\", \"new-sidecar\", \"waiting\", \"ImagePullBackOff\", null, null],\n  [\"u4\", \"sender\", \"terminated\", \"Completed\", \"Error\", 0],\n  [\"u1\", \"metrics\", \"waiting\", \"CrashLoopBackOff\", \"Error\", 1],\n  [\"u1\", \"api\", \"running\", null, \"OOMKilled\", 1]\n]",
+  "route": "sidekick-gemini-lite",
+  "model": "gemini-3.5-flash-lite",
+  "inputTokens": 8054,
+  "outputTokens": 219
+}

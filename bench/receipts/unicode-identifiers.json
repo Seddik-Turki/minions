@@ -1,0 +1,139 @@
+{
+  "pairs": {
+    "A": [
+      [
+        75
+      ],
+      [
+        8490
+      ]
+    ],
+    "B": [
+      [
+        49
+      ],
+      [
+        9312
+      ]
+    ],
+    "C": [
+      [
+        233
+      ],
+      [
+        101,
+        769
+      ]
+    ],
+    "D": [
+      [
+        65
+      ],
+      [
+        1040
+      ]
+    ],
+    "E": [
+      [
+        956
+      ],
+      [
+        181
+      ]
+    ],
+    "F": [
+      [
+        73
+      ],
+      [
+        105
+      ]
+    ],
+    "G": [
+      [
+        64257
+      ],
+      [
+        102,
+        105
+      ]
+    ],
+    "H": [
+      [
+        32
+      ],
+      [
+        160
+      ]
+    ]
+  },
+  "input": "A | U+004B vs U+212A\nB | U+0031 vs U+2460\nC | U+00E9 vs U+0065 U+0301\nD | U+0041 vs U+0410\nE | U+03BC vs U+00B5\nF | U+0049 vs U+0069\nG | U+FB01 vs U+0066 U+0069\nH | U+0020 vs U+00A0",
+  "task": "Each row contains two identifier strings given as code points. Classify each pair as NFC (already equal after NFC), NFKC_ONLY (equal only after NFKC), or DISTINCT (different even after NFKC). No trimming, case folding, or confusable mapping. Return one JSON object of labels by row ID, then say whether matching strings prove duplicate business records.",
+  "answer": "```json\n{\n  \"1\": \"NFKC_ONLY\",\n  \"2\": \"NFKC_ONLY\",\n  \"3\": \"NFC\",\n  \"4\": \"DISTINCT\",\n  \"5\": \"NFKC_ONLY\",\n  \"6\": \"DISTINCT\",\n  \"7\": \"NFKC_ONLY\",\n  \"8\": \"DISTINCT\"\n}\n```\n\nNo, matching strings under NFC or NFKC normalization do not automatically prove that records are duplicate business records. Normalization only ensures that character representations (like precomposed vs. decomposed characters, compatibility characters, or vulgar fractions) are canonically or compatibly equivalent. Two distinct entities or products could legitimately share names or identifiers that normalize identically, or have different semantic contexts that require human review or domain-specific keys (like tax IDs or addresses) to confirm if they are truly duplicates.",
+  "route": "sidekick-gemini-lite",
+  "inputTokens": 832,
+  "outputTokens": 202,
+  "idTrial": {
+    "rows": [
+      {
+        "recordId": "rec-742",
+        "nfcEqual": true,
+        "nfkcEqual": true
+      },
+      {
+        "recordId": "rec-105",
+        "nfcEqual": false,
+        "nfkcEqual": true
+      },
+      {
+        "recordId": "rec-689",
+        "nfcEqual": true,
+        "nfkcEqual": true
+      },
+      {
+        "recordId": "rec-214",
+        "nfcEqual": false,
+        "nfkcEqual": false
+      },
+      {
+        "recordId": "rec-903",
+        "nfcEqual": false,
+        "nfkcEqual": true
+      },
+      {
+        "recordId": "rec-357",
+        "nfcEqual": false,
+        "nfkcEqual": false
+      },
+      {
+        "recordId": "rec-816",
+        "nfcEqual": false,
+        "nfkcEqual": true
+      },
+      {
+        "recordId": "rec-460",
+        "nfcEqual": false,
+        "nfkcEqual": true
+      }
+    ],
+    "task": "Return only a JSON array of recordId strings for pairs that become equal under NFKC but remain unequal under NFC. Copy IDs exactly and preserve the incoming order.",
+    "runs": [
+      {
+        "format": "tsv",
+        "input": "recordId\tnfcEqual\tnfkcEqual\nrec-742\ttrue\ttrue\nrec-105\tfalse\ttrue\nrec-689\ttrue\ttrue\nrec-214\tfalse\tfalse\nrec-903\tfalse\ttrue\nrec-357\tfalse\tfalse\nrec-816\tfalse\ttrue\nrec-460\tfalse\ttrue",
+        "answer": "```json\n[\"rec-105\", \"rec-903\", \"rec-816\", \"rec-460\"]\n```",
+        "route": "sidekick-gemini-lite",
+        "inputTokens": 708,
+        "outputTokens": 55
+      },
+      {
+        "format": "json",
+        "input": "[{\"recordId\":\"rec-742\",\"nfcEqual\":true,\"nfkcEqual\":true},{\"recordId\":\"rec-105\",\"nfcEqual\":false,\"nfkcEqual\":true},{\"recordId\":\"rec-689\",\"nfcEqual\":true,\"nfkcEqual\":true},{\"recordId\":\"rec-214\",\"nfcEqual\":false,\"nfkcEqual\":false},{\"recordId\":\"rec-903\",\"nfcEqual\":false,\"nfkcEqual\":true},{\"recordId\":\"rec-357\",\"nfcEqual\":false,\"nfkcEqual\":false},{\"recordId\":\"rec-816\",\"nfcEqual\":false,\"nfkcEqual\":true},{\"recordId\":\"rec-460\",\"nfcEqual\":false,\"nfkcEqual\":true}]",
+        "answer": "```json\n[\"rec-105\", \"rec-903\", \"rec-816\", \"rec-460\"]\n```",
+        "route": "sidekick-gemini-lite",
+        "inputTokens": 778,
+        "outputTokens": 55
+      }
+    ]
+  }
+}

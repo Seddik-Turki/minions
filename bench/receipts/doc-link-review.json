@@ -1,0 +1,164 @@
+{
+  "cases": [
+    [
+      "M1",
+      "old/connect.md",
+      "Rotate a compromised workspace worker token without changing project registration.",
+      "T4"
+    ],
+    [
+      "M2",
+      "old/register.md",
+      "Make an existing worker available to all projects for the current user.",
+      "T1"
+    ],
+    [
+      "M3",
+      "old/usage.md",
+      "Determine how many requests remain in the current API quota window.",
+      "T5"
+    ],
+    [
+      "M4",
+      "old/capture.md",
+      "Read the original stderr from an earlier saved command.",
+      "T2"
+    ],
+    [
+      "M5",
+      "old/team-billing.md",
+      "Transfer prepaid organization funds between two billing accounts.",
+      null
+    ],
+    [
+      "M6",
+      "old/retry.md",
+      "Find which earlier provider attempts preceded a successful fallback.",
+      "T7"
+    ]
+  ],
+  "pages": [
+    [
+      "T1",
+      "install/scopes.md",
+      "Register the server for one workspace or for every project owned by this user."
+    ],
+    [
+      "T2",
+      "diagnostics/original-streams.md",
+      "Retrieve an archived command's exact stdout or stderr by capture ID."
+    ],
+    [
+      "T3",
+      "install/connect.md",
+      "Verify one tool call and register the current project."
+    ],
+    [
+      "T4",
+      "accounts/credentials.md",
+      "Revoke and replace a stored worker token while keeping existing registrations."
+    ],
+    [
+      "T5",
+      "limits/reset-windows.md",
+      "Inspect remaining requests and daily or per-minute resets."
+    ],
+    [
+      "T6",
+      "usage/usage.md",
+      "Summarize completed delegations and token counts over a selected period."
+    ],
+    [
+      "T7",
+      "routing/attempts.md",
+      "Read the sequence of attempted providers and the final serving route."
+    ],
+    [
+      "T8",
+      "hooks/capture.md",
+      "Turn the capture hook on and select its size threshold."
+    ]
+  ],
+  "task": "These documentation links are already confirmed broken. Match each source intent to a supported target page or null if none covers the operation. Use page summaries. Return a JSON object mapping M IDs to T IDs or null. Do not invent paths.",
+  "answer": "```json\n{\n  \"M1\": \"T4\",\n  \"M2\": \"T1\",\n  \"M3\": \"T5\",\n  \"M4\": \"T2\",\n  \"M5\": null,\n  \"M6\": \"T7\"\n}\n```",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "usage": [
+    {
+      "requests": 2,
+      "inputTokens": 1027,
+      "outputTokens": 84,
+      "elapsedMs": 1946
+    }
+  ],
+  "report": [
+    {
+      "id": "M1",
+      "gold": "T4",
+      "filename": "T3",
+      "lexical": null,
+      "worker": "T4"
+    },
+    {
+      "id": "M2",
+      "gold": "T1",
+      "filename": null,
+      "lexical": "T4",
+      "worker": "T1"
+    },
+    {
+      "id": "M3",
+      "gold": "T5",
+      "filename": "T6",
+      "lexical": null,
+      "worker": "T5"
+    },
+    {
+      "id": "M4",
+      "gold": "T2",
+      "filename": "T8",
+      "lexical": "T2",
+      "worker": "T2"
+    },
+    {
+      "id": "M5",
+      "gold": null,
+      "filename": null,
+      "lexical": null,
+      "worker": null
+    },
+    {
+      "id": "M6",
+      "gold": "T7",
+      "filename": null,
+      "lexical": null,
+      "worker": "T7"
+    }
+  ],
+  "withdrawnTarget": {
+    "targetOrder": [
+      "T8",
+      "T7",
+      "T6",
+      "T5",
+      "T3",
+      "T2",
+      "T1"
+    ],
+    "answer": "```json\n{\n  \"M1\": null,\n  \"M2\": \"T1\",\n  \"M3\": \"T5\",\n  \"M4\": \"T2\",\n  \"M5\": null,\n  \"M6\": \"T7\"\n}\n```",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "usage": [
+      {
+        "requests": 2,
+        "inputTokens": 998,
+        "outputTokens": 82,
+        "elapsedMs": 1326
+      }
+    ]
+  }
+}

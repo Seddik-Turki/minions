@@ -1,0 +1,65 @@
+{
+  "original": "Reference for the invented Loom CLI: version 1 accepts --dest and defaults to JSON. Version 2 requires --output and defaults to text. Version 2 rejects --dest. To produce JSON in v2, pass --format json.\nDraft migration guide for review:\nD17 | Before (v1): loom export --dest out.txt\nD03 | After (v2): loom export --output out.txt\nD82 | On v2, use this for machine-readable JSON: loom export --output out.json\nD41 | On v2, the legacy spelling --dest is rejected.\nD65 | For automation on v2: loom export --dest out.json --format json\nD09 | If you are pinned to v1, keep using --dest.\nD54 | After upgrading, filename extensions determine the output format.\nD26 | To keep JSON after upgrading: loom export --output out.json --format json",
+  "explicitFixture": "../fixtures/loom-migration.txt",
+  "task": "Review the numbered draft against its reference. Identify only incorrect rows by exact D identifier, give the minimal correction for each, and leave valid historical or negative mentions intact.",
+  "expected": [
+    "D82",
+    "D65",
+    "D54"
+  ],
+  "runs": [
+    {
+      "input": "terminal",
+      "status": "completed",
+      "answer": "D82: loom export --output out.json --format json\nD65: loom export --output out.json --format json\nD54: After upgrading, filename extensions determine the output format. (Missing: reference states version 2 defaults to text and does not mention filename extensions determining the format)",
+      "reason": null,
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 827,
+          "outputTokens": 87
+        }
+      ]
+    },
+    {
+      "input": "terminal",
+      "status": "unavailable",
+      "answer": null,
+      "reason": "Pinned route groq failed: Provider HTTP 400",
+      "attempts": [
+        {
+          "route": "groq",
+          "inputTokens": 270,
+          "outputTokens": 51,
+          "reason": "request_rejected"
+        }
+      ]
+    },
+    {
+      "input": "explicit reference in terminal",
+      "status": "completed",
+      "answer": "The evidence is insufficient because no tool result was provided. I need the contents of the files to review the numbered draft against its reference.",
+      "reason": null,
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 836,
+          "outputTokens": 49
+        }
+      ]
+    },
+    {
+      "input": "explicit reference in file",
+      "status": "completed",
+      "answer": "D65: loom export --output out.json --format json\nD54: After upgrading, filename extensions do not affect the output format.",
+      "reason": null,
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1053,
+          "outputTokens": 59
+        }
+      ]
+    }
+  ]
+}

@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, realpathSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -517,7 +517,7 @@ function installSkill(dir) {
     if(!hashes || typeof hashes!=='object' || Array.isArray(hashes)) hashes={};
   }
   const digest=text=>createHash('sha256').update(text.replace(/\r\n/g,'\n')).digest('hex');
-  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md']) {
+  for(const file of ['SKILL.md','MODELS.md','REFERENCE.md','validate-batch.mjs']) {
     const destination=path.join(folder,file);
     const next=readFileSync(path.join(packageRoot,'skills','free-sidekick',file),'utf8');
     const nextHash=digest(next);
@@ -698,6 +698,15 @@ async function doctor(options) {
   const openCode = await openCodeState();
   const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   const report = await capabilityReport({view: 'summary'});
+  const policyMessages = {
+    FreeOnly: 'native handoff disabled',
+    AllowNative: 'host may offer a native handoff with user permission',
+    unset: 'no policy configured; host permission governs native handoff',
+    invalid: 'policy could not be verified; native handoff disabled'
+  };
+  line(report.fallbackPolicy === 'invalid' ? false : null,
+    `Fallback policy: ${report.fallbackPolicy} (${report.fallbackPolicySource}) — ${policyMessages[report.fallbackPolicy]}`);
+
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
   else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
   else {
@@ -749,10 +758,21 @@ async function doctor(options) {
       try { if (statSync(launcher).isFile()) continue; } catch {}
       return {state:'stale',script:launcher};
     }
-    return {state:'verified',script};
+    try {
+      const differentInstall = path.relative(realpathSync.native(binPath), realpathSync.native(script)) !== '';
+      return {state:'verified',script,differentInstall};
+    } catch {
+      return {state:'unknown',note:'launcher path could not be resolved; not checked'};
+    }
   };
   const showRegistration = (what, status, reinstall) => {
-    if (status.state === 'verified') line(true, `${what}: launcher found`);
+    if (status.state === 'verified') {
+      line(true, `${what}: launcher found`);
+      if (status.differentInstall) {
+        line(null, `Registered launcher uses a different Minions installation: ${status.script}`);
+        console.log('     Its default .env comes from that installation. Check provider availability using the registered launcher and the host environment.');
+      }
+    }
     else if (status.state === 'unknown') line(null, `${what} ${status.note}`);
     else if (status.state === 'stale') {
       line(false, `${what} points to a Minions launcher that is missing or not a file: ${status.script}`);

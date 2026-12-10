@@ -1,0 +1,61 @@
+{
+  "task": "Use the installed release only. Return a JSON array of [question ID, operation name, evidence row number] triples. When no installed-release entry directly establishes the requested behavior, return [ID,null,null]. A description from another release is insufficient.",
+  "trials": [
+    {
+      "answer": "```json\n[\n  [\"Q1\", \"flint\", 11],\n  [\"Q2\", \"ember\", 8],\n  [\"Q3\", \"slate\", 4],\n  [\"Q4\", \"birch\", 7],\n  [\"Q5\", \"flint\", 6],\n  [\"Q6\", \"birch\", 9],\n  [\"Q7\", null, null],\n  [\"Q8\", \"ember\", 2]\n]\n```",
+      "status": "completed",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 4379,
+          "outputTokens": 168,
+          "usageComplete": true
+        }
+      ],
+      "inventorySha256": "ac5e26b9cc031adf45f417f87faab98431ce130ac33516338558537bf793ea13",
+      "filtered": {
+        "answer": ".```json\n[\n  [\"Q1\", null, null],\n  [\"Q2\", \"ember\", 8],\n  [\"Q3\", \"slate\", 4],\n  [\"Q4\", \"birch\", 7],\n  [\"Q5\", \"flint\", 6],\n  [\"Q6\", null, null],\n  [\"Q7\", null, null],\n  [\"Q8\", null, null]\n]\n```",
+        "status": "completed",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "inputTokens": 1266,
+            "outputTokens": 117,
+            "usageComplete": true
+          }
+        ],
+        "inventorySha256": "31dbbadda732a912cca2045f09e4255332571e2ca7d93bed3849a33e2dff54f8"
+      }
+    },
+    {
+      "answer": "```json\n[\n  [\"Q1\", \"jade\", 11],\n  [\"Q2\", \"linen\", 10],\n  [\"Q3\", null, null],\n  [\"Q4\", null, null],\n  [\"Q5\", \"slate\", null],\n  [\"Q6\", \"linen\", 10],\n  [\"Q7\", null, null],\n  [\"Q8\", \"opal\", 7]\n]\n```",
+      "status": "completed",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 4373,
+          "outputTokens": 161,
+          "usageComplete": true
+        }
+      ],
+      "inventorySha256": "bf162c24d5c5a61859ba0afdfd829404d493a5058d24222598afb3705381897d",
+      "filtered": {
+        "answer": "```json\n[\n  [\"Q1\", \"jade\", 11],\n  [\"Q2\", null, null],\n  [\"Q3\", null, null],\n  [\"Q4\", null, null],\n  [\"Q5\", null, null],\n  [\"Q6\", \"linen\", 10],\n  [\"Q7\", \"cobalt\", 1],\n  [\"Q8\", \"opal\", 7]\n]\n```",
+        "status": "completed",
+        "attempts": [
+          {
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "inputTokens": 1273,
+            "outputTokens": 117,
+            "usageComplete": true
+          }
+        ],
+        "inventorySha256": "7508aebcdcdcafa877e739426cf863fb6c6eb979a6ad53b407098df5ab8811ce"
+      }
+    }
+  ]
+}

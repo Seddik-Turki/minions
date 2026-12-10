@@ -1,0 +1,529 @@
+{
+  "task": "For each synthetic developer question write one short, specific search query for an engineering research guide. Infer the technical terms someone would use in a section heading. Preserve the user's intent. Return just a JSON array of strings in input order, 2 to 7 words per string.",
+  "worker": {
+    "delegationId": "36d6a836-eb32-4f96-865d-66bc7bcce87d",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "```json\n[\n  \"sideways image table data extraction\",\n  \"screen reader accessibility label verification\",\n  \"broken link redirect audit guide\",\n  \"support ticket triage prioritization matrix\",\n  \"python function signature compatibility checker\",\n  \"distributed trace span correlation analysis\",\n  \"changelog completeness verification audit\",\n  \"data schema column mapping alignment\",\n  \"sqlite query execution plan comparison\",\n  \"table screenshot zero versus empty\",\n  \"release artifact completeness verification\",\n  \"kubernetes pod restart frequency analysis\"\n]\n```",
+    "attempts": [
+      {
+        "delegationId": "36d6a836-eb32-4f96-865d-66bc7bcce87d",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 951,
+        "outputTokens": 138,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 2155
+      }
+    ],
+    "turn": 1
+  },
+  "trials": [
+    {
+      "query": "I have a photo of a spreadsheet that's rotated sideways. How do I pull the numbers out accurately?",
+      "relevant": [
+        "Reading small tilted table screenshots",
+        "Enlarging and straightening a small table before OCR"
+      ],
+      "arms": {
+        "original": {
+          "query": "I have a photo of a spreadsheet that's rotated sideways. How do I pull the numbers out accurately?",
+          "rank": 5,
+          "topics": [
+            "How much evidence reaches the parent for a known request ID?",
+            "Filtering stale contracts out of migration documentation",
+            "Visible confirmation-dialog wording",
+            "A digit-mismatch check alongside expert-rated translation triage",
+            "Reading small tilted table screenshots"
+          ]
+        },
+        "local": {
+          "query": "photo spreadsheet rotated sideways pull numbers accurately",
+          "rank": 1,
+          "topics": [
+            "Reading small tilted table screenshots",
+            "SQLite plan comparison",
+            "Localization release review",
+            "Rendered localization messages",
+            "Independent expert ratings on English-to-German news"
+          ]
+        },
+        "worker": {
+          "query": "sideways image table data extraction",
+          "rank": 1,
+          "topics": [
+            "Reading small tilted table screenshots",
+            "Transcribing a screenshot with grouped table headers",
+            "Enlarging and straightening a small table before OCR",
+            "Next domain to investigate: tabular data releases",
+            "Visible confirmation-dialog wording"
+          ]
+        }
+      }
+    },
+    {
+      "query": "The button looks like it says Submit on screen, but how do I check what a screen reader will announce for it?",
+      "relevant": [
+        "Screenshot review and accessible names"
+      ],
+      "arms": {
+        "original": {
+          "query": "The button looks like it says Submit on screen, but how do I check what a screen reader will announce for it?",
+          "rank": 4,
+          "topics": [
+            "Visible confirmation-dialog wording",
+            "How much evidence reaches the parent for a known request ID?",
+            "Suggesting destinations for broken documentation links",
+            "Screenshot review and accessible names",
+            "A digit-mismatch check alongside expert-rated translation triage"
+          ]
+        },
+        "local": {
+          "query": "button looks like says submit screen check screen reader will announce",
+          "rank": 2,
+          "topics": [
+            "Visible confirmation-dialog wording",
+            "Screenshot review and accessible names",
+            "How much evidence reaches the parent for a known request ID?",
+            "Cross-system check of the fixed grouping rule",
+            "A digit-mismatch check alongside expert-rated translation triage"
+          ]
+        },
+        "worker": {
+          "query": "screen reader accessibility label verification",
+          "rank": 2,
+          "topics": [
+            "Contract verification matrix trial",
+            "Screenshot review and accessible names",
+            "Suggesting destinations for broken documentation links",
+            "Release engineering and review",
+            "How much evidence reaches the parent for a known request ID?"
+          ]
+        }
+      }
+    },
+    {
+      "query": "A docs page I link to got moved, so how do I find and fix all the links that now point to the wrong place?",
+      "relevant": [
+        "Suggesting destinations for broken documentation links",
+        "Published chapter redirects in the Rust Book"
+      ],
+      "arms": {
+        "original": {
+          "query": "A docs page I link to got moved, so how do I find and fix all the links that now point to the wrong place?",
+          "rank": 1,
+          "topics": [
+            "Suggesting destinations for broken documentation links",
+            "Enlarging and straightening a small table before OCR",
+            "How much evidence reaches the parent for a known request ID?",
+            "Release engineering and review",
+            "Reconstructing parent links across exported traces"
+          ]
+        },
+        "local": {
+          "query": "docs page link got moved find fix all links now point wrong place",
+          "rank": 1,
+          "topics": [
+            "Suggesting destinations for broken documentation links",
+            "Enlarging and straightening a small table before OCR",
+            "Reconstructing parent links across exported traces",
+            "Release engineering and review",
+            "Duplicate candidates with maintainer evidence"
+          ]
+        },
+        "worker": {
+          "query": "broken link redirect audit guide",
+          "rank": 1,
+          "topics": [
+            "Suggesting destinations for broken documentation links",
+            "Published chapter redirects in the Rust Book",
+            "Reconstructing parent links across exported traces",
+            "Release engineering and review",
+            "A digit-mismatch check alongside expert-rated translation triage"
+          ]
+        }
+      }
+    },
+    {
+      "query": "We have a pile of vague support tickets, so how do I decide which ones are worth escalating?",
+      "relevant": [
+        "Delegating a fixed budget of uncertain tickets",
+        "Replicating the delegation budget on six other ticket queues"
+      ],
+      "arms": {
+        "original": {
+          "query": "We have a pile of vague support tickets, so how do I decide which ones are worth escalating?",
+          "rank": 3,
+          "topics": [
+            "Routing support tickets to an intent queue",
+            "How much evidence reaches the parent for a known request ID?",
+            "Delegating a fixed budget of uncertain tickets",
+            "Replicating the delegation budget on six other ticket queues",
+            "Checking ticket IDs in batched routing"
+          ]
+        },
+        "local": {
+          "query": "pile vague support tickets decide ones worth escalating",
+          "rank": 2,
+          "topics": [
+            "Routing support tickets to an intent queue",
+            "Delegating a fixed budget of uncertain tickets",
+            "Checking ticket IDs in batched routing",
+            "Comparing a worker against a trained local ticket router",
+            "Comparing free workers and local fallback on the same 188 tickets"
+          ]
+        },
+        "worker": {
+          "query": "support ticket triage prioritization matrix",
+          "rank": 2,
+          "topics": [
+            "Routing support tickets to an intent queue",
+            "Delegating a fixed budget of uncertain tickets",
+            "Contract verification matrix trial",
+            "First research pass, November 29, 2026",
+            "CI retry triage"
+          ]
+        }
+      }
+    },
+    {
+      "query": "After we changed a Python function's signature, our checks disagree on whether old calls still work, so which result should I trust?",
+      "relevant": [
+        "Checking Python callers after an API signature change"
+      ],
+      "arms": {
+        "original": {
+          "query": "After we changed a Python function's signature, our checks disagree on whether old calls still work, so which result should I trust?",
+          "rank": 1,
+          "topics": [
+            "Checking Python callers after an API signature change",
+            "A digit-mismatch check alongside expert-rated translation triage",
+            "Finding an iterator API from a behavior description",
+            "Finding API functions with names or descriptions alone",
+            "Enlarging and straightening a small table before OCR"
+          ]
+        },
+        "local": {
+          "query": "after changed python function signature checks disagree whether old calls still work result trust",
+          "rank": 1,
+          "topics": [
+            "Checking Python callers after an API signature change",
+            "Finding API functions with names or descriptions alone",
+            "CI retry triage",
+            "Cross-system check of the fixed grouping rule",
+            "A digit-mismatch check alongside expert-rated translation triage"
+          ]
+        },
+        "worker": {
+          "query": "python function signature compatibility checker",
+          "rank": 1,
+          "topics": [
+            "Checking Python callers after an API signature change",
+            "Finding API functions with names or descriptions alone",
+            "Suggesting destinations for broken documentation links",
+            "Finding an iterator API from a behavior description",
+            "CI retry triage"
+          ]
+        }
+      }
+    },
+    {
+      "query": "I have two spans in a trace that seem related, so how can I work out why they belong to the same request?",
+      "relevant": [
+        "Reconstructing parent links across exported traces"
+      ],
+      "arms": {
+        "original": {
+          "query": "I have two spans in a trace that seem related, so how can I work out why they belong to the same request?",
+          "rank": 4,
+          "topics": [
+            "How much evidence reaches the parent for a known request ID?",
+            "First research pass, November 29, 2026",
+            "Filtering stale contracts out of migration documentation",
+            "Reconstructing parent links across exported traces",
+            "Visible confirmation-dialog wording"
+          ]
+        },
+        "local": {
+          "query": "two spans trace seem related work they belong same request",
+          "rank": 1,
+          "topics": [
+            "Reconstructing parent links across exported traces",
+            "First research pass, November 29, 2026",
+            "Duplicate candidates with maintainer evidence",
+            "Independent expert ratings on English-to-German news",
+            "Reading a single benchmark receipt field"
+          ]
+        },
+        "worker": {
+          "query": "distributed trace span correlation analysis",
+          "rank": 1,
+          "topics": [
+            "Reconstructing parent links across exported traces",
+            "First research pass, November 29, 2026",
+            "Independent expert ratings on English-to-German news",
+            "Answering release questions when the notes are silent",
+            "Answering version-specific questions across a longer release history"
+          ]
+        }
+      }
+    },
+    {
+      "query": "The release notes don't mention a behavior, so how can I tell if that means nothing changed or they just left it out?",
+      "relevant": [
+        "Answering release questions when the notes are silent",
+        "Answering version-specific questions across a longer release history"
+      ],
+      "arms": {
+        "original": {
+          "query": "The release notes don't mention a behavior, so how can I tell if that means nothing changed or they just left it out?",
+          "rank": 1,
+          "topics": [
+            "Answering release questions when the notes are silent",
+            "Filtering stale contracts out of migration documentation",
+            "Visible confirmation-dialog wording",
+            "Reading a single benchmark receipt field",
+            "Localization release review"
+          ]
+        },
+        "local": {
+          "query": "release notes don mention behavior tell means nothing changed they just left",
+          "rank": 1,
+          "topics": [
+            "Answering release questions when the notes are silent",
+            "Localization release review",
+            "Finding an iterator API from a behavior description",
+            "Release engineering and review",
+            "Next domain to investigate: tabular data releases"
+          ]
+        },
+        "worker": {
+          "query": "changelog completeness verification audit",
+          "rank": null,
+          "topics": [
+            "Contract verification matrix trial",
+            "Next domain to investigate: tabular data releases",
+            "Release engineering and review",
+            "A digit-mismatch check alongside expert-rated translation triage",
+            "First research pass, November 29, 2026"
+          ]
+        }
+      }
+    },
+    {
+      "query": "A customer's order export has column names I don't recognise, so how do I map them to our fields?",
+      "relevant": [
+        "Mapping unfamiliar column names during an import"
+      ],
+      "arms": {
+        "original": {
+          "query": "A customer's order export has column names I don't recognise, so how do I map them to our fields?",
+          "rank": 1,
+          "topics": [
+            "Mapping unfamiliar column names during an import",
+            "How much evidence reaches the parent for a known request ID?",
+            "Reading small tilted table screenshots",
+            "Reading a single benchmark receipt field",
+            "Reconstructing parent links across exported traces"
+          ]
+        },
+        "local": {
+          "query": "customer order export column names don recognise map them fields",
+          "rank": 1,
+          "topics": [
+            "Mapping unfamiliar column names during an import",
+            "Reconstructing parent links across exported traces",
+            "Reading small tilted table screenshots",
+            "Reading a single benchmark receipt field",
+            "Comparing container restarts across two status snapshots"
+          ]
+        },
+        "worker": {
+          "query": "data schema column mapping alignment",
+          "rank": 1,
+          "topics": [
+            "Mapping unfamiliar column names during an import",
+            "Next domain to investigate: tabular data releases",
+            "Schema migration trial",
+            "Finding API functions with names or descriptions alone",
+            "Reconstructing parent links across exported traces"
+          ]
+        }
+      }
+    },
+    {
+      "query": "Two versions of my SQLite query run at different speeds, so how can I compare their execution plans to see why?",
+      "relevant": [
+        "SQLite plan comparison"
+      ],
+      "arms": {
+        "original": {
+          "query": "Two versions of my SQLite query run at different speeds, so how can I compare their execution plans to see why?",
+          "rank": 1,
+          "topics": [
+            "SQLite plan comparison",
+            "First research pass, November 29, 2026",
+            "Answering version-specific questions across a longer release history",
+            "How much evidence reaches the parent for a known request ID?",
+            "Screenshot review and accessible names"
+          ]
+        },
+        "local": {
+          "query": "two versions sqlite query run different speeds compare execution plans see",
+          "rank": 1,
+          "topics": [
+            "SQLite plan comparison",
+            "First research pass, November 29, 2026",
+            "Answering version-specific questions across a longer release history",
+            "Screenshot review and accessible names",
+            "Selecting an unfamiliar operation from version-specific documentation"
+          ]
+        },
+        "worker": {
+          "query": "sqlite query execution plan comparison",
+          "rank": 1,
+          "topics": [
+            "SQLite plan comparison"
+          ]
+        }
+      }
+    },
+    {
+      "query": "In a table screenshot with grouped column headers, how do I tell a real zero from a cell that's simply empty?",
+      "relevant": [
+        "Transcribing a screenshot with grouped table headers"
+      ],
+      "arms": {
+        "original": {
+          "query": "In a table screenshot with grouped column headers, how do I tell a real zero from a cell that's simply empty?",
+          "rank": 1,
+          "topics": [
+            "Transcribing a screenshot with grouped table headers",
+            "Reading small tilted table screenshots",
+            "Mapping unfamiliar column names during an import",
+            "Enlarging and straightening a small table before OCR",
+            "How much evidence reaches the parent for a known request ID?"
+          ]
+        },
+        "local": {
+          "query": "table screenshot grouped column headers tell real zero cell simply empty",
+          "rank": 1,
+          "topics": [
+            "Transcribing a screenshot with grouped table headers",
+            "Reading small tilted table screenshots",
+            "Mapping unfamiliar column names during an import",
+            "Enlarging and straightening a small table before OCR",
+            "Importing CSV records with quoted fields and embedded newlines"
+          ]
+        },
+        "worker": {
+          "query": "table screenshot zero versus empty",
+          "rank": 1,
+          "topics": [
+            "Transcribing a screenshot with grouped table headers",
+            "Reading small tilted table screenshots",
+            "Screenshot review and accessible names",
+            "Enlarging and straightening a small table before OCR",
+            "SQLite plan comparison"
+          ]
+        }
+      }
+    },
+    {
+      "query": "How can I check that nothing was accidentally left out of this release's list of artifacts compared with the last one?",
+      "relevant": [
+        "Checking a release manifest for missing products"
+      ],
+      "arms": {
+        "original": {
+          "query": "How can I check that nothing was accidentally left out of this release's list of artifacts compared with the last one?",
+          "rank": null,
+          "topics": [
+            "Release engineering and review",
+            "Filtering stale contracts out of migration documentation",
+            "How much evidence reaches the parent for a known request ID?",
+            "CI retry triage",
+            "Visible confirmation-dialog wording"
+          ]
+        },
+        "local": {
+          "query": "check nothing accidentally left release list artifacts compared last one",
+          "rank": null,
+          "topics": [
+            "CI retry triage",
+            "Release engineering and review",
+            "A digit-mismatch check alongside expert-rated translation triage",
+            "Answering version-specific questions across a longer release history",
+            "First research pass, November 29, 2026"
+          ]
+        },
+        "worker": {
+          "query": "release artifact completeness verification",
+          "rank": null,
+          "topics": [
+            "Contract verification matrix trial",
+            "Release engineering and review",
+            "First research pass, November 29, 2026",
+            "Enlarging and straightening a small table before OCR",
+            "Next domain to investigate: tabular data releases"
+          ]
+        }
+      }
+    },
+    {
+      "query": "How do I tell whether my pods restarted more between two Kubernetes status snapshots, and why?",
+      "relevant": [
+        "Comparing container restarts across two status snapshots"
+      ],
+      "arms": {
+        "original": {
+          "query": "How do I tell whether my pods restarted more between two Kubernetes status snapshots, and why?",
+          "rank": 1,
+          "topics": [
+            "Comparing container restarts across two status snapshots",
+            "How much evidence reaches the parent for a known request ID?",
+            "First research pass, November 29, 2026",
+            "Screenshot review and accessible names",
+            "Visible confirmation-dialog wording"
+          ]
+        },
+        "local": {
+          "query": "tell whether pods restarted more between two kubernetes status snapshots",
+          "rank": 1,
+          "topics": [
+            "Comparing container restarts across two status snapshots",
+            "First research pass, November 29, 2026",
+            "Reading a single benchmark receipt field",
+            "Filtering stale contracts out of migration documentation",
+            "Localization release review"
+          ]
+        },
+        "worker": {
+          "query": "kubernetes pod restart frequency analysis",
+          "rank": 1,
+          "topics": [
+            "Comparing container restarts across two status snapshots",
+            "First research pass, November 29, 2026"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "input": "BEGIN:VEVENT\nUID:synthetic-shift@example.invalid\nDTSTAMP:20260201T000000Z\nDTSTART;TZID=America/New_York:20260302T090000\nDURATION:PT30M\nRRULE:FREQ=WEEKLY;COUNT=4\nEXDATE;TZID=America/New_York:20260316T090000\nRDATE;TZID=America/New_York:20260324T093000\nSUMMARY:Release coordination\nEND:VEVENT",
+  "prompt": "This is a VEVENT excerpt. Use the named IANA timezone. List every remaining start time in UTC, in order, formatted YYYY-MM-DDTHH:mmZ, and identify the excluded occurrence. Does the exclusion extend the weekly COUNT?",
+  "answer": "Based on the provided VEVENT data, here are the occurrences and answers:\n\n* **Excluded occurrence:** `2026-03-16T13:00Z` (2026-03-16T09:00:00 in America/New_York)\n* **Remaining start times in UTC (chronological order):**\n  1. `2026-03-02T14:00Z`\n  2. `2026-03-09T13:00Z` *(Note: US Daylight Saving Time begins March 8, 2026)*\n  3. `2026-03-23T13:00Z`\n  4. `2026-03-24T13:30Z` *(Added via RDATE)*\n* **Does the exclusion extend the weekly COUNT?** No. An `EXDATE` removes a specific occurrence instance; it does not extend the recurrence `COUNT` limit (which still caps the base recurrence rule at 4 generated instances, one of which was excluded, plus the explicitly added `RDATE`).",
+  "route": "sidekick-gemini-lite",
+  "inputTokens": 807,
+  "outputTokens": 278,
+  "requests": 2,
+  "reportedRemaining": [
+    "2026-03-02T14:00Z",
+    "2026-03-09T13:00Z",
+    "2026-03-23T13:00Z",
+    "2026-03-24T13:30Z"
+  ],
+  "reportedExcluded": "2026-03-16T13:00Z"
+}

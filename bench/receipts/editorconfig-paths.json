@@ -1,0 +1,275 @@
+{
+  "fixture": {
+    "files": {
+      ".editorconfig": "root = true\n[*]\nindent_style = space\nindent_size = 2\nend_of_line = lf\n[*.{js,ts}]\nindent_size = 4\n[src/*.ts]\nend_of_line = crlf\n",
+      "src/.editorconfig": "[*.ts]\nindent_size = 3\n[generated/**]\nindent_style = tab\nindent_size = 8\n",
+      "vendor/.editorconfig": "root = true\n[*.js]\nindent_size = 6\n"
+    },
+    "paths": [
+      "readme.md",
+      "lib/client.js",
+      "src/main.ts",
+      "src/deep/main.ts",
+      "src/generated/code.ts",
+      "src/generated/nested/code.js",
+      "vendor/main.js",
+      "vendor/nested/a.ts"
+    ],
+    "keys": [
+      "indent_style",
+      "indent_size",
+      "end_of_line"
+    ]
+  },
+  "task": "For each listed repository-relative path resolve the EditorConfig settings for the requested keys, treating all files as beneath this synthetic repository. Return only a JSON object keyed by path. Values should be objects of resolved string properties. Omit keys with no setting. No editor defaults.",
+  "referenceCore": "EditorConfig Python 0.17.1",
+  "expected": {
+    "readme.md": {
+      "indent_style": "space",
+      "indent_size": "2",
+      "end_of_line": "lf"
+    },
+    "lib/client.js": {
+      "indent_style": "space",
+      "indent_size": "4",
+      "end_of_line": "lf"
+    },
+    "src/main.ts": {
+      "indent_style": "space",
+      "indent_size": "3",
+      "end_of_line": "crlf"
+    },
+    "src/deep/main.ts": {
+      "indent_style": "space",
+      "indent_size": "3",
+      "end_of_line": "lf"
+    },
+    "src/generated/code.ts": {
+      "indent_style": "tab",
+      "indent_size": "8",
+      "end_of_line": "lf"
+    },
+    "src/generated/nested/code.js": {
+      "indent_style": "tab",
+      "indent_size": "8",
+      "end_of_line": "lf"
+    },
+    "vendor/main.js": {
+      "indent_size": "6"
+    },
+    "vendor/nested/a.ts": {}
+  },
+  "terminalJson": {
+    "delegationId": "1d22812a-5ed4-4855-9a1a-5de27e3a672a",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "The evidence is insufficient because the `.editorconfig` files and paths described in the input JSON were not supplied as accessible files in the environment (they were only provided inside a single JSON string in `<terminal>`, but no actual files exist on disk for the tool to read).",
+    "attempts": [
+      {
+        "delegationId": "1d22812a-5ed4-4855-9a1a-5de27e3a672a",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 5,
+        "inputTokens": 4026,
+        "outputTokens": 463,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 5,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "failedToolCalls": 3,
+        "elapsedMs": 4007
+      }
+    ],
+    "turn": 1
+  },
+  "terminalText": {
+    "prompt": "For each listed repository-relative path resolve the EditorConfig settings for the requested keys, treating all files as beneath this synthetic repository. Return only a JSON object keyed by path. Values should be objects of resolved string properties. Omit keys with no setting. No editor defaults. All configuration text is reproduced in the attached terminal file; read that one file and reason from its contents.",
+    "payload": "Config file .editorconfig\nroot = true\n[*]\nindent_style = space\nindent_size = 2\nend_of_line = lf\n[*.{js,ts}]\nindent_size = 4\n[src/*.ts]\nend_of_line = crlf\n\nConfig file src/.editorconfig\n[*.ts]\nindent_size = 3\n[generated/**]\nindent_style = tab\nindent_size = 8\n\nConfig file vendor/.editorconfig\nroot = true\n[*.js]\nindent_size = 6\n\nRequested paths\nreadme.md\nlib/client.js\nsrc/main.ts\nsrc/deep/main.ts\nsrc/generated/code.ts\nsrc/generated/nested/code.js\nvendor/main.js\nvendor/nested/a.ts\nRequested properties: indent_style, indent_size, end_of_line",
+    "worker": {
+      "delegationId": "9d435cc4-572e-40ec-a97b-97a3af16eec1",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "The evidence is insufficient because the terminal file does not contain any EditorConfig rules or path specifications.",
+      "attempts": [
+        {
+          "delegationId": "9d435cc4-572e-40ec-a97b-97a3af16eec1",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 3,
+          "inputTokens": 1252,
+          "outputTokens": 71,
+          "usageComplete": true,
+          "tools": [
+            "read_file",
+            "read_file"
+          ],
+          "httpAttempts": 3,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 2583
+        }
+      ],
+      "turn": 1
+    }
+  },
+  "fileBacked": {
+    "delegationId": "503ce561-8f76-415c-9743-03aa924f18ab",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "```json\n{\n  \"readme.md\": {\n    \"indent_size\": \"2\"\n  },\n  \"src/main.ts\": {\n    \"indent_size\": \"8\"\n  },\n  \"src/generated/code.ts\": {\n    \"indent_size\": \"8\"\n  },\n  \"vendor/main.js\": {\n    \"indent_size\": \"2\"\n  }\n}\n```",
+    "attempts": [
+      {
+        "delegationId": "503ce561-8f76-415c-9743-03aa924f18ab",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "source",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 6,
+        "inputTokens": 5160,
+        "outputTokens": 244,
+        "usageComplete": true,
+        "tools": [
+          "overview",
+          "overview",
+          "overview",
+          "overview"
+        ],
+        "httpAttempts": 6,
+        "targetedFiles": [
+          "bench/fixtures/editorconfig-cases.txt"
+        ],
+        "failedToolCalls": 1,
+        "elapsedMs": 4000
+      }
+    ],
+    "turn": 1
+  },
+  "predictions": {
+    "readme.md": {
+      "indent_size": "2"
+    },
+    "src/main.ts": {
+      "indent_size": "8"
+    },
+    "src/generated/code.ts": {
+      "indent_size": "8"
+    },
+    "vendor/main.js": {
+      "indent_size": "2"
+    }
+  },
+  "readFirst": {
+    "initial": {
+      "predictions": {
+        "readme.md": {
+          "indent_style": "space",
+          "indent_size": "2",
+          "end_of_line": "lf"
+        },
+        "lib/client.js": {
+          "indent_style": "space",
+          "indent_size": "4",
+          "end_of_line": "lf"
+        },
+        "src/main.ts": {
+          "indent_style": "space",
+          "indent_size": "3",
+          "end_of_line": "crlf"
+        },
+        "src/deep/main.ts": {
+          "indent_style": "space",
+          "indent_size": "3",
+          "end_of_line": "lf"
+        },
+        "src/generated/code.ts": {
+          "indent_style": "tab",
+          "indent_size": "8",
+          "end_of_line": "crlf"
+        },
+        "src/generated/nested/code.js": {
+          "indent_style": "tab",
+          "indent_size": "8",
+          "end_of_line": "lf"
+        },
+        "vendor/main.js": {
+          "indent_size": "6"
+        },
+        "vendor/nested/a.ts": {}
+      },
+      "delegationId": "5ff2c224-4d7f-4a58-b824-50f4261063be",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 1002,
+      "outputTokens": 348
+    },
+    "repeat": {
+      "delegationId": "e34366f6-9f53-442b-955b-e1513cda1ed2",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n{\n  \"readme.md\": {\n    \"indent_style\": \"space\",\n    \"indent_size\": \"2\",\n    \"end_of_line\": \"lf\"\n  },\n  \"lib/client.js\": {\n    \"indent_style\": \"space\",\n    \"indent_size\": \"4\",\n    \"end_of_line\": \"lf\"\n  },\n  \"src/main.ts\": {\n    \"indent_style\": \"space\",\n    \"indent_size\": \"3\",\n    \"end_of_line\": \"crlf\"\n  },\n  \"src/deep/main.ts\": {\n    \"indent_style\": \"space\",\n    \"indent_size\": \"3\",\n    \"end_of_line\": \"lf\"\n  },\n  \"src/generated/code.ts\": {\n    \"indent_style\": \"tab\",\n    \"indent_size\": \"8\",\n    \"end_of_line\": \"crlf\"\n  },\n  \"src/generated/nested/code.js\": {\n    \"indent_style\": \"tab\",\n    \"indent_size\": \"8\",\n    \"end_of_line\": \"lf\"\n  },\n  \"vendor/main.js\": {\n    \"indent_size\": \"6\"\n  },\n  \"vendor/nested/a.ts\": {}\n}\n```",
+      "attempts": [
+        {
+          "delegationId": "e34366f6-9f53-442b-955b-e1513cda1ed2",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "source",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 1002,
+          "outputTokens": 348,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "bench/fixtures/editorconfig-cases.txt"
+          ],
+          "elapsedMs": 1855
+        }
+      ],
+      "turn": 1
+    }
+  }
+}

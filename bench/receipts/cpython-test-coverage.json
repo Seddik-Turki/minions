@@ -1,0 +1,78 @@
+{
+  "taskSource": "cpython-test-selection.json#task",
+  "firstInput": "A Expand tabs using the default tab width regardless of configuration.\nB Treat hyphens as word separators even when the caller disables this.\nC Leave single spaces between sentences even when extra spacing is requested.\nD Keep trailing whitespace chunks at line boundaries when wrapping.\nE Leave embedded whitespace characters untouched during the replacement pass.\nAvailable tests (each followed by the change locations it executed in the original suite; '-' means none):\nWrapTestCase.test_simple ABCDE\nWrapTestCase.test_empty_string ABCE\nWrapTestCase.test_empty_string_with_initial_indent ABCE\nWrapTestCase.test_whitespace ABCDE\nWrapTestCase.test_fix_sentence_endings ABCDE\nWrapTestCase.test_wrap_short ABCDE\nWrapTestCase.test_wrap_short_1line ABCDE\nWrapTestCase.test_hyphenated ABCDE\nWrapTestCase.test_hyphenated_numbers ABCDE\nWrapTestCase.test_em_dash ABCDE\nWrapTestCase.test_unix_options ABCDE\nWrapTestCase.test_funky_hyphens B\nWrapTestCase.test_punct_hyphens B\nWrapTestCase.test_funky_parens B\nWrapTestCase.test_drop_whitespace_false ABCDE\nWrapTestCase.test_drop_whitespace_false_whitespace_only ABCDE\nWrapTestCase.test_drop_whitespace_false_whitespace_only_with_indent ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_only ABCDE\nWrapTestCase.test_drop_whitespace_leading_whitespace ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_line ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_only_with_indent ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_indent ABCDE\nWrapTestCase.test_split B\nWrapTestCase.test_break_on_hyphens ABCDE\nWrapTestCase.test_bad_width ABCE\nWrapTestCase.test_no_split_at_umlaut ABCDE\nWrapTestCase.test_umlaut_followed_by_dash ABCDE\nWrapTestCase.test_non_breaking_space ABCDE\nWrapTestCase.test_narrow_non_breaking_space ABCDE\nMaxLinesTestCase.test_simple ABCDE\nMaxLinesTestCase.test_spaces ABCDE\nMaxLinesTestCase.test_placeholder ABCDE\nMaxLinesTestCase.test_placeholder_backtrack ABCDE\nLongWordTestCase .test_break_long -\nLongWordTestCase .test_nobreak_long -\nLongWordTestCase .test_max_lines_long -\nLongWordWithHyphensTestCase.test_break_long_words_on_hyphen ABCDE\nLongWordWithHyphensTestCase.test_break_long_words_not_on_hyphen ABCDE\nLongWordWithHyphensTestCase.test_break_on_hyphen_but_not_long_words ABCDE\nLongWordWithHyphensTestCase.test_do_not_break_long_words_or_on_hyphens ABCDE\nIndentTestCases.test_fill ABCDE\nIndentTestCases.test_initial_indent ABCDE\nIndentTestCases.test_subsequent_indent ABCDE\nDedentTestCase.test_dedent_nomargin -\nDedentTestCase.test_dedent_even -\nDedentTestCase.test_dedent_uneven -\nDedentTestCase.test_dedent_declining -\nDedentTestCase.test_dedent_preserve_internal_tabs -\nDedentTestCase.test_dedent_preserve_margin_tabs -\nIndentTestCase.test_indent_nomargin_default -\nIndentTestCase.test_indent_nomargin_explicit_default -\nIndentTestCase.test_indent_nomargin_all_lines -\nIndentTestCase.test_indent_no_lines -\nIndentTestCase.test_roundtrip_spaces -\nIndentTestCase.test_roundtrip_tabs -\nIndentTestCase.test_roundtrip_mixed -\nIndentTestCase.test_indent_default -\nIndentTestCase.test_indent_explicit_default -\nIndentTestCase.test_indent_all_lines -\nIndentTestCase.test_indent_empty_lines -\nShortenTestCase.test_simple ABCDE\nShortenTestCase.test_placeholder ABCDE\nShortenTestCase.test_empty_string ABCE\nShortenTestCase.test_whitespace ABCDE\nShortenTestCase.test_width_too_small_for_placeholder ABCDE\nShortenTestCase.test_first_word_too_long_but_placeholder_fits ABCDE",
+  "firstAttempt": {
+    "route": "sidekick-gemini-lite",
+    "model": "gemini-3.5-flash-lite",
+    "status": "completed",
+    "inputTokens": 1831,
+    "outputTokens": 104,
+    "answer": "```json\n{\n  \"A\": \"WrapTestCase.test_simple\",\n  \"B\": \"WrapTestCase.test_funky_hyphens\",\n  \"C\": \"WrapTestCase.test_fix_sentence_endings\",\n  \"D\": \"WrapTestCase.test_drop_whitespace_false\",\n  \"E\": \"WrapTestCase.test_simple\"\n}\n```"
+  },
+  "correctedInput": "A Expand tabs using the default tab width regardless of configuration.\nB Treat hyphens as word separators even when the caller disables this.\nC Leave single spaces between sentences even when extra spacing is requested.\nD Keep trailing whitespace chunks at line boundaries when wrapping.\nE Leave embedded whitespace characters untouched during the replacement pass.\nAvailable tests (each followed by the change locations it executed in the original suite; '-' means none):\nWrapTestCase.test_simple ABCDE\nWrapTestCase.test_empty_string ABCE\nWrapTestCase.test_empty_string_with_initial_indent ABCE\nWrapTestCase.test_whitespace ABCDE\nWrapTestCase.test_fix_sentence_endings ABCDE\nWrapTestCase.test_wrap_short ABCDE\nWrapTestCase.test_wrap_short_1line ABCDE\nWrapTestCase.test_hyphenated ABCDE\nWrapTestCase.test_hyphenated_numbers ABCDE\nWrapTestCase.test_em_dash ABCDE\nWrapTestCase.test_unix_options ABCDE\nWrapTestCase.test_funky_hyphens B\nWrapTestCase.test_punct_hyphens B\nWrapTestCase.test_funky_parens B\nWrapTestCase.test_drop_whitespace_false ABCDE\nWrapTestCase.test_drop_whitespace_false_whitespace_only ABCDE\nWrapTestCase.test_drop_whitespace_false_whitespace_only_with_indent ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_only ABCDE\nWrapTestCase.test_drop_whitespace_leading_whitespace ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_line ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_only_with_indent ABCDE\nWrapTestCase.test_drop_whitespace_whitespace_indent ABCDE\nWrapTestCase.test_split B\nWrapTestCase.test_break_on_hyphens ABCDE\nWrapTestCase.test_bad_width ABCE\nWrapTestCase.test_no_split_at_umlaut ABCDE\nWrapTestCase.test_umlaut_followed_by_dash ABCDE\nWrapTestCase.test_non_breaking_space ABCDE\nWrapTestCase.test_narrow_non_breaking_space ABCDE\nMaxLinesTestCase.test_simple ABCDE\nMaxLinesTestCase.test_spaces ABCDE\nMaxLinesTestCase.test_placeholder ABCDE\nMaxLinesTestCase.test_placeholder_backtrack ABCDE\nLongWordTestCase.test_break_long ABCDE\nLongWordTestCase.test_nobreak_long ABCDE\nLongWordTestCase.test_max_lines_long ABCDE\nLongWordWithHyphensTestCase.test_break_long_words_on_hyphen ABCDE\nLongWordWithHyphensTestCase.test_break_long_words_not_on_hyphen ABCDE\nLongWordWithHyphensTestCase.test_break_on_hyphen_but_not_long_words ABCDE\nLongWordWithHyphensTestCase.test_do_not_break_long_words_or_on_hyphens ABCDE\nIndentTestCases.test_fill ABCDE\nIndentTestCases.test_initial_indent ABCDE\nIndentTestCases.test_subsequent_indent ABCDE\nDedentTestCase.test_dedent_nomargin -\nDedentTestCase.test_dedent_even -\nDedentTestCase.test_dedent_uneven -\nDedentTestCase.test_dedent_declining -\nDedentTestCase.test_dedent_preserve_internal_tabs -\nDedentTestCase.test_dedent_preserve_margin_tabs -\nIndentTestCase.test_indent_nomargin_default -\nIndentTestCase.test_indent_nomargin_explicit_default -\nIndentTestCase.test_indent_nomargin_all_lines -\nIndentTestCase.test_indent_no_lines -\nIndentTestCase.test_roundtrip_spaces -\nIndentTestCase.test_roundtrip_tabs -\nIndentTestCase.test_roundtrip_mixed -\nIndentTestCase.test_indent_default -\nIndentTestCase.test_indent_explicit_default -\nIndentTestCase.test_indent_all_lines -\nIndentTestCase.test_indent_empty_lines -\nShortenTestCase.test_simple ABCDE\nShortenTestCase.test_placeholder ABCDE\nShortenTestCase.test_empty_string ABCE\nShortenTestCase.test_whitespace ABCDE\nShortenTestCase.test_width_too_small_for_placeholder ABCDE\nShortenTestCase.test_first_word_too_long_but_placeholder_fits ABCDE",
+  "correctedAttempt": {
+    "route": "sidekick-gemini-lite",
+    "model": "gemini-3.5-flash-lite",
+    "status": "unavailable",
+    "inputTokens": 4749,
+    "outputTokens": 209,
+    "reason": "Pinned route gemini-lite failed: Worker round budget reached"
+  },
+  "scores": [
+    {
+      "change": "A",
+      "candidates": 45,
+      "workerPick": "WrapTestCase.test_simple",
+      "workerHit": false,
+      "namesHit": false,
+      "firstCovered": "WrapTestCase.test_simple",
+      "firstCoveredHit": false,
+      "coveringSuiteHits": 1,
+      "fullSuiteHits": 1
+    },
+    {
+      "change": "B",
+      "candidates": 49,
+      "workerPick": "WrapTestCase.test_funky_hyphens",
+      "workerHit": false,
+      "namesHit": true,
+      "firstCovered": "WrapTestCase.test_simple",
+      "firstCoveredHit": false,
+      "coveringSuiteHits": 3,
+      "fullSuiteHits": 3
+    },
+    {
+      "change": "C",
+      "candidates": 45,
+      "workerPick": "WrapTestCase.test_fix_sentence_endings",
+      "workerHit": true,
+      "namesHit": true,
+      "firstCovered": "WrapTestCase.test_simple",
+      "firstCoveredHit": false,
+      "coveringSuiteHits": 2,
+      "fullSuiteHits": 2
+    },
+    {
+      "change": "D",
+      "candidates": 41,
+      "workerPick": "WrapTestCase.test_drop_whitespace_false",
+      "workerHit": false,
+      "namesHit": false,
+      "firstCovered": "WrapTestCase.test_simple",
+      "firstCoveredHit": true,
+      "coveringSuiteHits": 26,
+      "fullSuiteHits": 26
+    },
+    {
+      "change": "E",
+      "candidates": 45,
+      "workerPick": "WrapTestCase.test_simple",
+      "workerHit": false,
+      "namesHit": false,
+      "firstCovered": "WrapTestCase.test_simple",
+      "firstCoveredHit": false,
+      "coveringSuiteHits": 8,
+      "fullSuiteHits": 8
+    }
+  ]
+}

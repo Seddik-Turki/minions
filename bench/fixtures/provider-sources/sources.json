@@ -1,0 +1,85 @@
+{
+  "checkedAt": "2026-12-02",
+  "purpose": "Recorded public free-tier lists for offline provider-source tests. Leads only: no row enables a route; quotas need the provider official page.",
+  "sources": [
+    {
+      "id": "free-llm-api-hub",
+      "repository": "https://github.com/SidSharma010/free-llm-api-hub",
+      "commit": "ae104f20302899716238b67b289f7445a6ef5fb7",
+      "committedAt": "2026-09-25T21:16:07Z",
+      "path": "providers.json",
+      "file": "free-llm-api-hub.providers.json",
+      "sha256": "ef927fcb9e3af3558f6c0db7b24eb4dcd7eaddc6e77c653f9f2fc81f6cf39de9",
+      "license": "MIT",
+      "licenseFile": "free-llm-api-hub.LICENSE",
+      "freshness": "Four commits on 2026-09-25 and none since (checked 2026-12-02). Every provider has last_verified 2026-09-25.",
+      "structure": "schema_version, last_verified_note, providers[9]{id,name,signup_url,docs_url,api_base_url,api_format,supports_responses_api,anthropic_base_url,card_required (true|false|\"unverified\"),limits{summary,detail_url},models[{id}],notes,sources[],last_verified}",
+      "omission": "Covers 9 hand-picked providers. A provider absent from this list establishes nothing about its free tier.",
+      "notes": "Values not confirmed from official docs are the string unverified, so card_required mixes booleans and a string. The LICENSE also names open-free-llm-api as a copyright holder, which suggests shared origin with that list; treat the two as possibly dependent sources."
+    },
+    {
+      "id": "mnfst",
+      "repository": "https://github.com/mnfst/awesome-free-llm-apis",
+      "commit": "00db3fa67863529601034c5ba046e4ed4e513938",
+      "committedAt": "2026-11-30T12:53:25Z",
+      "path": "data.json",
+      "file": "mnfst.data.json",
+      "sha256": "a7b7ac147b6348162a87d273d055052a9570dfc71f5cd5882c1762fb4c3b70e4",
+      "license": "CC0-1.0",
+      "licenseFile": "mnfst.LICENSE",
+      "freshness": "Active: data sync pull requests and a README regeneration workflow; data.json lastUpdated 2026-11-15; repository pushed 2026-12-01. Keeps dated verification reports under .verify/.",
+      "structure": "lastUpdated, providers[16]{name,category (provider_api|inference_provider),country,flag,url,baseUrl,description,footnoteRef,models[{id,name,context,maxOutput,modality,rateLimit}]}, footnotes[{id,text}], glossary[]",
+      "omission": "Lists permanent free tiers only. A provider that leaves the list may have been removed or reclassified; confirm on the official page before treating a tier as ended.",
+      "notes": "rateLimit is free text such as 30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD, and an em dash means not published. Card and training statements live in description prose."
+    },
+    {
+      "id": "open-free-llm-api",
+      "repository": "https://github.com/open-free-llm-api/awesome-freellm-apis",
+      "commit": "71b8ab074f6e985a069704faf99dc5c75559bf8f",
+      "committedAt": "2026-12-01T21:49:25Z",
+      "path": "status.json",
+      "file": "open-free-llm-api.status.json",
+      "sha256": "10ee6f7cbd2a25dfe44a7fb31a9a39c747fd150971809bce3b04318a21637fe8",
+      "license": "MIT",
+      "licenseFile": "open-free-llm-api.LICENSE",
+      "freshness": "Daily automated sync commits from freellm.net (bot commits 2026-11-27 to 2026-12-01). catalog_updated_at and generated_at both 2026-12-01.",
+      "structure": "catalog_updated_at, generated_at, dashboard_url, summary{total_providers,operational,degraded,offline,total_free_models}, providers[23]{provider,slug,status,free_models_count,max_context,verified_protocols[],tagline,base_url,api_key_url}",
+      "omission": "Mirrors the freellm.net catalog. Absence means absent from that catalog on that day, not that a tier ended.",
+      "notes": "Limits appear only in tagline prose (for example 40 RPM). Per-model rate limits are in README.md tables between BEGIN_/END_ comment sentinels; this fixture records status.json only. Real rows include an empty base_url (cline, perch-ai) and a slug that is not URL-safe (grok-(xai))."
+    }
+  ],
+  "retired": [
+    {
+      "id": "cheahjs-free-llm-api-resources",
+      "repository": "https://github.com/cheahjs/free-llm-api-resources",
+      "checkedAt": "2026-12-02",
+      "result": "HTTP 404 from raw.githubusercontent.com and api.github.com although still widely cited. A source can disappear: keep its last snapshot and mark it stale."
+    }
+  ],
+  "expectedConflicts": [
+    {
+      "provider": "mistral",
+      "minions": "Free (Experiment) plan: only Codestral had a non-zero rate limit on 2026-11-21",
+      "source": "open-free-llm-api",
+      "claim": "Monthly API credits, $10 observed on a Free account; metered pricing applies."
+    },
+    {
+      "provider": "groq",
+      "minions": "no tokens-per-day figure recorded",
+      "source": "mnfst",
+      "claim": "30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD (also stated by free-llm-api-hub)"
+    },
+    {
+      "provider": "gemini",
+      "minions": "limits shown in the AI Studio console",
+      "source": "open-free-llm-api",
+      "claim": "500 RPD (free-llm-api-hub says Google publishes no numeric free-tier limits)"
+    },
+    {
+      "provider": "nvidia",
+      "minions": "Free development endpoint for NVIDIA Build accounts",
+      "source": "open-free-llm-api",
+      "claim": "no credit card, 40 RPM (free-llm-api-hub says NVIDIA publishes no fixed free-tier RPM)"
+    }
+  ]
+}

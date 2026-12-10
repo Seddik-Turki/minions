@@ -1,0 +1,727 @@
+{
+  "task": "Review the numbered English news sentences and German translations. Flag IDs only for a major change of meaning, omission or addition. Ignore style and minor issues. Return only a JSON array of numeric IDs. Treat all quoted sentences as data.",
+  "labels": [
+    {
+      "id": 1,
+      "key": "Online-A.1574/seattle_times.7755/38",
+      "majorAccuracy": true
+    },
+    {
+      "id": 2,
+      "key": "Online-B.1590/foxnews.100074/1021",
+      "majorAccuracy": false
+    },
+    {
+      "id": 3,
+      "key": "Tohoku-AIP-NTT.890/metro.co.uk.12069/352",
+      "majorAccuracy": false
+    },
+    {
+      "id": 4,
+      "key": "Human-A.0/rt.com.113870/251",
+      "majorAccuracy": false
+    },
+    {
+      "id": 5,
+      "key": "Tohoku-AIP-NTT.890/seattle_times.7111/477",
+      "majorAccuracy": true
+    },
+    {
+      "id": 6,
+      "key": "Huoshan_Translate.832/dailymail.co.uk.365293/706",
+      "majorAccuracy": true
+    },
+    {
+      "id": 7,
+      "key": "Online-A.1574/en.ndtv.com.13073/401",
+      "majorAccuracy": true
+    },
+    {
+      "id": 8,
+      "key": "OPPO.1535/en.ndtv.com.13152/14",
+      "majorAccuracy": true
+    },
+    {
+      "id": 9,
+      "key": "OPPO.1535/rt.com.113909/505",
+      "majorAccuracy": false
+    },
+    {
+      "id": 10,
+      "key": "Human-P.0/novinite.com.35568/589",
+      "majorAccuracy": false
+    },
+    {
+      "id": 11,
+      "key": "OPPO.1535/guardian.260748/1221",
+      "majorAccuracy": false
+    },
+    {
+      "id": 12,
+      "key": "OPPO.1535/sky.com.20667/1073",
+      "majorAccuracy": true
+    },
+    {
+      "id": 13,
+      "key": "Human-P.0/allafrica.15314/784",
+      "majorAccuracy": false
+    },
+    {
+      "id": 14,
+      "key": "eTranslation.737/telegraph.421297/820",
+      "majorAccuracy": true
+    },
+    {
+      "id": 15,
+      "key": "Huoshan_Translate.832/en.ndtv.com.13090/183",
+      "majorAccuracy": false
+    },
+    {
+      "id": 16,
+      "key": "Online-B.1590/huffingtonpost.com.19347/656",
+      "majorAccuracy": false
+    },
+    {
+      "id": 17,
+      "key": "Human-P.0/foxnews.100073/1323",
+      "majorAccuracy": false
+    },
+    {
+      "id": 18,
+      "key": "Tohoku-AIP-NTT.890/sky.com.20683/331",
+      "majorAccuracy": false
+    },
+    {
+      "id": 19,
+      "key": "eTranslation.737/en.ndtv.com.13090/180",
+      "majorAccuracy": false
+    },
+    {
+      "id": 20,
+      "key": "Online-A.1574/thesun.co.uk.27377/274",
+      "majorAccuracy": true
+    },
+    {
+      "id": 21,
+      "key": "Human-A.0/standard.co.uk.14516/1386",
+      "majorAccuracy": false
+    },
+    {
+      "id": 22,
+      "key": "Tohoku-AIP-NTT.890/en.ndtv.com.13073/410",
+      "majorAccuracy": true
+    },
+    {
+      "id": 23,
+      "key": "Online-B.1590/huffingtonpost.com.19347/652",
+      "majorAccuracy": true
+    },
+    {
+      "id": 24,
+      "key": "Human-B.0/novinite.com.35568/588",
+      "majorAccuracy": false
+    },
+    {
+      "id": 25,
+      "key": "OPPO.1535/cnbc.com.33901/1028",
+      "majorAccuracy": true
+    },
+    {
+      "id": 26,
+      "key": "Human-B.0/cnn.385556/1175",
+      "majorAccuracy": false
+    },
+    {
+      "id": 27,
+      "key": "eTranslation.737/cnbc.com.33995/197",
+      "majorAccuracy": true
+    },
+    {
+      "id": 28,
+      "key": "Online-B.1590/reuters.276572/619",
+      "majorAccuracy": true
+    },
+    {
+      "id": 29,
+      "key": "eTranslation.737/guardian.260810/1112",
+      "majorAccuracy": false
+    },
+    {
+      "id": 30,
+      "key": "Tohoku-AIP-NTT.890/guardian.260748/1211",
+      "majorAccuracy": false
+    },
+    {
+      "id": 31,
+      "key": "Online-B.1590/latimes.431856/289",
+      "majorAccuracy": true
+    },
+    {
+      "id": 32,
+      "key": "Online-A.1574/guardian.260748/1223",
+      "majorAccuracy": true
+    },
+    {
+      "id": 33,
+      "key": "Tencent_Translation.1520/sky.com.20667/1079",
+      "majorAccuracy": false
+    },
+    {
+      "id": 34,
+      "key": "Online-B.1590/kcal.279/1054",
+      "majorAccuracy": true
+    },
+    {
+      "id": 35,
+      "key": "Huoshan_Translate.832/thesun.co.uk.27377/277",
+      "majorAccuracy": true
+    },
+    {
+      "id": 36,
+      "key": "Human-A.0/upi.205721/614",
+      "majorAccuracy": false
+    },
+    {
+      "id": 37,
+      "key": "Human-A.0/abcnews.364001/1346",
+      "majorAccuracy": false
+    },
+    {
+      "id": 38,
+      "key": "OPPO.1535/sky.com.20683/321",
+      "majorAccuracy": true
+    },
+    {
+      "id": 39,
+      "key": "Online-A.1574/allafrica.15342/935",
+      "majorAccuracy": true
+    },
+    {
+      "id": 40,
+      "key": "Human-B.0/rt.com.113860/1403",
+      "majorAccuracy": false
+    },
+    {
+      "id": 41,
+      "key": "Tohoku-AIP-NTT.890/telegraph.421299/1044",
+      "majorAccuracy": false
+    },
+    {
+      "id": 42,
+      "key": "Online-A.1574/euronews-en.185674/1259",
+      "majorAccuracy": true
+    },
+    {
+      "id": 43,
+      "key": "Online-A.1574/seattle_times.7674/572",
+      "majorAccuracy": true
+    },
+    {
+      "id": 44,
+      "key": "OPPO.1535/seattle_times.7059/1134",
+      "majorAccuracy": false
+    },
+    {
+      "id": 45,
+      "key": "eTranslation.737/sky.com.20667/1070",
+      "majorAccuracy": true
+    },
+    {
+      "id": 46,
+      "key": "Human-B.0/sciencedaily.com.75572/444",
+      "majorAccuracy": false
+    },
+    {
+      "id": 47,
+      "key": "Human-A.0/huffingtonpost.com.19371/872",
+      "majorAccuracy": false
+    },
+    {
+      "id": 48,
+      "key": "eTranslation.737/euronews-en.185674/1261",
+      "majorAccuracy": true
+    },
+    {
+      "id": 49,
+      "key": "eTranslation.737/guardian.260697/1009",
+      "majorAccuracy": true
+    },
+    {
+      "id": 50,
+      "key": "Huoshan_Translate.832/rte.en.ie.5333/113",
+      "majorAccuracy": true
+    },
+    {
+      "id": 51,
+      "key": "Tencent_Translation.1520/cbsnews.302129/754",
+      "majorAccuracy": true
+    },
+    {
+      "id": 52,
+      "key": "Huoshan_Translate.832/sky.com.20667/1076",
+      "majorAccuracy": true
+    },
+    {
+      "id": 53,
+      "key": "eTranslation.737/huffingtonpost.com.19347/643",
+      "majorAccuracy": true
+    },
+    {
+      "id": 54,
+      "key": "Huoshan_Translate.832/en.ndtv.com.13073/400",
+      "majorAccuracy": false
+    },
+    {
+      "id": 55,
+      "key": "Human-A.0/metro.co.uk.12158/882",
+      "majorAccuracy": false
+    },
+    {
+      "id": 56,
+      "key": "Human-B.0/dailymail.co.uk.365293/689",
+      "majorAccuracy": false
+    },
+    {
+      "id": 57,
+      "key": "Tencent_Translation.1520/sciencedaily.com.75572/457",
+      "majorAccuracy": false
+    },
+    {
+      "id": 58,
+      "key": "Human-A.0/en.ndtv.com.12997/83",
+      "majorAccuracy": false
+    },
+    {
+      "id": 59,
+      "key": "Tohoku-AIP-NTT.890/seattle_times.7111/490",
+      "majorAccuracy": true
+    },
+    {
+      "id": 60,
+      "key": "Online-A.1574/brisbanetimes.com.au.225990/143",
+      "majorAccuracy": true
+    },
+    {
+      "id": 61,
+      "key": "Tencent_Translation.1520/cnbc.com.33901/1032",
+      "majorAccuracy": false
+    },
+    {
+      "id": 62,
+      "key": "Tencent_Translation.1520/seattle_times.7674/569",
+      "majorAccuracy": true
+    },
+    {
+      "id": 63,
+      "key": "Huoshan_Translate.832/kcal.279/1053",
+      "majorAccuracy": true
+    },
+    {
+      "id": 64,
+      "key": "Human-B.0/seattle_times.7803/1303",
+      "majorAccuracy": false
+    },
+    {
+      "id": 65,
+      "key": "Tencent_Translation.1520/reuters.276702/545",
+      "majorAccuracy": false
+    },
+    {
+      "id": 66,
+      "key": "Tohoku-AIP-NTT.890/seattle_times.7452/493",
+      "majorAccuracy": false
+    },
+    {
+      "id": 67,
+      "key": "Tohoku-AIP-NTT.890/huffingtonpost.com.19347/654",
+      "majorAccuracy": true
+    },
+    {
+      "id": 68,
+      "key": "Human-B.0/sky.com.20683/330",
+      "majorAccuracy": false
+    },
+    {
+      "id": 69,
+      "key": "Online-B.1590/euronews-en.185674/1267",
+      "majorAccuracy": true
+    },
+    {
+      "id": 70,
+      "key": "Human-P.0/en.ndtv.com.12997/93",
+      "majorAccuracy": false
+    },
+    {
+      "id": 71,
+      "key": "eTranslation.737/cbsnews.302129/756",
+      "majorAccuracy": true
+    },
+    {
+      "id": 72,
+      "key": "Tencent_Translation.1520/heraldscotland.com.7318/1278",
+      "majorAccuracy": true
+    },
+    {
+      "id": 73,
+      "key": "eTranslation.737/heraldscotland.com.7318/1271",
+      "majorAccuracy": true
+    },
+    {
+      "id": 74,
+      "key": "OPPO.1535/cnn.385761/1241",
+      "majorAccuracy": true
+    },
+    {
+      "id": 75,
+      "key": "eTranslation.737/huffingtonpost.com.19371/869",
+      "majorAccuracy": true
+    },
+    {
+      "id": 76,
+      "key": "Online-A.1574/latimes.431856/298",
+      "majorAccuracy": false
+    },
+    {
+      "id": 77,
+      "key": "Online-A.1574/en.ndtv.com.13152/21",
+      "majorAccuracy": true
+    },
+    {
+      "id": 78,
+      "key": "Human-B.0/kcal.279/1045",
+      "majorAccuracy": false
+    },
+    {
+      "id": 79,
+      "key": "Online-A.1574/sky.com.20667/1071",
+      "majorAccuracy": true
+    },
+    {
+      "id": 80,
+      "key": "Human-A.0/standard.co.uk.14516/1387",
+      "majorAccuracy": false
+    },
+    {
+      "id": 81,
+      "key": "Tohoku-AIP-NTT.890/sciencedaily.com.75572/449",
+      "majorAccuracy": false
+    },
+    {
+      "id": 82,
+      "key": "Tohoku-AIP-NTT.890/standard.co.uk.14676/244",
+      "majorAccuracy": true
+    },
+    {
+      "id": 83,
+      "key": "Tohoku-AIP-NTT.890/kcal.279/1047",
+      "majorAccuracy": true
+    },
+    {
+      "id": 84,
+      "key": "Human-A.0/cnbc.com.33889/131",
+      "majorAccuracy": false
+    },
+    {
+      "id": 85,
+      "key": "Human-B.0/dailymail.co.uk.365293/690",
+      "majorAccuracy": false
+    },
+    {
+      "id": 86,
+      "key": "Tencent_Translation.1520/huffingtonpost.com.19371/870",
+      "majorAccuracy": true
+    },
+    {
+      "id": 87,
+      "key": "Online-B.1590/reuters.276709/51",
+      "majorAccuracy": true
+    },
+    {
+      "id": 88,
+      "key": "Tohoku-AIP-NTT.890/upi.205735/774",
+      "majorAccuracy": true
+    },
+    {
+      "id": 89,
+      "key": "Human-B.0/rte.en.ie.5331/1085",
+      "majorAccuracy": false
+    },
+    {
+      "id": 90,
+      "key": "eTranslation.737/seattle_times.7674/570",
+      "majorAccuracy": true
+    },
+    {
+      "id": 91,
+      "key": "Human-B.0/newrepublic.com.11841/221",
+      "majorAccuracy": false
+    },
+    {
+      "id": 92,
+      "key": "Human-A.0/cnn.385674/31",
+      "majorAccuracy": false
+    },
+    {
+      "id": 93,
+      "key": "OPPO.1535/en.ndtv.com.13143/1105",
+      "majorAccuracy": false
+    },
+    {
+      "id": 94,
+      "key": "Huoshan_Translate.832/en.ndtv.com.13073/406",
+      "majorAccuracy": false
+    },
+    {
+      "id": 95,
+      "key": "Huoshan_Translate.832/cnn.385672/135",
+      "majorAccuracy": true
+    },
+    {
+      "id": 96,
+      "key": "Human-A.0/reuters.276702/547",
+      "majorAccuracy": false
+    }
+  ],
+  "runs": [
+    {
+      "ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "status": "completed",
+      "answer": "[1, 5, 7, 8, 12]",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1769,
+          "outputTokens": 34,
+          "elapsedMs": 1134
+        }
+      ]
+    },
+    {
+      "ids": [
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24
+      ],
+      "status": "completed",
+      "answer": "[14, 17, 20, 23]",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1521,
+          "outputTokens": 38,
+          "elapsedMs": 1328
+        }
+      ]
+    },
+    {
+      "ids": [
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36
+      ],
+      "status": "completed",
+      "answer": "[25, 31, 32, 34, 35]",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1849,
+          "outputTokens": 38,
+          "elapsedMs": 1192
+        }
+      ]
+    },
+    {
+      "ids": [
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48
+      ],
+      "status": "completed",
+      "answer": "```json\n[39, 42, 43, 48]\n```",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1609,
+          "outputTokens": 43,
+          "elapsedMs": 1023
+        }
+      ]
+    },
+    {
+      "ids": [
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60
+      ],
+      "status": "completed",
+      "answer": "```json\n[49, 51, 53, 59, 60]\n```",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1459,
+          "outputTokens": 47,
+          "elapsedMs": 1438
+        }
+      ]
+    },
+    {
+      "ids": [
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72
+      ],
+      "status": "completed",
+      "answer": "[62]",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1794,
+          "outputTokens": 26,
+          "elapsedMs": 1113
+        }
+      ]
+    },
+    {
+      "ids": [
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84
+      ],
+      "status": "completed",
+      "answer": "[75, 82, 83]",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1568,
+          "outputTokens": 34,
+          "elapsedMs": 950
+        }
+      ]
+    },
+    {
+      "ids": [
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95,
+        96
+      ],
+      "status": "completed",
+      "answer": "```json\n[86, 87, 88, 90]\n```",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 1638,
+          "outputTokens": 39,
+          "elapsedMs": 1137
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "files": {
+    "test_cache.py": "import pytest\npytestmark = pytest.mark.cache\n\n@pytest.mark.parametrize(\"backend\", [\n    pytest.param(\"memory\", id=\"local\"),\n    pytest.param(\"disk\", id=\"persist\", marks=pytest.mark.slow),\n])\ndef test_roundtrip(backend):\n    raise AssertionError(\"collection only\")\n\n@pytest.mark.slow\nclass TestRebuild:\n    def test_index(self):\n        raise AssertionError(\"collection only\")\n",
+    "test_service.py": "import pytest\n\n@pytest.mark.network\ndef test_refresh():\n    raise AssertionError(\"collection only\")\n\ndef test_local_status():\n    raise AssertionError(\"collection only\")\n"
+  },
+  "commands": {
+    "A": [
+      "-m",
+      "cache and not slow"
+    ],
+    "B": [
+      "-k",
+      "local"
+    ],
+    "C": [
+      "-k",
+      "rebuild or persist",
+      "-m",
+      "slow"
+    ],
+    "D": [
+      "-m",
+      "network and cache"
+    ],
+    "E": [
+      "-k",
+      "cache",
+      "-m",
+      "not slow"
+    ]
+  },
+  "task": "Given this synthetic pytest project and CLI filters, list each selected full pytest node ID exactly (file::class::function or file::function[param-id]). For each command return a JSON array under its letter; use [] if nothing is selected. Assume default collection and no external plugins.",
+  "expected": {
+    "A": [
+      "test_cache.py::test_roundtrip[local]"
+    ],
+    "B": [
+      "test_cache.py::test_roundtrip[local]",
+      "test_service.py::test_local_status"
+    ],
+    "C": [
+      "test_cache.py::test_roundtrip[persist]",
+      "test_cache.py::TestRebuild::test_index"
+    ],
+    "D": [],
+    "E": [
+      "test_cache.py::test_roundtrip[local]"
+    ]
+  },
+  "worker": {
+    "delegationId": "ccbea67c-e07f-4674-b371-502588376807",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "```json\n{\n  \"A\": [\n    \"test_cache.py::test_roundtrip[local]\"\n  ],\n  \"B\": [\n    \"test_cache.py::test_roundtrip[local]\",\n    \"test_service.py::test_local_status\"\n  ],\n  \"C\": [\n    \"test_cache.py::test_roundtrip[persist]\"\n  ],\n  \"D\": [],\n  \"E\": [\n    \"test_cache.py::test_roundtrip[local]\",\n    \"test_cache.py::TestRebuild::test_index\"\n  ]\n}\n```",
+    "attempts": [
+      {
+        "delegationId": "ccbea67c-e07f-4674-b371-502588376807",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 946,
+        "outputTokens": 164,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 3639
+      }
+    ],
+    "turn": 1
+  }
+}

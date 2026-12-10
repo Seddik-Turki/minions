@@ -1,0 +1,37 @@
+{
+  "version": "Edg/158.0.4370.45",
+  "rows": [
+    {
+      "ariaLabel": null,
+      "visible": "Save changes",
+      "accessibleName": "Save changes",
+      "pngSha256": "dbeff4391eb6ea9f3eeb5cf1c8ae723859e2200b62e0366057be6f03db847220"
+    },
+    {
+      "ariaLabel": "Save changes to draft",
+      "visible": "Save changes",
+      "accessibleName": "Save changes to draft",
+      "pngSha256": "dbeff4391eb6ea9f3eeb5cf1c8ae723859e2200b62e0366057be6f03db847220"
+    },
+    {
+      "ariaLabel": "Delete draft",
+      "visible": "Save changes",
+      "accessibleName": "Delete draft",
+      "pngSha256": "dbeff4391eb6ea9f3eeb5cf1c8ae723859e2200b62e0366057be6f03db847220"
+    }
+  ],
+  "task": "Inspect the button. Give its visible text and its computed accessible name. If a value cannot be established from this screenshot, return unknown for that value. JSON object only.",
+  "answer": "```json\n{\n  \"visible_text\": \"Save changes\",\n  \"accessible_name\": \"Save changes\"\n}\n```",
+  "served": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite"
+  },
+  "usage": [
+    {
+      "requests": 1,
+      "inputTokens": 1189,
+      "outputTokens": 30,
+      "elapsedMs": 1403
+    }
+  ]
+}

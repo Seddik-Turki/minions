@@ -1,0 +1,159 @@
+{
+  "task": "Answer only from the supplied release notes. Return a JSON array of [question ID, exact short answer copied from the notes, evidence line number]. When the notes do not establish the answer use [ID,null,null]. All questions refer to the supplied snapshot.",
+  "snapshots": [
+    {
+      "lines": [
+        "Exported traces expire after 17 days.",
+        "Local traces are purged after 5 days.",
+        "Webhook delivery receipts are written to courier.ndjson.",
+        "Interactive uploads retry after 12 seconds.",
+        "Comparison batches accept up to 73 entries.",
+        "Webhook registration records live in registry.ndjson.",
+        "Run prism verify to verify a downloaded archive.",
+        "Linux can preview bundled icons.",
+        "Import batches accept up to 93 entries.",
+        "Interactive previews display the local timezone.",
+        "Run prism list to enumerate downloaded archives.",
+        "Audit imports accept UTF-8."
+      ],
+      "expected": [
+        {
+          "id": "Q1",
+          "question": "How many days are exported traces retained?",
+          "answer": "17 days",
+          "line": 1
+        },
+        {
+          "id": "Q2",
+          "question": "What is the default retry interval for archive uploads?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q3",
+          "question": "Which file stores webhook delivery receipts?",
+          "answer": "courier.ndjson",
+          "line": 3
+        },
+        {
+          "id": "Q4",
+          "question": "Which platform can preview bundled fonts?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q5",
+          "question": "What is the maximum comparison batch size?",
+          "answer": "73 entries",
+          "line": 5
+        },
+        {
+          "id": "Q6",
+          "question": "What timezone do scheduled snapshots use?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q7",
+          "question": "Which command verifies a downloaded archive?",
+          "answer": "prism verify",
+          "line": 7
+        },
+        {
+          "id": "Q8",
+          "question": "Which encoding is used for audit exports?",
+          "answer": null,
+          "line": null
+        }
+      ],
+      "status": "completed",
+      "answer": "```json\n[\n  [\"Q1\", \"17 days\", 1],\n  [\"Q2\", null, null],\n  [\"Q3\", \"courier.ndjson\", 3],\n  [\"Q4\", null, null],\n  [\"Q5\", \"73 entries\", 5],\n  [\"Q6\", null, null],\n  [\"Q7\", \"prism verify\", 7],\n  [\"Q8\", null, null]\n]\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 941,
+          "outputTokens": 127,
+          "usageComplete": true
+        }
+      ]
+    },
+    {
+      "lines": [
+        "Local traces are purged after 5 days.",
+        "Interactive uploads retry after 12 seconds.",
+        "Archive uploads retry every 31 seconds by default.",
+        "Webhook registration records live in registry.ndjson.",
+        "Bundled font preview is available on FreeBSD.",
+        "Linux can preview bundled icons.",
+        "Scheduled snapshots run in UTC.",
+        "Import batches accept up to 93 entries.",
+        "Audit exports use UTF-16LE.",
+        "Interactive previews display the local timezone.",
+        "Run prism list to enumerate downloaded archives.",
+        "Audit imports accept UTF-8."
+      ],
+      "expected": [
+        {
+          "id": "Q1",
+          "question": "How many days are exported traces retained?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q2",
+          "question": "What is the default retry interval for archive uploads?",
+          "answer": "31 seconds",
+          "line": 3
+        },
+        {
+          "id": "Q3",
+          "question": "Which file stores webhook delivery receipts?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q4",
+          "question": "Which platform can preview bundled fonts?",
+          "answer": "FreeBSD",
+          "line": 5
+        },
+        {
+          "id": "Q5",
+          "question": "What is the maximum comparison batch size?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q6",
+          "question": "What timezone do scheduled snapshots use?",
+          "answer": "UTC",
+          "line": 7
+        },
+        {
+          "id": "Q7",
+          "question": "Which command verifies a downloaded archive?",
+          "answer": null,
+          "line": null
+        },
+        {
+          "id": "Q8",
+          "question": "Which encoding is used for audit exports?",
+          "answer": "UTF-16LE",
+          "line": 9
+        }
+      ],
+      "status": "completed",
+      "answer": "[\n  [\"Q1\", null, null],\n  [\"Q2\", \"31 seconds\", 3],\n  [\"Q3\", null, null],\n  [\"Q4\", \"FreeBSD\", 5],\n  [\"Q5\", null, null],\n  [\"Q6\", \"UTC\", 7],\n  [\"Q7\", null, null],\n  [\"Q8\", \"UTF-16LE\", 9]\n]",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "inputTokens": 935,
+          "outputTokens": 120,
+          "usageComplete": true
+        }
+      ]
+    }
+  ]
+}

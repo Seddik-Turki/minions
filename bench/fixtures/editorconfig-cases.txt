@@ -1,0 +1,33 @@
+Config file .editorconfig
+root = true
+[*]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+[*.{js,ts}]
+indent_size = 4
+[src/*.ts]
+end_of_line = crlf
+
+Config file src/.editorconfig
+[*.ts]
+indent_size = 3
+[generated/**]
+indent_style = tab
+indent_size = 8
+
+Config file vendor/.editorconfig
+root = true
+[*.js]
+indent_size = 6
+
+Requested paths
+readme.md
+lib/client.js
+src/main.ts
+src/deep/main.ts
+src/generated/code.ts
+src/generated/nested/code.js
+vendor/main.js
+vendor/nested/a.ts
+Requested properties: indent_style, indent_size, end_of_line

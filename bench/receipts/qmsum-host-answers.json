@@ -1,0 +1,130 @@
+{
+  "instruction": "Answer the meeting question in up to 80 words using only the supplied passages. Cite turn numbers for claims. If information is missing, say so.",
+  "runs": [
+    {
+      "file": "Bed008.json",
+      "index": 4,
+      "arm": "local",
+      "windows": [
+        368
+      ],
+      "answer": "The passages don't actually discuss computing probabilities directly, so that part is missing. The closest content concerns how to encapsulate a decision factor compactly. Professor B proposes reducing it to compatibility with the person's current state, covering money, time and energy (370). Grad C objects that this \"push[es] the problem back a level\" (371), and Professor B agrees (373). No probability calculation method is given.",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "input": 2,
+      "cacheRead": 649,
+      "cacheWrite": 2627,
+      "output": 129,
+      "totalInput": 3278
+    },
+    {
+      "file": "Bed008.json",
+      "index": 4,
+      "arm": "worker",
+      "windows": [
+        680
+      ],
+      "answer": "Grad D explains that the task is specifying conditional probabilities, as belief-nets define them: each node given its parents (683). Using Y for the node and X1…XN for its parents, they want the probability that Y equals a value (e.g., E) given observed data like \"A, V, A, E\" (683). This combines the inputs into one decision, which Grad E likens to ROVER combining outputs (681). Professor B checks that everyone follows, and Grad A says they think so (686–687). No actual computation method is given.",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "input": 2,
+      "cacheRead": 2338,
+      "cacheWrite": 971,
+      "output": 163,
+      "totalInput": 3311
+    },
+    {
+      "file": "Bed008.json",
+      "index": 4,
+      "arm": "all",
+      "windows": [
+        368,
+        680,
+        688
+      ],
+      "answer": "Grad D explains the goal: compute the conditional probability of Y (e.g., an emotion) given inputs X1…XN, as belief-nets define each node given its parents (683). They want to avoid assigning a number to every input combination and instead find a principled method yielding a valid distribution summing to one (690, 692). Following Jerry's suggestion, inputs \"vote\" and are averaged: with two votes for A, one for V, one for E, the probabilities are 2/4, 1/4, 1/4 (694).",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "input": 2,
+      "cacheRead": 2338,
+      "cacheWrite": 1740,
+      "output": 166,
+      "totalInput": 4080
+    },
+    {
+      "file": "TS3011d.json",
+      "index": 1,
+      "arm": "all",
+      "windows": [
+        112,
+        224,
+        232
+      ],
+      "answer": "The group was uncertain and only partly convinced. The Project Manager was unsure (225) and later doubtful (238). The User Interface designer rated it a three and wouldn't give more (235, 237), and said voice recognition is hard to learn and unsuitable for the elderly (229). The Industrial Designer argued it's easy for both novice and advanced users (230, 234). Marketing said core functions are easy but advanced ones are harder (239).",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "input": 2,
+      "cacheRead": 2338,
+      "cacheWrite": 1477,
+      "output": 144,
+      "totalInput": 3817
+    },
+    {
+      "file": "TS3011d.json",
+      "index": 1,
+      "arm": "worker",
+      "windows": [
+        224
+      ],
+      "answer": "The group had mixed views and no clear consensus. The Project Manager was unsure (225). The User Interface designer said the voice recognition is hard to learn and elderly people wouldn't use it (229). The Industrial Designer countered that the remote has two parts, and the basic part is easy for everybody to use (230). The Project Manager agreed with a \"Yeah\" (231), though it's unclear what they agreed with.",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "input": 2,
+      "cacheRead": 2338,
+      "cacheWrite": 877,
+      "output": 134,
+      "totalInput": 3217
+    },
+    {
+      "file": "TS3011d.json",
+      "index": 1,
+      "arm": "local",
+      "windows": [
+        112
+      ],
+      "answer": "The passages don't show the group judging whether the remote control was easy to use. They describe the current design as \"very dull\" (112) with \"dull functions\" and little added value (115). Because of this, they considered a different market segment (117) and a design that is \"way way more easy uh uh um basic\" (118). That suggests ease of use is a desired goal, but no one says the existing remote is or isn't easy to use.",
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "input": 2,
+      "cacheRead": 2338,
+      "cacheWrite": 949,
+      "output": 125,
+      "totalInput": 3289
+    }
+  ],
+  "totals": {
+    "local": {
+      "input": 6567,
+      "output": 254
+    },
+    "worker": {
+      "input": 6528,
+      "output": 297
+    },
+    "all": {
+      "input": 7897,
+      "output": 310
+    }
+  },
+  "selection": "Two queries where the prior worker reranker recovered an annotated passage. Worker choice is replayed; host routing overhead is excluded.",
+  "qualityNotes": {
+    "Bed008": "The worker-window answer cites the conditional probability formulation. All three passages also support the voting example; the all-passages answer included it. Neither answer establishes the complete reference discussion.",
+    "TS3011d": "The worker-window answer cites the contrasting views in turns 229 and 230. The all-passages answer adds advanced-user and mixed-usability detail but does not explicitly say advanced users want to explore extra functions."
+  }
+}

@@ -9,6 +9,7 @@
 import {spawn, execFile} from 'node:child_process';
 import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
 import {existsSync, realpathSync, statSync} from 'node:fs';
+import {stripVTControlCharacters} from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -97,7 +98,7 @@ async function readRunHelp(bin, timeoutMs) {
         clearTimeout(fallback);
         if (timedOut) return fail();
         if (code !== 0) return reject(Error('OpenCode run --help failed (exit ' + code + ')'));
-        resolve(text);
+        resolve(stripVTControlCharacters(text));
       });
     });
   } finally {

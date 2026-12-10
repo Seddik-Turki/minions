@@ -1,0 +1,228 @@
+{
+  "schema": {
+    "ordered_at": "Date an order was placed",
+    "shipped_at": "Date goods left the warehouse",
+    "recipient_city": "City of the delivery destination",
+    "billing_city": "City on the invoice",
+    "quantity": "Number of units ordered",
+    "order_id": "Identifier for the order"
+  },
+  "rows": [
+    [
+      "Order ID",
+      "order_id"
+    ],
+    [
+      "Ordered At",
+      "ordered_at"
+    ],
+    [
+      "Quantity",
+      "quantity"
+    ],
+    [
+      "Recipient City",
+      "recipient_city"
+    ],
+    [
+      "Invoice municipality",
+      "billing_city"
+    ],
+    [
+      "Dispatched on",
+      "shipped_at"
+    ],
+    [
+      "Purchase placement date",
+      "ordered_at"
+    ],
+    [
+      "Ship-to town",
+      "recipient_city"
+    ],
+    [
+      "Units requested",
+      "quantity"
+    ],
+    [
+      "Purchase reference number",
+      "order_id"
+    ],
+    [
+      "Date",
+      null
+    ],
+    [
+      "Town",
+      null
+    ],
+    [
+      "Reference",
+      null
+    ],
+    [
+      "Carrier name",
+      null
+    ],
+    [
+      "Invoice number",
+      null
+    ],
+    [
+      "Remaining stock",
+      null
+    ]
+  ],
+  "inputs": {
+    "json": {
+      "task": "These are independent source headers from different order exports. For each, propose one target only if the header alone establishes its meaning. Return null if ambiguous or unrelated. Respond with a JSON array of target names or nulls in source order.",
+      "terminalOutput": "{\"schema\":{\"ordered_at\":\"Date an order was placed\",\"shipped_at\":\"Date goods left the warehouse\",\"recipient_city\":\"City of the delivery destination\",\"billing_city\":\"City on the invoice\",\"quantity\":\"Number of units ordered\",\"order_id\":\"Identifier for the order\"},\"headers\":[\"Order ID\",\"Ordered At\",\"Quantity\",\"Recipient City\",\"Invoice municipality\",\"Dispatched on\",\"Purchase placement date\",\"Ship-to town\",\"Units requested\",\"Purchase reference number\",\"Date\",\"Town\",\"Reference\",\"Carrier name\",\"Invoice number\",\"Remaining stock\"]}"
+    },
+    "numbered": {
+      "task": "Read the terminal output file. It contains a destination schema followed by 16 independent source headers. Match each source to its corresponding destination key, including exact names and clear synonyms. Use null when more than one destination is plausible or there is no matching concept. Return only a JSON array of 16 destination keys or nulls in the given order.",
+      "terminalOutput": "Destination keys and meanings\nordered_at = Date an order was placed\nshipped_at = Date goods left the warehouse\nrecipient_city = City of the delivery destination\nbilling_city = City on the invoice\nquantity = Number of units ordered\norder_id = Identifier for the order\nSource headers in order\n1. Order ID\n2. Ordered At\n3. Quantity\n4. Recipient City\n5. Invoice municipality\n6. Dispatched on\n7. Purchase placement date\n8. Ship-to town\n9. Units requested\n10. Purchase reference number\n11. Date\n12. Town\n13. Reference\n14. Carrier name\n15. Invoice number\n16. Remaining stock"
+    }
+  },
+  "results": [
+    {
+      "format": "json",
+      "delegationId": "52689034-1da5-44e0-b824-8bef94fb33bd",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n[null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]\n```",
+      "attempts": [
+        {
+          "delegationId": "52689034-1da5-44e0-b824-8bef94fb33bd",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 738,
+          "outputTokens": 56,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 2133
+        }
+      ],
+      "turn": 1
+    },
+    {
+      "format": "numbered",
+      "delegationId": "18d69a11-0216-4b74-a2de-19a2d571c2ba",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "[\n  \"order_id\",\n  \"ordered_at\",\n  \"quantity\",\n  \"recipient_city\",\n  \"billing_city\",\n  \"shipped_at\",\n  \"ordered_at\",\n  \"recipient_city\",\n  \"quantity\",\n  \"order_id\",\n  null,\n  null,\n  null,\n  null,\n  null,\n  null\n]",
+      "attempts": [
+        {
+          "delegationId": "18d69a11-0216-4b74-a2de-19a2d571c2ba",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 905,
+          "outputTokens": 111,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 9455
+        }
+      ],
+      "turn": 1
+    },
+    {
+      "format": "json",
+      "delegationId": "52da32e1-26ef-4cc3-8321-2b9b282e5c59",
+      "name": "sidekick",
+      "status": "unavailable",
+      "reasonCode": "routes_exhausted",
+      "reason": "Pinned route gemini-lite failed: fetch failed",
+      "attemptReason": "transient_network",
+      "onlyRoute": "gemini-lite",
+      "attempts": [
+        {
+          "delegationId": "52da32e1-26ef-4cc3-8321-2b9b282e5c59",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "usageComplete": false,
+          "tools": [],
+          "httpAttempts": 1,
+          "error": "fetch failed",
+          "reason": "transient_network",
+          "elapsedMs": 10539
+        }
+      ],
+      "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+      "turn": 1
+    },
+    {
+      "format": "numbered",
+      "delegationId": "ea77756b-9b8c-4521-83a4-185f498f59b7",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n[\n  \"order_id\",\n  \"ordered_at\",\n  \"quantity\",\n  \"recipient_city\",\n  \"billing_city\",\n  \"shipped_at\",\n  \"ordered_at\",\n  \"recipient_city\",\n  \"quantity\",\n  \"order_id\",\n  null,\n  \"recipient_city\",\n  null,\n  null,\n  null,\n  null\n]\n```",
+      "attempts": [
+        {
+          "delegationId": "ea77756b-9b8c-4521-83a4-185f498f59b7",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 909,
+          "outputTokens": 123,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 18874
+        }
+      ],
+      "turn": 1
+    }
+  ]
+}

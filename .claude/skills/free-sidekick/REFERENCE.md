@@ -9,6 +9,12 @@ Read this only when you need a detail the short skill does not cover.
 - `publicDocs`: up to three public GitHub file or repository URLs; add `#L10-L20` to expose only those lines. With the full tool set, `discover_docs` finds document paths in a repository.
 - `requestKey`: Choose one key per assignment. If the initial response is lost, resend the same task, inputs, route options and key in the same MCP process. You can omit `background` on the retry and set `compact: false` to receive the full receipt for the original job. Reuse works while the job is retained. Completed handles expire after 15 minutes and can be evicted earlier at the 128-job limit. Use a fresh key to rerun after inputs change.
 
+## Finding a passage in a long meeting
+
+Search the transcript locally first. When several passages look plausible, save the approved excerpts in a workspace file with stable turn IDs and speaker names. Pass its path in `files`. Ask the worker for one candidate ID or `null`. This keeps the shortlist out of the parent context.
+
+Accept only a supplied ID. If the worker abstains, fails, or returns an unknown ID, inspect the first local candidate. Verify the selected turns in the original transcript. If an explanation cuts off mid-thought, read the adjacent turns. If the candidates still lack the decision or rationale, broaden the search or report what remains unknown.
+
 ## Captured command output
 If you lose a receipt, read the MCP resource `sidekick://workspace/captures` or run `free-sidekick captures list --workspace <project>` to find retained stdout and stderr paths. If the list is truncated, use its last ID with `sidekick://workspace/captures/before/<id>` or the CLI option `--before <id>` for the next page. When you know the job ID or failure signature, search the relevant stream for that marker.
 
@@ -20,7 +26,7 @@ stdout: minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stdout
 stderr: minions-captures/2026-11-28T10-15-02-117Z-3f9a1c2b7d4e.stderr
 ```
 
-Pass the relevant stream paths unchanged in `files`. For example, when test names are in stdout and diagnostics are in stderr, ask for the evidence linking them.
+Pass the relevant stream paths unchanged in `files`. If the delegated investigation already has a distinctive project name or error string, include the literal and ask the worker to search it first and cite the matching source lines. For example, when test names are in stdout and diagnostics are in stderr, ask for the evidence linking them.
 
 ```json
 {"task": "Which test is marked failed in stdout? If stderr names that test, cite the diagnostic as well. Cite file and line for each finding.",
@@ -34,6 +40,18 @@ Claude Code may instead keep a short preview and write the full result to its ow
 
 A failing command can skip the hook entirely. If you need its full output, redirect the first run to a fresh workspace file, for example `npm test > build.log 2>&1`. This preserves the command’s exit status. An existing failure may already have a usable log.
 
+## Validating a classification batch
+
+Save the expected source IDs and allowed labels before delegation, for example `{"ids":["Q-07","Q-02"],"labels":["delivered","pending"]}`. Ask for a JSON array of two-element pairs, each containing an exact source ID string and its label. This representation preserves duplicate IDs for detection. Numeric labels must preserve their decimal value through JSON output. Use strings for higher-precision labels. Save the worker's answer text in a separate file.
+
+Run `node validate-batch.mjs spec.json reply.txt` using the script beside this reference. It accepts plain JSON or one enclosing JSON fence, checks every source ID and label, and prints the pairs in source order. An invalid reply exits with status 1. Retry the affected batch with its explicit ID list or inspect the source locally. A passing result verifies the structure. Check label accuracy against the source separately.
+
+For a release digest, check which labels the project actually uses for documentation. Preserve the PR number and repository when filtering across projects. For title-only classification, compare the worker with a local keyword rule on previously labeled rows. Across 300 PRs, handing only the 16 disputed titles to Gemini improved agreement from 285 to 286 and found no additional documentation PRs.
+
+For meaning changes in sentence edits, use worker flags to prioritize editorial review. In the 96-pair PAWS trial the first pass missed ten changes; reviewing the accepted pairs again caught four of them and added six false alarms. If every missed change matters, plan verification for accepted rows too.
+
+For chart questions, look for a source table linked by chart ID. Use its values for local counts and arithmetic. Check the image legend when the question identifies a series by color. For image-only inputs, request labeled values and units, verify the operands, and compute differences locally.
+
 ## Choosing models
 - Omit `prefer` normally; the router matches modality, task fit, recent success and cooldowns, and fails over on its own.
 - `prefer: "<id>"` tries a route first and lets other providers take over; `onlyRoute: "<id>"` uses only that route, disables failover and native fallback, and returns `unavailable` with a reason if it cannot run.
@@ -42,6 +60,7 @@ A failing command can skip the hook entirely. If you need its full output, redir
 - MODELS.md lists every model's strengths, limits and provider policies.
 
 ## Edits and follow-ups
+- When a source check identifies incorrect rows, give each disputed row a stable ID and request replacements for those IDs. Check that every requested ID appears exactly once, reject unexpected IDs, keep verified rows and validate the merged result against the source.
 - `proposeEdit: true` (optionally `editFile`) returns `proposedEdit` {file, line, before, after}. Check `before` against the current line and test before applying.
 - `follow_up` with `delegationId`, `afterTurn` (the returned turn) and a new `task` reuses the same inputs; the worker sees its previous answer.
 
@@ -110,7 +129,7 @@ Use this when Minions itself is at fault: a route that fails for a reason the re
 1. Reproduce with the smallest synthetic input, such as a five-line fake log, never the user's files. Run `free-sidekick doctor --workspace <project>` for setup problems.
 2. For an existing delegation, run `free-sidekick feedback evidence <delegation-id> --workspace <project>` to extract a local preview of route IDs, outcomes, reason codes and request counts. Read the receipt: `status`, `reasonCode`, each attempt's route, model and reason code, and `sourceLines`. Check whether REFERENCE.md, MODELS.md or the docs already describe this as a known limit.
 3. Decide the area (`delegation`, `providers`, `capture`, `usage`, `install`, `docs`, `other`) and write a proposed fix only if you can name the cause. A suggestion is welcome. A guess presented as fact is not.
-4. Look for an existing report before drafting: `free-sidekick feedback submit` and the preview's search link both check, but a quick look at open issues saves the user a step.
+4. Look for an existing report before drafting: `free-sidekick feedback submit` and the preview's search link both check, but a quick look at open issues saves the user a step. Compare candidate reports on prerequisites, the operation, and the direction and timing of the observed failure. Show the user the matching evidence and any material difference before suggesting an existing issue. A shared symptom alone leaves the underlying cause open.
 
 ### What goes in a report
 
@@ -128,3 +147,29 @@ Safe: Minions and Node versions, platform, host, route IDs, status and reason co
 5. Report the issue URL. Do not add labels or assignees, comment on other people's issues, or file again for the same problem in this session.
 
 If the repository returns 404 the reporter lacks access, which for an invited beta means accepting the repository invitation. Guide them to do that signed in, and keep the preview text for when it works. In a non-interactive run there is nobody to consent, so print the preview and stop.
+
+When preparing a short terminal excerpt that the worker should cite by row, prefix each physical record with its one-based row number, for example "1 target" and "2 expected". For a single numbered terminal input, a receipt can then copy cited records such as "rows 1–3" into sourceLines. For structured results, use an evidence array of integer physical line numbers in the result object or in each object of the top-level result array. Check the returned text against the claim. If a row identifier belongs to a table with headers or multiline records, preserve that identifier separately from the physical line number.
+
+## Grouping repeated log messages
+
+For a large batch of repetitive machine logs, group records locally and retain the count, source locations and representative original lines for each group. Where numbers or byte units vary within the same message, normalize them only in the grouping key. Keep values that affect the question, such as HTTP status, error code, retry counts or elapsed time, available for targeted searches. Delegate interpretation of unfamiliar groups with original examples. Verify totals locally and inspect outliers before drawing conclusions.
+
+## Reading tables from screenshots
+
+Use the structured table when available. For image-only tables, give each field its full header path, request one record per row, and distinguish blank cells from printed zeros. Enlarging small text helped local OCR on the synthetic table benchmark. Check decimal points and consequential values against the original image.
+
+## Accessibility checks on screenshots
+
+Use vision to read the visible label and surrounding instructions. For opaque text on a uniform background, obtain both colors from the computed page styles. For a text contrast decision, calculate the ratio locally from the effective foreground and background colors and compare the unrounded result with the applicable threshold. When asked for a computed accessible name, inspect the matching control in the browser accessibility tree. Identical pixels can expose different names. Compare the visible label with the computed name in context; an accessible name can include additional words. If only a screenshot is available, report the visible label and leave the computed name unknown.
+
+## Repairing broken documentation links
+
+Confirm broken links locally and consult redirects and rename history. For a batch with unclear destinations, supply the link wording, the operation that readers need, and candidate page headings or excerpts. Ask the worker to nominate a page or abstain when none documents the operation. Check the destination passage and fragment anchor before applying each edit.
+
+## Reviewing localized UI messages
+
+Diff the rendered messages locally. For a large set of changed strings, send each changed pair with its locale, English source intent, and a stable row identifier. Ask the worker to flag meaning changes and give a short reason per row. Check numeric values, negation, visibility and destructive actions against the supplied text. Use flags to prioritize fluent review and sample unflagged messages. In a 96-segment English-to-German news trial, a free worker missed 18 of 48 expert-rated major errors. Review consequential wording independently. When only plural selector names are available, report which branches changed and leave wording quality unknown.
+
+## Reviewing database query plans
+
+For a batch of SQLite EXPLAIN QUERY PLAN results, group the detail rows by query and phase locally. Keep their order and duplicates. Include removed steps, such as a temporary sort, even when the new plan has fewer rows. For a small diff, read it directly. If many plans need interpretation, send the compact differences and enough context to identify each query. Ask the worker for the old and new access path, added or removed sort steps, line references, and any unchanged control queries. Check every reported change against the diff before giving tuning advice. Report latency as unmeasured unless actual execution timings are supplied. An unchanged plan also leaves latency unknown.

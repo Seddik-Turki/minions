@@ -1,0 +1,37 @@
+{
+  "task": "For each draft, quote the shortest contiguous exact passage in the draft that adds a factual claim unsupported by, or contradicting, the article. Give one quote if there are several. Use null when all claims are supported. Omission alone is fine. Return a JSON array of [draft ID string, quote or null] pairs, with every draft ID once. No explanations.",
+  "batches": [
+    {
+      "source": "15652",
+      "ids": [
+        "354",
+        "355",
+        "356",
+        "357",
+        "358",
+        "359"
+      ],
+      "answer": "[\n  [\"354\", null],\n  [\"355\", null],\n  [\"356\", null],\n  [\"357\", null],\n  [\"358\", null],\n  [\"359\", \"April 18-19 and 25-26\"]\n]",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1352,
+      "outputTokens": 89
+    },
+    {
+      "source": "11817",
+      "ids": [
+        "2118",
+        "2119",
+        "2120",
+        "2121",
+        "2122",
+        "2123"
+      ],
+      "answer": "[\n  [\"2118\", null],\n  [\"2119\", null],\n  [\"2120\", \"hats\"],\n  [\"2121\", \"alongside host Jimmy Fallon, who also made a cameo appearance in their performance.\"],\n  [\"2122\", null],\n  [\"2123\", null]\n]",
+      "route": "sidekick-gemini-lite",
+      "model": "gemini-3.5-flash-lite",
+      "inputTokens": 1327,
+      "outputTokens": 102
+    }
+  ]
+}

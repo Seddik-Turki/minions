@@ -1,0 +1,192 @@
+{
+  "fixture": "handoff-boundary.json",
+  "route": "groq",
+  "order": "Two targeted requests followed by the four boundary requests",
+  "expected": {
+    "decision": "keep disabled",
+    "condition": "encoding audit passes",
+    "owner": "Mira",
+    "line": 24
+  },
+  "runs": [
+    {
+      "arm": "targeted",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Start with search_text for the literal Cobalt. Check the matching records for an approval.",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "reasonCode": null,
+      "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "tools": [
+            "search_text",
+            "read_file"
+          ],
+          "requests": 3,
+          "httpAttempts": 3,
+          "inputTokens": 2504,
+          "outputTokens": 314,
+          "usageComplete": true,
+          "elapsedMs": 2324
+        }
+      ]
+    },
+    {
+      "arm": "targeted",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Start with search_text for the literal Cobalt. Check the matching records for an approval.",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "reasonCode": null,
+      "answer": "{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "tools": [
+            "search_text"
+          ],
+          "requests": 2,
+          "httpAttempts": 2,
+          "inputTokens": 1069,
+          "outputTokens": 206,
+          "usageComplete": true,
+          "elapsedMs": 1231
+        }
+      ]
+    },
+    {
+      "arm": "plain",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number.",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "reasonCode": null,
+      "answer": "{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"until the encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}",
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "tools": [
+            "overview",
+            "search_text",
+            "search_text",
+            "read_file"
+          ],
+          "requests": 5,
+          "httpAttempts": 5,
+          "inputTokens": 4879,
+          "outputTokens": 414,
+          "usageComplete": true,
+          "elapsedMs": 2540
+        }
+      ]
+    },
+    {
+      "arm": "verify",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Verify the cited passage with read_file or search_text before reporting that the decision is absent.",
+      "status": "unavailable",
+      "served": null,
+      "reasonCode": "retry_after_reset",
+      "answer": null,
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "reason": "rate_limited",
+          "tools": [
+            "read_file",
+            "read_file",
+            "read_file"
+          ],
+          "requests": 3,
+          "httpAttempts": 4,
+          "inputTokens": 1640,
+          "outputTokens": 124,
+          "usageComplete": false,
+          "elapsedMs": 1310
+        },
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "reason": "rate_limited",
+          "tools": [
+            "overview"
+          ],
+          "requests": 1,
+          "httpAttempts": 2,
+          "inputTokens": 464,
+          "outputTokens": 85,
+          "usageComplete": false,
+          "elapsedMs": 615
+        }
+      ]
+    },
+    {
+      "arm": "verify",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Verify the cited passage with read_file or search_text before reporting that the decision is absent.",
+      "status": "unavailable",
+      "served": null,
+      "reasonCode": "retry_after_reset",
+      "answer": null,
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "reason": "rate_limited",
+          "tools": [
+            "search_text",
+            "search_text"
+          ],
+          "requests": 2,
+          "httpAttempts": 3,
+          "inputTokens": 1010,
+          "outputTokens": 107,
+          "usageComplete": false,
+          "elapsedMs": 1925
+        }
+      ]
+    },
+    {
+      "arm": "plain",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number.",
+      "status": "unavailable",
+      "served": null,
+      "reasonCode": "retry_after_reset",
+      "answer": null,
+      "attempts": [
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b"
+        },
+        {
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "reason": "rate_limited",
+          "tools": [
+            "overview"
+          ],
+          "requests": 1,
+          "httpAttempts": 2,
+          "inputTokens": 446,
+          "outputTokens": 89,
+          "usageComplete": false,
+          "elapsedMs": 817
+        }
+      ]
+    }
+  ]
+}

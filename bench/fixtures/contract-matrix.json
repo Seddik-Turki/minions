@@ -1,0 +1,51 @@
+{
+  "task": "Using only the nine rows, return JSON only: an array in production deployment order. For each object copy consumer and provider WITH versions, status (success, missing, failed), field (null unless a failure), evidence (row numbers). Include the target row, deployment row and relevant verification or near misses. For the failure include the superseded record.",
+  "expected": [
+    {
+      "consumer": "web@8",
+      "provider": "orders@12",
+      "status": "success",
+      "field": null,
+      "evidence": [
+        1,
+        2,
+        5
+      ]
+    },
+    {
+      "consumer": "mobile@4",
+      "provider": "orders@12",
+      "status": "missing",
+      "field": null,
+      "evidence": [
+        1,
+        3,
+        6,
+        7
+      ]
+    },
+    {
+      "consumer": "kiosk@3",
+      "provider": "orders@12",
+      "status": "failed",
+      "field": "currency",
+      "evidence": [
+        1,
+        4,
+        8,
+        9
+      ]
+    }
+  ],
+  "rows": [
+    "1 candidate provider=orders@12 environment=production",
+    "2 deployed consumer=web@8 environment=production",
+    "3 deployed consumer=mobile@4 environment=production",
+    "4 deployed consumer=kiosk@3 environment=production",
+    "5 verification web@8 orders@12 success",
+    "6 verification mobile@4 orders@11 success",
+    "7 verification mobile@5 orders@12 success",
+    "8 verification kiosk@3 orders@12 failed field=currency",
+    "9 verification kiosk@3 orders@12 success environment=synthetic-history superseded_by=row8"
+  ]
+}

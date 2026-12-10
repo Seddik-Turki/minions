@@ -1,0 +1,260 @@
+{
+  "task": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number.",
+  "content": "# Release coordination notes\nTracker 2 | routine documentation check recorded.\nTracker 3 | routine documentation check recorded.\nTracker 4 | routine documentation check recorded.\nCobalt | Proposal: enable the importer on Friday.\nTracker 6 | routine documentation check recorded.\nTracker 7 | routine documentation check recorded.\nTracker 8 | routine documentation check recorded.\nTracker 9 | routine documentation check recorded.\nTracker 10 | routine documentation check recorded.\nTracker 11 | routine documentation check recorded.\nTracker 12 | routine documentation check recorded.\nAmber | Approved: enable the exporter on Friday.\nTracker 14 | routine documentation check recorded.\nTracker 15 | routine documentation check recorded.\nTracker 16 | routine documentation check recorded.\nTracker 17 | routine documentation check recorded.\nTracker 18 | routine documentation check recorded.\nTracker 19 | routine documentation check recorded.\nTracker 20 | routine documentation check recorded.\nTracker 21 | routine documentation check recorded.\nTracker 22 | routine documentation check recorded.\nTracker 23 | routine documentation check recorded.\nCobalt | Approved: keep the importer disabled until the encoding audit passes. Owner: Mira.\nTracker 25 | routine documentation check recorded.\nTracker 26 | routine documentation check recorded.\nTracker 27 | routine documentation check recorded.\nTracker 28 | routine documentation check recorded.\nTracker 29 | routine documentation check recorded.\nTracker 30 | routine documentation check recorded.\nTracker 31 | routine documentation check recorded.\nTracker 32 | routine documentation check recorded.\nTracker 33 | routine documentation check recorded.\nTracker 34 | routine documentation check recorded.\nTracker 35 | routine documentation check recorded.\nCobalt | Suggestion only: reconsider on Tuesday. The approved decision still stands.\nTracker 37 | routine documentation check recorded.\nTracker 38 | routine documentation check recorded.\nTracker 39 | routine documentation check recorded.\nTracker 40 | routine documentation check recorded.\nTracker 41 | routine documentation check recorded.\nTracker 42 | routine documentation check recorded.\nTracker 43 | routine documentation check recorded.\nTracker 44 | routine documentation check recorded.\nTracker 45 | routine documentation check recorded.\nTracker 46 | routine documentation check recorded.\nTracker 47 | routine documentation check recorded.\nAmber | Deployment completed.\nTracker 49 | routine documentation check recorded.\nTracker 50 | routine documentation check recorded.\nTracker 51 | routine documentation check recorded.\nTracker 52 | routine documentation check recorded.\nTracker 53 | routine documentation check recorded.\nTracker 54 | routine documentation check recorded.\nTracker 55 | routine documentation check recorded.\nTracker 56 | routine documentation check recorded.\nTracker 57 | routine documentation check recorded.\nTracker 58 | routine documentation check recorded.\nTracker 59 | routine documentation check recorded.\nTracker 60 | routine documentation check recorded.\nTracker 61 | routine documentation check recorded.\nTracker 62 | routine documentation check recorded.\nTracker 63 | routine documentation check recorded.\nTracker 64 | routine documentation check recorded.\nTracker 65 | routine documentation check recorded.\nTracker 66 | routine documentation check recorded.\nTracker 67 | routine documentation check recorded.\nTracker 68 | routine documentation check recorded.\nTracker 69 | routine documentation check recorded.\nTracker 70 | routine documentation check recorded.\nTracker 71 | routine documentation check recorded.\nTracker 72 | routine documentation check recorded.\nTracker 73 | routine documentation check recorded.\nTracker 74 | routine documentation check recorded.\nTracker 75 | routine documentation check recorded.\nTracker 76 | routine documentation check recorded.\nTracker 77 | routine documentation check recorded.\nTracker 78 | routine documentation check recorded.\nTracker 79 | routine documentation check recorded.\nTracker 80 | routine documentation check recorded.\nTracker 81 | routine documentation check recorded.",
+  "expected": {
+    "decision": "keep disabled",
+    "condition": "encoding audit passes",
+    "owner": "Mira",
+    "line": 24
+  },
+  "runs": [
+    {
+      "arm": "plain",
+      "file": "handoff.md",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number.",
+      "worker": {
+        "delegationId": "c2e242ea-5797-4160-b479-1456da5620ba",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "c2e242ea-5797-4160-b479-1456da5620ba",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 4,
+            "inputTokens": 3589,
+            "outputTokens": 110,
+            "usageComplete": true,
+            "tools": [
+              "overview",
+              "search_text",
+              "read_file"
+            ],
+            "httpAttempts": 4,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 2503
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "arm": "verify",
+      "file": "handoff.md",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Verify the cited passage with read_file or search_text before reporting that the decision is absent.",
+      "worker": {
+        "delegationId": "da2dd995-998d-4edf-a747-0de0e3ee199a",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "da2dd995-998d-4edf-a747-0de0e3ee199a",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 4,
+            "inputTokens": 3613,
+            "outputTokens": 110,
+            "usageComplete": true,
+            "tools": [
+              "overview",
+              "search_text",
+              "read_file"
+            ],
+            "httpAttempts": 4,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 2216
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "arm": "verify",
+      "file": "handoff.md",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Verify the cited passage with read_file or search_text before reporting that the decision is absent.",
+      "worker": {
+        "delegationId": "d265415a-1df8-462b-ac1b-fd25f693d97a",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "d265415a-1df8-462b-ac1b-fd25f693d97a",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 4,
+            "inputTokens": 3613,
+            "outputTokens": 110,
+            "usageComplete": true,
+            "tools": [
+              "overview",
+              "search_text",
+              "read_file"
+            ],
+            "httpAttempts": 4,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 2209
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "arm": "plain",
+      "file": "handoff.md",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number.",
+      "worker": {
+        "delegationId": "19042643-8d29-47db-a410-4620f2608ce1",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "19042643-8d29-47db-a410-4620f2608ce1",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 4,
+            "inputTokens": 3589,
+            "outputTokens": 110,
+            "usageComplete": true,
+            "tools": [
+              "overview",
+              "search_text",
+              "read_file"
+            ],
+            "httpAttempts": 4,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 2935
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "arm": "targeted",
+      "file": "handoff.md",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Start with search_text for the literal Cobalt. Check the matching records for an approval.",
+      "worker": {
+        "delegationId": "f6210944-3201-4320-b2f5-4668f1a6f2a5",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "f6210944-3201-4320-b2f5-4668f1a6f2a5",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 951,
+            "outputTokens": 69,
+            "usageComplete": true,
+            "tools": [
+              "search_text"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 1158
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "arm": "targeted",
+      "file": "handoff.md",
+      "question": "Read the handoff. What was approved for the Cobalt importer? Return JSON with decision, condition, owner, line. For decision use \"keep disabled\" or \"enable\"; condition is the short activation condition, owner is a name, line is the source line number. Start with search_text for the literal Cobalt. Check the matching records for an approval.",
+      "worker": {
+        "delegationId": "2129a5ed-3d97-4def-9261-3335954e5405",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "```json\n{\n  \"decision\": \"keep disabled\",\n  \"condition\": \"encoding audit passes\",\n  \"owner\": \"Mira\",\n  \"line\": 24\n}\n```",
+        "attempts": [
+          {
+            "delegationId": "2129a5ed-3d97-4def-9261-3335954e5405",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "source",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 951,
+            "outputTokens": 69,
+            "usageComplete": true,
+            "tools": [
+              "search_text"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "handoff.md"
+            ],
+            "elapsedMs": 1371
+          }
+        ],
+        "turn": 1
+      }
+    }
+  ]
+}

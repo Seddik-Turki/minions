@@ -1,0 +1,50 @@
+{
+  "fixture": "bench/fixtures/dialog-review.png",
+  "task": "Inspect panels A–D in the supplied screenshot. Return a JSON array of only panels where the primary (dark) button contradicts the described outcome. For each return panel, button (verbatim), body (verbatim). Ignore the Cancel button. Assess the visible wording only.",
+  "expected": [
+    {
+      "panel": "B",
+      "button": "Delete file",
+      "body": "The original will stay on this device."
+    },
+    {
+      "panel": "C",
+      "button": "Save changes",
+      "body": "Unsaved changes will be lost."
+    }
+  ],
+  "runs": [
+    {
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "answer": "```json\n[\n  {\n    \"panel\": \"B\",\n    \"button\": \"Delete file\",\n    \"body\": \"The original will stay on this device.\"\n  },\n  {\n    \"panel\": \"C\",\n    \"button\": \"Save changes\",\n    \"body\": \"Unsaved changes will be lost.\"\n  }\n]\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 1,
+          "inputTokens": 1191,
+          "outputTokens": 81,
+          "elapsedMs": 1905
+        }
+      ]
+    },
+    {
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "answer": "```json\n[\n  {\n    \"panel\": \"B\",\n    \"button\": \"Delete file\",\n    \"body\": \"The original will stay on this device.\"\n  },\n  {\n    \"panel\": \"C\",\n    \"button\": \"Save changes\",\n    \"body\": \"Unsaved changes will be lost.\"\n  }\n]\n```",
+      "attempts": [
+        {
+          "route": "groq-vision",
+          "requests": 1,
+          "inputTokens": 1925,
+          "outputTokens": 82,
+          "elapsedMs": 2005
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "task": "Jobs start immediately once all needs finish, with unlimited runners. For each scenario calculate release finish time in minutes relative to workflow start and all dependency paths tying for its latest finish. Output a JSON array of {scenario,finish,paths}, each path a list of job names including release. A job outside release dependencies can outlast it. Exclude that job.",
+  "input": {
+    "jobs": [
+      {
+        "job": "checkout",
+        "needs": [],
+        "minutes": 1
+      },
+      {
+        "job": "lint",
+        "needs": [
+          "checkout"
+        ],
+        "minutes": 19
+      },
+      {
+        "job": "compile",
+        "needs": [
+          "checkout"
+        ],
+        "minutes": 8
+      },
+      {
+        "job": "integration",
+        "needs": [
+          "compile"
+        ],
+        "minutes": 9
+      },
+      {
+        "job": "package",
+        "needs": [
+          "integration"
+        ],
+        "minutes": 5
+      },
+      {
+        "job": "release",
+        "needs": [
+          "lint",
+          "package"
+        ],
+        "minutes": 2
+      },
+      {
+        "job": "analytics",
+        "needs": [
+          "checkout"
+        ],
+        "minutes": 30
+      }
+    ],
+    "scenarios": [
+      {
+        "scenario": "base",
+        "replaceMinutes": {}
+      },
+      {
+        "scenario": "faster-tests",
+        "replaceMinutes": {
+          "integration": 5
+        }
+      },
+      {
+        "scenario": "both-branches-tie",
+        "replaceMinutes": {
+          "integration": 6
+        }
+      }
+    ]
+  },
+  "expected": [
+    {
+      "scenario": "base",
+      "finish": 25,
+      "paths": [
+        [
+          "checkout",
+          "compile",
+          "integration",
+          "package",
+          "release"
+        ]
+      ]
+    },
+    {
+      "scenario": "faster-tests",
+      "finish": 22,
+      "paths": [
+        [
+          "checkout",
+          "lint",
+          "release"
+        ]
+      ]
+    },
+    {
+      "scenario": "both-branches-tie",
+      "finish": 22,
+      "paths": [
+        [
+          "checkout",
+          "lint",
+          "release"
+        ],
+        [
+          "checkout",
+          "compile",
+          "integration",
+          "package",
+          "release"
+        ]
+      ]
+    }
+  ],
+  "direct": {
+    "answer": "```json\n[\n  {\n    \"scenario\": \"base\",\n    \"finish\": 27,\n    \"paths\": [\n      [\"checkout\", \"lint\", \"release\"],\n      [\"checkout\", \"compile\", \"integration\", \"package\", \"release\"]\n    ]\n  },\n  {\n    \"scenario\": \"faster-tests\",\n    \"finish\": 25,\n    \"paths\": [\n      [\"checkout\", \"lint\", \"release\"]\n    ]\n  },\n  {\n    \"scenario\": \"both-branches-tie\",\n    \"finish\": 26,\n    \"paths\": [\n      [\"checkout\", \"lint\", \"release\"],\n      [\"checkout\", \"compile\", \"integration\", \"package\", \"release\"]\n    ]\n  }\n]\n```",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "usage": [
+      {
+        "model": "gemini-3.5-flash-lite",
+        "inputTokens": 811,
+        "outputTokens": 195,
+        "requests": 2,
+        "elapsedMs": 1657
+      }
+    ]
+  },
+  "explanation": {
+    "task": "Explain the change from base to faster-tests. Give the measured-in-this-model time gain, limiting branch in faster-tests, and how the tie scenario constrains further improvement. Cite numbered rows; do not claim these are observed production timings.",
+    "input": "1 {\"scenario\":\"base\",\"finish\":25,\"paths\":[[\"checkout\",\"compile\",\"integration\",\"package\",\"release\"]]}\n2 {\"scenario\":\"faster-tests\",\"finish\":22,\"paths\":[[\"checkout\",\"lint\",\"release\"]]}\n3 {\"scenario\":\"both-branches-tie\",\"finish\":22,\"paths\":[[\"checkout\",\"lint\",\"release\"],[\"checkout\",\"compile\",\"integration\",\"package\",\"release\"]]}",
+    "answer": "Based on the provided model data:\n\n* **Measured-in-this-model time gain:** The finish time drops from 25 units in the base scenario (Row 1) to 22 units in the faster-tests scenario (Row 2), yielding a time gain of 3 units.\n* **Limiting branch in faster-tests:** The critical/limiting path in the faster-tests scenario (Row 2) is `[\"checkout\", \"lint\", \"release\"]`.\n* **How the tie scenario constrains further improvement:** The tie scenario (Row 3) shows that both the new `[\"checkout\", \"lint\", \"release\"]` path and the original `[\"checkout\", \"compile\", \"integration\", \"package\", \"release\"]` path finish at the exact same time (22 units). Because both paths now take the same total time, optimizing the `faster-tests` path any further will not reduce the overall finish time; any additional speedup on that branch would simply make the alternative compile/integration branch the new limiting bottleneck.\n\n*(Note: These findings are based on the provided model data in numbered rows 1–3 and do not represent observed production timings.)*",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "usage": [
+      {
+        "model": "gemini-3.5-flash-lite",
+        "inputTokens": 734,
+        "outputTokens": 271,
+        "requests": 2,
+        "elapsedMs": 2003
+      }
+    ]
+  }
+}

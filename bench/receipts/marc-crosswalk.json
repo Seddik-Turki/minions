@@ -1,0 +1,228 @@
+{
+  "source": "https://www.loc.gov/marc/marc2dc.html",
+  "section": "II, 2008-04-24",
+  "task": "Read the attached list of MARC fields. For each key return all applicable unqualified Dublin Core elements under the Library of Congress April 2008 MARC-to-DC crosswalk section II. Ranges and specific rules can both apply. Use [] when uncertain. Return one JSON object keyed by the exact field code with arrays of element names. No browsing.",
+  "fieldOrder": [
+    "100",
+    "340",
+    "500",
+    "506",
+    "530",
+    "546",
+    "651",
+    "655",
+    "020$a",
+    "260$b",
+    "260$c",
+    "534$t",
+    "786$o",
+    "856$q",
+    "856$u"
+  ],
+  "notes": "Unqualified mapping notes, paraphrased from section II:\nContributor includes 100. Identifier includes 020$a and 856$u.\nPublisher includes 260$a and $b; Date includes 260$c and $g.\nFormat includes 340 and 856$q. All 500 through 599 fields yield Description, except 506, 530, 540 and 546.\nRights covers 506 and 540. Relation covers 530 and subfields o and t of 760 through 787.\nSource includes 534$t and subfields o and t of 786. Language includes 546. Coverage includes 651. Type includes 655.",
+  "expectedAll": {
+    "100": [
+      "Contributor"
+    ],
+    "340": [
+      "Format"
+    ],
+    "500": [
+      "Description"
+    ],
+    "506": [
+      "Rights"
+    ],
+    "530": [
+      "Relation"
+    ],
+    "546": [
+      "Language"
+    ],
+    "651": [
+      "Coverage"
+    ],
+    "655": [
+      "Type"
+    ],
+    "020$a": [
+      "Identifier"
+    ],
+    "260$b": [
+      "Publisher"
+    ],
+    "260$c": [
+      "Date"
+    ],
+    "534$t": [
+      "Description",
+      "Source"
+    ],
+    "786$o": [
+      "Relation",
+      "Source"
+    ],
+    "856$q": [
+      "Format"
+    ],
+    "856$u": [
+      "Identifier"
+    ]
+  },
+  "results": [
+    {
+      "condition": "fieldCodesOnly",
+      "predictions": {
+        "100": [
+          "contributor",
+          "creator"
+        ],
+        "340": [
+          "format",
+          "medium"
+        ],
+        "500": [
+          "description"
+        ],
+        "506": [
+          "accessRights",
+          "rights"
+        ],
+        "530": [
+          "relation"
+        ],
+        "546": [
+          "language"
+        ],
+        "651": [
+          "coverage",
+          "subject"
+        ],
+        "655": [
+          "coverage",
+          "subject",
+          "type"
+        ],
+        "020$a": [
+          "identifier"
+        ],
+        "260$b": [
+          "publisher"
+        ],
+        "260$c": [
+          "date"
+        ],
+        "534$t": [
+          "relation"
+        ],
+        "786$o": [
+          "relation"
+        ],
+        "856$q": [
+          "format"
+        ],
+        "856$u": [
+          "identifier"
+        ]
+      },
+      "allMatchingRows": 8,
+      "specificOnly": 8,
+      "attempt": {
+        "delegationId": "df5fc423-b500-40a8-b42f-d88a26099edf",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 797,
+        "outputTokens": 210,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 14769
+      }
+    },
+    {
+      "condition": "withNotes",
+      "predictions": {
+        "100": [
+          "contributor"
+        ],
+        "340": [
+          "format"
+        ],
+        "500": [
+          "description"
+        ],
+        "506": [
+          "rights"
+        ],
+        "530": [
+          "description",
+          "relation"
+        ],
+        "546": [
+          "language"
+        ],
+        "651": [
+          "coverage"
+        ],
+        "655": [
+          "type"
+        ],
+        "020$a": [
+          "identifier"
+        ],
+        "260$b": [
+          "publisher"
+        ],
+        "260$c": [
+          "date"
+        ],
+        "534$t": [
+          "source"
+        ],
+        "786$o": [
+          "relation",
+          "source"
+        ],
+        "856$q": [
+          "format"
+        ],
+        "856$u": [
+          "identifier"
+        ]
+      },
+      "allMatchingRows": 13,
+      "specificOnly": 13,
+      "attempt": {
+        "delegationId": "8c44a3c0-5faa-497b-a86a-0975e10e9557",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 1018,
+        "outputTokens": 197,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 14132
+      }
+    }
+  ]
+}

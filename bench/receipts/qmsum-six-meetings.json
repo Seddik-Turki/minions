@@ -1,0 +1,349 @@
+{
+  "revision": "83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e",
+  "selection": "Exclude Bed003.json, select six lowest SHA-256 digests of UTF-8 filenames. Within each meeting select the smallest digest of filename:zero-based-specific-query-index.",
+  "task": "Choose the one passage most directly useful for answering the supplied meeting question. Return exactly its numeric start ID or null if none contains relevant evidence. Use the attached candidate passages only.",
+  "policy": "Accept exactly one supplied numeric start ID. Keep the first local candidate for null or malformed answers.",
+  "questions": [
+    {
+      "file": "Bro019.json",
+      "index": 1,
+      "query": "What did PhD F think about computational resources?",
+      "ranking": [
+        128,
+        136,
+        200
+      ],
+      "annotatedSpans": [
+        [
+          "46",
+          "90"
+        ]
+      ],
+      "hits": [],
+      "worker": {
+        "delegationId": "5bfe71a3-128d-4787-902e-7bdacb8d91be",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "null",
+        "attempts": [
+          {
+            "delegationId": "5bfe71a3-128d-4787-902e-7bdacb8d91be",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1374,
+            "outputTokens": 19,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 927
+          }
+        ],
+        "turn": 1
+      },
+      "disposition": "abstained",
+      "localHit": false,
+      "finalHit": false
+    },
+    {
+      "file": "Bed008.json",
+      "index": 4,
+      "query": "Summarize the discussion about probability computation.",
+      "ranking": [
+        368,
+        680,
+        688
+      ],
+      "annotatedSpans": [
+        [
+          "669",
+          "749"
+        ]
+      ],
+      "hits": [
+        680,
+        688
+      ],
+      "worker": {
+        "delegationId": "a332b7aa-76a9-446e-80dd-47313f2287ac",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "680",
+        "attempts": [
+          {
+            "delegationId": "a332b7aa-76a9-446e-80dd-47313f2287ac",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1474,
+            "outputTokens": 25,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 1404
+          }
+        ],
+        "turn": 1
+      },
+      "disposition": "selected",
+      "localHit": false,
+      "finalHit": true
+    },
+    {
+      "file": "covid_4.json",
+      "index": 1,
+      "query": "What did Mr. Gabriel Ste-Marie mean by saying that the Prime Minister continued to support the profiteers?",
+      "ranking": [
+        24,
+        32,
+        136
+      ],
+      "annotatedSpans": [
+        [
+          "28",
+          "38"
+        ]
+      ],
+      "hits": [
+        24,
+        32
+      ],
+      "worker": {
+        "delegationId": "3b207f57-1daa-4b35-a707-f7a62de058c7",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "]}",
+        "attempts": [
+          {
+            "delegationId": "3b207f57-1daa-4b35-a707-f7a62de058c7",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 885,
+            "outputTokens": 16,
+            "usageComplete": true,
+            "tools": [
+              "search_text"
+            ],
+            "httpAttempts": 2,
+            "elapsedMs": 1637
+          }
+        ],
+        "turn": 1
+      },
+      "disposition": "invalid",
+      "localHit": true,
+      "finalHit": true
+    },
+    {
+      "file": "TS3011d.json",
+      "index": 1,
+      "query": "Did the group think the remote control was easy to use when discussing evaluation criteria of the remote control?",
+      "ranking": [
+        112,
+        224,
+        232
+      ],
+      "annotatedSpans": [
+        [
+          "224",
+          "243"
+        ]
+      ],
+      "hits": [
+        224,
+        232
+      ],
+      "worker": {
+        "delegationId": "41633b59-c959-49a5-9010-a7eecf445ddf",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "224",
+        "attempts": [
+          {
+            "delegationId": "41633b59-c959-49a5-9010-a7eecf445ddf",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1205,
+            "outputTokens": 21,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 990
+          }
+        ],
+        "turn": 1
+      },
+      "disposition": "selected",
+      "localHit": false,
+      "finalHit": true
+    },
+    {
+      "file": "education_13.json",
+      "index": 4,
+      "query": "What did Barry Hughes think about the implications for implementing the Bill in Wales when talking about the divergence between the law in England and Wales?",
+      "ranking": [
+        16,
+        24,
+        128
+      ],
+      "annotatedSpans": [
+        [
+          "17",
+          "23"
+        ]
+      ],
+      "hits": [
+        16
+      ],
+      "worker": {
+        "delegationId": "234f5883-51a4-41d7-a38a-de952b61a82f",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "16",
+        "attempts": [
+          {
+            "delegationId": "234f5883-51a4-41d7-a38a-de952b61a82f",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 2518,
+            "outputTokens": 20,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 1063
+          }
+        ],
+        "turn": 1
+      },
+      "disposition": "selected",
+      "localHit": true,
+      "finalHit": true
+    },
+    {
+      "file": "IS1003a.json",
+      "index": 5,
+      "query": "What was the conclusion of the discussion about the difference between the industrial designer and user interface designer?",
+      "ranking": [
+        64,
+        88,
+        16
+      ],
+      "annotatedSpans": [
+        [
+          "71",
+          "104"
+        ]
+      ],
+      "hits": [
+        64,
+        88
+      ],
+      "worker": {
+        "delegationId": "48ac33f1-9b29-4c5b-ba27-6f6c41ff3d04",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "88",
+        "attempts": [
+          {
+            "delegationId": "48ac33f1-9b29-4c5b-ba27-6f6c41ff3d04",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1009,
+            "outputTokens": 20,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 981
+          }
+        ],
+        "turn": 1
+      },
+      "disposition": "selected",
+      "localHit": true,
+      "finalHit": true
+    }
+  ]
+}

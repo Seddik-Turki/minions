@@ -1,0 +1,115 @@
+{
+  "fixture": {
+    "manifest": {
+      "name": "minions-pack-fixture",
+      "version": "1.0.0",
+      "main": "lib/main.js",
+      "bin": {
+        "pack-demo": "bin/run.js"
+      },
+      "files": [
+        "dist/",
+        "assets/icon.txt"
+      ]
+    },
+    "files": {
+      "README.md": "Fixture",
+      "LICENSE": "Fixture",
+      "dist/app.js": "// bundled",
+      "dist/app.js.map": "{}",
+      "dist/.npmignore": "*.map\n",
+      "assets/icon.txt": "icon",
+      "assets/extra.txt": "other",
+      "lib/main.js": "// entry",
+      "lib/helper.js": "// unused",
+      "bin/run.js": "#!/usr/bin/env node\n",
+      "notes.md": "draft",
+      ".npmignore": "dist/app.js\n",
+      "package-lock.json": "{}"
+    }
+  },
+  "task": "Predict the exact sorted list of file paths inside the npm tarball for this synthetic package. Include package.json. Paths are relative to package root. The manifest is the content of package.json. Ignore lifecycle scripts; no dependencies. Reply only with a JSON array of paths.",
+  "npmVersion": "11.17.0",
+  "expected": [
+    "LICENSE",
+    "README.md",
+    "assets/icon.txt",
+    "bin/run.js",
+    "dist/app.js",
+    "lib/main.js",
+    "package.json"
+  ],
+  "prediction": {
+    "delegationId": "892b657b-cf86-4b7e-8b7c-bee7f273aed2",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "[\n  \"LICENSE\",\n  \"README.md\",\n  \"assets/icon.txt\",\n  \"bin/run.js\",\n  \"dist/.npmignore\",\n  \"dist/app.js\",\n  \"lib/main.js\",\n  \"package.json\"\n]",
+    "attempts": [
+      {
+        "delegationId": "892b657b-cf86-4b7e-8b7c-bee7f273aed2",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 6,
+        "inputTokens": 8346,
+        "outputTokens": 2026,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 6,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "failedToolCalls": 4,
+        "elapsedMs": 12978
+      }
+    ],
+    "turn": 1
+  },
+  "explanationPrompt": "Explain why dist/app.js ships while dist/app.js.map and dist/.npmignore do not. Refer to the supplied pack list and distinguish npm behavior from fixture observations. Two sentences.",
+  "explanation": {
+    "delegationId": "e22ecfe3-727b-442c-85a8-224739563943",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "Based on the pack list, `dist/app.js` ships because root and package configurations permit it, while `dist/app.js.map` is excluded by the fixture observation of a `dist/.npmignore` file containing `*.map`. Additionally, `dist/.npmignore` itself does not ship because standard npm behavior automatically excludes dotfiles from published packages unless explicitly included.",
+    "attempts": [
+      {
+        "delegationId": "e22ecfe3-727b-442c-85a8-224739563943",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 714,
+        "outputTokens": 97,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 2410
+      }
+    ],
+    "turn": 1
+  },
+  "controlFile": "dist/.visible-to-npm"
+}

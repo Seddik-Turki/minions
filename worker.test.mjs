@@ -2,7 +2,7 @@ import './test-support/isolated-profile.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -104,4 +104,64 @@ test('probe proof requires a matching answer and a read from the worker that ser
     proof('opencode',['read'],{unexpectedTools:true}),proof('codex',['read_input'],{model:'different'})])
     assert.equal(verifiedProbe(receipt,'marker-42'),false);
   assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
+});
+test('a single short text fixture offers a full read before a sampled overview',async()=>{
+  const mock=path.join(dir,'inspect-tool-menu.mjs');
+
+  const log=path.join(dir,'tool-menu.json');
+  await writeFile(mock,`import {writeFileSync} from 'node:fs';
+    globalThis.fetch=async(url,options)=>{
+      const body=JSON.parse(options.body);
+      if(body.messages.length===2) writeFileSync(process.env.MENU_LOG,JSON.stringify(body.tools.map(t=>t.function)));
+      const message=body.messages.length===2
+        ? {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:JSON.stringify({file:process.env.MENU_FILE,line:1,column:1})}}]}
+        : {role:'assistant',content:'checked'};
+      if(body.messages.length>2) writeFileSync(process.env.MENU_LOG+'.read',body.messages.at(-1).content);
+      return Response.json({model:body.model,choices:[{message}]});
+    };`);
+  for(const [fixture,lines] of [['tool-menu.txt',80],['tool-menu.md',80],['tool-menu.md',81]]){
+    const request={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'delegate',
+    arguments:{task:'Check the file',files:[fixture],onlyRoute:'groq',nativeFallback:false}}};
+
+    await writeFile(path.join(dir,fixture),Array(lines).fill('x').join('\n'));
+    execFileSync(process.execPath,['--import',pathToFileURL(mock).href,fileURLToPath(new URL('./server.mjs',import.meta.url))],{
+      input:JSON.stringify(request)+'\n',env:{...process.env,MENU_LOG:log,MENU_FILE:fixture,SIDEKICK_ROOT:dir,SIDEKICK_ROUTES:'',SIDEKICK_MEMORY:path.join(dir,'menu-'+lines),
+        SIDEKICK_GROQ_FREE_KEY:'fixture'}});
+    const menu=JSON.parse(await readFile(log,'utf8'));
+    if(lines===80) {
+      assert.deepEqual(menu.map(tool=>tool.name),['read_file']);
+      assert.deepEqual(Object.keys(menu[0].parameters.properties),['file']);
+      assert.equal((await readFile(log+'.read','utf8')).split('\n').at(-1),'80: x');
+    }
+    else assert.ok(menu.some(tool=>tool.name==='overview'));
+  }
+});
+test('overview of a file below 10k characters leaves room to verify an unsampled line',async()=>{
+  const fixture='approval.md';
+  const lines=Array(81).fill('Pending review.');
+  lines[23]='Cobalt approved by Mira.';
+  await writeFile(path.join(dir,fixture),lines.join('\n'));
+  const mock=path.join(dir,'verify-overview.mjs');
+  await writeFile(mock,`globalThis.fetch=async(url,options)=>{
+    const {model,messages,tool_choice}=JSON.parse(options.body);
+    const results=messages.filter(m=>m.role==='tool');
+    let message;
+    if(!results.length || (results.length===1 && tool_choice!=='none' && !messages[0].content.startsWith('Answer the parent question'))) {
+      const name=results.length?'search_text':'overview';
+      const args={file:'approval.md',...(results.length?{text:'Cobalt'}:{})};
+      message={role:'assistant',tool_calls:[{id:name,type:'function',function:{name,arguments:JSON.stringify(args)}}]};
+    } else {
+      message={role:'assistant',content:results.at(-1).content.includes('Cobalt approved by Mira.')?'Mira, line 24':'No evidence'};
+    }
+    return Response.json({model,choices:[{message}]});
+  };`);
+  const request={jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'delegate',arguments:{
+    task:'Who approved Cobalt? Cite the line.',files:[fixture],onlyRoute:'nemotron',nativeFallback:false,compact:false}}};
+  const output=execFileSync(process.execPath,['--import',pathToFileURL(mock).href,fileURLToPath(new URL('./server.mjs',import.meta.url))],{
+    input:JSON.stringify(request)+'\n',encoding:'utf8',env:{...process.env,SIDEKICK_ROOT:dir,SIDEKICK_ROUTES:'',
+      SIDEKICK_MEMORY:path.join(dir,'verify-overview'),SIDEKICK_NVIDIA_FREE_KEY:'fixture'}});
+  const worker=JSON.parse(JSON.parse(output.trim()).result.content[0].text);
+  assert.equal(worker.status,'completed',worker.reason);
+  assert.equal(worker.answer,'Mira, line 24');
+  assert.deepEqual(worker.attempts[0].tools,['overview','search_text']);
 });

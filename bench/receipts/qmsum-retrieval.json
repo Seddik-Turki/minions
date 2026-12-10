@@ -1,0 +1,163 @@
+{
+  "dataset": "https://raw.githubusercontent.com/Yale-LILY/QMSum/83d7768c1f2b4dfeb091385d3dc7e239b8e5bb7e/data/ALL/test/Bed003.json",
+  "task": "Choose the one passage most directly useful for answering the supplied meeting question. Return exactly its numeric start ID or null if none contains relevant evidence. Use the attached candidate passages only.",
+  "questions": [
+    {
+      "query": "What did Grad B say about the structure of the belief net?",
+      "annotatedSpans": [
+        [
+          "137",
+          "150"
+        ]
+      ],
+      "localRanking": [
+        984,
+        144,
+        176
+      ],
+      "overlappingCandidates": [
+        144
+      ],
+      "workerChoice": 144,
+      "worker": {
+        "delegationId": "d4d42160-e25b-4432-85b1-b1d975e5234b",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "144",
+        "attempts": [
+          {
+            "delegationId": "d4d42160-e25b-4432-85b1-b1d975e5234b",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1640,
+            "outputTokens": 21,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 1273
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "query": "What was the next step on features?",
+      "annotatedSpans": [
+        [
+          "778",
+          "820"
+        ]
+      ],
+      "localRanking": [
+        136,
+        792,
+        64
+      ],
+      "overlappingCandidates": [
+        792
+      ],
+      "workerChoice": null,
+      "worker": {
+        "delegationId": "e3a913e1-e711-4064-a6e4-fa4dbd74fdcf",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "null",
+        "attempts": [
+          {
+            "delegationId": "e3a913e1-e711-4064-a6e4-fa4dbd74fdcf",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 1974,
+            "outputTokens": 19,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 1104
+          }
+        ],
+        "turn": 1
+      }
+    },
+    {
+      "query": "Summarize what was said on intentionality",
+      "annotatedSpans": [
+        [
+          "54",
+          "76"
+        ]
+      ],
+      "localRanking": [
+        0,
+        8,
+        16
+      ],
+      "overlappingCandidates": [],
+      "workerChoice": null,
+      "worker": {
+        "delegationId": "64c8aea0-481d-49df-a098-7438bd34f623",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "gemini",
+          "model": "gemini-3.5-flash-lite"
+        },
+        "switched": false,
+        "answer": "null",
+        "attempts": [
+          {
+            "delegationId": "64c8aea0-481d-49df-a098-7438bd34f623",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "terminal",
+            "platform": "gemini",
+            "route": "sidekick-gemini-lite",
+            "model": "gemini-3.5-flash-lite",
+            "requests": 2,
+            "inputTokens": 965,
+            "outputTokens": 19,
+            "usageComplete": true,
+            "tools": [
+              "read_file"
+            ],
+            "httpAttempts": 2,
+            "targetedFiles": [
+              "<terminal>"
+            ],
+            "elapsedMs": 921
+          }
+        ],
+        "turn": 1
+      }
+    }
+  ]
+}

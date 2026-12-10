@@ -76,7 +76,7 @@ test('the worker accepts exactly the OpenRouter IDs the dossier calls exact-ID c
   t.after(()=>{if(original!==undefined) process.env.SIDEKICK_OPENROUTER_FREE_KEY=original;});
   let requests=0;
   t.mock.method(globalThis,'fetch',async()=>{requests++;throw Error('unexpected request');});
-  const ids=['lab/new-model:free','lab/no-suffix','lab/x:free:extra','bad id/y:free'];
+  const ids=['lab/new-model:free','lab/no-suffix','openrouter/auto','openrouter/free','lab/x:free:extra','bad id/y:free'];
   assert.deepEqual(ids.filter(id=>openRouterFreeModelId.test(id)),['lab/new-model:free']);
   for(const id of ids) {
     const pin=()=>delegate({task:'Read the marker',terminalOutput:'sample',onlyRoute:id,nativeFallback:false});
@@ -371,6 +371,28 @@ test('repeated missing-model responses back off across restarts and reset after 
   assert.equal((await worker.delegate(args)).status,'completed');
   missing=true;
   assert.equal((await worker.delegate(args)).attempts[0].recheckMs,120000);
+});
+test('connect failures remain visible without penalizing the route',async t=>{
+  const previous=process.env.SIDEKICK_MEMORY;
+  process.env.SIDEKICK_MEMORY=path.join(root,'connect-failure-memory');
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previous;});
+  const worker=await import('./worker.mjs?fixture=connect-failure');
+  const args={task:'Reply done',onlyRoute:'groq'};
+  const causes=['ETIMEDOUT','ENETUNREACH'].map(code=>Object.assign(new Error(code),{code}));
+  const failures=[causes[0],new AggregateError(causes)];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(failures.length) throw new TypeError('fetch failed',{cause:failures.shift()});
+    return Response.json({model:JSON.parse(opts.body).model,choices:[{message:{role:'assistant',content:'done'}}]});
+  });
+  for(let i=0;i<2;i++) {
+    const result=await worker.delegate(args);
+    assert.equal(result.attempts[0].reason,'transient_network');
+    const route=(await worker.catalog()).find(r=>r.id==='groq');
+    assert.equal(route.cooldownUntil,0);
+    assert.equal(route.lastAttempt,undefined);
+    assert.equal(route.performance.text.attempts,0);
+  }
+  assert.equal((await worker.delegate(args)).status,'completed');
 });
 test('an exact route never substitutes another worker or hands off to a native agent',async t=>{
   const previous=process.env.SIDEKICK_MEMORY;
@@ -868,6 +890,43 @@ test('compact log receipts carry original records even when a worker misquotes a
   assert.match(result.answer,/09:41:10/);
   assert.deepEqual(result.sourceLines,[{file:'<terminal>',line:2,text:'09:41:08 package skipped'}]);
 });
+test('compact receipts resolve row ranges and lists against numbered terminal records',async t=>{
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'See rows 1–3, then rows 2 and 4. Ignore row 99.'}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const input=['1 target','2: expected','3 | actual','4) control','5 end'];
+  const ask=terminalOutput=>createJobs(delegate).delegate({task:'Explain the records',terminalOutput,onlyRoute:'groq',compact:true});
+  const cited=await ask(input.join('\n'));
+  assert.deepEqual(cited.sourceLines,input.slice(0,4).map((text,i)=>({file:'<terminal>',line:i+1,text})));
+  const unnumbered=await ask('heading\nentry\nrecord\nother');
+  assert.equal(unnumbered.status,'completed');
+  assert.equal(unnumbered.sourceLines,undefined);
+});
+test('structured evidence returns exact records from an explicitly numbered terminal capture',async t=>{
+  const input=['1 alpha','2 beta','42 external record id','4 delta'];
+  const answers=[
+    JSON.stringify({count:4,evidence:[2,2,3,0,99,'1']}),
+    '\x60\x60\x60json\n'+JSON.stringify([{id:2,evidence:[4]},{evidence:[1,4]}])+'\n\x60\x60\x60',
+    '{"evidence":[1], broken',
+    '{"values":[1,2],"nested":{"evidence":[4]}}'
+  ];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:answers.shift()}
+      : {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  for(const expected of [[2],[4,1],[],[]]){
+    const result=await createJobs(delegate).delegate({task:'Inspect the numbered records',terminalOutput:input.join('\n'),onlyRoute:'groq',compact:true});
+    assert.equal(result.status,'completed');
+    assert.deepEqual(result.sourceLines??[],expected.map(line=>({file:'<terminal>',line,text:input[line-1]})));
+  }
+});
 test('a read-only worker can correct a bad first read but repeated misses release the route',async t=>{
   let recover=false, answerEarly=false, round=0;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
@@ -968,6 +1027,36 @@ test('multi-log receipts keep twelve short citations, omit a thirteenth and stay
   assert.deepEqual(first.map(({file,line})=>[file,line]),cited.slice(0,6));
   assert.ok(JSON.stringify(first).length>1800,'the fixture fills the allowance with the first six');
   assert.deepEqual(extra,[],'no extra citations beyond the allowance');
+});
+test('compact receipts carry a verification hint only when citations span more than one supplied log',async t=>{
+  const files=['hint-west.log','hint-east.log'];
+  await writeFile(path.join(root,files[0]),'west 1 ok\nwest 2 quota_exceeded\n');
+  await writeFile(path.join(root,files[1]),'east 1 ok\neast 2 quota_exceeded\n');
+  let answer;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:answer}
+      : {role:'assistant',tool_calls:[{id:'find',type:'function',function:{name:'search_text',arguments:'{"text":"quota"}'}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const jobs=createJobs(delegate);
+  const run=(supplied,text)=>{answer=text;return jobs.delegate({task:'Count quota failures',files:supplied,onlyRoute:'groq',compact:true});};
+
+  const spanning=await run(files,'Both fail: (hint-west.log:2) and (hint-east.log:2).');
+  assert.equal(spanning.status,'completed');
+  assert.deepEqual(spanning.sourceLines.map(e=>e.file),files);
+  assert.match(spanning.verificationHint,/search each log for all matching records/);
+  assert.equal(spanning.attempts,undefined,'compact receipt');
+
+  const single=await run([files[0]],'Only (hint-west.log:2) fails.');
+  assert.equal(single.status,'completed');
+  assert.equal(single.sourceLines.length,1);
+  assert.equal(single.verificationHint,undefined,'one supplied log: no hint');
+
+  const oneOfTwo=await run(files,'Only (hint-west.log:2) fails.');
+  assert.equal(oneOfTwo.sourceLines.length,1);
+  assert.equal(oneOfTwo.verificationHint,undefined,'citations from one log only: no hint');
 });
 test('numbered reads report the first omitted position and permit the next tool call',async t=>{
   const file='paged.txt';

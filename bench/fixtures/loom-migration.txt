@@ -1,0 +1,10 @@
+Reference for the invented Loom CLI: version 1 accepts --dest and defaults to JSON. Version 2 requires --output and defaults to text. Version 2 rejects --dest. Filename extensions do not affect the format. To produce JSON in v2, pass --format json.
+Draft migration guide for review:
+D17 | Before (v1): loom export --dest out.txt
+D03 | After (v2): loom export --output out.txt
+D82 | On v2, use this for machine-readable JSON: loom export --output out.json
+D41 | On v2, the legacy spelling --dest is rejected.
+D65 | For automation on v2: loom export --dest out.json --format json
+D09 | If you are pinned to v1, keep using --dest.
+D54 | After upgrading, filename extensions determine the output format.
+D26 | To keep JSON after upgrading: loom export --output out.json --format json

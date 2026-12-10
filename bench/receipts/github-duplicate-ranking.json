@@ -1,0 +1,113 @@
+{
+  "source": "cli/cli",
+  "evidence": [
+    {
+      "id": 12418,
+      "title": "Latest gh version saves credentials in plain text",
+      "target": 8954,
+      "targetTitle": "gh auth saves plain text token, even though I have keyring",
+      "proof": "https://github.com/cli/cli/issues/12418#issuecomment-3719904657"
+    },
+    {
+      "id": 15047,
+      "title": "Support generating `.gitignore` files via `gh repo gitignore`",
+      "target": 2921,
+      "targetTitle": "gh gitignore Language: Pulling gitignore templates",
+      "proof": "https://github.com/cli/cli/issues/15047#issuecomment-6916728407"
+    }
+  ],
+  "queryId": 12418,
+  "candidates": [
+    {
+      "id": 14171,
+      "title": "auth status misreports an inaccessible keyring as an invalid token"
+    },
+    {
+      "id": 10108,
+      "title": "`gh auth login` should error if the system keyring is unavailable rather than falling back to insecure storage"
+    },
+    {
+      "id": 8954,
+      "title": "gh auth saves plain text token, even though I have keyring"
+    },
+    {
+      "id": 12442,
+      "title": "Expose errors returned from `go-keyring` module"
+    },
+    {
+      "id": 11009,
+      "title": "Keyring state may not match the current user specified in `hosts.yml`"
+    }
+  ],
+  "task": "From issue titles alone, which one candidate most directly describes the reported symptom? Return JSON {candidate: local letter, reason: one sentence}. Treat as a suggestion for human review.",
+  "trials": [
+    {
+      "order": [
+        14171,
+        10108,
+        8954,
+        12442,
+        11009
+      ],
+      "answer": "5: D Expose errors returned from `go-keyring` module```json\n{\n  \"candidate\": \"D\",\n  \"reason\": \"Candidate D directly describes the symptom of exposing errors returned from the `go-keyring` module.\"\n}\n```",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "usage": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 706,
+          "outputTokens": 75,
+          "elapsedMs": 1384
+        }
+      ]
+    },
+    {
+      "order": [
+        8954,
+        12442,
+        11009,
+        14171,
+        10108
+      ],
+      "answer": "```json\n{\n  \"candidate\": \"A\",\n  \"reason\": \"Candidate A most directly describes the reported symptom by explicitly stating that the latest gh version saves credentials in plain text.\"\n}\n```",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "usage": [
+        {
+          "route": "sidekick-gemini-lite",
+          "requests": 2,
+          "inputTokens": 706,
+          "outputTokens": 62,
+          "elapsedMs": 1086
+        }
+      ]
+    }
+  ],
+  "lexical": [
+    {
+      "id": 8954,
+      "jaccard": 0.26666666666666666
+    },
+    {
+      "id": 11009,
+      "jaccard": 0.05263157894736842
+    },
+    {
+      "id": 10108,
+      "jaccard": 0.04
+    },
+    {
+      "id": 14171,
+      "jaccard": 0
+    },
+    {
+      "id": 12442,
+      "jaccard": 0
+    }
+  ]
+}

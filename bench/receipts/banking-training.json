@@ -1,0 +1,132 @@
+{
+  "sha256": {
+    "test": "d12d6e3bc4c3103966ae786dc435913c0c563dfa328f5a3646d0e62cfeeb474d",
+    "train": "b06e26ac675513959a63135f11b94ea7786ed02da65db93a5650d8838cbc664b"
+  },
+  "labels": [
+    "declined_card_payment",
+    "declined_cash_withdrawal",
+    "declined_transfer",
+    "pending_card_payment",
+    "pending_cash_withdrawal",
+    "pending_transfer"
+  ],
+  "held": 188,
+  "excludedSameTokenSet": 4,
+  "threePerQueue": {
+    "examples": 18,
+    "correct": 92,
+    "macroF1": 0.4752407536650591,
+    "crossLabelTies": 0,
+    "matrix": [
+      [
+        14,
+        1,
+        16,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        14,
+        11,
+        2,
+        2,
+        1
+      ],
+      [
+        1,
+        6,
+        21,
+        1,
+        0,
+        2
+      ],
+      [
+        3,
+        0,
+        1,
+        16,
+        6,
+        6
+      ],
+      [
+        0,
+        5,
+        2,
+        3,
+        22,
+        0
+      ],
+      [
+        3,
+        0,
+        4,
+        5,
+        14,
+        5
+      ]
+    ]
+  },
+  "fullTraining": {
+    "examples": 909,
+    "correct": 153,
+    "macroF1": 0.8140731431054012,
+    "crossLabelTies": 0,
+    "matrix": [
+      [
+        27,
+        0,
+        3,
+        1,
+        0,
+        0
+      ],
+      [
+        2,
+        26,
+        2,
+        0,
+        1,
+        0
+      ],
+      [
+        0,
+        5,
+        23,
+        1,
+        1,
+        1
+      ],
+      [
+        0,
+        0,
+        1,
+        24,
+        4,
+        3
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        27,
+        4
+      ],
+      [
+        0,
+        0,
+        0,
+        4,
+        1,
+        26
+      ]
+    ]
+  },
+  "pairedMacroF1DifferenceInterval95": [
+    0.24981220441179697,
+    0.4256793139920436
+  ]
+}

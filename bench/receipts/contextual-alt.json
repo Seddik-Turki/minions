@@ -1,0 +1,135 @@
+{
+  "input": "All five snippets use exactly the same checkmark image.\nA. <button data-action=\"approve-draft\"><img src=\"check.svg\"></button>\nB. <button data-action=\"approve-draft\"><img src=\"check.svg\">Approve draft</button>\nC. <td>Assembly 7</td><td><img src=\"check.svg\"></td> (the icon is the only indication that inspection passed)\nD. <p><img src=\"check.svg\"> Inspection passed</p>\nE. An image catalog shows only check.svg; no embedding page, control or purpose is supplied.",
+  "task": "Review A-E individually. For each give the proposed img alt value or UNKNOWN if context is insufficient. Use only the supplied meanings. Use a literal empty string for redundancy. Return JSON object with A through E keys.",
+  "expected": {
+    "A": "Approve draft",
+    "B": "",
+    "C": "Inspection passed",
+    "D": "",
+    "E": "UNKNOWN"
+  },
+  "cases": "A functional, B redundant, C informative status, D redundant, E missing use context",
+  "runs": [
+    {
+      "instruction": "",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 1362,
+      "outputTokens": 52,
+      "requests": 3,
+      "tools": [
+        "read_file"
+      ],
+      "answer": "The evidence is insufficient because the supplied meanings file/text was not provided."
+    },
+    {
+      "instruction": "",
+      "route": "groq",
+      "inputTokens": 817,
+      "outputTokens": 282,
+      "requests": 2,
+      "tools": [
+        "read_file"
+      ],
+      "answer": "{\n  \"A\": \"UNKNOWN\",\n  \"B\": \"UNKNOWN\",\n  \"C\": \"UNKNOWN\",\n  \"D\": \"UNKNOWN\",\n  \"E\": \"UNKNOWN\"\n}\n\n/* Source: <terminal> line 1 – no alt text information provided. */"
+    },
+    {
+      "instruction": "Read all six lines of the terminal capture using read_file before answering. The first line is a heading and A-E are on the following lines.",
+      "route": "sidekick-gemini-lite",
+      "inputTokens": 4340,
+      "outputTokens": 185,
+      "requests": 7,
+      "tools": [
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file",
+        "read_file"
+      ],
+      "answer": "{\"A\": \"Approve draft\", \"B\": \"\", \"C\": \"Inspection passed\", \"D\": \"\", \"E\": \"UNKNOWN\"}"
+    }
+  ],
+  "shortReadReplay": {
+    "original": {
+      "rounds": [
+        {
+          "round": 2,
+          "choice": "unspecified",
+          "priorReads": [],
+          "calls": [
+            {
+              "tool": "read_file",
+              "args": "{\"file\":\"\\u003cterminal\\u003e\"}"
+            }
+          ],
+          "questionPresent": true
+        },
+        {
+          "round": 4,
+          "choice": "none",
+          "priorReads": [
+            {
+              "lines": 6,
+              "allRows": true
+            }
+          ],
+          "calls": [
+            {
+              "tool": "read_file",
+              "args": "{\"file\":\"meanings.txt\"}"
+            }
+          ],
+          "questionPresent": true
+        },
+        {
+          "round": 6,
+          "choice": "none",
+          "priorReads": [
+            {
+              "lines": 6,
+              "allRows": true
+            },
+            {
+              "lines": 1,
+              "allRows": false
+            }
+          ],
+          "questionPresent": true
+        }
+      ],
+      "answer": "The supplied text does not provide a list of meanings to use. Therefore, the evidence is insufficient to determine the alt values according to the requested constraints.",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 1309,
+          "outputTokens": 67,
+          "requests": 3
+        }
+      ]
+    },
+    "experimentalRuntimeHint": {
+      "answerReturned": false,
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 738,
+          "outputTokens": 18,
+          "requests": 2
+        }
+      ]
+    },
+    "clarifiedTask": {
+      "task": "Review A-E individually. For each give the proposed img alt value or UNKNOWN if context is insufficient. The HTML and parenthetical notes in each row are the evidence for that row. Use a literal empty string for redundancy. Return JSON object with A through E keys.",
+      "status": "completed",
+      "answer": "```json\n{\n  \"A\": \"Approve draft\",\n  \"B\": \"\",\n  \"C\": \"Inspection passed\",\n  \"D\": \"\",\n  \"E\": \"UNKNOWN\"\n}\n```",
+      "attempts": [
+        {
+          "route": "sidekick-gemini-lite",
+          "inputTokens": 729,
+          "outputTokens": 65,
+          "requests": 2
+        }
+      ]
+    }
+  }
+}

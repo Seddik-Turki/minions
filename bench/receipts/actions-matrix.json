@@ -1,0 +1,341 @@
+{
+  "cases": {
+    "A": {
+      "os": [
+        "linux",
+        "windows"
+      ],
+      "node": [
+        18,
+        20
+      ],
+      "include": [
+        {
+          "os": "windows",
+          "node": 20,
+          "npm": 10
+        }
+      ]
+    },
+    "B": {
+      "include": [
+        {
+          "site": "prod",
+          "dc": "a"
+        },
+        {
+          "site": "stage",
+          "dc": "b"
+        }
+      ]
+    },
+    "C": {
+      "os": [
+        "linux",
+        "mac"
+      ],
+      "v": [
+        1,
+        2
+      ],
+      "exclude": [
+        {
+          "os": "mac"
+        }
+      ],
+      "include": [
+        {
+          "os": "mac",
+          "v": 2,
+          "manual": true
+        }
+      ]
+    },
+    "D": {
+      "os": [
+        "linux",
+        "mac"
+      ],
+      "v": [
+        1
+      ],
+      "include": [
+        {
+          "mode": "safe"
+        },
+        {
+          "os": "mac",
+          "mode": "fast"
+        },
+        {
+          "os": "bsd"
+        },
+        {
+          "os": "bsd",
+          "mode": "test"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "A": [
+      {
+        "os": "linux",
+        "node": 18
+      },
+      {
+        "os": "linux",
+        "node": 20
+      },
+      {
+        "os": "windows",
+        "node": 18
+      },
+      {
+        "os": "windows",
+        "node": 20,
+        "npm": 10
+      }
+    ],
+    "B": [
+      {
+        "site": "prod",
+        "dc": "a"
+      },
+      {
+        "site": "stage",
+        "dc": "b"
+      }
+    ],
+    "C": [
+      {
+        "os": "linux",
+        "v": 1
+      },
+      {
+        "os": "linux",
+        "v": 2
+      },
+      {
+        "os": "mac",
+        "v": 2,
+        "manual": true
+      }
+    ],
+    "D": [
+      {
+        "os": "linux",
+        "v": 1,
+        "mode": "safe"
+      },
+      {
+        "os": "mac",
+        "v": 1,
+        "mode": "fast"
+      },
+      {
+        "os": "bsd"
+      },
+      {
+        "os": "bsd",
+        "mode": "test"
+      }
+    ]
+  },
+  "task": "For each GitHub Actions strategy.matrix supplied as JSON, enumerate its expanded matrix objects. Return only a JSON object keyed by case ID, values arrays of job matrix objects. Preserve value types and multiplicity. No workflows should be executed.",
+  "reference": "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations",
+  "first": {
+    "delegationId": "ecc53b24-a94b-43cb-95aa-5529f7e80f85",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "```json\n{\n  \"A\": [\n    {\"os\": \"linux\", \"node\": 18},\n    {\"os\": \"linux\", \"node\": 20},\n    {\"os\": \"windows\", \"node\": 18},\n    {\"os\": \"windows\", \"node\": 20, \"npm\": 10}\n  ],\n  \"B\": [\n    {\"site\": \"prod\", \"dc\": \"a\"},\n    {\"site\": \"stage\", \"dc\": \"b\"}\n  ],\n  \"C\": [\n    {\"os\": \"linux\", \"v\": 1},\n    {\"os\": \"linux\", \"v\": 2},\n    {\"os\": \"mac\", \"v\": 2, \"manual\": true}\n  ],\n  \"D\": [\n    {\"os\": \"linux\", \"v\": 1, \"mode\": \"safe\"},\n    {\"os\": \"mac\", \"v\": 1, \"mode\": \"fast\"},\n    {\"os\": \"bsd\", \"v\": 1},\n    {\"os\": \"bsd\", \"v\": 1, \"mode\": \"test\"}\n  ]\n}\n```",
+    "attempts": [
+      {
+        "delegationId": "ecc53b24-a94b-43cb-95aa-5529f7e80f85",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 759,
+        "outputTokens": 280,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 2363
+      }
+    ],
+    "turn": 1
+  },
+  "scores": {
+    "A": {
+      "correct": 4,
+      "returned": 4,
+      "expected": 4
+    },
+    "B": {
+      "correct": 2,
+      "returned": 2,
+      "expected": 2
+    },
+    "C": {
+      "correct": 3,
+      "returned": 3,
+      "expected": 3
+    },
+    "D": {
+      "correct": 2,
+      "returned": 4,
+      "expected": 4
+    }
+  },
+  "followUpTask": "Review D again using this rule from GitHub's example: an include entry that cannot update any original combination becomes its own new combination, containing just its fields. Explain why any previously returned fields should be removed and return corrected D as a JSON array. Use at most 100 words.",
+  "followUp": {
+    "delegationId": "ecc53b24-a94b-43cb-95aa-5529f7e80f85",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite"
+    },
+    "switched": false,
+    "answer": "Previously returned fields were removed because under GitHub Actions rules, an `include` entry that does not match and update any existing combination is treated as a completely new independent combination containing *only* its own defined fields, rather than inheriting base matrix values.\n\n```json\n[\n  {\"mode\": \"safe\"},\n  {\"os\": \"mac\", \"mode\": \"fast\"},\n  {\"os\": \"bsd\"},\n  {\"os\": \"bsd\", \"mode\": \"test\"}\n]\n```",
+    "attempts": [
+      {
+        "delegationId": "ecc53b24-a94b-43cb-95aa-5529f7e80f85",
+        "turn": 2,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "gemini",
+        "route": "sidekick-gemini-lite",
+        "model": "gemini-3.5-flash-lite",
+        "requests": 2,
+        "inputTokens": 1535,
+        "outputTokens": 122,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 1728
+      }
+    ],
+    "turn": 2
+  },
+  "followUpScore": {
+    "correct": 2,
+    "returned": 4,
+    "expected": 4
+  },
+  "targetedCorrection": {
+    "task": "Review only jobs J3 and J4 for the supplied static GitHub Actions matrix. An include that cannot extend any original combination creates a standalone job containing only its explicit fields. Return only a JSON object keyed by J3 and J4 with the complete corrected matrix object for each. The parent has already checked the other jobs.",
+    "input": {
+      "matrix": {
+        "os": [
+          "linux",
+          "mac"
+        ],
+        "v": [
+          1
+        ],
+        "include": [
+          {
+            "mode": "safe"
+          },
+          {
+            "os": "mac",
+            "mode": "fast"
+          },
+          {
+            "os": "bsd"
+          },
+          {
+            "os": "bsd",
+            "mode": "test"
+          }
+        ]
+      },
+      "disputed": {
+        "J3": {
+          "os": "bsd",
+          "v": 1
+        },
+        "J4": {
+          "os": "bsd",
+          "v": 1,
+          "mode": "test"
+        }
+      }
+    },
+    "worker": {
+      "delegationId": "cb0e9b8c-fa54-4813-88df-f84c0a59bb28",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n{\n  \"J3\": {\n    \"os\": \"bsd\"\n  },\n  \"J4\": {\n    \"os\": \"bsd\",\n    \"mode\": \"test\"\n  }\n}\n```",
+      "attempts": [
+        {
+          "delegationId": "cb0e9b8c-fa54-4813-88df-f84c0a59bb28",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 2,
+          "inputTokens": 740,
+          "outputTokens": 76,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 11754
+        }
+      ],
+      "turn": 1
+    },
+    "merged": [
+      {
+        "os": "linux",
+        "v": 1,
+        "mode": "safe"
+      },
+      {
+        "os": "mac",
+        "v": 1,
+        "mode": "fast"
+      },
+      {
+        "os": "bsd"
+      },
+      {
+        "os": "bsd",
+        "mode": "test"
+      }
+    ],
+    "selection": "The parent identified J3 and J4 by comparing the initial rows to the expected jobs."
+  }
+}

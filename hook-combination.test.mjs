@@ -459,7 +459,7 @@ test('usage summary contract: measured figures from history and capture metadata
   const history = [
     rec('S', 60000, 'A', {kind: 'route_start', platform: 'opencode', model: 'oc/m'}),
     rec('S', 50000, 'A', {platform: 'opencode', model: 'oc/m', inputTokens: 100, outputTokens: 10, usageComplete: true, openCodeReportedCost: 0}),
-    rec('S', 40000, 'B', {platform: 'groq', model: 'g/m', error: 'HTTP 429', reason: 'rate_limited', httpAttempts: 1, requests: 0, inputTokens: 0, outputTokens: 0, usageComplete: true}),
+    rec('S', 40000, 'B', {platform: 'groq', model: 'g/m', error: 'HTTP 429', reason: 'rate_limited', httpAttempts: 3, requests: 2, inputTokens: 1640, outputTokens: 124, usageComplete: true}),
     rec('S', 39000, 'B', {platform: 'nvidia', model: 'n/m', inputTokens: 200, outputTokens: 20, usageComplete: true}),
     rec('S', 30000, 'C', {kind: 'turn_failed'}),
     rec('other', 20000, 'D', {kind: 'route_cancelled', platform: 'opencode', model: 'oc/m'}),
@@ -487,12 +487,12 @@ test('usage summary contract: measured figures from history and capture metadata
   const week = report.periods['7d'].measured;
   // One delegation turn counts once across retries; reviews are not turns; the 10-day-old run is outside 7d.
   assert.deepEqual([week.delegations, week.completed, week.failed, week.cancelled, week.unknownOutcome], [5, 2, 1, 1, 1]);
-  assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [300, 30]);
+  assert.deepEqual([week.workerInputTokens, week.workerOutputTokens], [1940, 154]);
   assert.equal(week.openCodeReportedCostUsd, 0);
   assert.equal(week.openCodeAttemptsWithoutCost, 1);
   assert.equal(week.attemptsWithIncompleteUsage, 2, 'cancelled and legacy unreported HTTP attempts');
   assert.equal(week.models.find(row => row.provider === 'groq').attemptsWithIncompleteUsage, 1);
-  assert.equal(report.periods.all.measured.workerInputTokens, 1299);
+  assert.equal(report.periods.all.measured.workerInputTokens, 2939);
 
   // Capture figures come from the size record, and agree with what the receipt itself shows.
   assert.equal(week.captures, 1);
@@ -514,7 +514,31 @@ test('usage summary contract: measured figures from history and capture metadata
   const priced = await usageSummary({workspace, memory, sessionId: 'S', now});
   assert.equal(priced.periods['7d'].estimated.parentInputCostEquivalentUsd, Math.round(week.captureBytesRemoved / 4) * 3 / 1e6);
   const text = formatUsage(priced);
+  assert.match(text, /groq\/g\/m .*1640 in \/ 124 out · usage incomplete on 1\/1/);
+  assert.doesNotMatch(text, /nvidia\/n\/m [^\n]*incomplete/);
   assert.match(text, /Estimated parent input equivalent/);
   assert.match(text, /Estimated input cost equivalent/);
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
+});
+test('usage panel accounts for every model when more than five have activity', async t => {
+  const {usageSummary, formatUsage} = await import('./usage.mjs');
+  const workspace = await tempDir(t, 'minions-usage-overflow-');
+  const memory = path.join(workspace, 'history.ndjson');
+  const now = Date.now();
+  const events = [];
+  for (let index = 0; index < 7; index++) {
+    for (let attempt = 0; attempt < (index < 5 ? 2 : 1); attempt++) {
+      events.push({time: new Date(now).toISOString(), delegationId: index + '-' + attempt,
+        platform: 'provider', model: 'm' + index, inputTokens: index + 1, outputTokens: 1,
+        usageComplete: index !== 6});
+    }
+  }
+  await writeFile(memory, events.map(e => JSON.stringify(e)).join('\n') + '\n');
+  const report = await usageSummary({workspace, memory, now});
+  const panel = formatUsage(report);
+  assert.equal(report.periods['7d'].measured.models.length, 7);
+  assert.match(panel, /Five models with the most attempts/);
+  assert.match(panel, /Other models \(2\) · 2 attempts · 13 in \/ 2 out · usage incomplete on 1\/2/);
+  assert.match(panel, /43 input \/ 12 output/);
+  assert.doesNotMatch(panel, /provider\/m[56]/);
 });

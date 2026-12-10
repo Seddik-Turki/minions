@@ -1387,6 +1387,21 @@ test('a turned-off OpenCode CLI is never started, not even for the check', async
   assert.match(pinned.reason, /turned off by SIDEKICK_OPENCODE_CLI=0/);
   assert.equal(existsSync(log), false);
 });
+test('OpenCode help accepts styled option names and rejects longer lookalikes', async t => {
+  const {openCodePreflight, requiredRunFlags} = await import('./cli-worker.mjs');
+  const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-styled-help-'));
+  t.after(() => rm(dir, {recursive: true, force: true, maxRetries: 3}));
+  for (const modelFlag of ['--model', '--model-id']) {
+    const bin = path.join(dir, modelFlag.slice(2) + '.mjs');
+    const flags = requiredRunFlags.map(flag => flag === '--model' ? modelFlag : flag);
+    const help = flags.map(flag => '  \x1b[36m' + flag + '\x1b[0m').join('\n');
+    await writeFile(bin, 'console.log(' + JSON.stringify(help) + ');');
+    const result = await openCodePreflight(bin);
+    assert.deepEqual(result.missing, modelFlag === '--model' ? [] : ['--model']);
+    assert.equal(result.ok, modelFlag === '--model');
+  }
+});
+
 test('the OpenCode preflight is bounded, stops a hung CLI and does not cache a timeout', async t => {
   const {openCodePreflight} = await import('./cli-worker.mjs');
   const dir = await mkdtemp(path.join(tmpdir(), 'sidekick-hung-opencode-'));
