@@ -74690,3 +74690,53 @@ for before, after in zip(wheels, wheels[1:]):
     smaller += len(packed) < len(plain)
 print(members, groups, plain_bytes, grouped_bytes, smaller)
 ```
+
+## Should four wheel reviewers keep identical evidence together?
+
+On the same 26 upgrades, equal shares in path order sent 333 report copies across the four workers. Sorting importers by their report group before cutting equal shares sent 313 copies. Assigning each group intact to the least-loaded worker sent the minimum 241 copies, but put as many as 231 extra importers on one worker above the equal-share ceiling. A copy here is one ordered change list per worker that needs it. The metric counts neither transport bytes nor elapsed time.
+
+Pip 23.3 to 24.0 shows the trade-off. Both equal-share layouts assigned 81 importers to every worker and sent 11 report copies. Keeping the eight groups intact gave loads of 312, 4, 4 and 4. If the job is to assess a shared edit once, a large group can be appropriate. If each importer requires its own inspection, keeping that group intact concentrates those inspections on a single worker.
+
+To export a custom assignment, save each worker's importer paths as a JSON array and use `--members-file FILE --shared-deltas --group-reports` with the same wheels and import options. On the 324-importer example, all four report-ordered exports reconstructed the original path and digest reports when decoded against their own local tables. Run the layout replay from the package root with the pinned wheel directory as its argument.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+assert all(sha256(w.read_bytes()).hexdigest() == pins[w.name] for w in wheels)
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+
+def quarters(names):
+    q, r = divmod(len(names), 4)
+    cuts = [i*q + min(i, r) for i in range(5)]
+    return [names[a:b] for a, b in zip(cuts, cuts[1:])]
+
+totals = Counter()
+excess = Counter()
+for before, after in zip(wheels, wheels[1:]):
+    table, bundles = plan(before, after, "pip", transitive=True, absolute_imports=True,
+                          parent_initializers=True, shared_deltas=True, group_reports=True)
+    roster = {name: tuple(refs) for refs, names in bundles for name in names}
+    ordered = sorted((sorted(names) for _, names in bundles), key=lambda g: (-len(g), g[0]))
+    whole = [[] for _ in range(4)]
+    for group in ordered:
+        min(whole, key=len).extend(group)
+    layouts = {"byPath": quarters(sorted(roster)), "whole": whole,
+               "byReport": quarters([name for group in ordered for name in group])}
+    target = (len(roster) + 3) // 4
+    for label, shards in layouts.items():
+        assert sorted(name for shard in shards for name in shard) == sorted(roster)
+        copies = sum(len({roster[name] for name in shard}) for shard in shards)
+        peak = max(map(len, shards))
+        totals[label] += copies
+        excess[label] = max(excess[label], peak - target)
+        if before.name.split("-")[1] == "23.3":
+            print(label, copies, list(map(len, shards)))
+print(dict(totals), dict(excess))
+```
