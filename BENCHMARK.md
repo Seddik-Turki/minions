@@ -80783,3 +80783,43 @@ assert (len(shared), sum(map(len, shared.values())), len(conflicts), errors) == 
 for page, want in seen["vars(args)\n"]:
     print(page, want.strip())
 ```
+
+#### How precisely should a worker cite a prompt inside a documentation example?
+
+In block 52 of `extending/newtypes_tutorial.html`, the same command, `print(s.increment())`, has expected outputs `1` and `2` at different prompts. A citation with the page, block and exact command still leaves the reviewer a choice. On a shared, pinned manual, sending the page, block number and prompt number identifies the intended occurrence directly.
+
+| Lookup key | Distinct keys | Keys with conflicting output | Minimum wrong output lookups |
+| --- | ---: | ---: | ---: |
+| Command text | 6,382 | 248 | 490 |
+| Page and command | 6,692 | 233 | 405 |
+| Page, block and command | 7,432 | 173 | 227 |
+| Page, block and prompt number | 7,702 | 0 | 0 |
+
+Each row covers all 7,702 parsed prompts on the same Python 3.12.0 snapshot. The last column counts occurrences that would receive the wrong literal expected text even if each key returned its most frequent output. Block numbers count every rendered `pre` element starting at one. Prompt numbers count parsed doctest examples within that block starting at one. These coordinates are specific to the snapshot and parser. Continue the preceding replay with this block.
+
+```python
+tables = [defaultdict(Counter) for _ in range(4)]
+with ZipFile(path) as archive:
+    for page in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        html = PreBlocks()
+        html.feed(archive.read(page).decode("utf-8"))
+        html.close()
+        for block_id, block in enumerate(html.blocks, 1):
+            if ">>>" not in block:
+                continue
+            try:
+                examples = parser.get_examples(block)
+            except ValueError:
+                continue
+            for prompt, e in enumerate(examples, 1):
+                keys = (e.source, (page,e.source), (page,block_id,e.source), (page,block_id,prompt))
+                for table,key in zip(tables, keys, strict=True):
+                    table[key][e.want] += 1
+for table in tables:
+    total = sum(c.total() for c in table.values())
+    conflicts = sum(len(c) > 1 for c in table.values())
+    errors = sum(c.total() - max(c.values()) for c in table.values())
+    assert total == 7702
+    print(len(table), conflicts, errors)
+print(next((key, list(counts)[:2]) for key,counts in tables[2].items() if len(counts) > 1))
+```
