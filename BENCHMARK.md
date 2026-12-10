@@ -23995,6 +23995,68 @@ print(dict(counts), flush=True)
 subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
 ```
 
+#### When can the coordinator stop asking daily workers about a median pivot?
+
+The previous protocol asked every day whose exact count was unknown. The median search only needs to decide whether the *combined* count reaches the target rank. Sum the lower and upper count bounds across days. Stop asking as soon as the lower total reaches the rank or the upper total falls below it. Keep only answers actually received for use at later pivots.
+
+On the same 185 carrier-months, querying days in calendar order and stopping at that point cut search queries from **30,125 to 17,479**. Asking first about the day with the widest remaining count interval (earliest day on ties) cut the total to **14,773**. Every policy recovered the exact lower median. Against calendar order, widest-first used fewer queries in 116 months, tied in 58 and used more in 11. A wide interval offers room to change the decision, but its width alone does not tell the coordinator what the worker will return.
+
+These are individual search requests after the common daily setup. The early-stop protocols consult one worker at a time within a pivot; the full-contact protocol can ask its pending workers concurrently. The replay measures message counts and does not model response time. Continue with `daily` and `lower_median` from the daily airline replay.
+
+```python
+from bisect import bisect_right
+
+def search(parts, policy):
+    headers = [(len(v), v[0], v[-1]) for v in parts]
+    rank = (1+sum(n for n, _, _ in headers))//2
+    lo, hi = min(h[1] for h in headers), max(h[2] for h in headers)
+    history = [[] for _ in parts]
+    queries = 0
+    while lo < hi:
+        pivot = (lo+hi)//2
+        floor = ceiling = 0
+        pending = []
+        for i, (n, first, last) in enumerate(headers):
+            if pivot < first or pivot >= last:
+                low = high = n if pivot >= last else 0
+            else:
+                low = max([1] + [k for x,k in history[i] if x <= pivot])
+                high = min([n-1] + [k for x,k in history[i] if x >= pivot])
+            floor += low
+            ceiling += high
+            if low < high:
+                pending.append((i, low, high))
+        if policy == "widest":
+            pending.sort(key=lambda row: row[1]-row[2])
+        for i, low, high in pending:
+            if policy != "all" and (floor >= rank or ceiling < rank):
+                break
+            k = bisect_right(parts[i], pivot)
+            history[i].append((pivot, k))
+            queries += 1
+            floor += k-low
+            ceiling -= high-k
+        assert floor >= rank or ceiling < rank
+        if floor >= rank:
+            hi = pivot
+        else:
+            lo = pivot+1
+    return lo, queries
+
+totals = Counter()
+for days in daily.values():
+    parts = [sorted(v) for _,v in sorted(days.items())]
+    truth = lower_median([x for v in parts for x in v])
+    calls = {}
+    for policy in ("all", "chronological", "widest"):
+        value, calls[policy] = search(parts, policy)
+        assert value == truth
+        totals[policy] += calls[policy]
+    delta = calls["widest"] - calls["chronological"]
+    totals["fewer" if delta < 0 else "more" if delta > 0 else "same"] += 1
+print(dict(totals))
+```
+
 ### Can monthly workers reconstruct the median daily missing share?
 
 On the pinned flights CSV, taking the median of the monthly medians gave a different annual result for five of 16 carriers (9E, EV, MQ, UA and US). For 9E the shortcut gave 1.87%, even though the annual median daily share was zero.
