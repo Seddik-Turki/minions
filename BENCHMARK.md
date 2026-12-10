@@ -60276,6 +60276,44 @@ for manifests, graph in [(a, ae), (b, be)]:
     print(counts, shortcuts, examples.get("different version"), examples.get("absent"))
 ```
 
+### Do optional dependencies change which release reviews need reopening?
+
+Including the two bundled optional declarations extended the dependency inventory for 38 of 210 installation roots in **each** pinned npm release. Fourteen roots gained one reachable package and 24 gained four, for a total of 110 additional root/package pairs. A coordinator auditing archive contents needs to account for those pairs. It can assign the four distinct target packages once each and retain their association with the 38 roots.
+
+For the narrower question “which unchanged installations reach code that changed in this upgrade?”, all 210 roots retained exactly the same set of reachable changed installations under both policies. The original queue of 23 unchanged installations therefore still holds. For example, the newly included path from `minipass-fetch` through `encoding`, `iconv-lite` and `safer-buffer` contains no changed installation. Verify it using the packaged locator with `package/node_modules/minipass-fetch/package.json encoding --include-optional --follow iconv-lite --follow safer-buffer` after the archive argument.
+
+Continue the pinned dependency-inventory replay above. The counts include only optional targets present in the archive and describe declared reachability.
+
+```python
+from collections import Counter
+for manifests, deps in [(a, ae), (b, be)]:
+    graph = {root: edges.copy() for root, edges in deps.items()}
+    for root, manifest in manifests.items():
+        for name in manifest.get("optionalDependencies", {}):
+            for directory in (root, *root.parents):
+                target = directory / "node_modules" / name
+                if directory.name != "node_modules" and target in manifests:
+                    graph[root][name] = target
+                    break
+    added = Counter()
+    sizes = Counter()
+    new_reviews = []
+    for root in manifests:
+        ordinary = reachable(deps, root)
+        inclusive = reachable(graph, root)
+        assert ordinary <= inclusive
+        extra = inclusive - ordinary
+        sizes[len(extra)] += 1
+        added.update(extra)
+        if (inclusive & changed) != (ordinary & changed):
+            new_reviews.append(root)
+    assert sizes == {0:172, 1:14, 4:24}
+    assert added == {base / "@pkgjs/parseargs":38, base / "encoding":24,
+                     base / "iconv-lite":24, base / "safer-buffer":24}
+    assert not new_reviews
+    print(sum(n for width, n in sizes.items() if width), sum(added.values()), len(new_reviews))
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
