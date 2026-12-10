@@ -19242,6 +19242,53 @@ for run in receipt["runs"]:
     assert actual == expected and all(type(actual[k]) is type(v) for k,v in expected.items())
 ```
 
+#### Can a release auditor locate nested dependencies from npm pack output?
+
+A worker auditing bundled code needs the installation path of each package. On both pinned npm releases, the `bundled` field lists 175 top-level names. The `files` field also exposes the manifests of 34 nested installations, including `node_modules/@isaacs/cliui/node_modules/ansi-regex/package.json`. Reading package manifests at these paths lets the worker distinguish copies installed under different parents.
+
+| npm release | Regular files | Unpacked bytes | Top-level installations | Nested installations |
+| --- | ---: | ---: | ---: | ---: |
+| 11.0.0 | 2,368 | 11,815,293 | 175 | 34 |
+| 11.1.0 | 2,373 | 11,833,995 | 175 | 34 |
+
+Each release's own CLI reported the same paths, sizes and modes as a direct scan of its archive. The following offline replay takes the two archive paths in release order and requires Node and Python 3.12 or later. Installation counts use manifests directly under package directories and exclude the root npm manifest.
+
+```python
+import os, subprocess, tempfile, json, re, tarfile, hashlib
+import sys
+from pathlib import Path
+
+versions = [("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+            ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")]
+pins = [(Path(arg), digest) for arg, (_, digest) in zip(sys.argv[1:], versions, strict=True)]
+
+for archive, sha in pins:
+    data = archive.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == sha
+    with tempfile.TemporaryDirectory() as tmp, tarfile.open(archive) as tar:
+        root = Path(tmp)
+        tar.extractall(root, filter="data")
+        env = {k:v for k,v in os.environ.items() if k.upper() in
+               {"PATH","SYSTEMROOT","COMSPEC","PATHEXT","TMP","TEMP","TMPDIR"}}
+        env.update(HOME=tmp, USERPROFILE=tmp)
+        output = subprocess.check_output(["node", root/"package/bin/npm-cli.js", "pack",
+                    str(archive.resolve()), "--dry-run", "--json", "--offline", "--no-update-notifier", "--ignore-scripts",
+                    "--cache", root/"cache", "--userconfig", root/"user.npmrc",
+                    "--globalconfig", root/"global.npmrc"], cwd=root, env=env)
+        report, = json.loads(output)
+        actual = {m.name.removeprefix("package/"): (m.size, m.mode) for m in tar if m.isfile()}
+    listed = {r["path"]: (r["size"], r["mode"]) for r in report["files"]}
+    assert len(listed) == len(report["files"]) == report["entryCount"] == len(actual)
+    assert listed == actual and sum(v[0] for v in actual.values()) == report["unpackedSize"]
+    assert report["size"] == len(data) and report["shasum"] == hashlib.sha1(data).hexdigest()
+    installs = {p.removesuffix("/package.json") for p in actual if
+                re.fullmatch(r"node_modules/(?:.*/node_modules/)?(?:@[^/]+/)?[^/]+/package\.json", p)}
+    top = {p.removeprefix("node_modules/") for p in installs if "/node_modules/" not in p}
+    assert top == set(report["bundled"])
+    nested = sorted(p for p in installs if "/node_modules/" in p)
+    print(report["id"], len(actual), report["unpackedSize"], len(top), len(installs), len(nested), nested[:1])
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
