@@ -18886,6 +18886,57 @@ assert len(added) == 1 and added[0][1] == ["pretest", "build"]
 print(old[0], new[0], added)
 ```
 
+#### Can a unique filename establish that a bundled script input exists?
+
+In npm 8.19.4, both `spdx-exceptions` and `spdx-license-ids` declare a build script that needs their own `build.js`. A worker searching the full archive finds exactly one regular file with that name: `package/node_modules/node-gyp/lib/build.js`. Returning that unique hit would falsely clear both missing-input findings. The requesting manifest directory and the script's relative path together identify the required file.
+
+| npm release | Script findings with missing regular files | Distinct missing paths | Findings with a same-name file elsewhere | Distinct such missing paths | Findings with exactly one same-name file elsewhere |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8.19.4 | 22 | 19 | 8 | 8 | 2 |
+| 10.9.2 | 28 | 25 | 12 | 12 | 0 |
+| 11.0.0 | 28 | 25 | 12 | 12 | 0 |
+| 11.1.0 | 29 | 25 | 13 | 12 | 0 |
+
+The starting scripts include the simple same-package aliases accepted by `--follow-aliases`. For npm 11.1.0, 13 starting scripts refer to 12 missing paths whose basename occurs elsewhere. A coordinator can review those 12 paths once each and return the requesting scripts that depend on them. All comparisons use case-sensitive POSIX archive paths. The test concerns files shipped in the release archive.
+
+Run from the package root with the four npm registry archives in table order.
+
+```python
+import runpy, sys, tarfile
+from collections import defaultdict
+from pathlib import PurePosixPath
+check = runpy.run_path("bench/check-npm-script-files.py")["check_archive"]
+pins = ("2667a1b8300f315d223e43c307fbe946eb8b97792af399424ef67ea9cb0a72f6",
+        "5cd1e5ab971ea6333f910bc2d50700167c5ef4e66da279b2a3efc874c6b116e4",
+        "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+observed = []
+for filename, pin in zip(sys.argv[1:], pins, strict=True):
+    result = check(filename, pin, follow_aliases=True)
+    names = defaultdict(list)
+    with tarfile.open(filename) as archive:
+        for member in archive:
+            if member.isfile():
+                names[PurePosixPath(member.name).name].append(member.name)
+    missing = result["missingRegularFiles"]
+    misleading = []
+    for row in missing:
+        target = PurePosixPath(row["target"])
+        hits = sorted(names[target.name])
+        if hits:
+            assert str(target) not in hits
+            misleading.append((row, hits))
+    row = (len(missing), len({r["target"] for r in missing}), len(misleading),
+           len({r["target"] for r, hits in misleading}), sum(len(hits) == 1 for _, hits in misleading))
+    observed.append(row)
+    print(row)
+    if pin == pins[0]:
+        for record, hits in misleading:
+            if len(hits) == 1:
+                print(record["target"], hits[0])
+assert observed == [(22,19,8,8,2), (28,25,12,12,0), (28,25,12,12,0), (29,25,13,12,0)]
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
