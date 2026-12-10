@@ -7816,6 +7816,8 @@ A reviewer checking whether a listing advertises tool calling and zero for every
 
 Decoding the packets preserved the model key and verdict for all 10,051 listings; 452 met both conditions. This audit includes providers already integrated into Minions and includes deprecated entries. The narrower question does not establish free account access, task quality or capacity. The counts cover serialized input bodies, excluding envelopes, instructions and worker replies.
 
+To generate one worker input from the package, run `node bench/export-provider-price-audit.mjs --expected-catalog-sha256 HEX catalog.json PROVIDER_ID`, replacing HEX with the saved snapshot digest. The command writes one compact JSON line. Missing tool or cost fields occupy null slots.
+
 Keeping just the two base prices happened to give the same verdicts on this snapshot. The replay includes a synthetic listing with zero base prices and a paid output tier. Dropping the tier makes that listing pass incorrectly. To reuse these packets for a review of price changes, keep the entire cost object.
 
 Run from the package root with js-tiktoken 1.0.21 available to Node and the pinned file path in `CATALOG`.

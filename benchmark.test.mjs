@@ -8,6 +8,26 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
+test('price audit export preserves nested charges and exact catalog keys', async t => {
+  const dir = await mkdtemp(join(tmpdir(),'minions-price-audit-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const script = fileURLToPath(new URL('./bench/export-provider-price-audit.mjs',import.meta.url));
+  const run = (...args) => spawnSync(process.execPath,[script,...args],{cwd:dir,encoding:'utf8'});
+  const cost = {input:0,output:0,tiers:[{tier:{type:'context',size:1000},input:0,output:2}]};
+  const raw = JSON.stringify({demo:{models:{'A/B':{tool_call:true,cost},'a/b':{}}},empty:{models:{}}});
+  await writeFile(join(dir,'catalog'),raw);
+  const pin = createHash('sha256').update(raw).digest('hex');
+  const pass = run('--expected-catalog-sha256',pin,'catalog','demo');
+  assert.equal(pass.status,0,pass.stderr);
+  assert.equal(pass.stdout,JSON.stringify(['demo',[['A/B',true,cost],['a/b',null,null]]])+'\n');
+  assert.equal(run('catalog','empty').stdout,'["empty",[]]\n');
+  for (const args of [['catalog','toString'],['--expected-catalog-sha256','0'.repeat(64),'catalog','demo']]) {
+    const fail = run(...args);
+    assert.equal(fail.status,1);
+    assert.equal(fail.stdout,'');
+  }
+});
+
 test('airport percentile receipt matches the captured counts and cited rows', async () => {
   const path = 'bench/receipts/airport-percentile-threshold.json';
   const receipt = JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'));
