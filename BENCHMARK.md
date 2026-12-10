@@ -17159,3 +17159,57 @@ print("Control missed by version comparison:", p, k)
 Run `python bench/compare-tar-members.py BEFORE.tgz AFTER.tgz --prefix package/node_modules/` with Python 3.11 or newer. The output separates added and removed names and reports the changed fields for each surviving member. The two npm archives above contain 1,992 and 1,993 entries under that prefix. One path was added, zero were removed, and 17 changed their content digest. No surviving entry changed mode or link target. A synthetic fixture changing only the executable bit produces a mode ticket even when the digest is identical.
 
 The comparison streams regular files, records directory modes and compares symbolic and hard links by their stored targets. Prefix matching uses the stored name literally. Duplicate selected names and unsupported member types stop the comparison before it emits JSON. Timestamps, ownership, ordering, extended attributes and effective contents reached through links are outside this queue.
+
+## Can a worker report changes to the bundled SPDX identifier list?
+
+In the pinned npm upgrade, `spdx-license-ids/index.json` grows from 634 identifiers to 648. All 14 changes are insertions. The first lands at position 91, shifting every remaining old position: 544 of 634 paired positions differ. A worker assigned those positional differences would review hundreds of unchanged names.
+
+Both lists contain unique ASCII strings sorted in the same order. A worker can send the 14 added strings and an empty removal list. A coordinator holding the exact old list can apply those operations, sort the result, and recover all 648 identifiers in order. The compact full list takes 9,141 UTF-8 bytes or 4,177 o200k_base tokens; the change reply takes 228 bytes or 88 tokens. These counts include one final LF per JSON body and exclude the request, baseline delivery, and review. The comparison recovers the parsed list. It does not reproduce the original file's indentation.
+
+Set `NPM_ARCHIVES` to the archive directory and `TOKENIZER_DIR` to the directory with `js-tiktoken@1.0.21` installed in `node_modules`.
+
+```python
+from pathlib import Path
+import hashlib, json, os, tarfile
+
+def wire(value):
+    return (json.dumps(value, separators=(",", ":"), ensure_ascii=False) + "\n").encode()
+
+lists = []
+for version, pin in [
+    ("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+    ("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"),
+]:
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as archive:
+        member = archive.extractfile("package/node_modules/spdx-license-ids/index.json")
+        ids = json.load(member)
+    assert all(isinstance(s, str) and s.isascii() for s in ids)
+    assert ids == sorted(set(ids))
+    lists.append(ids)
+old, new = lists
+added = sorted(set(new) - set(old))
+removed = sorted(set(old) - set(new))
+delta = wire({"add": added, "remove": removed})
+packet = json.loads(delta)
+restored = sorted((set(old) - set(packet["remove"])) | set(packet["add"]))
+assert restored == new
+print(len(old), len(new), len(added), len(removed), len(wire(new)), len(delta))
+print(added, removed)
+mismatches = [i for i, pair in enumerate(zip(old, new), 1) if pair[0] != pair[1]]
+assert mismatches == list(range(91, 635))
+import subprocess
+bodies = [wire(new), delta]
+counter = """
+const {getEncoding} = require('js-tiktoken');
+if (require('./node_modules/js-tiktoken/package.json').version !== '1.0.21') throw Error('Expected js-tiktoken 1.0.21');
+const enc = getEncoding('o200k_base');
+const bodies = JSON.parse(require('fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(bodies.map(body => enc.encode(body).length)));
+"""
+counts = subprocess.check_output(["node", "-e", counter], cwd=os.environ["TOKENIZER_DIR"],
+                                 input=json.dumps([b.decode() for b in bodies]).encode())
+print(json.loads(counts))
+assert json.loads(counts) == [4177, 88]
+```
