@@ -60115,6 +60115,50 @@ assert totals == (210, 6, 14, 9, 181)
 print(totals)
 ```
 
+### Which two dependency reviews provide a witness for every affected installation?
+
+Suppose a coordinator needs to explain why each of the 23 unchanged installations above merits another look. On the npm 11.1.0 dependency graph, three changed packages are reachable from these installations. Assigning one worker to review `spdx-license-ids` supplies an endpoint for 18 installations. Assigning a second to `@sigstore/protobuf-specs` covers all 23. Exhausting the three possible pairs shows this is the only pair with full coverage. The coordinator must still supply the dependency chain from each installation to a reviewed endpoint. The shortest such chain is one edge for nine installations and five edges for one.
+
+If the task asks for **every** reachable changed package per installation, those same two reviews cover only 31 of 42 installation/package pairs. Reviewing `@npmcli/package-json` supplies the remaining 11. These counts measure reusable review assignments under two different questions. They do not measure execution or token usage.
+
+Continue the preceding pinned replay. Each path in the search consists of installation roots connected by resolved manifest dependencies.
+
+```python
+from itertools import combinations
+links = {root: reachable(be, root) & changed for root in affected}
+targets = sorted(set.union(*links.values()))
+print([(str(t),sum(t in r for r in links.values())) for t in targets])
+for k in range(1,len(targets)+1):
+    trials = []
+    for selected in combinations(targets,k):
+        hits = [len(r.intersection(selected)) for r in links.values()]
+        trials.append((sum(n>0 for n in hits),sum(hits),selected))
+    breadth = max(t[0] for t in trials)
+    best = [t for t in trials if t[0]==breadth]
+    assert (breadth, len(best), best[0][1]) == {1:(18,1,18), 2:(23,1,31), 3:(23,1,42)}[k]
+    print(k,breadth,len(best),min(t[1] for t in best),max(t[1] for t in best),[p.name for p in best[0][2]])
+from collections import Counter, deque
+selected = {t for t in targets if t.name in {"protobuf-specs", "spdx-license-ids"}}
+depths = Counter()
+for root in sorted(affected):
+    todo = deque([(root,)])
+    visited = {root}
+    while todo:
+        chain = todo.popleft()
+        if chain[-1] in selected:
+            break
+        for nxt in sorted(be[chain[-1]].values()):
+            if nxt not in visited:
+                visited.add(nxt)
+                todo.append(chain + (nxt,))
+    else:
+        raise AssertionError(root)
+    assert all(y in be[x].values() for x, y in zip(chain, chain[1:]))
+    depths[len(chain)-1] += 1
+print(sorted(depths.items()))
+assert depths == {1:9, 2:3, 3:7, 4:3, 5:1}
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
