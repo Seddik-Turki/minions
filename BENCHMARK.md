@@ -19017,6 +19017,52 @@ print(len(old), len(new), sum(v is not None for v in before.values()), len(chang
 print([(p, after[p]) for p in ["u", "un", "und", "uni", "unp", "uns"]])
 ```
 
+#### Can the command synopses reconstruct npm's explicit aliases?
+
+For a migration checklist, assign a documentation worker the command-page synopses and a source worker the explicit alias table. Have them return pairs of spelling and destination. In both pinned releases the Markdown synopses list 55 such pairs. All 55 match the registry, which contains 56. The two inventories each stayed identical across the upgrade.
+
+The one missing pair is `la → ll`. Neither release ships a standalone `npm-ll.md` command page. A coordinator following the registry can trace `la` to `package/lib/commands/ll.js`, where the command sets the `long` configuration to true before calling its parent `ls` implementation. Mapping `la` straight to `ls` would lose that behavior. The count covers explicit alias lines in command-page synopses; abbreviations accepted by prefix matching and mentions elsewhere in the manuals are separate questions.
+
+Continue with `pins` from the preceding replay. This comparison reads archive members as text.
+
+```python
+import re
+
+def alias_evidence(path, sha):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == sha
+    with tarfile.open(path) as archive:
+        source = archive.extractfile("package/lib/utils/cmd-list.js").read().decode()
+        block = source.split("const aliases = {", 1)[1].split("}", 1)[0]
+        registered = {}
+        for line in block.splitlines():
+            if not line.strip() or line.lstrip().startswith("//"):
+                continue
+            key, value = re.fullmatch(r"  ('[a-z-]+'|[a-z]+): '([a-z-]+)',", line).groups()
+            registered[key.strip("'")] = value
+        printed = {}
+        for member in archive:
+            match = re.fullmatch(r"package/docs/content/commands/npm-([a-z-]+)\.md", member.name)
+            if not match:
+                continue
+            body = archive.extractfile(member).read().decode()
+            heading = re.search(r"(?ms)^### Synopsis\s*\n(.*?)(?=^### |\Z)", body)
+            if heading:
+                for values in re.findall(r"(?m)^alias(?:es)?: ([^\r\n]+)$", heading[1]):
+                    for spelling in values.split(", "):
+                        assert spelling not in printed
+                        printed[spelling] = match[1]
+    return registered, printed
+
+for path, digest in pins:
+    registered, printed = alias_evidence(path, digest)
+    print(len(registered), len(printed), len(set(printed.items()) & set(registered.items())))
+    print("registry only", sorted(set(registered.items())-set(printed.items())))
+    print("synopsis only", sorted(set(printed.items())-set(registered.items())))
+assert alias_evidence(*pins[0]) == alias_evidence(*pins[1])
+assert set(registered.items()) - set(printed.items()) == {("la", "ll")}
+assert printed.items() <= registered.items()
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
