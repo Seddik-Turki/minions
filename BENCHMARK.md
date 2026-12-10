@@ -3732,7 +3732,18 @@ For each airport-day in the pinned flights export, hide one scheduled carrier's 
 
 Of 11,864 single-carrier outages, 2,034 needed more evidence. Asking for every initially pivotal flight would retrieve 26,483 flags. Asking for one flight at a time and recomputing after each answer took 8,772 checks when starting with the planner's first confirmation ID, or 7,585 when starting with its first clearance ID. Every final alert agreed with a full-file scan. The clearance rule saved 1,187 individual checks against confirmation-first. Each adaptive check costs a round trip, while the pivotal flags for an outage can be requested together. These figures measure retrieved flags only.
 
-Set `MINIONS_FLIGHTS_CSV` to the pinned CSV path and run this block from the package root.
+A coordinator can also request the entire current clearance set and replan once per reply. Here each request is a JSON array of source row IDs and each reply is an equally long array of 0/1 flags in request order. The worker already has the pinned CSV and both sides know the flag rule. Each compact body ends with LF and is tokenized separately with `o200k_base`.
+
+| Request strategy | Flags retrieved | Round trips | Request tokens | Reply tokens | Total body tokens |
+|---|---:|---:|---:|---:|---:|
+| All initially pivotal flights | 26,483 | 2,034 | 81,388 | 55,000 | 136,388 |
+| First confirmation ID | 8,772 | 8,772 | 35,058 | 26,316 | 61,374 |
+| First clearance ID | 7,585 | 7,585 | 30,314 | 22,755 | 53,069 |
+| Entire current clearance set | 9,556 | 2,985 | 31,617 | 22,097 | 53,714 |
+
+Batching the clearance set costs 645 additional body tokens across the study and removes 4,600 round trips. Prompts, tool framing, inference and elapsed time are outside these counts.
+
+Set `MINIONS_FLIGHTS_CSV` to the pinned CSV path and run this block from the package root with js-tiktoken 1.0.21 available to Node.
 
 ```python
 import csv, hashlib, os, runpy
@@ -3748,6 +3759,8 @@ with source.open(newline='', encoding='utf-8') as stream:
         key = (r['origin'], int(r['month']), int(r['day']))
         days[key].append((int(r['sched_dep_time']), int(r['rownames']), r['carrier'],
                           bool(r['dep_delay']) and int(r['dep_delay']) >= 15))
+import json, subprocess
+exchanges = defaultdict(list)
 counts = Counter()
 for rows in days.values():
     rows.sort()
@@ -3763,17 +3776,36 @@ for rows in days.values():
         counts['unresolved'] += 1
         counts['pivotal'] += len(initial['pivotalIds'])
         positions = {i: pos for pos, (i, _) in enumerate(visible)}
-        for field in ['confirmIds', 'clearIds']:
+        for policy, field, width in [('all pivotal', 'pivotalIds', None), ('confirm one', 'confirmIds', 1),
+                                     ('clear one', 'clearIds', 1), ('clear together', 'clearIds', None)]:
             state = [r.copy() for r in visible]
             result = initial
             while result['verdict'] == 'unresolved':
-                i = result[field][0]
-                assert state[positions[i]][1] is None
-                state[positions[i]][1] = truth[i]
-                counts[field] += 1
+                ids = result[field][:width]
+                reply = [int(truth[i]) for i in ids]
+                exchanges[policy].append([ids, reply])
+                for i, flag in zip(ids, reply, strict=True):
+                    assert state[positions[i]][1] is None
+                    state[positions[i]][1] = bool(flag)
+                if width == 1:
+                    counts[field] += 1
                 result = plan(state, 5)
             assert result['verdict'] == expected
 print(dict(counts))
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+for (const [policy, exchanges] of Object.entries(groups)) {
+  let requests = 0, replies = 0, flags = 0;
+  for (const [ids, bits] of exchanges) {
+    requests += enc.encode(JSON.stringify(ids) + '\\n').length;
+    replies += enc.encode(JSON.stringify(bits) + '\\n').length;
+    flags += bits.length;
+  }
+  console.log(policy, flags, exchanges.length, requests, replies, requests + replies);
+}
+"""
+subprocess.run(['node', '-e', counter], input=json.dumps(exchanges), text=True, check=True)
 ```
 
 ### What does it cost to reopen the nine flights behind the delay streak?
