@@ -8111,6 +8111,8 @@ For a reviewer reopening a saved answer, the simplest case has the answer, termi
 
 All 19 quoted lines matched the text at the recorded position. That establishes line identity. A reviewer must still check whether each answer's claim follows from those lines. Nine further answers had a capture without saved excerpts in the same object. Ten lacked a capture in the same object. Report these separately when estimating replay coverage: a follow-up can share an earlier capture, and a receipt can store source data under a different field. Such cases require an explicit source mapping or a receipt-specific replay.
 
+At revision `3c96f979`, the pricing trial brought the total to 19 files, 24 answers and 14 sibling captures. Four answers still had saved excerpts, with the same 19 exact matches. Ten answers now had a capture without excerpts, including the pricing trial, whose three printed citations can be checked separately against its capture. Ten answers still lacked a sibling capture.
+
 Replay from the package root. The denominator includes only explicitly packaged JSON paths under `bench/receipts/` and objects with a string `answer`. The scan keeps each object's own capture and accepts only exact terminal line text after normalizing capture line endings.
 
 ```python
@@ -8126,6 +8128,14 @@ def objects(value):
     elif isinstance(value, list):
         for child in value:
             yield from objects(child)
+def capture_lines(text):
+    lines=text.replace("\r\n","\n").replace("\r","\n").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    return lines
+
+assert capture_lines("") == []
+assert capture_lines("one\r\n\r\n") == ["one",""]
 stats=Counter()
 for path in files:
     for node in objects(json.loads(path.read_bytes())):
@@ -8138,7 +8148,7 @@ for path in files:
         stats["with excerpts"]+=1
         if not isinstance(capture,str): continue
         stats["both"]+=1
-        lines=capture.replace("\r\n","\n").replace("\r","\n").split("\n")
+        lines=capture_lines(capture)
         for quote in quotes:
             if quote["file"] != "<terminal>":
                 stats["nonterminal"] += 1
