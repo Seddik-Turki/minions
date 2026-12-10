@@ -74958,3 +74958,64 @@ for wheel in wheels:
     previous = wheel, inv, edges
 print(dict(counts), first)
 ```
+
+## Can a release reviewer reuse a source citation for the pip console entry point?
+
+Across 26 adjacent upgrades, the reviewer could reuse both the line range and the verbatim function excerpt in 16 cases after checking the new wheel. Two more upgrades kept the exact excerpt but moved it. For pip 24.0 to 24.1, the launcher moved from lines 46-79 to 47-80. For 25.0 to 25.1 it moved back from 47-80 to 46-79. A worker can update these coordinates locally without requesting a new explanation of the same text.
+
+| Function excerpt in the next wheel | Same inclusive line range | Different line range |
+| --- | ---: | ---: |
+| Identical bytes | 16 | 2 |
+| Changed bytes | 1 | 7 |
+
+The single unchanged-range edit was pip 20.0 to 20.1. Both versions put the entry function at lines 49-75, but its syntax tree changed. Conversely, 20 upgrades preserved the function syntax tree and two of those changed the excerpt bytes. To validate a verbatim citation, resolve the console-script target in the new wheel and compare the text and range. This check covers the entry function only; its imported helpers need separate review.
+
+Run from the package root with the pinned wheel directory as the argument. The excerpt starts at the function definition and ends at its last syntax-tree line, with original line endings preserved.
+
+```python
+import ast
+from collections import Counter
+from configparser import ConfigParser
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+stats = Counter()
+previous = None
+for wheel in wheels:
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[wheel.name]
+    with ZipFile(wheel) as archive:
+        manifest, = [n for n in archive.namelist() if n.endswith(".dist-info/entry_points.txt")]
+        config = ConfigParser(interpolation=None)
+        config.optionxform = str
+        config.read_string(archive.read(manifest).decode())
+        module, symbol = config["console_scripts"]["pip"].split(":")
+        path = module.replace(".", "/") + ".py"
+        source = archive.read(path)
+    lines = source.splitlines(keepends=True)
+    func, = [f for f in ast.parse(source).body if isinstance(f, ast.FunctionDef) and f.name == symbol]
+    assert not func.decorator_list
+    span = (func.lineno, func.end_lineno)
+    quoted = b"".join(lines[span[0]-1:span[1]])
+    tree = ast.dump(func, include_attributes=False)
+    if previous:
+        ver, old_path, old_span, old_text, old_tree = previous
+        assert old_path == path
+        same_text = quoted == old_text
+        same_span = span == old_span
+        stats[same_text, same_span] += 1
+        old_slice = b"".join(lines[old_span[0]-1:old_span[1]])
+        if same_text and not same_span:
+            assert old_slice != quoted
+            print("relocated", ver, wheel.name.split("-")[1], old_span, span)
+        if tree == old_tree:
+            stats["sameTree"] += 1
+            stats["sameTreeChangedText"] += not same_text
+    previous = wheel.name.split("-")[1], path, span, quoted, tree
+print(stats)
+```
