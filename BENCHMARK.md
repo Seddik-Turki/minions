@@ -81365,3 +81365,37 @@ with ZipFile(wheel) as archive:
     assert len({tuple(v) for v in binary_matches.values()}) == 1
     assert len(binary_matches["OpenBLAS"]) == 1
 ```
+
+#### Which NumPy artifact should a worker open to resolve a bundled component path?
+
+NumPy 2.1.3's Windows CPython 3.12 wheel notice repeats all six name/path pairs from the source distribution's `LICENSES_bundled.txt`. Every one of those six patterns matches regular files in the source archive and zero files in the wheel. The wheel adds three component names whose patterns all match one installed DLL and zero source files. A reviewer working from just the wheel would therefore leave six of its nine path references unresolved. Sending the source archive for those six resolves every pattern on this release.
+
+The six source match counts in notice order are 26 (lapack-lite), 1 (dragon4), 2 (libdivide), 4,823 (Meson), 1 (spin) and 4 (tempita). These are archive path matches using case-sensitive whole-path wildcards; `*` can span subdirectories. They establish where to look for evidence. They do not prove that a matching source file was compiled into the wheel. Run with the pinned Windows wheel followed by the same-version source tarball.
+
+```python
+import fnmatch, hashlib, re, sys, tarfile
+from pathlib import Path
+from zipfile import ZipFile
+wheel,source = map(Path,sys.argv[1:3])
+assert hashlib.sha256(wheel.read_bytes()).hexdigest() == "0d30c543f02e84e92c4b1f415b7c6b5326cbe45ee7882b6b77db7195fb971e3a"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761"
+with tarfile.open(source) as tar:
+    src_files = {m.name.split("/",1)[1] for m in tar if m.isfile()}
+    src_notice = tar.extractfile("numpy-2.1.3/LICENSES_bundled.txt").read().decode()
+with ZipFile(wheel) as z:
+    whl_files = {m.filename for m in z.infolist() if not m.is_dir()}
+    whl_notice = z.read("numpy-2.1.3.dist-info/LICENSE.txt").decode()
+def entries(notice):
+    return re.findall(r"^Name: ([^\r\n]+)\r?\nFiles: ([^\r\n]+)",notice,re.M)
+src = entries(src_notice)
+whl = entries(whl_notice)
+print("source declarations",src)
+assert whl[:len(src)] == src
+rows = []
+for name,pattern in whl:
+    pattern = pattern.replace("\\","/")
+    rows.append((name, sum(fnmatch.fnmatchcase(p,pattern) for p in src_files),
+                 sum(fnmatch.fnmatchcase(p,pattern) for p in whl_files)))
+print(rows)
+assert [(s,w) for _,s,w in rows] == [(26,0),(1,0),(2,0),(4823,0),(1,0),(4,0),(0,1),(0,1),(0,1)]
+```
