@@ -40522,6 +40522,62 @@ packages = ("pip.old", "pip.new")
 assert [resolve_name(ref, package) for package in packages] == ["pip.old.helpers", "pip.new.helpers"]
 ```
 
+#### Can a release worker reuse Python parser warnings across wheels?
+
+A coordinator checking 27 pinned pip wheels can assign one warning scan per distinct Python source payload. CPython 3.12.16 in AST-only mode needed **3,911 distinct inputs for 11,548 file occurrences**, avoiding 7,637 repeated scans. Reattaching the wheel and member name to each cached result reproduced every direct scan's ordered warning categories, line numbers and messages, including empty results. This measures parser invocations. Elapsed time, tokens and worker billing were unmeasured.
+
+Only one occurrence emitted a warning. In pip 20.1, line 47 of `pip/_vendor/toml/decoder.py` contains a regular expression with a backslash before a dot inside an ordinary string literal. The parser issued a `SyntaxWarning`. In 20.2 the same member uses a raw string literal and the warning disappears. Carrying results forward solely by member name would have reported that old warning again. For this audit, workers must agree on the interpreter version, warning filters and compile flags before sharing the digest cache. The scan parses archived source without importing or executing it.
+
+From the repository root, save the block as a script and pass the directory of pinned wheels as its sole argument.
+
+```python
+import ast, hashlib, sys, warnings, zipfile
+from pathlib import Path
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+def findings(source, filename):
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter("always")
+        compile(source, filename, "exec", flags=ast.PyCF_ONLY_AST, dont_inherit=True)
+    return [(w.category.__name__, w.lineno, str(w.message)) for w in seen]
+
+pins_source = Path("bench/survey-pip-vendoring.py").read_text(encoding="utf-8")
+pins = next(ast.literal_eval(n.value) for n in ast.parse(pins_source).body
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets))
+cache = {}
+previous = {}
+files = warned = warning_rows = stale = 0
+first = None
+for wheel, expected in pins.items():
+    path = Path(sys.argv[1]) / wheel
+    assert digest(path.read_bytes()) == expected
+    current = {}
+    with zipfile.ZipFile(path) as z:
+        for name in sorted(n for n in z.namelist() if n.startswith("pip/") and n.endswith(".py")):
+            data = z.read(name)
+            fingerprint = digest(data)
+            direct = findings(data, name)
+            if fingerprint not in cache:
+                cache[fingerprint] = findings(data, "<worker-input>")
+            assert cache[fingerprint] == direct
+            if name in previous and previous[name] != direct:
+                stale += 1
+                if first is None:
+                    first = (wheel, name, previous[name], direct)
+            current[name] = direct
+            files += 1
+            warned += bool(direct)
+            warning_rows += len(direct)
+    previous = current
+print(files, len(cache), warned, warning_rows, sum(bool(rows) for rows in cache.values()), stale)
+print(first)
+assert (files, len(cache), warned, warning_rows, stale) == (11548, 3911, 1, 1, 1)
+assert first[0:2] == ("pip-20.2-py2.py3-none-any.whl", "pip/_vendor/toml/decoder.py")
+assert first[2][0][:2] == ("SyntaxWarning", 47) and first[3] == []
+```
+
 #### Can an unchanged npm caller depend on a changed file?
 
 From npm 11.0.0 to 11.1.0, 43 byte-identical JavaScript callers contained literal relative `require` references to files whose bytes changed. For example, `package/lib/cli.js` was identical in both tarballs and named `./cli/validate-engines.js`; the bytes of that target differed. A worker can reuse the extracted reference from the unchanged caller. To reuse a review of the referenced implementation, the coordinator also needs the target's identity and digest.
