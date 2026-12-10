@@ -80266,3 +80266,77 @@ for pct in (1, 50, 75, 80, 100):
             controls += 1
 print("small two-month controls", controls)
 ```
+
+#### Can coarse monthly counts save reply tokens after charging for the retries?
+
+At the annual 80% punctuality target, monthly workers can send pairs of integer quotients: divide the confirmed on-time count and the confirmed late count by a shared width, rounding each down. Width four settles 15 of 16 carrier decisions immediately. Only OO needs refinement, across its five nonempty months. Counting all five requests and replies gives **796 tokens**, compared with **869** for exact counts in the first round. Width eight saves just four more tokens on initial replies but increases the entire exchange to **950**. A coordinator prioritizing a single round can use exact counts here.
+
+| Count bucket width | Carriers needing refinement | Initial replies | Retry requests | Remainder replies | Total tokens |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 (exact) | 0 | 869 | 0 | 0 | 869 |
+| 2 | 1 | 809 | 15 | 25 | 849 |
+| 4 | 1 | 756 | 15 | 25 | 796 |
+| 8 | 3 | 752 | 70 | 128 | 950 |
+| 16 | 5 | 752 | 118 | 224 | 1,094 |
+| 32 | 7 | 752 | 166 | 320 | 1,238 |
+| 64 | 9 | 752 | 214 | 416 | 1,382 |
+| 128 | 12 | 752 | 286 | 560 | 1,598 |
+
+One worker per month returns counts in the shared sorted roster of carriers active that month. The coordinator knows monthly scheduled row counts, the width, target and snapshot. It bounds each bucket by its lower endpoint plus width minus one, and caps each upper bound at the roster size minus the other count's minimum. If more than one annual verdict remains possible, the coordinator asks all contributing months for that carrier's two remainders. The requests use zero-based positions in the month's roster. The replay decodes the transmitted bodies and checks the resulting verdict for every carrier at every width against the full scan.
+
+Figures use js-tiktoken 1.0.21, o200k_base and one final LF per compact JSON body. Initial task instructions, roster setup, message framing, latency and billing are outside the count. Width four is the cheapest of the eight tested widths for this protocol and snapshot. Continue the monthly pass/fail/unresolved replay with this block.
+
+```python
+import json, subprocess
+
+def wire(obj):
+    return json.dumps(obj, separators=(",", ":")) + "\n"
+
+def tokenize(bodies):
+    script = ("const enc=require('js-tiktoken').getEncoding('o200k_base');"
+              "const rows=JSON.parse(require('fs').readFileSync(0,'utf8'));"
+              "console.log(rows.reduce((sum,row)=>sum+enc.encode(row).length,0))")
+    return int(subprocess.check_output(["node","-e",script], input=json.dumps(bodies), text=True))
+
+rosters = {m: sorted(c for c in groups if m in groups[c]) for m in range(1,13)}
+truth = {}
+for c, months in groups.items():
+    counts = sum(months.values(),Counter())
+    truth[c] = verdict(counts.total(),counts["yes"],counts["no"],80)
+
+for width in (1,2,4,8,16,32,64,128):
+    replies, requests, refinements = [], [], []
+    reports = defaultdict(dict)
+    for m, carriers in rosters.items():
+        body = wire([[groups[c][m]["yes"]//width,groups[c][m]["no"]//width] for c in carriers])
+        replies.append(body)
+        for c,(a,b) in zip(carriers,json.loads(body),strict=True):
+            n = groups[c][m].total()
+            y,no = a*width,b*width
+            reports[c][m] = (y,min(y+width-1,n-no),no,min(no+width-1,n-y))
+    uncertain = set()
+    for c, monthly in reports.items():
+        n = sum(x.total() for x in groups[c].values())
+        options = possible(n,monthly.values(),80)
+        assert truth[c] in options
+        if len(options) > 1:
+            uncertain.add(c)
+    for m, carriers in rosters.items():
+        asked = [i for i,c in enumerate(carriers) if c in uncertain]
+        if not asked:
+            continue
+        request = wire(asked)
+        requests.append(request)
+        reply = wire([[groups[carriers[i]][m]["yes"]%width,groups[carriers[i]][m]["no"]%width]
+                      for i in json.loads(request)])
+        refinements.append(reply)
+        for i,(dy,dn) in zip(asked,json.loads(reply),strict=True):
+            c = carriers[i]
+            y,_,no,_ = reports[c][m]
+            reports[c][m] = y+dy,y+dy,no+dn,no+dn
+    for c, monthly in reports.items():
+        assert possible(sum(x.total() for x in groups[c].values()),monthly.values(),80) == (truth[c],)
+    # Tokenize each wire body separately, once per phase.
+    costs = [tokenize(bodies) if bodies else 0 for bodies in (replies,requests,refinements)]
+    print(width,len(uncertain),len(requests),costs,sum(costs),sorted(uncertain))
+```
