@@ -7865,6 +7865,53 @@ JS
 
 A synthetic review gave Groq's openai/gpt-oss-120b three compact provider packets. It read the capture, returned every model key with the right case and cited the correct line for each. It correctly identified the paid tier in fir and the missing prices in yew. It labeled elm unknown even though the tool flag was true and all three published prices were zero. Its catalog verdict was correct on two of three rows. The worker used two requests, 868 input tokens and 400 output tokens. One trial measures neither a general accuracy rate nor token savings. A host can evaluate the catalog eligibility rule directly before acting on the explanation. [Saved task, packets and answer](bench/receipts/provider-price-tier-verdicts.json)
 
+Replay the saved trial from the package root. Each output row gives the provider, worker verdict, expected verdict and cited line. The check reads the charge fields present in this fixture, including its context tier, and checks each cited line and case-sensitive model key separately from the verdict.
+
+```sh
+python - <<'PY'
+import json, re
+from decimal import Decimal
+from pathlib import Path
+
+r = json.loads(Path("bench/receipts/provider-price-tier-verdicts.json").read_text(encoding="utf-8"))
+answers = {}
+for line in r["answer"].splitlines():
+    hit = re.fullmatch(r"(\w+): (charged|eligible|unknown), (\S+)\s+\u2013\s+terminal:(\d+)\s*", line)
+    assert hit and hit[1] not in answers
+    answers[hit[1]] = (hit[2], hit[3], int(hit[4]))
+truth = {}
+for number, line in enumerate(r["terminalOutput"].splitlines(), 1):
+    provider, [(model, tools, cost)] = json.loads(line, parse_float=Decimal)
+    assert tools is True and provider not in truth
+    verdict = "unknown"
+    if cost is not None:
+        prices = []
+        for entry in [cost, *cost.get("tiers", [])]:
+            assert {"input", "output"} <= entry.keys()
+            for field, price in entry.items():
+                if field in {"tier", "tiers"}:
+                    continue
+                assert type(price) in {int, Decimal} and price >= 0
+                prices.append(price)
+        verdict = "charged" if any(prices) else "eligible"
+    truth[provider] = (verdict, model, number)
+assert truth.keys() == answers.keys()
+assert [v[0] for v in truth.values()] == r["expected"]
+correct = 0
+for provider, (expected, model, number) in truth.items():
+    observed, key, citation = answers[provider]
+    assert (key, citation) == (model, number)
+    correct += observed == expected
+    print(provider, observed, expected, citation)
+assert correct == 2 and r["review"] == "incorrect"
+attempt, = r["attempts"]
+assert (attempt["route"], attempt["model"]) == (r["served"]["provider"], r["served"]["model"])
+assert attempt["usageComplete"] and "read_file" in attempt["tools"]
+assert (attempt["requests"], attempt["inputTokens"], attempt["outputTokens"]) == (2, 868, 400)
+print(correct, len(truth), attempt["inputTokens"] + attempt["outputTokens"])
+PY
+```
+
 ### Which SiliconFlow listings merit a free-worker probe?
 
 On the pinned December 9 catalog, the command below selected three model keys under `siliconflow-cn`: `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B` and `Qwen/Qwen3.5-4B`. Each advertised tool calling, was not marked deprecated and listed zero for every published price. These observations apply to the China provider ID.
