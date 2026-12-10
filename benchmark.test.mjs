@@ -1481,6 +1481,24 @@ test('provider token budget requires all three explicit limits including combine
   assert.deepEqual(lookup('shortDespiteUnknown').modelLimits,{input:null,output:9,context:null});
   assert.equal(lookup('string').modelLimits.input,null);
   assert.equal(Object.hasOwn(lookup('Exact'),'modelLimits'),false);
+  const previous = {p:{models:{exact:model({...exact,context:300})}},newcomer:{models:{}},
+    departed:{models:{exact:model({})}}};
+  await writeFile(join(dir,'prior'),JSON.stringify(previous));
+  const compare = (...providers) => JSON.parse(execFileSync(process.execPath,[script,'--summary',
+    '--since-catalog','prior','--token-budget','20,10','--model-key','exact',
+    ...providers.flatMap(id=>['--provider',id]),'catalog'],{cwd:dir}));
+  const shrinking = compare('p');
+  assert.equal(shrinking.added.modelListings,0);
+  assert.equal(shrinking.removed.modelListings,0);
+  assert.deepEqual(shrinking.lookup.previousModelLimits,{...exact,context:300});
+  assert.deepEqual(shrinking.lookup.modelLimits,exact);
+  const disappeared = compare('p','departed').lookups[1];
+  assert.deepEqual(disappeared.previousModelLimits,{input:null,output:null,context:null});
+  assert.equal(Object.hasOwn(disappeared,'modelLimits'),false);
+  await writeFile(join(dir,'prior'),JSON.stringify({p:{models:{}}}));
+  assert.equal(compare('p').lookup.previousModelLimits,null);
+  await writeFile(join(dir,'prior'),JSON.stringify({p:{models}}));
+  assert.equal(Object.hasOwn(compare('p').lookup,'previousModelLimits'),false);
   const coverage = cap => JSON.parse(run(cap).stdout).fallbackCoverage;
   assert.deepEqual(coverage('21,11'),{providerIds:0,modelKeys:0,modelKeysWithMultipleProviders:0,minModelKeysAfterOneProviderLoss:0});
   assert.deepEqual(coverage('20,10'),{providerIds:1,modelKeys:1,modelKeysWithMultipleProviders:0,minModelKeysAfterOneProviderLoss:0});

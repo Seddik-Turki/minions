@@ -191,6 +191,18 @@ function difference(left, right) {
 
 function compareSurveys(current, previous) {
   const {leads, modelUpdateDates, ...summary} = current;
+  if (current.tokenBudget && current.modelKey !== undefined && (current.lookup || current.lookups)) {
+    const prior = new Map((previous.lookups ?? [previous.lookup]).map(row => [row.providerId, row.modelLimits ?? null]));
+    const withPreviousLimits = row => {
+      const before = prior.get(row.providerId);
+      const after = row.modelLimits ?? null;
+      const changed = Boolean(before) !== Boolean(after) ||
+        Object.keys(current.tokenBudget).some(field => before?.[field] !== after?.[field]);
+      return changed ? {...row, previousModelLimits:before} : row;
+    };
+    if (current.lookup) summary.lookup = withPreviousLimits(current.lookup);
+    else summary.lookups = current.lookups.map(withPreviousLimits);
+  }
   let updated;
   if (modelUpdateDates) {
     const key = row => JSON.stringify([row.catalogProviderId,row.model]);
