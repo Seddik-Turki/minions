@@ -19165,7 +19165,25 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 assert result.returncode == 0 and f"with tag {expected} " in result.stderr
             print(archive.name, version, manifest_tag, flags, result.returncode, expected)
+
+        manifest = {"name": "minions-offline-tag-fixture", "version": "1.0.0-beta.1"}
+        (fixture / "package.json").write_text(json.dumps(manifest), encoding="ascii")
+        reports = []
+        for command, flags in [("publish", ["--tag=next"]), ("publish", ["--tag=canary"]), ("pack", [])]:
+            result = subprocess.run(["node", cli, command, "--dry-run", "--json", "--ignore-scripts",
+                                     "--offline", "--registry=http://127.0.0.1:9/", "--cache", root/"cache",
+                                     "--userconfig", config, "--globalconfig", root/"global.npmrc", *flags],
+                                    cwd=fixture, env=env, capture_output=True, check=True)
+            reports.append(result.stdout)
+            if flags:
+                tag = flags[0].split("=", 1)[1]
+                assert f"with tag {tag} ".encode() in result.stderr
+        assert reports[0] == reports[1]
+        assert [json.loads(reports[0])] == json.loads(reports[2])
+        print(archive.name, "identical publish JSON for next and canary; matches pack entry")
 ```
+
+**What can a worker infer from JSON stdout alone?** For both npm versions the replay above runs the same prerelease package with two explicit tags. Switching from `--tag=next` to `--tag=canary` changes the notice on stderr, but the JSON publish reports on stdout are byte-identical within each version. Their parsed object also equals the sole entry from `npm pack --dry-run --json` for the same fixture, including its integrity digest and file list. A host that forwards only JSON stdout gives the worker package evidence but no way to distinguish these two requested tags. Preserve the relevant stderr line for questions about the notice, and capture the outgoing request for questions about the transmitted tag.
 
 #### Which tag does npm actually send to the registry?
 
