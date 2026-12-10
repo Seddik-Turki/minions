@@ -40679,6 +40679,64 @@ assert failures[7][0][:3] == ("pip-24.1-py3-none-any.whl", "pip/_vendor/typing_e
 assert failures[8] == [] and requirements["pip-26.2-py3-none-any.whl"] == ">=3.10"
 ```
 
+#### Which wheel metadata should a worker return for a Python-version lookup?
+
+For each of the 27 pinned pip wheels, compare the ten final releases 3.5.0 through 3.14.0 (one .0 release per minor). The wheel's `Requires-Python` constraint admits 210 of the 270 wheel/version pairs. A worker looking only for an exact minor-version classifier finds 134 of those and misses 76. The other 60 pairs have neither an admitting constraint nor a matching classifier. For example, pip 20.0 lists minor-version classifiers 3.5 through 3.8, yet its declared constraint also admits 3.9.0.
+
+For repeated questions about this installation constraint, send the wheel name and exact field value. The 27 keyed replies totaled **1,204 serialized bytes**, compared with 1,753 for the wheel names and lists of exact Python 3 minor classifiers. Reading entire metadata members would expose 108,999 uncompressed bytes before framing. The coordinator decoded the field packets and reproduced all 270 constraint decisions. A project may advertise or test a narrower range than its installation constraint permits. This check covers that one eligibility field; it does not establish full installability or runtime behavior.
+
+Run from the repository root with the directory of pinned wheels as the argument. This replay used the specifier parser bundled with local pip 26.2.2. The wheel under review is read as a ZIP file.
+
+```python
+import ast, hashlib, json, re, sys, zipfile
+from collections import Counter
+from email.parser import BytesParser
+from pathlib import Path
+from pip._vendor.packaging.specifiers import SpecifierSet
+
+manifest = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf-8"))
+pins = next(ast.literal_eval(n.value) for n in manifest.body if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets))
+def packet(wheel, value):
+    return (json.dumps([wheel, value], separators=(",", ":")) + "\n").encode()
+
+table = Counter()
+examples = {}
+field_bytes = list_bytes = metadata_bytes = 0
+for wheel, expected in pins.items():
+    path = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
+    with zipfile.ZipFile(path) as archive:
+        member, = [n for n in archive.namelist() if n.endswith(".dist-info/METADATA")]
+        raw = archive.read(member)
+        metadata_bytes += len(raw)
+        headers = BytesParser().parsebytes(raw, headersonly=True)
+    field, = headers.get_all("Requires-Python")
+    allowed = SpecifierSet(field)
+    minors = set()
+    for value in headers.get_all("Classifier", []):
+        match = re.fullmatch(r"Programming Language :: Python :: (3\.\d+)", value)
+        if match:
+            minors.add(match[1])
+    field_packet = packet(wheel, field)
+    list_packet = packet(wheel, sorted(minors))
+    field_bytes += len(field_packet)
+    list_bytes += len(list_packet)
+    decoded_wheel, decoded_field = json.loads(field_packet)
+    assert decoded_wheel == wheel
+    recovered = SpecifierSet(decoded_field)
+    for minor in range(5, 15):
+        version = f"3.{minor}"
+        key = (version in minors, allowed.contains(version + ".0"))
+        assert recovered.contains(version + '.0') == key[1]
+        table[key] += 1
+        examples.setdefault(key, (wheel, version, field, sorted(minors)))
+print(sorted(table.items()))
+print(examples.get((False, True)), examples.get((True, False)))
+assert table == {(True, True): 134, (False, True): 76, (False, False): 60}
+assert (field_bytes, list_bytes, metadata_bytes) == (1204, 1753, 108999)
+```
+
 #### Can an unchanged npm caller depend on a changed file?
 
 From npm 11.0.0 to 11.1.0, 43 byte-identical JavaScript callers contained literal relative `require` references to files whose bytes changed. For example, `package/lib/cli.js` was identical in both tarballs and named `./cli/validate-engines.js`; the bytes of that target differed. A worker can reuse the extracted reference from the unchanged caller. To reuse a review of the referenced implementation, the coordinator also needs the target's identity and digest.
