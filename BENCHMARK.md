@@ -79198,3 +79198,88 @@ for label, groups in [("bytes", by_size), ("previous headings", balance({p: old.
                       ("current headings", balance(current))]:
     print(label, score(groups))
 ```
+
+#### Which heading reviews can carry forward, and which source citations need repair?
+
+A coordinator comparing the Python 3.12.0 and 3.12.1 manuals can reuse the ordered main-content heading labels and levels on **504 of 515 shared pages**. A count-only check would accept 507 pages. The three extra pages are `download.html`, `index.html` and `license.html`: their heading levels and counts stayed the same, but the release number in a heading changed. Eight other shared pages changed their heading count, and 3.12.1 added one page. A queue reviewing only changes to the ordered labels and levels therefore contains **12 target pages**.
+
+Source locations require a separate check. Every one of the 504 pages with identical ordered headings had at least one heading move. On 414 pages, adding one to every saved line and keeping the column recovers every position. For example, the main heading on `about.html` moves from line 192 to 193. The other 90 pages need a different repair, including ten where at least one starting column changes. Apply the offset only after verifying it across the page.
+
+This replay compares heading tags and whitespace-normalized descendant text in source order, using the packaged auditor's main-scope rules. It includes text in permalink links and checks the source position of each opening heading tag. Findings about accessible names, surrounding prose, landmarks or visual presentation require their own evidence.
+
+Run from the repository root with the two pinned HTML ZIPs in release order.
+
+```python
+import hashlib
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+Outline = runpy.run_path("bench/audit-html-headings.py")["Outline"]
+
+class Inventory(Outline):
+    def __init__(self):
+        super().__init__("main")
+        self.entries = []
+        self.active = None
+
+    def handle_starttag(self, tag, attrs):
+        count = self.headings
+        super().handle_starttag(tag, attrs)
+        if self.headings != count:
+            assert self.active is None
+            self.active = tag
+            self.parts = []
+            self.start = self.getpos()
+
+    def handle_data(self, data):
+        if self.active is not None:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == self.active:
+            label = " ".join("".join(self.parts).split())
+            self.entries.append((tag, label, self.start))
+            self.active = None
+        super().handle_endtag(tag)
+
+def scan(path, digest):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == digest
+    pages = {}
+    with ZipFile(path) as archive:
+        for name in archive.namelist():
+            if name.endswith(".html"):
+                parser = Inventory()
+                parser.feed(archive.read(name).decode("utf-8"))
+                parser.close()
+                assert parser.headings == len(parser.entries)
+                page = name.split("/", 1)[1]
+                assert page not in pages
+                pages[page] = parser.entries
+    return pages
+
+before = scan(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+after = scan(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+shared = sorted(before.keys() & after.keys())
+same_count = [p for p in shared if len(before[p]) == len(after[p])]
+same_levels = [p for p in same_count if [e[0] for e in before[p]] == [e[0] for e in after[p]]]
+same_labels = [p for p in same_levels if [e[:2] for e in before[p]] == [e[:2] for e in after[p]]]
+same_positions = [p for p in same_labels if before[p] == after[p]]
+print(len(shared), len(same_count), len(same_levels), len(same_labels), len(same_positions))
+for p in sorted(set(same_levels) - set(same_labels))[:4]:
+    print(p, next((a[:2], b[:2]) for a,b in zip(before[p], after[p]) if a[:2] != b[:2]))
+for p in sorted(set(same_labels) - set(same_positions))[:1]:
+    print(p, next((a, b) for a,b in zip(before[p], after[p]) if a != b))
+from collections import Counter
+offsets = Counter()
+changed_columns = 0
+for p in same_labels:
+    pairs = list(zip(before[p], after[p], strict=True))
+    deltas = {b[2][0] - a[2][0] for a,b in pairs}
+    columns_match = all(a[2][1] == b[2][1] for a,b in pairs)
+    changed_columns += not columns_match
+    if columns_match and len(deltas) == 1:
+        offsets[deltas.pop()] += 1
+print("single line offsets", sorted(offsets.items()), "changed columns", changed_columns)
+```
