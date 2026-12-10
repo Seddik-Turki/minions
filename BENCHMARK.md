@@ -76132,10 +76132,57 @@ def verify(lines):
     assert seen == {(n,s,c) for n in names for s in (0,4527) for c in (1,2,127)}
     print(np.__version__, len(seen), "verified")
 
-if sys.argv[1:] == ["produce"]:
-    produce()
-elif sys.argv[1:] == ["verify"]:
-    verify(sys.stdin)
-else:
-    raise SystemExit("expected produce or verify")
+if __name__ == "__main__":
+    if sys.argv[1:] == ["produce"]:
+        produce()
+    elif sys.argv[1:] == ["verify"]:
+        verify(sys.stdin)
+    else:
+        raise SystemExit("expected produce or verify")
+```
+
+### When is a seed and draw count enough to resume the worker's stream?
+
+If the caller and worker already agree on the entire prefix operation, a short recipe can replace the saved state. Here the shared operation is exactly one call to `integers(0, 2**32, size=n, dtype=np.uint32)` on a freshly seeded generator. Across 30 cases per producing release, the compact JSON lines `[generator,seed,n]` occupied 527 UTF-8 bytes in total. The corresponding full state dictionaries occupied 44,999 bytes. Both counts include one LF per body and exclude the verification digest, message envelope and shared operation definition. The recipe requires replaying the prefix, with work and memory depending on the draw count.
+
+Each consumer reproduced all 30 reference continuations from either producer. Replacing the prefix at the source with a draw of the same number of default floats changed all 30 continuations despite producing identical recipe fields. A coordinator can use this shortcut for a known sequence of operations. A count alone cannot distinguish these two histories; sending the state avoids that ambiguity.
+
+Save the preceding replay as `checkpoint.py`. Generate its JSONL file in the producer environment, then save this as `compare.py` alongside it and run `python compare.py PRODUCER.jsonl` in each consumer environment.
+
+```python
+from checkpoint import continuation, names, serializable
+import json
+import sys
+import numpy as np
+from collections import Counter
+from pathlib import Path
+
+def body(obj):
+    return json.dumps(obj, default=serializable, separators=(",", ":")) + "\n"
+
+def compare_recipes(path):
+    counts = Counter()
+    seen = set()
+    for line in Path(path).read_text(encoding="utf8").splitlines():
+        name, seed, draws, state, expected = json.loads(line)
+        key = name, seed, draws
+        assert key not in seen
+        seen.add(key)
+        packet = body([name, seed, draws])
+        counts["recipe bytes"] += len(packet.encode())
+        counts["state bytes"] += len(body(state).encode())
+        route, initial, n = json.loads(packet)
+        replay = getattr(np.random, route)(initial)
+        np.random.Generator(replay).integers(0, 2**32, size=n, dtype=np.uint32)
+        assert continuation(replay) == expected
+        counts["correct"] += 1
+        # Same name, seed and count, different operation at the source.
+        alternate = getattr(np.random, route)(initial)
+        np.random.Generator(alternate).random(n)
+        counts["different after float draws"] += continuation(alternate) != expected
+    assert seen == {(name, seed, n) for name in names for seed in (0,4527) for n in (1,2,127)}
+    return counts
+counts = compare_recipes(sys.argv[1])
+print(dict(counts))
+assert counts == {"recipe bytes": 527, "state bytes": 44999, "correct": 30, "different after float draws": 30}
 ```
