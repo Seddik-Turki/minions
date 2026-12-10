@@ -39,7 +39,7 @@ class Sessions(HTMLParser):
         self.blocks.append(examples)
 
 
-def lookup(raw, member, block, position):
+def read_blocks(raw, member):
     with ZipFile(raw) as archive:
         matches = [info for info in archive.infolist() if info.filename == member and not info.is_dir()]
         if len(matches) != 1:
@@ -47,9 +47,30 @@ def lookup(raw, member, block, position):
         parser = Sessions()
         parser.feed(archive.read(matches[0]).decode("utf-8"))
         parser.close()
-    if not 1 <= block <= len(parser.blocks):
-        raise ValueError(f"Block {block} outside page with {len(parser.blocks)} interactive blocks")
-    examples = parser.blocks[block - 1]
+    return parser.blocks
+
+
+def find_saved(raw, member, saved):
+    if not isinstance(saved, dict):
+        raise ValueError("Expected a saved example object")
+    for key in ("commandLines", "responseLines"):
+        lines = saved.get(key)
+        if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
+            raise ValueError(f"Expected {key} to be an array of strings")
+    if not saved["commandLines"]:
+        raise ValueError("Expected at least one command line")
+    wanted = (saved["commandLines"], saved["responseLines"])
+    candidates = [{"block": b, "prompt": p}
+                  for b, block in enumerate(read_blocks(raw, member), 1)
+                  for p, example in enumerate(block, 1) if example == wanted]
+    return {"member": member, "candidates": candidates}
+
+
+def lookup(raw, member, block, position):
+    blocks = read_blocks(raw, member)
+    if not 1 <= block <= len(blocks):
+        raise ValueError(f"Block {block} outside page with {len(blocks)} interactive blocks")
+    examples = blocks[block - 1]
     if not 1 <= position <= len(examples):
         raise ValueError(f"Prompt {position} outside block with {len(examples)} prompts")
     command, response = examples[position - 1]
@@ -61,10 +82,15 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive")
     cli.add_argument("member", help="exact archive member path")
-    cli.add_argument("block", type=int, help="one-based interactive block number")
-    cli.add_argument("prompt", type=int, help="one-based prompt number within the block")
+    cli.add_argument("block", type=int, nargs="?", help="one-based interactive block number")
+    cli.add_argument("prompt", type=int, nargs="?", help="one-based prompt number within the block")
     cli.add_argument("--expect-archive-sha256", metavar="HEX")
+    cli.add_argument("--find-saved", metavar="JSON", help="locate matching saved command and response lines")
     args = cli.parse_args()
+    if args.find_saved is None and (args.block is None or args.prompt is None):
+        cli.error("provide block and prompt, or --find-saved JSON")
+    if args.find_saved is not None and (args.block is not None or args.prompt is not None):
+        cli.error("--find-saved cannot be combined with block or prompt")
     try:
         with open(args.archive, "rb") as raw:
             if args.expect_archive_sha256 is not None:
@@ -76,7 +102,11 @@ def main():
                 if digest.hexdigest() != args.expect_archive_sha256.lower():
                     raise ValueError("Archive SHA-256 differs from the expected digest")
                 raw.seek(0)
-            result = lookup(raw, args.member, args.block, args.prompt)
+            if args.find_saved is None:
+                result = lookup(raw, args.member, args.block, args.prompt)
+            else:
+                with open(args.find_saved, encoding="utf-8-sig") as saved:
+                    result = find_saved(raw, args.member, json.load(saved))
     except (BadZipFile, OSError, ValueError) as error:
         cli.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))

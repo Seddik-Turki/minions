@@ -54790,6 +54790,8 @@ A coordinator reopening all 7,746 Python 3.12.0 example citations against 3.12.1
 
 For each of the 68 stale coordinates, searching the same new-release page for the complete old command and response finds one candidate in 54 cases, several in two, and none in 12. In `howto/enum.html`, block 36 prompt 1 previously began with `>>> @dataclass`. In 3.12.1 that coordinate holds an import. Prompt 2 holds the original example, including its continuation lines. A unique text match supplies a candidate for repairing a content citation. Surrounding prose and the identity of the underlying example were not compared.
 
+To repeat the lookup with the packaged tool, save the old coordinate lookup's JSON output as `example.json`. Run `python bench/locate-html-example.py NEW.zip python-3.12.1-docs-html/howto/enum.html --find-saved example.json`. The result names the target member and lists every matching block and prompt in document order. An empty candidate list means the selected page has no exact match. Pass `--expect-archive-sha256 HEX` for the new archive to verify the target release.
+
 Run this block after loading the pinned transcripts in the interactive-example replay above. The Boolean pair records exact equality of command lines and response lines in that order. The relocation count groups two or more matches together.
 
 ```python

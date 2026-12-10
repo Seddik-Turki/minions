@@ -5,7 +5,9 @@ import warnings
 from pathlib import Path
 from zipfile import ZipFile
 
-lookup = runpy.run_path(str(Path(__file__).with_name("locate-html-example.py")))["lookup"]
+module = runpy.run_path(str(Path(__file__).with_name("locate-html-example.py")))
+lookup = module["lookup"]
+find_saved = module["find_saved"]
 
 
 class ExampleLookupTest(unittest.TestCase):
@@ -22,6 +24,22 @@ class ExampleLookupTest(unittest.TestCase):
         for block, prompt in ((0, 1), (3, 1), (1, 0), (1, 3)):
             with self.assertRaises(ValueError):
                 lookup(data, "p", block, prompt)
+
+    def test_find_saved_returns_all_exact_matches_in_page_order(self):
+        data = io.BytesIO()
+        with ZipFile(data, "w") as archive:
+            archive.writestr("p", "<pre>&gt;&gt;&gt; x\n1\n&gt;&gt;&gt; x\n2</pre>"
+                             "<pre>&gt;&gt;&gt; x\n1</pre>")
+        saved = lookup(data, "p", 1, 1)
+        saved.update(member="old-page", block=99, prompt=99)
+        self.assertEqual(find_saved(data, "p", saved)["candidates"],
+                         [{"block": 1, "prompt": 1}, {"block": 2, "prompt": 1}])
+        saved["responseLines"].append("")
+        self.assertEqual(find_saved(data, "p", saved)["candidates"], [])
+        for invalid in (None, {}, {"commandLines": [], "responseLines": []},
+                        {"commandLines": [1], "responseLines": []}):
+            with self.assertRaises(ValueError):
+                find_saved(data, "p", invalid)
 
     def test_missing_or_repeated_member(self):
         data = io.BytesIO()
