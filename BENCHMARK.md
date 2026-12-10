@@ -25406,7 +25406,7 @@ for a,b in product((False, True, None), repeat=2):
     assert joint(a,b) == expected
 ```
 
-The packaged CSV checker applies the same test to any named numeric columns, treating an empty cell as unknown. Repeat `--at-least` to require every cutoff and `--group-by` to set the group key. It reports `empty` for a header-only inventory. Reproduce the overall and per-carrier-month verdicts with:
+The packaged CSV checker applies the same test to any named numeric columns, treating an empty cell as unknown. In a single-column CSV, each blank record after the header counts as one received empty cell. In a wider CSV, blank separator lines are skipped. Repeat `--at-least` to require every cutoff and `--group-by` to set the group key. It reports `empty` for a header-only inventory. Reproduce the overall and per-carrier-month verdicts with:
 
 ```sh
 python bench/check-csv-joint-rate.py flights.csv --at-least dep_delay 15 --at-least arr_delay 15 --percent 18 --group-by carrier --group-by month

@@ -67,7 +67,9 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None)
     total, groups = Counter(), defaultdict(Counter)
     for row in reader:
         if not row:
-            continue
+            if len(header) != 1:
+                continue
+            row = [""]
         if len(row) != len(header):
             raise ValueError(f"Wrong field count at line {reader.line_num}")
         state = "yes"

@@ -74,3 +74,14 @@ class JointRateTests(unittest.TestCase):
         for data, expected, groups in [("a\n1\n", 0, []), ("a\n", -1, []), ("a\n", 2, ["a"])]:
             with self.subTest(expected=expected, groups=groups), self.assertRaises(ValueError):
                 partial(data, expected, groups)
+
+    def test_single_column_blank_records(self):
+        for newline in ("\n", "\r\n"):
+            for empty in ("", '""'):
+                data = newline.join(["a", "1", empty, empty, "0", ""])
+                report = audit(io.StringIO(data), [("a", "1")], 50, [], expected_rows=4)
+                self.assertEqual((report["receivedRows"], report["missingRows"]), (4, 0))
+                self.assertEqual((report["unknown"], report["required"], report["verdict"]), (2, 2, "unresolved"))
+                self.assertEqual(checker["followup_plan"](report)["questions"][0]["yesToPass"], 1)
+        multi = audit(io.StringIO("a,b\n1,x\n\n0,x\n"), [("a", "1")], 50, [])
+        self.assertEqual(multi["rows"], 2)
