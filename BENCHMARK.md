@@ -48377,6 +48377,87 @@ A Groq GPT-OSS 120B worker correctly proposed the three-page global-set countere
 Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-doc-fragment-scope.py <release.zip>`. [Replay script](bench/survey-doc-fragment-scope.py)
 
 
+### Which saved cross-page citations survive a Python manual upgrade?
+
+A worker reopening citations from Python 3.12.0 in the 3.12.1 HTML manual would lose a unique element-ID match for **70 previously referenced destinations**. For example, the old `contents.html` linked to `howto/clinic.html#background`. That destination had one matching ID in 3.12.0 and zero in 3.12.1. A fresh link scan of 3.12.1 would never schedule this lookup because the new manual no longer points there.
+
+The 515 old pages referenced 20,186 distinct cross-page destinations. The 516 new pages referenced 20,282. All 20,113 destinations used in both releases retained their matching-ID counts. Of the 73 destinations referenced only in the old release, 70 lost a unique match. A coordinator revalidating saved answers therefore needs the destination roster from those answers. A coordinator reviewing links in the current publication needs its current roster.
+
+Zero HTML pages were byte-identical across releases, although 397 pages kept their ordered lists of cross-page destinations. This release pair provides no example of a byte-identical referring page becoming stale. Invalidating a cached check whenever any ID count on its target page changed queued all 20,282 current destinations. The replay measures archived HTML element IDs and excludes same-page links, query URLs, legacy named anchors and redirects.
+
+Run with the [3.12.0 HTML ZIP](https://www.python.org/ftp/python/doc/3.12.0/python-3.12.0-docs-html.zip) and [3.12.1 HTML ZIP](https://www.python.org/ftp/python/doc/3.12.1/python-3.12.1-docs-html.zip), in release order.
+
+```python
+from collections import Counter
+from html.parser import HTMLParser
+import hashlib, posixpath, sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = Counter()
+        self.hrefs = []
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        assert tag != "base" or not attrs.get("href")
+        if attrs.get("id"):
+            self.ids[attrs["id"]] += 1
+        if tag == "a" and attrs.get("href"):
+            self.hrefs.append(attrs["href"])
+
+def snapshot(filename, expected):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == expected
+    pages, links, digests = {}, {}, {}
+    with ZipFile(filename) as archive:
+        for member in archive.namelist():
+            if not member.endswith(".html"):
+                continue
+            name = member.split("/", 1)[1]
+            assert name not in pages
+            body = archive.read(member)
+            doc = Page()
+            doc.feed(body.decode("utf-8"))
+            doc.close()
+            pages[name] = doc.ids
+            digests[name] = hashlib.sha256(body).digest()
+            links[name] = []
+            for href in doc.hrefs:
+                ref = urlsplit(href)
+                if not ref.fragment or not ref.path or ref.scheme or ref.netloc or ref.query or ref.path.startswith("/"):
+                    continue
+                dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(ref.path)))
+                if dest != name:
+                    links[name].append((dest, unquote(ref.fragment)))
+    return pages, links, digests
+
+pins = ["87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"]
+before, after = [snapshot(path, pin) for path, pin in zip(sys.argv[1:], pins, strict=True)]
+old_ids, old_refs, old_bytes = before
+ids, refs, new_bytes = after
+jobs = {key for row in refs.values() for key in row if key[0] in ids}
+old_jobs = {key for row in old_refs.values() for key in row if key[0] in old_ids}
+shared = jobs & old_jobs
+fresh = {key:ids[key[0]][key[1]] for key in jobs}
+cached = {key:old_ids[key[0]][key[1]] for key in shared}
+changed = {key for key in shared if cached[key] != fresh[key]}
+changed_pages = {p for p in ids if old_ids.get(p) != ids[p]}
+recheck = {key for key in shared if key[0] in changed_pages} | (jobs - shared)
+assert {key:fresh[key] if key in recheck else cached[key] for key in jobs} == fresh
+retired = old_jobs - jobs
+stale = sorted((p,f) for p,f in old_jobs if old_ids[p][f] == 1 and ids.get(p,{}).get(f,0) != 1)
+print(len(old_ids), len(ids), len(old_jobs), len(jobs), len(shared), len(recheck), len(changed))
+print(len(retired), len(stale), stale[:3])
+print(sum(old_bytes.get(p) == new_bytes[p] for p in ids), sum(old_refs.get(p) == refs[p] for p in ids))
+assert (len(old_jobs), len(jobs), len(shared), len(changed)) == (20186, 20282, 20113, 0)
+assert (len(retired), len(stale), len(recheck)) == (73, 70, 20282)
+key = ("howto/clinic.html", "background")
+assert key in old_refs["contents.html"] and key in stale and key not in jobs
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
