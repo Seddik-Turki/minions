@@ -1475,6 +1475,12 @@ test('provider token budget requires all three explicit limits including combine
   assert.deepEqual(JSON.parse(fit.stdout).capacityCounts,{fits:1,tooSmall:5,unknown:3});
   assert.deepEqual(JSON.parse(fit.stdout).shortLimitCounts,{input:2,output:3,context:2});
   assert.deepEqual(JSON.parse(fit.stdout).unknownLimitCounts,{input:2,output:1,context:1});
+  const lookup = key => JSON.parse(execFileSync(process.execPath,
+    [script,'--provider','p','--model-key',key,'--token-budget','20,10','catalog'],{cwd:dir})).lookup;
+  assert.deepEqual(lookup('exact').modelLimits,exact);
+  assert.deepEqual(lookup('shortDespiteUnknown').modelLimits,{input:null,output:9,context:null});
+  assert.equal(lookup('string').modelLimits.input,null);
+  assert.equal(Object.hasOwn(lookup('Exact'),'modelLimits'),false);
   const coverage = cap => JSON.parse(run(cap).stdout).fallbackCoverage;
   assert.deepEqual(coverage('21,11'),{providerIds:0,modelKeys:0,modelKeysWithMultipleProviders:0,minModelKeysAfterOneProviderLoss:0});
   assert.deepEqual(coverage('20,10'),{providerIds:1,modelKeys:1,modelKeysWithMultipleProviders:0,minModelKeysAfterOneProviderLoss:0});

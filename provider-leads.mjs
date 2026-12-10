@@ -146,6 +146,15 @@ function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, s
     if (known.has(providerId)) status = 'already-integrated';
     else if (eligible.has(providerId)) status = 'eligible-listings';
     else if (Object.hasOwn(catalog,providerId)) status = 'no-eligible-listings';
+    const lookup = {providerId, status};
+    if (tokenBudget && modelKey !== undefined && Object.hasOwn(catalog, providerId) && Object.hasOwn(catalog[providerId].models, modelKey)) {
+      const limit = catalog[providerId].models[modelKey].limit;
+      lookup.modelLimits = {};
+      for (const field of Object.keys(tokenBudget)) {
+        const value = limit?.[field];
+        lookup.modelLimits[field] = Number.isSafeInteger(value) && value >= 0 ? value : null;
+      }
+    }
     if (status === 'no-eligible-listings') {
       const listings = Object.values(catalog[providerId].models);
       const models = catalog[providerId].models;
@@ -153,9 +162,9 @@ function survey(bytes, {registrySha256, known, excludeDeprecated, hostMatches, s
         modelCounts:priceCounts(Object.hasOwn(models, modelKey) ? [models[modelKey]] : [], allPricesZero)
       };
       const documentation = catalog[providerId].doc;
-      return {providerId, status, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings, allPricesZero), ...scoped};
+      return {...lookup, ...(apiHostname(documentation) ? {documentation} : {}), counts:priceCounts(listings, allPricesZero), ...scoped};
     }
-    return {providerId,status};
+    return lookup;
   });
   return {
     ...(tokenBudget ? {tokenBudget, capacityCounts, unknownLimitCounts, shortLimitCounts, fallbackCoverage:fallbackCoverage(leads)} : {}),
