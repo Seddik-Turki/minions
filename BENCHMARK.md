@@ -75859,3 +75859,61 @@ From an extracted Minions package, run each command to export the example source
 uv run --isolated --no-project --python 3.12 --with numpy==2.1.3 python bench/replay-numpy-doctest-output.py
 uv run --isolated --no-project --python 3.12 --with numpy==2.2.3 python bench/replay-numpy-doctest-output.py
 ```
+
+### Can a release worker check a pip command directly from its wheel?
+
+All 27 pinned pip wheels declare a `pip` console script. We resolved its target from each wheel's metadata and invoked it with `--version` in two fresh processes on Windows with CPython 3.12: first with the wheel on the import path, then with its extracted directory on the import path. The child disabled site-package loading, ignored Python environment configuration and verified the loaded module path before calling the target. The extracted run served as a control for the archive import.
+
+In both modes, the 17 sampled releases from 22.2 through 26.2 printed their own version. The ten sampled releases from 20.0 through 22.1 failed in both modes, with identical final exception lines for each wheel. Seven reported a missing `distutils`, pip 21.0 reported a missing `pip._vendor.six.moves`, and 21.2 and 21.3 reported a missing `pkgutil.ImpImporter`. For this command and interpreter, extracting the wheel changed none of the 27 verdicts. A worker can therefore start with the archive to reproduce this specific check. A generated executable, other subcommands, additional site packages or a different Python version would need their own trials.
+
+Run from the package root with the pinned pip wheel directory as the only argument. The archive digest is checked before any wheel code runs.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+from configparser import ConfigParser
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+directory = Path(sys.argv[1]).resolve()
+child = """
+import importlib, os, sys
+root, module, symbol = sys.argv[1:]
+sys.path.insert(0, root)
+target = importlib.import_module(module)
+assert os.path.normcase(target.__file__).startswith(os.path.normcase(root + os.sep))
+raise SystemExit(getattr(target, symbol)(['--version']))
+"""
+def check(name):
+    wheel = directory / name
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    version = name.split("-")[1]
+    results = []
+    with TemporaryDirectory() as tmp, ZipFile(wheel) as archive:
+        manifest, = [n for n in archive.namelist() if n.endswith(".dist-info/entry_points.txt")]
+        config = ConfigParser(interpolation=None)
+        config.read_string(archive.read(manifest).decode())
+        entry = config["console_scripts"]["pip"].split(":")
+        archive.extractall(tmp)
+        for root in (str(wheel), tmp):
+            process = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", child, root, *entry],
+                                     capture_output=True, text=True, timeout=60)
+            if process.returncode == 0:
+                assert process.stdout.startswith(f"pip {version} from ")
+                results.append("ok")
+            else:
+                results.append(process.stderr.strip().splitlines()[-1])
+    return version, *results
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    rows = list(pool.map(check, pins))
+for row in rows:
+    print(*row, sep=" | ")
+assert len(rows) == 27 and all(a == b for _, a, b in rows)
+assert sum(a == "ok" for _, a, _ in rows) == 17
+```
