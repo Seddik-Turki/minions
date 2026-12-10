@@ -1488,6 +1488,20 @@ test('subcommand help flags print help before any command runs',async()=>{
       assert.deepEqual(await readdir(workspace),[],args.join(' ')+' wrote project files');
       assert.deepEqual(await readdir(home),[],args.join(' ')+' wrote user files');
     }
+    for(const [args,diagnostic] of [
+      [['connect','--runtim','local'], '--runtim'],
+      [['connect','openrouter','--runtime','lmstudio'], '--runtime'],
+      [['connect','opencode','--model=a','--model=b'], '--model'],
+      [['connect','openrouter','extra'], 'Usage:'],
+      [['connect','auto','--model='], '--model'],
+    ]) {
+      const rejected=spawnSync(process.execPath,[bin,...args,'--workspace',workspace],{env:childEnv,cwd:root,encoding:'utf8',timeout:5000});
+      assert.equal(rejected.status,1,args.join(' '));
+      assert.ok(rejected.stderr.includes(diagnostic),rejected.stderr);
+      assert.equal(rejected.stdout,'');
+      assert.deepEqual(await readdir(workspace),[]);
+      assert.deepEqual(await readdir(home),[]);
+    }
     // A value that merely contains --help is not a help request.
     assert.throws(()=>execFileSync(process.execPath,[bin,'install','--workspace',workspace,'--fallback=--help'],
       {env:childEnv,cwd:root,stdio:'pipe',timeout:10000}),error=>error.status===1 && String(error.stderr).includes('--fallback'));
