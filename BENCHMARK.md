@@ -9442,6 +9442,53 @@ An empty `moveCandidates` means the unpaired files share no matching payload acr
 
 Run the [shared wheel inventory replay](#did-a-removed-python-module-reappear-under-a-new-path) with the pinned wheel directory and `--move-candidates all`. The [caller trace](#which-callers-followed-a-module-to-its-new-path) checks which import actually changed.
 
+#### Which neighboring line identifies a repeated source quote in a pip wheel?
+
+A reviewer has the wheel digest and full member path, but a worker quoted only `return None` with its original indentation. Across the 27 pinned pip wheels, 1,618 of 6,105 such physical line occurrences have a unique exact match in their file. For the remaining 4,487, the previous line resolves 3,473 and the following line resolves 2,091. A worker who checks both directions and sends one unique neighboring line can resolve 4,054. Sending both neighbors resolves 71 more, leaving **362 occurrences** that need a longer excerpt or a source coordinate.
+
+In pip 20.1, `pip/_internal/resolution/resolvelib/candidates.py` contains the same indented quote on lines 321, 417 and 450. Lines 321 and 450 share the preceding type comment. Lines 321 and 417 share a following blank line. Only line 321 matches both clues. Preserve blank lines, indentation and the side each clue came from when forwarding the excerpt.
+
+Run from the checkout with the pinned wheel directory as the argument. The scan counts each release separately, selects by stripped bytes and matches by the full physical line after CRLF normalization. A missing neighbor at a file edge supplies no extra clue. This measures citation uniqueness for this particular line text.
+
+```python
+import hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+totals = Counter()
+example = None
+for name, digest in sorted(pins.items()):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as wheel:
+        for member in sorted(wheel.namelist()):
+            if not (member.startswith("pip/") and member.endswith(".py")):
+                continue
+            lines = wheel.read(member).replace(b"\r\n", b"\n").split(b"\n")
+            if lines and lines[-1] == b"":
+                lines.pop()
+            hits = [i for i, line in enumerate(lines) if line.strip() == b"return None"]
+            for i in hits:
+                same = [j for j in hits if lines[j] == lines[i]]
+                totals["occurrences"] += 1
+                if len(same) == 1:
+                    totals["uniqueAlone"] += 1
+                    continue
+                prev = [j for j in same if i == 0 or (j > 0 and lines[j-1] == lines[i-1])]
+                after = [j for j in same if i+1 == len(lines) or
+                         (j+1 < len(lines) and lines[j+1] == lines[i+1])]
+                totals["previousUnique"] += len(prev) == 1
+                totals["followingUnique"] += len(after) == 1
+                totals["eitherUnique"] += min(len(prev), len(after)) == 1
+                both = sorted(set(prev).intersection(after))
+                totals["bothUnique"] += len(both) == 1
+                if example is None and len(prev) > 1 and len(after) > 1 and len(both) == 1:
+                    example = (name, member, i+1, len(same), len(prev), len(after))
+print(dict(totals), example)
+```
+
 #### How often does a removed wheel member have several byte-identical destinations?
 
 A release reviewer can delegate a candidate path for inspection when a member disappears. Across 26 adjacent pairs of the 27 pinned pip wheels, 535 member paths disappeared from one release to the next. For 384, no newly added path had the same uncompressed payload. For 123 there was one candidate, for 25 there were two, for one there were three, and for two there were four. The 151 removed paths with a match generated 184 possible source-destination pairs. These counts cover the entire wheel, including versioned distribution metadata. Each removal counts once per transition.
