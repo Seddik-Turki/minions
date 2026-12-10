@@ -18939,6 +18939,63 @@ print(sorted(widths.items()), flush=True)
 subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
 ```
 
+#### Does asking the worker for the gap verdict save tokens after charging the request?
+
+For the same 12,954 unresolved assignments, the coordinator can send the last departure before the missing hour and the first departure after it. The worker combines those two times with its own departures and returns a single 0 or 1. This works because the coordinator already checked the surviving hours. Any gap that could still decide the question must lie inside the missing hour or touch one of its boundaries. An empty hour can still produce a yes when the two neighboring departures are far enough apart.
+
+| Retry protocol | Request tokens | Reply tokens | Combined |
+| --- | ---: | ---: | ---: |
+| Empty request, compact departure summary | 12,954 | 102,326 | 115,280 |
+| Neighbor times, yes/no reply | 74,863 | 25,908 | 100,771 |
+
+Sending the boundary information saved **14,509 body tokens (12.6%)** overall. It used fewer tokens on 11,979 retries, tied on 641 and used more on 334. Both protocols assume the worker already has its pair and hour assignment and knows the threshold. The first request is `[]`; the second is an ordered pair of integer seconds relative to the start of the hour, with `null` for an absent neighbor. The scalar reply includes its terminating LF, so a yes/no reply costs two o200k_base tokens. The totals exclude transport framing, prompts and billing. The Boolean reply answers only the agreed 30-minute threshold.
+
+Continue the December 5 replay with `times`, `bounds` and `largest` in scope and `js-tiktoken@1.0.21` available to Node. The worker function sees only its request and its own departure offsets.
+
+```python
+import json, subprocess
+
+def answer(neighbors, offsets):
+    before, after = neighbors
+    sequence = ([] if before is None else [before]) + offsets
+    if after is not None:
+        sequence.append(after)
+    return int(largest(sequence) >= 1800)
+
+exchanges = []
+for stamps in times.values():
+    if len(stamps) < 10:
+        continue
+    ordered = sorted(stamps)
+    for start in range(9*3600, 17*3600, 3600):
+        end = start + 3599
+        left = [s for s in ordered if s < start]
+        right = [s for s in ordered if s > end]
+        low, high = bounds(left+right, start, end)
+        if not low < 1800 <= high:
+            continue
+        offsets = [s-start for s in ordered if start <= s <= end]
+        compact = offsets if len(offsets) <= 2 else [offsets[0], offsets[-1], int(largest(offsets) >= 1800)]
+        neighbors = [left[-1]-start if left else None, right[0]-start if right else None]
+        flag = answer(neighbors, offsets)
+        assert flag == (largest(ordered) >= 1800)
+        exchanges.append([[], compact, neighbors, flag])
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = [0, 0, 0, 0], comparisons = [0, 0, 0];
+for (const row of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  const sizes = row.map(v => enc.encode(JSON.stringify(v) + '\\n').length);
+  sizes.forEach((n, i) => { totals[i] += n; });
+  const delta = sizes[2] + sizes[3] - sizes[0] - sizes[1];
+  comparisons[1 + Math.sign(delta)]++;
+}
+console.log(totals, comparisons);
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(exchanges), text=True, check=True)
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
