@@ -79,6 +79,7 @@
     "bench/count-history-blocks.cjs",
     "bench/replay-airport-outages.py",
     "bench/median-worker.py",
+    "bench/check-streak-summaries.py",
     "bench/check-partition-threshold.py",
     "bench/sample-csv-ids.py",
     "bench/plan-qasper-figure-batches.py",

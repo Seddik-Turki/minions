@@ -30,6 +30,8 @@ Give each worker a contiguous slice of a shared order. Agree on tie-breaking and
 
 When a reply is missing and its slice length is known, compute the peak twice, treating every missing position as failing and then as qualifying. For a threshold K, a lower bound of at least K confirms the alert and an upper bound below K clears it. Otherwise request the missing summary. If the host needs evidence for a streak crossing a boundary, request the matching suffix and prefix row IDs from their owners using the original order.
 
+From the Minions package root, run `python bench/check-streak-summaries.py slices.json --threshold 20`. Supply a JSON array in assignment order with a four-integer row for each completed slice and a single-element row `[size]` for each missing reply. Include every slice exactly once. The checker rejects impossible individual summaries and returns lower and upper peak lengths plus a threshold verdict. The coordinator supplies the order and slice sizes.
+
 ## Deciding whether a total reaches a threshold
 
 Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. When partition names recur, include the reporting period and snapshot in the assignment ID and have the worker return that ID unchanged. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.
