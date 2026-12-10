@@ -11464,6 +11464,59 @@ for threshold in (100, 150, 200):
     print(threshold, false_yes, false_no, rejected, first)
 ```
 
+### Does grouping still help with long question IDs in a paper review?
+
+Give each worker one QASPER paper and ask for an answerability flag for every question whose annotators agreed. Here true means every recorded annotation marked the question answerable. This encoding replay takes verdicts from the pinned test archive. There were 1,287 eligible questions in 409 papers.
+
+Using the original question IDs, reversed `[ID,boolean]` pairs took 35,341 reply tokens. Grouping the same IDs into false and true lists took 32,707. Grouping saved 2,634 tokens (7.5%), with 361 smaller replies, 48 ties and zero larger replies. Every question ID decoded to its original verdict. As a control, replacing IDs with zero-based decimal strings within each assignment gave 6,844 versus 4,210 tokens. Grouping saved exactly the same 2,634 tokens (38.5%) there. Long IDs consumed much of either reply. The short-ID control assumes both parties already hold the same paper-specific roster and can associate a reply with its assignment. Requests, roster distribution and inference are outside the measurement.
+
+Set `MINIONS_QASPER` to the pinned QASPER v0.3 test archive and run from an environment where Node can resolve `js-tiktoken` 1.0.21.
+
+```python
+import hashlib, json, os, subprocess, tarfile
+from pathlib import Path
+
+archive = Path(os.environ['MINIONS_QASPER'])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == '72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72'
+with tarfile.open(archive) as t:
+    papers = json.load(t.extractfile('qasper-test-v0.3.json'))
+packets = []
+for paper in papers.values():
+    rows = []
+    for q in paper['qas']:
+        flags = {a['answer']['unanswerable'] for a in q['answers']}
+        assert all(type(f) is bool for f in flags)
+        if len(flags) == 1:
+            rows.append([q['question_id'], not flags.pop()])
+    if rows:
+        packets.append(rows)
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const size = value => enc.encode(JSON.stringify(value) + '\\n').length;
+const assert = require('node:assert/strict');
+let shortPairs = 0, shortGrouped = 0;
+let questions = 0, pairs = 0, grouped = 0, wins = 0, ties = 0, losses = 0;
+for (const rows of packets) {
+  const reply = rows.slice().reverse();
+  const lists = [[], []];
+  for (const [id, flag] of reply) lists[Number(flag)].push(id);
+  const decoded = new Map(JSON.parse(JSON.stringify(lists)).flatMap((ids, i) => ids.map(id => [id, Boolean(i)])));
+  assert.equal(decoded.size, rows.length);
+  assert.deepEqual(rows.map(([id]) => [id, decoded.get(id)]), rows);
+  const short = rows.map(([,flag], i) => [String(i), flag]).reverse();
+  const shortLists = [[], []];
+  for (const [id, flag] of short) shortLists[Number(flag)].push(id);
+  shortPairs += size(short); shortGrouped += size(shortLists);
+  const p = size(reply), g = size(lists);
+  pairs += p; grouped += g; questions += rows.length;
+  if (g < p) wins++; else if (g === p) ties++; else losses++;
+}
+console.log(packets.length, questions, pairs, grouped, wins, ties, losses, shortPairs, shortGrouped);
+"""
+subprocess.run(['node','-e',counter], input=json.dumps(packets), text=True, check=True)
+```
+
 ### How many reply tokens does grouping JSON Schema verdicts save?
 
 A coordinator assigns one top-level draft2020-12 test group at a time and already knows the case order. Each worker gets string IDs equal to the zero-based case indexes within that group. Keep the group identity with the assignment because different groups reuse the same IDs. Across 364 assignments containing 1,245 cases, one `[ID,boolean]` pair per case used 6,589 reply tokens. Two lists of IDs, false first and true second, used 3,946. Grouping saved 2,643 tokens (40.1%) across these reply bodies. It was smaller on 321 assignments and tied on the other 43.
