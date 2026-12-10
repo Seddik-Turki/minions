@@ -80880,3 +80880,32 @@ print(len(old),len(new),coordinates,recovery)
 assert coordinates == {"same block":7542,"different source or output":62,"missing prompt":61,"same source and output":37}
 assert recovery == {"unique":106,"absent":54}
 ```
+
+#### Where can a reviewer reopen a prompt after its original block disappears?
+
+For the 54 Python 3.12.0 citations whose block digest disappeared from the same page in 3.12.1, searching by both the parsed command and expected output gives a single candidate for 39 citations. Three have multiple exact candidates. Six retain the command with different expected text, and six have no same-page command match. The unit is an old prompt occurrence. A unique text match gives a location to inspect; the surrounding setup may have changed.
+
+For example, the `CreatureDataMixin` class definition moves from prompt 1 to prompt 2 in block 38 of `howto/enum.html`. On `library/difflib.html`, the old block 1 prompt 1 assignment to `s1` matches both block 1 prompt 3 and block 5 prompt 1, each with empty expected output. A worker returning only its first search hit would hide that ambiguity. Continue the preceding cross-release replay to reproduce the grouping.
+
+```python
+by_source, by_pair = defaultdict(list), defaultdict(list)
+for coord, (_, source, want) in new.items():
+    by_source[coord[0],source].append(coord)
+    by_pair[coord[0],source,want].append(coord)
+tally = Counter()
+examples = {}
+for coord,(digest,source,want) in old.items():
+    page = coord[0]
+    if locations[page,digest]:
+        continue
+    sources = by_source[page,source]
+    pairs = by_pair[page,source,want]
+    status = ("multiple exact" if len(pairs) > 1 else "one exact" if pairs
+              else "source only" if sources else "source absent")
+    tally[status] += 1
+    examples.setdefault(status, (coord, source[:100], want[:90], (pairs or sources)[:3]))
+print(tally)
+for status, example in examples.items():
+    print(status, example)
+assert tally == {"one exact":39, "multiple exact":3, "source only":6, "source absent":6}
+```
