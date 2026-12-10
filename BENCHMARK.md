@@ -53809,6 +53809,65 @@ with ZipFile(source) as archive:
         print(policy, sum(loads), max(loads), [len(b) for b in batches])
 ```
 
+### What does it cost to dispatch the manual page assignments?
+
+The eight workers above already have the same pinned ZIP. Listing every assigned filename takes 8,124 tokens across eight messages. Sending zero-based positions in a shared sorted directory takes 1,038. One membership bitmap per worker takes 385, with at most 50 tokens in a message. All three forms recover the exact ordered list of pages for each worker.
+
+| Assignment body | Total tokens | Largest message (tokens) |
+| --- | ---: | ---: |
+| Array of full archive paths | 8,124 | 1,097 |
+| Array of directory positions | 1,038 | 137 |
+| Base64 membership bitmap | 385 | 50 |
+
+Positions and bits refer to the same 515 filenames in case-sensitive sorted order. Each bitmap uses 65 bytes before Base64 encoding, with bit zero of the first byte marking the first filename. It carries membership only. To restore the planner's processing order, the worker sorts its selected files by decreasing uncompressed size and then filename. If all workers can run the same planner, each can instead reconstruct its assignment from the shared inputs and its worker number.
+
+Run from the repository root with the pinned ZIP and `js-tiktoken@1.0.21`. Costs count each compact JSON body with its final LF separately. The archive, selection rule, decoder and routing to the intended worker are shared setup, excluded from these message costs. The planner CLI currently emits filenames.
+
+```python
+import base64, hashlib, json, runpy, subprocess, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+archive_path = Path(sys.argv[1])
+assert hashlib.sha256(archive_path.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+planner = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+with ZipFile(archive_path) as archive:
+    rows = planner(archive, "*.html", 8)["assignments"]
+    names = sorted(n for n in archive.namelist() if n.endswith(".html"))
+    sizes = {n:archive.getinfo(n).file_size for n in names}
+positions = {name:i for i,name in enumerate(names)}
+packets = {"names": [], "positions": [], "bitmap": []}
+for row in rows:
+    assigned = row["members"]
+    indexes = [positions[n] for n in assigned]
+    mask = bytearray((len(names) + 7) // 8)
+    for i in indexes:
+        mask[i // 8] |= 1 << (i % 8)
+    for policy, payload in (("names", assigned), ("positions", indexes),
+                            ("bitmap", base64.b64encode(mask).decode("ascii"))):
+        body = json.dumps(payload, separators=(",", ":")) + "\n"
+        packets[policy].append(body)
+        value = json.loads(body)
+        if policy == "names":
+            restored = value
+        elif policy == "positions":
+            restored = [names[i] for i in value]
+        else:
+            bits = base64.b64decode(value, validate=True)
+            assert len(bits) == len(mask) and int.from_bytes(bits, "little") >> len(names) == 0
+            selected = [n for i,n in enumerate(names) if bits[i // 8] & (1 << (i % 8))]
+            restored = sorted(selected, key=lambda n: (-sizes[n], n))
+        assert restored == assigned
+assert sorted(n for r in rows for n in r["members"]) == names
+script = """const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+for (const [label, bodies] of Object.entries(JSON.parse(fs.readFileSync(0,'utf8')))) {
+  const costs = bodies.map(body => enc.encode(body).length);
+  console.log(label, costs.reduce((a,b) => a+b, 0), Math.max(...costs));
+}"""
+subprocess.run(["node","-e",script], input=json.dumps(packets), text=True, check=True)
+```
+
 ### Which heading jumps belong to the article outline?
 
 All 209 jumps in the whole-page scan cross from the main document to navigation. Each of the 515 Python 3.12.0 manual pages has one `div[role=main]`. Recomputing adjacency among its headings gives zero jumps across 5,521 headings. The full scan includes another 2,783 headings in navigation and 1,753 outside either marked region.
