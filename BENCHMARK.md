@@ -59524,6 +59524,67 @@ console.log(low, high, order, witness);
 if (high !== 140930 || low !== 140929) throw Error('Unexpected feasibility boundary');
 ```
 
+### Can a worker reopen a Markdown citation from the file and normalized heading?
+
+Across all 158 Markdown members of the pinned npm 11.1.0 tarball, the Minions section reader and a line scan both counted 1,790 level-two through level-four headings. Fenced examples caused no extra splits here. A different problem appears if a worker returns just the member path and the catalog's normalized heading: **106 sections belong to 25 ambiguous keys across 11 files**. A coordinator always choosing the first match would reopen the wrong section for 81 of the 1,790 assignments.
+
+In `package/docs/content/commands/npm-audit.md`, line 35 introduces “Package lock” and explains the audit command's lockfile requirement. Line 338 introduces the `package-lock` configuration option and gives its default value. Both produce the same `package-lock` key. A worker asked for the option default would point at the wrong passage by sending only that key. Within this fixed archive, including the one-based occurrence of the normalized heading within its file resolved all 1,790 assignments. Reordering headings can change that occurrence, so both parties must use the same snapshot. These keys model a worker protocol using Minions normalization; browser fragment identifiers follow their renderer's rules.
+
+From the research checkout, pass the pinned npm tarball to the Python script below. It sends the Markdown members to the packaged section reader and checks that each serialized ticket resolves to the original section.
+
+```python
+import hashlib, json, subprocess, sys, tarfile
+from pathlib import Path
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+with tarfile.open(archive) as tgz:
+    docs = {m.name: tgz.extractfile(m).read().decode("utf-8") for m in tgz
+            if m.isfile() and m.name.lower().endswith(".md")}
+script = r"""
+import {markdownSections, topicId} from './benchmark-catalog.mjs';
+import {readFileSync} from 'node:fs';
+const docs = JSON.parse(readFileSync(0,'utf8'));
+const headings = text => [...text.matchAll(/^ {0,3}#{2,4}[ \t]+([^\r\n]*)/gm)].filter(m => m[1].trim());
+let reopened = 0;
+let duplicates = 0, ambiguousSections = 0, filesWithDuplicates = 0, duplicateExample;
+let naive = 0, real = 0;
+for (const [file,text] of Object.entries(docs).sort(([a],[b]) => a.localeCompare(b,'en'))) {
+  const candidates = headings(text);
+  const sections = markdownSections(text,4);
+  const groups = new Map();
+  for (const section of sections) {
+    const id = topicId(section.title);
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(section);
+  }
+  const repeated = [...groups.values()].filter(g => g.length > 1);
+  filesWithDuplicates += Number(repeated.length > 0);
+  for (const group of repeated) {
+    duplicates++;
+    ambiguousSections += group.length;
+    duplicateExample ??= [file, group.map(s => s.title)];
+  }
+  const seen = new Map();
+  for (const section of sections) {
+    const id = topicId(section.title);
+    const occurrence = (seen.get(id) ?? 0) + 1;
+    seen.set(id, occurrence);
+    const ticket = JSON.parse(JSON.stringify([file, id, occurrence]));
+    const target = groups.get(ticket[1])[ticket[2]-1];
+    if (ticket[0] !== file || target !== section) throw Error('citation mismatch');
+    reopened++;
+  }
+  naive += candidates.length;
+  real += sections.length;
+}
+console.log(Object.keys(docs).length, naive, real);
+console.log(filesWithDuplicates, duplicates, ambiguousSections, reopened, duplicateExample);
+if (naive !== 1790 || real !== reopened || reopened !== 1790 || duplicates !== 25 || ambiguousSections !== 106 || filesWithDuplicates !== 11) throw Error('unexpected census');
+"""
+subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(docs),
+               text=True,check=True)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
