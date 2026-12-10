@@ -62298,6 +62298,55 @@ assert totals == dict(bytes=41790, sections=1260, queued=43, removed=0, repeated
 assert (len(unique_bodies),sum(map(len,unique_bodies))) == (26,22009)
 ```
 
+### Does sharing text still help when a manual review packet includes both releases?
+
+With the source path, raw roff heading, occurrence number, and both versions of the section in every ticket, the 43-ticket review packet takes 27,557 tokens. Sending a table of 44 distinct text bodies followed by the same 43 assignments with references takes 14,823 tokens (46.2% fewer). The receiver reproduces every ticket in order, including a null old value for a new section. The indexed packet is 48,286 UTF-8 bytes versus 89,879 for the literal packet.
+
+These are two alternative single-message bodies for the same review, encoded as compact JSON with a final LF using js-tiktoken 1.0.21 and o200k_base. Both parties already know the release pair, field order and encoding. Sending separate workers their own tables could duplicate bodies across assignments. Prompt framing, worker answers and host usage are outside this measurement.
+
+Continue the preceding section replay with Node and js-tiktoken 1.0.21 available.
+
+```python
+import json, subprocess
+tickets, bodies, indices, assignments = [], [], {}, []
+for path in sorted(new):
+    before = sections(old[path]) if path in old else {}
+    for (heading, ordinal), current in sections(new[path]).items():
+        prior = before.get((heading, ordinal))
+        if prior == current:
+            continue
+        locator = [path, heading.decode(), ordinal]
+        texts = [prior.decode() if prior is not None else None, current.decode()]
+        tickets.append(locator + texts)
+        refs = []
+        for text in texts:
+            if text is None:
+                refs.append(None)
+                continue
+            if text not in indices:
+                indices[text] = len(bodies)
+                bodies.append(text)
+            refs.append(indices[text])
+        assignments.append(locator + refs)
+
+def packet(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+literal = packet(tickets)
+indexed = packet([bodies, assignments])
+table, jobs = json.loads(indexed)
+decoded = [row[:3] + [None if i is None else table[i] for i in row[3:]] for row in jobs]
+assert decoded == json.loads(literal) == tickets
+counter = """const fs=require('node:fs'), {getEncoding}=require('js-tiktoken');
+const enc=getEncoding('o200k_base');
+for(const body of JSON.parse(fs.readFileSync(0,'utf8'))) console.log(enc.encode(body).length);"""
+result = subprocess.run(["node","-e",counter], input=json.dumps([literal,indexed]).encode(),
+                        capture_output=True, check=True)
+print(len(tickets), len(bodies), len(literal.encode()), len(indexed.encode()), result.stdout.split())
+assert (len(tickets),len(bodies),len(literal.encode()),len(indexed.encode())) == (43,44,89879,48286)
+assert list(map(int,result.stdout.split())) == [27557,14823]
+```
+
 ### Can a worker stop at unchanged command launchers when reviewing a release?
 
 A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
