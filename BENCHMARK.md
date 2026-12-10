@@ -65114,6 +65114,8 @@ A loader exports sensor values rounded to three decimal places. The full-precisi
 
 Keep that first row and scan the same split in file order for a second row that separates every tie. The first successful additions are **training row 86** and **test row 158**. Each of the 540 retained columns now has a unique ordered pair of rounded values. A coordinator with this lookup can recover a worker's column permutation from the two rows alone. The replay checks an interleaving of all positions. Both sides must use the same row IDs, column permutation across rows, and decimal round-half-even convention. The 21 aliases still require their position map.
 
+To align a worker's CSV export, run `python bench/align-csv-columns.py reference.csv received.csv`. Use headerless probe files containing the same identified rows: first cell is the row ID, remaining cells are the values in each export's column order. Row order may differ. Match the formatting on both sides first; this tool compares literal cell text, so `0.000` and `-0.000` are distinct. The one-based `receivedToReference` map excludes the ID column. Null entries have multiple possible assignments listed in `ambiguousGroups`. Add another reference row to distinguish those positions. If no permutation fits all rows, the checker exits with an error.
+
 Continue the full-matrix alias replay:
 
 ```python

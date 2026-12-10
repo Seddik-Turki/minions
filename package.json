@@ -71,6 +71,7 @@
     "bench/compare-benchmark-discovery.mjs",
     "bench/rank-hourly-alerts.py",
     "bench/check-three-set-overlap.py",
+    "bench/align-csv-columns.py",
     "bench/check-csv-joint-rate.py",
     "bench/check-csv-lookup.py",
     "bench/size-csv-lookup-cache.py",
