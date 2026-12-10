@@ -22,6 +22,23 @@ def wheel(members):
 
 
 class WheelReviewTests(unittest.TestCase):
+    def test_report_page_includes_header_and_whole_entries(self):
+        page_for = runpy.run_path(str(Path(__file__).with_name("plan-wheel-import-reviews.py")))["report_page"]
+        report = {"member": "p/a.py", "changes": [{"path": name} for name in ("one", "two", "three")]}
+        page = page_for(report, 0, 1000)
+        page["changes"] = report["changes"][:1]
+        limit = len(json.dumps(page, separators=(",", ":")).encode()) + 1
+        self.assertEqual(page_for(report, 0, limit), page)
+        with self.assertRaisesRegex(ValueError, "First remaining change requires"):
+            page_for(report, 0, limit - 1)
+        last = page_for(report, 1, 1000)
+        self.assertEqual(last["reportSha256"], page["reportSha256"])
+        self.assertEqual(last["changes"], report["changes"][1:])
+        self.assertEqual(page_for(report, 3, 1000)["changes"], [])
+        for offset in (-1, 4):
+            with self.assertRaisesRegex(ValueError, "offset"):
+                page_for(report, offset, 1000)
+
     def test_shared_packet_byte_limit(self):
         script = Path(__file__).with_name("plan-wheel-import-reviews.py")
         with tempfile.TemporaryDirectory() as directory:

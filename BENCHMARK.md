@@ -74831,3 +74831,11 @@ for before, after in zip(wheels, wheels[1:]):
         blocked_pairs[cap] += bool(failures)
 print(count, oversize, blocked_pairs, largest)
 ```
+
+### How can a worker return one oversized dependency report?
+
+Run the wheel planner with `--report-delta MEMBER --report-offset 0 --max-reply-bytes 8192` and the same wheels, package, and import options. Each JSON page carries the member, the canonical full report SHA-256, the zero-based offset, the total entry count, and as many complete change entries as fit. Advance by the number of entries received. Stop when the next offset equals the total. If the first remaining entry cannot fit, the CLI exits 1 with empty stdout and reports the required bytes.
+
+For the 191-change resolver example above, an 8 KiB limit produced five pages of 8,007, 8,161, 8,074, 8,089 and 2,304 bytes. At 16 KiB the three pages measured 16,257, 16,281 and 1,738 bytes. Both sequences restored the full ordered report exactly. Each CLI request reopens the wheels and recalculates the report, so these sizes measure reply traffic only.
+
+To verify a reassembled report, require consecutive offsets, a consistent member, total and digest, and exactly the advertised number of changes. Serialize the original two-field object (`member`, then `changes`) with compact ASCII-escaped JSON and one final LF, and compare its SHA-256 with the expected full report digest. The planner's `--report-digests` mode supplies this value independently of the pages.
