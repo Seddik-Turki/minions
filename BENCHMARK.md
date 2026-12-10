@@ -5837,6 +5837,58 @@ print(outcomes)
 PY
 ```
 
+### How long should a BGL alert worker's assignment be?
+
+Consider the same 4,416 UTC hours from July through December. Pick an hour, withhold the worker assignment covering it, and ask whether the month's longest streak reaches the threshold. Every width faces the same 4,416 choices. This weights a short final assignment by the hours it actually covers. Assignments start at each month's first hour and never cross the month boundary.
+
+| Hours per assignment | Healthy replies | Healthy reply tokens | Unresolved at 6 hours | Unresolved at 24 hours | Unresolved at 30 hours |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 736 | 6,624 | 2,964 | 0 | 0 |
+| 12 | 368 | 3,312 | 2,976 | 0 | 0 |
+| 24 | 184 | 1,656 | 3,000 | 4,416 | 72 |
+| 48 | 94 | 846 | 3,000 | 4,416 | 4,320 |
+
+For a 24-hour alert, moving from daily to half-day assignments cost 1,656 additional healthy reply tokens and eliminated all 4,416 unresolved hour choices in this archive. Moving from half-day to six-hour assignments bought no further decisions at that threshold. For a six-hour alert, the same second change settled only 12 more hour choices. These are simulated losses of a single assignment. They do not estimate real outage frequency or retry cost.
+
+Append this block to the previous BGL replay. The token count uses compact four-integer JSON bodies with LF, each encoded separately using `js-tiktoken` 1.0.21. The check independently fills each withheld interval both ways and verifies that every unresolved finer-width case remains unresolved when its containing assignment is withheld.
+
+```python
+import json, subprocess
+unresolved = {}
+for width in [6, 12, 24, 48]:
+    bodies = []
+    pending = {k: set() for k in (6, 24, 30)}
+    for month in range(7, 13):
+        start = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
+        hours = 24 * calendar.monthrange(2005, month)[1]
+        bits = [counts[start+i] > 0 for i in range(hours)]
+        packets = [list(summary(bits[i:i+width])) for i in range(0, hours, width)]
+        bodies.extend(packets)
+        for i, packet in enumerate(packets):
+            offset, n = i * width, packet[0]
+            lo, hi = bounds(packets[:i] + [[n]] + packets[i+1:])
+            for value, endpoint in [(False, lo), (True, hi)]:
+                assert peak(bits[:offset] + [value]*n + bits[offset+n:]) == endpoint
+            for k, slots in pending.items():
+                if lo < k <= hi:
+                    slots.update(range(start+offset, start+offset+n))
+    for k, slots in pending.items():
+        if width > 6:
+            assert unresolved[width//2, k] <= slots
+        unresolved[width, k] = slots
+    counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const packets = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(packets.reduce((n,p) => n + enc.encode(JSON.stringify(p) + '\\n').length, 0));
+"""
+    tokens = int(subprocess.check_output(['node','-e',counter], input=json.dumps(bodies), text=True))
+    result = (len(bodies), tokens, *(len(pending[k]) for k in (6, 24, 30)))
+    expected = {6:(736,6624,2964,0,0), 12:(368,3312,2976,0,0),
+                24:(184,1656,3000,4416,72), 48:(94,846,3000,4416,4320)}
+    assert result == expected[width]
+    print(width, *result)
+```
+
 ### Can daily workers identify the most frequent monthly alert tag?
 
 A triage coordinator wants the tag on the largest number of alert rows. Give each calendar date one worker. Its first reply contains the tag with the highest count that day, that count, and the maximum count among omitted tags (zero for an exhaustive reply). A day with no tagged rows returns an empty list and zero. Daily ties use ascending tag names. Include every tagged record, including records with missing node IDs, because this question is about tags alone.
