@@ -3428,6 +3428,47 @@ assert (('JFK', 5), 12, 20) in changed
 print(len(missing_ids), dict(totals))
 ```
 
+### Which blank flight records should a host ask an outside source to resolve?
+
+The 19 unresolved airport-months contained 5,393 blank departure delays. Only **1,328** lay in a window of 20 consecutive scheduled flights that could still all have been late. The other 4,065 blanks cannot change the alert even if their values become known. This reduces a handoff to records for which new evidence can affect the decision.
+
+At JFK in May, only five of 108 blanks mattered. Evidence that all five were late would confirm the alert. Evidence that source row `203579` was below the 15-minute cutoff would rule it out even if every other blank qualified. Both statements are conditional. The CSV provides neither result.
+
+Summed over the 19 months, the smallest sets that could confirm every alert required 99 missing records to come back late. The smallest sets that could clear every alert required 107 records to come back below the cutoff. To confirm, take the feasible 20-flight window with the fewest blanks. To clear, visit feasible windows by ending position and, whenever a window still needs a below-cutoff record, select its rightmost blank. Each selection corresponds to a window whose blank positions are disjoint from those of every previously selected window. Thus every clearing proof needs at least that many records, and the replay verifies that the selected records hit every feasible window. These counts describe sufficient evidence under favorable answers. A source returning a mixture of outcomes can require more lookups.
+
+Append this block to the unknown-delay replay.
+
+```python
+totals = Counter()
+for (origin, month), _, _ in changed:
+    flights = [entry for day, _, _ in months[origin, month] for entry in sorted(days[origin, month, day])]
+    blank = {i for i, (_, row_id, _) in enumerate(flights) if row_id in missing_ids}
+    windows = []
+    for stop in range(20, len(flights)+1):
+        span = range(stop-20, stop)
+        if all(flights[i][2] or i in blank for i in span):
+            unknown = blank.intersection(span)
+            assert unknown
+            windows.append(unknown)
+    relevant = set.union(*windows)
+    witness = min(windows, key=len)
+    hits, packed = set(), set()
+    for window in windows:
+        if hits.isdisjoint(window):
+            assert packed.isdisjoint(window)
+            packed.update(window)
+            hits.add(max(window))
+    assert all(hits & window for window in windows)
+    assert longest(flights[i][2] or i in witness for i in range(len(flights))) >= 20
+    assert longest(flights[i][2] or (i in blank and i not in hits) for i in range(len(flights))) < 20
+    totals.update(dict(blanks=len(blank), relevant=len(relevant), confirm=len(witness), clear=len(hits)))
+    if (origin, month) == ('JFK', 5):
+        print('JFK May', len(blank), len(relevant), [flights[i][1] for i in sorted(witness)],
+              [flights[i][1] for i in sorted(hits)])
+assert totals == dict(blanks=5393, relevant=1328, confirm=99, clear=107)
+print(dict(totals))
+```
+
 ### Can the coordinator settle a delay alert when one day is offline?
 
 Suppose the coordinator retains the daily schedule counts, and one airport-day worker has yet to report its delay flags. To bound the month's longest streak, fill that day's known positions first with all on-time flags and then with all late flags. Changing any flag from on-time to late can only preserve or extend the longest streak, so both endpoints are attainable. A missing report for a nonempty day must retain its place between the surviving reports.
