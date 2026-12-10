@@ -15694,3 +15694,51 @@ for four in [winners[0], tied[0][0]]:
     survivors = [set.union(*(models[q] for q in four if q != p)) for p in four]
     assert len(set.intersection(*survivors)) == coverage_with_backup(four)[0]
 ```
+
+## Can a swapped pair of day flags reverse a streak alert?
+
+A coordinator asking for one flag per calendar day can receive the right month and the right number of flags in the wrong order. Using the pinned nycflights13 CSV, mark a day true when at least one flight from the airport has a blank arrival delay. Across 36 airport-months, independently swap each adjacent pair of days once. Of 1,059 possible swaps, 181 exchange different flags and 79 change the longest run of true days. At Newark, exchanging January 6 and 7 increases the longest streak from 24 to 25 days. An alert set at 25 would fire on the reordered reply. These counts enumerate hypothetical mistakes on the recorded data. They do not estimate how often workers make them.
+
+Use a distinct assignment ID for a different roster or snapshot. An echoed ID can detect a reply from another assignment. When a worker echoes the correct ID but misorders two flags inside the reply, reopening the underlying days can expose the error.
+
+Run with the pinned CSV path in the FLIGHTS_CSV environment variable.
+
+```python
+import csv
+import hashlib
+import os
+from collections import defaultdict
+from itertools import groupby
+from pathlib import Path
+
+path = Path(os.environ["FLIGHTS_CSV"])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+months = defaultdict(dict)
+with path.open(encoding="utf-8-sig", newline="") as source:
+    for flight in csv.DictReader(source):
+        days = months[flight["origin"], int(flight["month"])]
+        day = int(flight["day"])
+        days[day] = days.get(day, False) or flight["arr_delay"] == ""
+
+def longest(flags):
+    return max((sum(group) for value, group in groupby(flags) if value), default=0)
+
+trials = different = changed = 0
+for key, days in sorted(months.items()):
+    assert sorted(days) == list(range(1, len(days) + 1))
+    flags = [days[day] for day in sorted(days)]
+    original = longest(flags)
+    for i in range(len(flags) - 1):
+        trials += 1
+        if flags[i] == flags[i + 1]:
+            continue
+        different += 1
+        swapped = flags.copy()
+        swapped[i], swapped[i + 1] = swapped[i + 1], swapped[i]
+        observed = longest(swapped)
+        changed += observed != original
+        if key == ("EWR", 1) and i == 5:
+            assert (original, observed) == (24, 25)
+print(len(months), trials, different, changed)
+assert (len(months), trials, different, changed) == (36, 1059, 181, 79)
+```
