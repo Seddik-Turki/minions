@@ -74697,6 +74697,16 @@ On the same 26 upgrades, equal shares in path order sent 333 report copies acros
 
 Pip 23.3 to 24.0 shows the trade-off. Both equal-share layouts assigned 81 importers to every worker and sent 11 report copies. Keeping the eight groups intact gave loads of 312, 4, 4 and 4. If the job is to assess a shared edit once, a large group can be appropriate. If each importer requires its own inspection, keeping that group intact concentrates those inspections on a single worker.
 
+The worker body includes a packet-local table of changed paths and digests, followed by the grouped importer assignments. We serialized each of the four worker packets per upgrade as compact JSON plus LF, including packets for idle workers. Layouts with fewer report copies did not always send fewer bytes.
+
+| Four-worker layout | Total bytes over 26 upgrades | Largest single packet |
+| --- | ---: | ---: |
+| Equal shares in path order | 1,629,647 | 34,767 |
+| Whole report groups | 1,624,221 | 32,392 |
+| Equal shares in report order | 1,615,961 | 39,061 |
+
+Report order saved 13,686 bytes overall against path order with the same importer counts per worker, but increased the largest packet by 4,294 bytes. It sent fewer bytes on 15 upgrades, more on five, and the same on six. A coordinator with a per-worker body limit can compare the largest serialized packet before dispatch. These byte counts cover the worker payload alone.
+
 To export a custom assignment, save each worker's importer paths as a JSON array and use `--members-file FILE --shared-deltas --group-reports` with the same wheels and import options. On the 324-importer example, all four report-ordered exports reconstructed the original path and digest reports when decoded against their own local tables. Run the layout replay from the package root with the pinned wheel directory as its argument.
 
 ```python
@@ -74717,6 +74727,26 @@ def quarters(names):
     cuts = [i*q + min(i, r) for i in range(5)]
     return [names[a:b] for a, b in zip(cuts, cuts[1:])]
 
+import json
+from collections import defaultdict
+
+def worker_body(names, roster, table):
+    indices = {}
+    groups = defaultdict(list)
+    for name in sorted(names):
+        local = tuple(indices.setdefault(i, len(indices)) for i in roster[name])
+        groups[local].append(name)
+    packet = [[table[i] for i in indices], list(groups.items())]
+    body = (json.dumps(packet, separators=(",", ":")) + "\n").encode()
+    entries, bundles = json.loads(body)
+    restored = {member: [entries[i] for i in refs] for refs, members in bundles for member in members}
+    assert restored == {name: [list(table[i]) for i in roster[name]] for name in names}
+    return body
+
+bytes_sent = Counter()
+largest = Counter()
+paired = Counter()
+
 totals = Counter()
 excess = Counter()
 for before, after in zip(wheels, wheels[1:]):
@@ -74729,6 +74759,13 @@ for before, after in zip(wheels, wheels[1:]):
         min(whole, key=len).extend(group)
     layouts = {"byPath": quarters(sorted(roster)), "whole": whole,
                "byReport": quarters([name for group in ordered for name in group])}
+    sizes = {label: [len(worker_body(names, roster, table)) for names in shards]
+             for label, shards in layouts.items()}
+    for label, values in sizes.items():
+        bytes_sent[label] += sum(values)
+        largest[label] = max(largest[label], max(values))
+    delta = sum(sizes["byReport"]) - sum(sizes["byPath"])
+    paired["smaller" if delta < 0 else "larger" if delta > 0 else "equal"] += 1
     target = (len(roster) + 3) // 4
     for label, shards in layouts.items():
         assert sorted(name for shard in shards for name in shard) == sorted(roster)
@@ -74739,4 +74776,5 @@ for before, after in zip(wheels, wheels[1:]):
         if before.name.split("-")[1] == "23.3":
             print(label, copies, list(map(len, shards)))
 print(dict(totals), dict(excess))
+print(dict(bytes_sent), dict(largest), dict(paired))
 ```
