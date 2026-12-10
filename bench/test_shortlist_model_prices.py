@@ -19,6 +19,9 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(choose(rates, 1, 10), {"a", "b", "c"})
         self.assertEqual(choose(rates, 1, 1), {"a"})
         self.assertEqual(choose(rates, 2, 2), {"a", "b", "c"})
+        intervals = module["winning_intervals"](rates, 1, 10)
+        self.assertEqual(module["interval_rows"](intervals),
+                         [["a", "1", "2"], ["b", "2", "2"], ["c", "2", "10"]])
 
     def test_provider_scope_before_ranking_and_recovery(self):
         catalog = {p: {"models": {"M": {"tool_call": True, "cost": {"input": n, "output": n}}}}
@@ -35,6 +38,11 @@ class PriceTests(unittest.TestCase):
             self.assertEqual(result["offers"], [["primary", "1", "1"]])
             recovery = json.loads(subprocess.check_output(cli + scope + ["--single-provider-outage"]))
             self.assertEqual(recovery["offers"], [["backup", "2", "2"], ["primary", "1", "1"]])
+            self.assertNotIn("winningRatios", recovery)
+            explained = json.loads(subprocess.check_output(cli + scope + ["--single-provider-outage",
+                                                                           "--show-winning-ratios"]))
+            self.assertEqual(explained["winningRatios"], [["primary", "1", "10"]])
+            self.assertEqual(explained["winningRatiosAfterLoss"], {"primary": [["backup", "1", "10"]]})
             self.assertEqual(json.loads(subprocess.check_output(cli + ["--provider", "empty"]))["offers"], [])
             typo = subprocess.run(cli + ["--provider", "Primary"], capture_output=True)
             self.assertEqual(typo.returncode, 1)

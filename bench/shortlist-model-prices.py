@@ -28,8 +28,8 @@ def offers(catalog, key):
     return result
 
 
-def cheapest(rates, low, high):
-    selected = set()
+def winning_intervals(rates, low, high):
+    selected = {}
     for provider, (i, o) in rates.items():
         left, right = low, high
         for other_i, other_o in rates.values():
@@ -44,8 +44,16 @@ def cheapest(rates, low, high):
             if left > right:
                 break
         else:
-            selected.add(provider)
+            selected[provider] = (left, right)
     return selected
+
+
+def cheapest(rates, low, high):
+    return set(winning_intervals(rates, low, high))
+
+
+def interval_rows(intervals):
+    return [[p, *map(str, intervals[p])] for p in sorted(intervals)]
 
 
 def ratio(value):
@@ -65,6 +73,8 @@ def main():
                         help="restrict comparison to this exact catalog provider ID (repeatable)")
     parser.add_argument("--single-provider-outage", action="store_true",
                         help="also retain every cheapest offer after one provider ID disappears")
+    parser.add_argument("--show-winning-ratios", action="store_true",
+                        help="show inclusive ratio bounds for each cheapest provider")
     parser.add_argument("--expected-sha256", help="verify the source snapshot before reading offers")
     args = parser.parse_args()
     low, high = args.input_per_output
@@ -86,15 +96,24 @@ def main():
             prices = {p: pair for p, pair in prices.items() if p in providers}
             scope["providers"] = sorted(providers)
         rates = {p: tuple(map(Fraction, pair)) for p, pair in prices.items()}
-        normal = cheapest(rates, low, high)
+        normal = winning_intervals(rates, low, high)
         keep = set(normal)
+        details = {}
+        if args.show_winning_ratios:
+            details["winningRatios"] = interval_rows(normal)
         if args.single_provider_outage:
-            for lost in normal:
-                keep.update(cheapest({p: v for p, v in rates.items() if p != lost}, low, high))
+            if args.show_winning_ratios:
+                details["winningRatiosAfterLoss"] = {}
+            for lost in sorted(normal):
+                remaining = {p: v for p, v in rates.items() if p != lost}
+                fallback = winning_intervals(remaining, low, high)
+                keep.update(fallback)
+                if args.show_winning_ratios:
+                    details["winningRatiosAfterLoss"][lost] = interval_rows(fallback)
         print(json.dumps({"catalogSha256": digest, "model": args.model, **scope,
                           "inputPerOutput": [str(low), str(high)],
                           "singleProviderOutage": args.single_provider_outage, "pricedOffers": len(prices),
-                          "offers": [[p, *map(str, prices[p])] for p in sorted(keep)]}, separators=(",", ":")))
+                          "offers": [[p, *map(str, prices[p])] for p in sorted(keep)], **details}, separators=(",", ":")))
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 
