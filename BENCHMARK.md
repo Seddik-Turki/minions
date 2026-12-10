@@ -3811,7 +3811,10 @@ counter = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 function decodeGroups(ids, body) {
-  const [no, yes] = JSON.parse(body);
+  const lists = JSON.parse(body);
+  if (!Array.isArray(lists) || lists.length !== 2 || !lists.every(Array.isArray))
+    throw Error('expected two ID lists');
+  const [no, yes] = lists;
   const remaining = new Set(ids);
   const decoded = new Map();
   for (const [flag, list] of [[false, no], [true, yes]]) {
@@ -3824,6 +3827,9 @@ function decodeGroups(ids, body) {
   return decoded;
 }
 const assert = require('node:assert/strict');
+for (const bad of [[[10], [20], [999]], [[10, 20]], ["", [10, 20]], null])
+  assert.throws(() => decodeGroups([10, 20], JSON.stringify(bad)), /expected two ID lists/);
+assert.deepEqual([...decodeGroups([10, 20], '[[20,10],[]]').values()], [false, false]);
 assert.throws(() => decodeGroups([10, 20], '[[10],[]]'), /missing ID/);
 assert.throws(() => decodeGroups([10, 20], '[[10],[10]]'), /repeated ID/);
 assert.throws(() => decodeGroups([10, 20], '[[10],[30]]'), /unexpected/);
