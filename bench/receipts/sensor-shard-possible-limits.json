@@ -1,0 +1,38 @@
+{
+  "task": "Read the entire terminal. Each ticket was outside the other shards' range. Use only the returning shard's limits for the same feature AND side. If the limit is absent return missing. Treat the matching limits as the complete set of possible values. For each possible limit, retain only if strictly below a low limit or strictly above a high limit; else clear. If all possible values give the same verdict return it; if the verdict depends on which value is true return conflict. Return one line per ticket: ID verdict followed by terminal:N citations for the ticket and every matching limit row. For a missing limit cite the ticket only.",
+  "terminalOutput": "ticket feature side value\nA 17 low -0.25\nB 17 low -0.26\nC 31 high 1.04\nD 31 high 1.00\nE 17 high 0.50\nreturning shard limits: feature side value\n31 high 1.00\n17 low -0.25\n31 high 1.06\n31 low 0.50",
+  "expected": [
+    "A clear terminal:2 terminal:9",
+    "B retain terminal:3 terminal:9",
+    "C conflict terminal:4 terminal:8 terminal:10",
+    "D clear terminal:5 terminal:8 terminal:10",
+    "E missing terminal:6"
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "A clear terminal:2 terminal:9  \nB keep terminal:3 terminal:9  \nC conflict terminal:4 terminal:8 terminal:10  \nD clear terminal:5 terminal:8 terminal:10  \nE missing terminal:6",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 1002,
+      "outputTokens": 1024,
+      "usageComplete": true
+    }
+  ],
+  "scores": {
+    "tickets": 5,
+    "semanticVerdicts": 5,
+    "exactVerdicts": 4,
+    "correctCitations": 11
+  },
+  "review": "incorrect",
+  "reviewReason": "B used keep instead of the requested retain label."
+}

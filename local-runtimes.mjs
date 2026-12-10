@@ -61,8 +61,16 @@ export async function listLocalEntries(id, signal) {
   catch (error) {
     if (signal?.aborted || /must be a plain|not a valid URL/.test(error.message)) throw error;
     if (timedOut(error)) throw Error(runtime.label + ' did not answer the model list request in time.');
-    throw Error(id === 'ollama' ? 'Start Ollama and install a tool-capable model, then retry.'
-      : runtime.label + ' is not reachable at ' + localBase(id) + '. Start it, then retry.');
+    const startHint = {
+      ollama: 'Start Ollama (or run ollama serve) and retry.',
+      lmstudio: 'Start the local server in LM Studio with a tool-capable model loaded and retry.',
+      llamacpp: 'Start llama-server with a tool-capable model and retry.'
+    }[id];
+    const portHint = runtime.urlEnv
+      ? ' If the server uses another local port, set ' + runtime.urlEnv + ' to its loopback origin.'
+      : '';
+    throw Error(runtime.label + ' is not reachable at ' + localBase(id) +
+      '. ' + startHint + portHint + ' Tool setup: ' + runtime.docs);
   }
   if (!result.ok) throw Error(runtime.label + (id === 'ollama' ? ' inventory' : ' model list') + ' returned HTTP ' + result.status);
   if (id === 'ollama') return (await readOllamaInventory({json: async () => result.body})).map(({name, size}) => ({name, size}));
@@ -75,11 +83,15 @@ export async function listLocalModels(id, signal) {
 }
 // Cheap per-round check that the selected model is still served by the runtime.
 export const localProbeMs = probeMs;
-export async function inspectLocalRuntimeModel(id, model, signal) {
+export function validLocalModelId(model) {
+  return typeof model === 'string' && modelName.test(model);
+}
+export async function inspectLocalRuntimeModel(id, model, signal, listedNames) {
   if (id === 'ollama') return inspectOllamaModel(model, signal);
   const runtime = localRuntimes[id];
-  if (typeof model !== 'string' || !modelName.test(model)) throw Error('Select a ' + runtime.label + ' model ID from its model list.');
-  if (!(await listLocalModels(id, signal)).includes(model)) throw Error(runtime.label + ' does not list model ' + model + '.');
+  if (!validLocalModelId(model)) throw Error('Select a ' + runtime.label + ' model ID from its model list.');
+  const listed = listedNames ? listedNames.has(model) : (await listLocalModels(id, signal)).includes(model);
+  if (!listed) throw Error(runtime.label + ' does not list model ' + model + '.');
   return ['text', 'code', 'tools'];
 }
 const probeTool = {type:'function', function:{name:'record_marker', description:'Record the marker value.',
@@ -101,10 +113,14 @@ export async function probeToolUse(id, model, signal) {
   if (!result.ok) throw Error(runtime.label + ' rejected the tool-use probe with HTTP ' + result.status +
     (id === 'llamacpp' ? '. Start llama-server with a chat template that supports tools (--jinja).' : '.'));
   const call = result.body?.choices?.[0]?.message?.tool_calls?.[0]?.function;
-  let args = call?.arguments;
-  if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = null; } }
-  if (call?.name !== 'record_marker' || args?.value !== marker)
-    throw Error('Model ' + model + ' on ' + runtime.label + ' did not make the requested tool call.');
+  const source = 'Model ' + model + ' on ' + runtime.label;
+  if (call?.name !== 'record_marker') throw Error(source + ' did not make the requested tool call.');
+  let args = call.arguments;
+  if (typeof args === 'string') {
+    try { args = JSON.parse(args); }
+    catch { throw Error(source + ' called record_marker with invalid JSON arguments.'); }
+  }
+  if (args?.value !== marker) throw Error(source + ' called record_marker without the expected marker value.');
 }
 // Verify a selection: reachable, listed, and able to call tools. Returns the capabilities Minions may claim.
 export async function connectLocalRuntime(id, model, signal) {

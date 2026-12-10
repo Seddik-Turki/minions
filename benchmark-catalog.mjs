@@ -11,7 +11,8 @@ const replayPrefix=benchmarkUri+'/replays/';
 const replayFiles=new Map(packageFiles.filter(file=>/^bench\/[\w.-]+\.(?:mjs|py|ps1|sql)$/.test(file))
   .map(file=>[replayPrefix+file.slice('bench/'.length),file]));
 const sourcePrefix=benchmarkUri+'/sources/';
-const sourceFiles=new Map(packageFiles.filter(file=>/^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
+const quotaSources=new Set(['bench/fixtures/provider-sources/mnfst.data.json','bench/fixtures/provider-sources/sources.json']);
+const sourceFiles=new Map(packageFiles.filter(file=>quotaSources.has(file) || /^bench\/fixtures\/[\w.-]+\.(?:mjs|txt|xml)$/.test(file) ||
   /^demo\/[\w.-]+\.(?:log|cjs|xml)$/.test(file) || file==='scripts/Summarize-Benchmark.mjs').map(file=>[sourcePrefix+encodeURIComponent(file),file]));
 const artifactUris=new Map([...replayFiles,...receiptFiles,...sourceFiles].map(([uri,path])=>[path,uri]));
 export async function benchmarkSourceLine(uri) {
@@ -206,7 +207,8 @@ export function findBenchmarks(sections, phrase) {
 
 const questionWords=new Set('a an the did do does is are was were has have how why when what which can could should my our we i to for of in on at get got and or it this that'.split(' '));
 export function suggestBenchmarks(sections,question,{requireReceipts=false,requireReplays=false}={}) {
-  const terms=question.toLowerCase().normalize('NFC').match(benchmarkWords);
+  const phrase=question.trim().toLowerCase().normalize('NFC');
+  const terms=phrase.match(benchmarkWords);
   if(!terms || question.length>512) throw Error('Expected a question of up to 512 characters.');
   const words=[...new Set(terms)].filter(word=>!questionWords.has(word));
   const scores=new Map();
@@ -222,7 +224,8 @@ export function suggestBenchmarks(sections,question,{requireReceipts=false,requi
     }
   }
   return [...scores.values()].filter(row=>(!requireReceipts || row.receiptCount>0) && (!requireReplays || row.replayCount>0))
-    .sort((a,b)=>b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
+    .sort((a,b)=>Number(b.title.toLowerCase().normalize('NFC')===phrase)-Number(a.title.toLowerCase().normalize('NFC')===phrase)
+      || b.score-a.score || a.uri.localeCompare(b.uri)).slice(0,5)
     .map(({uri,title,matched,resourceBytes,receiptCount,replayCount,overview})=>({
       uri,title,matched,resourceBytes,receiptCount,replayCount,...(overview ? {overview} : {})
     }));

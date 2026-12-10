@@ -1,0 +1,53 @@
+{
+  "task": "For tickets T1 and T2, decide if the flight arrived strictly less than 15 minutes late. Match day, carrier, flight and origin. Give the matching record ID, on_time/late/unknown, and a terminal:N citation for the matched schedule row per ticket. A blank delay is unknown.",
+  "terminalOutput": "schedule: record,day,carrier,flight,origin,destination,arrivalDelayMinutes\nR11,Monday,FX,17,North,West,13\nR22,Monday,FX,17,South,East,\ntickets: ticket,day,carrier,flight,origin\nT1,Monday,FX,17,South\nT2,Monday,FX,17,North",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "T1 → R22 unknown terminal:3  \nT2 → R11 on_time terminal:2",
+  "attempts": [
+    {
+      "platform": "opencode",
+      "route": "sidekick-oc-nemotron",
+      "model": "opencode/nemotron-3.5-lightning-free",
+      "reason": "rate_limited",
+      "requests": 1,
+      "inputTokens": 7439,
+      "outputTokens": 28,
+      "usageComplete": true,
+      "tools": [],
+      "openCodeReportedCost": 0
+    },
+    {
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 855,
+      "outputTokens": 356,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "review": {
+    "verdict": "accepted",
+    "expected": [
+      {
+        "ticket": "T1",
+        "record": "R22",
+        "outcome": "unknown",
+        "line": 3
+      },
+      {
+        "ticket": "T2",
+        "record": "R11",
+        "outcome": "on_time",
+        "line": 2
+      }
+    ]
+  }
+}

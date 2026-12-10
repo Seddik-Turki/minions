@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 from itertools import combinations
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -1862,13 +1863,20 @@ def packet_bytes(packet, *, compact=False):
     return (text + "\n").encode("utf-8")
 
 
-def bounded_batches(papers, limit, *, include_framing=False, compact=False):
+def bounded_batches(papers, limit, *, include_framing=False, compact=False, include_digest=False):
     size_field = "packetBytes" if include_framing else "sourceBytes"
     def size_of(group):
         packet = merge_handoffs(group)
         if include_framing:
             return len(packet_bytes(packet, compact=compact))
         return sum(len(row["text"].encode("utf-8")) for row in packet["passages"])
+
+    def batch_record(paper_id, group, used):
+        row = {"paper": paper_id, "questionIds": [h["questionId"] for h in group], size_field: used}
+        if include_digest:
+            payload = packet_bytes(merge_handoffs(group), compact=compact)
+            row["packetSha256"] = hashlib.sha256(payload).hexdigest()
+        return row
 
     batches, oversized = [], []
     for paper_id, paper in papers.items():
@@ -1878,7 +1886,7 @@ def bounded_batches(papers, limit, *, include_framing=False, compact=False):
             candidate = group + [handoff]
             size = size_of(candidate)
             if size > limit and group:
-                batches.append({"paper": paper_id, "questionIds": [h["questionId"] for h in group], size_field: used})
+                batches.append(batch_record(paper_id, group, used))
                 group = []
                 candidate = [handoff]
                 size = size_of(candidate)
@@ -1887,10 +1895,21 @@ def bounded_batches(papers, limit, *, include_framing=False, compact=False):
             else:
                 group, used = candidate, size
         if group:
-            batches.append({"paper": paper_id, "questionIds": [h["questionId"] for h in group], size_field: used})
+            batches.append(batch_record(paper_id, group, used))
     return {"maxPacketBytes" if include_framing else "maxSourceBytes": limit,
             "assignedQuestions": sum(len(b["questionIds"]) for b in batches),
             "batches": batches, "oversized": oversized}
+
+
+def mark_previous_assignments(plan, previous):
+    by_assignment = {
+        (batch["paper"], tuple(batch["questionIds"])): number
+        for number, batch in enumerate(previous["batches"], 1)
+    }
+    for batch in plan["batches"]:
+        key = (batch["paper"], tuple(batch["questionIds"]))
+        batch["previousBatchNumber"] = by_assignment.get(key)
+    plan["previousMaxPacketBytes"] = previous["maxPacketBytes"]
 
 
 def batch_evidence_coverage(papers, plan):
@@ -2129,8 +2148,15 @@ if __name__ == "__main__":
                         help="classify a citation within the selected --batch-packet; repeat for an ordered list of results")
     parser.add_argument("--compact-packet", action="store_true", help="omit formatting whitespace in the planned or exported JSON packet")
     parser.add_argument("--batch-evidence-coverage", action="store_true", help="score admitted questions against annotated evidence after planning")
+    parser.add_argument("--packet-sha256", action="store_true",
+                        help="include SHA-256 of each assigned batch's exported JSON bytes including the final LF")
+    parser.add_argument("--previous-batch-json-byte-limit", type=int, metavar="BYTES",
+                        help="compare with a prior budget on the same archive and packet format; "
+                             "mark each current assignment with the matching one-based previous batch number or null")
     parser.add_argument("--batch-json-byte-limit", type=int, metavar="BYTES", help="plan batches under the complete exported JSON byte limit")
     parser.add_argument("--batch-byte-limit", type=int, metavar="BYTES", help="plan consecutive same-paper batches under a UTF-8 passage-text budget")
+    parser.add_argument("--expected-packet-sha256", metavar="HEX",
+                        help="export only if the packet bytes match the planned SHA-256; mismatch exits 3")
     parser.add_argument("--packet-file", type=Path, metavar="PATH", help="write the exported batch bytes directly to a new file")
     parser.add_argument("--batch-packet", nargs="+", metavar="ID",
                         help="export one planned batch: PAPER_ID followed by its QUESTION_IDs in order")
@@ -2155,7 +2181,7 @@ if __name__ == "__main__":
     parser.add_argument("--review-question", action="append", metavar="ID", help="Limit a review passage packet to this assigned question; repeat for multiple IDs")
     parser.add_argument("--formula-marker-coverage", action="store_true", help="Count questions with formula placeholders in answerable reference evidence")
     parser.add_argument("--word-boundaries", action="store_true",
-                        help="with --check-quote, also test whether word-character ends meet Unicode word boundaries")
+                        help="check literal Unicode word boundaries for --check-quote or --locate-quote (including --also-contains)")
     parser.add_argument("--require-distinct-quote", action="store_true",
                         help="with --check-quote, list matching assigned IDs and exit 3 unless only the cited ID matches")
     parser.add_argument("--require-quote-match", action="store_true",
@@ -2196,6 +2222,10 @@ if __name__ == "__main__":
                         help="with --locate-quote, match the complete body paragraph including whitespace")
     parser.add_argument("--require-unique-paragraph", action="store_true",
                         help="with a quote or title lookup, print its usual result and exit 3 unless exactly one paragraph matches in scope")
+    parser.add_argument("--literal-opening", action="store_true",
+                        help="locate an exact character prefix of a body paragraph, preserving case and whitespace")
+    parser.add_argument("--literal-ending", metavar="TEXT",
+                        help="with --literal-opening, also require a disjoint exact suffix in the same paragraph")
     parser.add_argument("--paragraph-opening", action="store_true",
                         help="with quote lookup, match the first excerpt at the start of the paragraph after whitespace normalization")
     parser.add_argument("--at-coordinate", metavar="SnPm",
@@ -2262,10 +2292,18 @@ if __name__ == "__main__":
         parser.error("--require-distinct-quote requires --check-quote")
     if args.require_quote_match and args.check_quote is None:
         parser.error("--require-quote-match requires --check-quote")
-    if args.word_boundaries and args.check_quote is None:
-        parser.error("--word-boundaries requires --check-quote")
+    if args.word_boundaries and args.check_quote is None and args.locate_quote is None:
+        parser.error("--word-boundaries requires --check-quote or --locate-quote")
+    if args.word_boundaries and args.locate_quote is not None and (
+            args.exact_paragraph or args.paragraph_opening or args.followed_by is not None):
+        parser.error("--word-boundaries archive lookup supports unordered excerpts without an opening or exact-paragraph filter")
     if args.check_quote is not None and (args.cited_passage is None or not args.check_quote.strip()):
         parser.error("--check-quote requires --cited-passage and a nonblank excerpt")
+    if args.literal_ending is not None and (not args.literal_opening or not args.literal_ending):
+        parser.error("--literal-ending requires --literal-opening and a nonempty suffix")
+    if args.literal_opening and (args.locate_quote is None or args.paragraph_opening or args.exact_paragraph or
+                                 args.word_boundaries or args.also_contains is not None or args.followed_by is not None):
+        parser.error("--literal-opening requires a single quote lookup without other match modes")
     if args.paragraph_opening and (args.locate_quote is None or args.exact_paragraph):
         parser.error("--paragraph-opening requires quote lookup and cannot be combined with --exact-paragraph")
     if args.exact_paragraph and (args.locate_quote is None or args.also_contains is not None or args.followed_by is not None):
@@ -2298,12 +2336,24 @@ if __name__ == "__main__":
         parser.error("--batch-byte-limit must be nonnegative")
     if args.batch_evidence_coverage and args.batch_byte_limit is None and args.batch_json_byte_limit is None:
         parser.error("--batch-evidence-coverage requires a batch byte limit")
+    if args.expected_packet_sha256 is not None:
+        if not args.batch_packet or args.check_citation:
+            parser.error("--expected-packet-sha256 requires --batch-packet without --check-citation")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expected_packet_sha256):
+            parser.error("--expected-packet-sha256 requires 64 hexadecimal digits")
     if args.packet_file is not None and (not args.batch_packet or args.check_citation):
         parser.error("--packet-file requires --batch-packet without --check-citation")
     if args.check_citation and not args.batch_packet:
         parser.error("--check-citation requires --batch-packet")
+    if args.previous_batch_json_byte_limit is not None:
+        if args.batch_json_byte_limit is None:
+            parser.error("--previous-batch-json-byte-limit requires --batch-json-byte-limit")
+        if args.previous_batch_json_byte_limit < 0:
+            parser.error("--previous-batch-json-byte-limit must be nonnegative")
     if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
+    if args.packet_sha256 and args.batch_json_byte_limit is None:
+        parser.error("--packet-sha256 requires --batch-json-byte-limit")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
     if args.check_answer_caption and not args.check_answer_span:
@@ -2495,6 +2545,10 @@ if __name__ == "__main__":
                 checks = [batch_citation_scope(result, question, passage) for question, passage in args.check_citation]
                 result = checks[0] if len(checks) == 1 else checks
             payload = packet_bytes(result, compact=args.compact_packet)
+            if args.expected_packet_sha256 is not None:
+                actual = hashlib.sha256(payload).hexdigest()
+                if actual != args.expected_packet_sha256.lower():
+                    parser.exit(3, f"Packet SHA-256 mismatch: expected {args.expected_packet_sha256}, got {actual}\n")
             if args.packet_file is None:
                 sys.stdout.buffer.write(payload)
             else:
@@ -2506,7 +2560,12 @@ if __name__ == "__main__":
     elif args.batch_sizes or args.batch_byte_limit is not None or args.batch_json_byte_limit is not None:
         try:
             if args.batch_json_byte_limit is not None:
-                result = bounded_batches(papers, args.batch_json_byte_limit, include_framing=True, compact=args.compact_packet)
+                result = bounded_batches(papers, args.batch_json_byte_limit, include_framing=True,
+                                         compact=args.compact_packet, include_digest=args.packet_sha256)
+                if args.previous_batch_json_byte_limit is not None:
+                    previous = bounded_batches(papers, args.previous_batch_json_byte_limit,
+                                               include_framing=True, compact=args.compact_packet)
+                    mark_previous_assignments(result, previous)
                 if args.compact_packet:
                     result["packetFormat"] = "compact"
             else:
@@ -2580,11 +2639,27 @@ if __name__ == "__main__":
         if args.exact_paragraph:
             matches = (f"{pid}/{position}" for pid in scope
                        for position, text in body_passages(papers[pid], args.at_coordinate) if text == quote)
+        elif args.literal_opening:
+            ending = args.literal_ending or ""
+            minimum_length = len(quote) + len(ending)
+            matches = (f"{pid}/{position}" for pid in scope
+                       for position, text in body_passages(papers[pid], args.at_coordinate)
+                       if len(text) >= minimum_length and text.startswith(quote) and text.endswith(ending))
+        elif args.word_boundaries:
+            matches = (f"{pid}/{position}" for pid in scope
+                       for position, text in body_passages(papers[pid], args.at_coordinate)
+                       if word_bounded_quote(text, quote) and (args.also_contains is None or word_bounded_quote(text, args.also_contains)))
         else:
             matches = (f"{pid}/{position}" for pid in scope
                        for position in quote_locations(quote_body(papers[pid], args.at_coordinate), words, second_words, ordered=args.followed_by is not None,
                                                        max_gap_words=args.max_gap_words, opening_only=args.paragraph_opening))
         result = {"papersChecked": len(scope)}
+        if args.literal_opening:
+            result["literalOpening"] = True
+            if args.literal_ending is not None:
+                result["literalEnding"] = args.literal_ending
+        if args.word_boundaries:
+            result["wordBoundaries"] = True
         if args.paragraph_opening:
             result["paragraphOpening"] = True
         if args.at_coordinate is not None:

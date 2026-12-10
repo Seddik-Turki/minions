@@ -1,0 +1,161 @@
+{
+  "task": "Read the packet of [release, [[archive member, first line, text], ...]] records with read_file. Which function reached from pip's main() added an interpreter-selection behavior in 22.3? Identify the option, the guard against reinvocation, and how the child's exit status reaches the caller. Cite the 22.3 archive member and original line number for each finding. Stay under 150 words.",
+  "packetStudy": "Can a worker inspect a changed helper within a 4,096-token source allowance?",
+  "releasePair": [
+    "22.2",
+    "22.3"
+  ],
+  "concurrent": true,
+  "runs": [
+    {
+      "format": "full",
+      "delegationId": "1a54b61b-74d8-4319-89ef-3330d0b4077a",
+      "name": "sidekick",
+      "status": "unavailable",
+      "reasonCode": "routes_exhausted",
+      "reason": "Pinned route groq failed: Provider HTTP 400",
+      "attemptReason": "request_rejected",
+      "onlyRoute": "groq",
+      "attempts": [
+        {
+          "delegationId": "1a54b61b-74d8-4319-89ef-3330d0b4077a",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 7,
+          "inputTokens": 6994,
+          "outputTokens": 613,
+          "usageComplete": false,
+          "tools": [
+            "overview",
+            "search_text",
+            "search_text",
+            "search_text"
+          ],
+          "httpAttempts": 8,
+          "rateLimits": {
+            "observedAt": "2026-12-08T17:38:50.698Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 992,
+              "resetAt": "2026-12-08T17:50:21.898Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 173,
+              "resetAt": "2026-12-08T17:39:49.400Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "failedToolCalls": 3,
+          "failedRound": 8,
+          "providerCode": "tool_use_failed",
+          "error": "Provider HTTP 400",
+          "reason": "request_rejected",
+          "elapsedMs": 5558
+        }
+      ],
+      "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+      "turn": 1
+    },
+    {
+      "format": "focused",
+      "delegationId": "517e00fb-5ae4-4bca-b8cd-6524754b4f9d",
+      "name": "sidekick",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "reason": "1 eligible route(s) are cooling down; 0 cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.",
+      "onlyRoute": "groq",
+      "retryAt": "2026-12-08T17:39:04.397Z",
+      "retryAtRoute": "groq",
+      "retryAtBasis": "retry-after",
+      "attempts": [
+        {
+          "delegationId": "517e00fb-5ae4-4bca-b8cd-6524754b4f9d",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "usageComplete": false,
+          "tools": [],
+          "httpAttempts": 1,
+          "rateLimits": {
+            "observedAt": "2026-12-08T17:38:50.603Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 992,
+              "resetAt": "2026-12-08T17:50:21.803Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 229,
+              "resetAt": "2026-12-08T17:39:48.885Z"
+            }
+          },
+          "failedRound": 1,
+          "error": "Provider HTTP 429",
+          "reason": "rate_limited",
+          "cooldown": 1796751531604,
+          "cooldownBasis": "retry-after",
+          "cooldownObservedAt": 1796751530604,
+          "providerDeadline": true,
+          "elapsedMs": 178
+        },
+        {
+          "delegationId": "517e00fb-5ae4-4bca-b8cd-6524754b4f9d",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 1,
+          "inputTokens": 274,
+          "outputTokens": 41,
+          "usageComplete": false,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "rateLimits": {
+            "observedAt": "2026-12-08T17:38:52.397Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 991,
+              "resetAt": "2026-12-08T17:51:49.996Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 153,
+              "resetAt": "2026-12-08T17:39:51.249Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "failedRound": 2,
+          "error": "Provider HTTP 429",
+          "reason": "rate_limited",
+          "cooldown": 1796751544397,
+          "cooldownBasis": "retry-after",
+          "cooldownObservedAt": 1796751532397,
+          "providerDeadline": true,
+          "elapsedMs": 527
+        }
+      ],
+      "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+      "turn": 1
+    }
+  ],
+  "outcome": "Both unavailable. No answers to grade; usage incomplete."
+}

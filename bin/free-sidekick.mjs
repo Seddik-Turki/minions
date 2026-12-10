@@ -18,9 +18,9 @@ import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import './network-defaults.mjs';
+import {ignoredAddressTimeoutOverride} from './network-defaults.mjs';
 import {getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
-import {historyPath} from './history.mjs';
+import {historyPath,utcTimestamp} from './history.mjs';
 import {parseEnv} from 'node:util';
 import {localRuntimes, localRuntimeIds, localEnvNames, isLocalRuntime} from '../local-runtimes.mjs';
 
@@ -101,6 +101,15 @@ function tokenBudgetOptions(options) {
   return budgets;
 }
 
+function boundedReadWriter(limit) {
+  if (limit !== undefined && (typeof limit !== 'string' || !/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))))
+    fail('--max-bytes requires a nonnegative safe integer');
+  return (body, hint = '') => {
+    const bytes = Buffer.byteLength(body);
+    if (limit !== undefined && bytes > Number(limit)) fail('Read requires '+bytes+' bytes (limit '+limit+')'+hint);
+    process.stdout.write(body);
+  };
+}
 function fail(message) { console.error('free-sidekick: ' + message); process.exit(1); }
 function atomicWrite(file, text, mode) {
   mkdirSync(path.dirname(file), {recursive: true});
@@ -123,6 +132,10 @@ function antigravityPreference(workspace) {
   const key = createHash('sha256').update(identity).digest('hex');
   return path.join(os.homedir(), '.free-sidekick', 'workspaces', key, 'antigravity');
 }
+function emptyLocalInventory(runtime) {
+  return runtime.label + ' is reachable but lists no models. Load a tool-capable model and retry. Tool setup: ' + runtime.docs;
+}
+
 function workspaceFrom(options, missingMessage) {
   const dir = options.workspace || process.env.SIDEKICK_ROOT || process.env.CLAUDE_PROJECT_DIR || process.cwd();
   if (typeof dir !== 'string') fail('--workspace requires a directory path.');
@@ -776,10 +789,14 @@ async function openCodeState() {
 function setupLauncher() {
   let script = path.relative(process.cwd(), path.join(packageRoot, 'bin', 'free-sidekick.mjs')).split(path.sep).join('/');
   if (script.startsWith('-')) script = './' + script;
-  if (/^[a-z0-9_./:-]+$/i.test(script)) return 'node ' + script;
+  return 'node ' + shellArgument(script);
+}
+
+function shellArgument(script) {
+  if (/^[a-z0-9_./:-]+$/i.test(script)) return script;
   // Windows instructions target PowerShell. POSIX shells require closing the single-quoted argument to insert an apostrophe.
   const literal = isWindows ? script.replace(/['\u2018\u2019\u201a\u201b]/g, ch => "'" + ch) : script.replaceAll("'", "'\\''");
-  return "node '" + literal + "'";
+  return "'" + literal + "'";
 }
 
 function keySetupCommand(provider, launcher, needsAccount) {
@@ -804,6 +821,8 @@ async function doctor(options) {
   line(null, `Minions running doctor: v${version} at ${packageRoot}${revision ? ' (checkout HEAD ' + revision + ')' : ''}`);
   line(major >= 22, `Node.js ${process.versions.node}${major >= 22 ? '' : ' (22 or newer required)'}`);
   line(null, `CLI address selection timeout: ${getDefaultAutoSelectFamilyAttemptTimeout()} ms per attempt`);
+  if (ignoredAddressTimeoutOverride)
+    line(null, 'Ignored SIDEKICK_CONNECT_ATTEMPT_MS. Set an integer from 10 to 2147483647 milliseconds to override the timeout.');
   const retiredSources = [];
   const savedFile = isWindows ? path.join(windowsKeyDir(), 'Mistral.dpapi') : posixKeyFile();
   if (isWindows) {
@@ -818,7 +837,13 @@ async function doctor(options) {
   if (retiredSources.length) {
     line(null, 'Direct Codestral routing was retired. Minions ignores the Mistral credential in ' + retiredSources.join(', ') + '.');
   }
+  // Quote the path for PowerShell on Windows and a POSIX shell elsewhere.
+  const quotePath = value => "'" + (isWindows ? value.replace(/['\u2018-\u201b]/g, ch => ch + ch)
+    : value.replaceAll("'", "'\\''")) + "'";
+  const projectArg = ' --workspace ' + quotePath(workspace);
   const keyLauncher = setupLauncher();
+  const workspaceArg = workspace === process.cwd() ? '' : projectArg;
+  const connectOpenCode = keyLauncher + ' connect opencode' + workspaceArg;
   if (keyLauncher === 'node bin/free-sidekick.mjs' &&
       keyed.some(p => !process.env[p.keyEnv] || (p.accountEnv && !process.env[p.accountEnv]))) {
     line(null, 'Run the provider setup commands below from this directory.');
@@ -853,7 +878,7 @@ async function doctor(options) {
   const {capabilityReport, localSetupErrors} = await import(pathToFileURL(path.join(packageRoot, 'worker.mjs')).href);
   const report = await capabilityReport({view: 'summary'});
   if (openCode === 'disabled') line(null, 'OpenCode CLI worker off (SIDEKICK_OPENCODE_CLI=0); remove that setting to use its keyless free models');
-  else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run connect opencode');
+  else if (openCode === 'missing') line(null, 'OpenCode CLI not found: install it for keyless free models, then run ' + connectOpenCode);
   else {
     const openCodeRoutes = report.providers.find(p => p.provider === 'opencode')?.models ?? [];
     if (!openCodeRoutes.length) {
@@ -862,7 +887,7 @@ async function doctor(options) {
       line(false, 'OpenCode CLI found, but Minions will not use it: ' + (reason || 'no enabled OpenCode routes'));
     } else if (!openCodeRoutes.some(m => m.status === 'ready_to_try'))
       line(false, 'OpenCode CLI found, but no OpenCode route is ready to try (see the routes below)');
-    else line(true, 'OpenCode CLI found: keyless free models (run connect opencode to verify)');
+    else line(true, 'OpenCode CLI found: keyless free models (run ' + connectOpenCode + ' to verify)');
   }
   for (const [id, reason] of Object.entries(localSetupErrors)) line(false, `Local ${localRuntimes[id].label} worker: ${reason}`);
   line(report.readyRoutes > 0, `${report.enabledRoutes} free model route(s) enabled, ${report.readyRoutes} ready to try across ${report.configuredProviders} configured provider(s)`);
@@ -941,29 +966,29 @@ async function doctor(options) {
       console.log('     (Leave out --fallback to keep the saved fallback choice.)');
     }
   };
-  // Quote the path for PowerShell on Windows and a POSIX shell elsewhere.
-  const quotePath = value => "'" + (isWindows ? value.replace(/['\u2018-\u201b]/g, ch => ch + ch)
-    : value.replaceAll("'", "'\\''")) + "'";
   const launcher = (isWindows ? '& ' : '') + quotePath(process.execPath) + ' ' + quotePath(binPath);
   const installer = launcher + ' install';
-  const projectArg = ' --workspace ' + quotePath(workspace);
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
   else showRegistration('Claude Code project registration (.mcp.json)', claude, installer + ' --host claude' + projectArg,
     path.join(workspace,'.claude','commands','sidekick-usage.md'), 'Claude project /sidekick-usage');
+  if (claude.state === 'verified')
+    console.log('     To check host access, open this project in Claude Code. If free-sidekick is pending approval, review its MCP entry there.');
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
   showRegistration('Codex project registration (.codex/config.toml)', codexProject, installer + ' --host codex' + projectArg,
     path.join(workspace,'.agents','skills','sidekick-usage','SKILL.md'), 'Codex project $sidekick-usage');
+  if (codexProject.state === 'verified')
+    console.log('     To check host access, open this project in Codex, review any project trust prompt, and look for the delegate tool in that session.');
   showRegistration(`Codex user registration (${codexUserFile})`, codexUser, installer + ' --scope user --host codex',
     path.join(path.dirname(codexUserFile),'skills','sidekick-usage','SKILL.md'), 'Codex user $sidekick-usage');
   if (['verified','stale'].includes(codexProject.state) && codexUser.state !== 'absent')
     console.log('     In a trusted Codex project, its project registration takes precedence over the user registration.');
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
     line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
-  console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');
+  console.log('\nRun `' + keyLauncher + ' probe <route>' + workspaceArg + '` for a live tool-use check (uses provider quota).');
 }
 
 // ---------- Entry ----------
@@ -988,24 +1013,29 @@ Commands:
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   skills status [--workspace DIR] [--host codex|claude]  Compare project skill files without writing
   runtime [--fingerprint | --compare HOST_JSON|-]  Print a benchmark fingerprint, file hashes or a host comparison
-  reference search <words> | find [--] <phrase> | read <uri>  Look up installed workflow guidance offline
+  reference search <words> | find [--] <phrase> | read <uri> [--max-bytes N]  Look up installed workflow guidance offline
   benchmarks suggest <question> [--receipts | --replays]                 Suggest up to five topics and show matching terms
   benchmarks search <words> [--page N] [--whole-words]  Find studies by substring or whole-word matches
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
-  benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri> [--overview | --receipts | --replays]  Read a study by URI or BENCHMARK.md#anchor
+  benchmarks receipt <path-or-uri> --fields /pointer /pointer ... [--max-bytes N]  Return an ordered array of values
+  benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts] [--max-bytes N]  Inspect packaged JSON evidence
+  benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]  Read a study within a UTF-8 output budget
   benchmarks read <readme-uri|manual-uri|source-uri>  Read packaged guidance or source evidence
+  usage compare PAIRED-SUMMARIES.json  Compare reported host and worker tokens for two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
   usage --provider ID [--since PERIOD]  Selected provider model rows as JSON
   feedback preview|submit|record               Draft a sanitized GitHub issue, then file it only with the user's consent token
   captures list [--workspace DIR] [--limit N] [--before ID]  List saved command captures, newest first (default 20,
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures show <id> [--workspace DIR]         Show retained stream paths and byte counts for one capture
-  captures count <id> <stdout|stderr> --text=LITERAL [--locations] [--workspace DIR]  Count matching records and occurrences locally
+  captures count <id> <stdout|stderr> --text=LITERAL [--locations] [--first-line] [--workspace DIR]  Count matching records and occurrences locally
   captures line <id> <stdout|stderr> <number> [--context 0..3] [--workspace DIR]  Read a numbered record as JSON
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
   discover openrouter [--model ID] [--compare] [--summary] [--prompt-tokens N --output-tokens N]   Check published free endpoint metadata
+  capabilities qualify-logs PROVIDER MODEL REQUIRED [--require-pass] [--since UTC] [--workspace DIR]   Check required passes per answer position (1-4)
+  capabilities compare-logs PROVIDER MODEL PROVIDER MODEL [--since UTC] [--workspace DIR]   Compare verdicts on shared seeds
+  capabilities summary [--workspace DIR]     Show configured workers and their task-specific review counts
   capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL  Save a sourced routing observation
   feedback evidence <delegation-id> [--turn N | --failed-turns] [--workspace DIR]  Preview shareable attempt metadata locally
   providers coverage [--workspace DIR]          Local setup and next steps for catalogued direct providers and OpenCode
@@ -1027,6 +1057,8 @@ Commands:
   providers leads changes --provider ID [--source ID]  Changes for one provider in saved sources
   providers leads changes [--source ID]        Read only changed community listings and model quotas
   demo [--json]                                Replay the bundled build-log answer offline
+  demo --matched-logs [--json]                   Replay the 54-session Claude Code log study offline
+  demo --timer-pilot                               Compare saved Claude Code and Codex timer fixes and token totals offline
   demo --build-log-pilot [--json]              Replay the native and Minions build-log comparison offline
   demo --research [--json]                     Compare grouped and separate answers on two papers offline
   demo --verify RECEIPT.json                   Check a saved worker's quoted demo lines
@@ -1037,7 +1069,10 @@ Commands:
   providers note <id> --source URL [--discovery-source URL] [--offer TYPE [--offer-id ID] [--scheduled-end YYYY-MM-DD]] --checked-at YYYY-MM-DD --claim TEXT  Save a public finding locally
   providers setup <id>                         Read offline signup and private credential entry instructions
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
-  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
+  probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route
+  probe ROUTE --check coverage [--fixture-seed N]   Score a complete-versus-partial search answer
+  probe ROUTE --check log [--fixture-seed N]   Score a synthetic log answer from one worker
+  probe --unreviewed-openrouter --check log|coverage [--fixture-seed N] [--since UTC] [--preview]   Score one eligible model. Add --preview to list the selected model without inference`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
 // A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
@@ -1045,7 +1080,12 @@ const isHelpFlag = arg => arg === '--help' || arg === '-h';
 const separator = (command === 'benchmarks' || command === 'reference') && rest[0] === 'find' ? rest.indexOf('--') : -1;
 const optionArgs = separator < 0 ? rest : rest.slice(0, separator);
 const helpRequested = command === 'help' || isHelpFlag(command) || optionArgs.some(isHelpFlag);
-const options = parseArgs(optionArgs, command === 'benchmarks' && rest[0] === 'search' ? ['whole-words'] : []);
+const booleanFlags = [];
+if (command === 'benchmarks' && rest[0] === 'receipt') booleanFlags.push('fields');
+if (command === 'benchmarks' && rest[0] === 'search') booleanFlags.push('whole-words');
+if (command === 'captures' && rest[0] === 'count') booleanFlags.push('first-line', 'locations');
+if (command === 'capabilities' && rest[0] === 'qualify-logs') booleanFlags.push('require-pass');
+const options = parseArgs(optionArgs, booleanFlags);
 if (separator >= 0) options._.push(...rest.slice(separator + 1));
 if (helpRequested) console.log(helpText);
 else switch (command) {
@@ -1058,13 +1098,32 @@ else switch (command) {
       process.exitCode = result.status ?? 1;
       break;
     }
+    if (rest.includes('--matched-logs')) {
+      if (!(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
+        fail('Usage: free-sidekick demo --matched-logs [--json]');
+      const {comparePairs} = await import('../bench/matched-direct-vs-minions.mjs');
+      const receipt = path.join(packageRoot, 'bench/receipts/matched-direct-vs-minions-2026-11-29.json');
+      try {
+        comparePairs(['--receipts',receipt,'--verify-fixtures','--expected-repeats','6',
+          ...(rest.includes('--json') ? ['--token-deltas'] : [])]);
+      } catch (error) { fail(error.message); }
+      break;
+    }
+    if (rest.includes('--timer-pilot')) {
+      if (rest.length !== 1) fail('Usage: free-sidekick demo --timer-pilot');
+      const replay = path.join(packageRoot, 'bench/replay-retry-timer.mjs');
+      const result = spawnSync(process.execPath, [replay, '--compare'], {stdio: 'inherit'});
+      if (result.error) fail(result.error.message);
+      process.exitCode = result.status ?? 1;
+      break;
+    }
     if (rest.includes('--build-log-pilot')) {
       if (!(rest.length === 1 || (rest.length === 2 && rest.includes('--json'))))
         fail('Usage: free-sidekick demo --build-log-pilot [--json]');
       const receiptFile = 'build-log-pilot.json';
       const receipt = readFileSync(path.join(packageRoot, receiptFile));
       const receiptHash = createHash('sha256').update(receipt).digest('hex');
-      if (receiptHash !== '051aa98c339b75001d9e460ef5ba2c91d5c7622d822f913d2c5c98355db0a274')
+      if (receiptHash !== '17637ef263f477757d5ff6810fd52cd850377293cb37c943e5e0f9855a1895f1')
         fail('The bundled build-log pilot receipt differs from the pinned comparison.');
       const pilot = JSON.parse(receipt.toString('utf8'));
       const fixtureBytes = readFileSync(path.join(packageRoot, 'demo/asset-build.log'));
@@ -1098,6 +1157,13 @@ else switch (command) {
       }));
       const native = arms.find(row => row.arm === 'native');
       const free = arms.find(row => row.arm === 'free');
+      const directReadComparison = Object.fromEntries(Object.entries(pilot.directReadComparison).map(([arm, row]) => {
+        const totalTokens = row.hostInputTokens + row.hostOutputTokens + row.workerInputTokens + row.workerOutputTokens;
+        return [arm, {...row, totalTokens}];
+      }));
+      const {direct: directRead, free: secondFree} = directReadComparison;
+      const additionalTokens = secondFree.totalTokens - directRead.totalTokens;
+      const directReadDelta = {additionalTokens, percentIncrease: Number((100 * additionalTokens / directRead.totalTokens).toFixed(1))};
       const nativeTotal = native.hostTokens + native.freeWorkerTokens;
       const freeTotal = free.hostTokens + free.freeWorkerTokens;
       if (!native.hostTokens) fail('The native host token baseline must be positive for the pilot comparison.');
@@ -1107,9 +1173,9 @@ else switch (command) {
       const hostPercentReduction = Math.round(100 * hostTokensSaved / native.hostTokens);
       if (rest.includes('--json')) {
         console.log(JSON.stringify({replay: true, date: pilot.date, receiptFile, fixture: pilot.fixture,
-          arms, evidence, replayFixtureSha256, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
+          arms, directReadComparison, directReadDelta, evidence, replayFixtureSha256, hostTokensSaved, hostPercentReduction, combinedTokensSaved, combinedPercentReduction, billingMeasured: false}));
       } else {
-        console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach`);
+        console.log(`Claude Code build-log pilot · ${pilot.date} · one saved run per approach shown`);
         for (const row of arms) {
           const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
           console.log(`${name}: ${row.hostTokens.toLocaleString('en-US')} host tokens (${row.hostInputTokens.toLocaleString('en-US')} input + ${row.hostOutputTokens.toLocaleString('en-US')} output), ${row.freeWorkerTokens.toLocaleString('en-US')} reported free-worker tokens.`);
@@ -1119,9 +1185,11 @@ else switch (command) {
           const tokens = attempt.inputTokens + attempt.outputTokens;
           console.log(`  ${attempt.platform} · ${attempt.model} · ${attempt.reason ?? 'completed'} · ${tokens.toLocaleString('en-US')} reported tokens`);
         }
-        console.log(`Recorded elapsed time: ${(native.durationMs / 1000).toFixed(1)} s for the native run and ${(free.durationMs / 1000).toFixed(1)} s for Minions (one run each).`);
+        console.log(`Recorded elapsed time: ${(native.durationMs / 1000).toFixed(1)} s for the native run and ${(free.durationMs / 1000).toFixed(1)} s for Minions in this pair.`);
         console.log(`${hostTokensSaved.toLocaleString('en-US')} fewer host tokens with Minions (${hostPercentReduction}% rounded).`);
         console.log(`Including reported worker tokens, Minions used ${freeTotal.toLocaleString('en-US')} tokens versus ${nativeTotal.toLocaleString('en-US')} for the native run (${combinedPercentReduction}% fewer).`);
+        console.log(`Separate build-log comparison: direct read used ${directRead.totalTokens.toLocaleString('en-US')} tokens; a second Minions run used ${secondFree.totalTokens.toLocaleString('en-US')} including its worker (${additionalTokens.toLocaleString('en-US')} more, a ${directReadDelta.percentIncrease}% increase over direct read). The second Minions answer omitted the stage exit and misquoted line 10.`);
+        console.log('For the separate direct-read comparison with a second Minions run, use the benchmarks read subcommand with "BENCHMARK.md#direct-parent-read-versus-free-delegation".');
         console.log('Both approaches used a free gateway. Recorded host tool calls:');
         for (const row of arms) {
           const name = row.arm === 'native' ? 'Native subagent' : 'Minions';
@@ -1229,7 +1297,7 @@ else switch (command) {
       } catch (error) { fail(error.message); }
       break;
     }
-    if (rest.length && !json) fail('Usage: free-sidekick demo [--build-log-pilot [--json] | --research [--json] | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
+    if (rest.length && !json) fail('Usage: free-sidekick demo [--matched-logs [--json] | --timer-pilot | --build-log-pilot [--json] | --research [--json] | --json | --verify RECEIPT.json | --verify-findings RECEIPT.json]');
     try {
       const receiptFile = 'bench/receipts/bundled-demo-stdio.json';
       const receipt = JSON.parse(readFileSync(path.join(packageRoot, receiptFile), 'utf8'));
@@ -1306,14 +1374,15 @@ else switch (command) {
   }
   case 'reference': {
     const [action,...words]=options._;
-    if(!['find','search','read'].includes(action) || !words.length || Object.keys(options).length!==1 ||
-        (action==='read' && words.length!==1)) fail('Use reference search <words>, reference find <phrase>, or reference read <uri>');
+    if(!['find','search','read'].includes(action) || !words.length ||
+        Object.keys(options).some(key=>key!=='_' && !(action==='read' && key==='max-bytes')) ||
+        (action==='read' && words.length!==1)) fail('Use reference search <words>, reference find <phrase>, or reference read <uri> [--max-bytes N]');
     const {referenceSections,searchReference}=await import('../benchmark-catalog.mjs');
     const sections=await referenceSections();
     if(action==='read') {
       const section=sections.flatMap(s=>[s,...s.subsections]).find(s=>s.uri===words[0]);
       if(!section) fail('Unknown reference section');
-      console.log(section.markdown);
+      boundedReadWriter(options['max-bytes'])(section.markdown+'\n');
     } else {
       try { console.log(JSON.stringify(searchReference(sections,words.join(' '),action==='search'),null,2)); }
       catch(error) { fail(error.message); }
@@ -1330,49 +1399,64 @@ else switch (command) {
     }
     if (action === 'receipt') {
       const keyCounts = options['key-counts'];
-      if (words.length !== 1 || (options.outline && keyCounts) ||
+      const multiple = options.fields !== undefined;
+      if ((multiple ? words.length < 2 : words.length !== 1) || (options.outline && keyCounts) ||
+          (multiple && (options.fields !== true || options.field !== undefined || options.outline || keyCounts)) ||
           [options.outline,keyCounts].some(flag => flag !== undefined && flag !== true) ||
-          Object.keys(options).some(key => !['_','field','outline','key-counts'].includes(key)))
-        fail('Use benchmarks receipt <packaged-receipt-path-or-uri> [--field /pointer] [--outline | --key-counts]');
+          Object.keys(options).some(key => !['_','field','fields','outline','key-counts','max-bytes'].includes(key)))
+        fail('Use benchmarks receipt <packaged-receipt-path-or-uri> [--field /pointer | --fields /pointer ...] [--outline | --key-counts] [--max-bytes N]');
+      const writeReceipt = boundedReadWriter(options['max-bytes']);
       const file = receiptFiles.get(words[0]) ?? [...receiptFiles.values()].find(value => value === words[0]);
       if (!file) fail('Unknown packaged benchmark receipt');
       const bytes = readFileSync(path.join(packageRoot,file));
-      if (options.field === undefined && !options.outline && !keyCounts) process.stdout.write(bytes);
+      if (!multiple && options.field === undefined && !options.outline && !keyCounts) writeReceipt(bytes, '. Try --outline to list root keys or array length, or --field /pointer to read one value.');
       else {
         const {readJsonPointer,receiptKeyCounts,receiptOutline,validJsonPointer} = await import('../json-pointer.mjs');
         if (options.field !== undefined && (typeof options.field !== 'string' || !validJsonPointer(options.field))) fail('Expected a slash-prefixed JSON Pointer');
         try {
-          const value = readJsonPointer(new TextDecoder('utf-8',{fatal:true}).decode(bytes),options.field ?? '',{outline:options.outline});
+          const source = new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+          if (multiple) {
+            const values = words.slice(1).map(pointer => {
+              if (!validJsonPointer(pointer)) throw Error('Expected a slash-prefixed JSON Pointer');
+              const value = readJsonPointer(source,pointer);
+              if (value === undefined) throw Error('Unknown receipt field '+pointer);
+              return value;
+            });
+            writeReceipt(JSON.stringify(values)+'\n');
+            break;
+          }
+          const value = readJsonPointer(source,options.field ?? '',{outline:options.outline});
           if (value === undefined) fail('Unknown receipt field');
           if (keyCounts) {
-            console.log(JSON.stringify(receiptKeyCounts(value)));
-          } else console.log(JSON.stringify(options.outline ? receiptOutline(value,options.field === undefined ? bytes.length : undefined) : value));
+            writeReceipt(JSON.stringify(receiptKeyCounts(value))+'\n');
+          } else writeReceipt(JSON.stringify(options.outline ? receiptOutline(value,options.field === undefined ? bytes.length : undefined) : value)+'\n');
         } catch (error) { fail(error.message); }
       }
       break;
     }
     if (action === 'read') {
       const readModes = [options.overview, options.receipts, options.replays].filter(flag => flag !== undefined);
-      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','receipts','replays'].includes(key)) ||
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','receipts','replays','max-bytes'].includes(key)) ||
           readModes.length > 1 || readModes.some(flag => flag !== true))
-        fail('Use benchmarks read <topic-uri> [--overview | --receipts | --replays]');
+        fail('Use benchmarks read <topic-uri> [--overview | --receipts | --replays] [--max-bytes N]');
+      const writeRead = boundedReadWriter(options['max-bytes']);
       const uri = words[0];
       if (uri.startsWith(readmePrefix) || uri.startsWith(manualPrefix) || uri.startsWith(sourcePrefix)) {
         if (readModes.length) fail('Benchmark read options apply only to benchmark studies.');
         if (uri.startsWith(sourcePrefix)) {
           const file = sourceFiles.get(uri);
-          if (file) process.stdout.write(readFileSync(path.join(packageRoot,file)));
+          if (file) writeRead(readFileSync(path.join(packageRoot,file)));
           else {
             const line = await benchmarkSourceLine(uri);
             if (line === null) fail('Unknown benchmark source or line');
-            process.stdout.write(line);
+            writeRead(line);
           }
         } else {
           const isReadme = uri.startsWith(readmePrefix);
           const section = isReadme ? await readmeSectionText(uri.slice(readmePrefix.length)).catch(reportCatalogError)
             : await manualSectionText(uri.slice(manualPrefix.length));
           if (section === null) fail(isReadme ? 'Unknown README section' : 'Unknown manual section');
-          process.stdout.write(section);
+          writeRead(section);
         }
         break;
       }
@@ -1380,12 +1464,12 @@ else switch (command) {
       if (!topic) {
         const suggestion = nestedTopicUri(await benchmarkSections().catch(reportCatalogError),words[0]);
         if (suggestion) fail('Unknown benchmark topic URI. Use '+suggestion);
-        fail('Unknown benchmark topic URI');
+        fail('Unknown benchmark topic URI. Run '+setupLauncher()+' benchmarks suggest "your question", then pass a returned uri to benchmarks read.');
       }
       if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
-        console.log(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri))));
-      } else console.log(options.overview ? benchmarkOverview(topic) : topic.markdown+topic.navigation);
+        writeRead(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri)))+'\n');
+      } else writeRead((options.overview ? benchmarkOverview(topic) : topic.markdown+topic.navigation)+'\n');
       break;
     }
     const sections = await benchmarkSections().catch(reportCatalogError);
@@ -1414,6 +1498,37 @@ else switch (command) {
     break;
   }
   case 'usage': {
+    if (options._[0] === 'compare') {
+      if (options._.length !== 2 || Object.keys(options).some(key => key !== '_'))
+        fail('Use usage compare PAIRED-SUMMARIES.json (baseline first)');
+      try {
+        const {decodeText} = await import('../decode-text.mjs');
+        const reports = JSON.parse(decodeText(readFileSync(options._[1])));
+        if (!Array.isArray(reports) || reports.length !== 2 ||
+            reports.some(report => !Array.isArray(report?.results) || !report.results.length ||
+              report.results.some(turn => !turn || (!turn.parentToolTraffic && !turn.codexItemTraffic))))
+          throw Error('Expected two transcript summaries in one array, baseline first');
+        const {compareCapture} = await import('../bench/compare-capture.mjs');
+        const {baseline, capture, baselineMinusCapture, initialUserTextMatch} = compareCapture(reports);
+        const usage = arm => ({
+          completed: arm.completed, reportedInputTokens: arm.reportedInputTokens,
+          reportedOutputTokens: arm.reportedOutputTokens, cacheReadTokens: arm.cacheReadTokens,
+          toolResultTextBytes: arm.toolResultTextBytes, maxToolResultTextBytes: arm.maxToolResultTextBytes,
+          cacheCreationTokens: arm.cacheCreationTokens, combinedReportedTokens: arm.combinedReportedTokens,
+          combinedCacheInclusiveTokens: arm.combinedCacheInclusiveTokens, workerTokenBreakdown: arm.workerTokenBreakdown
+        });
+        const percent = metric => baseline[metric] > 0 && baselineMinusCapture[metric] !== null
+          ? 100 * baselineMinusCapture[metric] / baseline[metric] : null;
+        console.log(JSON.stringify({host:baseline.host, initialUserTextMatch, baseline:usage(baseline),
+          minions:usage(capture), baselineMinusMinionsReportedTokens:baselineMinusCapture.combinedReportedTokens,
+          baselineMinusMinionsCacheInclusiveTokens:baselineMinusCapture.combinedCacheInclusiveTokens,
+          baselineMinusMinionsToolResultTextBytes:baselineMinusCapture.toolResultTextBytes,
+          baselineMinusMinionsMaxToolResultTextBytes:baselineMinusCapture.maxToolResultTextBytes,
+          baselineMinusMinionsReportedPercent:percent('combinedReportedTokens'),
+          baselineMinusMinionsCacheInclusivePercent:percent('combinedCacheInclusiveTokens')}));
+      } catch (error) { fail(error.message); }
+      break;
+    }
     const jsonPeriod = options['json-period'];
     if (options._.length || Object.keys(options).some(key=>!['_','since','workspace','json','json-period','provider','reasons','reviews'].includes(key)) ||
         options.workspace === true || [options.json,jsonPeriod,options.reasons,options.reviews].some(flag=>flag !== undefined && flag !== true)) fail('Invalid usage options');
@@ -1440,6 +1555,41 @@ else switch (command) {
   }
   case 'capabilities': {
     const [action, model, capability, verdict] = options._;
+    if (action === 'qualify-logs') {
+      const [, provider, workerModel, required] = options._;
+      if (options._.length !== 4 || !/^[1-4]$/.test(required) || Object.keys(options).some(key => !['_','workspace','since','require-pass'].includes(key)))
+        fail('Usage: free-sidekick capabilities qualify-logs PROVIDER MODEL REQUIRED [--require-pass] [--since UTC] [--workspace DIR] (REQUIRED is 1 through 4)');
+      const {observations} = await import('./history.mjs');
+      if (options['require-pass'] !== undefined && options['require-pass'] !== true) fail('--require-pass takes no value');
+      const {qualifyLogFixtures} = await import('../probe-fixture.mjs');
+      const history = await observations(historyPath(workspaceFrom(options)), {strict:true});
+      const report = qualifyLogFixtures(history, {provider, model:workerModel}, Number(required), options.since);
+      console.log(JSON.stringify(report, null, 2));
+      if (options['require-pass'] && report.status !== 'pass') process.exitCode = 3;
+      break;
+    }
+    if (action === 'compare-logs') {
+      if (options._.length !== 5 || Object.keys(options).some(key => !['_', 'workspace', 'since'].includes(key))) {
+        fail('Usage: free-sidekick capabilities compare-logs PROVIDER MODEL PROVIDER MODEL [--since UTC] [--workspace DIR]');
+      }
+      const [, leftProvider, leftModel, rightProvider, rightModel] = options._;
+      if (leftProvider === rightProvider && leftModel === rightModel) fail('Supply two distinct provider/model pairs');
+      const {observations} = await import('./history.mjs');
+      const {compareLogFixtures} = await import('../probe-fixture.mjs');
+      const history = await observations(historyPath(workspaceFrom(options)), {strict:true});
+      console.log(JSON.stringify(compareLogFixtures(history, {provider:leftProvider,model:leftModel},
+        {provider:rightProvider,model:rightModel}, options.since), null, 2));
+      break;
+    }
+    if (action === 'summary') {
+      if (options._.length !== 1 || Object.keys(options).some(key => !['_', 'workspace'].includes(key))) {
+        fail('Usage: free-sidekick capabilities summary [--workspace DIR]');
+      }
+      await prepareEnvironment(options);
+      const {capabilityReport} = await import('../worker.mjs');
+      console.log(JSON.stringify(await capabilityReport({view: 'summary'}), null, 2));
+      break;
+    }
     if (action !== 'note' || options._.length !== 4 || !['supported', 'unsupported'].includes(verdict) || typeof options.source !== 'string') {
       fail('Usage: free-sidekick capabilities note <route-id|openrouter-free-model> <capability> supported|unsupported --source URL [--workspace DIR]');
     }
@@ -1484,11 +1634,12 @@ else switch (command) {
     if (sub === 'count') {
       if (options._.length !== 3 || options.workspace === true || typeof options.text !== 'string' ||
           (options.locations !== undefined && options.locations !== true) ||
-          Object.keys(options).some(key=>!['_','workspace','text','locations'].includes(key)))
-        fail('Usage: free-sidekick captures count <id> <stdout|stderr> --text=LITERAL [--locations] [--workspace DIR]');
+          (options['first-line'] !== undefined && options['first-line'] !== true) ||
+          Object.keys(options).some(key=>!['_','workspace','text','locations','first-line'].includes(key)))
+        fail('Usage: free-sidekick captures count <id> <stdout|stderr> --text=LITERAL [--locations] [--first-line] [--workspace DIR]');
       const {countCaptureText, CaptureError} = await import('./capture-output.mjs');
       const workspace = workspaceFrom({workspace:options.workspace || process.env.MINIONS_CAPTURE_ROOT});
-      try { console.log(JSON.stringify(await countCaptureText(workspace,options._[1],options._[2],options.text,{locations:options.locations}))); }
+      try { console.log(JSON.stringify(await countCaptureText(workspace,options._[1],options._[2],options.text,{locations:options.locations,firstLine:options['first-line']}))); }
       catch (error) { fail('captures count: ' + (error instanceof CaptureError ? error.message : 'could not read the capture')); }
       break;
     }
@@ -1708,10 +1859,14 @@ else switch (command) {
           state='account_id_missing';
           setup=launcher+' keys set-account '+p.id+' --account <id>';
         }
-        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,signup:p.signup,setup,
+        return {provider:p.id,label:p.label,state,routeIds,terms:p.freeTier,
+          termsSource:p.termsSource??null,termsCheckedAt:p.termsCheckedAt??null,
+          accountLimitsUrl:p.accountLimitsUrl??null,signup:p.signup,setup,
           ...(setup && launcher==='node bin/free-sidekick.mjs' && process.cwd()!==packageRoot ? {setupDirectory:packageRoot} : {})};
       });
-      console.log(JSON.stringify({scope:'Catalogued direct providers and keyless OpenCode on this machine. Configuration alone does not verify current access or remaining quota.',providers:rows},null,2));
+      const setupCounts={};
+      for(const row of rows) setupCounts[row.state]=(setupCounts[row.state]??0)+1;
+      console.log(JSON.stringify({scope:'Catalogued direct providers and keyless OpenCode on this machine. Configuration alone does not verify current access or remaining quota.',setupCounts,providers:rows},null,2));
       break;
     }
     if(options._[0]==='note') {
@@ -1749,7 +1904,7 @@ else switch (command) {
       // The rows from the last saved refresh, without contacting the catalog.
       const {savedProviderChanges}=await import('../discovery.mjs');
       const saved=await savedProviderChanges();
-      if(!saved) fail('No readable saved provider catalog. Run free-sidekick providers refresh first.');
+      if(!saved) fail('No readable saved provider catalog. Run '+setupLauncher()+' providers refresh first.');
       console.log(JSON.stringify(saved,null,2));
       break;
     }
@@ -1808,7 +1963,7 @@ else switch (command) {
     let local;
     const localReasons={};
     if(usesLocal) {
-      const {listLocalEntries,inspectLocalRuntimeModel,probeToolUse}=await import('../local-runtimes.mjs');
+      const {listLocalEntries,inspectLocalRuntimeModel,probeToolUse,validLocalModelId}=await import('../local-runtimes.mjs');
       // --model without --runtime is the original Ollama flag: it names an Ollama model and never selects another runtime.
       const order=options.runtime ? [options.runtime] : options.model && mode==='local' ? ['ollama'] : localRuntimeIds;
       for(const id of order) {
@@ -1818,22 +1973,48 @@ else switch (command) {
         try {
           if(chosen) { await inspectLocalRuntimeModel(id,chosen); local={id,model:chosen}; break; }
           const listed=await listLocalEntries(id,AbortSignal.timeout(5000));
+          if(!listed.length) {
+            localReasons[id]=emptyLocalInventory(rt);
+            continue;
+          }
           if(id==='ollama') {
             const {inspectLocalModel}=await import('../ollama.mjs');
             for(const m of listed.sort((x,y)=>x.size-y.size)) {
-              try {await inspectLocalModel(m.name);local={id,model:m.name};break;} catch {}
+              try {
+                await inspectLocalModel(m.name);
+                local={id,model:m.name};
+                break;
+              } catch(error) {
+                localReasons[id]='Model '+m.name+': '+error.message;
+              }
             }
           } else {
             // Each candidate costs one real inference request, so only a few models are tried.
-            for(const {name} of listed.filter(entry=>!/embed/i.test(entry.name)).slice(0,3)) {
+            const candidates=[...new Set(listed.map(entry=>entry.name).filter(name=>validLocalModelId(name) && !/embed/i.test(name)))];
+            if (!candidates.length) {
+              localReasons[id]=rt.label+' returned model IDs, but automatic selection skipped every ID (embedding name or unsupported ID format). Load a tool-capable chat model or select a valid chat model ID with --runtime '+id+' --model ID.';
+              continue;
+            }
+            const batch=candidates.slice(0,3);
+            for(const name of batch) {
               try {await probeToolUse(id,name);local={id,model:name};break;} catch(error) {localReasons[id]=error.message;}
+            }
+            if(!local && candidates.length>batch.length) {
+              localReasons[id]+=' Tried '+batch.length+' of '+candidates.length+' candidates. Next untested model: '+candidates[batch.length];
             }
           }
           if(local) break;
           localReasons[id]??='No installed tool-capable model found.';
         } catch(error) { localReasons[id]=error.message; }
       }
-      if(!local && mode==='local') fail('No local runtime passed. '+JSON.stringify(localReasons)+' Start the runtime, load a tool-capable model, then rerun connect local (add --runtime and --model to name one).');
+      if(!local && mode==='local') {
+        console.error('free-sidekick: No local runtime passed.');
+        for (const [id, reason] of Object.entries(localReasons)) console.error('  '+id+': '+reason);
+        console.error('Rerun connect local after resolving the reported issue:');
+        console.error([setupLauncher(), 'connect', ...rest.map(shellArgument)].join(' '));
+        process.exitCode=1;
+        break;
+      }
     }
     const env={...process.env};
     if(local) env[localRuntimes[local.id].modelEnv]=local.model;
@@ -1922,7 +2103,8 @@ else switch (command) {
     // Earlier unsuccessful candidates in the OpenCode and OpenRouter modes: route IDs and reason codes only.
     const previousAttempts=(opencode || hosted) ? tried.map(({route,reason})=>({route,
       reason:typeof reason==='string' && /^[a-z_]{1,40}$/.test(reason)?reason:'unknown'})) : [];
-    console.log(JSON.stringify({verified:true,verificationScope:'worker_read_probe',hostCitationCheck:'not_run',worker:receipt.served,...(receipt.servedAttemptUsage ? {servedAttemptUsage:receipt.servedAttemptUsage} : {}),workspace,registered:registeredHosts.length>0,registeredHosts,
+    console.log(JSON.stringify({verified:true,verificationScope:'worker_read_probe',hostCitationCheck:'not_run',worker:receipt.served,
+      servedAttemptTools:receipt.attempts?.at(-1)?.tools,...(receipt.servedAttemptUsage ? {servedAttemptUsage:receipt.servedAttemptUsage} : {}),workspace,registered:registeredHosts.length>0,registeredHosts,
       ...(previousAttempts.length?{previousAttempts}:{})},null,2));
     break;
   }
@@ -1943,12 +2125,67 @@ else switch (command) {
     if (!inventory.models.length && inventory.lookupErrors.length) process.exitCode = 1;
     break;
   }
-  case 'probe':
-    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0])});
+  case 'probe': {
+    const unknown = Object.keys(options).find(key => !['_','workspace','check','fixture-seed','unreviewed-openrouter','since','preview'].includes(key));
+    if (unknown) fail('Unknown probe option --'+unknown);
+    if (options._.length > 1) fail('Supply at most one route to probe');
+    if (options.workspace !== undefined && (typeof options.workspace !== 'string' || !options.workspace.trim()))
+      fail('--workspace requires a directory');
+    let target = options._[0];
+    const unreviewed = options['unreviewed-openrouter'];
+    if (options.preview !== undefined && (options.preview !== true || unreviewed !== true))
+      fail('--preview requires --unreviewed-openrouter and takes no value');
+    const cutoff = options.since === undefined ? undefined : utcTimestamp(options.since);
+    if (cutoff !== undefined && (!unreviewed || !Number.isFinite(cutoff)))
+      fail('--since requires --unreviewed-openrouter and a UTC timestamp YYYY-MM-DDTHH:mm:ss[.sss]Z');
+    if (cutoff > Date.now()) fail('--since is in the future. Run the probe at or after the cutoff.');
+    if (unreviewed !== undefined && (unreviewed !== true || options._.length || !['log','coverage'].includes(options.check)))
+      fail('Use probe --unreviewed-openrouter --check log or coverage without a route name');
+    if (options['fixture-seed'] !== undefined &&
+        (!['log','coverage'].includes(options.check) || typeof options['fixture-seed'] !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(options['fixture-seed'])))
+      fail('--fixture-seed requires --check log or coverage and an integer from 0 through 999999999');
+    if (options.check !== undefined && (!['log','coverage'].includes(options.check) || (!unreviewed && options._.length !== 1)))
+      fail('Usage: free-sidekick probe <route> --check log|coverage');
+    const workspace = options.preview ? workspaceFrom(options)
+      : await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(target)});
+    if (unreviewed) {
+      const {discoverOpenRouter} = await import('../discovery.mjs');
+      const {observations} = await import('./history.mjs');
+      const history = await observations(historyPath(workspace), {strict:true});
+      const check = options.check === 'coverage' ? 'search_coverage' : 'unrecovered_job';
+      const reviewed = new Set(history.filter(row => row.platform === 'openrouter' &&
+        row.kind === 'answer_review' && row.taskKind === 'terminal' && row.probe?.check === check &&
+        (cutoff === undefined || utcTimestamp(row.time) >= cutoff) &&
+        (options['fixture-seed'] === undefined || row.probe.fixtureSeed === options['fixture-seed']) &&
+        ['accepted','incorrect'].includes(row.verdict)).map(row => row.model));
+      const inventory = await discoverOpenRouter(undefined, AbortSignal.timeout(20000));
+      // Rotate past inconclusive attempts so one failing endpoint cannot monopolize calibration.
+      const lastAttempt = new Map();
+      for (const [index,row] of history.entries()) {
+        if (!row.kind && row.platform === 'openrouter' && row.taskKind === 'terminal') lastAttempt.set(row.model,index);
+      }
+      const discoveryOnly = new Set(inventory.models.filter(row => !row.route).map(row => row.model));
+      const candidates = [...discoveryOnly].filter(model => !reviewed.has(model));
+      candidates.sort((a,b) => (lastAttempt.get(a) ?? -1) - (lastAttempt.get(b) ?? -1));
+      target = candidates[0];
+      if (!target || options.preview) {
+        if (!target && inventory.lookupErrors.length) fail('OpenRouter discovery was incomplete: '+JSON.stringify(inventory.lookupErrors));
+        console.log(JSON.stringify({status:target?'preview':'no_unreviewed_model',check,
+          fixtureSeed:options['fixture-seed'],since:options.since,discoveryOnlyModels:discoveryOnly.size,unreviewedModels:candidates.length,
+          ...(target ? {model:target,lookupErrors:inventory.lookupErrors,
+            probeInvocation:{command:process.execPath,args:[path.join(packageRoot,'bin','free-sidekick.mjs'),
+              'probe',target,'--check',options.check,...(options['fixture-seed'] === undefined ? [] : ['--fixture-seed',options['fixture-seed']]),
+              '--workspace',workspace]}} : {})}));
+        break;
+      }
+    }
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
-      ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
+      ...(target?.endsWith(':free') ? ['--probe-openrouter', target] : ['--probe', ...(target ? [target] : [])]),
+      ...(options.check ? ['--'+options.check+'-check'] : []),
+      ...(options['fixture-seed'] !== undefined ? [options['fixture-seed']] : [])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  }
   case 'install':
     validateSetupFlags(options);
     if (options._.length) fail('install accepts options only. Use --workspace DIR for the project path.');
@@ -2069,12 +2306,15 @@ else switch (command) {
       await connectLocalRuntime(id, model);
       saveSetting(runtime.modelEnv, model);
       if (runtime.urlEnv && process.env[runtime.urlEnv]) saveSetting(runtime.urlEnv, process.env[runtime.urlEnv]);
-      console.log('Selected ' + runtime.label + ' model ' + model + '. Restart the MCP session or run: free-sidekick probe ' + id);
+      console.log('Selected ' + runtime.label + ' model ' + model + '. Restart the MCP session or run: ' + setupLauncher() + ' probe ' + id);
     } else if (action === 'list' || !action) {
       localBase(id);
-      for (const name of await listLocalModels(id, AbortSignal.timeout(5000))) {
+      const names = await listLocalModels(id, AbortSignal.timeout(5000));
+      if (!names.length) console.error(emptyLocalInventory(runtime));
+      const listedNames = new Set(names);
+      for (const name of names) {
         try {
-          const capabilities = await inspectLocalRuntimeModel(id, name);
+          const capabilities = await inspectLocalRuntimeModel(id, name, undefined, listedNames);
           console.log(name + '  ' + capabilities.join(', ') + (id === 'ollama' ? '' : ' (tool use is verified by local use)'));
         } catch (error) { console.log(name + '  unavailable: ' + error.message); }
       }

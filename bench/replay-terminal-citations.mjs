@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
 import {decodeText} from '../decode-text.mjs';
@@ -5,11 +6,15 @@ import {readSavedDelegation} from '../saved-delegation.mjs';
 import {citationPreviewLimit, replayTerminalCitations} from '../worker.mjs';
 
 try {
-  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}, 'max-review-bytes':{type:'string'}, 'source-id':{type:'string'}, 'group-by-source':{type:'boolean'}, 'split-at-preview':{type:'boolean'}}, allowPositionals:true});
+  const {values, positionals} = parseArgs({options:{run:{type:'string'}, 'run-key':{type:'string'}, 'expected-capture-sha256':{type:'string'}, 'show-capture-sha256':{type:'boolean'}, 'answer-only':{type:'boolean'}, 'show-answer':{type:'boolean'}, 'full-lines':{type:'boolean'}, 'show-origin':{type:'boolean'}, 'review-rows':{type:'boolean'}, 'require-complete-rows':{type:'boolean'}, 'require-line':{type:'string', multiple:true}, 'max-review-bytes':{type:'string'}, 'source-id':{type:'string'}, 'group-by-source':{type:'boolean'}, 'split-at-preview':{type:'boolean'}}, allowPositionals:true});
   const [receiptPath, logPath, ...extra] = positionals;
   if (!receiptPath || extra.length)
-    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows] [--max-review-bytes N] [--source-id ID [--group-by-source [--split-at-preview]]]] RECEIPT.json [original-log.txt]');
+    throw Error('Usage: node bench/replay-terminal-citations.mjs [--run N | --run-key FIELD] [--show-capture-sha256] [--expected-capture-sha256 HEX] [--answer-only] [--show-answer] [--full-lines] [--show-origin] [--review-rows [--require-complete-rows] [--require-line N ...] [--max-review-bytes N] [--source-id ID [--group-by-source [--split-at-preview]]]] RECEIPT.json [original-log.txt]');
   const reviewRows = values['review-rows'];
+  const requiredLines = values['require-line'] ?? [];
+  if (requiredLines.length && !reviewRows) throw Error('--require-line requires --review-rows.');
+  if (requiredLines.some(value => !/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value))))
+    throw Error('--require-line expects a positive one-based line number.');
   const sourceId = values['source-id'];
   if (sourceId !== undefined && (!reviewRows || !sourceId.trim()))
     throw Error('--source-id requires --review-rows and a nonblank identifier.');
@@ -20,6 +25,7 @@ try {
     throw Error('--max-review-bytes requires --review-rows and a nonnegative safe integer.');
   if (values['require-complete-rows'] && !reviewRows)
     throw Error('--require-complete-rows requires --review-rows.');
+  if (reviewRows && values['show-capture-sha256']) throw Error('--show-capture-sha256 requires the JSON report.');
   if (reviewRows && (values['show-origin'] || values['show-answer']))
     throw Error('--review-rows emits only numbered rows. Use the JSON report for --show-origin or --show-answer.');
   const saved = await readSavedDelegation(receiptPath);
@@ -47,9 +53,19 @@ try {
   if (typeof terminalOutput !== 'string') throw Error('Supply the original log file or a saved terminalOutput string.');
   if (logPath && typeof savedOutput === 'string' && savedOutput !== terminalOutput)
     throw Error('The supplied log differs from the saved terminalOutput.');
-  const evidence = replayTerminalCitations(trial.answer, terminalOutput, trial.sourceLines, {fullLines:reviewRows || values['full-lines'], showUnknownMarkers:values['show-origin']});
+  const expectedDigest = values['expected-capture-sha256'];
+  const captureSha256 = expectedDigest !== undefined || values['show-capture-sha256']
+    ? createHash('sha256').update(terminalOutput, 'utf8').digest('hex') : undefined;
+  if (expectedDigest !== undefined) {
+    if (!/^[a-f0-9]{64}$/.test(expectedDigest) || expectedDigest.length !== 64)
+      throw Error('--expected-capture-sha256 requires 64 lowercase hexadecimal characters.');
+    if (captureSha256 !== expectedDigest)
+      throw Error('Terminal capture SHA-256 differs from the expected digest.');
+  }
+  const savedSourceLines = values['answer-only'] ? undefined : trial.sourceLines;
+  const evidence = replayTerminalCitations(trial.answer, terminalOutput, savedSourceLines, {fullLines:reviewRows || values['full-lines'], showUnknownMarkers:values['show-origin']});
   if (values['show-origin']) {
-    const savedRows = Array.isArray(trial.sourceLines) ? trial.sourceLines : [];
+    const savedRows = Array.isArray(savedSourceLines) ? savedSourceLines : [];
     for (const row of evidence.sourceLines ?? []) {
       const recorded = savedRows.some(saved => saved?.file === row.file && saved.line === row.line &&
         (saved.column ?? 1) === (row.column ?? 1) && saved.text === row.text);
@@ -59,6 +75,8 @@ try {
   if (reviewRows) {
     if (!evidence.sourceLines?.length) throw Error('No terminal citation resolved to a review row.');
     const rowsByLine = new Map(evidence.sourceLines.map(row => [row.line, row.fullText ?? row.text]));
+    const missingLines = [...new Set(requiredLines.map(Number))].filter(line => !rowsByLine.has(line));
+    if (missingLines.length) throw Error('Missing required citation lines: ' + missingLines.join(', '));
     const incompleteRange = evidence.sourceLines.some(({line, citedEndLine, partialRange}) =>
       partialRange || (citedEndLine && [...rowsByLine.keys()].filter(n => n >= line && n <= citedEndLine).length < citedEndLine - line + 1));
     if (incompleteRange || evidence.invalidTerminalLineRanges || evidence.sourceLinesTruncated || evidence.outOfRangeCitations?.length ||
@@ -90,7 +108,7 @@ try {
     }
     for (const record of records) console.log(JSON.stringify(record));
   } else {
-    console.log(JSON.stringify({replayed:true, ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
+    console.log(JSON.stringify({replayed:true, ...(values['show-capture-sha256'] ? {captureSha256} : {}), ...(values['answer-only'] ? {answerOnly:true} : {}), ...(values['show-answer'] ? {answer:trial.answer} : {}), ...evidence}, null, 2));
   }
 } catch (error) {
   console.error(error.message);

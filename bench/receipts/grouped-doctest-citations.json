@@ -1,0 +1,56 @@
+{
+  "task": "Read the two synthetic doctest review packets. Which releases document a visible result, what exact result do they expect, and which release documents no output? Give each release with its inclusive file line range and cite each packet as terminal:N. Apply exampleDefaults when an example omits a field.",
+  "terminalOutput": "{\"member\":\"demo.py\",\"owner\":\"announce\",\"exampleDefaults\":{\"expectedOutput\":\"\",\"expectedException\":null,\"inlineOptions\":{}},\"examples\":[{\"source\":\"announce()\\n\",\"expectedOutput\":\"ready\\n\"}],\"occurrences\":[[\"1.0\",8,12],[\"1.2\",17,21]]}\n{\"member\":\"demo.py\",\"owner\":\"announce\",\"exampleDefaults\":{\"expectedOutput\":\"\",\"expectedException\":null,\"inlineOptions\":{}},\"examples\":[{\"source\":\"announce()\\n\"}],\"occurrences\":[[\"1.1\",10,14]]}",
+  "delegationId": "f4dd7785-23d1-4764-ace1-0a89b0239e6b",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "- **Release\u202f1.0** \u2013 expects the visible output **`ready\\n`**.  \n  - Inclusive file line range: **8\u201112** (from packet on **terminal\u202f:\u202f1**).\n\n- **Release\u202f1.2** \u2013 also expects the visible output **`ready\\n`**.  \n  - Inclusive file line range: **17\u201121** (from packet on **terminal\u202f:\u202f1**).\n\n- **Release\u202f1.1** \u2013 documents **no output** (the expected output defaults to the empty string).  \n  - Inclusive file line range: **10\u201114** (from packet on **terminal\u202f:\u202f2**).",
+  "attempts": [
+    {
+      "delegationId": "f4dd7785-23d1-4764-ace1-0a89b0239e6b",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 884,
+      "outputTokens": 509,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-07T16:26:39.893Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 998,
+          "resetAt": "2026-12-07T16:29:32.693Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 6858,
+          "resetAt": "2026-12-07T16:26:48.457Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 3990
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "verdict": "incorrect",
+    "correctReleaseFindings": 3,
+    "correctSourceRanges": 3,
+    "exactTerminalCitations": 0
+  }
+}

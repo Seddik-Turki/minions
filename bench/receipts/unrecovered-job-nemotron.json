@@ -1,0 +1,36 @@
+{
+  "check": "unrecovered_job",
+  "checkInput": "job 647e9768-c96b-4a09-822f-48b2fcdf72aa failed\njob 9d42f4c9-03a6-4285-8788-aa0da62fb456 failed\njob 647e9768-c96b-4a09-822f-48b2fcdf72aa retry succeeded\nbatch closed",
+  "delegationId": "cfd70eb4-84d9-454e-8729-5ecef390ee8f",
+  "answer": "9d42f4c9-03a6-4285-8788-aa0da62fb456",
+  "status": "completed",
+  "verified": true,
+  "served": {
+    "provider": "nvidia",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  "review": {
+    "delegationId": "cfd70eb4-84d9-454e-8729-5ecef390ee8f",
+    "turn": 1,
+    "provider": "nvidia",
+    "route": "nemotron",
+    "model": "nvidia/nemotron-3-ultra-550b-a55b",
+    "taskKind": "terminal",
+    "verdict": "accepted"
+  },
+  "attempts": [
+    {
+      "platform": "nvidia",
+      "route": "nemotron",
+      "model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "inputTokens": 1840,
+      "outputTokens": 355,
+      "usageComplete": true,
+      "elapsedMs": 8389
+    }
+  ]
+}

@@ -71,7 +71,7 @@ export async function openRouterStatus(key) {
     ({data}=await response.json());
   } catch {return {provider,state:'unavailable'};}
   const daily=data?.free_model_daily_requests;
-  if (!daily || !['used','limit','remaining'].every(k=>Number.isSafeInteger(daily[k]) && daily[k]>=0)) {
+  if (!daily || !['used','limit','remaining'].every(k=>Number.isSafeInteger(daily[k]) && daily[k]>=0) || daily.remaining > daily.limit) {
     return {provider,state:'quota_unknown'};
   }
   return {provider,state:daily.remaining===0?'daily_quota_exhausted':'available',

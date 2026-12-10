@@ -142,7 +142,7 @@ test('a recorded unsupported capability removes its fit and summary from the cap
   assert.ok(seen.row.bestFor.includes('image'));
   assert.equal(seen.row.card.summary, original);
   assert.match(seen.compactTag ?? '', /image/);
-  assert.match(seen.fullEntry ?? '', /best for image/);
+  assert.match(seen.fullEntry ?? '', /suggested for image/);
   assert.ok((seen.fullEntry ?? '').includes(original));
 });
 test('an unreadable history file does not fail a delegation', async t => {

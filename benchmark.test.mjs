@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync,spawn} from 'node:child_process';
@@ -6,6 +7,192 @@ import {copyFile,mkdir,mkdtemp,readFile,rename,rm,utimes,writeFile} from 'node:f
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
+
+test('airport search receipt distinguishes a confirmed flight from a completed empty search', async () => {
+  const file = new URL('./bench/receipts/airport-search-reply-formats.json', import.meta.url);
+  const receipt = JSON.parse(await readFile(file, 'utf8'));
+  const [header, ...rows] = receipt.terminalOutput.split('\n');
+  assert.equal(header, 'Request Q7: eligible airports = EWR, JFK, LGA');
+  const confirmed = [];
+  const unchecked = [];
+  const reported = [];
+  for (const [index, row] of rows.entries()) {
+    const match = /^(\w+) (completed; matches = (\w+)|inventory unavailable; no lookup result)$/.exec(row);
+    assert.ok(match, 'Unexpected airport report on line ' + (index + 2));
+    const [, origin, , id] = match;
+    const line = index + 2;
+    reported.push(origin);
+    if (id === undefined) unchecked.push({origin, line});
+    else if (id !== 'none') confirmed.push({id, origin, line});
+  }
+  assert.deepEqual(reported.toSorted(), ['EWR', 'JFK', 'LGA']);
+  assert.deepEqual(receipt.expected, {example:confirmed[0], confirmed, unchecked, complete:unchecked.length === 0});
+
+  const structuredRuns = receipt.runs.filter(run => run.status === 'completed' && run.task.includes('Return only a JSON object'));
+  assert.equal(structuredRuns.length, 1);
+  const [run] = structuredRuns;
+  const answer = JSON.parse(run.answer);
+  assert.deepEqual(answer.example, receipt.expected.example);
+  assert.deepEqual(answer.unchecked, unchecked);
+  assert.equal(answer.complete, receipt.expected.complete);
+  assert.deepEqual(answer.confirmed, [...confirmed, {id:null, origin:'JFK', line:3}]);
+  assert.equal(rows[1], 'JFK completed; matches = none');
+  assert.equal(run.review.verdict, 'incorrect');
+});
+
+test('npm release review receipts preserve the source hunk, excerpts and same-route usage', async () => {
+  const load = async name => JSON.parse(await readFile(new URL('./bench/receipts/npm-base-cmd-'+name+'.json', import.meta.url), 'utf8'));
+  const [diff, full] = await Promise.all([load('diff'), load('full')]);
+  const capture = /^BEFORE npm 11\.0\.0\n([\s\S]+)AFTER npm 11\.1\.0\n([\s\S]+)$/.exec(full.terminalOutput);
+  assert.ok(capture, 'Expected both labeled release sources');
+  const [before, after] = capture.slice(1);
+  const hash = source => createHash('sha256').update(source).digest('hex');
+  assert.equal(hash(before), '286c3042a3d2762ba9a77a7dd2e01a9e3ce19ffe4ae99befabed83c62ee690e1');
+  assert.equal(hash(after), 'c156bf6fd4982100590145308b4cafd0552ffcf60d41ac6c4bb7ddadd69851cb');
+  const lines = before.split('\n');
+  const removed = lines.indexOf('        /* eslint-disable-next-line max-len */');
+  assert.equal(removed, 126);
+  assert.equal(lines.toSpliced(removed, 1).join('\n'), after);
+  const hunk = lines.slice(removed-3, removed+4).map((line, i) => (i===3 ? '-' : ' ')+line);
+  const expected = ['--- before/package/lib/base-cmd.js','+++ after/package/lib/base-cmd.js',
+    '@@ -124,7 +124,6 @@', ...hunk, ''];
+  assert.equal(diff.terminalOutput, expected.join('\n'));
+  assert.deepEqual(diff.sourceLines, [7,8,9].map(line => ({file:'<terminal>',line,text:expected[line-1]})));
+  assert.equal(diff.status, 'completed');
+  assert.equal(diff.review.verdict, 'accepted');
+  assert.equal(full.runs.length, 2);
+  for (const run of full.runs) {
+    assert.equal(run.status, 'unavailable');
+    assert.equal(run.attemptReason, 'timeout');
+    assert.equal(run.answer, undefined);
+  }
+  const runs = [diff, ...full.runs];
+  assert.equal(new Set(runs.map(run => run.delegationId)).size, 3);
+  const usage = runs.map(run => {
+    assert.equal(run.attempts.length, 1);
+    const [attempt] = run.attempts;
+    assert.equal(attempt.route, 'sidekick-oc-nemotron');
+    assert.equal(attempt.model, 'opencode/nemotron-3.5-lightning-free');
+    assert.equal(attempt.usageComplete, true);
+    return [attempt.requests, attempt.inputTokens, attempt.outputTokens];
+  });
+  assert.deepEqual(usage, [[3,10946,342],[3,14643,148],[1,7437,28]]);
+});
+
+for (const [receipt,input,output] of [
+  ['job-final-failure-citation.json',761,260],
+  ['job-final-failure-out-of-order.json',769,256],
+]) test('saved log worker cites the final failed attempt in '+receipt, async () => {
+  const file = fileURLToPath(new URL('./bench/receipts/'+receipt, import.meta.url));
+  const trial = JSON.parse(await readFile(file, 'utf8'));
+  const latest = new Map();
+  for (const [index, text] of trial.terminalOutput.split('\n').entries()) {
+    if (text === 'batch closed') continue;
+    const parsed = /^job (\w+) attempt (\d+) (failed|succeeded)$/.exec(text);
+    assert.ok(parsed, 'Unrecognized trial row: '+text);
+    const [,job,number,status] = parsed;
+    if (!latest.has(job) || Number(number) > latest.get(job).number)
+      latest.set(job, {number:Number(number), status, line:index+1, text});
+  }
+  const failed = [...latest].filter(([,row]) => row.status === 'failed');
+  assert.equal(failed.length, 1);
+  const [[job, row]] = failed;
+  assert.equal(trial.answer.replace(/\s+/gu,' '), job+' (terminal:'+row.line+')');
+  const replay = fileURLToPath(new URL('./bench/replay-terminal-citations.mjs', import.meta.url));
+  const evidence = JSON.parse(execFileSync(process.execPath,[replay,'--show-origin',file],{encoding:'utf8'}));
+  assert.deepEqual(evidence.sourceLines,[{file:'<terminal>',line:row.line,text:row.text,excerptOrigin:'replay'}]);
+  assert.equal(trial.review.verdict,'accepted');
+  assert.equal(trial.attempts.length,1);
+  const [attempt]=trial.attempts;
+  assert.deepEqual(trial.served,{provider:attempt.platform,model:attempt.model});
+  assert.deepEqual([attempt.requests,attempt.inputTokens,attempt.outputTokens,attempt.usageComplete],[2,input,output,true]);
+});
+
+test('matched log replay checks seed labels and the four published correct answers', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'minions-swapped-probes-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const receipts = join(dir, 'bench', 'receipts');
+  await mkdir(receipts, {recursive:true});
+  await mkdir(join(dir,'bin'));
+  for (const name of ['probe-fixture.mjs', 'bin/history.mjs', 'bench/replay-log-probes.mjs']) {
+    await copyFile(new URL(name, import.meta.url), join(dir, name));
+  }
+  const files = ['unrecovered-job-first-position.json', 'unrecovered-job-matched.json'];
+  const trials = await Promise.all(files.map(async name =>
+    JSON.parse(await readFile(new URL('bench/receipts/'+name, import.meta.url), 'utf8'))));
+  const replay = join(dir, 'bench', 'replay-log-probes.mjs');
+  for (const swapped of [false, true]) {
+    for (const [i, trial] of trials.entries()) {
+      const runs = trials[swapped ? 1-i : i].runs;
+      await writeFile(join(receipts, files[i]), JSON.stringify({...trial, runs}));
+    }
+    const run = () => execFileSync(process.execPath, [replay], {encoding:'utf8', stdio:'pipe'});
+    if (swapped) assert.throws(run, err => err.status === 1 && err.stdout === '' && err.stderr.includes('seed fixture mismatch'));
+    else {
+      assert.equal(JSON.parse(run()).length, 4);
+      const summary = JSON.parse(execFileSync(process.execPath, [replay,'--summary'], {encoding:'utf8'}));
+      assert.deepEqual(summary.map(r => [r.provider,r.model,r.seeds,r.correct,r.requests,r.inputTokens,r.outputTokens,r.totalTokens]), [
+        ['groq','openai/gpt-oss-120b',[0,7],2,4,2385,553,2938],
+        ['nvidia','nvidia/nemotron-3-ultra-550b-a55b',[0,7],2,4,3664,723,4387]
+      ]);
+      for (const [requests,tokens,expected] of [[1000,200000,[68,45]],[4,2938,[1,0]],[3,9999,[0,0]],[0,0,[0,0]]]) {
+        const rows = JSON.parse(execFileSync(process.execPath,[replay,'--budget',String(requests),String(tokens)]));
+        assert.deepEqual(rows.map(row => row.budget.wholePairs),expected);
+      }
+      for (const invalid of ['-1','1.5','9007199254740992']) {
+        assert.throws(() => execFileSync(process.execPath,[replay,'--budget','8',invalid],{stdio:'pipe'}),
+          err => err.status === 2 && err.stdout.length === 0);
+      }
+    }
+  }
+  const groq = trials[1].runs.find(row => row.served.provider === 'groq');
+  const changedTrial = structuredClone(trials[1]);
+  const changedRun = changedTrial.runs.find(row => row.served.provider === 'groq');
+  changedRun.served.model = changedRun.review.model = changedRun.attempts.at(-1).model = 'replacement-model';
+  await writeFile(join(receipts, files[0]), JSON.stringify(trials[0]));
+  await writeFile(join(receipts, files[1]), JSON.stringify(changedTrial));
+  for (const args of [[], ['--summary']]) {
+    assert.throws(() => execFileSync(process.execPath, [replay, ...args], {encoding:'utf8', stdio:'pipe'}),
+      err => err.status === 1 && err.stdout === '' && err.stderr.includes('model differs for groq, seed 7'));
+  }
+  groq.answer = /^job (.+) retry succeeded$/m.exec(groq.checkInput)[1];
+  groq.verified = false;
+  groq.review.verdict = 'incorrect';
+  for (const [i, trial] of trials.entries()) {
+    await writeFile(join(receipts, files[i]), JSON.stringify(trial));
+  }
+  assert.throws(() => execFileSync(process.execPath, [replay], {encoding:'utf8', stdio:'pipe'}),
+    err => err.status === 1 && err.stdout === '' && err.stderr.includes('groq, seed 7'));
+});
+
+test('JUnit worker citation coverage distinguishes prose line references from numbered markers', async () => {
+  const {replayTerminalCitations} = await import('./worker.mjs');
+  const receipt = JSON.parse(await readFile(new URL('bench/receipts/junit-shared-body-ordinals.json', import.meta.url), 'utf8'));
+  const lines = receipt.terminalOutput.split('\n');
+  assert.deepEqual(receipt.sourceLines.map(row => [row.line, row.text]), lines.map((text, i) => [i+1, text]));
+  for (const [answer, expectedLines, unknown] of [
+    [receipt.answer, [1,2,3,4], 3],
+    [receipt.answer.replace(/【[^】]+】/gu, ''), [1,2,3,4], 0],
+    [receipt.answer.replace(/\(line\s+\d+\)/giu, ''), [1], 3],
+  ]) {
+    const report = replayTerminalCitations(answer, receipt.terminalOutput, []);
+    assert.deepEqual(report.sourceLines.map(row => row.line), expectedLines);
+    assert.equal(report.unknownNumberedSourceCitations ?? 0, unknown);
+  }
+});
+
+test('benchmark topics have unique URIs and README study links resolve',async ()=>{
+  const {benchmarkSections,readBenchmarkTopic}=await import('./benchmark-catalog.mjs');
+  const seen=new Set();
+  for(const {uri} of await benchmarkSections()) {
+    assert.ok(!seen.has(uri),'Duplicate benchmark topic: '+uri);
+    seen.add(uri);
+  }
+  const readme=await readFile(new URL('./README.md',import.meta.url),'utf8');
+  const links=new Set(Array.from(readme.matchAll(/\]\((BENCHMARK\.md#[^)]+)\)/g),match=>match[1]));
+  assert.ok(links.size>0);
+  for(const link of links) assert.ok(await readBenchmarkTopic(link),'Unknown README study: '+link);
+});
 
 test('direct worker guide evidence links resolve in the packaged catalog',async ()=>{
   const {benchmarkSections,receiptFiles,replayFiles,sourceFiles}=await import('./benchmark-catalog.mjs');
@@ -114,15 +301,23 @@ test('a topic can return just its packaged evidence paths',()=>{
   const cli=fileURLToPath(new URL('./bin/free-sidekick.mjs',import.meta.url));
   const read=(topic,...flags)=>execFileSync(process.execPath,[cli,'benchmarks','read',
     'sidekick://benchmarks/topics/'+topic,...flags],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
-  assert.deepEqual(JSON.parse(read('which-application-log-severity-labels-does-the-capture-hook-recognize','--receipts')),
+  assert.deepEqual(JSON.parse(read('which-nodes-need-follow-up-after-an-error-count','--receipts')),
     ['bench/receipts/stderr-omitted-code.json','bench/receipts/loghub-recovery-prompt.json']);
   const carrierTopic='would-every-carrier-pass-an-aircraft-data-coverage-requirement';
+  for (const flags of [[], ['--overview'], ['--receipts'], ['--replays']]) {
+    const output = read(carrierTopic,...flags);
+    const bytes = Buffer.byteLength(output);
+    assert.equal(read(carrierTopic,...flags,'--max-bytes',String(bytes)),output);
+    assert.throws(()=>read(carrierTopic,...flags,'--max-bytes',String(bytes-1)),
+      error=>error.status === 1 && error.stdout === '' && error.stderr.includes('Read requires '+bytes+' bytes'));
+  }
+  assert.throws(()=>read(carrierTopic,'--max-bytes','-1'),/nonnegative safe integer/);
   assert.deepEqual(JSON.parse(read(carrierTopic,'--receipts')),['bench/receipts/shared-id-ranking-bounds.json']);
   assert.deepEqual(JSON.parse(read(carrierTopic+'/can-missing-manufacturing-years-reverse-a-carrier-ranking','--receipts')),[]);
   assert.deepEqual(JSON.parse(read('when-should-workers-own-identifiers-instead-of-time-windows','--replays')),
     ['bench/survey-loghub-levels.py']);
   assert.throws(()=>read('missing-topic','--replays','--receipts'),/Use benchmarks read/);
-  assert.throws(()=>read('missing-topic','--receipts'),/Unknown benchmark topic/);
+  assert.throws(()=>read('missing-topic','--receipts'),/Unknown benchmark topic URI\. Run .+ benchmarks suggest "your question", then pass a returned uri to benchmarks read/);
   const anchor='how-many-flight-records-have-a-reported-aircraft-manufacturing-year';
   for(const prefix of ['#','BENCHMARK.md#']) {
     assert.equal(execFileSync(process.execPath,[cli,'benchmarks','read',prefix+anchor],{encoding:'utf8'}),read(anchor));
@@ -138,6 +333,23 @@ test('offline receipt lookup preserves the full file and projects a field withou
   const bytes=await readFile(new URL('./'+file,import.meta.url));
   assert.deepEqual(lookup(file),bytes);
   assert.deepEqual(lookup(uri),bytes);
+  const projections = ['--fields','/runs/0/inputTokens','/runs/0/exactMatch'];
+  const expectedPair = Buffer.from(JSON.stringify([JSON.parse(bytes).runs[0].inputTokens,false])+'\n');
+  assert.deepEqual(lookup(uri,...projections,'--max-bytes',String(expectedPair.length)),expectedPair);
+  for (const args of [[...projections,'--max-bytes',String(expectedPair.length-1)],
+    [...projections,'/missing'],[...projections,'--outline'],['--fields','invalid'],['--fields']]) {
+    assert.throws(()=>lookup(uri,...args),error=>error.status===1 && error.stdout.length===0);
+  }
+  const outlineBudget = String(lookup(uri,'--outline').length);
+  assert.throws(()=>lookup(uri,'--max-bytes',outlineBudget),
+    error=>error.status === 1 && error.stdout.length === 0 && /Try --outline.*--field/.test(error.stderr));
+  assert.ok(JSON.parse(lookup(uri,'--outline','--max-bytes',outlineBudget)).keys.includes('runs'));
+  for (const flags of [[], ['--outline'], ['--field','/runs/0/exactMatch'], ['--field','/runs','--key-counts']]) {
+    const expected = lookup(uri,...flags);
+    assert.deepEqual(lookup(uri,...flags,'--max-bytes',String(expected.length)),expected);
+    assert.throws(()=>lookup(uri,...flags,'--max-bytes',String(expected.length-1)),
+      error=>error.status === 1 && error.stdout.length === 0 && error.stderr.toString().includes('Read requires '+expected.length+' bytes'));
+  }
   assert.deepEqual(JSON.parse(lookup(file,'--outline')),{bytes:bytes.length,keys:Object.keys(JSON.parse(bytes))});
   assert.deepEqual(JSON.parse(lookup(uri,'--field','/runs','--outline')),{type:'array',length:4});
   assert.deepEqual(JSON.parse(lookup(uri,'--field','/runs/0/inputTokens','--outline')),{type:'number'});
@@ -289,6 +501,27 @@ test('benchmark topics and evidence links resolve in the MCP catalog',async t=>{
   server.stdin.end();
 });
 
+test('capture comparison checks the exact opening user text when both streams record it',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-opening-text-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'trace.jsonl');
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const {compareCapture}=await import('./bench/compare-capture.mjs');
+  async function report(messages) {
+    const end={type:'result',subtype:'success',result:'{}'};
+    await writeFile(file,[...messages,end].map(e=>JSON.stringify(e)).join('\n'));
+    return JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}))[0];
+  }
+  const user=content=>({type:'user',message:{content}});
+  const one=await report([user('Which job failed?')]);
+  const same=await report([user([{type:'text',text:'Which job failed?'}])]);
+  const changed=await report([user('Which job failed? ')]);
+  const unknown=await report([{type:'assistant',message:{content:[]}},user('later')]);
+  assert.equal(compareCapture([one,same]).initialUserTextMatch,true);
+  assert.equal(compareCapture([one,unknown]).initialUserTextMatch,null);
+  assert.throws(()=>compareCapture([one,unknown,changed]),/Initial user text differs/);
+});
+
 test('Codex transcripts retain a completed worker and an interrupted follow-up',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'sidekick-codex-benchmark-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
@@ -312,6 +545,29 @@ test('Codex transcripts retain a completed worker and an interrupted follow-up',
   assert.equal(failed.status,'failed');
   assert.equal(failed.answer,null);
   assert.deepEqual(report.workerUsage,{observedTurns:1,outcomes:{completed:1},reportedInputTokens:5,reportedOutputTokens:3,turnsWithIncompleteUsage:0,unmatchedCalls:1});
+});
+
+test('invalid retry token counts preserve valid subtotals and withhold the combined total',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-invalid-count-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,'trace.jsonl');
+  const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
+  const {compareCapture}=await import('./bench/compare-capture.mjs');
+  for(const invalid of [-1,1.5,'3',true,Number.MAX_SAFE_INTEGER+1]) {
+    const receipt={delegationId:'worker',turn:1,status:'completed',attempts:[
+      {inputTokens:invalid,outputTokens:2,usageComplete:true},
+      {inputTokens:5,outputTokens:3,usageComplete:true}]};
+    const item={id:'one',type:'mcp_tool_call',server:'free-sidekick',tool:'delegate'};
+    const events=[{type:'turn.started'},{type:'item.started',item},
+      {type:'item.completed',item:{...item,result:{content:[{type:'text',text:JSON.stringify(receipt)}]}}},
+      {type:'turn.completed',usage:{input_tokens:20,output_tokens:2}}];
+    await writeFile(file,events.map(e=>JSON.stringify(e)).join('\n'));
+    const [report]=JSON.parse(execFileSync(process.execPath,[script,file],{encoding:'utf8'}));
+    assert.equal(report.workerUsage.turnsWithIncompleteUsage,1);
+    assert.equal(report.workerUsage.reportedInputTokens,5);
+    assert.equal(report.workerUsage.reportedOutputTokens,5);
+    assert.equal(compareCapture([report,report]).capture.combinedReportedTokens,null);
+  }
 });
 
 test('confirmed answer reviews are reported per call on both hosts without changing worker usage',async t=>{
@@ -379,7 +635,7 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
   const input={file:'private-🌱.log'};
   const first=call('a',input);
   const returned=reply('a',[{type:'text',text:'é'},{type:'text',text:'東'}]);
-  const trace=[first,returned,first,returned,
+  const trace=[first,returned,first,returned,call('second',{}),reply('second','ok'),
     {...call('child',{x:42}),parent_tool_use_id:'parent'},
     {...reply('child','child output'),parent_tool_use_id:'parent'},end,
     end,call('b',{}),reply('b',[{type:'image',source:{data:'fake'}}]),end,
@@ -394,11 +650,18 @@ test('Claude parent tool traffic pairs UTF-8 payloads and marks uncertain totals
   assert.ok(!output.includes(input.file));
   const [{results}]=JSON.parse(output);
   const [measured,empty,...incomplete]=results.map(r=>r.parentToolTraffic);
-  const argumentBytes=Buffer.byteLength(JSON.stringify(input));
-  assert.deepEqual(measured,{argumentBytes,resultTextBytes:5,totalBytes:argumentBytes+5,complete:true});
-  assert.deepEqual(empty,{argumentBytes:0,resultTextBytes:0,totalBytes:0,complete:true});
-  assert.equal(incomplete.length,6);
-  for(const result of incomplete){assert.equal(result.complete,false);assert.equal(result.totalBytes,null);}
+  const argumentBytes=Buffer.byteLength(JSON.stringify(input))+2;
+  assert.deepEqual(measured,{argumentBytes,resultTextBytes:7,maxResultTextBytes:5,totalBytes:argumentBytes+7,complete:true});
+  assert.deepEqual(empty,{argumentBytes:0,resultTextBytes:0,maxResultTextBytes:0,totalBytes:0,complete:true});
+  assert.deepEqual(incomplete.map(result=>result.incompleteReasons),[
+    ['non_text_result'],['call_without_result'],['result_without_call'],
+    ['conflicting_call'],['conflicting_result'],['unfinished_turn']
+  ]);
+  for(const result of incomplete){
+    assert.equal(result.complete,false);
+    assert.equal(result.totalBytes,null);
+    assert.equal(result.maxResultTextBytes,null);
+  }
 });
 
 test('Codex item traffic counts recorded command and MCP fields once per turn',async t=>{
@@ -410,7 +673,7 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
   const done=item=>({type:'item.completed',item}),begin=item=>({type:'item.started',item});
   const records=[start,begin({...cmd,aggregated_output:'',status:'in_progress'}),done(cmd),done(cmd),done(mcp),end,
     start,done({...mcp,result:null,error:{message:'missing'},status:'failed'}),end,
-    start,done({...mcp,result:{content:mcp.result.content,structured_content:{extra:1}}}),end,
+    start,end,start,done({...mcp,result:{content:mcp.result.content,structured_content:{extra:1}}}),end,
     start,begin(cmd),end,start,done({id:'web',type:'web_search',query:'q'}),end,
     start,done(cmd),done({...cmd,aggregated_output:'different'}),end,
     start,done(cmd),{type:'turn.failed'},start,done(cmd)];
@@ -418,14 +681,19 @@ test('Codex item traffic counts recorded command and MCP fields once per turn',a
   await writeFile(file,records.map(e=>JSON.stringify(e)).join('\n'));
   const script=fileURLToPath(new URL('./scripts/Summarize-Benchmark.mjs',import.meta.url));
   const [{results}]=JSON.parse(execFileSync(process.execPath,[script,'--allow-partial',file],{encoding:'utf8'}));
-  const [both,error,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
+  const [both,error,empty,structured,...unmeasured]=results.map(r=>r.codexItemTraffic);
   const mcpBytes=Buffer.byteLength(JSON.stringify(mcp.arguments));
   const args=mcpBytes+Buffer.byteLength(cmd.command);
-  assert.deepEqual(both,{argumentBytes:args,resultTextBytes:5,totalBytes:args+5,complete:true});
-  assert.deepEqual(error,{argumentBytes:mcpBytes,resultTextBytes:7,totalBytes:mcpBytes+7,complete:true});
+  assert.deepEqual(both,{argumentBytes:args,resultTextBytes:5,maxResultTextBytes:3,totalBytes:args+5,complete:true});
+  assert.deepEqual(error,{argumentBytes:mcpBytes,resultTextBytes:7,maxResultTextBytes:7,totalBytes:mcpBytes+7,complete:true});
+  assert.equal(empty.maxResultTextBytes,0);
   assert.equal(structured.resultTextBytes,2);
   assert.equal(unmeasured[0].argumentBytes,Buffer.byteLength(cmd.command));
-  for(const row of [structured,...unmeasured]){assert.equal(row.complete,false);assert.equal(row.totalBytes,null);}
+  for(const row of [structured,...unmeasured]){
+    assert.equal(row.complete,false);
+    assert.equal(row.totalBytes,null);
+    assert.equal(row.maxResultTextBytes,null);
+  }
 });
 
 test('benchmark totals count attempts once across polls, replays and follow-ups',async t=>{
@@ -622,6 +890,19 @@ test('three-arm capture comparison reports pairwise deltas, joint quality and ob
   assert.equal(result.ordinaryMinusEnabled.reportedOutputTokens, 0);
   assert.equal(result.allPassed, true);
   assert.equal(result.enabled.workerCallObserved, true);
+  const emptyUsage={observedTurns:0,unmatchedCalls:0,turnsWithIncompleteUsage:0,reportedInputTokens:0,reportedOutputTokens:0};
+  const withWorker=arm({resultTextBytes:30,totalBytes:60,inputTokens:30,calls:[{
+    ...delegated,workerReceipts:[{delegationId:'one',turn:1}]
+  }]});
+  const withUsage={...withWorker,workerUsage:{...emptyUsage,observedTurns:1,reportedInputTokens:10,reportedOutputTokens:5}};
+  const measured=compareCapture([{...ordinary,workerUsage:emptyUsage},withUsage]);
+  assert.equal(measured.baseline.combinedReportedTokens,55);
+  assert.equal(measured.capture.combinedReportedTokens,50);
+  assert.equal(measured.baselineMinusCapture.combinedReportedTokens,5);
+  for(const patch of [{observedTurns:0},{unmatchedCalls:1},{turnsWithIncompleteUsage:1},{reportedInputTokens:null}]) {
+    const broken={...withUsage,workerUsage:{...withUsage.workerUsage,...patch}};
+    assert.equal(compareCapture([ordinary,broken]).capture.combinedReportedTokens,null);
+  }
 
   // Calls recorded and empty: no worker call was observed.
   const noCalls = arm({resultTextBytes:30, totalBytes:60, inputTokens:30, calls:[]});
@@ -634,6 +915,101 @@ test('three-arm capture comparison reports pairwise deltas, joint quality and ob
   const wrong = arm({resultTextBytes:30, totalBytes:60, inputTokens:30, calls:[delegated],
     answer:JSON.stringify({cause:'auth_upstream_timeout', lines:[5]})});
   assert.equal(compareCapture([ordinary, local, wrong]).allPassed, false);
+});
+
+test('usage compare reports a signed worker-inclusive difference and preserves unknowns', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'minions-usage-pair-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const file = join(dir, 'pair.json');
+  const bin = fileURLToPath(new URL('./bin/free-sidekick.mjs', import.meta.url));
+  const read = () => JSON.parse(execFileSync(process.execPath, [bin,'usage','compare',file], {encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+  const report = (inputTokens, calls, workerUsage) => ({
+    initialUserTextSha256:'a'.repeat(64), workerUsage,
+    results:[{status:'success',inputTokens,outputTokens:2,calls,
+      parentToolTraffic:{complete:true,resultTextBytes:0,totalBytes:0}}]
+  });
+  const empty = {observedTurns:0,unmatchedCalls:0,turnsWithIncompleteUsage:0,reportedInputTokens:0,reportedOutputTokens:0};
+  const baseline = report(10, [], empty);
+  const minions = report(8, [{tool:'mcp__free-sidekick__delegate',workerReceipts:[{delegationId:'d',turn:1}]}],
+    {...empty,observedTurns:1,reportedInputTokens:5,reportedOutputTokens:1});
+  Object.assign(baseline.results[0].parentToolTraffic,{resultTextBytes:100,maxResultTextBytes:50,totalBytes:100});
+  Object.assign(minions.results[0].parentToolTraffic,{resultTextBytes:80,maxResultTextBytes:80,totalBytes:80});
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  const pair = read();
+  assert.deepEqual([pair.baseline.toolResultTextBytes,pair.minions.toolResultTextBytes,pair.baselineMinusMinionsToolResultTextBytes],[100,80,20]);
+  assert.deepEqual([pair.baseline.maxToolResultTextBytes,pair.minions.maxToolResultTextBytes,pair.baselineMinusMinionsMaxToolResultTextBytes],[50,80,-30]);
+  const withBom = '\uFEFF' + JSON.stringify([baseline,minions]);
+  for (const bytes of [Buffer.from(withBom), Buffer.from(withBom,'utf16le'), Buffer.from(withBom,'utf16le').swap16()]) {
+    await writeFile(file, bytes);
+    assert.deepEqual(read(), pair);
+  }
+  assert.equal(pair.initialUserTextMatch,true);
+  assert.deepEqual([pair.baseline.combinedReportedTokens,pair.minions.combinedReportedTokens,pair.baselineMinusMinionsReportedTokens],[12,16,-4]);
+  assert.equal(pair.baselineMinusMinionsCacheInclusiveTokens,null);
+  assert.equal(pair.baselineMinusMinionsReportedPercent,100 * -4 / 12);
+  assert.equal(pair.baselineMinusMinionsCacheInclusivePercent,null);
+  assert.deepEqual(pair.baseline.workerTokenBreakdown,{input:0,output:0,total:0});
+  assert.deepEqual(pair.minions.workerTokenBreakdown,{input:5,output:1,total:6});
+  delete minions.results[0].parentToolTraffic.maxResultTextBytes;
+  delete minions.results[0].inputTokens;
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  const missingHost = read();
+  assert.equal(missingHost.baselineMinusMinionsReportedTokens,null);
+  assert.equal(missingHost.baselineMinusMinionsMaxToolResultTextBytes,null);
+  assert.equal(missingHost.baselineMinusMinionsToolResultTextBytes,20);
+  assert.deepEqual(missingHost.minions.workerTokenBreakdown,pair.minions.workerTokenBreakdown);
+  minions.results[0].inputTokens=8;
+  Object.assign(baseline.results[0],{cacheReadTokens:15,cacheCreationTokens:5});
+  Object.assign(minions.results[0],{cacheReadTokens:1,cacheCreationTokens:1});
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  const cached = read();
+  assert.deepEqual([cached.baseline.combinedCacheInclusiveTokens,cached.minions.combinedCacheInclusiveTokens,
+    cached.baselineMinusMinionsCacheInclusiveTokens,cached.baselineMinusMinionsReportedTokens],[32,18,14,-4]);
+  assert.equal(cached.baselineMinusMinionsCacheInclusivePercent,43.75);
+  const zero = report(0,[],empty);
+  Object.assign(zero.results[0],{outputTokens:0,cacheReadTokens:0,cacheCreationTokens:0});
+  await writeFile(file, JSON.stringify([zero,minions]));
+  const zeroPair = read();
+  assert.equal(zeroPair.baselineMinusMinionsCacheInclusiveTokens,-18);
+  assert.equal(zeroPair.baselineMinusMinionsReportedPercent,null);
+  assert.equal(zeroPair.baselineMinusMinionsCacheInclusivePercent,null);
+  for (const arm of [baseline,minions]) {
+    arm.results[0].codexItemTraffic = arm.results[0].parentToolTraffic;
+    delete arm.results[0].parentToolTraffic;
+    arm.results[0].cacheReadTokens = 5;
+    delete arm.results[0].cacheCreationTokens;
+  }
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.equal(read().baselineMinusMinionsCacheInclusiveTokens,-4);
+  delete minions.initialUserTextSha256;
+  minions.workerUsage.turnsWithIncompleteUsage=1;
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.equal(read().baselineMinusMinionsReportedTokens,null);
+  assert.equal(read().initialUserTextMatch,null);
+  assert.equal(read().minions.workerTokenBreakdown,null);
+  minions.initialUserTextSha256='b'.repeat(64);
+  await writeFile(file, JSON.stringify([baseline,minions]));
+  assert.throws(read,/Initial user text differs/);
+});
+
+test('capture comparisons take the largest complete tool reply across turns', async () => {
+  const {compareCapture} = await import('./bench/compare-capture.mjs');
+  for (const field of ['parentToolTraffic', 'codexItemTraffic']) {
+    const turn = (size, peak) => ({status:'success', [field]:{complete:true,resultTextBytes:size,maxResultTextBytes:peak}});
+    const base = {results:[turn(100,60),turn(25,25)]};
+    const local = {results:[turn(120,40)]};
+    const empty = {results:[turn(0,0)]};
+    const three = compareCapture([base,local,empty]);
+    assert.deepEqual([three.ordinaryMinusLocal,three.localMinusEnabled,three.ordinaryMinusEnabled]
+      .map(delta => delta.maxToolResultTextBytes), [20,40,60]);
+    for (const peak of [undefined,null,-1,1.5,0,26]) {
+      const result = compareCapture([{results:[turn(100,60),turn(25,peak)]},local]);
+      assert.equal(result.baselineMinusCapture.maxToolResultTextBytes,null);
+      assert.equal(result.baselineMinusCapture.toolResultTextBytes,5);
+    }
+    base.results[1][field].complete = false;
+    assert.equal(compareCapture([base,local]).baseline.maxToolResultTextBytes,null);
+  }
 });
 
 test('Codex paired usage counts uncached input per turn and preserves missing usage', async () => {
@@ -654,6 +1030,214 @@ test('Codex paired usage counts uncached input per turn and preserves missing us
   }
 });
 
+test('matched report excludes a transcript that joins different host results',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-matched-results-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const entry={name:'small-direct-r1',size:'small',arm:'direct',repeat:1,position:1};
+  await writeFile(join(dir,'manifest.json'),JSON.stringify([entry]));
+  const script=fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs',import.meta.url));
+  const file=join(dir,entry.name+'.jsonl');
+  const first={type:'result',subtype:'success',result:'{"cause":"auth_upstream_timeout","lines":[8]}',
+    usage:{input_tokens:100,output_tokens:3,cache_creation_input_tokens:0,cache_read_input_tokens:0}};
+  const run=()=>execFileSync(process.execPath,[script,'report','--out',dir],{
+    encoding:'utf8',env:{...process.env,SIDEKICK_MEMORY:join(dir,'absent.ndjson')}});
+  await writeFile(file,JSON.stringify(first)+'\n');
+  const complete=run();
+  assert.match(complete,/small · direct \| 1\/1 \| 1 \/ 1 \| 103/);
+  assert.doesNotMatch(complete,/Tool-result bytes unavailable/);
+  const call={type:'assistant',message:{content:[{type:'tool_use',id:'test',name:'Read',input:{}}]}};
+  await writeFile(file,[call,first].map(e=>JSON.stringify(e)).join('\n'));
+  const partial=run();
+  assert.match(partial,/small · direct \| 1\/1 \| 1 \/ 1 \| 103/);
+  assert.match(partial,/Tool-result bytes unavailable for 1 finished run\(s\) in small\/direct: call_without_result \(1\)/);
+  await writeFile(file,[first,{...first,result:'ack',usage:{...first.usage,input_tokens:1}}].map(e=>JSON.stringify(e)).join('\n'));
+  assert.match(run(),/small · direct \| 0\/1 \| 0 \/ 0 \| n\/a/);
+});
+
+test('matched report rejects repeated trials and transcript paths before exporting',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-repeated-trial-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const entry={name:'small-direct-r1',size:'small',arm:'direct',repeat:1};
+  const script=fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs',import.meta.url));
+  const receipt=join(dir,'receipt.json');
+  await writeFile(receipt,'original receipt');
+  for(const [other,diagnostic] of [
+    [{...entry,name:'second-copy'},/Duplicate run/],
+    [{...entry,name:'./small-direct-r1',arm:'explicit'},/Repeated transcript path/]
+  ]){
+    await writeFile(join(dir,'manifest.json'),JSON.stringify([entry,other]));
+    assert.throws(()=>execFileSync(process.execPath,[script,'report','--out',dir,'--receipts',receipt],
+      {encoding:'utf8',stdio:'pipe'}),error=>error.status===1 && error.stdout==='' && diagnostic.test(error.stderr));
+    assert.equal(await readFile(receipt,'utf8'),'original receipt');
+  }
+});
+
+test('offline receipt export preserves literal replacement patterns in the original reply',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-reply-export-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const entry={name:'small-direct-r1',size:'small',arm:'direct',repeat:1,position:1};
+  await writeFile(join(dir,'manifest.json'),JSON.stringify([entry]));
+  const answer=["literal $& $$ $' $` and @@RUNS@@",'{"cause":"auth_upstream_timeout","lines":[8]}'].join('\r\n');
+  await writeFile(join(dir,entry.name+'.jsonl'),JSON.stringify({type:'result',subtype:'success',result:answer})+'\n');
+  const script=fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs',import.meta.url));
+  const receipt=join(dir,'receipt.json');
+  const isolatedEnv={...process.env,SIDEKICK_MEMORY:join(dir,'absent.ndjson')};
+  for(const key of Object.keys(isolatedEnv)) if(key.toUpperCase()==='PATH') delete isolatedEnv[key];
+  isolatedEnv.PATH=dir;
+  execFileSync(process.execPath,[script,'report','--out',dir,'--receipts',receipt],{env:isolatedEnv,stdio:'pipe'});
+  const saved=JSON.parse(await readFile(receipt,'utf8'));
+  assert.equal(saved.host,null);
+  assert.equal(saved.runs[0].hostVersion,null);
+  assert.equal(saved.runs[0].rawAnswer,answer);
+  assert.equal(saved.runs[0].strict.passed,false);
+  assert.equal(saved.runs[0].lenient.passed,true);
+});
+
+test('receipt host version comes from the original sessions and preserves mixed versions',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-run-version-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const script=fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs',import.meta.url));
+  const receipt=join(dir,'receipt.json');
+  const entries=['direct','explicit'].map(arm=>({name:'small-'+arm+'-r1',size:'small',arm,repeat:1}));
+  await writeFile(join(dir,'manifest.json'),JSON.stringify(entries));
+  async function saveRun(entry,version) {
+    const events=[{type:'system',subtype:'init',claude_code_version:version},{type:'result',subtype:'success',result:'{}'}];
+    await writeFile(join(dir,entry.name+'.jsonl'),events.map(e=>JSON.stringify(e)).join('\n'));
+  }
+  async function report() {
+    execFileSync(process.execPath,[script,'report','--out',dir,'--receipts',receipt],{
+      env:{...process.env,SIDEKICK_MEMORY:join(dir,'absent.ndjson')},stdio:'pipe'});
+    return JSON.parse(await readFile(receipt,'utf8'));
+  }
+  await Promise.all(entries.map(e=>saveRun(e,'2.1.1')));
+  assert.equal((await report()).host,'2.1.1');
+  await saveRun(entries[1],'2.1.2');
+  const mixed=await report();
+  assert.equal(mixed.host,null);
+  assert.deepEqual(mixed.runs.map(r=>r.hostVersion),['2.1.1','2.1.2']);
+});
+
+test('saved raw replies reproduce fenced and plain JSON grades at the late trace offset', async () => {
+  const {gradeReply,strictPairOutcomes}=await import('./bench/matched-direct-vs-minions.mjs');
+  const plain='{"cause":"auth_upstream_timeout","lines":[6008]}';
+  const row=(arm,rawAnswer)=>({size:'late',repeat:1,arm,rawAnswer,...gradeReply(rawAnswer,'late')});
+  const direct=row('direct','\u0060\u0060\u0060json\r\n'+plain+'\r\n\u0060\u0060\u0060');
+  const explicit=row('explicit',plain);
+  assert.equal(direct.lenient.passed,true);
+  assert.equal(direct.strict.passed,false);
+  const {rawAnswer,...archived}=direct;
+  assert.equal(strictPairOutcomes([archived,explicit],'late','direct').counts.explicitOnly,1);
+  assert.throws(()=>strictPairOutcomes([{...archived,answer:{cause:'wrong',lines:[6008]}},explicit],'late','direct'),
+    /Saved lenient grade differs from decoded answer/);
+  assert.equal(strictPairOutcomes([direct,explicit],'late','direct').counts.explicitOnly,1);
+  assert.throws(()=>strictPairOutcomes([{...direct,rawAnswer:plain},explicit],'late','direct'),/Saved strict differs/);
+});
+
+test('paired tool-result bytes keep incomplete traffic separate from measured zero', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'minions-tool-result-bytes-'));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const receipt = join(dir, 'receipt.json');
+  const script = fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs', import.meta.url));
+  const runs = [];
+  for (const [index, [baseline, delegated, complete]] of [[12, 0, true], [0, 0, true],
+       [0, 4, true], [30, 1, false], [20, null, true]].entries()) {
+    const shared = {size:'small', repeat:index + 1, strict:{passed:true}};
+    runs.push({...shared, arm:'direct', trafficComplete:true, parentToolResultBytes:baseline},
+      {...shared, arm:'explicit', trafficComplete:complete, parentToolResultBytes:delegated});
+  }
+  await writeFile(receipt, JSON.stringify({runs}));
+  const report = JSON.parse(execFileSync(process.execPath,
+    [script, 'pairs', '--receipts', receipt, '--token-deltas', '--tool-result-bytes']));
+  const direct = report.comparisons.find(group => group.baseline === 'direct');
+  assert.deepEqual(direct.entries.map(entry => entry.toolResultBytes),
+    [{baseline:12, delegated:0}, {baseline:0, delegated:0}, {baseline:0, delegated:4}, null, null]);
+  assert.deepEqual(report.baselineTotals.find(row => row.baseline === 'direct').toolResultBytes,
+    {measured:3, missing:2, fewer:1, equal:1, more:1, baselineBytes:12, delegatedBytes:4});
+  assert.deepEqual(report.baselineTotals.find(row => row.baseline === 'neutral').toolResultBytes,
+    {measured:0, missing:0, fewer:0, equal:0, more:0, baselineBytes:null, delegatedBytes:null});
+});
+
+test('paired speed and token wins require both measures on the same repeat',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'minions-joint-wins-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const worker={inputTokens:0,outputTokens:0,turns:0,incompleteUsageTurns:0};
+  const hostTokens=total=>({input:total,cacheCreation:0,cacheRead:0,output:0,total});
+  const runs=[];
+  for(const [index,[time,tokens]] of [[1,1],[1,3],[3,1],[2,2],[null,1],[1,null]].entries()){
+    const base={size:'small',repeat:index+1,strict:{passed:true},workerCalls:0,worker};
+    runs.push({...base,arm:'direct',durationMs:2,tokens:hostTokens(2)},
+              {...base,arm:'explicit',durationMs:time,tokens:hostTokens(tokens)});
+  }
+  const receipt=join(dir,'receipt.json');
+  await writeFile(receipt,JSON.stringify({runs}));
+  const script=fileURLToPath(new URL('./bench/matched-direct-vs-minions.mjs',import.meta.url));
+  const table=execFileSync(process.execPath,[script,'pairs','--receipts',receipt],{encoding:'utf8'});
+  const row=table.split('\n').find(line=>line.startsWith('| small | direct |'));
+  assert.ok(row.endsWith('| 3/5 | 1/4 |'),row);
+  assert.match(table,/^direct: complete usage unavailable$/m);
+  assert.match(table,/^neutral: no qualifying pairs$/m);
+  const readDeltas=(...args)=>JSON.parse(execFileSync(process.execPath,[script,'pairs','--receipts',receipt,'--token-deltas',...args]));
+  runs[0].hostVersion=runs[1].hostVersion='2.1.1';
+  runs[2].hostVersion='2.1.1'; runs[3].hostVersion='2.1.2';
+  runs[4].hostVersion='2.1.2';
+  await writeFile(receipt,JSON.stringify({host:'unrelated export label',runs:runs.toReversed()}));
+  for (const bad of [['--same-host-verison'],['--verify-fixture'],['stray'],
+    ['--same-host-version=false'],['--receipts',receipt],['--expected-repeats']]) {
+    assert.throws(()=>readDeltas(...bad),error=>error.status===1 && error.stdout.length===0);
+  }
+  const elapsed=readDeltas('--elapsed-deltas').comparisons[0];
+  assert.deepEqual(elapsed.entries.map(e=>e.extraElapsedMs),[-1,-1,1,0,null,-1]);
+  assert.equal(elapsed.entries.at(-1).savedTokens,null);
+  assert.equal(readDeltas('--elapsed-deltas','--same-host-version').comparisons[0].entries.length,1);
+  const versioned=readDeltas('--same-host-version').comparisons[0];
+  assert.equal(versioned.bothPassed,6);
+  assert.deepEqual(versioned.entries.map(e=>e.repeat),[1]);
+  assert.equal(versioned.pooled.savedTokens,1);
+  const contradictory = {...runs[0],worker:{...worker,inputTokens:100}};
+  await writeFile(receipt,JSON.stringify({runs:[contradictory,runs[1]]}));
+  const inconsistent = readDeltas().comparisons[0];
+  assert.equal(inconsistent.entries[0].savedTokens,null);
+  assert.equal(inconsistent.pooled,null);
+  await writeFile(receipt,JSON.stringify({runs}));
+  assert.deepEqual(versioned.excludedByHostVersion.map(e=>[e.repeat,e.baselineVersion,e.delegatedVersion]),
+    [[2,'2.1.1','2.1.2'],[3,'2.1.2',null],[4,null,null],[5,null,null],[6,null,null]]);
+  const group=readDeltas().comparisons.find(g=>g.baseline==='direct');
+  assert.equal(group.pooled,null);
+  assert.deepEqual(readDeltas().baselineTotals[0],{baseline:'direct',bothPassed:6,
+    explicitOnly:0,baselineOnly:0,bothFailed:0,unscored:0,included:6,
+    measured:5,fewerTokens:3,equalTokens:1,moreTokens:1,pooled:null});
+  assert.equal(readDeltas('--same-host-version').baselineTotals[0].included,1);
+  assert.equal(readDeltas().comparisons.find(g=>g.baseline==='neutral').pooled,null);
+  runs.at(-2).tokens=hostTokens(90);
+  runs.at(-1).tokens=hostTokens(12);
+  await writeFile(receipt,JSON.stringify({runs}));
+  assert.deepEqual(readDeltas().comparisons[0].pooled,
+    {baselineTokens:100,delegatedTokens:20,savedTokens:80,savedPercent:80});
+  runs.at(-2).tokens=hostTokens(Number.MAX_SAFE_INTEGER);
+  await writeFile(receipt,JSON.stringify({runs}));
+  assert.equal(readDeltas().comparisons[0].pooled,null);
+  assert.deepEqual(group.entries.map(e=>e.savedTokens),[1,-1,1,0,1,null]);
+  assert.deepEqual(group.entries.map(e=>e.savedPercent),[50,-50,50,0,50,null]);
+  runs[0].tokens=hostTokens(0);
+  runs[1].worker={...worker,inputTokens:4,outputTokens:3,turns:1};
+  runs[1].workerCalls=1;
+  await writeFile(receipt,JSON.stringify({runs}));
+  assert.deepEqual(readDeltas().comparisons[0].entries[0],
+    {repeat:1,baselineTokens:0,delegatedTokens:8,savedTokens:-8,savedPercent:null});
+  for(const corrupt of [{total:1},{...hostTokens(1),cacheRead:null},{...hostTokens(1),total:2},
+    {...hostTokens(1),input:-1,output:2},{...hostTokens(1),input:0.5,output:0.5},
+    {...hostTokens(Number.MAX_SAFE_INTEGER),output:1}]) {
+    runs[1].tokens=corrupt;
+    await writeFile(receipt,JSON.stringify({runs}));
+    const entry=readDeltas().comparisons[0].entries[0];
+    assert.deepEqual([entry.delegatedTokens,entry.savedTokens,entry.savedPercent],[null,null,null]);
+  }
+  runs[1].tokens=hostTokens(1);
+  runs[1].worker.incompleteUsageTurns=1;
+  await writeFile(receipt,JSON.stringify({runs}));
+  assert.equal(readDeltas().comparisons[0].entries[0].savedTokens,null);
+});
+
 test('matched quality counts retain disagreements and repeats without two scores', async () => {
   const {strictPairOutcomes} = await import('./bench/matched-direct-vs-minions.mjs');
   const run = (repeat, arm, passed) => ({size:'small', repeat, arm, strict:{passed}});
@@ -668,6 +1252,9 @@ test('matched quality counts retain disagreements and repeats without two scores
   const summary = strictPairOutcomes(rows.toReversed(), 'small', 'direct');
   assert.deepEqual(summary.pairs, [[rows[1],rows[0]]]);
   assert.deepEqual(summary.counts, {explicitOnly:1, baselineOnly:1, bothFailed:1, unscored:3});
+  assert.equal(strictPairOutcomes(rows,'small','direct',9).counts.unscored,5);
+  assert.equal(strictPairOutcomes(rows,'late','direct',9).counts.unscored,9);
+  assert.throws(() => strictPairOutcomes(rows,'small','direct',6), /outside planned range/);
   assert.throws(() => strictPairOutcomes([...rows,rows[0]], 'small','direct'), /Duplicate run/);
 });
 
@@ -777,6 +1364,32 @@ test('paired vision checks attachment identity separately from the JSON wrapper'
   assert.deepEqual(scoreVisionPair('{"a/figure.png":1.23456e5,"b/figure.png":"654321"}',expected),
     {format:'rawJson',attributionCorrect:false,schemaCorrect:false});
   assert.deepEqual(scoreVisionPair(undefined,expected),{format:null,attributionCorrect:null,schemaCorrect:null});
+});
+
+test('bundled batch planner distinguishes exact, hourly and dynamic daily quota boundaries',()=>{
+  const script=fileURLToPath(new URL('./bench/survey-provider-history.mjs',import.meta.url));
+  function listing(batches,requests,tokens,provider,model) {
+    const report=JSON.parse(execFileSync(process.execPath,[script,'--batch-plan',
+      String(batches),String(requests),String(tokens)],{cwd:tmpdir(),encoding:'utf8'}));
+    assert.equal(report.tip,'00db3fa67863529601034c5ba046e4ed4e513938');
+    return report.listings.find(row=>row.provider===provider && row.model===model);
+  }
+  assert.deepEqual(listing(68,4,2938,'groq','openai/gpt-oss-120b').builtInDirectRouteIds,['groq']);
+  const unrouted=listing(68,4,2938,'groq','openai/gpt-oss-20b');
+  assert.equal(unrouted.status,'withinFourLimits');
+  assert.deepEqual(unrouted.builtInDirectRouteIds,[]);
+  assert.deepEqual(listing(68,4,2938,'cloudflare-workers-ai','@cf/openai/gpt-oss-120b').builtInDirectRouteIds,['cf-gptoss']);
+  const groq=(n,t)=>listing(n,4,t,'groq','openai/gpt-oss-120b');
+  assert.equal(groq(25,8000).status,'withinFourLimits'); // exactly 8,000 TPM and 200,000 TPD
+  assert.deepEqual(groq(25,8001).exceeded,['TPM','TPD']);
+  const kilo=(n,r)=>listing(n,r,2938,'kilo-code','nvidia/nemotron-3-ultra-550b-a55b:free');
+  assert.equal(kilo(50,4).status,'unknown');
+  assert.deepEqual(kilo(51,4).exceeded,['req/hr']);
+  assert.equal(kilo(100,3).status,'unknown'); // 300 daily requests, at most 180 per hour
+  const scoped=n=>listing(1,n,2938,'modelscope','Qwen/Qwen3.5-35B-A3B');
+  assert.equal(scoped(500).status,'unknown');
+  assert.deepEqual(scoped(501).exceeded,['RPD/model']);
+  assert.deepEqual(scoped(2001).exceeded,['RPD total','RPD/model']);
 });
 
 test('quota-history audit keeps the last verified listing when a refresh fails last',async t=>{
@@ -956,4 +1569,126 @@ test('MCP overview adds each packaged replay mentioned in the introduction once'
   const body = benchmarkOverview(topic, true);
   assert.equal(body.split(uriFor('survey-loghub-levels.py')).length, 2);
   assert.ok(!body.includes(uriFor('rank-hourly-alerts.py')));
+});
+
+test('sensor retry receipts preserve the source evidence, corrected labels and measured usage', async () => {
+  const [original, single, full] = await Promise.all(
+    ['possible-limits', 'single-retry', 'full-retry'].map(async name => {
+      const url = new URL('./bench/receipts/sensor-shard-' + name + '.json', import.meta.url);
+      return JSON.parse(await readFile(url, 'utf8'));
+    })
+  );
+  const source = original.terminalOutput.split('\n');
+  assert.equal(full.terminalOutput, original.terminalOutput);
+  assert.deepEqual(single.terminalOutput.split('\n'), [source[0], source[2], source[6], source[8]]);
+  assert.equal(source[2], 'B 17 low -0.26');
+  assert.equal(source[8], '17 low -0.25');
+
+  const expected = [['A','clear'], ['B','retain'], ['C','conflict'], ['D','clear'], ['E','missing']];
+  const labels = original.answer.trim().split('\n').map(line => line.trim().split(/\s+/).slice(0, 2));
+  assert.deepEqual(labels[1], ['B','keep']);
+  const retry = JSON.parse(single.answer);
+  assert.deepEqual(retry, [expected[1]]);
+  labels.splice(1, 1, ...retry);
+  assert.deepEqual(labels, expected);
+  assert.deepEqual(JSON.parse(full.answer), expected);
+
+  for (const [receipt, input, output] of [[original,1002,1024], [single,801,268], [full,1004,1291]]) {
+    assert.equal(receipt.attempts.length, 1);
+    const [attempt] = receipt.attempts;
+    assert.equal(attempt.model, 'openai/gpt-oss-120b');
+    assert.equal(attempt.route, 'groq');
+    assert.equal(attempt.requests, 2);
+    assert.equal(attempt.usageComplete, true);
+    assert.equal(attempt.inputTokens, input);
+    assert.equal(attempt.outputTokens, output);
+  }
+});
+
+test('rolling-window coverage receipt distinguishes live and replayed evidence',async ()=>{
+  const receiptPath=fileURLToPath(new URL('./bench/receipts/rolling-window-coverage.json',import.meta.url));
+  const replayPath=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const receipt=JSON.parse(await readFile(receiptPath,'utf8'));
+  assert.equal(receipt.sourceLines,undefined);
+  assert.equal(receipt.review,'incorrect');
+  assert.doesNotMatch(receipt.answer,/terminal:[1-9]/i);
+  const result=JSON.parse(execFileSync(process.execPath,[replayPath,'--show-origin',receiptPath],{encoding:'utf8'}));
+  const expected=receipt.terminalOutput.split('\n').map((text,i)=>({
+    file:'<terminal>',line:i+1,text,excerptOrigin:'replay'
+  }));
+  assert.equal(expected.length,5);
+  assert.deepEqual(result.sourceLines,expected);
+});
+
+test('timer replay rejects incomplete attempt history and shifted host summaries before printing results', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'minions-retry-timer-'));
+  t.after(() => rm(dir, {recursive: true, force: true}));
+  await mkdir(join(dir, 'bench'));
+  await mkdir(join(dir, 'demo'));
+  const script = 'bench/replay-retry-timer.mjs';
+  const claude = 'retry-edit-pilot.json';
+  const codex = 'codex-retry-edit-pilot.json';
+  for (const file of [script, claude, codex, 'demo/retry.cjs', 'demo/units.cjs', 'package.json']) {
+    await copyFile(new URL(file, import.meta.url), join(dir, file));
+  }
+  const replay = (...args) => execFileSync(process.execPath, [join(dir, script), ...args], {encoding: 'utf8', stdio: 'pipe'});
+  const comparison = replay('--compare');
+  assert.ok(comparison.includes('51137 vs 72803 recorded tokens, 29.8% fewer'));
+  assert.ok(comparison.includes('131190 vs 13026 recorded tokens, 907.1% more'));
+  assert.ok(comparison.includes('Codex / free vs inline: excluded because a final edit failed the fixture'));
+  const clean = replay();
+  assert.match(clean, /Claude Code \/ free:.*worker 2277 tokens/);
+  assert.match(clean, /Codex \/ free:.*worker 20112 tokens/);
+
+  const claudePath = join(dir, claude);
+  const originalClaude = await readFile(claudePath, 'utf8');
+  const runs = JSON.parse(originalClaude);
+  const native = runs.find(run => run.run.includes('retry-edit-native-'));
+  native.results.reverse();
+  await writeFile(claudePath, JSON.stringify(runs));
+  assert.equal(replay(), clean);
+  await writeFile(claudePath, originalClaude);
+
+  async function rejectMutation(file, change, diagnostic) {
+    const path = join(dir, file);
+    const original = await readFile(path, 'utf8');
+    const runs = JSON.parse(original);
+    const free = runs.find(run => run.run.includes('retry-edit-free-'));
+    const receipt = free.results[0].calls.flatMap(call => call.workerReceipts ?? [])[0];
+    change(free, receipt, runs);
+    await writeFile(path, JSON.stringify(runs));
+    assert.throws(replay, error => {
+      assert.equal(error.status, 1);
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr, diagnostic);
+      return true;
+    });
+    await writeFile(path, original);
+  }
+
+  await rejectMutation(claude, (run, receipt, runs) => {
+    const native = runs.find(item => item.run.includes('retry-edit-native-'));
+    native.results[1].calls = native.results[0].calls;
+  }, /Expected one orchestrator result for Claude Code \/ native/);
+  await rejectMutation(claude, (run, receipt, runs) => {
+    runs.splice(runs.findIndex(item => item.run.includes('retry-edit-native-')), 1);
+  }, /Missing timer arm for Claude Code: native/);
+  await rejectMutation(codex, (run, receipt, runs) => {
+    runs.push(run);
+  }, /Unexpected or repeated arm for Codex: free/);
+  await rejectMutation(codex, run => {
+    run.results.push(run.results[0]);
+  }, /Unexpected result count for Codex \/ free/);
+  await rejectMutation(claude, run => {
+    run.workerUsage.reportedInputTokens++;
+    run.workerUsage.reportedOutputTokens--;
+  }, /Worker input total differs for Claude Code \/ free/);
+  await rejectMutation(codex, (run, receipt) => {
+    const removed = receipt.attempts.shift();
+    assert.equal(removed.inputTokens + removed.outputTokens, 0);
+    receipt.attemptCount = receipt.attempts.length;
+  }, /Recorded attempt counts differ for Codex \/ free/);
+  await rejectMutation(codex, (run, receipt) => {
+    receipt.attempts.at(-1).model = 'different-model';
+  }, /Final attempt differs from the serving route for Codex \/ free/);
 });

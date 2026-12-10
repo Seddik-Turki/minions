@@ -16,7 +16,7 @@ let counter = 0;
 // A fake OpenAI-compatible runtime. `kind` only changes the shape of its model list and the way it refuses
 // a tool request it cannot serve (llama.cpp without a tool-capable chat template answers HTTP 500).
 // `hang` ('models' or 'chat') sends the response headers and a partial body, then never finishes.
-async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = true, wrongMarker = false, chatStatus = 0, hang = ''}) {
+async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = true, wrongMarker = false, objectArguments = false, invalidArguments = false, chatStatus = 0, hang = '', beforeProbeReply}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     let text = '';
@@ -38,14 +38,16 @@ async function startRuntime(t, {kind, models = ['fixture-model'], toolCalls = tr
     const message = (content, call) => send(200, {model: body.model, usage: {prompt_tokens: 12, completion_tokens: 6},
       choices: [{finish_reason: call ? 'tool_calls' : 'stop', message: call ? {role: 'assistant', content: null, tool_calls: [call]} : {role: 'assistant', content}}]});
     if (probe) {
-      if (!toolCalls) return kind === 'llamacpp' ? send(500, {error: {message: 'tools param requires --jinja flag'}}) : message('I will not call tools.');
+      if (beforeProbeReply) await beforeProbeReply();
+      if (!(typeof toolCalls === 'function' ? toolCalls(body.model) : toolCalls)) return kind === 'llamacpp' ? send(500, {error: {message: 'tools param requires --jinja flag'}}) : message('I will not call tools.');
       const marker = /value "([^"]+)"/.exec(body.messages.at(-1).content)[1];
-      return message(null, {id: 'p1', type: 'function', function: {name: 'record_marker', arguments: JSON.stringify({value: wrongMarker ? 'other' : marker})}});
+      const args = {value: wrongMarker ? 'other' : marker};
+      return message(null, {id: 'p1', type: 'function', function: {name: 'record_marker', arguments: invalidArguments ? '{' : objectArguments ? args : JSON.stringify(args)}});
     }
     const evidence = body.messages.findLast(m => m.role === 'tool');
     return evidence
       ? message(evidence.content)
-      : message(null, {id: 'r1', type: 'function', function: {name: 'read_file', arguments: '{"file":"<terminal>"}'}});
+      : message(null, {id: 'r1', type: 'function', function: {name: 'read_file', arguments: objectArguments ? {file:'<terminal>'} : '{"file":"<terminal>"}'}});
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -103,8 +105,8 @@ test('an LM Studio route passes a real tool-use probe, then reads evidence over 
   assert.deepEqual(hosted, []);
 });
 
-test('a llama.cpp route with an aliased model ID connects and serves a delegation', async t => {
-  const llama = await startRuntime(t, {kind: 'llamacpp', models: ['qwen2.5-coder-3b.gguf']});
+test('a llama.cpp route with object tool arguments connects and serves a delegation', async t => {
+  const llama = await startRuntime(t, {kind: 'llamacpp', models: ['qwen2.5-coder-3b.gguf'], objectArguments:true});
   setEnv(t, {SIDEKICK_LLAMACPP_MODEL: 'qwen2.5-coder-3b.gguf', SIDEKICK_LLAMACPP_URL: llama.url});
   const hosted = forbidHosted(t);
   const worker = await freshWorker();
@@ -118,11 +120,12 @@ test('a llama.cpp route with an aliased model ID connects and serves a delegatio
   assert.equal(summary.providers.find(p => p.provider === 'llamacpp').models[0].tier, 'local');
 });
 
-test('a model that does not call the probe tool never receives task evidence and is withdrawn', async t => {
+test('a model that fails the probe tool call never receives task evidence and is withdrawn', async t => {
   const cases = [
     ['lmstudio', {toolCalls: false}, /did not make the requested tool call/],
     ['llamacpp', {toolCalls: false}, /rejected the tool-use probe with HTTP 500.*--jinja/],
-    ['lmstudio', {wrongMarker: true}, /did not make the requested tool call/]
+    ['lmstudio', {wrongMarker: true}, /called record_marker without the expected marker value/],
+    ['llamacpp', {invalidArguments: true}, /called record_marker with invalid JSON arguments/]
   ];
   for (const [kind, options, reason] of cases) {
     const fixture = await startRuntime(t, {kind, ...options});
@@ -141,6 +144,39 @@ test('a model that does not call the probe tool never receives task evidence and
     t.mock.restoreAll();
     delete process.env['SIDEKICK_' + prefix + '_MODEL'];
     delete process.env['SIDEKICK_' + prefix + '_URL'];
+  }
+});
+
+test('concurrent local delegations wait for the same tool probe before sending evidence', async t => {
+  const arrived = Promise.withResolvers(), release = Promise.withResolvers();
+  const lm = await startRuntime(t, {kind:'lmstudio', toolCalls:false, beforeProbeReply:async ()=>{
+    arrived.resolve();
+    await release.promise;
+  }});
+  setEnv(t, {SIDEKICK_LMSTUDIO_MODEL:'fixture-model', SIDEKICK_LMSTUDIO_URL:lm.url});
+  const hosted = forbidHosted(t);
+  const worker = await freshWorker();
+  const first = worker.delegate({...ask, onlyRoute:'lmstudio'});
+  try {
+    await arrived.promise;
+    assert.equal((await worker.catalog()).find(r=>r.id==='lmstudio').toolProbe,'pending');
+    const waiting = Promise.withResolvers();
+    const signal = AbortSignal.timeout(5000);
+    const subscribe = signal.addEventListener.bind(signal);
+    t.mock.method(signal,'addEventListener',(type,listener,options)=>{
+      subscribe(type,listener,options);
+      if (type === 'abort') waiting.resolve();
+    });
+    const second = worker.delegate({...ask, onlyRoute:'lmstudio'}, {signal});
+    await Promise.race([waiting.promise, second.then(()=>{ throw Error('Second delegation bypassed the probe'); })]);
+    release.resolve();
+    for (const result of await Promise.all([first, second])) assert.equal(result.status,'unavailable');
+    assert.equal(lm.seen.filter(r=>r.body?.tools?.[0]?.function.name==='record_marker').length,1);
+    assert.equal(lm.chats().length,0);
+    assert.deepEqual(hosted,[]);
+  } finally {
+    release.resolve();
+    await first;
   }
 });
 
@@ -266,12 +302,56 @@ test('connect local --runtime verifies a real delegation and saves the selection
     const receipt = JSON.parse(run.stdout.slice(run.stdout.indexOf('{')));
     assert.equal(receipt.verified, true);
     assert.deepEqual([receipt.worker.provider, receipt.worker.model], [id, 'tool-model']);
+    assert.deepEqual(receipt.servedAttemptTools, ['read_file']);
     const settings = JSON.parse(await readFile(path.join(home, '.free-sidekick', 'settings.json'), 'utf8'));
     assert.deepEqual(settings, {['SIDEKICK_' + prefix + '_MODEL']: 'tool-model', ['SIDEKICK_' + prefix + '_URL']: fixture.url});
     // The embedding model is skipped, and the probe plus the worker run reached only the fixture.
     assert.ok(!fixture.seen.some(r => r.body?.model === 'text-embedding-x'));
     assert.ok(fixture.chats().length >= 2);
   }
+});
+
+test('automatic selection skips unsupported IDs before spending the local probe budget', async t => {
+  const models=['has spaces','x'.repeat(201),'name?','org/worker:v1'];
+  for (const kind of ['lmstudio','llamacpp']) {
+    const fixture=await startRuntime(t,{kind,models,toolCalls:id=>id==='org/worker:v1'});
+    const home=await profile(t);
+    const run=await runCli(home,['connect','local','--runtime',kind],{['SIDEKICK_'+kind.toUpperCase()+'_URL']:fixture.url});
+    assert.equal(run.status,0,run.stderr);
+    const receipt=JSON.parse(run.stdout.slice(run.stdout.indexOf('{')));
+    assert.equal(receipt.verified,true);
+    assert.equal(receipt.worker.model,'org/worker:v1');
+    assert.deepEqual([...new Set(fixture.seen.filter(r=>r.body).map(r=>r.body.model))],['org/worker:v1']);
+  }
+});
+
+test('duplicate inventory rows spend only one automatic probe per exact model ID', async t => {
+  const fixture=await startRuntime(t,{kind:'lmstudio',models:['embed-1','plain','plain','plain','Plain'],
+    toolCalls:model=>model==='Plain'});
+  const home=await profile(t);
+  const run=await runCli(home,['connect','local','--runtime','lmstudio'],{SIDEKICK_LMSTUDIO_URL:fixture.url});
+  assert.equal(run.status,0,run.stderr);
+  const receipt=JSON.parse(run.stdout.slice(run.stdout.indexOf('{')));
+  assert.equal(receipt.verified,true);
+  assert.equal(receipt.worker.model,'Plain');
+  assert.equal(fixture.seen.filter(r=>r.body?.model==='plain').length,1);
+});
+
+test('connect local identifies the first untested model after the automatic probe limit', async t => {
+  const fixture = await startRuntime(t, {kind:'lmstudio', models:['embed-1','one','two','three','four'],
+    toolCalls: model => model === 'four'});
+  const home = await profile(t);
+  const args = ['connect','local','--runtime','lmstudio'];
+  const env = {SIDEKICK_LMSTUDIO_URL:fixture.url};
+  const first = await runCli(home,args,env);
+  assert.equal(first.status,1);
+  assert.match(first.stderr,/Tried 3 of 4 candidates. Next untested model: four/);
+  assert.deepEqual(fixture.seen.filter(r=>r.body).map(r=>r.body.model),['one','two','three']);
+  const retry = await runCli(home,[...args,'--model','four'],env);
+  assert.equal(retry.status,0,retry.stderr);
+  const receipt = JSON.parse(retry.stdout.slice(retry.stdout.indexOf('{')));
+  assert.equal(receipt.verified,true);
+  assert.equal(receipt.worker.model,'four');
 });
 
 test('connect local reports each failing runtime and saves nothing', async t => {
@@ -281,6 +361,12 @@ test('connect local reports each failing runtime and saves nothing', async t => 
   assert.equal(run.status, 1, run.stderr + run.stdout);
   assert.match(run.stderr, /No local runtime passed.*did not make the requested tool call/s);
   await assert.rejects(readFile(path.join(home, '.free-sidekick', 'settings.json')), {code: 'ENOENT'});
+  const empty = await startRuntime(t, {kind:'lmstudio', models:[]});
+  const emptyRun = await runCli(home, ['connect','local','--runtime','lmstudio'], {SIDEKICK_LMSTUDIO_URL:empty.url});
+  assert.equal(emptyRun.status, 1);
+  assert.match(emptyRun.stderr, /LM Studio is reachable but lists no models/);
+  assert.deepEqual(empty.seen.map(request => request.url), ['/v1/models']);
+  await assert.rejects(readFile(path.join(home, '.free-sidekick', 'settings.json')), {code:'ENOENT'});
   const wrong = await runCli(home, ['connect', '--runtime', 'lmstudio']);
   assert.match(wrong.stderr, /Usage: free-sidekick connect local --runtime/);
   const bad = await runCli(home, ['local', 'list', '--runtime', 'lmstudio'], {SIDEKICK_LMSTUDIO_URL: 'http://example.invalid:1'});
@@ -288,9 +374,30 @@ test('connect local reports each failing runtime and saves nothing', async t => 
   assert.match(bad.stderr, /plain http:\/\/127\.0\.0\.1:PORT origin/);
 });
 
+test('local list reads one inventory for many compatible models', async t => {
+  const models = Array.from({length:64},(_,i)=>'model-'+i);
+  models.splice(12,0,'invalid model id');
+  for (const kind of ['lmstudio','llamacpp']) {
+    const fixture = await startRuntime(t,{kind,models});
+    const home = await profile(t);
+    const listed = await runCli(home,['local','list','--runtime',kind],{['SIDEKICK_'+kind.toUpperCase()+'_URL']:fixture.url});
+    assert.equal(listed.status,0,listed.stderr);
+    const lines = listed.stdout.trimEnd().split(/\r?\n/);
+    assert.deepEqual(lines.map(line=>line.split('  ')[0]),models);
+    assert.match(lines[12],/unavailable: Select a/);
+    assert.match(lines[13],/text, code, tools/);
+    assert.deepEqual(fixture.seen.map(r=>r.url),['/v1/models']);
+  }
+});
+
 test('local list and use select a runtime model only after it calls a tool', async t => {
   const good = await startRuntime(t, {kind: 'llamacpp', models: ['m1.gguf']});
   const home = await profile(t);
+  const empty = await startRuntime(t, {kind: 'llamacpp', models: []});
+  const emptyList = await runCli(home, ['local', 'list', '--runtime', 'llamacpp'], {SIDEKICK_LLAMACPP_URL: empty.url});
+  assert.equal(emptyList.status, 0, emptyList.stderr);
+  assert.equal(emptyList.stdout, '');
+  assert.match(emptyList.stderr, /reachable but lists no models/);
   const urlEnv = {SIDEKICK_LLAMACPP_URL: good.url};
   const listed = await runCli(home, ['local', 'list', '--runtime', 'llamacpp'], urlEnv);
   assert.equal(listed.status, 0, listed.stderr);
@@ -386,6 +493,33 @@ async function blockOllama(home) {
   return {log, NODE_OPTIONS: '--import=' + pathToFileURL(mock).href};
 }
 
+test('connect local explains an inventory containing only embedding models without probing them', async t => {
+  const lm = await startRuntime(t, {kind:'lmstudio', models:['text-embedding-x']});
+  const home = await profile(t);
+  const run = await runCli(home, ['connect','local','--runtime','lmstudio'], {SIDEKICK_LMSTUDIO_URL:lm.url});
+  assert.equal(run.status,1);
+  assert.match(run.stderr,/automatic selection skipped every ID.*tool-capable chat model.*--runtime lmstudio --model ID/);
+  assert.ok(lm.seen.length > 0);
+  assert.ok(lm.seen.every(request => !request.body?.model));
+  await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')), {code:'ENOENT'});
+});
+
+test('connect local reports why the installed Ollama candidate failed inspection', async t => {
+  const home=await profile(t);
+  const mock=path.join(home,'ollama-inventory.mjs');
+  await writeFile(mock,`globalThis.fetch=async url=>{
+    switch(new URL(url).pathname) {
+      case '/api/tags': return Response.json({models:[{name:'plain:v1',size:20}]});
+      case '/api/show': return Response.json({model_info:{'general.parameter_count':100},capabilities:['completion']});
+      default: throw Error('Unexpected request');
+    }
+  };`);
+  const run=await runCli(home,['connect','local','--runtime','ollama'],{NODE_OPTIONS:'--import='+pathToFileURL(mock).href});
+  assert.equal(run.status,1,run.stdout);
+  assert.match(run.stderr,/Model plain:v1: Ollama model does not advertise tool calls/);
+  await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')),{code:'ENOENT'});
+});
+
 test('connect local --model without --runtime means an Ollama model and never selects another runtime', async t => {
   const lm = await startRuntime(t, {kind: 'lmstudio', models: ['fixture-model']});
   const home = await profile(t);
@@ -396,6 +530,12 @@ test('connect local --model without --runtime means an Ollama model and never se
     const run = await runCli(home, ['connect', 'local', '--model', model], extra);
     assert.equal(run.status, 1, run.stdout);
     assert.match(run.stderr, /No local runtime passed/);
+    if (model === 'fixture-model') {
+      assert.match(run.stderr, /explicit tag/);
+    } else {
+      assert.match(run.stderr, /Ollama is not reachable at http:\/\/127\.0\.0\.1:11434\. Start Ollama/);
+    }
+    assert.ok(run.stderr.includes('connect local --model '+model));
     assert.doesNotMatch(run.stderr, /lmstudio|LM Studio/);
   }
   assert.deepEqual(lm.seen, [], 'no request reached LM Studio');

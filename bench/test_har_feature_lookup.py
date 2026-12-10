@@ -135,6 +135,34 @@ class FeatureLookupTest(unittest.TestCase):
             capture_output=True, text=True,
         )
 
+    def test_unreadable_download_names_the_failing_archive(self):
+        for case, diagnostic in (("absent", "download.zip"), ("invalid outer", "download.zip"),
+                                 ("missing inner", "UCI HAR Dataset.zip"), ("invalid inner", "UCI HAR Dataset.zip")):
+            with self.subTest(case=case):
+                if case == "absent":
+                    self.archive.unlink()
+                elif case == "invalid outer":
+                    self.archive.write_bytes(b"invalid zip")
+                else:
+                    with ZipFile(self.archive, "w") as outer:
+                        if case == "invalid inner":
+                            outer.writestr("UCI HAR Dataset.zip", b"invalid zip")
+                result = self.lookup("test", 1, "band")
+                self.assertEqual((result.returncode, result.stdout), (2, ""))
+                self.assertIn(diagnostic, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_missing_matrix_names_the_archive_member(self):
+        inner = io.BytesIO()
+        with ZipFile(inner, "w") as data:
+            data.writestr("UCI HAR Dataset/features.txt", "1 band\n")
+        with ZipFile(self.archive, "w") as outer:
+            outer.writestr("UCI HAR Dataset.zip", inner.getvalue())
+        result = self.lookup("test", 1, "band")
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertIn("UCI HAR Dataset/test/X_test.txt", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_exact_magnitude_preserves_source_values_and_ties(self):
         inner = io.BytesIO()
         with ZipFile(inner, "w") as data:

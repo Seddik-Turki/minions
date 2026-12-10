@@ -5,6 +5,8 @@ import {formatUsage,readAnswerReviews,readFailureReasons,readProviderModelUsage,
 import readline from 'node:readline';
 import {readRuntimeIdentity,runtimeFingerprint} from './runtime-identity.mjs';
 import {randomUUID} from 'node:crypto';
+import {observations} from './bin/history.mjs';
+import {compareLogFixtures,coverageProbeFixture,logProbeFixture,qualifyLogFixtures} from './probe-fixture.mjs';
 import {readFile} from 'node:fs/promises';
 import {workerHistoryPath,delegate,workerNamePattern,probeVerificationFailure,capabilityReport,remember,routes,applyFallbackPolicy,reviewAnswer,listWorkspace,modelRoster,catalog} from './worker.mjs';
 import {countCaptureText,readCaptureRows,captureMetadata,listCaptures,validCaptureId} from './bin/capture-output.mjs';
@@ -12,7 +14,7 @@ import {createJobs,servedAttemptUsage} from './jobs.mjs';
 import {openRouterDiscoveryReport,openRouterFreeModelId,providerSummary,providerResearchIndex,providerSetup,providerDossier,realDate,validProviderId,savedProviderChanges} from './discovery.mjs';
 import {savedOfferConditions,providerDeadlines,providerScout,savedAnnouncements,validAnnouncementId,announcementTypes,communitySources,findModelLeads,validListedModel,compareProviderLeads,providerLeadChanges,savedLeadChanges,savedCreditTerms,quotaCutoffTime,savedModelQuotaHistory,savedQuotaChanges,savedReplacementCandidates,savedProviderLeads,uncataloguedProviderLeads} from './provider-sources.mjs';
 import {discoverDocs} from './public-docs.mjs';
-import './bin/network-defaults.mjs';
+import {ignoredAddressTimeoutOverride} from './bin/network-defaults.mjs';
 import {getDefaultAutoSelectFamily, getDefaultAutoSelectFamilyAttemptTimeout} from 'node:net';
 
 const jobs=createJobs();
@@ -104,7 +106,13 @@ const usageReviewsPrefix='sidekick://usage/reviews/';
 const usageReasonsPrefix='sidekick://usage/reasons/';
 const providerUsagePrefix='sidekick://usage/models/';
 const usagePanelPrefix='sidekick://usage/panel/';
+const logComparisonPrefix='sidekick://session/compare-logs/';
+const logQualificationPrefix='sidekick://session/qualify-logs/';
 const resourceTemplates=[
+  {uriTemplate:logQualificationPrefix+'{provider}/{model}/{required}/since/{utc}',name:'qualify-log-fixtures-since',description:'Qualify one worker using saved log reviews dated at or after the UTC cutoff.',mimeType:'application/json'},
+  {uriTemplate:logQualificationPrefix+'{provider}/{model}/{required}',name:'qualify-log-fixtures',description:'Check one worker against a minimum of 1 through 4 accepted log probes per answer position. Encode each provider and model ID as one segment.',mimeType:'application/json'},
+  {uriTemplate:logComparisonPrefix+'{leftProvider}/{leftModel}/{rightProvider}/{rightModel}/since/{utc}',name:'compare-log-fixtures-since',description:'Compare both workers on saved reviews at or after the same UTC cutoff.',mimeType:'application/json'},
+  {uriTemplate:logComparisonPrefix+'{leftProvider}/{leftModel}/{rightProvider}/{rightModel}',name:'compare-log-fixtures',description:'Compare latest reviewed answers on shared log fixtures. Encode each exact model ID as one URI segment.',mimeType:'application/json'},
   {uriTemplate:referenceUri+'/related/{query}',name:'related-delegation-workflows',description:'Find up to ten workflows containing every query word, with title matches first.',mimeType:'application/json'},
   {uriTemplate:referenceUri+'/find/{literal}',name:'delegation-reference-search',description:'Find a literal phrase in installed workflow guidance and return matching section titles and URIs.',mimeType:'application/json'},
   {uriTemplate:referenceUri+'/{id}/{subsection}',name:'delegation-reference-subsection',description:'Read one subsection of a delegation workflow.',mimeType:'text/markdown'},
@@ -158,6 +166,7 @@ const resourceTemplates=[
   {uriTemplate:inspectPrefix+'{id}',name:'provider-dossier',title:'Provider dossier',
     description:'Public facts for one provider ID: curated signup and selectable routes, public catalog listings (marked stale when old), and research still needed. Read-only: reads no keys, runs no inference, enables nothing.',
     mimeType:'application/json'},
+  {uriTemplate:captureIdPrefix+'{id}/{stream}/count/{literal}/first-line',name:'capture-count-first-line',description:'Count a literal and return its first matching source line (up to 4096 UTF-8 bytes).',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}/{stream}/count/{literal}',name:'capture-count',description:'Count a percent-encoded literal in a saved stream locally, with first and last matching line numbers.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}/context/{radius}',name:'capture-line-context',description:'Read a capture line and up to three neighbors on either side. Combined row text is limited to 4096 UTF-8 bytes.',mimeType:'application/json'},
   {uriTemplate:captureIdPrefix+'{id}/{stream}/line/{number}',name:'capture-line',description:'Read one original stdout or stderr record up to 4096 UTF-8 bytes, using the capture hook’s line numbering.',mimeType:'application/json'},
@@ -260,6 +269,30 @@ async function respond(msg){
     case 'resources/templates/list':result={resourceTemplates};break;
     case 'resources/read':{
       const uri=msg.params?.uri;
+      const qualification=typeof uri==='string' && uri.startsWith(logQualificationPrefix);
+      if (qualification || (typeof uri==='string' && uri.startsWith(logComparisonPrefix))) {
+        const path=uri.slice(qualification ? logQualificationPrefix.length : logComparisonPrefix.length);
+        let parts=[];
+        try { parts=path.split('/').map(decodeURIComponent); } catch {}
+        const requiredSegments=qualification ? 3 : 4;
+        const dated=parts.length===requiredSegments+2 && parts[requiredSegments]==='since' && Number.isFinite(quotaCutoffTime(parts.at(-1)));
+        if ((!dated && parts.length!==requiredSegments) || parts.some(part=>!part) || /[?#]/.test(path) || (qualification && !/^[1-4]$/.test(parts[2])))
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:qualification ? 'Expected provider, model and required passes from 1 through 4.' : 'Expected four percent-encoded provider and model segments.'}};
+        if (qualification) {
+          const [provider,model,required]=parts;
+          const history=await observations(workerHistoryPath,{strict:true});
+          const report=qualifyLogFixtures(history,{provider,model},Number(required),parts[4]);
+          result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(report)}]};
+          break;
+        }
+        const [leftProvider,leftModel,rightProvider,rightModel]=parts;
+        if (leftProvider===rightProvider && leftModel===rightModel)
+          return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Supply two distinct provider/model pairs'}};
+        const history=await observations(workerHistoryPath,{strict:true});
+        const comparison=compareLogFixtures(history,{provider:leftProvider,model:leftModel},{provider:rightProvider,model:rightModel},parts[5]);
+        result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(comparison)}]};
+        break;
+      }
       if(uri===referenceUri || (typeof uri==='string' && uri.startsWith(referenceUri+'/'))) {
         const sections=await referenceSections();
         if(uri===referenceUri) {
@@ -474,12 +507,19 @@ async function respond(msg){
         if(view==='count') {
           let literal;
           try { literal=decodeURIComponent(parts[3]); } catch { /* invalid encoding */ }
-          if(parts.length!==4 || !['stdout','stderr'].includes(stream) || /[?#]/.test(parts[3]) ||
+          const firstLine=parts.length===5 && parts[4]==='first-line';
+          if((parts.length!==4 && !firstLine) || !['stdout','stderr'].includes(stream) || /[?#]/.test(parts[3]) ||
               !literal || /[\r\n]/.test(literal))
             return {jsonrpc:'2.0',id:msg.id,error:{code:-32602,message:'Expected one encoded nonempty single-line literal'}};
           let counts;
-          try { counts=await countCaptureText(process.env.SIDEKICK_ROOT,id,stream,literal,{locations:true}); }
+          try { counts=await countCaptureText(process.env.SIDEKICK_ROOT,id,stream,literal,{locations:true,firstLine}); }
           catch { return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'Workspace capture stream unavailable'}}; }
+          const textBytes=counts.firstMatch ? Buffer.byteLength(counts.firstMatch.text) : 0;
+          if(textBytes>4096) {
+            const {firstMatch,...summary}=counts;
+            return {jsonrpc:'2.0',id:msg.id,error:{code:-32002,message:'First matching line exceeds 4096 bytes; use captures line locally',
+              data:{line:firstMatch.line,textBytes,maxTextBytes:4096,counts:summary}}};
+          }
           result={contents:[{uri,mimeType:'application/json',text:JSON.stringify(counts)}]};
           break;
         }
@@ -598,7 +638,8 @@ async function respond(msg){
       const text=resource.uri==='sidekick://session/usage' ? JSON.stringify(jobs.session_usage())
         : resource.uri==='sidekick://usage/summary' ? JSON.stringify(await usageSummary({memory:workerHistoryPath}))
         : resource.uri==='sidekick://session/network' ? JSON.stringify({
-          autoSelectFamily:getDefaultAutoSelectFamily(), addressAttemptTimeoutMs:getDefaultAutoSelectFamilyAttemptTimeout()
+          autoSelectFamily:getDefaultAutoSelectFamily(), addressAttemptTimeoutMs:getDefaultAutoSelectFamilyAttemptTimeout(),
+          ...(ignoredAddressTimeoutOverride && {ignoredAddressTimeoutOverride:true})
         })
         : resource.uri==='sidekick://session/runtime/fingerprint' ? JSON.stringify(servingRuntime)
         : resource.uri==='sidekick://session/runtime' ? JSON.stringify(runtimeIdentity)
@@ -673,16 +714,32 @@ async function respond(msg){
   return {jsonrpc:'2.0',id:msg.id,result};
 }
 async function runProbe(onlyRoute) {
-  const code=randomUUID();
-  const result=await delegate({task:'Read the terminal capture and return the verification code exactly.',
-    terminalOutput:'Worker verification code: '+code,nativeFallback:false,onlyRoute});
-  const failure=probeVerificationFailure(result,code);
+  const logCheck=process.argv[4]==='--log-check';
+  const fixture=logCheck ? logProbeFixture(process.argv[5]) : process.argv[4]==='--coverage-check' ? coverageProbeFixture(process.argv[5]) : null;
+  const probe=logCheck ? {check:'unrecovered_job',fixtureSeed:process.argv[5] ?? null}
+    : fixture ? {check:'search_coverage',fixtureSeed:process.argv[5] ?? null} : {check:'verification_code'};
+  const code=fixture?.code ?? randomUUID();
+  const task=fixture?.task ?? 'Read the terminal capture and return the verification code exactly.';
+  const terminalOutput=fixture?.terminalOutput ?? 'Worker verification code: '+code;
+  const result=await delegate({task,terminalOutput,nativeFallback:false,onlyRoute});
+  const failure=probeVerificationFailure(result,code,{exactAnswer:Boolean(fixture)});
   const verified=failure===null;
-  const review=result.status==='completed' && failure!=='probe_serving_evidence_missing'
-    ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'})
+  const attributable=result.status==='completed' && failure!=='probe_serving_evidence_missing';
+  const review=attributable
+    ? await reviewAnswer({delegationId:result.delegationId,turn:1,verdict:verified?'accepted':'incorrect'},
+      probe)
     : null;
-  const usage=verified && servedAttemptUsage(result.attempts?.at(-1));
-  console.log(JSON.stringify({...result,...(failure && result.status==='completed' ? {reasonCode:failure} : {}),...(usage ? {servedAttemptUsage:usage} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
+  const usage=attributable && servedAttemptUsage(result.attempts.at(-1));
+  let coverageAnswer;
+  if (probe.check === 'search_coverage' && typeof result.answer === 'string') {
+    const words = new Set(result.answer.match(/[A-Za-z0-9_-]+/g) ?? []);
+    coverageAnswer = {
+      expectedId:code,
+      mentionedIds:fixture.requestIds.filter(id => words.has(id)),
+      exactAnswer:result.answer.trim() === code
+    };
+  }
+  console.log(JSON.stringify({...result,...(fixture ? {check:probe.check,checkInput:terminalOutput} : {}),...(coverageAnswer ? {coverageAnswer} : {}),...(failure && result.status==='completed' ? {reasonCode:failure} : {}),...(usage ? {servedAttemptUsage:usage} : {}),...(onlyRoute?{onlyRoute}:{}),verified,review}));
   if(!verified) process.exitCode=1;
 }
 if(process.argv[2]==='--probe-openrouter'){

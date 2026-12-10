@@ -86,12 +86,21 @@ def locate_line(args):
     if source is None:
         raise ValueError(f"Line {args.locate_line} is outside the before file")
     previous, quote, following = source
+    original_line_failure = "outside_target"
     hits = []
     contextual = []
     exact_count = context_count = 0
     lines, new_owners = lookup_input(args.after, args.after_encoding, args.python_definition)
     for number, (left, text, right) in enumerate(windows(lines), 1):
-        if new_owners is not None and new_owners[number] != old_owners[args.locate_line]:
+        same_scope = new_owners is None or new_owners[number] == old_owners[args.locate_line]
+        if number == args.locate_line:
+            if text != quote:
+                original_line_failure = "text_changed"
+            elif not same_scope:
+                original_line_failure = "definition_changed"
+            else:
+                original_line_failure = None
+        if not same_scope:
             continue
         if text == quote:
             exact_count += 1
@@ -102,6 +111,10 @@ def locate_line(args):
                 if args.limit is None or len(contextual) < args.limit:
                     contextual.append(number)
     report = {"beforeLine": args.locate_line, "exactLines": hits, "contextLines": contextual}
+    if args.require_same_line:
+        report["originalLineMatches"] = original_line_failure is None
+        if original_line_failure is not None:
+            report["originalLineFailure"] = original_line_failure
     if old_owners is not None:
         report["definitionPath"] = old_owners[args.locate_line]
     if args.limit is not None:
@@ -140,6 +153,8 @@ if __name__ == "__main__":
     parser.add_argument("--locate-line", type=int, metavar="N",
                         help="list exact target lines for before line N and those matching its available neighbors. "
                              "Lines start at 1. LF, CRLF and lone CR each end a line.")
+    parser.add_argument("--require-same-line", action="store_true",
+                        help="with --locate-line, exit 3 if the original coordinate is outside the target or fails the selected exact match")
     parser.add_argument("--first-difference", action="store_true",
                         help="include the first unequal line position (null side means end of file)")
     parser.add_argument("--python-definition", action="store_true",
@@ -158,16 +173,19 @@ if __name__ == "__main__":
         parser.error("--max-chars must be nonnegative")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
+    if args.require_same_line and args.locate_line is None:
+        parser.error("--require-same-line requires --locate-line")
     if args.python_definition and args.locate_line is None:
         parser.error("--python-definition requires --locate-line")
     if args.locate_line is not None:
         if args.locate_line < 1 or args.max_chars is not None or args.fail_on_added or args.first_difference:
             parser.error("--locate-line needs a positive line number and cannot be combined with difference options")
         try:
-            print(json.dumps(locate_line(args)))
+            report = locate_line(args)
+            print(json.dumps(report))
         except (OSError, ValueError, SyntaxError, RecursionError) as error:
             parser.exit(1, f"Cannot locate source line: {error}\n")
-        raise SystemExit(0)
+        raise SystemExit(3 if args.require_same_line and not report["originalLineMatches"] else 0)
     try:
         if args.first_difference:
             before, after, difference = compare_positions(args)

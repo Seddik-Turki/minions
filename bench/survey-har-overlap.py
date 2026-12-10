@@ -11,7 +11,7 @@ from fractions import Fraction
 from itertools import zip_longest
 from math import dist
 from contextlib import ExitStack
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 def split_manifest(data):
@@ -453,7 +453,16 @@ def main():
         parser.error("--centroid-errors is a standalone export")
     if args.review_rows and (args.centroid or args.label_lookup or args.balanced_review):
         parser.error("--review-rows is a standalone export")
-    with ZipFile(args.uci_download) as outer, ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    with ExitStack() as archives:
+        try:
+            outer = archives.enter_context(ZipFile(args.uci_download))
+        except (OSError, BadZipFile) as error:
+            parser.error(f"Could not open {args.uci_download}: {error}")
+        member = "UCI HAR Dataset.zip"
+        try:
+            data = archives.enter_context(ZipFile(io.BytesIO(outer.read(member))))
+        except (KeyError, OSError, BadZipFile) as error:
+            parser.error(f"Could not open {member} inside {args.uci_download}: {error}")
         if args.split_manifest or args.gravity_sign_changes:
             try:
                 result = gravity_sign_changes(data, args.gravity_sign_changes) if args.gravity_sign_changes else split_manifest(data)
@@ -466,7 +475,7 @@ def main():
         if args.training_range_exceptions is not None:
             try:
                 result = training_range_exceptions(data, *args.training_range_exceptions)
-            except ValueError as error:
+            except (ValueError, KeyError) as error:
                 parser.error(str(error))
             print(json.dumps(result))
             return
@@ -490,7 +499,7 @@ def main():
                     result = feature_maximum(data, split, row_number)
                 else:
                     result = feature_interval(data, split, row_number, *criteria, requested=args.columns)
-            except ValueError as error:
+            except (ValueError, KeyError) as error:
                 parser.error(str(error))
             print(json.dumps(result))
             return

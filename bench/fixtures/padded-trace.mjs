@@ -7,7 +7,7 @@
 // No padded line mentions request 7f3a, 62aa or a802, or the cause auth_upstream_timeout.
 import {readFileSync} from 'node:fs';
 
-const original = readFileSync(new URL('./request-trace.txt', import.meta.url), 'utf8').trimEnd();
+const original = readFileSync(new URL('./request-trace.txt', import.meta.url), 'utf8').replaceAll('\r\n','\n').trimEnd();
 const RESERVED = new Set(['7f3a', '62aa', 'a802']);
 
 function random(seed) {

@@ -40,6 +40,27 @@ class PredictionComparisonTest(unittest.TestCase):
         self.assertEqual(other.returncode, 0, other.stderr)
         self.assertEqual(json.loads(other.stdout), {"group": "Q", "examples": 1, "labelChanges": []})
 
+    def test_check_folds_validates_both_runs_even_outside_report_group(self):
+        original = self.cli("--label-changes-for", "P")
+        self.assertIn("column named 'fold'", self.cli("--check-folds").stderr)
+        for path in (self.manifest, self.first, self.second):
+            header, *rows = path.read_text().splitlines()
+            lines = [header + ",fold"]
+            lines += [row + (",01" if row.startswith("v,") else ",2") for row in rows]
+            path.write_text("\n".join(lines) + "\n")
+        args = ("--label-changes-for", "P", "--check-folds")
+        good = self.cli(*args)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertEqual(good.stdout, original.stdout)
+        for path in (self.first, self.second):
+            saved = path.read_text()
+            path.write_text(saved.replace("v,b,01", "v,b,1"))
+            bad = self.cli(*args)
+            self.assertEqual(bad.returncode, 1)
+            self.assertEqual(bad.stdout, "")
+            self.assertIn(f"{path}: ID 'v' returned in fold '1', expected '01'", bad.stderr)
+            path.write_text(saved)
+
     def test_filtered_reports_validate_ids_outside_group(self):
         original = self.second.read_text()
         for invalid, message in [(original.replace("v,b\n", ""), "missing IDs"),

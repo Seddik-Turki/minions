@@ -57,6 +57,22 @@ test('a host can read the running server address selection settings', () => {
   assert.equal(typeof settings.autoSelectFamily, 'boolean');
 });
 
+test('doctor and MCP identify an ignored timeout override without echoing its value', () => {
+  const uri = 'sidekick://session/network';
+  const request = JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri}}) + '\n';
+  for (const override of ['invalid-timeout-marker', '5', '']) {
+    const options = {encoding:'utf8', env:{...env, SIDEKICK_CONNECT_ATTEMPT_MS:override}};
+    const panel = execFileSync(process.execPath, [bin,'doctor'], options);
+    const wire = execFileSync(process.execPath, [bin,'serve'], {...options,input:request});
+    const settings = JSON.parse(JSON.parse(wire).result.contents[0].text);
+    assert.ok(settings.addressAttemptTimeoutMs >= 5000);
+    assert.ok(panel.includes(settings.addressAttemptTimeoutMs + ' ms per attempt'));
+    assert.equal(settings.ignoredAddressTimeoutOverride, override ? true : undefined);
+    assert.equal(panel.includes('Ignored SIDEKICK_CONNECT_ATTEMPT_MS'), Boolean(override));
+    assert.doesNotMatch(panel + wire, /invalid-timeout-marker/);
+  }
+});
+
 // The last stdin write error per child. Writing to a server that has exited raises EPIPE (or similar)
 // asynchronously; one listener per child keeps it from becoming an uncaught exception and keeps it as a diagnostic.
 const stdinErrors = new WeakMap();
@@ -247,9 +263,20 @@ test('provider coverage separates local credentials, trials and catalog routes w
   const run=spawnSync(process.execPath,[bin,'providers','coverage'],{env:settings,encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
   assert.doesNotMatch(run.stdout,/synthetic-private-cf|synthetic-groq/);
-  const rows=JSON.parse(run.stdout).providers;
+  const {providers:rows,setupCounts}=JSON.parse(run.stdout);
+  assert.equal(Object.values(setupCounts).reduce((sum,n)=>sum+n,0),rows.length);
+  for(const state of new Set(rows.map(item=>item.state))) {
+    assert.equal(setupCounts[state],rows.filter(item=>item.state===state).length);
+  }
   const row=id=>rows.find(p=>p.provider===id);
   assert.equal(row('groq').state,'configured');
+  const catalog=JSON.parse(readFileSync(new URL('./providers.json',import.meta.url),'utf8'));
+  for(const item of rows) {
+    const provider=catalog.find(p=>p.id===item.provider);
+    for(const field of ['termsSource','termsCheckedAt','accountLimitsUrl']) {
+      assert.equal(item[field],provider[field]??null);
+    }
+  }
   assert.ok(row('groq').routeIds.includes('groq'));
   assert.equal(row('opencode').state,'cli_disabled');
   assert.ok(row('opencode').routeIds.includes('oc-nemotron'));
@@ -1200,6 +1227,28 @@ test('Groq status reads the newest saved limits per model without inference',asy
       {model:'missing-reset',...rows[3].rateLimits}]);
   } finally {await rm(home,{recursive:true,force:true});}
 });
+test('OpenRouter account status keeps credit balances separate from free requests', async t => {
+  const {openRouterStatus} = await import('./bin/openrouter-auth.mjs');
+  const data = {limit_remaining:42, usage_daily:3, is_free_tier:true};
+  t.mock.method(globalThis, 'fetch', async () => Response.json({data}));
+  assert.deepEqual(await openRouterStatus('fixture'), {provider:'openrouter', state:'quota_unknown'});
+  data.free_model_daily_requests = {used:50, limit:50, remaining:0};
+  const exhausted = await openRouterStatus('fixture');
+  assert.equal(exhausted.state,'daily_quota_exhausted');
+  assert.deepEqual(exhausted.utcDayRequests,data.free_model_daily_requests);
+});
+
+test('OpenRouter account status withholds remaining requests above the reported daily limit', async t => {
+  const {openRouterStatus} = await import('./bin/openrouter-auth.mjs');
+  let remaining = 51;
+  t.mock.method(globalThis, 'fetch', async () => Response.json({data:{
+    free_model_daily_requests:{used:0, limit:50, remaining}
+  }}));
+  assert.deepEqual(await openRouterStatus('fixture'), {provider:'openrouter', state:'quota_unknown'});
+  remaining = 50;
+  assert.deepEqual((await openRouterStatus('fixture')).utcDayRequests, {used:0, limit:50, remaining:50});
+});
+
 test('account disable persists for only the selected workspace and wins over a launch opt-in', async t=>{
   const {dir:home}=await ownedTempDir(t,'sidekick-account-home-');
   const chosen=path.join(home,'chosen'), other=path.join(home,'other');
@@ -1504,7 +1553,19 @@ test('provider catalog refreshes report material limit, modality and docs change
   const refresh=async next=>{await writeFile(state,JSON.stringify(next));return JSON.parse(cli('providers','refresh'));};
   const requests=async()=>(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean).length;
   // First refresh: advertised limits are captured in a stable form; nothing counts as changed.
-  const first=await refresh({catalog:catalog({input:['IMAGE','text','image']})});
+  const cwd=path.dirname(path.dirname(bin));
+  const cold=spawnSync(process.execPath,[bin,'providers','changes'],{cwd,env:childEnv,encoding:'utf8'});
+  assert.equal(cold.status,1);
+  assert.equal(cold.stdout,'');
+  const hint=cold.stderr.match(/Run (node bin\/free-sidekick\.mjs providers refresh) first\./);
+  assert.ok(hint,cold.stderr);
+  assert.equal(await requests(),0);
+  await writeFile(state,JSON.stringify({catalog:catalog({input:['IMAGE','text','image']})}));
+  const first=JSON.parse(execFileSync(process.execPath,hint[1].split(' ').slice(1),{cwd,env:childEnv,encoding:'utf8'}));
+  const fetched=await requests();
+  assert.ok(fetched>0);
+  assert.deepEqual(JSON.parse(cli('providers','changes')).added,first.added);
+  assert.equal(await requests(),fetched);
   const a=first.added.find(m=>m.model==='a');
   assert.deepEqual([a.contextLength,a.inputModalities],[128000,['image','text']]);
   assert.deepEqual(first.added.find(m=>m.model==='c').inputModalities,[]);
@@ -1908,6 +1969,23 @@ test('MCP session/capabilities resource serves the capability summary in the def
   // A fresh history carries no performance data.
   assert.ok(rows.every(r=>r.performance===undefined),'no performance field without history');
 
+  const trial=JSON.parse(await readFile(new URL('./bench/receipts/matched-coverage-probe-seed-7.json',import.meta.url),'utf8'));
+  const history=trial.runs.map(({review})=>({...review,kind:'answer_review',platform:review.provider,
+    probe:{check:'search_coverage',fixtureSeed:trial.fixtureSeed}}));
+  await writeFile(childEnv.SIDEKICK_MEMORY,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  const cliSummary=JSON.parse(execFileSync(process.execPath,[bin,'capabilities','summary','--workspace',home],{env:childEnv,encoding:'utf8'}));
+  const evidenceReply=execFileSync(process.execPath,[bin,'serve','--workspace',home],{env:childEnv,encoding:'utf8',timeout:30000,
+    input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri}})+'\n'});
+  const mcpSummary=JSON.parse(JSON.parse(evidenceReply).result.contents[0].text);
+  for(const run of trial.runs) {
+    const lookup=report=>report.providers.flatMap(provider=>provider.models)
+      .find(row=>row.id===run.review.route && row.model===run.review.model).performance.terminal;
+    const stats=lookup(cliSummary);
+    assert.deepEqual(lookup(mcpSummary),stats);
+    assert.deepEqual(stats.seededCoverageFixtures,{tested:1,accepted:Number(run.verified)});
+    assert.equal(stats.seededLogFixtures,undefined);
+  }
+
   // The default tool surface stays lean.
   assert.deepEqual(replies.get(3).result.tools.map(tool=>tool.name),['delegate','wait_many','follow_up','review_answer']);
   assert.equal(await readFile(netLog,'utf8').catch(()=>''),'','no network request while serving');
@@ -2249,6 +2327,10 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
 
   // Discoverable as a template, not as a tool or a fixed resource.
   assert.deepEqual(replies.get(1).result.resourceTemplates.map(r=>[r.uriTemplate,r.mimeType]),[
+    ['sidekick://session/qualify-logs/{provider}/{model}/{required}/since/{utc}','application/json'],
+    ['sidekick://session/qualify-logs/{provider}/{model}/{required}','application/json'],
+    ['sidekick://session/compare-logs/{leftProvider}/{leftModel}/{rightProvider}/{rightModel}/since/{utc}','application/json'],
+    ['sidekick://session/compare-logs/{leftProvider}/{leftModel}/{rightProvider}/{rightModel}','application/json'],
     ['sidekick://reference/related/{query}','application/json'],
     ['sidekick://reference/find/{literal}','application/json'],
     ['sidekick://reference/{id}/{subsection}','text/markdown'],
@@ -2296,7 +2378,7 @@ test('MCP lists the provider dossier template and reads supported and unknown ID
     ['sidekick://providers/leads/provider/{id}/changes','application/json'],
     ['sidekick://providers/leads/provider/{id}','application/json'],
     ['sidekick://providers/offer-conditions/{id}','application/json'],
-    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/count/{literal}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/reviews/{period}','application/json'],['sidekick://usage/reasons/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
+    ['sidekick://providers/setup/{id}','application/json'],['sidekick://providers/deadlines/{date}','application/json'],['sidekick://providers/research/{id}','application/json'],[prefix+'{id}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/count/{literal}/first-line','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/count/{literal}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}/context/{radius}','application/json'],['sidekick://workspace/captures/id/{id}/{stream}/line/{number}','application/json'],['sidekick://workspace/captures/id/{id}','application/json'],['sidekick://workspace/captures/before/{id}','application/json'],['sidekick://usage/models/{period}/{provider}','application/json'],['sidekick://usage/summary/{period}','application/json'],['sidekick://usage/reviews/{period}','application/json'],['sidekick://usage/reasons/{period}','application/json'],['sidekick://usage/panel/{period}','text/plain']]);
   assert.match(replies.get(1).result.resourceTemplates.find(r=>r.uriTemplate===prefix+'{id}').description,/Read-only/);
   const read=id=>{const c=replies.get(id).result.contents;assert.equal(c.length,1);assert.equal(c[0].mimeType,'application/json');return [c[0].uri,JSON.parse(c[0].text)];};
 
@@ -2354,7 +2436,7 @@ test('connect guides a fresh profile to browser authorization when no route is c
       await writeFile(path.join(home,'offline.mjs'),"globalThis.fetch=async()=>{"+response+"};");
       // The explicit opt-out is respected: no install advice, just the setting that turned it off.
       expectFailure('auto',/No free worker is configured\. Keyless OpenCode models are turned off by SIDEKICK_OPENCODE_CLI=0\..*connect openrouter.*browser/s);
-      expectFailure('local',/Start Ollama|Ollama returned an unreadable model list/);
+      expectFailure('local',/No local runtime passed.*Ollama (?:is not reachable|returned an unreadable model list).*Rerun connect local/s);
     }
     await assert.rejects(readFile(path.join(home,'.sidekick','fallback-policy')),{code:'ENOENT'});
   } finally {await rm(home,{recursive:true,force:true});}
@@ -2507,7 +2589,7 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     const doctorMissing=cli(base,'doctor');
     assert.ok(doctorMissing.stdout.includes('Run the provider setup commands below from this directory.'));
     assert.ok(doctorMissing.stdout.includes('node bin/free-sidekick.mjs keys set groq'));
-    assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run connect opencode/);
+    assert.match(doctorMissing.stdout,/OpenCode CLI not found: install it for keyless free models, then run node bin\/free-sidekick\.mjs connect opencode/);
     // Missing keys: OpenRouter points to browser consent; a plain key provider still points to keys set.
     const providers=JSON.parse(await readFile(new URL('./providers.json',import.meta.url),'utf8'));
     const keyLine=id=>doctorMissing.stdout.split('\n').find(l=>l.includes(providers.find(p=>p.id===id).label+':'))??'';
@@ -2521,6 +2603,8 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.equal(outsideDoctor.status,0,outsideDoctor.stderr);
     const outsideLauncher=outsideDoctor.stdout.match(/(node .+?) keys set groq/)?.[1];
     assert.ok(outsideLauncher,outsideDoctor.stdout);
+    assert.ok(outsideDoctor.stdout.includes(outsideLauncher+' connect opencode'));
+    assert.ok(outsideDoctor.stdout.includes(outsideLauncher+' probe <route>'));
     assert.doesNotMatch(outsideDoctor.stdout,/Run the provider setup commands below from this directory/i);
     const shell=process.platform==='win32'
       ? path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe') : '/bin/sh';
@@ -2594,10 +2678,13 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   assert.ok(out.includes(`run: ${installer} --host codex --workspace '${project}'`));
   assert.ok(out.includes(staleLine(codexUser, gone)));
   assert.ok(out.includes(`run: ${installer} --scope user --host codex`));
+  assert.doesNotMatch(out,/To check host access/);
   // Healthy project, stale user: both reported, the healthy one does not hide the other.
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);
+  assert.match(out,/open this project in Claude Code.*pending approval/);
+  assert.match(out,/open this project in Codex.*project trust prompt.*delegate tool/);
   assert.doesNotMatch(out, /different Minions installation/);
   const usageFile=path.join(project,'.agents','skills','sidekick-usage','SKILL.md');
   assert.ok(out.includes('Codex project $sidekick-usage entry file missing: '+usageFile));
@@ -2941,6 +3028,9 @@ test('capabilities note records a sourced capability in the history a fresh lean
     const out=execFileSync(process.execPath,[bin,'serve','--workspace',workspace],{env:childEnv,encoding:'utf8',timeout:30000,
       input:JSON.stringify({jsonrpc:'2.0',id:1,method:'resources/read',params:{uri:'sidekick://session/capabilities'}})+'\n'});
     const summary=JSON.parse(JSON.parse(out.split('\n').find(Boolean)).result.contents[0].text);
+    const cliSummary=JSON.parse(execFileSync(process.execPath,[bin,'capabilities','summary','--workspace',workspace],
+      {env:childEnv,encoding:'utf8',timeout:30000}));
+    assert.deepEqual(cliSummary.providers,summary.providers);
     return summary.providers.flatMap(p=>p.models).find(m=>m.id==='groq-vision');
   };
   // A saved note as written: the exposed time and source must come from history.
@@ -2975,6 +3065,13 @@ test('capabilities note records a sourced capability in the history a fresh lean
   }
   assert.deepEqual(rowOf().capabilityNotes,[{capability:'vision',supported:true,source:second.source,recordedAt:second.time}],
     'refused notes change nothing');
+  assert.equal(rowOf().performance,undefined,'a new route has no measured task performance');
+  const event={platform:route.platform,route:route.profile,model:route.model,time:new Date().toISOString(),
+    delegationId:'sample-log',turn:1,taskKind:'terminal'};
+  const entries=[{...event,requests:1,elapsedMs:40},{...event,kind:'answer_review',verdict:'incorrect'}];
+  await writeFile(memory,entries.map(item=>JSON.stringify(item)+'\n').join(''),{flag:'a'});
+  assert.deepEqual(rowOf().performance,{terminal:{attempts:1,completed:1,reviewed:1,accepted:0,
+    timedCompletions:1,meanSuccessMs:40}});
   // Only the local Ollama inventory check may be attempted; no provider is contacted.
   const requests=(await readFile(netLog,'utf8').catch(()=>'')).split('\n').filter(Boolean);
   assert.ok(requests.every(url=>new URL(url).hostname==='127.0.0.1'),requests.join(', '));
@@ -3193,6 +3290,523 @@ test('MCP providers/free/vision lists hosted image-input candidates by provider 
   assert.equal(free.stale,false);
 });
 
+test('recommended log probes settle the per-position requirement for every binary panel',async ()=>{
+  const {qualifyLogFixtures}=await import('./probe-fixture.mjs');
+  const seeds=[0,1,4,5,2,3,7,9], worker={provider:'fixture',model:'synthetic'};
+  for (const required of [1,2,3,4]) {
+    let probes=0;
+    const budgets=new Map();
+    for (let mask=0;mask<256;mask++) {
+      const accepted=new Set(seeds.filter((_,i)=>mask & (1<<i)));
+      const passed=[seeds.slice(0,4),seeds.slice(4)].every(group=>group.filter(seed=>accepted.has(seed)).length>=required);
+      const history=[],seen=new Set(),prefixes=[];
+      for (;;) {
+        const {status,nextSeed,expectedAdditionalReviews,maxAdditionalReviews}=qualifyLogFixtures(history,worker,required);
+        const prefix=history.map(row=>row.verdict).join(',');
+        if (!budgets.has(prefix)) budgets.set(prefix,{reported:maxAdditionalReviews,longest:0});
+        prefixes.push(budgets.get(prefix));
+        if (status!=='unresolved') {
+          assert.equal(expectedAdditionalReviews,0);
+          assert.equal(status,passed?'pass':'fail');
+          assert.equal(nextSeed,null);
+          break;
+        }
+        assert.ok(seeds.includes(nextSeed) && !seen.has(nextSeed));
+        seen.add(nextSeed);
+        history.push({kind:'answer_review',taskKind:'terminal',platform:worker.provider,model:worker.model,
+          probe:{check:'unrecovered_job',fixtureSeed:String(nextSeed)},verdict:accepted.has(nextSeed)?'accepted':'incorrect'});
+      }
+      prefixes.forEach((budget,depth)=>{budget.longest=Math.max(budget.longest,seen.size-depth);});
+      probes+=seen.size;
+    }
+    for (const budget of budgets.values()) assert.equal(budget.reported,budget.longest);
+    assert.equal(qualifyLogFixtures([],worker,required).expectedAdditionalReviews,probes/256);
+    if (required===3) assert.equal(probes,1026);
+  }
+});
+
+test('log qualification preserves the latest dated verdict when history is imported out of order',async ()=>{
+  const {qualifyLogFixtures}=await import('./probe-fixture.mjs');
+  const worker={provider:'fixture',model:'synthetic'};
+  const review=(seed,verdict,time)=>({kind:'answer_review',platform:worker.provider,model:worker.model,
+    taskKind:'terminal',probe:{check:'unrecovered_job',fixtureSeed:String(seed)},verdict,time});
+  const old='2026-11-30T23:59:59.999Z', recent='2026-12-01T00:00:00Z';
+  const first=review(0,'accepted',recent), second=review(2,'accepted',recent), stale=review(0,'incorrect',old);
+  const status=(history,since)=>qualifyLogFixtures(history,worker,1,since).status;
+  for (const history of [[first,second,stale],[stale,first,second],[second,stale,first]]) {
+    assert.equal(status(history),'pass');
+    assert.equal(status(history,old),'pass');
+  }
+  assert.equal(status([first,second,review(0,'incorrect','2026-12-01T00:00:00.000Z')]),'unresolved');
+  const undated=review(0,'incorrect');
+  assert.equal(status([first,second,undated]),'unresolved');
+  assert.equal(status([first,second,undated],old),'pass');
+  assert.equal(status([first,second,undated,review(0,'accepted',old)]),'pass');
+  // For seed 0 only the newest dated review passes. An undated review
+  // splits the imported history into separate runs of dated verdicts.
+  for (const [order, expected] of [
+    [[first,stale,undated],'unresolved'], [[stale,first,undated],'unresolved'],
+    [[first,undated,stale],'unresolved'], [[stale,undated,first],'pass'],
+    [[undated,first,stale],'pass'], [[undated,stale,first],'pass'],
+  ]) {
+    const history = [second,...order];
+    assert.equal(status(history),expected);
+    assert.equal(status(history,old),'pass');
+    assert.equal(status(history,recent),'pass');
+  }
+});
+
+test('compare-logs pairs the latest seeded verdicts by provider and exact model',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-compare-logs-');
+  const memory=path.join(dir,'history.ndjson');
+  const history=[];
+  function record(platform,seed,verdict) {
+    history.push({platform,model:'shared',kind:'answer_review',taskKind:'terminal',verdict,
+      probe:{check:'unrecovered_job',fixtureSeed:String(seed)}});
+  }
+  for(const [seed,a,b] of [[0,true,true],[2,true,false],[10,false,true],[11,false,false]]) {
+    record('first',seed,a?'accepted':'incorrect');
+    record('second',seed,b?'accepted':'incorrect');
+  }
+  record('first',2,'incorrect');
+  record('first',12,'incorrect');
+  record('second',13,'accepted');
+  history[0].time='2026-12-01T00:00:00.000Z';
+  history[1].time='2026-12-01T00:00:00.001Z';
+  history[2].time='2026-11-30T23:59:59.999Z';
+  history[3].time='2026-12-01T00:00:00.002Z';
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n'));
+  const compare=(left,right,...args)=>JSON.parse(execFileSync(process.execPath,[bin,'capabilities','compare-logs',
+    left,'shared',right,'shared','--workspace',dir,...args],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'}));
+  const qualify=(provider,required)=>JSON.parse(execFileSync(process.execPath,[bin,'capabilities','qualify-logs',
+    provider,'shared',String(required),'--workspace',dir],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'}));
+  const since='2026-12-01T00:00:00Z';
+  const dated=JSON.parse(execFileSync(process.execPath,[bin,'capabilities','qualify-logs','first','shared','4','--since',since,'--workspace',dir],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'}));
+  assert.equal(dated.since,since);
+  assert.deepEqual(dated.previouslyReviewedMissingSeeds,[2]);
+  assert.equal(Object.hasOwn(qualify('first',4),'previouslyReviewedMissingSeeds'),false);
+  assert.deepEqual(dated.byAnswerPosition.map(p=>[p.min,p.max]),[[1,4],[0,4]]);
+  const recent=compare('first','second','--since',since);
+  assert.equal(recent.since,since);
+  assert.deepEqual(recent.results.bothAccepted,[0]);
+  assert.equal(recent.matched,1);
+  assert.deepEqual(recent.unmatched,{left:[],right:[2]});
+  const checkGate=(provider,required,expectedStatus,...extra)=>{
+    const args=[provider,'shared',String(required),'--workspace',dir,...extra];
+    const invoke=flags=>spawnSync(process.execPath,[bin,'capabilities','qualify-logs',...flags,...args],
+      {encoding:'utf8',env:{...env,SIDEKICK_MEMORY:memory}});
+    const plain=invoke([]), gated=invoke(['--require-pass']);
+    assert.equal(plain.status,0);
+    assert.equal(JSON.parse(plain.stdout).status,expectedStatus);
+    assert.equal(gated.stdout,plain.stdout);
+    assert.equal(gated.stderr,'');
+    assert.equal(gated.status,expectedStatus==='pass'?0:3);
+    return invoke;
+  };
+  const invoke=checkGate('absent',3,'unresolved');
+  assert.equal(invoke(['--require-pass=false']).status,1);
+  checkGate('first',4,'fail');
+  checkGate('first',4,'unresolved','--since',since);
+  const cold=qualify('absent',3);
+  assert.equal(cold.status,'unresolved');
+  assert.equal(cold.nextSeed,0);
+  assert.deepEqual(cold.byAnswerPosition.map(p=>[p.min,p.max,p.missingSeeds.length]),[[0,4,4],[0,4,4]]);
+  assert.equal(qualify('first',4).status,'fail');
+  assert.equal(qualify('first',4).nextSeed,null);
+  assert.throws(()=>qualify('first',5),/REQUIRED is 1 through 4/);
+  const paired=compare('first','second');
+  assert.equal(paired.matched,4);
+  assert.deepEqual(paired.balancedPanel,{
+    seeds:[0,1,2,3,4,5,7,9],missingLeft:[1,3,4,5,7,9],missingRight:[1,3,4,5,7,9],
+    accepted:{left:{min:1,max:7},right:{min:1,max:7}},eitherAccepted:{min:1,max:7},
+    byAnswerPosition:[
+      {position:1,seeds:[0,1,4,5],left:{min:1,max:4},right:{min:1,max:4}},
+      {position:2,seeds:[2,3,7,9],left:{min:0,max:3},right:{min:0,max:3}}
+    ],
+    leftMinusRightAccepted:{min:-6,max:6},possibleOutcomes:['left','tie','right']
+  });
+  assert.deepEqual(paired.pairedAccuracy,{left:0.25,right:0.5});
+  assert.deepEqual(paired.positionBalancedAccuracy,{left:0.5,right:(1+1/3)/2});
+  assert.deepEqual(paired.byAnswerPosition,[
+    {position:1,matched:1,leftAccepted:1,rightAccepted:1},
+    {position:2,matched:3,leftAccepted:0,rightAccepted:1}
+  ]);
+  assert.deepEqual(paired.results,{bothAccepted:[0],leftAcceptedOnly:[],rightAcceptedOnly:[10],bothIncorrect:[2,11]});
+  assert.deepEqual(paired.unmatched,{left:[12],right:[13]});
+  const prefix='sidekick://session/compare-logs/';
+  const uris=['first/shared/second/shared','first/lab%2Fnew/second/shared','first/shared/first/shared','first/%ZZ/second/shared'];
+  const qualificationPrefix='sidekick://session/qualify-logs/';
+  const requests=[...uris.map(suffix=>prefix+suffix),...['first/shared/4','first/lab%2Fnew/3','first/shared/5','first/%ZZ/3','first/shared/','first/shared/3?x'].map(s=>qualificationPrefix+s)];
+  requests.push(qualificationPrefix+'first/shared/4/since/'+encodeURIComponent(since),qualificationPrefix+'first/shared/4/since/2026-02-30T00:00:00Z');
+  requests.push(prefix+uris[0]+'/since/'+encodeURIComponent(since),prefix+uris[0]+'/since/invalid');
+  const input=requests.map((uri,id)=>JSON.stringify({jsonrpc:'2.0',id,method:'resources/read',params:{uri}})).join('\n')+'\n'+JSON.stringify({jsonrpc:'2.0',id:14,method:'resources/templates/list'})+'\n';
+  const out=execFileSync(process.execPath,[bin,'serve','--workspace',dir],{env:{...env,SIDEKICK_MEMORY:memory},input,encoding:'utf8'});
+  const replies=new Map(out.trim().split('\n').map(line=>JSON.parse(line)).map(reply=>[reply.id,reply]));
+  assert.deepEqual(JSON.parse(replies.get(0).result.contents[0].text),paired);
+  const fresh=JSON.parse(replies.get(1).result.contents[0].text);
+  assert.equal(fresh.left.model,'lab/new');
+  assert.deepEqual(fresh.pairedAccuracy,{left:null,right:null});
+  for (const id of [2,3,6,7,8,9]) assert.equal(replies.get(id).error.code,-32602);
+  assert.deepEqual(JSON.parse(replies.get(4).result.contents[0].text),qualify('first',4));
+  const unreviewed=JSON.parse(replies.get(5).result.contents[0].text);
+  assert.equal(unreviewed.model,'lab/new');
+  assert.equal(unreviewed.status,'unresolved');
+  assert.deepEqual(JSON.parse(replies.get(10).result.contents[0].text),dated);
+  assert.equal(replies.get(11).error.code,-32602);
+  assert.deepEqual(JSON.parse(replies.get(12).result.contents[0].text),recent);
+  assert.equal(replies.get(13).error.code,-32602);
+  assert.ok(replies.get(14).result.resourceTemplates.some(row=>row.uriTemplate===qualificationPrefix+'{provider}/{model}/{required}'));
+  const absent=compare('missing','second');
+  assert.equal(absent.matched,0);
+  assert.deepEqual(absent.pairedAccuracy,{left:null,right:null});
+  record('newcomer',13,'incorrect');
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n'));
+  const onePosition=compare('newcomer','second');
+  assert.deepEqual(onePosition.pairedAccuracy,{left:0,right:1});
+  assert.deepEqual(onePosition.positionBalancedAccuracy,{left:null,right:null});
+  for (const seed of paired.balancedPanel.missingLeft) record('first',seed,'incorrect');
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n'));
+  const panel=compare('first','second').balancedPanel;
+  assert.deepEqual(panel.missingLeft,[]);
+  assert.deepEqual(panel.accepted,{left:{min:1,max:1},right:{min:1,max:7}});
+  assert.deepEqual(panel.missingRight,paired.balancedPanel.missingRight);
+  assert.deepEqual(panel.leftMinusRightAccepted,{min:-6,max:0});
+  assert.deepEqual(panel.possibleOutcomes,['tie','right']);
+  for (const seed of panel.missingRight.slice(1)) record('second',seed,'accepted');
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n'));
+  checkGate('second',2,'pass');
+  const decided=compare('first','second').balancedPanel;
+  assert.deepEqual(decided.leftMinusRightAccepted,{min:-6,max:-5});
+  assert.deepEqual(decided.possibleOutcomes,['right']);
+  assert.deepEqual(compare('second','first').balancedPanel.possibleOutcomes,['left']);
+  for (const seed of panel.seeds) record('second',seed,seed===0?'accepted':'incorrect');
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n'));
+  assert.deepEqual(compare('first','second').balancedPanel.possibleOutcomes,['tie']);
+  assert.deepEqual(absent.unmatched.right,[0,2,10,11,13]);
+});
+
+test('probe rejects misspelled flags, extra routes and missing workspaces before discovery',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-probe-args-');
+  const calls=path.join(dir,'requests.log');
+  const preload=path.join(dir,'fetch.mjs');
+  await writeFile(preload,"import {appendFileSync} from 'node:fs';globalThis.fetch=async()=>{appendFileSync("+JSON.stringify(calls)+",'request');throw Error('offline');};");
+  for(const [args,reason] of [
+    [['groq','--chek','log'],'Unknown probe option --chek'],
+    [['groq','nvidia'],'Supply at most one route'],
+    [['groq','--workspace'],'--workspace requires a directory']
+  ]) {
+    const run=spawnSync(process.execPath,['--import',pathToFileURL(preload).href,bin,'probe',...args],
+      {env:{...env,HOME:dir,USERPROFILE:dir},encoding:'utf8'});
+    assert.equal(run.status,1);
+    assert.equal(run.stdout,'');
+    assert.ok(run.stderr.includes(reason),run.stderr);
+  }
+  await assert.rejects(readFile(calls),{code:'ENOENT'});
+});
+
+test('unreviewed OpenRouter log probe selects one discovery-only model per invocation', async t => {
+  const {dir} = await ownedTempDir(t, 'minions-new-probe-');
+  const preload = path.join(dir, 'catalog.mjs');
+  await writeFile(preload, `
+    globalThis.fetch = async (url, options) => {
+      if (process.env.FORBID_PROBE_FETCH === '1') throw Error('Unexpected probe fetch');
+      if (process.env.FORBID_PROBE_CHAT === '1' &&
+          (new URL(url).origin !== 'https://openrouter.ai' || new Headers(options?.headers).has('authorization')))
+        process.exit(87);
+      const path = new URL(url).pathname;
+      const row = {supported_parameters:['tools'], pricing:{prompt:'0',completion:'0'}};
+      if (path.endsWith('/models')) {
+        const ids = process.env.EMPTY_PROBE_INVENTORY === '1' ? [] :
+          process.env.PREVIEW_CHANGE === 'delisted' ? ['lab/a:free'] : ['lab/b:free','lab/b:free','lab/a:free'];
+        if (process.env.FORBID_PROBE_CHAT === '1') {
+          ids.reverse();
+          ids.push('lab/unresolved:free');
+        }
+        return Response.json({data:ids.map(id => ({id,...row}))});
+      }
+      if (process.env.PREVIEW_CHANGE) {
+        if (path.endsWith('/chat/completions')) process.exit(88);
+        if (path.endsWith('/lab/b:free/endpoints')) {
+          if (process.env.PREVIEW_CHANGE === 'delisted') return new Response(null,{status:404});
+          const {writeFileSync} = await import('node:fs');
+          writeFileSync(process.env.ENDPOINT_CHECK,'paid');
+          return Response.json({data:{endpoints:[{...row,pricing:{prompt:'0',completion:'0.000001'}}]}});
+        }
+      }
+      if (path.endsWith('/lab/unresolved:free/endpoints')) return new Response(null,{status:503});
+      if (path.endsWith('/endpoints')) return Response.json({data:{endpoints:[row]}});
+      if (!path.endsWith('/chat/completions')) throw Error('offline');
+      if (process.argv.includes('--preview') || process.env.FORBID_PROBE_CHAT === '1') throw Error('Unexpected probe inference');
+      const {model,messages} = JSON.parse(options.body);
+      const tool = messages.findLast(message => message.role === 'tool');
+      let message = {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]};
+      if (tool) {
+        const text = JSON.stringify(tool.content);
+        if(text.includes('west completed: no matches')) {
+          const id = text.match(/([0-9a-f-]+) west completed: no matches/)[1];
+          return Response.json({model,choices:[{message:{role:'assistant',content:id}}],usage:{prompt_tokens:10,completion_tokens:4}});
+        }
+        const jobs = Array.from(text.matchAll(/job ([0-9a-f-]+) failed/g), match => match[1]);
+        const recovered = text.match(/job ([0-9a-f-]+) retry succeeded/)[1];
+        message = {role:'assistant',content:model === 'lab/a:free' ? recovered : jobs.find(id => id !== recovered)};
+      }
+      return Response.json({model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:4}});
+    };
+  `);
+  const memory = path.join(dir,'history.ndjson');
+  await writeFile(memory,JSON.stringify({platform:'openrouter',model:'lab/a:free',route:'lab/a:free',
+    taskKind:'terminal',delegationId:'prior',time:'2020-01-01T00:00:00.000Z',reason:'worker_error',requests:1})+'\n');
+  const priorReview={platform:'openrouter',model:'lab/b:free',kind:'answer_review',taskKind:'terminal',verdict:'accepted'};
+  for(const probe of [undefined,{check:'verification_code'},{check:'unrecovered_job',fixtureSeed:'6'}]) {
+    await writeFile(memory,JSON.stringify({...priorReview,probe})+'\n',{flag:'a'});
+  }
+  const run = (seedArgs=['--fixture-seed','7'],empty=false,forbidFetch=false,check='log') => spawnSync(process.execPath,['--import',pathToFileURL(preload).href,bin,'probe',
+    '--unreviewed-openrouter','--check',check,...seedArgs,'--workspace',dir],{
+    env:{...env,FORBID_PROBE_CHAT:seedArgs.includes('--preview')?'1':'0',FORBID_PROBE_FETCH:forbidFetch?'1':'0',EMPTY_PROBE_INVENTORY:empty?'1':'0',HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,APPDATA:dir,XDG_CONFIG_HOME:dir,
+      SIDEKICK_MEMORY:memory,SIDEKICK_OPENROUTER_FREE_KEY:seedArgs.includes('--preview')?'':'test',
+      ...(seedArgs.includes('--preview') ? {FREELLMAPI_URL:'http://127.0.0.1:54321',
+        FREELLMAPI_ADMIN_TOKEN:'unused-admin',FREELLMAPI_API_KEY:'unused-key'} : {})},
+    encoding:'utf8',timeout:15000});
+  const coverageArgs=['--fixture-seed','7'];
+  const beforeCoverage=await readFile(memory,'utf8');
+  const coveragePreview=run([...coverageArgs,'--preview'],false,false,'coverage');
+  assert.equal(coveragePreview.status,0,coveragePreview.stderr);
+  const selected=JSON.parse(coveragePreview.stdout);
+  assert.equal(selected.check,'search_coverage');
+  assert.deepEqual(selected.probeInvocation.args,[bin,'probe','lab/b:free','--check','coverage',...coverageArgs,'--workspace',dir]);
+  assert.equal(await readFile(memory,'utf8'),beforeCoverage);
+  const coverageRun=run(coverageArgs,false,false,'coverage');
+  assert.equal(coverageRun.status,0,coverageRun.stderr);
+  assert.equal(JSON.parse(coverageRun.stdout).coverageAnswer.exactAnswer,true);
+  const next=JSON.parse(run([...coverageArgs,'--preview'],false,false,'coverage').stdout);
+  assert.equal(next.model,'lab/a:free');
+  assert.equal(next.unreviewedModels,1);
+  assert.equal(JSON.parse(run([...coverageArgs,'--preview']).stdout).unreviewedModels,2);
+  await writeFile(memory,beforeCoverage);
+  for (const [model, verdict, remaining] of [['lab/b:free','accepted',2],['lab/a:free','incorrect',1]]) {
+    const historyBefore=await readFile(memory,'utf8');
+    const preview=run(['--fixture-seed','7','--preview']);
+    assert.equal(preview.status,0,preview.stderr);
+    assert.deepEqual(JSON.parse(preview.stdout),{
+      status:'preview',check:'unrecovered_job',fixtureSeed:'7',discoveryOnlyModels:2,unreviewedModels:remaining,
+      model,lookupErrors:[{model:'lab/unresolved:free',error:'Catalog HTTP 503'}],
+      probeInvocation:{command:process.execPath,args:[bin,'probe',model,'--check','log','--fixture-seed','7','--workspace',dir]}
+    });
+    assert.equal(await readFile(memory,'utf8'),historyBefore);
+    const invocation = JSON.parse(preview.stdout).probeInvocation;
+    if (model === 'lab/b:free') {
+      const endpointCheck = path.join(dir,'endpoint-check.txt');
+      for (const change of ['delisted','paid']) {
+        const stopped = spawnSync(invocation.command,['--import',pathToFileURL(preload).href,...invocation.args],{
+          env:{...env, HOME:dir, USERPROFILE:dir, LOCALAPPDATA:dir, APPDATA:dir, XDG_CONFIG_HOME:dir,
+            SIDEKICK_MEMORY:path.join(dir,change+'.ndjson'), SIDEKICK_OPENROUTER_FREE_KEY:'test',
+            PREVIEW_CHANGE:change, ENDPOINT_CHECK:endpointCheck},encoding:'utf8',timeout:15000});
+        assert.equal(stopped.status,1,stopped.stdout + stopped.stderr);
+        const unavailable = JSON.parse(stopped.stdout);
+        assert.equal(unavailable.onlyRoute,model);
+        assert.equal(unavailable.verified,false);
+        assert.equal(unavailable.review,null);
+        if (change === 'paid') assert.equal(await readFile(endpointCheck,'utf8'),'paid');
+      }
+    }
+    const call = model === 'lab/b:free'
+      ? spawnSync(invocation.command,['--import',pathToFileURL(preload).href,...invocation.args],{
+        env:{...env, HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,APPDATA:dir,XDG_CONFIG_HOME:dir,
+          SIDEKICK_MEMORY:memory,SIDEKICK_OPENROUTER_FREE_KEY:'test'},encoding:'utf8',timeout:15000})
+      : run();
+    assert.equal(call.status,verdict === 'accepted' ? 0 : 1,call.stderr);
+    const result = JSON.parse(call.stdout);
+    assert.equal(result.onlyRoute,model);
+    assert.equal(result.review?.verdict,verdict,call.stdout);
+  }
+  const partial=run(['--fixture-seed','7','--preview']);
+  assert.notEqual(partial.status,0);
+  assert.equal(partial.stdout,'');
+  assert.match(partial.stderr,/discovery was incomplete.*lab\/unresolved:free/i);
+  const exhausted = run();
+  assert.equal(exhausted.status,0,exhausted.stderr);
+  assert.deepEqual(JSON.parse(exhausted.stdout),{
+    status:'no_unreviewed_model',check:'unrecovered_job',fixtureSeed:'7',discoveryOnlyModels:2,unreviewedModels:0
+  });
+  const since='2020-01-02T00:00:00Z';
+  const datedArgs=['--fixture-seed','7','--since',since];
+  const probe={check:'unrecovered_job',fixtureSeed:'7'};
+  const history=[
+    {...priorReview,model:'lab/a:free',verdict:'incorrect',probe,time:since},
+    {...priorReview,probe,time:'2020-01-01T23:59:59.999Z'},
+    {...priorReview,probe}
+  ];
+  await writeFile(memory,history.map(row=>JSON.stringify(row)).join('\n')+'\n');
+  const recheck=run(datedArgs);
+  assert.equal(recheck.status,0,recheck.stderr);
+  assert.equal(JSON.parse(recheck.stdout).onlyRoute,'lab/b:free');
+  const covered=run(datedArgs);
+  assert.equal(covered.status,0,covered.stderr);
+  assert.deepEqual(JSON.parse(covered.stdout),{
+    status:'no_unreviewed_model',check:'unrecovered_job',fixtureSeed:'7',since,discoveryOnlyModels:2,unreviewedModels:0
+  });
+  // Advance the cutoff past A's old incorrect verdict. B's fresh acceptance still counts.
+  const nextSince='2020-01-03T00:00:00Z';
+  const nextArgs=['--fixture-seed','7','--since',nextSince];
+  const retested=run(nextArgs);
+  assert.equal(retested.status,1,retested.stderr);
+  assert.equal(JSON.parse(retested.stdout).onlyRoute,'lab/a:free');
+  const records=(await readFile(memory,'utf8')).trim().split('\n').map(line=>JSON.parse(line));
+  const freshReviews=records.filter(row=>row.kind==='answer_review' && Date.parse(row.time)>=Date.parse(nextSince));
+  assert.deepEqual(freshReviews.map(row=>[row.model,row.verdict,row.probe]),[
+    ['lab/b:free','accepted',probe],['lab/a:free','incorrect',probe]
+  ]);
+  assert.equal(new Set(freshReviews.map(row=>row.delegationId)).size,2);
+  const beforeCovered=await readFile(memory,'utf8');
+  const nowCovered=run(nextArgs);
+  assert.equal(nowCovered.status,0,nowCovered.stderr);
+  assert.deepEqual(JSON.parse(nowCovered.stdout),{
+    status:'no_unreviewed_model',check:'unrecovered_job',fixtureSeed:'7',since:nextSince,discoveryOnlyModels:2,unreviewedModels:0
+  });
+  assert.equal(await readFile(memory,'utf8'),beforeCovered);
+  const invalid=run(['--since','2020-02-30T00:00:00Z']);
+  assert.notEqual(invalid.status,0);
+  assert.equal(invalid.stdout,'');
+  assert.match(invalid.stderr,/UTC timestamp/);
+  const beforeFuture=await readFile(memory,'utf8');
+  const future=run(['--since','9999-01-01T00:00:00Z'],false,true);
+  assert.notEqual(future.status,0);
+  assert.equal(future.stdout,'');
+  assert.match(future.stderr,/future/);
+  assert.equal(await readFile(memory,'utf8'),beforeFuture);
+  const empty = run([],true);
+  assert.equal(empty.status,0,empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout),{
+    status:'no_unreviewed_model',check:'unrecovered_job',discoveryOnlyModels:0,unreviewedModels:0
+  });
+});
+
+test('log probe persists answer reviews only for the serving model', async t => {
+  const {dir} = await ownedTempDir(t, 'sidekick-log-probe-');
+  const memory = path.join(dir, 'observations.ndjson');
+  const preload = path.join(dir, 'provider.mjs');
+  await writeFile(preload, `
+    globalThis.fetch = async (url, options) => {
+      if (new URL(url).hostname !== 'api.groq.com') throw Error('Unexpected provider');
+      const {model, messages} = JSON.parse(options.body);
+      const tool = messages.findLast(message => message.role === 'tool');
+      if (tool && process.env.TEST_REPLY === 'rejected') {
+        return Response.json({error:{code:'tool_use_failed',message:'private-rejection-marker'}},{status:400});
+      }
+      let message;
+      if (!tool) {
+        message = {role:'assistant', tool_calls:[{id:'read', type:'function',
+          function:{name:'read_file', arguments:JSON.stringify({file:'<terminal>'})}}]};
+      } else if (process.env.TEST_REPLY.startsWith('coverage-')) {
+        const suffix = process.env.TEST_REPLY === 'coverage-fail' ? 'unavailable' : 'completed';
+        const id = JSON.stringify(tool.content).match(new RegExp('([0-9a-f-]+) west '+suffix))[1];
+        const content = process.env.TEST_REPLY === 'coverage-cited' ? id+' terminal:1' :
+          process.env.TEST_REPLY === 'coverage-prefix' ? 'other-'+id : id;
+        message = {role:'assistant',content};
+      } else {
+        const text = JSON.stringify(tool.content);
+        const ids = Array.from(text.matchAll(/job ([0-9a-f-]+) failed/g), match => match[1]);
+        const recovered = text.match(/job ([0-9a-f-]+) retry succeeded/)[1];
+        const answer = process.env.TEST_REPLY === 'both' ? ids.join(' ') :
+          process.env.TEST_REPLY === 'incorrect' ? recovered : ids.find(id => id !== recovered);
+        message = {role:'assistant', content:answer};
+      }
+      return Response.json({model:process.env.TEST_REPLY === 'mismatch' ? 'other-model' : model,
+        choices:[{message}], usage:{prompt_tokens:10, completion_tokens:4}});
+    };
+  `);
+  const captures = [];
+  let target, previousPanel;
+  for (const mode of ['accepted', 'incorrect', 'both', 'mismatch', 'rejected']) {
+    const run = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href,
+      bin, 'probe', 'groq', '--workspace', dir, '--check', 'log', '--fixture-seed', mode === 'mismatch' ? '4' : '7'], {
+      env:{...env, HOME:dir, USERPROFILE:dir, LOCALAPPDATA:dir, APPDATA:dir, XDG_CONFIG_HOME:dir,
+        SIDEKICK_MEMORY:memory, TEST_REPLY:mode}, encoding:'utf8', timeout:15000
+    });
+    assert.equal(run.status, mode === 'accepted' ? 0 : 1, run.stderr);
+    const result = JSON.parse(run.stdout);
+    assert.equal(result.check, 'unrecovered_job');
+    captures.push(result.checkInput);
+    const lines = result.checkInput.split('\n');
+    assert.equal(lines.length, 4);
+    const jobs = lines.slice(0, 2).map(line => /^job (\S+) failed$/.exec(line)[1]);
+    const recovered = /^job (\S+) retry succeeded$/.exec(lines[2])[1];
+    assert.ok(jobs.includes(recovered));
+    assert.equal(new Set(jobs).size, 2);
+    const reviews = (await readFile(memory, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+      .filter(row => row.kind === 'answer_review' && row.delegationId === result.delegationId);
+    if (mode === 'rejected') {
+      assert.equal(result.status,'unavailable');
+      assert.equal(result.verified,false);
+      assert.equal(result.review,null);
+      assert.deepEqual(reviews,[]);
+      const [attempt]=result.attempts;
+      assert.equal(attempt.providerCode,'tool_use_failed');
+      assert.equal(attempt.failedRound,2);
+      assert.deepEqual(attempt.tools,['read_file']);
+      assert.deepEqual([attempt.httpAttempts,attempt.requests,attempt.inputTokens,attempt.outputTokens,attempt.usageComplete],
+        [2,1,10,4,false]);
+      assert.doesNotMatch(run.stdout+run.stderr,/private-rejection-marker/);
+    } else if (mode === 'mismatch') {
+      assert.equal(result.review, null);
+      assert.equal(result.servedAttemptUsage,undefined);
+      assert.deepEqual(reviews, []);
+    } else {
+      const expectedAnswer = mode === 'both' ? jobs.join(' ') : mode === 'accepted' ? jobs.find(id => id !== recovered) : recovered;
+      assert.equal(result.answer.trim(), expectedAnswer);
+      assert.equal(result.verified,mode === 'accepted');
+      if (mode !== 'accepted') assert.equal(result.reasonCode,'probe_answer_mismatch');
+      assert.deepEqual(result.servedAttemptUsage,{inputTokens:20,outputTokens:8,complete:true});
+      assert.equal(reviews.length, 1);
+      const [review] = reviews;
+      assert.equal(review.verdict, mode === 'accepted' ? 'accepted' : 'incorrect');
+      assert.equal(review.taskKind, 'terminal');
+      assert.deepEqual(review.probe,{check:'unrecovered_job',fixtureSeed:'7'});
+      assert.equal(review.platform, result.served.provider);
+      assert.equal(review.model, result.served.model);
+      target = result.served;
+    }
+    const panel = JSON.parse(execFileSync(process.execPath, [bin,'capabilities','qualify-logs',
+      target.provider,target.model,'4','--workspace',dir],{env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'}));
+    if (mode === 'mismatch' || mode === 'rejected') assert.deepEqual(panel, previousPanel);
+    else {
+      assert.equal(panel.status,mode === 'accepted' ? 'unresolved' : 'fail');
+      const positionTwo = panel.byAnswerPosition.find(row=>row.position===2);
+      assert.deepEqual([positionTwo.min,positionTwo.max],mode === 'accepted' ? [1,4] : [0,3]);
+    }
+    previousPanel = panel;
+  }
+  const coverageInputs = [];
+  for (const mode of ['coverage-pass','coverage-fail','coverage-cited','coverage-prefix']) {
+    const run = spawnSync(process.execPath, ['--import',pathToFileURL(preload).href,bin,'probe','groq','--workspace',dir,'--check','coverage','--fixture-seed',mode === 'coverage-prefix' ? '8' : '7'], {
+      env:{...env,SIDEKICK_MEMORY:memory,TEST_REPLY:mode}, encoding:'utf8',timeout:15000
+    });
+    assert.equal(run.status, mode === 'coverage-pass' ? 0 : 1, run.stderr);
+    const result = JSON.parse(run.stdout);
+    assert.equal(result.check,'search_coverage');
+    coverageInputs.push(result.checkInput);
+    assert.equal(result.review.verdict,mode === 'coverage-pass' ? 'accepted' : 'incorrect');
+    const lines = result.checkInput.split('\n');
+    assert.equal(lines.length,4);
+    const expectedId = lines.find(line => line.endsWith('west completed: no matches')).split(' ')[0];
+    const missingId = lines.find(line => line.endsWith('west unavailable')).split(' ')[0];
+    assert.deepEqual(result.coverageAnswer, {
+      expectedId, mentionedIds:mode === 'coverage-prefix' ? [] : [mode === 'coverage-fail' ? missingId : expectedId],
+      exactAnswer:mode === 'coverage-pass'
+    });
+    const panel = JSON.parse(execFileSync(process.execPath,[bin,'capabilities','qualify-logs',target.provider,target.model,'4','--workspace',dir], {
+      env:{...env,SIDEKICK_MEMORY:memory},encoding:'utf8'
+    }));
+    assert.deepEqual(panel,previousPanel);
+  }
+  assert.equal(coverageInputs[0],coverageInputs[1]);
+  assert.equal(coverageInputs[0],coverageInputs[2]);
+  assert.notEqual(coverageInputs[0],coverageInputs[3]);
+  assert.equal(captures[0], captures[1]);
+  assert.equal(captures[1], captures[2]);
+  assert.notEqual(captures[2], captures[3]);
+});
+
 test('connect and probe honor explicit local model configuration before saved settings',async()=>{
   const home=await mkdtemp(path.join(tmpdir(),'sidekick-precedence-'));
   try {
@@ -3279,7 +3893,13 @@ test('build-log pilot replays both recorded answers and separates host and worke
   assert.match(text,/47,718 input \+ 373 output/);
   assert.match(text,/Billing and plan credits were unmeasured/);
   assert.deepEqual(report.arms.map(row=>row.durationMs),[pilot.arms.native.durationMs,pilot.arms.free.durationMs]);
-  assert.ok(text.includes('29.9 s for the native run and 17.0 s for Minions (one run each)'));
+  assert.ok(text.includes('29.9 s for the native run and 17.0 s for Minions in this pair'));
+  assert.equal(report.directReadComparison.direct.totalTokens,48067);
+  assert.equal(report.directReadComparison.free.totalTokens,49280);
+  assert.deepEqual(report.directReadDelta,{additionalTokens:1213,percentIncrease:2.5});
+  assert.ok(text.includes('1,213 more, a 2.5% increase over direct read'));
+  assert.match(text,/direct read used 48,067 tokens.*second Minions run used 49,280/);
+  assert.ok(text.includes('BENCHMARK.md#direct-parent-read-versus-free-delegation'));
   assert.match(text,/groq .*request_rejected .*440 reported tokens/);
   assert.match(text,/nvidia .*completed .*1,587 reported tokens/);
   assert.equal(report.replayFixtureSha256,pilot.replayFixtureSha256);
@@ -3366,6 +3986,33 @@ test('offline replay resolves nonbreaking spaces around terminal citation colons
     assert.deepEqual(replay(invalid),[]);
 });
 
+test('offline replay checks a pinned capture before emitting evidence',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-capture-digest-');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const receipt=path.join(dir,'receipt.json'), log=path.join(dir,'external.log');
+  const capture='caf\u00e9\r\nother';
+  const {createHash}=await import('node:crypto');
+  const digest=createHash('sha256').update(capture).digest('hex');
+  await writeFile(receipt,JSON.stringify({answer:'terminal:1'}));
+  const run=(hash,...args)=>spawnSync(process.execPath,[script,'--expected-capture-sha256',hash,...args,receipt,log],{encoding:'utf8'});
+  await writeFile(log,Buffer.from('\ufeff'+capture,'utf16le'));
+  assert.equal(JSON.parse(run(digest).stdout).sourceLines[0].text,'caf\u00e9');
+  const displayed=JSON.parse(run(digest,'--show-capture-sha256').stdout);
+  assert.equal(displayed.captureSha256,digest);
+  assert.equal(Object.hasOwn(JSON.parse(run(digest).stdout),'captureSha256'),false);
+  const conflict=run(digest,'--show-capture-sha256','--review-rows');
+  assert.equal(conflict.status,1);
+  assert.equal(conflict.stdout,'');
+  await writeFile(log,capture.replace('\r\n','\n'));
+  for(const flags of [[],['--answer-only'],['--review-rows']]){
+    const mismatch=run(digest,...flags);
+    assert.equal(mismatch.status,1);
+    assert.equal(mismatch.stdout,'');
+    assert.match(mismatch.stderr,/differs from the expected digest/);
+  }
+  assert.match(run('xyz').stderr,/64 lowercase hexadecimal/);
+});
+
 test('offline replay labels each exact saved excerpt separately',async t=>{
   const {dir}=await ownedTempDir(t,'minions-excerpt-origin-');
   const saved=path.join(dir,'receipt.json');
@@ -3379,7 +4026,38 @@ test('offline replay labels each exact saved excerpt separately',async t=>{
   const annotated=read('--show-origin','--full-lines');
   assert.deepEqual(annotated.map(row=>row.excerptOrigin),['saved','replay','replay']);
   assert.deepEqual(annotated.map(({excerptOrigin,...row})=>row),plain);
+  const independent=read('--answer-only','--show-origin','--full-lines');
+  assert.deepEqual(independent.map(row=>row.excerptOrigin),['replay','replay','replay']);
+  assert.deepEqual(independent.map(({excerptOrigin,...row})=>row),plain);
   assert.equal(annotated[1].fullText,long);
+});
+
+test('offline replay validates uncited saved quotes without exporting them',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-uncited-quote-');
+  const file=path.join(dir,'receipt.json');
+  const script=fileURLToPath(new URL('./bench/replay-terminal-citations.mjs',import.meta.url));
+  const trial={answer:'See terminal:1',terminalOutput:'first\nsecond',
+    sourceLines:[{file:'<terminal>',line:2,text:'second'}]};
+  const run=(...args)=>spawnSync(process.execPath,[script,...args,file],{encoding:'utf8'});
+  await writeFile(file,JSON.stringify(trial));
+  const report=run('--show-origin');
+  assert.equal(report.status,0);
+  assert.deepEqual(JSON.parse(report.stdout).sourceLines.map(r=>[r.line,r.excerptOrigin]),[[1,'replay']]);
+  const gate=run('--review-rows','--require-line','2');
+  assert.equal(gate.status,1);
+  assert.equal(gate.stdout,'');
+  assert.match(gate.stderr,/Missing required citation lines: 2/);
+  trial.sourceLines[0].text='wrong';
+  await writeFile(file,JSON.stringify(trial));
+  const invalid=run();
+  assert.equal(invalid.status,1);
+  assert.equal(invalid.stdout,'');
+  assert.match(invalid.stderr,/differs from the saved quote at terminal:2/);
+  const independent=run('--answer-only','--show-origin');
+  assert.equal(independent.status,0);
+  const reconstructed=JSON.parse(independent.stdout);
+  assert.equal(reconstructed.answerOnly,true);
+  assert.deepEqual(reconstructed.sourceLines.map(r=>[r.line,r.text]),[[1,'first']]);
 });
 
 test('offline replay shows bounded unresolved markers only with origin details',async t=>{
@@ -3410,6 +4088,12 @@ test('offline replay exports complete numbered rows for a reviewer',async t=>{
   const rows=run();
   assert.equal(rows.status,0,rows.stderr);
   assert.equal(rows.stdout,[JSON.stringify([2,line]),JSON.stringify([3,'beta']),''].join('\n'));
+  assert.equal(run('--require-line','3','--require-line','2','--require-line','3').stdout,rows.stdout);
+  const missing=run('--require-complete-rows','--require-line','1','--require-line','4');
+  assert.equal(missing.status,1);
+  assert.equal(missing.stdout,'');
+  assert.match(missing.stderr,/Missing required citation lines: 1, 4/);
+  for(const value of ['0','2.5','9007199254740992']) assert.equal(run('--require-line',value).status,1);
   for(const option of ['--show-origin','--show-answer']) assert.equal(run(option).status,1);
   for(const overrides of [{answer:'No citation'},{sourceLines:[{file:'<terminal>',line:3,text:'wrong'}]}]) {
     await writeFile(saved,JSON.stringify({...trial,...overrides}));
@@ -3727,6 +4411,9 @@ test('local capture count distinguishes matching records and non-overlapping occ
   assert.deepEqual(run('aa'),{scannedLines:4,matchingLines:2,occurrences:3});
   assert.deepEqual(run('--flag'),{scannedLines:4,matchingLines:0,occurrences:0});
   assert.deepEqual(run('aa','--locations'),{...run('aa'),firstMatchingLine:1,lastMatchingLine:3});
+  assert.deepEqual(run('aa','--first-line'),{...run('aa'),firstMatch:{line:1,text:'aaaaa'}});
+  assert.deepEqual(run('absent','--first-line'),{...run('absent'),firstMatch:null});
+  assert.deepEqual(run('AA','--locations','--first-line'),{...run('AA','--locations'),firstMatch:{line:2,text:'AA'}});
   assert.deepEqual(run('AA','--locations'),{...run('AA'),firstMatchingLine:2,lastMatchingLine:2});
   assert.deepEqual(run('absent','--locations'),{...run('absent'),firstMatchingLine:null,lastMatchingLine:null});
   const server=spawn(process.execPath,[bin,'serve','--workspace',dir],{env,stdio:['pipe','pipe','ignore']});
@@ -3738,10 +4425,19 @@ test('local capture count distinguishes matching records and non-overlapping occ
   for (const literal of ['aa','AA','absent','/','?#','%']) {
     const response=await read('stderr/count/'+encodeURIComponent(literal));
     assert.deepEqual(JSON.parse(response.result.contents[0].text),run(literal,'--locations'));
+    const first=await read('stderr/count/'+encodeURIComponent(literal)+'/first-line');
+    assert.deepEqual(JSON.parse(first.result.contents[0].text),run(literal,'--locations','--first-line'));
   }
   for (const suffix of ['stderr/count/','stderr/count/%ZZ','stderr/count/%0A','stderr/count/a/b','stderr/count/a?b','other/count/x'])
     assert.equal((await read(suffix)).error.code,-32602);
   assert.equal((await read('stdout/count/aa')).error.code,-32002);
+  await writeFile(path.join(folder,id+'.stderr'),'é'.repeat(2048));
+  assert.equal(JSON.parse((await read('stderr/count/%C3%A9/first-line')).result.contents[0].text).firstMatch.text.length,2048);
+  await writeFile(path.join(folder,id+'.stderr'),'é'.repeat(2048)+'x\nno hit\né');
+  const oversized=(await read('stderr/count/%C3%A9/first-line')).error;
+  assert.equal(oversized.code,-32002);
+  assert.deepEqual(oversized.data,{line:1,textBytes:4097,maxTextBytes:4096,
+    counts:{scannedLines:3,matchingLines:2,occurrences:2049,firstMatchingLine:1,lastMatchingLine:3}});
   assert.throws(()=>run('aa','--locations=false'),/Usage:/);
   assert.throws(()=>run(''),/nonempty single-line literal/);
 });
@@ -3924,6 +4620,17 @@ test('default delegate advertises nativeFallback, and false suppresses the nativ
   }
   assert.equal(refused.status,'unavailable',JSON.stringify(refused));
   assert.match(refused.parentAction,/own permitted tools/);
+  for (const compact of [true,false]) {
+    const model='fixture/coverage:free';
+    const result=await call({onlyRoute:model,compact});
+    assert.equal(result.status,'unavailable');
+    assert.equal(result.onlyRoute,model);
+    assert.equal(result.reasonCode,'openrouter_authorization_required');
+    assert.match(result.parentAction,/private browser login.*retry the same model/);
+    assert.equal(result.setupResource,'sidekick://providers/setup/openrouter');
+    assert.deepEqual(result.localInvocation,{command:process.execPath,args:[bin,'keys','login','openrouter']});
+    assert.deepEqual(result.attempts,[]);
+  }
 });
 
 test('long investigation reminder counts small results and restarts on delegation', async () => {
@@ -4105,6 +4812,22 @@ test('classification batch validator preserves IDs and rejects unmappable answer
   assert.equal(invalidSpec.status, 1);
   assert.equal(invalidSpec.stdout, '');
   assert.match(invalidSpec.stderr, /Duplicate source ID in spec: "a"/);
+  const plan = input => spawnSync(process.execPath, [script, '--strict-json', '--plan-retry', 'spec.json', '-'],
+    {cwd, input, encoding: 'utf8'});
+  for (const [input, expected] of [
+    ['[["Q-02",1],["Q-07",0]]', {kept: [['Q-07',0],['Q-02',1]], retryIds: []}],
+    ['[["Q-07",0]]', {kept: [['Q-07',0]], retryIds: ['Q-02']}],
+    ['[["Q-02","0"]]', {kept: [], retryIds: ['Q-07','Q-02']}],
+  ]) {
+    const result = plan(input);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), expected);
+  }
+  for (const input of ['[["Q-02","bad"],["Q-02",1]]', '[["unknown","bad"]]', '[["Q-07"]]']) {
+    const result = plan(input);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+  }
   const checkSpec = (...args) => spawnSync(process.execPath, [script, '--check-spec', ...args], {cwd, encoding: 'utf8'});
   const preflight = checkSpec('spec.json');
   assert.equal(preflight.status, 0, preflight.stderr);

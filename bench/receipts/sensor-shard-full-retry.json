@@ -1,0 +1,46 @@
+{
+  "task": "Read the entire terminal. Each ticket was outside the other shards' range. Use only the returning shard's limits for the same feature AND side. If the limit is absent return missing. Treat the matching limits as the complete set of possible values. For each possible limit, retain only if strictly below a low limit or strictly above a high limit; else clear. If all possible values give the same verdict return it; if the verdict depends on which value is true return conflict. Output raw JSON only, an array of [ticket ID, exact label] pairs in ticket order. The allowed labels are retain, clear, missing, conflict.",
+  "terminalOutput": "ticket feature side value\nA 17 low -0.25\nB 17 low -0.26\nC 31 high 1.04\nD 31 high 1.00\nE 17 high 0.50\nreturning shard limits: feature side value\n31 high 1.00\n17 low -0.25\n31 high 1.06\n31 low 0.50",
+  "expected": [
+    [
+      "A",
+      "clear"
+    ],
+    [
+      "B",
+      "retain"
+    ],
+    [
+      "C",
+      "conflict"
+    ],
+    [
+      "D",
+      "clear"
+    ],
+    [
+      "E",
+      "missing"
+    ]
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "[[\"A\",\"clear\"],[\"B\",\"retain\"],[\"C\",\"conflict\"],[\"D\",\"clear\"],[\"E\",\"missing\"]]",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 1004,
+      "outputTokens": 1291,
+      "usageComplete": true
+    }
+  ],
+  "review": "accepted"
+}

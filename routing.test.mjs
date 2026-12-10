@@ -98,6 +98,37 @@ test('usage separates policy, disabled-route and exclusion preflight failures',a
   assert.doesNotMatch(await readFile(process.env.SIDEKICK_MEMORY,'utf8'),/Private prompt fixture/);
 });
 
+test('reviewing terminal answers changes the next log worker while leaving text routing independent',async t=>{
+  const previousMemory=process.env.SIDEKICK_MEMORY;
+  t.after(()=>{process.env.SIDEKICK_MEMORY=previousMemory;});
+  const requests=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    requests.push(JSON.parse(options.body).model);
+    return Response.json({error:{message:'synthetic stop after selection'}},{status:400});
+  });
+  async function firstRequest(kind,verdict) {
+    process.env.SIDEKICK_MEMORY=path.join(root,'review-ranking-'+kind+'-'+verdict);
+    const worker=await import('./worker.mjs?review-ranking='+kind+'-'+verdict);
+    const selected=worker.routes.filter(route=>['nemotron','groq'].includes(route.id));
+    const attempts=selected.flatMap(route=>Array.from({length:5},(_,i)=>({platform:route.platform,
+      route:route.profile,model:route.model,delegationId:route.id+'-'+i,turn:1,
+      taskKind:'terminal',requests:1,tools:['read_file']})));
+    await writeFile(process.env.SIDEKICK_MEMORY,attempts.map(row=>JSON.stringify(row)).join('\n')+'\n');
+    if(verdict) for(let i=0;i<5;i++) await worker.reviewAnswer({delegationId:'nemotron-'+i,turn:1,verdict});
+    const models=new Set(selected.map(route=>route.model));
+    const excludeModels=worker.routes.map(route=>route.model).filter(model=>!models.has(model));
+    const start=requests.length;
+    await worker.delegate({task:'Inspect the synthetic sample',...(kind==='terminal' && {terminalOutput:'sample'}),
+      excludeModels,maxRouteAttempts:1,nativeFallback:false});
+    assert.equal(requests.length,start+1);
+    return selected.find(route=>route.model===requests[start])?.id;
+  }
+  assert.equal(await firstRequest('terminal',null),'groq');
+  assert.equal(await firstRequest('terminal','accepted'),'nemotron');
+  assert.equal(await firstRequest('terminal','incorrect'),'groq');
+  assert.equal(await firstRequest('text','accepted'),await firstRequest('text','incorrect'));
+});
+
 test('latency orders equally scored routes around a route with incomplete timing',async t=>{
   const originalMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'mixed-latency');
@@ -211,7 +242,13 @@ test('catalog models support explicit assignment and opt-in automatic selection'
     const message=body.messages.length===2?{role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}:{role:'assistant',content:'verified sample'};
     return Response.json({model,choices:[{message}],usage:{prompt_tokens:12,completion_tokens:2}});
   });
-  assert.equal((await worker.delegate(args)).status,'unavailable');
+  const missingKey=await worker.delegate(args);
+  assert.equal(missingKey.status,'unavailable');
+  assert.equal(missingKey.reasonCode,'openrouter_authorization_required');
+  assert.equal(missingKey.setupResource,'sidekick://providers/setup/openrouter');
+  assert.equal(missingKey.localInvocation.command,process.execPath);
+  assert.deepEqual(missingKey.localInvocation.args.slice(1),['keys','login','openrouter']);
+  assert.deepEqual(missingKey.attempts,[]);
   process.env.SIDEKICK_OPENROUTER_FREE_KEY='fixture';
   const result=await worker.delegate(args);
   assert.deepEqual(result.served,{provider:'openrouter',model});
@@ -242,6 +279,52 @@ test('catalog models support explicit assignment and opt-in automatic selection'
   assert.equal((await worker.delegate(automatic)).served.model,model);
   assert.equal((await worker.delegate({...automatic,excludeModels:[...automatic.excludeModels,model]})).status,'unavailable');
 });
+test('an accepted log review can switch automatic routing between newly discovered free models',async t=>{
+  const overrides={SIDEKICK_MEMORY:path.join(root,'discovery-review-routing'),
+    SIDEKICK_OPENROUTER_DISCOVERY:'1',SIDEKICK_OPENROUTER_FREE_KEY:'synthetic'};
+  for(const [key,value] of Object.entries(overrides)) {
+    const previous=process.env[key];
+    t.after(()=>{if(previous===undefined) delete process.env[key]; else process.env[key]=previous;});
+    process.env[key]=value;
+  }
+  const models=['fixture/review-a:free','fixture/review-b:free'];
+  const metadata={pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(url.endsWith('/models')) return Response.json({data:models.map(id=>({id,...metadata}))});
+    if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[metadata]}});
+    const body=JSON.parse(options.body);
+    assert.ok(models.includes(body.model));
+    calls.push(body.model);
+    const message=body.messages.length===2
+      ? {role:'assistant',tool_calls:[{id:'read',type:'function',function:{name:'read_file',arguments:'{"file":"<terminal>"}'}}]}
+      : {role:'assistant',content:'Marker at terminal:1'};
+    return Response.json({model:body.model,choices:[{message}],usage:{prompt_tokens:10,completion_tokens:2}});
+  });
+  const worker=await import('./worker.mjs?fixture=discovery-review-start');
+  const args={task:'Locate the marker',terminalOutput:'Marker',nativeFallback:false,
+    excludeModels:worker.routes.map(route=>route.model)};
+  const receipts=new Map();
+  for(const model of models) {
+    const result=await worker.delegate({...args,onlyRoute:model});
+    assert.deepEqual(result.attempts[0].tools,['read_file']);
+    receipts.set(model,result.delegationId);
+  }
+  const baseline=await worker.delegate(args);
+  assert.equal(baseline.status,'completed');
+  const control=await import('./worker.mjs?fixture=discovery-review-control');
+  const beforeReview=await control.delegate(args);
+  assert.deepEqual(beforeReview.served,baseline.served);
+  const alternate=models.find(model=>model!==baseline.served.model);
+  await worker.reviewAnswer({delegationId:receipts.get(alternate),turn:1,verdict:'accepted'});
+  const reopened=await import('./worker.mjs?fixture=discovery-review-reopen');
+  const next=await reopened.delegate(args);
+  assert.equal(next.status,'completed');
+  assert.deepEqual(next.served,{provider:'openrouter',model:alternate});
+  assert.deepEqual(calls,[models[0],models[0],models[1],models[1],
+    baseline.served.model,baseline.served.model,beforeReview.served.model,beforeReview.served.model,alternate,alternate]);
+});
+
 test('OpenRouter discovery failover sends only explicit free IDs with zero price caps',async t=>{
   const memory=process.env.SIDEKICK_MEMORY;
   const discovery=process.env.SIDEKICK_OPENROUTER_DISCOVERY;
@@ -3562,6 +3645,65 @@ test('capability summaries and answer reviews use the same completion rule as pe
     const review=worker.reviewAnswer({delegationId:entry.delegationId,turn:1,verdict:'accepted'});
     if(completed) assert.equal((await review).model,route.model);
     else await assert.rejects(review,/No completed worker receipt/);
+  }
+});
+
+test('seeded log coverage counts each fixture once using its latest probe verdict',async()=>{
+  const worker=await import('./worker.mjs');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const review={kind:'answer_review',taskKind:'terminal',platform:route.platform,model:route.model,
+    route:route.profile,turn:1};
+  const entries=[['0','incorrect'],['7','accepted'],['0','accepted'],['7','incorrect'],[null,'accepted']]
+    .map(([fixtureSeed,verdict],i)=>({...review,delegationId:String(i),verdict,probe:{check:'unrecovered_job',fixtureSeed}}));
+  entries.push({...review,delegationId:'manual',verdict:'accepted'});
+  entries.push({...entries[3],platform:'nvidia',probe:{check:'unrecovered_job',fixtureSeed:'99'}});
+  const [row]=await worker.catalog([route],entries);
+  assert.deepEqual(row.performance.terminal.seededLogFixtures,{tested:2,accepted:1});
+  assert.equal(row.performance.terminal.reviewed,4);
+  const roster=await worker.modelRoster({},[{...row,enabled:true}]);
+  assert.match(roster,/recent answers accepted: terminal 3\/4/);
+  assert.doesNotMatch(roster,/source 0\/0/);
+  assert.equal(row.performance.source.seededLogFixtures,undefined);
+});
+
+test('coverage fixture counts stay separate from log votes and survive repeated and stale imports',async()=>{
+  const worker=await import('./worker.mjs');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const review=(check,fixtureSeed,verdict,time)=>({kind:'answer_review',platform:route.platform,route:route.profile,
+    model:route.model,taskKind:'terminal',probe:{check,fixtureSeed},verdict,time});
+  const entries=[
+    review('unrecovered_job','0','accepted'),
+    review('search_coverage','1','accepted'),
+    ...Array.from({length:21},()=>review('search_coverage','0','incorrect','2026-12-02T00:00:00Z')),
+    review('search_coverage','0','accepted','2026-12-01T00:00:00Z')
+  ].map((event,index)=>({...event,delegationId:String(index)}));
+  const [row]=await worker.catalog([route],entries);
+  assert.deepEqual(row.performance.terminal.seededCoverageFixtures,{tested:2,accepted:1});
+  assert.deepEqual(row.performance.terminal.seededLogFixtures,{tested:1,accepted:1});
+  assert.equal(row.performance.terminal.reviewed,3);
+  assert.equal(row.performance.terminal.accepted,2);
+  assert.equal(row.performance.source.seededCoverageFixtures,undefined);
+});
+
+test('repeat log probes contribute one quality vote before the twenty-review window',async()=>{
+  const worker=await import('./worker.mjs');
+  const route=worker.routes.find(r=>r.id==='groq');
+  const base={kind:'answer_review',route:route.profile,platform:route.platform,model:route.model,taskKind:'terminal'};
+  const probe={check:'unrecovered_job',fixtureSeed:'0'};
+  const repeated=(verdict,i)=>({...base,delegationId:String(i),probe,verdict});
+  for(const [history,expected] of [
+    [['accepted','accepted','incorrect'].map(repeated),[0,1]],
+    [[repeated('accepted',0),
+      {...repeated('accepted',1),probe:{check:'search_coverage',fixtureSeed:'0'}},
+      {...repeated('incorrect',2),probe:{check:'search_coverage',fixtureSeed:'0'}}],[1,2]],
+    [[{...base,delegationId:'manual',verdict:'accepted'},
+      ...Array.from({length:20},(_,i)=>repeated('incorrect',i))],[1,2]],
+    [[{...repeated('incorrect',0),time:'2026-12-02T00:00:00Z'},
+      {...repeated('accepted',1),time:'2026-12-01T00:00:00Z'}],[0,1]],
+  ]) {
+    const [row]=await worker.catalog([route],history);
+    const {accepted,reviewed}=row.performance.terminal;
+    assert.deepEqual([accepted,reviewed],expected);
   }
 });
 

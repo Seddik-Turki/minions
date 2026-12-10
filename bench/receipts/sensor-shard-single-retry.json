@@ -1,0 +1,30 @@
+{
+  "task": "Read the terminal. Ticket B already falls below the other shards' lower limit. Decide B against the returning shard's minimum: strictly below means retain, otherwise clear. Output raw JSON only, an array containing the pair [ticket ID, exact label]. The allowed labels are retain, clear, missing, conflict.",
+  "terminalOutput": "ticket feature side value\nB 17 low -0.26\nreturning shard limits: feature side value\n17 low -0.25",
+  "expected": [
+    [
+      "B",
+      "retain"
+    ]
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "[[\"B\",\"retain\"]]",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 801,
+      "outputTokens": 268,
+      "usageComplete": true
+    }
+  ],
+  "review": "accepted"
+}

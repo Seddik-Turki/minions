@@ -106,6 +106,10 @@ test('probe proof requires a matching answer and a read from the worker that ser
   assert.equal(verifiedProbe(proof('antigravity',['view_file']),'wrong-code'),false);
   const served=proof('groq',['read_file']);
   assert.equal(probeVerificationFailure(served,'marker-42'),null);
+  for(const [answer,expected] of [[' marker-42 ',null],['other','probe_answer_mismatch'],
+    ['marker-42 other','probe_answer_mismatch']])
+    assert.equal(probeVerificationFailure({...served,answer},'marker-42',{exactAnswer:true}),expected);
+  assert.equal(probeVerificationFailure({...served,served:{}},'marker-42',{exactAnswer:true}),'probe_serving_evidence_missing');
   assert.equal(probeVerificationFailure(served,'another-marker'),'probe_marker_mismatch');
   assert.equal(probeVerificationFailure(proof('groq',['overview']),'marker-42'),'probe_read_missing');
   assert.equal(probeVerificationFailure(proof('groq',['read_file','bash']),'marker-42'),'probe_unexpected_tool');

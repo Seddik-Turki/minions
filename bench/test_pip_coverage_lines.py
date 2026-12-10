@@ -1,3 +1,4 @@
+import json
 import runpy
 import unittest
 from pathlib import Path
@@ -8,6 +9,72 @@ coverage_directives = survey["coverage_directives"]
 
 
 class CoverageLinesTest(unittest.TestCase):
+    def test_source_span_uses_utf8_boundaries_and_exclusive_end(self):
+        from unittest.mock import patch
+
+        lookup = survey["python_source_span"]
+        lines = ["'\u00e9\u00e9'; a+b", "", "last", ""]
+        with patch.dict(lookup.__globals__, read_python_member=lambda *args: (None, "\n".join(lines).encode())):
+            def quote(start, end):
+                return lookup(".", "1", "module.py", start, end)["text"]
+
+            self.assertEqual(quote("1:8", "1:9"), "a")
+            self.assertEqual(quote("1:10", "3:2"), "b\n\nla")
+            self.assertEqual(quote("2:0", "2:0"), "")
+            for start, end in [("1:2", "1:3"), ("1:9", "1:8"), ("3:0", "3:5"),
+                               ("4:0", "4:0"), ("0:0", "1:0")]:
+                with self.subTest(start=start, end=end), self.assertRaises(ValueError):
+                    quote(start, end)
+
+    def test_source_span_reads_declared_encoding_without_parsing_syntax(self):
+        import hashlib
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from zipfile import ZipFile
+
+        lookup = survey["python_source_span"]
+        with TemporaryDirectory() as temp:
+            directory = Path(temp)
+            wheel = directory / "pip-1-py3-none-any.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("pip/example.py", b"# coding: latin-1\r\nprint 'caf\xe9'\r\n")
+            pin = hashlib.sha256(wheel.read_bytes()).hexdigest()
+            with patch.dict(lookup.__globals__["PUBLISHED"], {wheel.name: pin}):
+                self.assertEqual(lookup(directory, "1", "pip/example.py", "2:7", "2:12")["text"],
+                                 "caf\u00e9")
+                with self.assertRaises(SyntaxError):
+                    survey["parsed_python_member"](directory, "1", "pip/example.py")
+
+    def test_main_guard_ranges_exclude_else_and_nested_or_compound_conditions(self):
+        import ast
+        from unittest.mock import patch
+
+        lines = ["if ('__main__' ==", "    __name__):", "    go()", "else:", "    skip()",
+                 "if enabled:", "    if __name__ == '__main__': nested()",
+                 "if enabled and __name__ == '__main__': compound()",
+                 "if __name__ == '__main__': again()"]
+        lookup = survey["main_guard_lines"]
+        with patch.dict(lookup.__globals__, parsed_python_member=lambda *args: (None, ast.parse("\n".join(lines)), lines)):
+            result = lookup(".", "1", "module.py")
+        self.assertEqual(result["matches"], [
+            {"line": 1, "endLine": 3, "sourceLines": lines[:3]},
+            {"line": 9, "endLine": 9, "sourceLines": lines[8:]}])
+
+    def test_file_noqa_requires_a_standalone_tool_marker(self):
+        source = (b'# Flake8: NOQA\r\n  # ruff: noqa: F401\r'
+                  b'x = 1  # ruff: noqa\ntext = "# flake8: noqa"\n'
+                  b'# noqa: E123\n# ruff: noquality')
+        self.assertEqual(survey["file_noqa_directives"](source, "example.py"), [
+            {"line": 1, "source": "# Flake8: NOQA"},
+            {"line": 2, "source": "  # ruff: noqa: F401"}])
+
+    def test_noqa_matches_only_the_initial_comment_marker(self):
+        source = (b'x = "# noqa"\r\n' b'x = 2  # NOQA: E123\r'
+                  b'# flake8: noqa\n# noqaExtra\n#noqa')
+        self.assertEqual(survey["noqa_directives"](source, "example.py"), [
+            {"line": 2, "source": "x = 2  # NOQA: E123"},
+            {"line": 5, "source": "#noqa"}])
+
     def test_scoped_rows_use_outer_to_inner_definition_spans(self):
         source = (b"class Service:\n    async def fetch(self):\n"
                   b"        def inner():\n            return 1  # pragma: no cover\n"
@@ -60,6 +127,15 @@ class CoverageLinesTest(unittest.TestCase):
                                  "inlineOptions": {}})
         self.assertEqual(second["expectedOutput"], "[...]\n")
         self.assertEqual(second["inlineOptions"], {"ELLIPSIS": True, "SKIP": False})
+        encoded = survey["compact_doctest_packet"](result)
+        self.assertEqual(encoded.count(b"\n"), 1)
+        self.assertTrue(encoded.endswith(b"\n"))
+        compact = json.loads(encoded)
+        defaults = compact.pop("exampleDefaults")
+        self.assertEqual(compact["matches"][0]["examples"][0], {"source": first["source"]})
+        for row in compact["matches"]:
+            row["examples"] = [defaults | example for example in row["examples"]]
+        self.assertEqual(compact, result)
 
     def test_directives_follow_physical_lines_and_keep_original_text(self):
         lines = [b"# coding: latin-1", b'label = "# pragma: no cover"',

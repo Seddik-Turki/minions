@@ -7,9 +7,8 @@ import tempfile
 import unittest
 
 
-def write_plural_catalog(path, translation):
+def write_plural_catalog(path, translation, original=b"cat\0cats"):
     # One GNU MO entry, with both string tables immediately after the header.
-    original = b"cat\0cats"
     offset = 28 + 16
     header = struct.pack("<7I", 0x950412DE, 0, 1, 28, 36, 0, 0)
     tables = struct.pack("<4I", len(original), offset, len(translation), offset + len(original) + 1)
@@ -35,3 +34,28 @@ class PluralGateTest(unittest.TestCase):
                     gated = subprocess.run(cmd + flags + ["--require-catalog-entry"], capture_output=True)
                     self.assertEqual((gated.returncode, gated.stdout, gated.stderr), (status, plain, b""))
                     self.assertEqual([row["source"] for row in json.loads(plain)], sources)
+
+    def test_singular_lookup_records_catalog_and_exact_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            primary, base = Path(tmp) / "primary.mo", Path(tmp) / "base.mo"
+            write_plural_catalog(primary, b"Mai", original=b"May")
+            write_plural_catalog(base, b"May", original=b"alt. month\x04May")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-django-translations.py")),
+                   str(primary), "--lookup-message", "May", "--fallback-catalog", str(base)]
+            for flags, text, origin, code in [
+                ([], "Mai", primary, 0),
+                (["--context", "alt. month"], "May", base, 0),
+                (["--context", ""], "May", None, 3),
+                (["--context", "unknown"], "May", None, 3),
+            ]:
+                with self.subTest(flags=flags):
+                    plain = subprocess.check_output(cmd + flags)
+                    gated = subprocess.run(cmd + flags + ["--require-catalog-entry"], capture_output=True)
+                    self.assertEqual((gated.returncode, gated.stdout, gated.stderr), (code, plain, b""))
+                    row = json.loads(plain)
+                    self.assertEqual(row["template"], text)
+                    self.assertEqual(row["catalogPath"], str(origin) if origin else None)
+            write_plural_catalog(primary, b"chat\0chats")
+            cmd[4] = "cat"
+            row = json.loads(subprocess.check_output(cmd + ["--require-catalog-entry"]))
+            self.assertEqual((row["template"], row["catalogPath"]), ("chat", str(primary)))

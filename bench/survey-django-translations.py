@@ -43,6 +43,22 @@ def survey(wheel):
         print(f"{key}: {value}")
 
 
+def lookup_message(path, message, context=None, fallbacks=()):
+    key = message if context is None else f"{context}\x04{message}"
+    result = dict(message=message, context=context, template=message, source="fallback", catalogPath=None)
+    for file in (path, *fallbacks):
+        with file.open("rb") as stream:
+            catalog = GNUTranslations(stream)
+        if key in catalog._catalog:
+            entry = key
+        else:
+            entry = (key, catalog.plural(1))
+        if entry in catalog._catalog:
+            result.update(template=catalog._catalog[entry], source="catalog", catalogPath=str(file))
+            break
+    return result
+
+
 def lookup_plural(path, singular, plural, counts, context=None, fallbacks=()):
     catalogs = []
     for file in (path, *fallbacks):
@@ -69,16 +85,25 @@ def lookup_plural(path, singular, plural, counts, context=None, fallbacks=()):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="pinned Django wheel, or a compiled .mo file for plural lookup")
-    parser.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
+    parser.add_argument("input", type=Path, help="pinned Django wheel, or a compiled .mo file for message lookup")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--lookup-message", metavar="MSGID", help="locate the catalog entry used for a singular gettext lookup")
+    mode.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
     parser.add_argument("--count", action="append", type=int, help="integer count to probe; repeat for multiple counts")
     parser.add_argument("--context", help="exact gettext message context")
     parser.add_argument("--fallback-catalog", action="append", type=Path, default=[], metavar="FILE",
                         help="try an additional compiled catalog in argument order; repeat for multiple files")
     parser.add_argument("--require-catalog-entry", action="store_true",
-                        help="exit 3 if any requested count falls through all supplied catalogs")
+                        help="exit 3 when a lookup falls through all supplied catalogs")
     args = parser.parse_args()
-    if args.lookup_plural:
+    if args.lookup_message is not None:
+        if not args.lookup_message or args.count:
+            parser.error("--lookup-message needs a nonempty message and takes no --count")
+        result = lookup_message(args.input, args.lookup_message, args.context, args.fallback_catalog)
+        print(json.dumps(result, indent=2))
+        if args.require_catalog_entry and result["source"] == "fallback":
+            parser.exit(3)
+    elif args.lookup_plural:
         if not args.count:
             parser.error("--lookup-plural requires at least one --count")
         results = lookup_plural(args.input, *args.lookup_plural, args.count, args.context, args.fallback_catalog)
@@ -86,8 +111,8 @@ if __name__ == "__main__":
         if args.require_catalog_entry and any(row["source"] == "fallback" for row in results):
             parser.exit(3)
     elif args.require_catalog_entry:
-        parser.error("--require-catalog-entry requires --lookup-plural")
+        parser.error("--require-catalog-entry requires a message or plural lookup")
     elif args.count is not None or args.context is not None or args.fallback_catalog:
-        parser.error("--count, --context and --fallback-catalog require --lookup-plural")
+        parser.error("--count requires --lookup-plural; --context and --fallback-catalog require a lookup")
     else:
         survey(args.input)

@@ -35,14 +35,18 @@ def verify_inventory(archive, record, path, *, require_casefold_unique=False):
     members = Counter(entry.filename for entry in archive.infolist() if not entry.is_dir())
     declarations = Counter()
     with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as stream:
-        for index, row in enumerate(csv.reader(stream, strict=True), 1):
-            if len(row) != 3 or not row[0]:
-                raise ValueError(f"{path.name}: RECORD row {index} needs a path, hash field and size field")
-            declarations[row[0]] += 1
+        reader = csv.reader(stream, strict=True)
+        try:
+            for index, row in enumerate(reader, 1):
+                if len(row) != 3 or not row[0]:
+                    raise ValueError(f"{path.name}: RECORD row {index} needs a path, hash field and size field")
+                declarations[row[0]] += 1
+        except csv.Error as error:
+            raise ValueError(f"{path.name}: malformed RECORD CSV at physical line {reader.line_num}: {error}") from error
     if members != declarations or any(count != 1 for count in members.values()):
         for name in sorted(members.keys() | declarations.keys()):
             if members[name] != 1 or declarations[name] != 1:
-                raise ValueError(f"Archive and manifest paths differ or repeat: {name!r} "
+                raise ValueError(f"Archive and manifest paths differ or repeat: {name!a} "
                                  f"(ZIP {members[name]}, RECORD {declarations[name]})")
     if require_casefold_unique:
         folded = {}
@@ -95,63 +99,77 @@ def compare_permissions(before, after):
     return result
 
 
-def audit(path, pin=None, *, require_casefold_unique=False):
+def audit(path, pin=None, *, require_casefold_unique=False, member_sha256=None):
     with path.open('rb') as stream:
         digest = payload_digest(stream)[1].hexdigest()
-    if pin is None:
-        if digest not in FIXTURES:
-            raise ValueError("Unknown fixture. Supply --expected-sha256 with the trusted archive digest.")
-        target = FIXTURES[digest]
-    else:
-        expected_digest, target = pin
-        if digest != expected_digest:
-            raise ValueError(f"Expected archive digest mismatch: {path.name}")
-    with ZipFile(path) as archive:
-        records = [entry.filename for entry in archive.infolist()
-                   if entry.filename.count("/") == 1 and entry.filename.endswith(".dist-info/RECORD")]
-        if len(records) != 1:
-            raise ValueError("Expected one top-level .dist-info/RECORD")
-        record = records[0]
-        payload_count = verify_inventory(archive, record, path, require_casefold_unique=require_casefold_unique)
-        mutations = []
-        empty_payloads = 0
-        with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as manifest:
-            for name, checksum, size in csv.reader(manifest, strict=True):
-                if name == record:
-                    if checksum or size:
-                        raise ValueError("Unexpected self-record in pinned fixture")
-                    continue
-                algorithm, _, expected = checksum.partition("=")
-                if algorithm != "sha256" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected):
-                    raise ValueError(f"Missing or unsupported SHA-256 checksum: {name}")
-                if not re.fullmatch(r"[0-9]+", size):
-                    raise ValueError(f"Missing or invalid size: {name}")
-                with archive.open(name) as stream:
-                    length, original, altered = payload_digest(stream, mutate=name == target)
-                actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
-                differences = []
-                if length != int(size):
-                    differences.append(f"size (RECORD {size}, ZIP payload {length})")
-                if actual != expected:
-                    differences.append("SHA-256")
-                if differences:
-                    raise ValueError(f"Original payload differs: {name!r}: {', '.join(differences)}")
-                if length == 0:
-                    empty_payloads += 1
-                if altered is not None:
+        if pin is None:
+            if digest not in FIXTURES:
+                raise ValueError("Unknown fixture. Supply --expected-sha256 with the trusted archive digest.")
+            target = FIXTURES[digest]
+        else:
+            expected_digest, target = pin
+            if digest != expected_digest:
+                raise ValueError(f"Expected archive digest mismatch: {path.name}")
+        with ZipFile(stream) as archive:
+            records = [entry.filename for entry in archive.infolist()
+                       if entry.filename.count("/") == 1 and entry.filename.endswith(".dist-info/RECORD")]
+            if len(records) != 1:
+                raise ValueError("Expected one top-level .dist-info/RECORD")
+            record = records[0]
+            payload_count = verify_inventory(archive, record, path, require_casefold_unique=require_casefold_unique)
+            requested = [member_sha256] if isinstance(member_sha256, str) else member_sha256
+            requested_names = set(requested or ())
+            digests = {}
+            mutations = []
+            empty_payloads = 0
+            with io.TextIOWrapper(archive.open(record), encoding="utf8", newline="") as manifest:
+                for name, checksum, size in csv.reader(manifest, strict=True):
+                    if name == record:
+                        if checksum or size:
+                            raise ValueError("Unexpected self-record in pinned fixture")
+                        continue
+                    algorithm, _, expected = checksum.partition("=")
+                    if algorithm != "sha256" or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected):
+                        raise ValueError(f"Missing or unsupported SHA-256 checksum: {name}")
+                    if not re.fullmatch(r"[0-9]+", size):
+                        raise ValueError(f"Missing or invalid size: {name}")
+                    with archive.open(name) as stream:
+                        length, original, altered = payload_digest(stream, mutate=name == target)
+                    actual = base64.urlsafe_b64encode(original.digest()).decode().rstrip("=")
+                    differences = []
+                    if length != int(size):
+                        differences.append(f"size (RECORD {size}, ZIP payload {length})")
+                    if actual != expected:
+                        differences.append("SHA-256")
+                    if differences:
+                        raise ValueError(f"Original payload differs: {name!r}: {', '.join(differences)}")
+                    if name in requested_names:
+                        digests[name] = original.hexdigest()
                     if length == 0:
-                        raise ValueError(f"Same-size mutation requires a nonempty target: {name}")
-                    if altered.digest() == original.digest():
-                        raise AssertionError("Same-size mutation went undetected")
-                    mutations.append(name)
-        if target is None:
-            print(f"{path.name}: archive SHA-256 matched, {payload_count} size/hash matches, one unhashed RECORD, empty payloads {empty_payloads}")
+                        empty_payloads += 1
+                    if altered is not None:
+                        if length == 0:
+                            raise ValueError(f"Same-size mutation requires a nonempty target: {name}")
+                        if altered.digest() == original.digest():
+                            raise AssertionError("Same-size mutation went undetected")
+                        mutations.append(name)
+            if requested:
+                for name in requested:
+                    if name not in digests:
+                        raise ValueError(f"No verified payload with exact path {name!r}")
+                if len(requested) == 1:
+                    print(digests[requested[0]])
+                else:
+                    print(json.dumps([[name, digests[name]] for name in requested], separators=(",", ":")))
+                return payload_count
+            if target is None:
+                print(f"{path.name}: archive SHA-256 matched, {payload_count} size/hash matches, one unhashed RECORD, empty payloads {empty_payloads}")
+                return payload_count
+            if mutations != [target]:
+                raise AssertionError("Mutation control did not run")
+            label = f"{path.name} {target}" if pin else target
+            print(f"{label}: {payload_count} size/hash matches, one unhashed RECORD, same-size mutation detected, empty payloads {empty_payloads}")
             return payload_count
-        if mutations != [target]:
-            raise AssertionError("Mutation control did not run")
-        label = f"{path.name} {target}" if pin else target
-        print(f"{label}: {payload_count} size/hash matches, one unhashed RECORD, same-size mutation detected, empty payloads {empty_payloads}")
-        return payload_count
 
 
 if __name__ == "__main__":
@@ -160,12 +178,16 @@ if __name__ == "__main__":
     parser.add_argument("--require-casefold-unique", action="store_true",
                         help="also require unique full non-directory member paths under Python Unicode case folding")
     parser.add_argument("--pip-directory", type=Path, help="verify all 27 pinned pip wheels and run their same-size mutation controls")
+    parser.add_argument("--member-sha256", action="append", metavar="PATH",
+                        help="with --expected-sha256, print one digest or repeat for ordered JSON [path,digest] pairs after verification")
     parser.add_argument("--expected-sha256", help="verify one local wheel against its trusted archive digest and RECORD hashes and sizes; skips the fixture mutation control")
     parser.add_argument("--compare-permissions", nargs=2, type=Path, metavar=("BEFORE", "AFTER"),
                         help="report matching shared Unix payloads with changed Unix permission bits (including special bits), without a RECORD audit")
     parser.add_argument("--group-permissions", action="store_true",
                         help="with --compare-permissions, group [path, sha256] pairs by before and after mode")
     args = parser.parse_args()
+    if args.member_sha256 is not None and args.expected_sha256 is None:
+        parser.error("--member-sha256 requires --expected-sha256")
     if args.group_permissions and not args.compare_permissions:
         parser.error("--group-permissions requires --compare-permissions")
     if args.compare_permissions:
@@ -200,6 +222,6 @@ if __name__ == "__main__":
         else:
             for wheel in args.wheels:
                 audit(wheel, (args.expected_sha256.lower(), None) if args.expected_sha256 else None,
-                      require_casefold_unique=args.require_casefold_unique)
+                      require_casefold_unique=args.require_casefold_unique, member_sha256=args.member_sha256)
     except (OSError, BadZipFile, ValueError, csv.Error) as error:
         parser.error(str(error))

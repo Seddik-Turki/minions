@@ -141,6 +141,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
       cwd:dir,encoding:'utf8',input:JSON.stringify({cause:'auth_upstream_timeout',lines:[8]})
     });
     assert.equal(JSON.parse(scored).passed,true);
+    const matchedArgs=['--receipts',path.join(installed,'bench/receipts/matched-direct-vs-minions-2026-11-29.json'),
+      '--verify-fixtures','--expected-repeats','6'];
+    for (const flags of [[],['--json']]) {
+      const actual=execFileSync(process.execPath,[path.join(installed,'bin/free-sidekick.mjs'),'demo','--matched-logs',...flags],{cwd:dir});
+      const expected=execFileSync(process.execPath,[path.join(installed,'bench/matched-direct-vs-minions.mjs'),'pairs',
+        ...matchedArgs,...(flags.length?['--token-deltas']:[])],{cwd:dir});
+      assert.deepEqual(actual,expected);
+    }
     const retryReplay=execFileSync(process.execPath,[path.join(installed,'bench/replay-batch-retry.mjs')],{
       cwd:dir,encoding:'utf8',timeout:30000
     });
@@ -391,6 +399,12 @@ test('a fresh install of the tarball can start MCP and open the README reference
       const pairs=JSON.parse(output);
       assert.deepEqual(pairs.map(([id])=>id),keyed.spec.ids);
       for (const [id,label] of pairs) assert.equal(label,expected.get(id));
+      const partial = pairs.slice(2).reverse();
+      partial.push([pairs[0][0], null]);
+      const plan = execFileSync(process.execPath, [validator, '--strict-json', '--plan-retry', specFile, '-'], {
+        cwd: dir, env, encoding: 'utf8', input: JSON.stringify(partial)
+      });
+      assert.deepEqual(JSON.parse(plan), {kept: pairs.slice(2), retryIds: keyed.spec.ids.slice(0, 2)});
     }
     assert.equal(await readFile(path.join(dir,'.claude','commands','sidekick-usage.md'),'utf8'),
       await readFile(path.join(installed,'commands','sidekick-usage.md'),'utf8'));
@@ -408,6 +422,30 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const claudeRegistration=JSON.parse(await readFile(path.join(dir,'.mcp.json'),'utf8')).mcpServers['free-sidekick'];
     // A tester can build a local report from the ID returned by the installed MCP server.
     const offlineOptions={env:isolated,cwd:dir,encoding:'utf8',timeout:20000};
+    const panelHistory=path.join(dir,'panel-history.ndjson');
+    const since='2026-12-01T00:00:00Z';
+    const workerModel='lab/log-reader';
+    const review=(provider,seed,time)=>({kind:'answer_review',platform:provider,model:workerModel,taskKind:'terminal',
+      verdict:'accepted',probe:{check:'unrecovered_job',fixtureSeed:String(seed)},time});
+    await writeFile(panelHistory,[review('left',0,since),review('left',2,'2026-11-30T23:59:59Z'),
+      review('right',0,since),review('right',2,since)].map(row=>JSON.stringify(row)).join('\n'));
+    const panelOptions={...offlineOptions,env:{...isolated,SIDEKICK_MEMORY:panelHistory}};
+    const panelCommands=[
+      ['qualify-logs','left',workerModel,'1'],
+      ['compare-logs','left',workerModel,'right',workerModel]
+    ];
+    const panels=panelCommands.map(args=>JSON.parse(execFileSync(process.execPath,
+      [cli,'capabilities',...args,'--since',since,'--workspace',dir],panelOptions)));
+    assert.equal(panels[0].status,'unresolved');
+    assert.equal(panels[0].nextSeed,2);
+    assert.equal(panels[1].matched,1);
+    assert.deepEqual(panels[1].unmatched,{left:[],right:[2]});
+    const reads=panelCommands.map((args,id)=>({jsonrpc:'2.0',id,method:'resources/read',params:{
+      uri:'sidekick://session/'+args.map(encodeURIComponent).join('/')+'/since/'+encodeURIComponent(since)}}));
+    const panelWire=execFileSync(claudeRegistration.command,claudeRegistration.args,{...panelOptions,
+      input:reads.map(row=>JSON.stringify(row)).join('\n')+'\n'});
+    const panelReplies=panelWire.trim().split('\n').map(line=>JSON.parse(line)).sort((a,b)=>a.id-b.id);
+    assert.deepEqual(panelReplies.map(row=>JSON.parse(row.result.contents[0].text)),panels);
     const noRouteWire=execFileSync(claudeRegistration.command,claudeRegistration.args,{...offlineOptions,
       input:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'delegate',
         arguments:{task:'Private first-run fixture',nativeFallback:false}}})+'\n'});
@@ -678,7 +716,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }));
     assert.ok(requests.length > 0);
     const replies = execFileSync(claudeRegistration.command, claudeRegistration.args, {
-      cwd:dir, env, encoding:'utf8', timeout:20000, input:requests.map(request => JSON.stringify(request)).join('\n') + '\n',
+      cwd:dir, env, encoding:'utf8', timeout:20000, maxBuffer:16*1024*1024, input:requests.map(request => JSON.stringify(request)).join('\n') + '\n',
     });
     const indexed = new Set(benchmarkIndex.map(topic => topic.uri));
     const pagePrefix='sidekick://benchmarks/page/';
@@ -691,7 +729,7 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const guideTopic=benchmarkIndex.find(topic=>topic.title==='Choosing a benchmark');
     const decisionTable=readBenchmark(guideTopic.uri).result.contents[0].text;
     const studyLinks=[...decisionTable.matchAll(/\]\((sidekick:\/\/benchmarks\/topics\/[^)]+)\)/g)];
-    assert.equal(studyLinks.length,6);
+    assert.equal(studyLinks.length,7);
     for(const [,uri] of studyLinks) {
       assert.ok(indexed.has(uri),uri);
       assert.equal(readBenchmark(uri).result.contents[0].uri,uri);
@@ -1083,7 +1121,18 @@ test('a fresh install of the tarball can start MCP and open the README reference
       platform:'opencode',model:'fixture',requests:1,inputTokens:317,outputTokens:29,usageComplete:true,openCodeReportedCost:0})+'\n');
     await writeFile(history,JSON.stringify({time:new Date().toISOString(),delegationId:'partial',turn:1,
       platform:'opencode',model:'fixture',requests:1,inputTokens:0})+'\n',{flag:'a'});
-    for (const price of ['', '2.50']) {
+    let captureTokens=0;
+    for (const [price,createCapture] of [['',false],['2.50',false],['2.50',true],['',false]]) {
+      if (createCapture) {
+        const stdout='build output\n'.repeat(2000);
+        const hook=execFileSync(process.execPath,[path.join(installed,'bin','capture-output.mjs')],{
+          cwd:dir,env:{...env,MINIONS_CAPTURE_ROOT:dir},encoding:'utf8',
+          input:JSON.stringify({hook_event_name:'PostToolUse',tool_name:'Bash',cwd:dir,tool_response:{stdout,stderr:''}})
+        });
+        const replacement=JSON.parse(hook).hookSpecificOutput.updatedToolOutput;
+        captureTokens=Math.round((Buffer.byteLength(stdout)-Buffer.byteLength(replacement.stdout)-Buffer.byteLength(replacement.stderr))/4);
+        assert.ok(captureTokens>0);
+      }
       const panelEnv={...env,SIDEKICK_MEMORY:history,MINIONS_PARENT_INPUT_USD_PER_MILLION:price};
       const options={cwd:dir,env:panelEnv,encoding:'utf8',timeout:20000};
       const cliPanel=execFileSync(process.execPath,[cli,'usage','--since','all'],options).trimEnd();
@@ -1094,7 +1143,11 @@ test('a fresh install of the tarball can start MCP and open the README reference
       assert.match(cliPanel,/317 input \/ 29 output/);
       assert.ok(cliPanel.includes('input on 2/2 attempts, output on 1/2 attempts'));
       assert.ok(cliPanel.indexOf('opencode/fixture') < cliPanel.indexOf('Estimated parent input equivalent'));
-      assert.equal(cliPanel.includes('Estimated input cost equivalent'),Boolean(price));
+      if (captureTokens) assert.ok(cliPanel.includes('Estimated parent input equivalent: '+captureTokens+' tokens'));
+      else assert.match(cliPanel,/no measured captures in this workspace/);
+      if (price && captureTokens)
+        assert.ok(cliPanel.includes('Estimated input cost equivalent: USD '+captureTokens*Number(price)/1e6+' ('));
+      else assert.doesNotMatch(cliPanel,/Estimated input cost equivalent/);
     }
     const reply=JSON.parse(execFileSync(npmCommand,[...npmArgs,'--silent','run','probe'],
       {env,cwd:dir,input:JSON.stringify(request)+'\n',encoding:'utf8',timeout:20000}));

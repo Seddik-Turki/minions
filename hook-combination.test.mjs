@@ -664,14 +664,20 @@ test('usage summary contract: measured figures from history and capture metadata
   assert.ok(week.captureBytesRemoved>0);
   assert.equal(otherWeek.captureBytesRemoved,0);
   assert.equal(otherWeek.captures,0);
+  assert.deepEqual(otherReport.periods['7d'].estimated,
+    {parentInputTokensEquivalent:null, parentInputCostEquivalentUsd:null});
+  const otherText = formatUsage(otherReport);
+  assert.match(otherText, /Estimated parent input equivalent: no measured captures in this workspace for this period/);
+  assert.doesNotMatch(otherText, /Estimated input cost equivalent/);
   const text = formatUsage(priced);
   assert.match(text,/delegation turns in configured worker history/);
   assert.match(text,/measured captures in this workspace/);
   assert.ok(text.includes('OpenCode reported cost subtotal (USD): 0 (1 of 2 OpenCode attempts reported cost, 4 worker attempts overall)'));
   assert.match(text, /Completed turns with an unsuccessful attempt in this period: 1 of 2/);
   assert.match(text, /unsuccessful attempts reported unknown input \/ unknown output/);
-  assert.match(text, /Estimated parent input equivalent/);
-  assert.match(text, /Estimated input cost equivalent/);
+  assert.ok(text.includes(`Estimated parent input equivalent: ${Math.round(week.captureBytesRemoved / 4)} tokens (capture bytes removed / 4 bytes per token)`));
+  assert.match(text, /Net token savings require a comparison run of the same task/);
+  assert.ok(text.includes(`Estimated input cost equivalent: USD ${priced.periods['7d'].estimated.parentInputCostEquivalentUsd} (capture estimate at your configured parent input price)`));
   assert.doesNotMatch(text, /\bsaved\b|\d+%/i, 'the panel never claims measured savings or a percentage');
 });
 

@@ -95,6 +95,24 @@ class CitationLookupTest(unittest.TestCase):
             after.write_bytes(b"x\n")
             self.assertEqual(json.loads(subprocess.check_output(command + ["2"]))["exactLines"], [])
 
+    def test_same_line_gate_is_independent_of_display_limit(self):
+        with TemporaryDirectory() as directory:
+            before, after = (Path(directory) / name for name in ("before", "after"))
+            before.write_bytes(b"a\na\n")
+            command = [sys.executable, str(Path(__file__).with_name("compare-diagnostic-lines.py")),
+                       str(before), str(after), "--require-same-line"]
+            for target, code, failure in [(b"a\na", 0, None), (b"a\nb\na", 3, "text_changed"),
+                                          (b"a", 3, "outside_target")]:
+                after.write_bytes(target)
+                result = subprocess.run(command + ["--locate-line", "2", "--limit", "0"], capture_output=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report["originalLineMatches"], code == 0)
+                self.assertEqual(report.get("originalLineFailure"), failure)
+                self.assertEqual(report["exactLines"], [])
+            misuse = subprocess.run(command, capture_output=True)
+            self.assertEqual((misuse.returncode, misuse.stdout), (2, b""))
+
     def test_lookup_scoped_to_nested_definition(self):
         with TemporaryDirectory() as directory:
             before, after = (Path(directory) / name for name in ("before.py", "after.py"))
@@ -109,6 +127,9 @@ class CitationLookupTest(unittest.TestCase):
             report = json.loads(subprocess.check_output(command))
             self.assertEqual(report, {"beforeLine": 3, "definitionPath": ["A", "fetch"],
                                       "exactLines": [6], "contextLines": [], "exactCount": 1, "contextCount": 0})
+            gated = subprocess.run(command + ["--require-same-line"], capture_output=True)
+            self.assertEqual(gated.returncode, 3)
+            self.assertEqual(json.loads(gated.stdout)["originalLineFailure"], "definition_changed")
             after.write_text("class B:\n" + body, encoding="utf8")
             self.assertEqual(json.loads(subprocess.check_output(command))["exactCount"], 0)
             after.write_text("class B(\n", encoding="utf8")

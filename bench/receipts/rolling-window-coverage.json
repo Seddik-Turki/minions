@@ -1,0 +1,62 @@
+{
+  "task": "Audit the coordinator's acceptance decision. Give the missing and duplicated start date, whether pair coverage is complete, and whether start-date coverage passes. Support the findings with terminal:LINE citations.",
+  "terminalOutput": "Expected start dates (inclusive): Jan 28 through Feb 02, one report per date.\nReference affected pairs: Amber/Blue, Blue/Green.\nJanuary worker A checked Jan 28, Jan 29, Jan 31. Affected pairs: Amber/Blue.\nFebruary worker B checked Jan 31, Feb 01, Feb 02. Affected pairs: Blue/Green.\nCoordinator accepted: 6 checked starts and 2 distinct affected pairs.",
+  "delegationId": "fa624ec7-0772-4331-a50e-032ab8ed41cf",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "**Missing start date** \u2013\u202fJan\u202f30 is not present in any report (the listed reports are Jan\u202f28,\u202f29,\u202f31,\u202f31,\u202fFeb\u202f01,\u202fFeb\u202f02)\u30101:1-5\u3011.  \n\n**Duplicated start date** \u2013\u202fJan\u202f31 appears twice (once by worker\u202fA and again by worker\u202fB)\u30101:3\u3011\u30101:4\u3011.  \n\n**Pair\u2011coverage completeness** \u2013\u202fBoth reference pairs are covered: Amber/Blue is reported by worker\u202fA\u30101:3\u3011 and Blue/Green is reported by worker\u202fB\u30101:4\u3011, matching the two required pairs listed in the reference line\u30101:2\u3011.  \n\n**Start\u2011date coverage pass?** \u2013\u202fNo. The required inclusive range Jan\u202f28\u202fthrough\u202fFeb\u202f02 requires one report for each of six dates, but Jan\u202f30 is missing, so the coverage fails.",
+  "attempts": [
+    {
+      "delegationId": "fa624ec7-0772-4331-a50e-032ab8ed41cf",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 817,
+      "outputTokens": 510,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-07T22:11:25.741Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 998,
+          "resetAt": "2026-12-07T22:14:18.541Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 6854,
+          "resetAt": "2026-12-07T22:11:34.335Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1634
+    }
+  ],
+  "turn": 1,
+  "expected": {
+    "missing": [
+      "Jan 30"
+    ],
+    "duplicated": [
+      "Jan 31"
+    ],
+    "pairCoverageComplete": true,
+    "startDateCoveragePass": false
+  },
+  "review": "incorrect",
+  "reviewReason": "All four findings correct; requested terminal:LINE format absent."
+}

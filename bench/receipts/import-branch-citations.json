@@ -1,0 +1,70 @@
+{
+  "terminalOutput": "release_id=v2\nif legacy_mode:\n    from toolkit.clock import (\n        Timer as Clock,\n    )\nelse:\n    from toolkit.clock import Timer as Clock\nfrom toolkit.trace import Timer as TraceClock",
+  "task": "Read the numbered capture. For toolkit.clock.Timer in release v2, can a reviewer cite one import occurrence without knowing the branch? For each matching branch give its statement line and its symbol line as terminal:N citations. Exclude other modules.",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "For release v2 the only imports of **toolkit.clock.Timer** are in the two conditional branches:\n\n| Branch (condition) | Import statement line | Symbol (Timer) line |\n|--------------------|----------------------|---------------------|\n| `if legacy_mode:`  | **3** – `from toolkit.clock import (` | **4** – `Timer as Clock,` |\n| `else:`            | **7** – `from toolkit.clock import Timer as Clock` | **7** – `Timer` appears in the same line |\n\nBecause the import appears in two mutually exclusive branches, a reviewer cannot cite a single occurrence of `toolkit.clock.Timer` without knowing which branch will be taken. Each branch must be cited separately using the statement‑line and symbol‑line references shown above. (All other modules are excluded.)",
+  "expected": {
+    "legacy": {
+      "statementLine": 3,
+      "symbolLine": 4
+    },
+    "otherwise": {
+      "statementLine": 7,
+      "symbolLine": 7
+    }
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 802,
+      "outputTokens": 548,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "review": {
+    "verdict": "incorrect",
+    "correctLinePairs": 2,
+    "expectedLinePairs": 2,
+    "resolvableTerminalCitations": 0
+  },
+  "formatRepair": {
+    "task": "Reformat your previous answer into just two plain-text rows, one per branch. Use this literal pattern with N replaced by the actual line number: branch | statement terminal:N | symbol terminal:N. Repeat the citation when both locations coincide.",
+    "turn": 2,
+    "status": "completed",
+    "served": {
+      "provider": "opencode",
+      "model": "opencode/nemotron-3.5-lightning-free"
+    },
+    "answer": "if legacy_mode | statement terminal:3 | symbol terminal:4  \nelse: | statement terminal:7 | symbol terminal:7",
+    "attempts": [
+      {
+        "route": "sidekick-oc-nemotron",
+        "model": "opencode/nemotron-3.5-lightning-free",
+        "modelIdentitySource": "requested_route",
+        "requests": 2,
+        "inputTokens": 9385,
+        "outputTokens": 57,
+        "usageComplete": true,
+        "tools": [
+          "read"
+        ],
+        "openCodeReportedCost": 0
+      }
+    ],
+    "review": {
+      "verdict": "accepted",
+      "correctLinePairs": 2,
+      "expectedLinePairs": 2
+    }
+  }
+}

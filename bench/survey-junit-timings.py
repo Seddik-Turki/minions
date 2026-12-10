@@ -37,10 +37,11 @@ def suites_in_order(root):
         yield suite
 
 
-def slowest(root, exclude_skipped=False, summary=False):
+def slowest(root, exclude_skipped=False, summary=False, timing_gaps=False):
     timed = missing = invalid = excluded = 0
     maximum = None
     winners = []
+    gaps = []
     winner_count = 0
     for suite_index, suite in enumerate(suites_in_order(root), 1):
         for case_index, case in enumerate(suite.findall("testcase"), 1):
@@ -48,12 +49,16 @@ def slowest(root, exclude_skipped=False, summary=False):
                 excluded += 1
                 continue
             value = case.get("time")
-            if value is None:
-                missing += 1
-                continue
-            duration = seconds(value)
+            duration = seconds(value) if value is not None else None
             if duration is None:
-                invalid += 1
+                if value is None:
+                    missing += 1
+                else:
+                    invalid += 1
+                if timing_gaps:
+                    gaps.append({"suiteIndex": suite_index, "caseIndex": case_index,
+                                 "name": case.get("name"), "time": value,
+                                 "reason": "missing" if value is None else "invalid"})
                 continue
             timed += 1
             if maximum is None or duration > maximum:
@@ -62,7 +67,7 @@ def slowest(root, exclude_skipped=False, summary=False):
                 winner_count = 0
             if duration == maximum:
                 winner_count += 1
-                if summary:
+                if summary or timing_gaps:
                     continue
                 winners.append({"suiteIndex": suite_index, "caseIndex": case_index,
                                 "suite": suite.get("name"), "classname": case.get("classname"),
@@ -79,7 +84,9 @@ def slowest(root, exclude_skipped=False, summary=False):
         ranking = "tied"
     result = {"overallRanking": ranking, "outsideSuiteLayout": total - timed - missing - invalid,
             "timed": timed, "missing": missing, "invalid": invalid}
-    if summary:
+    if timing_gaps:
+        result["timingGaps"] = gaps
+    elif summary:
         result.update(timedMaximum=str(maximum) if maximum is not None else None, casesAtMaximum=winner_count)
     else:
         result["slowest"] = winners
@@ -88,13 +95,34 @@ def slowest(root, exclude_skipped=False, summary=False):
     return result
 
 
-def half_time_cases(root, exclude_skipped=False):
+def cutoff_range(timed, report, rank):
+    if report["outsideSuiteLayout"]:
+        return {"status": "unknown_layout"}
+    unknown = report["missing"] + report["invalid"]
+    if len(timed) + unknown < rank:
+        return {"status": "fewer_than_requested"}
+    lower = timed[rank - 1][0] if len(timed) >= rank else Decimal(0)
+    upper = timed[rank - unknown - 1][0] if unknown < rank else None
+    return {"status": "bounded" if upper is not None else "unbounded_above",
+            "lowerSeconds": str(lower), "upperSeconds": str(upper) if upper is not None else None}
+
+
+def ranked_cases(root, exclude_skipped=False, top=None, cutoff_bounds=False):
+    if cutoff_bounds and top is None:
+        raise ValueError("Cutoff bounds require a requested rank")
     coverage = slowest(root, exclude_skipped=exclude_skipped, summary=True)
     report = {k: coverage[k] for k in ("timed", "missing", "invalid", "outsideSuiteLayout")}
     if exclude_skipped:
         report["excludedSkipped"] = coverage["excludedSkipped"]
-    report.update(status=coverage["overallRanking"], minimumCases=None, cases=[])
-    if report["status"] in {"unknown", "no_cases"}:
+    report["status"] = coverage["overallRanking"]
+    if top is None:
+        report["minimumCases"] = None
+    else:
+        if top < 1:
+            raise ValueError("Expected a positive case count")
+        report["requestedCases"] = top
+    report["cases"] = []
+    if not cutoff_bounds and report["status"] in {"unknown", "no_cases"}:
         return report
 
     timed = []
@@ -102,26 +130,137 @@ def half_time_cases(root, exclude_skipped=False):
         for case_index, case in enumerate(suite.findall("testcase"), 1):
             if exclude_skipped and case.find("skipped") is not None:
                 continue
-            duration = Fraction(seconds(case.get("time")))
+            duration = seconds(case.get("time", ""))
+            if duration is None:
+                continue
+            if top is None:
+                duration = Fraction(duration)
             timed.append((duration, suite_index, case_index, case))
-    total = sum(row[0] for row in timed)
-    if total == 0:
-        report.update(status="zero_total", minimumCases=0)
-        return report
-
-    subtotal = 0
-    cutoff = None
-    for duration, suite_index, case_index, case in sorted(timed, key=lambda row: row[0], reverse=True):
-        if cutoff is not None and duration < cutoff:
+    timed.sort(key=lambda row: row[0], reverse=True)
+    if cutoff_bounds:
+        report["cutoffBounds"] = cutoff_range(timed, report, top)
+        if report["status"] in {"unknown", "no_cases"}:
+            return report
+    if top is None:
+        total = sum(row[0] for row in timed)
+        if total == 0:
+            report.update(status="zero_total", minimumCases=0)
+            return report
+        subtotal = 0
+        for count, row in enumerate(timed, 1):
+            subtotal += row[0]
+            if 2 * subtotal >= total:
+                report["minimumCases"] = count
+                cutoff = row[0]
+                break
+    else:
+        cutoff = timed[min(top, len(timed)) - 1][0]
+    for duration, suite_index, case_index, case in timed:
+        if duration < cutoff:
             break
         report["cases"].append({"suiteIndex": suite_index, "caseIndex": case_index,
                                 "name": case.get("name"), "time": case.get("time")})
-        subtotal += duration
-        if cutoff is None and 2 * subtotal >= total:
-            cutoff = duration
-            report["minimumCases"] = len(report["cases"])
     report["status"] = "complete"
     return report
+
+
+def half_time_cases(root, exclude_skipped=False):
+    return ranked_cases(root, exclude_skipped)
+
+
+def permitted_prefixes(durations, boundaries):
+    prefix = Decimal(0)
+    for index, duration in enumerate(durations, 1):
+        prefix += duration
+        if boundaries is None or index in boundaries:
+            yield index, prefix
+
+
+def deadline_cut(durations, total, deadline, boundaries=None):
+    if total <= deadline:
+        return dict(deadlineOutcome="local", cutAfter=len(durations), firstSeconds=str(total),
+                    secondSeconds="0", latestSecondStartSeconds=None)
+    # The largest fitting prefix leaves the shortest suffix for the delayed runner.
+    prefix = Decimal(0)
+    cut = 0
+    for index, candidate in permitted_prefixes(durations, boundaries):
+        if candidate > deadline:
+            break
+        cut, prefix = index, candidate
+    suffix = total - prefix
+    if suffix > deadline:
+        return dict(deadlineOutcome="unreachable", latestSecondStartSeconds=None)
+    return dict(deadlineOutcome="dispatch", cutAfter=cut, firstSeconds=str(prefix),
+                secondSeconds=str(suffix), latestSecondStartSeconds=str(deadline - suffix))
+
+
+def two_worker_cut(root, exclude_skipped=False, second_start=None, deadline=None, keep_suites=False):
+    coverage = slowest(root, exclude_skipped=exclude_skipped, summary=True)
+    report = {key: coverage[key] for key in ("timed", "missing", "invalid", "outsideSuiteLayout")}
+    if exclude_skipped:
+        report["excludedSkipped"] = coverage["excludedSkipped"]
+    report.update(status=coverage["overallRanking"], cutAfter=None, excludeSkipped=exclude_skipped)
+    if keep_suites:
+        report["keepTopLevelSuites"] = True
+    if second_start is not None:
+        report["secondStartSeconds"] = str(second_start)
+    if deadline is not None:
+        report["finishDeadlineSeconds"] = str(deadline)
+    if report["status"] in {"unknown", "no_cases"}:
+        return report
+
+    groups = [root] if root.tag == "testsuite" else root.findall("testsuite")
+    durations = []
+    boundaries = set() if keep_suites else None
+    for group in groups:
+        durations.extend(seconds(case.get("time")) or Decimal(0) for suite in suites_in_order(group)
+                         for case in suite.findall("testcase")
+                         if not (exclude_skipped and case.find("skipped") is not None))
+        if keep_suites:
+            boundaries.add(len(durations))
+    nonzero = [duration for duration in durations if duration]
+    with localcontext() as context:
+        context.Emax, context.Emin = MAX_EMAX, MIN_EMIN
+        terms = nonzero + [value for value in (second_start, deadline) if value]
+        if terms:
+            context.prec = sum_precision(terms)
+        total = sum(nonzero, Decimal(0))
+        if deadline is not None:
+            report.update(status="complete")
+            report.update(deadline_cut(durations, total, deadline, boundaries))
+            return report
+        # Keep all cases local on a finish-time tie when deciding whether to dispatch.
+        cut = 0 if second_start is None else len(durations)
+        best_prefix = Decimal(0) if second_start is None else total
+        best_load = total
+        delay = second_start or Decimal(0)
+        for index, prefix in permitted_prefixes(durations, boundaries):
+            load = max(prefix, (total - prefix) + delay)
+            if load < best_load:
+                best_load, best_prefix, cut = load, prefix, index
+        report.update(status="complete", cutAfter=cut, firstSeconds=str(best_prefix),
+                      secondSeconds=str(total - best_prefix))
+        if second_start is not None:
+            report["finishSeconds"] = str(best_load)
+    return report
+
+
+def plan_report_file(path, exclude_skipped, second_start=None, deadline=None, keep_suites=False):
+    digest = hashlib.sha256()
+    parser = ET.XMLParser()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(64 * 1024), b""):
+            digest.update(chunk)
+            parser.feed(chunk)
+    result = two_worker_cut(parser.close(), exclude_skipped, second_start, deadline, keep_suites)
+    result["reportSha256"] = digest.hexdigest()
+    return result
+
+
+def sum_precision(nonzero):
+    # Preserve the finest input decimal place and allow for carries across all terms.
+    return (max(v.adjusted() for v in nonzero) - min(v.as_tuple().exponent for v in nonzero)
+            + 1 + len(str(len(nonzero))))
 
 
 def cumulative_leaders(root, group_by, exclude_skipped=False):
@@ -143,6 +282,8 @@ def cumulative_leaders(root, group_by, exclude_skipped=False):
                 key = (suite_index,)
             elif group_by == "suite":
                 key = (suite.get("name"),)
+            elif group_by == "test-name":
+                key = (case.get("name"),)
             elif group_by == "class":
                 key = (case.get("classname"),)
             else:
@@ -162,9 +303,7 @@ def cumulative_leaders(root, group_by, exclude_skipped=False):
             if not nonzero:
                 totals[key] = Decimal(0)
                 continue
-            # Include every input decimal place plus enough digits for carries across all terms.
-            context.prec = (max(v.adjusted() for v in nonzero) - min(v.as_tuple().exponent for v in nonzero)
-                            + 1 + len(str(len(nonzero))))
+            context.prec = sum_precision(nonzero)
             totals[key] = sum(nonzero[1:], nonzero[0])
     maximum = max(totals.values())
     winners = sorted(key for key in totals if totals[key] == maximum)
@@ -336,11 +475,52 @@ if __name__ == "__main__":
                         help="with --suite-totals, classify fully timed discrepancies using half a unit of the last displayed digit")
     parser.add_argument("--suite-totals", action="store_true",
                         help="compare leaf suite times with direct case sums and individual case durations")
-    parser.add_argument("--cumulative-by", choices=("suite", "suite-index", "class", "test"),
-                        help="rank sums of recorded case seconds by suite name, suite occurrence, classname, or classname and test name")
+    parser.add_argument("--cumulative-by", choices=("suite", "suite-index", "class", "test", "test-name"),
+                        help="rank sums of recorded case seconds by suite name, suite occurrence, classname, classname and test name (test), or test name alone (test-name)")
     parser.add_argument("--half-time-cases", action="store_true",
                         help="list the longest cases covering half the summed case time, including cutoff ties")
+    parser.add_argument("--top-cases", type=int, metavar="K",
+                        help="list the K longest case occurrences and all ties at the cutoff")
+    parser.add_argument("--cutoff-bounds", action="store_true",
+                        help="with --top-cases, bound the requested rank's duration given unknown timings")
+    parser.add_argument("--timing-gaps", action="store_true",
+                        help="list direct testcases with missing or invalid durations and their original indexes")
+    parser.add_argument("--two-worker-cut", action="store_true",
+                        help="choose the earliest contiguous cut minimizing the larger recorded time sum")
+    parser.add_argument("--keep-top-level-suites", action="store_true",
+                        help="with --two-worker-cut, only split between whole top-level suites")
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument("--finish-deadline-seconds", metavar="SECONDS",
+                        help="with --two-worker-cut, find the latest second start that meets this deadline")
+    timing.add_argument("--second-start-seconds", metavar="SECONDS",
+                        help="with --two-worker-cut, model this startup delay; keep all cases local on a finish-time tie, including at zero delay")
     args = parser.parse_args()
+    if args.keep_top_level_suites and not args.two_worker_cut:
+        parser.error("--keep-top-level-suites requires --two-worker-cut")
+    deadline = None
+    if args.finish_deadline_seconds is not None:
+        deadline = seconds(args.finish_deadline_seconds)
+        if not args.two_worker_cut or deadline is None:
+            parser.error("--finish-deadline-seconds requires --two-worker-cut and a nonnegative finite duration")
+    second_start = None
+    if args.second_start_seconds is not None:
+        second_start = seconds(args.second_start_seconds)
+        if not args.two_worker_cut or second_start is None:
+            parser.error("--second-start-seconds requires --two-worker-cut and a nonnegative finite duration")
+    if args.two_worker_cut and (not args.report or args.archives or args.timing_gaps or args.top_cases is not None
+                                or args.half_time_cases or args.cumulative_by or args.summary or args.failure_times
+                                or args.suite_totals):
+        parser.error("--two-worker-cut requires --report and cannot be combined with another projection")
+    if args.timing_gaps and (not args.report or args.top_cases is not None or args.half_time_cases
+                             or args.cumulative_by or args.summary or args.failure_times or args.suite_totals):
+        parser.error("--timing-gaps requires --report and cannot be combined with another projection")
+    if args.cutoff_bounds and args.top_cases is None:
+        parser.error("--cutoff-bounds requires --top-cases")
+    if args.top_cases is not None:
+        if args.top_cases < 1:
+            parser.error("--top-cases requires a positive count")
+        if not args.report or any((args.half_time_cases, args.cumulative_by, args.summary, args.failure_times, args.suite_totals)):
+            parser.error("--top-cases requires --report and cannot be combined with another projection")
     if args.rounding_bounds and not args.suite_totals:
         parser.error("--rounding-bounds requires --suite-totals")
     if args.half_time_cases and (args.report is None or args.cumulative_by or args.summary or args.failure_times or args.suite_totals):
@@ -357,8 +537,14 @@ if __name__ == "__main__":
         parser.error("--exclude-skipped requires --report")
     if args.report is not None and not args.archives:
         try:
+            if args.two_worker_cut:
+                result = plan_report_file(args.report, args.exclude_skipped, second_start, deadline, args.keep_top_level_suites)
+                sys.stdout.buffer.write(encoded(result))
+                sys.exit(0)
             root = ET.parse(args.report).getroot()
-            if args.half_time_cases:
+            if args.top_cases is not None:
+                result = ranked_cases(root, args.exclude_skipped, args.top_cases, args.cutoff_bounds)
+            elif args.half_time_cases:
                 result = half_time_cases(root, args.exclude_skipped)
             elif args.cumulative_by:
                 result = cumulative_leaders(root, args.cumulative_by, args.exclude_skipped)
@@ -366,7 +552,7 @@ if __name__ == "__main__":
                 result = Counter()
                 count_leaf_suite_totals(root, result, args.rounding_bounds)
             else:
-                result = failure_times(root) if args.failure_times else slowest(root, args.exclude_skipped, args.summary)
+                result = failure_times(root) if args.failure_times else slowest(root, args.exclude_skipped, args.summary, args.timing_gaps)
         except (OSError, ValueError, ET.ParseError) as error:
             parser.exit(2, f"{parser.prog}: {error}\n")
         sys.stdout.buffer.write(encoded(result))

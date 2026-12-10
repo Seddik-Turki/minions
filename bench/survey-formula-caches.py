@@ -1,5 +1,6 @@
 """Inventory stored result elements for formula cells in the pinned XlsxWriter test archive."""
 import argparse
+import sys
 from collections import Counter
 import hashlib
 from io import BytesIO
@@ -321,6 +322,69 @@ def scan_sheet_errors(book, ns, member, sheet_name, error_code=None):
             "omittedExamples": with_formula + without_formula - len(examples)}
 
 
+def formula_entries(book, ns, member):
+    with book.open(member) as stream:
+        for address, cell in worksheet_cells(stream, ns):
+            if cell.find(ns + "f") is not None:
+                yield address, cell
+
+
+def formula_cells(path, sheet_name):
+    with ZipFile(path) as book:
+        ns, _, _, member = resolve_worksheet(book, sheet_name)
+        addresses = [address for address, _ in formula_entries(book, ns, member)]
+    return {"sheet": sheet_name, "member": member, "addresses": addresses}
+
+
+def formula_roster(path):
+    with ZipFile(path) as book:
+        ns, sheets, _ = worksheet_roster(book)
+        return [[sheet["sheet"], address] for sheet in sheets
+                for address, _ in formula_entries(book, ns, sheet["member"])]
+
+
+def unique_reply_fields(pairs):
+    fields = {}
+    for name, value in pairs:
+        if name in fields:
+            raise ValueError(f"repeated formula reply field: {name}")
+        fields[name] = value
+    return fields
+
+
+def check_formula_reply(path, reply):
+    if not isinstance(reply, list):
+        raise ValueError("expected an array of indexed formula answers")
+    answers = {}
+    for row in reply:
+        if not isinstance(row, list) or len(row) != 2:
+            raise ValueError("expected [index, [type, rawValue]]")
+        index, answer = row
+        if type(index) is not int or index < 1 or index in answers:
+            raise ValueError(f"invalid or repeated formula index: {index!r}")
+        if (not isinstance(answer, list) or len(answer) != 2 or not isinstance(answer[0], str)
+                or (answer[1] is not None and not isinstance(answer[1], str))):
+            raise ValueError(f"expected [type, rawValue] at index {index}")
+        answers[index] = answer
+    count = 0
+    mismatches = []
+    with ZipFile(path) as book:
+        ns, sheets, _ = worksheet_roster(book)
+        for sheet in sheets:
+            for address, cell in formula_entries(book, ns, sheet["member"]):
+                count += 1
+                if count not in answers:
+                    raise ValueError(f"missing formula index {count}")
+                value = cell.find(ns + "v")
+                expected = [cell.get("t", "n"), None if value is None else (value.text or "")]
+                if answers[count] != expected:
+                    mismatches.append({"index": count, "sheet": sheet["sheet"], "cell": address,
+                                       "expected": expected, "received": answers[count]})
+    if len(answers) > count:
+        raise ValueError(f"formula index {max(answers)} exceeds roster length {count}")
+    return {"checked": count, "correct": count - len(mismatches), "mismatches": mismatches}
+
+
 def worksheet_errors(path, sheet_name, error_code=None):
     with ZipFile(path) as book:
         ns, _, _, member = resolve_worksheet(book, sheet_name)
@@ -330,23 +394,30 @@ def worksheet_errors(path, sheet_name, error_code=None):
         return report
 
 
+def worksheet_roster(book):
+    ns, relationships, sheets, rels = workbook_layout(book)
+    entries = []
+    for index, sheet in enumerate(sheets, 1):
+        relation = sheet_relationship(sheet, relationships, rels)
+        if relation.get("Type") != relationships + "/worksheet":
+            continue
+        member = worksheet_member(relation, relationships)
+        book.getinfo(member)
+        entries.append({"sheet": sheet.attrib["name"], "member": member, "tabPosition": index,
+                        "state": sheet.get("state", "visible")})
+    return ns, entries, len(sheets) - len(entries)
+
+
 def workbook_errors(path):
-    scanned = 0
     matches = []
     with ZipFile(path) as book:
-        ns, relationships, sheets, rels = workbook_layout(book)
-        for sheet in sheets:
-            relation = sheet_relationship(sheet, relationships, rels)
-            if relation.get("Type") != relationships + "/worksheet":
-                continue
-            name = sheet.attrib["name"]
-            member = worksheet_member(relation, relationships)
-            result = scan_sheet_errors(book, ns, member, name)
-            scanned += 1
+        ns, entries, skipped = worksheet_roster(book)
+        for sheet in entries:
+            result = scan_sheet_errors(book, ns, sheet["member"], sheet["sheet"])
             count = result["withFormulaElement"] + result["withoutFormulaElement"]
             if count:
-                matches.append({"sheet": name, "storedErrors": count})
-    return {"worksheetsScanned": scanned, "otherSheetsSkipped": len(sheets) - scanned,
+                matches.append({"sheet": sheet["sheet"], "storedErrors": count})
+    return {"worksheetsScanned": len(entries), "otherSheetsSkipped": skipped,
             "sheetsWithStoredErrors": matches}
 
 
@@ -408,22 +479,59 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--measure-cells", action="store_true", help="measure one lookup per formula cell in the pinned archive")
     modes.add_argument("--measure-error-triage", action="store_true", help="compare worksheet XML with error indexes and sheet reports in the pinned archive")
+    modes.add_argument("--check-formula-reply", type=Path, metavar="JSON",
+                       help="check indexed [type, rawValue] answers against this workbook's formula roster")
+    modes.add_argument("--formula-roster", action="store_true",
+                       help="emit compact UTF-8 [worksheet, address] pairs in tab and worksheet order")
+    modes.add_argument("--formula-cells", metavar="SHEET", help="list addresses containing a stored formula element in worksheet order")
     modes.add_argument("--cells", nargs="+", metavar="ARG", help="read a local XLSX: sheet name followed by cell addresses")
     modes.add_argument("--errors", metavar="SHEET", help="count stored error cells in one worksheet and show the first five")
+    modes.add_argument("--worksheets", action="store_true", help="list worksheet titles, part paths, visibility and one-based tab positions")
     modes.add_argument("--error-sheets", action="store_true", help="locate worksheets containing stored error cells")
     parser.add_argument("--error-code", metavar="CODE", help="restrict --errors counts and examples to an exact stored code")
+    parser.add_argument("--require-workbook-hash", action="store_true",
+                        help="require a formula reply object with workbookSha256 and answers")
     args = parser.parse_args()
+    if args.require_workbook_hash and args.check_formula_reply is None:
+        parser.error("--require-workbook-hash requires --check-formula-reply")
     if args.error_code is not None and (args.errors is None or not args.error_code):
         parser.error("--error-code requires --errors SHEET and a nonempty code")
     try:
-        if args.error_sheets:
+        if args.check_formula_reply is not None:
+            reply = json.loads(args.check_formula_reply.read_text(encoding="utf-8-sig"),
+                               object_pairs_hook=unique_reply_fields)
+            if args.require_workbook_hash:
+                if not isinstance(reply, dict) or not isinstance(reply.get("workbookSha256"), str) or "answers" not in reply:
+                    raise ValueError("expected a reply object with workbookSha256 and answers")
+                with args.archive.open("rb") as workbook:
+                    if hashlib.file_digest(workbook, "sha256").hexdigest() != reply["workbookSha256"]:
+                        raise ValueError("formula reply workbook SHA-256 differs from the assigned file")
+                    workbook.seek(0)
+                    report = check_formula_reply(workbook, reply["answers"])
+            else:
+                report = check_formula_reply(args.archive, reply)
+        elif args.formula_roster:
+            report = formula_roster(args.archive)
+        elif args.worksheets:
+            with ZipFile(args.archive) as book:
+                _, entries, skipped = worksheet_roster(book)
+            report = {"worksheets": entries, "otherSheetsSkipped": skipped}
+        elif args.error_sheets:
             report = workbook_errors(args.archive)
         elif args.errors is not None:
             report = worksheet_errors(args.archive, args.errors, args.error_code)
+        elif args.formula_cells is not None:
+            report = formula_cells(args.archive, args.formula_cells)
         elif args.cells:
             report = lookup(args.archive, args.cells[0], args.cells[1:])
         else:
             report = survey(args.archive, args.measure_cells, args.measure_error_triage)
     except (OSError, ValueError, KeyError, BadZipFile, ElementTree.ParseError) as error:
         parser.exit(1, f"Cannot inspect archive: {error}\n")
-    print(json.dumps(report, indent=2))
+    if args.formula_roster:
+        packet = json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n"
+        sys.stdout.buffer.write(packet.encode("utf-8"))
+    else:
+        print(json.dumps(report, indent=2))
+        if args.check_formula_reply is not None and report["mismatches"]:
+            sys.exit(3)

@@ -1,0 +1,31 @@
+{
+  "task": "Each ticket was already outside the observed shards' range. Read the terminal and classify every ticket against the returning shard limit for the same feature and side. For low retain only if value < minimum; for high retain only if value > maximum. Return one line per ticket with ID, retain or clear, and terminal:N citations for both the ticket and the applicable limit.",
+  "terminalOutput": "ticket feature side value\nA 17 low -0.25\nB 17 low -0.26\nC 31 high 1.04\nD 31 high 1.00\nE 17 high 0.50\nreturning shard limits: feature side value\n31 high 1.00\n17 high 0.55\n17 low -0.25",
+  "expected": [
+    "A clear terminal:2 terminal:10",
+    "B retain terminal:3 terminal:10",
+    "C retain terminal:4 terminal:8",
+    "D clear terminal:5 terminal:8",
+    "E clear terminal:6 terminal:9"
+  ],
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "A clear terminal:2 terminal:10  \nB retain terminal:3 terminal:10  \nC retain terminal:4 terminal:8  \nD clear terminal:5 terminal:8  \nE clear terminal:6 terminal:9",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "read_file"
+      ],
+      "requests": 2,
+      "httpAttempts": 2,
+      "inputTokens": 892,
+      "outputTokens": 579,
+      "usageComplete": true
+    }
+  ],
+  "review": "accepted"
+}

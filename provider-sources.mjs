@@ -1,4 +1,5 @@
 import {mkdir, readdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
+import {utcTimestamp as quotaCutoffTime} from './bin/history.mjs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
@@ -497,13 +498,7 @@ async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
       await recordObservation(id,{entries,...(ledgerDigest && {ledgerDigest,recordsLimitations:true}),...(sourceUrls && {sourceUrls}),...(coverage && {coverage}),...(query?{query,url,firstPageTotal}:{})});
     } catch(error) { await recordObservation(id,{reason:error.message},true); }
   }
-  let history;
-  try { history=await latestObservations(id); }
-  catch(error) {
-    if(!(error instanceof InvalidSnapshotError)) throw error;
-    history={snapshots:[],lastFailure:null,readError:error.message};
-  }
-  const {lastFailure,snapshots,readError}=history;
+  const {lastFailure,snapshots,readError,previousReadError}=await readableScoutHistory(id);
   const latest=snapshots.at(-1),previous=snapshots.at(-2);
   const identity=row=>query ? row.id.toLowerCase() : row.id;
   const oldIds=new Set(previous?.entries.map(identity));
@@ -589,7 +584,7 @@ async function scoutEvidence(id,url,refresh,due,now,query,{model}={}) {
     }
   }
 
-  return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(history.previousReadError && {previousReadError:history.previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
+  return {url:latest?.url ?? url,...(id==='groq-deprecations' && {noticeChanges:compareGroqNotices(previous?.entries,entries),...(previousReadError && {previousReadError})}),...(id==='omniroute-retired' && {sourceUrlChanges}),...(Object.hasOwn(omniFiles,id) && {previousRevision:previous?.entries[0] ?? null}),...promotionComparison,...(query?{query:latest?.query ?? query,previousQuery:previous?.query ?? null,firstPageTotal:latest?.firstPageTotal ?? null}:{}),observedAt:latest?.observedAt ?? null,stale:Boolean(lastFailure || readError),lastFailure,...(readError && {readError}),
     ...(query ? {baselineIds:previous ? oldIds : new Set(currentIds.keys())} : {}),
     previousObservedAt:previous?.observedAt ?? null,entries,newIds:previous ? [...currentIds].filter(([key])=>!oldIds.has(key)).map(([,id])=>id) : null};
 }
@@ -956,12 +951,21 @@ export async function findModelLeads(model,{promptTokens,outputTokens}={}) {
     ...(harnessObservations.length ? {harnessObservations} : {}),...(accountObservations.length ? {accountObservations} : {}),...(documentedLeads.length ? {documentedLeads} : {}),...(needsBaseline ? {refreshCommand:'free-sidekick providers sources refresh'} : {})};
 }
 
+async function readableScoutHistory(id) {
+  try { return await latestObservations(id); }
+  catch(error) {
+    if(!(error instanceof InvalidSnapshotError)) throw error;
+    return {snapshots:[],lastFailure:null,readError:error.message};
+  }
+}
+
 async function savedModelOffers(id,source,model) {
-  const {snapshots,lastFailure}=await latestObservations(id);
+  const {snapshots,lastFailure,readError}=await readableScoutHistory(id);
   const snapshot=snapshots.at(-1);
   const offers=(snapshot?.entries ?? []).filter(entry=>entry.model===model || entry.id===model);
   return {source,observedAt:snapshot?.observedAt ?? null,
-    stale:Boolean(lastFailure),listing:!snapshot ? 'no_snapshot' : offers.length ? 'listed' : 'no_matching_promotion',
+    stale:Boolean(lastFailure || readError),...(readError && {readError}),
+    listing:readError ? 'unreadable_snapshot' : !snapshot ? 'no_snapshot' : offers.length ? 'listed' : 'no_matching_promotion',
     offers,...((!snapshot || lastFailure) && {refreshCommand:'free-sidekick providers scout --refresh'})};
 }
 
@@ -1261,7 +1265,8 @@ async function readObservation(id,name,cutoff) {
   }
   if(id==='omniroute-evidence' && !name.endsWith('.failed.json')) {
     if(Object.hasOwn(observation,'ledgerDigest') &&
-        (!/^[0-9a-f]{64}$/.test(observation.ledgerDigest?.sha256) || !/^[0-9a-f]{40}$/.test(observation.ledgerDigest?.gitBlob)))
+        (typeof observation.ledgerDigest?.sha256!=='string' || !/^[0-9a-f]{64}$/.test(observation.ledgerDigest.sha256) ||
+         typeof observation.ledgerDigest.gitBlob!=='string' || !/^[0-9a-f]{40}$/.test(observation.ledgerDigest.gitBlob)))
       throw new InvalidSnapshotError('Invalid OmniRoute ledger digest in '+id+'/'+name);
     const entries=observation.entries;
     if(!Array.isArray(entries) || !entries.length || !entries.every(entry=>validProviderId(entry?.id) &&
@@ -1271,6 +1276,15 @@ async function readObservation(id,name,cutoff) {
           new URL(claim.sourceUrl).protocol==='https:')))
       throw new InvalidSnapshotError('Invalid OmniRoute claims in saved provider snapshot '+id+'/'+name);
   }
+  if(id==='nvidia-inventory' && !name.endsWith('.failed.json')) {
+    const entries=observation.entries;
+    if(!Array.isArray(entries) || !entries.length || !entries.every(entry=>validListedModel(entry?.id)) ||
+        new Set(entries.map(entry=>entry.id)).size!==entries.length)
+      throw new InvalidSnapshotError('Invalid NVIDIA model inventory in '+id+'/'+name);
+  }
+  if((id==='huggingface-promotions' || id==='electronhub-tools') && !name.endsWith('.failed.json') &&
+      !(Array.isArray(observation.entries) && observation.entries.every(entry=>typeof entry?.id==='string' && entry.id.length)))
+    throw new InvalidSnapshotError('Invalid saved offer entries in '+id+'/'+name);
   if(id==='groq-deprecations' && !name.endsWith('.failed.json') && !validGroqSnapshot(observation.entries))
     throw new InvalidSnapshotError('Invalid Groq notices in saved provider snapshot '+id+'/'+name);
   if(id==='directory-feed' && !name.endsWith('.failed.json')) {
@@ -1302,11 +1316,7 @@ async function latestObservations(id) {
   return {lastFailure,snapshots:await Promise.all(good.map(read))};
 }
 
-export function quotaCutoffTime(value) {
-  const time=typeof value==='string' ? Date.parse(value) : NaN;
-  const iso=Number.isFinite(time) ? new Date(time).toISOString() : '';
-  return iso.length===24 && (value===iso || value===iso.replace('.000Z','Z')) ? time : NaN;
-}
+export {quotaCutoffTime};
 
 export async function savedModelQuotaHistory(sourceId, provider, model, {summary=false,asOf}={}) {
   communitySource(sourceId);

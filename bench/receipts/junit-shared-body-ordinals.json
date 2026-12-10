@@ -1,0 +1,85 @@
+{
+  "sourceXml": "<testsuite name=\"Export\"><testcase name=\"csv\"><rerunFailure>timeout</rerunFailure><failure>bad header</failure></testcase><testcase name=\"json\"><failure>bad header</failure><failure>bad header</failure></testcase><testcase name=\"zip\"><failure>timeout</failure></testcase></testsuite>",
+  "task": "Read the terminal packet. Which testcases reported this diagnostic, at which diagnostic ordinal(s) within each testcase? Give the diagnostic text, number of distinct testcases and number of occurrences. Does the packet establish the overall CI job exit code? Cite terminal:N for evidence.",
+  "terminalOutput": "{\"sha256\":\"11f81d842a2e5a763fa36281266f2ea040ea74ed1bedc8120ef377e3a35807a4\",\"body\":{\"kind\":\"failure\",\"attributes\":{},\"text\":\"bad header\"}}\n{\"suiteIndex\":1,\"caseIndex\":1,\"diagnostic\":2,\"suite\":\"Export\",\"classname\":null,\"name\":\"csv\"}\n{\"suiteIndex\":1,\"caseIndex\":2,\"diagnostic\":1,\"suite\":\"Export\",\"classname\":null,\"name\":\"json\"}\n{\"suiteIndex\":1,\"caseIndex\":2,\"diagnostic\":2,\"suite\":\"Export\",\"classname\":null,\"name\":\"json\"}",
+  "delegationId": "b2a98511-972a-4a6d-bf12-0b1b2438e293",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "**Diagnostic text**  \nThe packet contains a diagnostic entry with the text **“bad header”** (line 1)【1†L1】.\n\n**Testcases that reported the diagnostic**\n\n| Testcase (suite / name) | Diagnostic ordinal(s) reported |\n|--------------------------|--------------------------------|\n| Export / csv (caseIndex 1) | 2 (line 2)【2†L2】 |\n| Export / json (caseIndex 2) | 1 (line 3)【3†L3】, 2 (line 4)【4†L4】 |\n\n**Summary counts**\n\n* **Distinct testcases** that reported the diagnostic: **2** (csv and json).  \n* **Total occurrences** of the diagnostic across the packet: **3** (one in csv, two in json).\n\n**Overall CI job exit code**  \nThe terminal packet does not contain any line indicating the CI job’s final exit code (e.g., a “status”, “exit code”, or similar field). Therefore, the packet **does not establish** the overall CI job exit code.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 1,
+      "text": "{\"sha256\":\"11f81d842a2e5a763fa36281266f2ea040ea74ed1bedc8120ef377e3a35807a4\",\"body\":{\"kind\":\"failure\",\"attributes\":{},\"text\":\"bad header\"}}"
+    },
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "{\"suiteIndex\":1,\"caseIndex\":1,\"diagnostic\":2,\"suite\":\"Export\",\"classname\":null,\"name\":\"csv\"}"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "{\"suiteIndex\":1,\"caseIndex\":2,\"diagnostic\":1,\"suite\":\"Export\",\"classname\":null,\"name\":\"json\"}"
+    },
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "{\"suiteIndex\":1,\"caseIndex\":2,\"diagnostic\":2,\"suite\":\"Export\",\"classname\":null,\"name\":\"json\"}"
+    }
+  ],
+  "attempts": [
+    {
+      "delegationId": "b2a98511-972a-4a6d-bf12-0b1b2438e293",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 896,
+      "outputTokens": 542,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-08T14:53:16.730Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 998,
+          "resetAt": "2026-12-08T14:56:09.530Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 6872,
+          "resetAt": "2026-12-08T14:53:25.189Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 2033
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "delegationId": "b2a98511-972a-4a6d-bf12-0b1b2438e293",
+    "turn": 1,
+    "model": "openai/gpt-oss-120b",
+    "taskKind": "terminal",
+    "verdict": "incorrect"
+  },
+  "assessment": {
+    "findingsCorrect": true,
+    "excerptsVerified": 4,
+    "requestedCitationFormat": false
+  }
+}

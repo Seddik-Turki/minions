@@ -1176,6 +1176,36 @@ test('scouting reuses recent observations and retains independent search evidenc
   const staleNotice=(await providerScout({refresh:true})).groqDeprecations;
   assert.equal(staleNotice.stale,true);
   assert.deepEqual(staleNotice.noticeChanges,editedNotice.noticeChanges);
+  const inventoryDir=join(home,'.free-sidekick','provider-sources','nvidia-inventory');
+  const inventoryFile=readdirSync(inventoryDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+  const inventoryPath=join(inventoryDir,inventoryFile), inventoryBytes=readFileSync(inventoryPath);
+  const inventorySnapshot=JSON.parse(inventoryBytes);
+  for(const entries of [null,[],[null],[{id:42}],[{id:'duplicate'},{id:'duplicate'}]]) {
+    await writeFile(inventoryPath,JSON.stringify({...inventorySnapshot,entries}));
+    const lookup=await findModelLeads('exact/id');
+    assert.equal(lookup.nvidiaInventory.listing,'unreadable_snapshot');
+    assert.ok(lookup.nvidiaInventory.readError.includes(inventoryFile));
+    assert.equal(lookup.omniRouteEvidence.listing,'listed');
+    const comparison=await compareProviderLeads('nvidia');
+    assert.equal(comparison.nvidiaInventory.count,null);
+    assert.ok(comparison.sources.every(source=>source.nvidiaComparisonUnavailable.inventory==='unreadable_snapshot'));
+  }
+  await writeFile(inventoryPath,inventoryBytes);
+  assert.equal((await compareProviderLeads('nvidia')).nvidiaInventory.count,inventorySnapshot.entries.length);
+  for(const [id,field] of [['huggingface-promotions','huggingFacePromotions'],['electronhub-tools','electronHubTools']]) {
+    const dir=join(home,'.free-sidekick','provider-sources',id);
+    const file=readdirSync(dir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
+    const path=join(dir,file), saved=readFileSync(path);
+    for(const contents of ['{',JSON.stringify({...JSON.parse(saved),entries:[null]})]) {
+      await writeFile(path,contents);
+      const report=await findModelLeads('exact/id');
+      assert.equal(report[field].listing,'unreadable_snapshot');
+      assert.equal(report[field].stale,true);
+      assert.ok(report[field].readError.includes(file));
+      assert.equal(report.omniRouteEvidence.listing,'listed');
+    }
+    await writeFile(path,saved);
+  }
   const ledgerDir=join(home,'.free-sidekick','provider-sources','omniroute-evidence');
   const latestLedger=readdirSync(ledgerDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-1);
   const previousLedger=readdirSync(ledgerDir).filter(name=>!name.endsWith('.failed.json')).sort().at(-2);
@@ -1193,7 +1223,17 @@ test('scouting reuses recent observations and retains independent search evidenc
   await writeFile(priorPath,JSON.stringify(prior));
   assert.equal((await findModelLeads('exact/id')).omniRouteEvidence.limitationChanges,null);
   await writeFile(priorPath,priorBytes);
-  await writeFile(join(ledgerDir,latestLedger),'{');
+  const ledgerPath=join(ledgerDir,latestLedger);
+  const savedLedger=JSON.parse(readFileSync(ledgerPath,'utf8'));
+  for(const field of ['sha256','gitBlob']) {
+    const ledgerDigest={...savedLedger.ledgerDigest,[field]:[savedLedger.ledgerDigest[field]]};
+    await writeFile(ledgerPath,JSON.stringify({...savedLedger,ledgerDigest}));
+    const lookup=(await findModelLeads('exact/id')).omniRouteEvidence;
+    assert.equal(lookup.listing,'unreadable_snapshot');
+    assert.equal(lookup.claims,null);
+    assert.ok(lookup.readError.includes(latestLedger));
+  }
+  await writeFile(ledgerPath,'{');
   const damagedLedger=(await findModelLeads('exact/id')).omniRouteEvidence;
   assert.equal(damagedLedger.listing,'unreadable_snapshot');
   assert.equal(damagedLedger.claims,null);

@@ -86,6 +86,23 @@ class PinnedWheelTest(unittest.TestCase):
             self.assertEqual(proc.stdout, "")
             self.assertNotIn("Traceback", proc.stderr)
 
+    def test_member_digest_batch_follows_request_order(self):
+        empty = base64.urlsafe_b64encode(hashlib.sha256(b"").digest()).decode().rstrip("=")
+        pin = self.build([self.row, ("empty", "sha256=" + empty, "0"), self.rows[-1]], extra="empty")
+        cmd = [sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin]
+        args = ["--member-sha256", "empty", "--member-sha256", PAYLOAD, "--member-sha256", "empty"]
+        first = ["empty", hashlib.sha256(b"").hexdigest()]
+        second = [PAYLOAD, hashlib.sha256(b"abc").hexdigest()]
+        self.assertEqual(json.loads(subprocess.check_output(cmd + args)), [first, second, first])
+        self.check(pin, 2, "No verified payload", *args, "--member-sha256", "missing")
+
+    def test_digest_output_waits_for_complete_audit(self):
+        self.check(self.build(self.rows), 0, hashlib.sha256(b"abc").hexdigest(), "--member-sha256", PAYLOAD)
+        self.check(self.build(self.rows), 2, "No verified payload", "--member-sha256", RECORD)
+        bad = ("later.txt", self.row[1], "0")
+        pin = self.build([self.row, bad, self.rows[-1]], extra="later.txt")
+        self.check(pin, 2, "Original payload differs", "--member-sha256", PAYLOAD)
+
     def test_casefold_gate_compares_full_member_paths(self):
         empty = base64.urlsafe_b64encode(hashlib.sha256(b"").digest()).decode().rstrip("=")
         for extra in [PAYLOAD.upper(), "other/" + PAYLOAD.split("/")[1]]:
@@ -109,6 +126,19 @@ class PinnedWheelTest(unittest.TestCase):
         self.assertEqual(proc.stdout, b"")
         self.assertIn(f"{old!a} and {extra!a}", proc.stderr.decode("utf-8"))
 
+    def test_unicode_inventory_mismatch_is_readable_from_a_pipe(self):
+        name = "demo/caf\u00e9.txt"
+        for archive_only in (True, False):
+            with self.subTest(archive_only=archive_only):
+                rows = self.rows if archive_only else [*self.rows, (name, "", "")]
+                pin = self.build(rows, extra=name if archive_only else None)
+                proc = subprocess.run([sys.executable, str(SCRIPT), str(self.wheel), "--expected-sha256", pin],
+                                      capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+                self.assertEqual(proc.returncode, 2)
+                self.assertEqual(proc.stdout, b"")
+                counts = "(ZIP 1, RECORD 0)" if archive_only else "(ZIP 0, RECORD 1)"
+                self.assertIn(f"{name!a} {counts}", proc.stderr.decode("utf-8"))
+
     def test_multichunk_payload_and_mutation(self):
         class BoundedReader(io.BytesIO):
             def read(self, size=-1):
@@ -130,6 +160,12 @@ class PinnedWheelTest(unittest.TestCase):
         audit = runpy.run_path(str(SCRIPT))["audit"]
         with self.assertRaisesRegex(ValueError, "nonempty target: example/data,part"):
             audit(self.wheel, (pin, PAYLOAD))
+
+    def test_unterminated_record_names_wheel_and_physical_line(self):
+        with ZipFile(self.wheel, "w") as archive:
+            archive.writestr(RECORD, 'example-1.dist-info/RECORD,,\r\n"unfinished\r\npath')
+        pin = hashlib.sha256(self.wheel.read_bytes()).hexdigest()
+        self.check(pin, 2, "example.whl: malformed RECORD CSV at physical line 3")
 
     def test_archive_pin(self):
         pin = self.build(self.rows)

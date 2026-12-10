@@ -29,6 +29,72 @@ def run(*args, report):
 
 
 class SharedBodiesTest(unittest.TestCase):
+    def test_retries_only_keeps_case_positions_and_xml_order(self):
+        xml = """<testsuite xmlns="urn:junit"><testcase><failure/></testcase><testcase>
+        <flakyError/><failure/><rerunFailure/><rerunError/><flakyFailure/>
+        </testcase></testsuite>"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            rows = [json.loads(line) for line in run("--retries-only", report=path).splitlines()]
+        self.assertEqual([(row["caseIndex"], row["kind"]) for row in rows],
+                         [(2, kind) for kind in ("flakyError", "rerunFailure", "rerunError", "flakyFailure")])
+
+    def test_console_streams_keep_suite_and_case_owners(self):
+        xml = '''<testsuites xmlns="urn:junit"><testsuite><testcase>
+          <failure><system-out>diagnostic only</system-out></failure>
+          <system-out> </system-out><system-err>caf&#233;</system-err><system-out>ok</system-out>
+        </testcase><testsuite><system-err>nested</system-err></testsuite>
+        <system-out>suite</system-out></testsuite></testsuites>'''
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            rows = [json.loads(line) for line in run("--console-index", report=path).splitlines()]
+            for row, expected in zip(rows, ["suite", "caf\u00e9", "ok", "nested"], strict=True):
+                coordinates = map(str, [row["suiteIndex"], row["caseIndex"] or 0, row["streamIndex"]])
+                selected = json.loads(run("--console-stream", *coordinates, report=path))
+                self.assertEqual(selected, {**row, "text": expected})
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                run("--console-stream", "1", "1", "3", report=path)
+            self.assertEqual(error.exception.stdout, b"")
+            self.assertIn(b"no console stream", error.exception.stderr)
+        self.assertEqual([(r["suiteIndex"], r["caseIndex"], r["streamIndex"], r["kind"], r["textBytes"])
+                          for r in rows], [(1, None, 1, "system-out", 5), (1, 1, 1, "system-err", 5),
+                                           (1, 1, 2, "system-out", 2), (2, None, 1, "system-err", 6)])
+
+
+    def test_failed_case_console_preserves_only_direct_case_streams(self):
+        xml = """<testsuite xmlns="urn:junit"><system-err>suite</system-err>
+          <testcase><system-out>passing</system-out></testcase>
+          <testcase><failure><system-out>diagnostic</system-out></failure><error/>
+            <system-err>first</system-err><system-out>second</system-out></testcase>
+          <testsuite><testcase><skipped/><system-out>skip</system-out></testcase>
+            <testcase><error/><system-out>third</system-out></testcase></testsuite></testsuite>"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.xml"
+            path.write_text(xml, encoding="utf-8")
+            rows = [json.loads(line) for line in run("--failed-case-console", report=path).splitlines()]
+            self.assertEqual([(r["suiteIndex"], r["caseIndex"], r["streamIndex"], r["text"]) for r in rows],
+                             [(1, 2, 1, "first"), (1, 2, 2, "second"), (2, 2, 1, "third")])
+
+    def test_failed_console_gate_finishes_coverage_check_before_output(self):
+        visible = "<testcase><failure/><system-err>known</system-err></testcase>"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.xml"
+            for partial in ("<wrapper><testcase><error/></testcase></wrapper>",
+                            "<testcase><x:failure/></testcase>",
+                            "<testcase><error/><x:system-out>lost</x:system-out></testcase>"):
+                path.write_text(f'<testsuite xmlns:x="urn:other">{visible}{partial}</testsuite>')
+                self.assertEqual(json.loads(run("--failed-case-console", report=path))["text"], "known")
+                with self.assertRaises(subprocess.CalledProcessError) as error:
+                    run("--failed-case-console", "--require-complete", report=path)
+                self.assertEqual((error.exception.returncode, error.exception.stdout), (3, b""))
+                self.assertIn(b"Partial projection", error.exception.stderr)
+            for case in (visible, "<testcase><error/></testcase>", "<testcase/>"):
+                path.write_text(f"<testsuite>{case}</testsuite>")
+                self.assertEqual(run("--failed-case-console", "--require-complete", report=path),
+                                 run("--failed-case-console", report=path))
+
     def test_compare_bodies_uses_content_and_multiplicity_across_reports(self):
         with tempfile.TemporaryDirectory() as folder:
             before, after = (Path(folder) / name for name in ("before.xml", "after.xml"))
@@ -311,6 +377,80 @@ class FailureRowsTest(unittest.TestCase):
                 self.assertEqual(error.exception.stdout, b"")
                 self.assertEqual(error.exception.returncode, 2)
 
+    def test_digest_leaders_by_frequency_and_testcase_reach(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            report.write_text("<testsuite><testcase>" + "<failure>A</failure>" * 3 + "</testcase>"
+                              + "<testcase><error>B</error><error>C</error></testcase>" * 2 + "</testsuite>")
+            def leaders(field):
+                output = run("--body-digests", "--leaders-by", field, report=report)
+                return [json.loads(line) for line in output.splitlines()]
+            def packet(field):
+                return json.loads(run("--body-digests", "--leaders-by", field, "--leader-packet", report=report))
+            inventory = run("--body-digests", "--count-testcases", report=report).splitlines()
+            for field, omitted in (("occurrences", 2), ("testcases", 1)):
+                expected = {row["sha256"]: row[field] for row in map(json.loads, inventory)}
+                self.assertEqual(json.loads(run("--digest-counts", field, report=report)), {field: expected})
+                self.assertEqual(packet(field), {"rankedBy": field, "leaders": leaders(field), "maxOmitted": omitted})
+            self.assertEqual([r["body"] for r in leaders("occurrences")], [0])
+            self.assertEqual([(r["body"], r["testcases"]) for r in leaders("testcases")], [(1, 2), (2, 2)])
+            report.write_text("<testsuite/>")
+            self.assertEqual(leaders("testcases"), [])
+            self.assertEqual(json.loads(run("--digest-counts", "testcases", report=report)), {"testcases": {}})
+            self.assertEqual(packet("testcases"), {"rankedBy": "testcases", "leaders": [], "maxOmitted": 0})
+            with self.assertRaises(subprocess.CalledProcessError) as missing_metric:
+                run("--body-digests", "--leader-packet", report=report)
+            self.assertEqual((missing_metric.exception.returncode, missing_metric.exception.stdout), (2, b""))
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                run("--leaders-by", "occurrences", report=report)
+            self.assertEqual((error.exception.returncode, error.exception.stdout), (2, b""))
+
+    def test_occurrences_of_digest_keeps_ordinals_and_labels(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            report.write_text('<testsuite name="S"><testcase name="a"><error>x</error><failure>y</failure>'
+                              '<failure>y</failure></testcase><testcase classname="C"><failure>y</failure>'
+                              '</testcase></testsuite>')
+            digest = json.loads(run("--body-digests", report=report).splitlines()[1])["sha256"]
+            entries = [json.loads(line) for line in run("--body-digests", "--count-testcases", report=report).splitlines()]
+            self.assertEqual([(r["occurrences"], r["testcases"]) for r in entries], [(1, 1), (3, 2)])
+            self.assertEqual(entries[1]["sha256"], digest)
+            with self.assertRaises(subprocess.CalledProcessError) as invalid_mode:
+                run("--count-testcases", report=report)
+            self.assertEqual((invalid_mode.exception.returncode, invalid_mode.exception.stdout), (2, b""))
+            packet = json.loads(run("--occurrences-of", digest.upper(), report=report))
+            self.assertEqual(packet["sha256"], digest)
+            with_body = json.loads(run("--occurrences-of", digest, "--include-body", report=report))
+            self.assertEqual(with_body.pop("body"), json.loads(run("--body-sha256", digest, report=report)))
+            self.assertEqual(with_body, packet)
+            self.assertNotIn("body", packet)
+            missing = json.loads(run("--occurrences-of", "0"*64, "--include-body", report=report))
+            self.assertEqual(missing, {"sha256": "0"*64, "occurrences": [], "body": None})
+            with self.assertRaises(subprocess.CalledProcessError) as invalid:
+                run("--include-body", report=report)
+            self.assertEqual((invalid.exception.returncode, invalid.exception.stdout), (2, b""))
+            self.assertEqual([(r["suiteIndex"], r["caseIndex"], r["diagnostic"], r["suite"], r["classname"], r["name"])
+                              for r in packet["occurrences"]],
+                             [(1, 1, 2, "S", None, "a"), (1, 1, 3, "S", None, "a"), (1, 2, 1, "S", "C", None)])
+            self.assertEqual(json.loads(run("--occurrences-of", "0"*64, report=report))["occurrences"], [])
+
+    def test_body_digest_lookup_survives_reordering_and_returns_one_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.xml"
+            def write(labels):
+                cases = "".join(f"<testcase><failure>{label}</failure></testcase>" for label in labels)
+                report.write_text(f"<testsuite>{cases}</testsuite>", encoding="utf-8")
+            write(["first", "second"])
+            digest = json.loads(run("--body-digests", report=report).splitlines()[0])["sha256"]
+            original = run("--body", "0", report=report)
+            write(["second", "first", "first"])
+            self.assertEqual(run("--require-complete", "--body-sha256", digest.upper(), report=report), original)
+            for value in ["0" * 64, "", "123"]:
+                with self.assertRaises(subprocess.CalledProcessError) as failed:
+                    run("--body-sha256", value, report=report)
+                self.assertEqual(failed.exception.returncode, 2)
+                self.assertEqual(failed.exception.stdout, b"")
+
     def test_expected_digest_detects_a_shift_with_the_same_failure_message(self):
         with tempfile.TemporaryDirectory() as folder:
             report = Path(folder) / "report.xml"
@@ -321,7 +461,8 @@ class FailureRowsTest(unittest.TestCase):
             digest = json.loads(run(*retry, "--body-digests", report=report).splitlines()[0])["sha256"]
             guard = ("--expect-body-sha256", digest.upper())
             self.assertEqual(run(*retry, *lookup, *guard, report=report), run(*retry, *lookup, report=report))
-            for args in [(*lookup, *guard), guard, (*lookup, "--expect-body-sha256", "")]:
+            self.assertEqual(run(*retry, "--body", "0", *guard, report=report), run(*retry, "--body", "0", report=report))
+            for args in [("--body", "0", *guard), (*lookup, *guard), guard, (*lookup, "--expect-body-sha256", "")]:
                 with self.assertRaises(subprocess.CalledProcessError) as failed:
                     run(*args, report=report)
                 self.assertEqual(failed.exception.stdout, b"")

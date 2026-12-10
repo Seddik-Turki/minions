@@ -9,6 +9,97 @@ slowest = survey["slowest"]
 
 
 class TimingCoverageTest(unittest.TestCase):
+    def test_top_level_suites_keep_nested_cases_together(self):
+        from decimal import Decimal
+        plan = survey["two_worker_cut"]
+        root = ElementTree.fromstring(
+            '<testsuites><testsuite/><testsuite><testcase time="4"/><testcase><skipped/></testcase>'
+            '<testsuite><testcase time="3"/></testsuite></testsuite>'
+            '<testsuite><testcase time="3"/></testsuite></testsuites>')
+        self.assertEqual(plan(root, keep_suites=True)["status"], "unknown")
+        self.assertEqual(plan(root, True)["cutAfter"], 1)
+        whole = plan(root, True, keep_suites=True)
+        self.assertEqual((whole["cutAfter"], whole["firstSeconds"], whole["secondSeconds"]), (2, "7", "3"))
+        self.assertEqual(plan(root, True, deadline=Decimal(6), keep_suites=True)["deadlineOutcome"], "unreachable")
+        self.assertEqual(plan(root, True, deadline=Decimal(7), keep_suites=True)["latestSecondStartSeconds"], "4")
+        self.assertEqual(plan(root, True, second_start=Decimal(7), keep_suites=True)["cutAfter"], 3)
+        single = root.findall("testsuite")[1]
+        self.assertEqual(plan(single, True, deadline=Decimal(4), keep_suites=True)["deadlineOutcome"], "unreachable")
+
+    def test_deadline_against_all_ordered_cuts(self):
+        from decimal import Decimal
+        from itertools import product
+        for times in product(range(3), repeat=4):
+            root = ElementTree.Element("testsuite")
+            for value in times:
+                ElementTree.SubElement(root, "testcase", time=str(value))
+            for limit in range(sum(times) + 2):
+                result = survey["two_worker_cut"](root, deadline=Decimal(limit))
+                feasible = [(limit - sum(times[i:]), i) for i in range(len(times))
+                            if max(sum(times[:i]), sum(times[i:])) <= limit]
+                if sum(times) <= limit:
+                    self.assertEqual((result["deadlineOutcome"], result["cutAfter"]), ("local", 4))
+                elif feasible:
+                    self.assertEqual(result["deadlineOutcome"], "dispatch")
+                    self.assertEqual((int(result["latestSecondStartSeconds"]), result["cutAfter"]), max(feasible))
+                else:
+                    self.assertEqual((result["deadlineOutcome"], result["cutAfter"]), ("unreachable", None))
+
+    def test_second_worker_delay_prefers_local_on_tie(self):
+        from decimal import Decimal
+        root = ElementTree.fromstring('<testsuite><testcase time="0.3"/><testcase time="0.2"/></testsuite>')
+        plan = survey["two_worker_cut"]
+        self.assertEqual(plan(root, second_start=Decimal("0.1"))["finishSeconds"], "0.3")
+        self.assertEqual(plan(root, second_start=Decimal("0.3"))["cutAfter"], 2)
+        result = plan(root, second_start=Decimal("0.299999999999999999999999999999"))
+        self.assertEqual(result["cutAfter"], 1)
+        self.assertEqual(result["finishSeconds"], "0.499999999999999999999999999999")
+        only = ElementTree.fromstring('<testsuite><testcase time="1"/></testsuite>')
+        self.assertEqual(plan(only)["cutAfter"], 0)
+        self.assertEqual(plan(only, second_start=Decimal("0"))["cutAfter"], 1)
+
+    def test_cut_plan_identifies_input_bytes_and_filter(self):
+        import hashlib
+        import tempfile
+        xml = b'<testsuite><testcase time="1"/><testcase time="2"><skipped/></testcase></testsuite>'
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cases.xml"
+            for data in (xml, b" " * 65536 + xml):
+                path.write_bytes(data)
+                for exclude in (False, True):
+                    result = survey["plan_report_file"](path, exclude)
+                    self.assertEqual(result["reportSha256"], hashlib.sha256(data).hexdigest())
+                    self.assertIs(result["excludeSkipped"], exclude)
+                    self.assertEqual(result["timed"], 1 if exclude else 2)
+
+    def test_two_worker_cut_preserves_precision_order_and_earliest_tie(self):
+        cut = survey["two_worker_cut"]
+        root = ElementTree.fromstring('<testsuite><testcase time="0.1"/><testcase time="0.2"/>'
+                                      '<testsuite><testcase time="0"/><testcase time="0.3"/>'
+                                      '<testcase><skipped/></testcase></testsuite></testsuite>')
+        self.assertEqual(cut(root)["status"], "unknown")
+        result = cut(root, True)
+        self.assertEqual((result["cutAfter"], result["firstSeconds"], result["secondSeconds"],
+                          result["excludedSkipped"]), (2, "0.3", "0.3", 1))
+        self.assertEqual(cut(ElementTree.fromstring("<testsuite/>"))["status"], "no_cases")
+        self.assertEqual(cut(ElementTree.fromstring('<testsuite><testcase time="0"/></testsuite>'))["cutAfter"], 0)
+
+    def test_test_name_groups_across_classes(self):
+        root = ElementTree.fromstring('<testsuites><testsuite><testcase classname="A" name="shared" time="6"/>'
+                                      '<testcase classname="A" name="left" time="10"/></testsuite><testsuite>'
+                                      '<testcase classname="B" name="shared" time="6"/>'
+                                      '<testcase classname="B" name="right" time="10"/></testsuite></testsuites>')
+        rank = survey["cumulative_leaders"]
+        combined = rank(root, "test-name")
+        self.assertEqual((combined["maximumSeconds"], combined["leaders"]),
+                         ("12", [{"label": ("shared",), "cases": 2}]))
+        self.assertEqual(rank(root, "test")["overallRanking"], "tied")
+        del root[0][0].attrib["classname"]
+        self.assertEqual(rank(root, "test-name"), combined)
+        self.assertEqual(rank(root, "test")["overallRanking"], "unknown")
+        del root[0][0].attrib["name"]
+        self.assertEqual(rank(root, "test-name")["missingLabels"], 1)
+
     def test_suite_occurrences_preserve_tied_unnamed_siblings(self):
         root = ElementTree.fromstring('<testsuite name="browser"><testsuite><testcase time="3"/></testsuite>'
                                       '<testsuite><testcase time="3"/><testcase><skipped/></testcase></testsuite></testsuite>')
@@ -33,6 +124,46 @@ class TimingCoverageTest(unittest.TestCase):
             case.set("time", "0")
         self.assertEqual(select(root)["status"], "zero_total")
         self.assertEqual(select(ElementTree.fromstring("<testsuite/>"))["status"], "no_cases")
+
+    def test_top_cases_uses_exact_cutoff_and_preserves_original_indexes(self):
+        root = ElementTree.fromstring('<testsuites><testsuite><testcase time=".30"/>'
+                                      '<testcase><skipped/></testcase><testcase time=".4"/></testsuite>'
+                                      '<testsuite><testcase time="3e-1"/><testcase time="0"/></testsuite></testsuites>')
+        rank = survey["ranked_cases"]
+        self.assertEqual(rank(root, top=2)["status"], "unknown")
+        rows = rank(root, exclude_skipped=True, top=2)["cases"]
+        self.assertEqual([(r["suiteIndex"], r["caseIndex"]) for r in rows], [(1, 3), (1, 1), (2, 1)])
+        self.assertEqual(len(rank(root, True, 10)["cases"]), 4)
+        zeros = ElementTree.fromstring('<testsuite><testcase time="0"/><testcase time="0"/></testsuite>')
+        self.assertEqual(len(rank(zeros, top=1)["cases"]), 2)
+        self.assertEqual(rank(ElementTree.fromstring("<testsuite/>"), top=1)["status"], "no_cases")
+
+    def test_cutoff_range_keeps_incomplete_case_ranking_unknown(self):
+        root = ElementTree.fromstring('<testsuite><testcase time="3"/><testcase time="1.5"/>'
+                                      '<testcase time="bad"><skipped/></testcase></testsuite>')
+        rank = survey["ranked_cases"]
+        second = rank(root, top=2, cutoff_bounds=True)
+        self.assertEqual((second["status"], second["cases"]), ("unknown", []))
+        self.assertEqual(second["cutoffBounds"], dict(status="bounded", lowerSeconds="1.5", upperSeconds="3"))
+        self.assertEqual(rank(root, True, 2, True)["cutoffBounds"]["upperSeconds"], "1.5")
+        self.assertEqual(rank(root, top=1, cutoff_bounds=True)["cutoffBounds"],
+                         dict(status="unbounded_above", lowerSeconds="3", upperSeconds=None))
+        self.assertEqual(rank(root, top=3, cutoff_bounds=True)["cutoffBounds"]["lowerSeconds"], "0")
+        self.assertEqual(rank(root, top=4, cutoff_bounds=True)["cutoffBounds"], {"status": "fewer_than_requested"})
+        ElementTree.SubElement(root, "testcase")
+        self.assertEqual(rank(root, top=2, cutoff_bounds=True)["cutoffBounds"]["status"], "unbounded_above")
+        ElementTree.SubElement(ElementTree.SubElement(root, "wrapper"), "testcase")
+        self.assertEqual(rank(root, top=2, cutoff_bounds=True)["cutoffBounds"], {"status": "unknown_layout"})
+
+    def test_timing_gaps_keep_original_occurrences_and_invalid_tokens(self):
+        root = ElementTree.fromstring('<testsuite><testcase time="0"/><testcase name="x"><skipped/></testcase>'
+                                      '<testsuite><testcase name="x" time=" "/><testcase name="x" time="-1"/>'
+                                      '</testsuite><wrapper><testcase/></wrapper></testsuite>')
+        report = slowest(root, timing_gaps=True)
+        rows = [(g["suiteIndex"], g["caseIndex"], g["time"], g["reason"]) for g in report["timingGaps"]]
+        self.assertEqual(rows, [(1, 2, None, "missing"), (2, 1, " ", "invalid"), (2, 2, "-1", "invalid")])
+        self.assertEqual(report["outsideSuiteLayout"], 1)
+        self.assertEqual(slowest(root, True, timing_gaps=True)["timingGaps"], report["timingGaps"][1:])
 
     def test_cumulative_ties_and_incomplete_groups(self):
         root = ElementTree.fromstring('<testsuites><testsuite name="A"><testcase time=".1"/><testcase time=".2"/>'

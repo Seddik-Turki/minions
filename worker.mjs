@@ -1,3 +1,4 @@
+import {logFixtureSeed, seededLogReviews, seededLogVerdicts} from './probe-fixture.mjs';
 import {isUtf8} from 'node:buffer';
 import {readableDocumentPath} from './public-docs.mjs';
 import {ambiguousJsonField,findJsonRecords,jsonKeyPage,readJsonPointer,validJsonPointer} from './json-pointer.mjs';
@@ -8,7 +9,7 @@ import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {promisify,stripVTControlCharacters} from 'node:util';
-import {discoverOpenRouter,openRouterFreeModelId as freeModelId} from './discovery.mjs';
+import {discoverOpenRouter,localSetupInvocation,openRouterFreeModelId as freeModelId} from './discovery.mjs';
 import {runCodexWorker} from './bin/codex-account.mjs';
 import {runAccountWorker, antigravityBinary} from './bin/antigravity-worker.mjs';
 import {ollamaBase} from './ollama.mjs';
@@ -105,16 +106,23 @@ async function refreshLocalRoutes(ids = localRuntimeIds, force = false) {
 const toolProbes = new Map();
 const toolProbeKey = route => route.platform+'|'+route.model;
 const needsToolProbe = route => isLocalRuntime(route.platform) && route.platform!=='ollama';
-const toolProbeState = route => toolProbes.has(toolProbeKey(route)) ? 'passed' : 'pending';
+const toolProbeState = route => toolProbes.get(toolProbeKey(route)) === true ? 'passed' : 'pending';
 function ensureToolProbe(route, signal) {
   const key=toolProbeKey(route);
   let probe=toolProbes.get(key);
   if(!probe) {
-    probe=probeToolUse(route.platform,route.model,signal).then(()=>true);
+    // The runtime probe has its own timeout. One caller cancelling must not cancel it for other callers.
+    probe=probeToolUse(route.platform,route.model).then(()=>{ toolProbes.set(key,true); });
     toolProbes.set(key,probe);
     probe.catch(()=>{ if(toolProbes.get(key)===probe) toolProbes.delete(key); });
   }
-  return probe;
+  if (!signal || probe === true) return probe;
+  signal.throwIfAborted();
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>reject(signal.reason);
+    signal.addEventListener('abort',cancel,{once:true});
+    probe.then(resolve,reject).finally(()=>signal.removeEventListener('abort',cancel));
+  });
 }
 // A route whose probe failed is taken out of service; refreshLocalRoutes may register it again after 30 seconds.
 function withdrawLocalRoute(route, message) {
@@ -246,7 +254,7 @@ export function verifiedMissionAnswer(answer,code) {
   return hasProbeMarker(answer,code) && /(?:^|[\s(`"'*\[【])mission\.txt:2(?=$|[\s)`"'*\]】,;!?]|\.(?=\s|$))/u.test(answer);
 }
 
-export function probeVerificationFailure(result,code) {
+export function probeVerificationFailure(result,code,{exactAnswer=false}={}) {
   const last=Array.isArray(result.attempts) && result.attempts.at(-1);
   if(result.status!=='completed') return 'probe_incomplete';
   const {provider,model}=result.served??{};
@@ -258,6 +266,7 @@ export function probeVerificationFailure(result,code) {
   const tools=Array.isArray(last.tools) ? last.tools : [];
   if(last.unexpectedTools || tools.some(tool=>!reads.includes(tool) && !auxiliary.includes(tool))) return 'probe_unexpected_tool';
   if(!tools.some(tool=>reads.includes(tool))) return 'probe_read_missing';
+  if(exactAnswer) return result.answer?.trim()===code ? null : 'probe_answer_mismatch';
   return hasProbeMarker(result.answer,code) ? null : 'probe_marker_mismatch';
 }
 
@@ -382,15 +391,28 @@ export async function catalog(routeList=routes,entries) {
       const completed=recent.filter(servedAttempt);
       const timed=completed.filter(e=>Number.isFinite(e.elapsedMs) && e.elapsedMs>=0);
       const latestReviews=new Map();
+      const logSeeds=kind==='terminal' ? seededLogVerdicts(reviewHistory) : null;
       for(const review of reviewHistory) {
         if(review.taskKind!==kind) continue;
         const key=turnKey(review);
         latestReviews.delete(key);
-        latestReviews.set(key,review.verdict);
+        latestReviews.set(key,review);
       }
-      const reviews=[...latestReviews.values()].slice(-20);
+      const turns=[...latestReviews.values()];
+      const bySeed=kind==='terminal' ? seededLogReviews(turns) : null;
+      const coverageSeeds=kind==='terminal' ? seededLogReviews(turns,'search_coverage') : null;
+      const independent=bySeed?.size || coverageSeeds?.size ? turns.filter(review=>{
+        const coverage=review.probe?.check==='search_coverage';
+        const seed=logFixtureSeed(review,coverage ? 'search_coverage' : 'unrecovered_job');
+        return seed===undefined || (coverage ? coverageSeeds : bySeed).get(seed)===review;
+      }) : turns;
+      const reviews=independent.slice(-20).map(review=>review.verdict);
       performance[kind]={attempts:recent.length, completed:completed.length,
         reviewed:reviews.length,accepted:reviews.filter(v=>v==='accepted').length,
+        ...(logSeeds?.size ? {seededLogFixtures:{tested:logSeeds.size,
+          accepted:[...logSeeds.values()].filter(verdict=>verdict==='accepted').length}} : {}),
+        ...(coverageSeeds?.size ? {seededCoverageFixtures:{tested:coverageSeeds.size,
+          accepted:[...coverageSeeds.values()].filter(review=>review.verdict==='accepted').length}} : {}),
         timedCompletions:timed.length,
         meanSuccessMs:timed.length?Math.round(timed.reduce((total,e)=>total+e.elapsedMs,0)/timed.length):null};
     }
@@ -511,12 +533,16 @@ export async function modelRoster({compact=false}={}, snapshot) {
   const heading=enabled.some(route=>route.cooldownUntil>now)?'Free models: ':'Free models now: ';
   return heading+enabled.map(route=>{
     const card=route.card??{};
-    const fit=route.fits?.length?', best for '+route.fits.join('/'):'';
+    const fit=route.fits?.length?', suggested for '+route.fits.join('/'):'';
+    const reviewed=Object.entries(route.performance??{})
+      .filter(([,stats])=>stats.reviewed>0)
+      .map(([kind,stats])=>`${kind} ${stats.accepted}/${stats.reviewed}`);
+    const evidence=reviewed.length?', recent answers accepted: '+reviewed.join(', '):'';
     const vision=route.effectiveCapabilities.includes('vision')?', vision':'';
-    return `${route.id} = ${card.name??route.model} (${route.cooldownUntil>now?'cooldown, ':''}${card.speed??'?'}${vision}${fit}): ${card.summary??''}`.trim();
+    return `${route.id} = ${card.name??route.model} (${route.cooldownUntil>now?'cooldown, ':''}${card.speed??'?'}${vision}${fit}${evidence}): ${card.summary??''}`.trim();
   }).join(' | ');
 }
-export async function reviewAnswer({delegationId,turn,verdict}) {
+export async function reviewAnswer({delegationId,turn,verdict}, probe) {
   if(typeof delegationId!=='string' || !Number.isSafeInteger(turn) || turn<1 || !['accepted','incorrect'].includes(verdict)) throw Error('Expected a delegation ID, a positive turn and an accepted or incorrect verdict');
   const history=(await observations(workerHistoryPath)).filter(e=>e.delegationId===delegationId && (e.turn??1)===turn);
   const receipt=history.findLast(e=>servedAttempt(e) && e.taskKind);
@@ -525,7 +551,7 @@ export async function reviewAnswer({delegationId,turn,verdict}) {
   if(!route) throw Error('No completed worker receipt for this delegation and turn');
   const taskKind=receipt.tools?.includes('propose_line_edit')?'edit':receipt.taskKind;
   const previous=history.findLast(e=>e.kind==='answer_review' && sameProvider(e,route) && e.route===route.profile && e.model===route.model);
-  if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict});
+  if(previous?.verdict!==verdict) await record(route,{kind:'answer_review',delegationId,turn,taskKind,verdict,...(probe ? {probe} : {})});
   return {delegationId,turn,provider:route.platform,route:route.profile,model:route.model,taskKind,verdict};
 }
 export async function resetCooldown(routeId) {
@@ -1648,7 +1674,9 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     for(const call of m.tool_calls.slice(0,8)){
       let result, args;
       try {
-        args=JSON.parse(call.function.arguments);
+        const suppliedArgs=call.function.arguments;
+        args=isLocalRuntime(route.platform) && suppliedArgs !== null && typeof suppliedArgs === 'object' && !Array.isArray(suppliedArgs)
+          ? {...suppliedArgs} : JSON.parse(suppliedArgs);
         if(call.function.name==='propose_line_edit' && input.editFiles) {
           const {file,before,after}=args;
           const line=typeof args.line==='string' && /^[1-9]\d*$/.test(args.line)?Number(args.line):args.line;
@@ -1894,7 +1922,15 @@ async function runDelegation({task,files=[],images=[],publicDocs=[],terminalOutp
   let routeList=routes;
   if(catalogModel) {
     const unavailable=reason=>({delegationId,name,onlyRoute,status:'unavailable',reason,attempts});
-    if(!process.env.SIDEKICK_OPENROUTER_FREE_KEY) return unavailable('Set SIDEKICK_OPENROUTER_FREE_KEY to use a catalog model directly');
+    if (!process.env.SIDEKICK_OPENROUTER_FREE_KEY) {
+      return {
+        ...unavailable('OpenRouter authorization is required. Use the browser login to connect your account, then retry this model.'),
+        reasonCode:'openrouter_authorization_required',
+        parentAction:'For this OpenRouter model, offer the private browser login in localInvocation. After the user authorizes the account, retry the same model.',
+        setupResource:'sidekick://providers/setup/openrouter',
+        localInvocation:localSetupInvocation('free-sidekick keys login openrouter')
+      };
+    }
     let discovered;
     try {discovered=await discoverOpenRouter(onlyRoute,signal);}
     catch(error) {signal?.throwIfAborted();return unavailable(error.message);}

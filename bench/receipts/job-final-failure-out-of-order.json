@@ -1,0 +1,44 @@
+{
+  "task": "Read the synthetic merged log. For each job the greatest attempt number determines the final outcome. Return only the job ID that ended failed and cite the row for that final failed attempt as terminal:N.",
+  "terminalOutput": "job J17 attempt 2 succeeded\njob J42 attempt 2 failed\njob J42 attempt 1 failed\njob J17 attempt 1 failed\nbatch closed",
+  "delegationId": "a4ef9511-44d9-460b-b927-82f140a94ad2",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "J42 (terminal:2)",
+  "attempts": [
+    {
+      "delegationId": "a4ef9511-44d9-460b-b927-82f140a94ad2",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 769,
+      "outputTokens": 256,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1071
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "delegationId": "a4ef9511-44d9-460b-b927-82f140a94ad2",
+    "turn": 1,
+    "model": "openai/gpt-oss-120b",
+    "taskKind": "terminal",
+    "verdict": "accepted"
+  }
+}

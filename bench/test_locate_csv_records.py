@@ -15,6 +15,24 @@ locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_group_without_match_has_no_witness(self):
+        data = "id,site,delay,dep\na,X,1,0\nb,Y,,\nc,X,,1\nd,Z,,\n"
+        result = locate(io.StringIO(data), "delay", "", "id", None, group_by=["site"],
+                        where_present=["dep"], include_empty_groups=True)
+        self.assertEqual((result["groups"], result["matches"], result["omittedGroups"]), (3, 1, 0))
+        self.assertEqual([r["records"] for r in result["items"]], [2, 1, 1])
+        self.assertEqual(sum(r["records"] for r in result["items"]), result["records"])
+        self.assertEqual([(r["values"]["site"], r["id"], r["firstLine"], r["lastLine"], r["count"])
+                          for r in result["items"]],
+                         [("X", "c", 4, 4, 1), ("Y", None, None, None, 0), ("Z", None, None, None, 0)])
+
+    def test_where_present_requires_each_nonempty_field(self):
+        data = "id,delay,dep,site\na,,0,X\nb,,,X\nc,, ,X\nd,,1,\ne,1,1,X\n"
+        result = locate(io.StringIO(data), "delay", "", "id", 10, where_present=["dep", "site"])
+        self.assertEqual([item["id"] for item in result["items"]], ["a", "c"])
+        with self.assertRaisesRegex(ValueError, "unknown"):
+            locate(io.StringIO(data), "delay", "", None, 0, where_present=["unknown"])
+
     def test_omission_gate_preserves_both_report_formats(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rows.csv"
@@ -106,10 +124,85 @@ class RecordSpanTest(unittest.TestCase):
         chunks = plan("AABBC")["chunks"]
         self.assertEqual([(c["firstLine"], c["lastLine"], c["records"]) for c in chunks],
                          [(2, 3, 2), (4, 6, 3)])
-        with self.assertRaisesRegex(ValueError, "Nonconsecutive"):
+        with self.assertRaisesRegex(ValueError, "group at line 4; first run starts at line 2") as error:
             plan("ABA")
-        with self.assertRaisesRegex(ValueError, "exceeds 3"):
+        self.assertIn("(key 'A')", str(error.exception))
+        with self.assertRaisesRegex(ValueError, "exceeds 3") as error:
             plan("AAAA")
+        self.assertIn("ending on line 5 (key 'A')", str(error.exception))
+        multiline = 'g,h,note\nx,y,first\n\nx,y,"two\nlines"\n'
+        with self.assertRaises(ValueError) as error:
+            module["plan_chunks"](io.StringIO(multiline), 1, group_field=["g", "h"])
+        self.assertIn("ending on line 5 (key ('x', 'y'))", str(error.exception))
+
+    def test_require_one_match_counts_records_before_grouping_or_limiting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "records.csv"
+            src.write_text("id,site\na,X\na,X\nb,X\n", encoding="utf8")
+            script = Path(__file__).with_name("locate-csv-records.py")
+            for key, expected in (("a", 3), ("b", 0), ("absent", 3)):
+                for options in (["--limit", "0"], ["--group-by", "site", "--id-field", "id", "--json-lines"]):
+                    cmd = [sys.executable, str(script), str(src), "--field", "id", "--equals", key, *options]
+                    plain = subprocess.check_output(cmd)
+                    gated = subprocess.run(cmd + ["--require-one-match"], capture_output=True)
+                    self.assertEqual(gated.returncode, expected)
+                    self.assertEqual(gated.stdout, plain)
+                    self.assertEqual(gated.stderr, b"")
+
+    def test_union_selects_each_row_once_before_shared_filters(self):
+        text = ("id,a,b,site,note\n1,x,y,A,ok\n2,x,z,A,ok\n3,w,y,A,ok\n"
+                "4,x,y,B,ok\n5,w,y,A,\n6,w,z,A,ok\n")
+        result = module["locate"](io.StringIO(text), "a", "x", "id", 10,
+                                  or_equals=[("b", "y"), ("a", "x")],
+                                  where_equals=[("site", "A")], where_present=["note"])
+        self.assertEqual(result["matches"], 3)
+        self.assertEqual([r["id"] for r in result["items"]], ["1", "2", "3"])
+
+    def test_match_ranges_minimize_reads_then_lines(self):
+        plan = module["match_ranges"]
+        items = [{"firstLine": a, "lastLine": b} for a, b in [(2, 3), (5, 5), (6, 7)]]
+        self.assertEqual(plan(items, 4), [
+            {"firstLine": 2, "lastLine": 3, "matches": 1},
+            {"firstLine": 5, "lastLine": 7, "matches": 2},
+        ])
+        self.assertEqual(plan([], 4), [])
+        with self.assertRaisesRegex(ValueError, "lines 2-3 exceeds 1"):
+            plan(items, 1)
+
+    def test_match_ranges_against_all_partitions(self):
+        from itertools import product
+
+        for widths in product((1, 2), repeat=4):
+            for gaps in product((0, 1, 3), repeat=3):
+                items = []
+                first = 2
+                for width, gap in zip(widths, (*gaps, 0)):
+                    items.append({"firstLine": first, "lastLine": first + width - 1})
+                    first += width + gap
+                for cap in range(max(widths), 9):
+                    candidates = []
+                    for cuts in product((False, True), repeat=3):
+                        starts = [0] + [i for i, cut in enumerate(cuts, 1) if cut]
+                        lengths = [items[j-1]["lastLine"] - items[i]["firstLine"] + 1
+                                   for i, j in zip(starts, starts[1:] + [4])]
+                        if max(lengths) <= cap:
+                            candidates.append((len(lengths), sum(lengths)))
+                    ranges = module["match_ranges"](items, cap)
+                    lengths = [r["lastLine"] - r["firstLine"] + 1 for r in ranges]
+                    self.assertEqual((len(ranges), sum(lengths)), min(candidates))
+                    self.assertLessEqual(max(lengths), cap)
+                    offset = 0
+                    for r in ranges:
+                        batch = items[offset:offset + r["matches"]]
+                        self.assertEqual(r["firstLine"], batch[0]["firstLine"])
+                        self.assertEqual(r["lastLine"], batch[-1]["lastLine"])
+                        offset += len(batch)
+                    self.assertEqual(offset, len(items))
+                    for setup in (0, 1, 5):
+                        ranges = module["match_ranges"](items, cap, setup)
+                        lines = sum(r["lastLine"] - r["firstLine"] + 1 for r in ranges)
+                        expected = min((n * setup + total, n) for n, total in candidates)
+                        self.assertEqual((len(ranges) * setup + lines, len(ranges)), expected)
 
     def test_composite_group_keys_preserve_field_boundaries(self):
         text = "a,b\nx,y|z\nx,y|z\nx|y,z\nx|y,z\n"
@@ -117,8 +210,9 @@ class RecordSpanTest(unittest.TestCase):
         plan = module["plan_chunks"]
         result = plan(io.StringIO(text), 3, group_field=groups)
         self.assertEqual([chunk["records"] for chunk in result["chunks"]], [2, 2])
-        with self.assertRaisesRegex(ValueError, "Nonconsecutive"):
+        with self.assertRaisesRegex(ValueError, "group at line 6; first run starts at line 2") as error:
             plan(io.StringIO(text + "x,y|z\n"), 3, group_field=groups)
+        self.assertIn("(key ('x', 'y|z'))", str(error.exception))
         with self.assertRaisesRegex(ValueError, "exactly one header"):
             plan(io.StringIO(text), 3, group_field=["a", "missing"])
 

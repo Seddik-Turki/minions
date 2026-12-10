@@ -4,6 +4,7 @@ import csv
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from hashlib import file_digest
 from io import TextIOWrapper
 from itertools import zip_longest
@@ -13,22 +14,61 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 
-def records(archive, name, required=()):
+def records(archive, name, required=(), *, one_of=(), with_lines=False):
+    if archive.namelist().count(name) > 1:
+        raise ValueError(f"repeated ZIP member {name}")
     with archive.open(name) as stream, TextIOWrapper(stream, encoding="utf-8-sig", newline="") as text:
-        reader = csv.DictReader(text, strict=bool(required))
-        if not required:
-            yield from reader
+        if not required and not one_of and not with_lines:
+            yield from csv.DictReader(text)
             return
-        header = reader.fieldnames or []
+        reader = csv.reader(text, strict=True)
+        header = next(reader, [])
         for field in required:
             if field not in header:
                 raise ValueError(f"{name} is missing column {field}")
+        if one_of and not any(field in header for field in one_of):
+            raise ValueError(f"{name} needs a location column: {', '.join(one_of)}")
         if len(set(header)) != len(header):
             raise ValueError(f"{name} has duplicate column names")
         for row in reader:
-            if None in row or None in row.values():
+            if not row:
+                continue
+            if len(row) != len(header):
                 raise ValueError(f"{name}:{reader.line_num}: row width differs from header")
-            yield row
+            record = dict(zip(header, row))
+            yield (reader.line_num, record) if with_lines else record
+
+
+def coordinate(value, bound, field, places=None):
+    try:
+        number = Decimal(value)
+    except InvalidOperation:
+        number = None
+    if number is None or not number.is_finite() or not -bound <= number <= bound:
+        raise ValueError(f"Invalid {field}: {value!r}")
+    if places is not None and number.as_tuple().exponent < -places:
+        with localcontext() as context:
+            context.prec = max(context.prec, places + 4)
+            number = number.quantize(Decimal((0, (1,), -places)), rounding=ROUND_HALF_UP)
+    return number
+
+
+def stops_at_coordinates(path, latitude, longitude, places=None):
+    point = coordinate(latitude, 90, "latitude", places), coordinate(longitude, 180, "longitude", places)
+    stops = []
+    with ZipFile(path) as archive:
+        for row in records(archive, "stops.txt", ("stop_id", "stop_name", "stop_lat", "stop_lon")):
+            if row.get("location_type", "") not in ("", "0") or not row["stop_lat"] or not row["stop_lon"]:
+                continue
+            position = (coordinate(row["stop_lat"], 90, f"{row['stop_id']} latitude", places),
+                        coordinate(row["stop_lon"], 180, f"{row['stop_id']} longitude", places))
+            if position == point:
+                stops.append({"stopId": row["stop_id"], "stopName": row["stop_name"],
+                              "parentStation": row.get("parent_station", ""), "platformCode": row.get("platform_code", "")})
+    result = {"latitude": latitude, "longitude": longitude, "stops": sorted(stops, key=lambda stop: stop["stopId"])}
+    if places is not None:
+        result["coordinateDecimals"] = places
+    return result
 
 
 def declared_coverage(archive, previous, current):
@@ -94,42 +134,44 @@ def active_services(archive, day):
     return active
 
 
-def accessibility_shortlist(path, day, limit):
-    with ZipFile(path) as archive:
-        if declared_coverage(archive, day, day)["status"] == "outside":
-            raise ValueError("service date outside declared coverage")
-        active = active_services(archive, day)
-        trip_active = {}
-        for row in records(archive, "trips.txt", ("trip_id", "service_id")):
-            trip = row["trip_id"]
-            if not trip:
-                raise ValueError("trips.txt: empty trip_id")
-            if trip in trip_active:
-                raise ValueError(f"trips.txt: duplicate trip_id {trip!r}")
-            if not row["service_id"]:
-                raise ValueError(f"trips.txt: empty service_id for trip {trip!r}")
-            trip_active[trip] = row["service_id"] in active
-        stops = {}
-        for r in records(archive, "stops.txt", ("stop_id",)):
-            sid = r["stop_id"]
-            if not sid or sid in stops:
-                raise ValueError(f"empty or duplicate stop_id {sid!r}")
-            stops[sid] = r
-        visits = Counter()
-        for r in records(archive, "stop_times.txt", ("trip_id",)):
-            sid = r.get("stop_id")
-            trip = r["trip_id"]
-            if trip not in trip_active:
-                raise ValueError(f"stop_times.txt: unknown trip_id {trip!r}")
-            if not trip_active[trip] or not sid or r.get("start_pickup_drop_off_window"):
-                continue
-            pickup = r.get("pickup_type") or "0"
-            if pickup not in ("0", "1", "2", "3"):
-                raise ValueError(f"invalid pickup_type {pickup!r}")
-            if pickup == "0":
-                visits[sid] += 1
-    unknown = {}
-    for sid, count in visits.items():
+def accessibility_visits(archive, active):
+    trip_services = {}
+    for row in records(archive, "trips.txt", ("trip_id", "service_id")):
+        trip = row["trip_id"]
+        if not trip:
+            raise ValueError("trips.txt: empty trip_id")
+        if trip in trip_services:
+            raise ValueError(f"trips.txt: duplicate trip_id {trip!r}")
+        if not row["service_id"]:
+            raise ValueError(f"trips.txt: empty service_id for trip {trip!r}")
+        trip_services[trip] = row["service_id"]
+    stops = {}
+    for r in records(archive, "stops.txt", ("stop_id",)):
+        sid = r["stop_id"]
+        if not sid or sid in stops:
+            raise ValueError(f"empty or duplicate stop_id {sid!r}")
+        stops[sid] = r
+    visits = defaultdict(Counter)
+    locations = ("stop_id", "location_group_id", "location_id")
+    for r in records(archive, "stop_times.txt", ("trip_id",), one_of=locations):
+        sid = r.get("stop_id")
+        trip = r["trip_id"]
+        if trip not in trip_services:
+            raise ValueError(f"stop_times.txt: unknown trip_id {trip!r}")
+        if trip_services[trip] not in active:
+            continue
+        group, zone = r.get("location_group_id"), r.get("location_id")
+        if bool(sid) + bool(group) + bool(zone) != 1:
+            raise ValueError(f"stop_times.txt: trip {trip!r} needs exactly one populated location field")
+        if not sid or r.get("start_pickup_drop_off_window") or r.get("end_pickup_drop_off_window"):
+            continue
+        pickup = r.get("pickup_type") or "0"
+        if pickup not in ("0", "1", "2", "3"):
+            raise ValueError(f"invalid pickup_type {pickup!r}")
+        if pickup == "0":
+            visits[trip_services[trip]][sid] += 1
+    unknown = set()
+    for sid in {sid for counts in visits.values() for sid in counts}:
         current = sid
         seen = set()
         while current:
@@ -144,12 +186,53 @@ def accessibility_shortlist(path, day, limit):
                 break
             current = stop.get("parent_station")
         else:
-            unknown[sid] = count
+            unknown.add(sid)
+    return stops, visits, unknown
+
+
+def accessibility_calendar(archive, first, last):
+    if last < first:
+        raise ValueError("end date precedes start date")
+    if declared_coverage(archive, first, last)["status"] == "outside":
+        raise ValueError("service date outside declared coverage")
+    for offset in range((last - first).days + 1):
+        day = first + timedelta(days=offset)
+        yield day, active_services(archive, day)
+
+
+def accessibility_profiles(path, first, last):
+    with ZipFile(path) as archive:
+        active_by_day = dict(accessibility_calendar(archive, first, last))
+        active = set().union(*active_by_day.values())
+        _, by_service, unknown = accessibility_visits(archive, active)
+    profiles = defaultdict(list)
+    for day, services in active_by_day.items():
+        counts = Counter()
+        for service in services:
+            counts.update(by_service.get(service, {}))
+        profile = tuple(sorted((sid, n) for sid, n in counts.items() if sid in unknown))
+        profiles[profile].append(day.isoformat())
+    return [{"serviceDates": days, "stopCounts": profile} for profile, days in profiles.items()]
+
+
+def accessibility_shortlist(path, day, limit, through=None):
+    with ZipFile(path) as archive:
+        service_days = Counter()
+        for _, services in accessibility_calendar(archive, day, through or day):
+            service_days.update(services)
+        stops, by_service, unknown_ids = accessibility_visits(archive, service_days)
+    visits = Counter()
+    for service, counts in by_service.items():
+        for sid, pickups in counts.items():
+            visits[sid] += pickups * service_days[service]
+    unknown = {sid: visits[sid] for sid in unknown_ids}
     ordered = sorted(unknown, key=lambda sid: (-unknown[sid], sid))
     ranked = ordered[:limit]
     cutoff = unknown[ranked[-1]] if ranked else None
     omitted_at_cutoff = sum(unknown[sid] == cutoff for sid in ordered[limit:])
-    return {"serviceDate": day.isoformat(), "regularPickupRows": sum(visits.values()),
+    period = {"serviceDate": day.isoformat()} if through is None else {
+        "startDate": day.isoformat(), "endDate": through.isoformat(), "serviceDays": (through - day).days + 1}
+    return {**period, "regularPickupRows": sum(visits.values()),
             "unknownStops": len(unknown), "unknownPickupRows": sum(unknown.values()),
             "selectedPickupRows": sum(unknown[sid] for sid in ranked),
             "cutoffPickupRows": cutoff, "omittedAtCutoff": omitted_at_cutoff,
@@ -204,24 +287,26 @@ def read_trip_visits(path, *trip_ids, include_windows=False):
     visits = {trip: {} for trip in trip_ids}
     required = ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time")
     with ZipFile(path) as archive:
-        for row in records(archive, "stop_times.txt", required):
+        for line, row in records(archive, "stop_times.txt", required, with_lines=True):
             trip = row["trip_id"]
             if trip not in visits:
                 continue
             sequence = stop_sequence(row)
             if sequence in visits[trip]:
-                raise ValueError(f"repeated stop_sequence {sequence} for trip {trip}")
+                first_line, _ = visits[trip][sequence]
+                raise ValueError(f"stop_times.txt:{line}: repeated stop_sequence {sequence} for trip {trip}; "
+                                 f"first record ends at stop_times.txt:{first_line}")
             visit = {field: row[field] for field in ("stop_id", "arrival_time", "departure_time")}
             for field in ("pickup_type", "drop_off_type"):
                 visit[field] = row.get(field) or "0"
             if include_windows:
                 visit["hasWindow"] = bool(row.get("start_pickup_drop_off_window") or row.get("end_pickup_drop_off_window"))
-            visits[trip][sequence] = visit
+            visits[trip][sequence] = (line, visit)
 
     for trip, rows in visits.items():
         if not rows:
             raise ValueError(f"no stop times for trip {trip!r}")
-    return {trip: sorted(rows.items()) for trip, rows in visits.items()}
+    return {trip: [(sequence, rows[sequence][1]) for sequence in sorted(rows)] for trip, rows in visits.items()}
 
 
 def direct_ride(path, trip, origin, destination, *, service_date=None, via=None):
@@ -262,6 +347,61 @@ def ride_witness(visits, origin, destination, via=None):
         if row["stop_id"] == origin and row["pickup_type"] == "0" and boarding is None:
             boarding = seq
     return None
+
+
+def shared_places(path, left, right, day, *, regular_handoff=False):
+    if not left.strip() or not right.strip() or left == right:
+        raise ValueError("Supply two distinct nonblank route IDs")
+    by_route = {left: {}, right: {}}
+    visited = {left: set(), right: set()}
+    with ZipFile(path) as archive:
+        if declared_coverage(archive, day, day)["status"] == "outside":
+            raise ValueError("Service date is outside the declared feed coverage")
+        routes = {row["route_id"] for row in records(archive, "routes.txt", ("route_id",))}
+        for route in by_route:
+            if route not in routes:
+                raise ValueError(f"Unknown route ID {route!r}")
+        active = active_services(archive, day)
+        selected = {}
+        for row in records(archive, "trips.txt", ("trip_id", "route_id", "service_id")):
+            if row["route_id"] in by_route and row["service_id"] in active:
+                trip = row["trip_id"]
+                if not trip or trip in selected:
+                    raise ValueError(f"Empty or repeated selected trip ID {trip!r}")
+                selected[trip] = row["route_id"]
+        parents = {}
+        for row in records(archive, "stops.txt", ("stop_id",)):
+            stop = row["stop_id"]
+            if not stop or stop in parents:
+                raise ValueError(f"Empty or repeated stop ID {stop!r}")
+            parents[stop] = row.get("parent_station") or stop
+        for row in records(archive, "stop_times.txt", ("trip_id", "stop_id")):
+            route = selected.get(row["trip_id"])
+            if route is None:
+                continue
+            stop = row["stop_id"]
+            if stop not in parents or parents[stop] not in parents:
+                raise ValueError(f"Unknown stop or parent for scheduled stop {stop!r}")
+            place = parents[stop]
+            visited[route].add(place)
+            if regular_handoff:
+                field = "drop_off_type" if route == left else "pickup_type"
+                code = row.get(field) or "0"
+                if code not in ("0", "1", "2", "3"):
+                    raise ValueError(f"Invalid {field} {code!r} for stop {stop!r}")
+                if code != "0":
+                    continue
+            by_route[route].setdefault(place, set()).add(stop)
+    trip_counts = Counter(selected.values())
+    common = sorted(by_route[left].keys() & by_route[right].keys())
+    result = {"routeIds": [left, right], "serviceDate": day.isoformat(),
+            "routeCoverage": {r: {"scheduledTrips": trip_counts[r], "visitedPlaces": len(visited[r])}
+                              for r in by_route},
+            "sharedPlaces": [{"placeId": p, "stopIdsByRoute": {r: sorted(by_route[r][p]) for r in by_route}}
+                             for p in common]}
+    if regular_handoff:
+        result["regularHandoff"] = {"dropOffRoute": left, "pickupRoute": right}
+    return result
 
 
 def route_ride(path, route, direction, origin, destination, day, *, via=None, endpoint_counts=False):
@@ -616,13 +756,19 @@ def route_stops(path, route, direction, name, *, drop_off_examples=False, servic
     return result
 
 
-def stop_visits(path, trip_id, stop_id, *, headsigns=False):
+def stop_visits(path, trip_id, stop_id, *, headsigns=False, departure=None):
     visits = []
+    required = ("trip_id", "stop_id", "stop_sequence")
+    if departure is not None:
+        required += ("departure_time",)
     with ZipFile(path) as archive:
-        for row in records(archive, "stop_times.txt", ("trip_id", "stop_id", "stop_sequence")):
+        for row in records(archive, "stop_times.txt", required):
             if row["trip_id"] != trip_id or row["stop_id"] != stop_id:
                 continue
-            visits.append(dict(stopSequence=stop_sequence(row), arrivalTime=row.get("arrival_time") or None,
+            sequence = stop_sequence(row)
+            if departure is not None and row["departure_time"] != departure:
+                continue
+            visits.append(dict(stopSequence=sequence, arrivalTime=row.get("arrival_time") or None,
                                departureTime=row.get("departure_time") or None,
                                timepoint=row.get("timepoint") or None,
                                pickupType=row.get("pickup_type") or None,
@@ -733,6 +879,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--accessibility-profiles", nargs=2, type=date.fromisoformat, metavar=("START", "END"),
+                      help="Group service dates with identical unknown-boarding stop pickup counts (inclusive)")
+    parser.add_argument("--through", type=date.fromisoformat, metavar="END",
+                        help="With --accessibility-shortlist, total pickups from --service-date through END inclusive")
     mode.add_argument("--accessibility-shortlist", type=int, metavar="N",
                       help="Rank stops with unknown wheelchair boarding by regular fixed-stop pickup rows")
     mode.add_argument("--trip-transfers", nargs=2, metavar=("FROM_TRIP_ID", "TO_TRIP_ID"),
@@ -746,6 +896,8 @@ if __name__ == "__main__":
                         help="case-fold route-stop names and retain only letters and digits, returning each original spelling")
     mode.add_argument("--route-stop-code", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_CODE"),
                       help="look up scheduled stops by exact rider-facing stop_code")
+    mode.add_argument("--stops-at-coordinates", nargs=2, metavar=("LATITUDE", "LONGITUDE"),
+                      help="list boarding stop IDs at an exact numeric coordinate pair")
     mode.add_argument("--route-stops", nargs=3, metavar=("ROUTE_ID", "DIRECTION_ID", "STOP_NAME"),
                       help="List scheduled stop/platform IDs matching the exact name, route and direction")
     parser.add_argument("--check-clock-shift", action="store_true",
@@ -754,6 +906,10 @@ if __name__ == "__main__":
                         help="read the right trip of --compare-trip-visits from a second feed")
     parser.add_argument("--endpoint-counts", action="store_true",
                         help="with --route-ride, count trips allowing boarding, alighting, both, and both in order before any via-stop filter")
+    parser.add_argument("--regular-handoff", action="store_true",
+                        help="With --shared-places, require regular drop-off on LEFT_ROUTE and pickup on RIGHT_ROUTE")
+    mode.add_argument("--shared-places", nargs=2, metavar=("LEFT_ROUTE", "RIGHT_ROUTE"),
+                      help="Find common fixed stops or direct parent stations on --service-date")
     mode.add_argument("--route-ride", nargs=4, metavar=("ROUTE_ID", "DIRECTION_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
                       help="Find a direct-ride witness across scheduled trips on --service-date")
     mode.add_argument("--direct-ride", nargs=3, metavar=("TRIP_ID", "BOARD_STOP_ID", "ALIGHT_STOP_ID"),
@@ -763,6 +919,8 @@ if __name__ == "__main__":
     mode.add_argument("--stop-visits", nargs=2, metavar=("TRIP_ID", "STOP_ID"),
                       help="List scheduled occurrences in sequence order with raw times and pickup codes")
     mode.add_argument("--date", type=date.fromisoformat, help="Compare active previous-day 24:00 to 26:00 and same-day 00:00 to 02:00 stop records")
+    parser.add_argument("--at-departure", metavar="HH:MM:SS",
+                        help="With --stop-visits, keep all visits with this exact recorded departure clock")
     parser.add_argument("--headsigns", action="store_true",
                         help="With --stop-visits, show the stop override, trip default and effective label")
     parser.add_argument("--count-pickup-trips", action="store_true",
@@ -788,7 +946,11 @@ if __name__ == "__main__":
                         help="With --date, count distinct stops by the best pickup available in the window")
     parser.add_argument("--boarding-places", action="store_true",
                         help="With --date, group stops by direct parent station or standalone stop ID")
+    parser.add_argument("--coordinate-decimals", type=int, metavar="PLACES",
+                        help="with --stops-at-coordinates, round both points to this many decimal places, halves away from zero")
     args = parser.parse_args()
+    if args.coordinate_decimals is not None and (args.coordinate_decimals < 0 or not args.stops_at_coordinates):
+        parser.error("--coordinate-decimals requires --stops-at-coordinates and nonnegative places")
     if args.boarding_stop is not None and (args.route_name is None or not args.service_date or not args.boarding_stop.strip()):
         parser.error("--boarding-stop requires --route-name, --service-date and a nonblank stop ID")
     if args.boarding_places and not args.date:
@@ -799,6 +961,11 @@ if __name__ == "__main__":
         parser.error("--check-clock-shift requires --compare-trip-visits")
     if args.against_feed is not None and not args.compare_trip_visits:
         parser.error("--against-feed requires --compare-trip-visits")
+    if args.at_departure is not None:
+        if not args.stop_visits:
+            parser.error("--at-departure requires --stop-visits")
+        if not re.fullmatch(r"[0-9]+:[0-5][0-9]:[0-5][0-9]", args.at_departure):
+            parser.error("--at-departure requires a service-day clock such as 25:10:00")
     if args.headsigns and not args.stop_visits:
         parser.error("--headsigns requires --stop-visits")
     if (args.previous_call or args.next_call) and not args.trip_matches:
@@ -811,34 +978,49 @@ if __name__ == "__main__":
         parser.error("--arrivals requires --trip-matches")
     if args.trip_matches and not args.service_date:
         parser.error("--trip-matches requires --service-date")
+    if args.through and args.accessibility_shortlist is None:
+        parser.error("--through requires --accessibility-shortlist")
     if args.accessibility_shortlist is not None and (args.accessibility_shortlist < 1 or not args.service_date):
         parser.error("--accessibility-shortlist requires a positive N and --service-date")
     if args.via_stop is not None and (not args.via_stop.strip() or not (args.direct_ride or args.route_ride)):
         parser.error("--via-stop requires a nonblank stop ID and --direct-ride or --route-ride")
     if args.endpoint_counts and not args.route_ride:
         parser.error("--endpoint-counts requires --route-ride")
+    if args.regular_handoff and not args.shared_places:
+        parser.error("--regular-handoff requires --shared-places")
+    if args.shared_places and not args.service_date:
+        parser.error("--shared-places requires --service-date")
     if args.route_ride and not args.service_date:
         parser.error("--route-ride requires --service-date")
     route_stop_query = args.route_stops or args.route_stop_code
-    if args.service_date and not (args.route_ride or args.direct_ride or args.route_name is not None or route_stop_query or args.trip_matches or args.accessibility_shortlist):
-        parser.error("--service-date requires --route-ride, --direct-ride, --route-name, --route-stops, --route-stop-code, --trip-matches or --accessibility-shortlist")
+    if args.service_date and not (args.shared_places or args.route_ride or args.direct_ride or args.route_name is not None or route_stop_query or args.trip_matches or args.accessibility_shortlist):
+        parser.error("--service-date requires --shared-places, --route-ride, --direct-ride, --route-name, --route-stops, --route-stop-code, --trip-matches or --accessibility-shortlist")
     if args.normalize_stop_name and not args.route_stops:
         parser.error("--normalize-stop-name requires --route-stops")
     if args.count_pickup_trips and not route_stop_query:
         parser.error("--count-pickup-trips requires --route-stops or --route-stop-code")
     if args.drop_off_examples and not route_stop_query:
         parser.error("--drop-off-examples requires --route-stops or --route-stop-code")
-    if args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or route_stop_query or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride:
+    if args.stops_at_coordinates or args.accessibility_profiles or args.route_name is not None or args.accessibility_shortlist is not None or args.station_visits is not None or args.stop_visits or route_stop_query or args.trip_transfers or args.trip_matches or args.compare_trip_visits or args.direct_ride or args.route_ride or args.shared_places:
         try:
-            if args.accessibility_shortlist is not None:
+            if args.stops_at_coordinates:
+                label = "stop coordinates"
+                result = stops_at_coordinates(args.archive, *args.stops_at_coordinates, places=args.coordinate_decimals)
+            elif args.accessibility_profiles:
+                label = "accessibility profiles"
+                result = accessibility_profiles(args.archive, *args.accessibility_profiles)
+            elif args.accessibility_shortlist is not None:
                 label = "accessibility shortlist"
-                result = accessibility_shortlist(args.archive, args.service_date, args.accessibility_shortlist)
+                result = accessibility_shortlist(args.archive, args.service_date, args.accessibility_shortlist, args.through)
             elif args.route_name is not None:
                 label = "route names"
                 result = route_names(args.archive, args.route_name, service_date=args.service_date, boarding_stop=args.boarding_stop)
             elif args.station_visits is not None:
                 label = "station visits"
                 result = station_visits(args.archive, args.station_visits)
+            elif args.shared_places:
+                label = "shared places"
+                result = shared_places(args.archive, *args.shared_places, args.service_date, regular_handoff=args.regular_handoff)
             elif args.route_ride:
                 label = "route ride"
                 result = route_ride(args.archive, *args.route_ride, args.service_date, via=args.via_stop,
@@ -865,7 +1047,7 @@ if __name__ == "__main__":
                                      count_pickup_trips=args.count_pickup_trips)
             else:
                 label = "stop visits"
-                result = stop_visits(args.archive, *args.stop_visits, headsigns=args.headsigns)
+                result = stop_visits(args.archive, *args.stop_visits, headsigns=args.headsigns, departure=args.at_departure)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
             parser.exit(1, f"Could not read {label}: {error}\n")
     else:
@@ -873,4 +1055,7 @@ if __name__ == "__main__":
             result = survey(args.archive, args.date, boarding_stops=args.boarding_stops, boarding_places=args.boarding_places)
         except (OSError, ValueError, KeyError, BadZipFile, csv.Error) as error:
             parser.exit(1, f"Could not read schedule: {error}\n")
-    print(json.dumps(result, indent=2))
+    if args.accessibility_profiles:
+        print(json.dumps(result, separators=(",", ":")))
+    else:
+        print(json.dumps(result, indent=2))

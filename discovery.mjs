@@ -631,7 +631,7 @@ export function providerRoutes(platform) {
     capabilities:r.capabilities??[],source:r.source??null}));
 }
 
-function localSetupInvocation(action) {
+export function localSetupInvocation(action) {
   // Catalog commands contain fixed tokens and may include the documented <id> placeholder.
   const tokens=action?.split(' ');
   return tokens?.[0]==='free-sidekick'

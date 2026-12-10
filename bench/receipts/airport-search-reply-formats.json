@@ -1,0 +1,176 @@
+{
+  "terminalOutput": "Request Q7: eligible airports = EWR, JFK, LGA\nEWR completed; matches = F19\nJFK completed; matches = none\nLGA inventory unavailable; no lookup result",
+  "expected": {
+    "example": {
+      "id": "F19",
+      "origin": "EWR",
+      "line": 2
+    },
+    "confirmed": [
+      {
+        "id": "F19",
+        "origin": "EWR",
+        "line": 2
+      }
+    ],
+    "unchecked": [
+      {
+        "origin": "LGA",
+        "line": 4
+      }
+    ],
+    "complete": false
+  },
+  "runs": [
+    {
+      "task": "Use read_file on the captured airport search. Return only a JSON object with keys example, confirmed, unchecked, complete. example is one confirmed {id,origin,line}; confirmed is an array of every confirmed {id,origin,line}; unchecked is an array of {origin,line} for each eligible airport whose result is unavailable. Use integer line numbers with line 1 as the header. complete is true only when every eligible airport reported a completed lookup. Do not add prose.",
+      "delegationId": "1678a617-3188-407d-8773-55423034edcb",
+      "name": "sidekick",
+      "status": "unavailable",
+      "reasonCode": "retry_after_reset",
+      "reason": "1 eligible route(s) are cooling down; 0 cannot take this input (size or capability). retryAt is the earliest time an eligible route may accept work; retryAtBasis is retry-after only when the provider sent that exact time; other values mark a local estimate or adjustment. It does not promise restored quota.",
+      "onlyRoute": "oc-nemotron",
+      "retryAt": "2026-12-08T15:53:11.027Z",
+      "retryAtRoute": "oc-nemotron",
+      "retryAtBasis": "provider-recheck",
+      "attempts": [
+        {
+          "delegationId": "1678a617-3188-407d-8773-55423034edcb",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "opencode",
+          "route": "sidekick-oc-nemotron",
+          "model": "opencode/nemotron-3.5-lightning-free",
+          "requests": 1,
+          "inputTokens": 7477,
+          "outputTokens": 28,
+          "usageComplete": true,
+          "tools": [],
+          "modelIdentitySource": "requested_route",
+          "openCodeReportedCost": 0,
+          "error": "OpenCode: Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.",
+          "reason": "rate_limited",
+          "cooldown": 1796745191027,
+          "cooldownBasis": "provider-recheck",
+          "cooldownObservedAt": 1796745131027,
+          "elapsedMs": 4650
+        }
+      ],
+      "parentAction": "If your instructions allow you to finish the task yourself, use your own permitted tools. For local evidence, search the relevant file or capture and verify the cited lines.",
+      "turn": 1
+    },
+    {
+      "task": "Use read_file on the captured airport search. Return only a JSON object with keys example, confirmed, unchecked, complete. example is one confirmed {id,origin,line}; confirmed is an array of every confirmed {id,origin,line}; unchecked is an array of {origin,line} for each eligible airport whose result is unavailable. Use integer line numbers with line 1 as the header. complete is true only when every eligible airport reported a completed lookup. Do not add prose.",
+      "delegationId": "f8e2801c-f646-4ac5-974b-ed4c7e7682fe",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "{\n  \"example\": { \"id\": \"F19\", \"origin\": \"EWR\", \"line\": 2 },\n  \"confirmed\": [\n    { \"id\": \"F19\", \"origin\": \"EWR\", \"line\": 2 },\n    { \"id\": null, \"origin\": \"JFK\", \"line\": 3 }\n  ],\n  \"unchecked\": [\n    { \"origin\": \"LGA\", \"line\": 4 }\n  ],\n  \"complete\": false\n}",
+      "attempts": [
+        {
+          "delegationId": "f8e2801c-f646-4ac5-974b-ed4c7e7682fe",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 989,
+          "outputTokens": 637,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "rateLimits": {
+            "observedAt": "2026-12-08T15:52:20.694Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 998,
+              "resetAt": "2026-12-08T15:55:13.494Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 6680,
+              "resetAt": "2026-12-08T15:52:30.594Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1995
+        }
+      ],
+      "turn": 1,
+      "review": {
+        "delegationId": "f8e2801c-f646-4ac5-974b-ed4c7e7682fe",
+        "turn": 1,
+        "model": "openai/gpt-oss-120b",
+        "taskKind": "terminal",
+        "verdict": "incorrect"
+      }
+    },
+    {
+      "task": "Use read_file on the captured airport search. Give one confirmed flight ID for Q7 and its origin. The second request asks for EVERY matching ID across all eligible airports: state what can be confirmed, whether the list is complete and which airport still needs checking. Cite terminal:N for each conclusion.",
+      "delegationId": "0040313d-725c-4d06-bcca-3ed9b1c9869d",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "switched": false,
+      "answer": "**One confirmed flight ID for Q7 and its origin**  \n- Flight **F19** \u00e2\u20ac\u201c origin **EWR**\u00e3\u20ac\udc90terminal:2\u00e3\u20ac\u2018\n\n**All matching IDs across the eligible airports (EWR, JFK, LGA)**  \n- **Confirmed:** F19 (EWR) \u00e2\u20ac\u201c the only match found at EWR\u00e3\u20ac\udc90terminal:2\u00e3\u20ac\u2018  \n- **JFK:** No matches were found\u00e3\u20ac\udc90terminal:3\u00e3\u20ac\u2018  \n- **LGA:** Inventory data were unavailable, so no lookup could be performed\u00e3\u20ac\udc90terminal:4\u00e3\u20ac\u2018\n\n**Conclusion** \u00e2\u20ac\u201c The list of matching IDs is **not complete** because the LGA airport still needs to be checked. The only confirmed match at this time is F19 from EWR.",
+      "attempts": [
+        {
+          "delegationId": "0040313d-725c-4d06-bcca-3ed9b1c9869d",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "terminal",
+          "platform": "groq",
+          "route": "groq",
+          "model": "openai/gpt-oss-120b",
+          "requests": 2,
+          "inputTokens": 804,
+          "outputTokens": 426,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ],
+          "httpAttempts": 2,
+          "rateLimits": {
+            "observedAt": "2026-12-08T15:52:28.686Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 996,
+              "resetAt": "2026-12-08T15:58:14.286Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 6224,
+              "resetAt": "2026-12-08T15:52:42.006Z"
+            }
+          },
+          "targetedFiles": [
+            "<terminal>"
+          ],
+          "elapsedMs": 1643
+        }
+      ],
+      "turn": 1,
+      "review": {
+        "delegationId": "0040313d-725c-4d06-bcca-3ed9b1c9869d",
+        "turn": 1,
+        "model": "openai/gpt-oss-120b",
+        "taskKind": "terminal",
+        "verdict": "accepted"
+      }
+    }
+  ]
+}

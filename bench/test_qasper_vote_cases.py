@@ -1,4 +1,5 @@
 import io
+import hashlib
 import json
 import os
 import runpy
@@ -293,6 +294,17 @@ class AnnotationEvidenceTest(unittest.TestCase):
 
 
 class BoundedBatchesTest(unittest.TestCase):
+    def test_previous_assignment_requires_paper_and_all_questions_in_order(self):
+        def batch(paper, *questions):
+            return {"paper": paper, "questionIds": list(questions)}
+
+        previous = {"maxPacketBytes": 100, "batches": [batch("p", "a"), batch("p", "b", "c")]}
+        current = {"batches": [batch("p", "b", "c"), batch("p", "a", "d"),
+                               batch("p", "c", "b"), batch("q", "a")]}
+        survey["mark_previous_assignments"](current, previous)
+        self.assertEqual(current["previousMaxPacketBytes"], 100)
+        self.assertEqual([b["previousBatchNumber"] for b in current["batches"]], [2, None, None, None])
+
     def test_exported_json_budget_includes_escapes_and_final_lf(self):
         papers = {"p": {"qas": [{"question_id": "q", "question": 'A "quote"?'}],
                         "full_text": [{"paragraphs": ["caf\u00e9\nnext"]}]}}
@@ -302,6 +314,11 @@ class BoundedBatchesTest(unittest.TestCase):
         plan = survey["bounded_batches"]
         self.assertEqual(plan(papers, len(wire), include_framing=True)["batches"],
                          [{"paper": "p", "questionIds": ["q"], "packetBytes": len(wire)}])
+        for compact in (False, True):
+            payload = (json.dumps(packet, separators=(",", ":")) + "\n").encode() if compact else wire
+            row, = plan(papers, len(payload), include_framing=True, compact=compact,
+                        include_digest=True)["batches"]
+            self.assertEqual(row["packetSha256"], hashlib.sha256(payload).hexdigest())
         self.assertEqual(plan(papers, len(wire) - 1, include_framing=True)["oversized"],
                          [{"paper": "p", "questionId": "q", "packetBytes": len(wire)}])
 
@@ -350,6 +367,55 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
+    def single_question_cli(self, folder):
+        papers = {"p": {"qas": [{"question_id": "q", "question": "Which case?"}],
+                        "full_text": [{"paragraphs": ["One case."]}]}}
+        path = Path(folder) / "qasper.tar.gz"
+        data = json.dumps(papers).encode()
+        with tarfile.open(path, "w:gz") as archive:
+            member = tarfile.TarInfo("qasper-test-v0.3.json")
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+        return [sys.executable, survey["__file__"], str(path)]
+
+    def test_resume_budget_at_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder)
+            current = ["--compact-packet", "--batch-json-byte-limit", "8192"]
+            previous = "--previous-batch-json-byte-limit"
+            baseline = json.loads(subprocess.check_output(cli + current))
+            for budget, expected_batch in [(8192, 1), (0, None)]:
+                resumed = json.loads(subprocess.check_output(cli + current + [previous, str(budget)]))
+                self.assertEqual(resumed.pop("previousMaxPacketBytes"), budget)
+                self.assertEqual(len(resumed["batches"]), 1)
+                self.assertEqual(resumed["batches"][0].pop("previousBatchNumber"), expected_batch)
+                self.assertEqual(resumed, baseline)
+            for options, message in [
+                (current + [previous, "-1"], "must be nonnegative"),
+                (["--compact-packet", previous, "1"], "requires --batch-json-byte-limit"),
+            ]:
+                result = subprocess.run(cli + options, capture_output=True)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(f"{previous} {message}".encode(), result.stderr)
+
+    def test_planned_digest_checked_before_stdout_or_file_creation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cli = self.single_question_cli(folder)
+            plan = json.loads(subprocess.check_output(cli + ["--compact-packet", "--batch-json-byte-limit",
+                                                             "8192", "--packet-sha256"]))
+            digest = plan["batches"][0]["packetSha256"]
+            export = cli + ["--batch-packet", "p", "q", "--expected-packet-sha256", digest.upper()]
+            compact = subprocess.check_output(export + ["--compact-packet"])
+            self.assertEqual(hashlib.sha256(compact).hexdigest(), digest)
+            target = Path(folder) / "packet.json"
+            for options in ([], ["--packet-file", str(target)]):
+                result = subprocess.run(export + options, capture_output=True)
+                self.assertEqual(result.returncode, 3)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"Packet SHA-256 mismatch", result.stderr)
+                self.assertFalse(target.exists())
+
     @unittest.skipUnless(shutil.which("powershell.exe"), "requires Windows PowerShell")
     def test_windows_powershell_redirected_packet_at_cli(self):
         text = "caf\u00e9 \U0001f4ca"
@@ -574,6 +640,32 @@ class QuoteScopeTest(unittest.TestCase):
                 return json.loads(subprocess.check_output(cmd + list(args)))
             self.assertEqual(lookup()["matchingParagraphs"], ["a/S1P2", "a/S1P3", "a/S1P4", "b/S1P1"])
             self.assertEqual(lookup("--at-coordinate", "S1P3")["matchingParagraphs"], ["a/S1P3"])
+            self.assertEqual(lookup("--word-boundaries")["matchingParagraphs"], ["a/S1P2", "a/S1P4", "b/S1P1"])
+            for prefix, code, ids in [("a ", 3, ["a/S1P2", "a/S1P3", "a/S1P4"]),
+                                      ("a  ", 0, ["a/S1P3"]), ("b", 3, []), ("A", 3, [])]:
+                run = subprocess.run(cmd[:-1] + [prefix, "a", "--literal-opening", "--require-unique-paragraph"],
+                                     capture_output=True)
+                self.assertEqual((run.returncode, json.loads(run.stdout)["matchingParagraphs"]), (code, ids))
+            for prefix, suffix, expected in [("a ", "b", ["a/S1P2", "a/S1P3"]),
+                                              ("a b", "b", []), ("a b", " c", ["a/S1P4"]),
+                                              ("a b", " C", []), ("a", "b ", [])]:
+                run = subprocess.run(cmd[:-1] + [prefix, "a", "--literal-opening", "--literal-ending", suffix,
+                                                 "--require-unique-paragraph"], capture_output=True)
+                report = json.loads(run.stdout)
+                self.assertEqual((report["matchingParagraphs"], report["literalEnding"]), (expected, suffix))
+                self.assertEqual(run.returncode, 0 if len(expected) == 1 else 3)
+            invalid = subprocess.run(cmd + ["--literal-ending", "b"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+            # A punctuation boundary is allowed, but an embedded word prefix is not.
+            punct = cmd[:-1] + ["one", "b", "--word-boundaries", "--require-unique-paragraph"]
+            self.assertEqual(json.loads(subprocess.check_output(punct))["matchingParagraphs"], ["b/S1P2"])
+            for second, code in [("quote", 0), ("quot", 3), ("a b", 3)]:
+                paired = subprocess.run(punct + ["--also-contains", second], capture_output=True)
+                self.assertEqual(paired.returncode, code)
+                self.assertEqual(json.loads(paired.stdout)["matchingParagraphs"], ["b/S1P2"] if code == 0 else [])
+            prefix = subprocess.run(cmd[:-1] + ["on", "b", "--word-boundaries", "--require-unique-paragraph"],
+                                    capture_output=True)
+            self.assertEqual((prefix.returncode, json.loads(prefix.stdout)["matchingParagraphs"]), (3, []))
             self.assertEqual(lookup("--at-coordinate", "S1P3", "--exact-paragraph")["matchingParagraphs"], [])
             self.assertEqual(lookup("--at-coordinate", "S1P1", "--quote-summary")["uniquePaper"], "b")
             for coordinate in ("S0P1", "S1P01", "a/S1P2"):

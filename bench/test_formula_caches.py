@@ -10,6 +10,35 @@ spec.loader.exec_module(module)
 
 
 class FormulaLookupTest(unittest.TestCase):
+    def test_bound_reply_rejects_repeated_fields_before_scoring(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / "empty.xlsx"
+            with ZipFile(path, "w") as book:
+                book.writestr("xl/workbook.xml", f'<workbook xmlns="{module.NS[1:-1]}"><sheets/></workbook>')
+                book.writestr("xl/_rels/workbook.xml.rels", "<Relationships/>")
+            digest = json.dumps(hashlib.sha256(path.read_bytes()).hexdigest())
+            reply = path.with_suffix(".json")
+            command = [sys.executable, module.__file__, str(path), "--check-formula-reply",
+                       str(reply), "--require-workbook-hash"]
+            valid = '"workbookSha256":' + digest + ',"answers":[]'
+            reply.write_text("{" + valid + "}", encoding="utf-8")
+            report = json.loads(subprocess.check_output(command))
+            self.assertEqual(report, {"checked": 0, "correct": 0, "mismatches": []})
+            for extra, field in [('"workbookSha256":"wrong"', "workbookSha256"),
+                                 ('"answers":[1]', "answers"), ('"answers":[]', "answers")]:
+                for fields in [extra + "," + valid, valid + "," + extra]:
+                    with self.subTest(fields=fields):
+                        reply.write_text("{" + fields + "}", encoding="utf-8")
+                        run = subprocess.run(command, capture_output=True, text=True)
+                        self.assertEqual(run.returncode, 1)
+                        self.assertEqual(run.stdout, "")
+                        self.assertIn("repeated formula reply field: " + field, run.stderr)
+
     def test_error_type_and_formula_presence_are_independent(self):
         from hashlib import sha256
         from io import BytesIO
@@ -128,6 +157,8 @@ class FormulaLookupTest(unittest.TestCase):
                               '<c r="C1"><f t="shared" si="2" ref="C1:C2">B1+1</f></c></row>'
                               '<row><c r="A2"><v>4</v></c><c r="C2"><f t="shared" si="2"/><v>5</v></c></row>'
                               '</sheetData></worksheet>')
+            self.assertEqual(module.formula_roster(path), [["S", "A1"], ["S", "C1"], ["S", "C2"]])
+            self.assertEqual(module.formula_cells(path, "S")["addresses"], ["A1", "C1", "C2"])
             cells = module.lookup(path, "S", ["A2", "A3", "C2", "D2"])["cells"]
         self.assertEqual(cells["A2"]["arrayFormulaMasters"], [{"cell": "A1", "ref": "A1:A3", "formula": "B1:B3*2"}])
         self.assertEqual(cells["A3"]["arrayFormulaMasters"], cells["A2"]["arrayFormulaMasters"])

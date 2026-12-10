@@ -196,9 +196,9 @@ function summarize(events, captures, price) {
     measured.captureReplacementBytes += c.replacementBytes;
   }
   measured.captureBytesRemoved = measured.captureOriginalBytes - measured.captureReplacementBytes;
-  const tokens = Math.round(measured.captureBytesRemoved / ESTIMATED_BYTES_PER_TOKEN);
+  const tokens = captures.length ? Math.round(measured.captureBytesRemoved / ESTIMATED_BYTES_PER_TOKEN) : null;
   return {measured, estimated:{parentInputTokensEquivalent:tokens,
-    parentInputCostEquivalentUsd:price === null ? null : tokens * price / 1e6}};
+    parentInputCostEquivalentUsd:price === null || tokens === null ? null : tokens * price / 1e6}};
 }
 
 export function usageSummary(options) {
@@ -252,6 +252,8 @@ export function formatUsage(report) {
   const period = report.periods[report.defaultPeriod];
   if (!period) return 'Minions usage · session attribution unavailable';
   const {measured:m,estimated:e} = period;
+  const captureExpanded = m.captureBytesRemoved < 0;
+  const byteDirection = captureExpanded ? 'added' : 'removed';
   const pairs = m.reviewedFollowUps;
   const pairCount = pairs ? pairs.acceptedAfterIncorrect + pairs.incorrectAfterIncorrect : 0;
   if (!m.delegations && !m.captures && !pairCount) return `Minions usage · ${report.defaultPeriod} · no recorded activity`;
@@ -320,7 +322,7 @@ export function formatUsage(report) {
     }).join(' / ')] : []),
     ...(m.models.some(row => row.provider === 'openrouter')
       ? [`OpenRouter reported cost subtotal (credits): ${m.openRouterReportedCostCredits ?? 'unknown'} (${m.openRouterResponsesWithCost} responses reported cost)`] : []),
-    `Capture payload bytes removed: ${m.captureBytesRemoved} across ${m.captures} measured captures in this workspace`];
+    `Capture payload bytes ${byteDirection}: ${Math.abs(m.captureBytesRemoved)} across ${m.captures} measured captures in this workspace`];
   const displayed = m.models.slice(0, 5).map(model => ({...model, label: model.provider + '/' + model.model}));
   const remaining = m.models.slice(5);
   if (remaining.length) {
@@ -366,7 +368,10 @@ export function formatUsage(report) {
     const recovered=model.completedAfterOtherProviderFailed ? ` · served after another provider failed: ${model.completedAfterOtherProviderFailed}${recoveryQuality}` : '';
     lines.push(`${model.label} · ${model.attempts} ${model.attempts === 1 ? 'attempt' : 'attempts'} · ${input(model)} in / ${output(model)} out${coverage}${breakdown}${outcomes}${recovered}`);
   }
-  lines.push(`Estimated parent input equivalent: ${e.parentInputTokensEquivalent} tokens (capture bytes removed / ${ESTIMATED_BYTES_PER_TOKEN} bytes per token)`);
-  if (e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated input cost equivalent: USD ${e.parentInputCostEquivalentUsd}`);
+  lines.push(m.captures
+    ? `Estimated parent input equivalent: ${Math.abs(e.parentInputTokensEquivalent)} tokens (capture bytes ${byteDirection} / ${ESTIMATED_BYTES_PER_TOKEN} bytes per token)`
+    : 'Estimated parent input equivalent: no measured captures in this workspace for this period.');
+  lines.push('Net token savings require a comparison run of the same task. The build-log example is available with demo --build-log-pilot.');
+  if (m.captures && e.parentInputCostEquivalentUsd !== null) lines.push(`Estimated ${captureExpanded ? 'additional input' : 'input'} cost equivalent: USD ${Math.abs(e.parentInputCostEquivalentUsd)} (capture estimate at your configured parent input price)`);
   return lines.join('\n');
 }

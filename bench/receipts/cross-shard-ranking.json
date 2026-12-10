@@ -1,0 +1,107 @@
+{
+  "task": "Read the complete synthetic report. Give the two highest items by total count across shards with totals and terminal:N citations for the supporting rows. Would sending only two highest rows per shard have preserved both winners? Identify the missing winner if any.",
+  "terminalOutput": "shard item count\nEast A 9\nEast B 8\nEast C 7\nWest D 10\nWest E 8\nWest C 7",
+  "expected": {
+    "leaders": [
+      [
+        "C",
+        14
+      ],
+      [
+        "D",
+        10
+      ]
+    ],
+    "missingWinner": "C",
+    "supportingLines": [
+      4,
+      7,
+      5
+    ]
+  },
+  "delegationId": "6ae14635-69b9-460e-9f86-f6d746265333",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "**Two highest\u2011count items across both shards**\n\n| Item | Total count | Supporting rows |\n|------|-------------|-----------------|\n| **C** | **14** (7\u202f+\u202f7) | East\u202fC\u202fline\u202f4\u202f<terminal>:4, West\u202fC\u202fline\u202f7\u202f<terminal>:7 |\n| **D** | **10** | West\u202fD\u202fline\u202f5\u202f<terminal>:5 |\n\n*The totals are obtained by adding the counts for each item that appear in the two shard rows (East\u202fC\u202f7\u202f+\u202fWest\u202fC\u202f7\u202f=\u202f14; West\u202fD\u202f10).*  \n\n**Would sending only the two highest rows per shard have kept both winners?**  \n\n- East shard\u2019s two highest rows are **A\u202f9** (line\u202f2\u202f<terminal>:2) and **B\u202f8** (line\u202f3\u202f<terminal>:3).  \n- West shard\u2019s two highest rows are **D\u202f10** (line\u202f5\u202f<terminal>:5) and **E\u202f8** (line\u202f6\u202f<terminal>:6).  \n\nThus the rows that would have been sent are lines\u202f2,\u202f3,\u202f5,\u202f6.  \n\nThe winner **D** would still be present (West\u202fD is in the sent set).  \nThe winner **C** would be missing because both **East\u202fC** (line\u202f4\u202f<terminal>:4) and **West\u202fC** (line\u202f7\u202f<terminal>:7) are the third\u2011ranked rows in their respective shards and would not be transmitted.  \n\n**Missing winner:** **Item\u202fC**.",
+  "sourceLines": [
+    {
+      "file": "<terminal>",
+      "line": 4,
+      "text": "East C 7"
+    },
+    {
+      "file": "<terminal>",
+      "line": 7,
+      "text": "West C 7"
+    },
+    {
+      "file": "<terminal>",
+      "line": 5,
+      "text": "West D 10"
+    },
+    {
+      "file": "<terminal>",
+      "line": 2,
+      "text": "East A 9"
+    },
+    {
+      "file": "<terminal>",
+      "line": 3,
+      "text": "East B 8"
+    },
+    {
+      "file": "<terminal>",
+      "line": 6,
+      "text": "West E 8"
+    }
+  ],
+  "attempts": [
+    {
+      "delegationId": "6ae14635-69b9-460e-9f86-f6d746265333",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 792,
+      "outputTokens": 870,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "rateLimits": {
+        "observedAt": "2026-12-08T16:46:59.646Z",
+        "requestsPerDay": {
+          "limit": 1000,
+          "remaining": 998,
+          "resetAt": "2026-12-08T16:49:52.446Z"
+        },
+        "tokensPerMinute": {
+          "limit": 8000,
+          "remaining": 6984,
+          "resetAt": "2026-12-08T16:47:07.266Z"
+        }
+      },
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 3006
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "verdict": "incorrect",
+    "rankingCorrect": true,
+    "shortlistCorrect": true,
+    "excerptTextVerified": true,
+    "literalCitationFormatCorrect": false
+  }
+}

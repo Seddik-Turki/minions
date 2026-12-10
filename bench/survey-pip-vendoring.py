@@ -134,34 +134,177 @@ def python_payloads(path):
         return result
 
 
-def pinned_wheel(directory, version):
+def pinned_wheel_name(version):
     releases = {name.split("-")[1]: name for name in PUBLISHED}
     if version not in releases:
         raise ValueError(f"unknown pinned pip version: {version}")
-    name = releases[version]
+    return releases[version]
+
+
+def pinned_wheel(directory, version):
+    name = pinned_wheel_name(version)
     wheel = directory / name
     if not wheel.is_file() or hashlib.sha256(wheel.read_bytes()).hexdigest() != PUBLISHED[name]:
         raise ValueError(f"missing wheel or published digest mismatch: {name}")
     return wheel
 
 
-def source_lines_and_ignores(source, member):
-    tree = ast.parse(source, filename=member, type_comments=True)
+def decoded_source_lines(source):
     encoding, _ = detect_encoding(BytesIO(source).readline)
     with TextIOWrapper(BytesIO(source), encoding=encoding) as stream:
-        return stream.read().split("\n"), tree.type_ignores
+        return stream.read().split("\n")
 
 
-def docstring_lines(directory, version, member, owner, *, examples=False):
+def source_lines_and_ignores(source, member):
+    tree = ast.parse(source, filename=member, type_comments=True)
+    return decoded_source_lines(source), tree.type_ignores
+
+
+def compact_json_line(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def pinned_python_paths(directory, version):
+    path = pinned_wheel(directory, version)
+    with ZipFile(path) as archive:
+        names = [name for name in archive.namelist() if name.startswith("pip/") and name.endswith(".py")]
+    paths = set(names)
+    if len(names) != len(paths):
+        raise ValueError(f"Duplicate Python member name in {path.name}")
+    return paths
+
+
+def path_inventory_hash(paths):
+    return hashlib.sha256(compact_json_line(sorted(paths))).hexdigest()
+
+
+def python_path_delta(directory, before, after):
+    def by_directory(names):
+        groups = {}
+        for path in sorted(names):
+            parent, basename = path.rsplit("/", 1)
+            groups.setdefault(parent, []).append(basename)
+        return groups
+
+    old = pinned_python_paths(directory, before)
+    new = pinned_python_paths(directory, after)
+    return {"base": path_inventory_hash(old), "target": path_inventory_hash(new),
+            "add": by_directory(new - old),
+            "remove": by_directory(old - new)}
+
+
+def unique_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Repeated update field: {key!r}")
+        result[key] = value
+    return result
+
+
+def apply_python_path_delta(directory, version, packet, expected_target=None):
+    def unpack(groups):
+        if not isinstance(groups, dict):
+            raise ValueError("Expected directory groups")
+        paths = set()
+        for parent, names in groups.items():
+            parts = parent.split("/")
+            if parts[0] != "pip" or any(part in ("", ".", "..") for part in parts):
+                raise ValueError(f"Invalid Python directory: {parent!r}")
+            if not isinstance(names, list) or not names:
+                raise ValueError(f"Expected a nonempty filename list for {parent!r}")
+            for name in names:
+                if not isinstance(name, str) or "/" in name or not name.endswith(".py"):
+                    raise ValueError(f"Invalid Python basename: {name!r}")
+                path = f"{parent}/{name}"
+                if path in paths:
+                    raise ValueError(f"Repeated update path: {path!r}")
+                paths.add(path)
+        return paths
+
+    update = json.loads(Path(packet).read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    if not isinstance(update, dict) or set(update) != {"base", "target", "add", "remove"}:
+        raise ValueError("Expected base, target, add and remove fields")
+    old = pinned_python_paths(directory, version)
+    if path_inventory_hash(old) != update["base"]:
+        raise ValueError("Base path inventory hash mismatch")
+    add, remove = unpack(update["add"]), unpack(update["remove"])
+    if old & add or remove - old:
+        raise ValueError("Update adds an existing path or removes an absent path")
+    new = (old - remove) | add
+    target = path_inventory_hash(new)
+    if target != update["target"]:
+        raise ValueError("Target path inventory hash mismatch")
+    if expected_target is not None and target != expected_target.lower():
+        raise ValueError("Reconstructed path inventory differs from independently supplied digest")
+    return sorted(new)
+
+
+def read_python_member(directory, version, member):
     if not member.endswith(".py"):
         raise ValueError("expected a .py archive member")
     wheel = pinned_wheel(directory, version)
     with ZipFile(wheel) as archive:
-        source = archive.read(member)
-    tree = ast.parse(source, filename=member)
-    encoding, _ = detect_encoding(BytesIO(source).readline)
-    with TextIOWrapper(BytesIO(source), encoding=encoding) as stream:
-        lines = stream.read().split("\n")
+        return wheel, archive.read(member)
+
+
+def parsed_python_member(directory, version, member):
+    wheel, source = read_python_member(directory, version, member)
+    return wheel, ast.parse(source, filename=member), decoded_source_lines(source)
+
+
+def python_source_span(directory, version, member, start, end):
+    _, source = read_python_member(directory, version, member)
+    lines = decoded_source_lines(source)
+    # split("\n") leaves a sentinel after a final terminator or in an empty file.
+    line_count = len(lines) - int(lines[-1] == "")
+
+    def position(value):
+        if not re.fullmatch(r"[1-9][0-9]*:[0-9]+", value):
+            raise ValueError("expected LINE:BYTE_COLUMN (one-based line, zero-based column)")
+        row, column = map(int, value.split(":"))
+        if row > line_count:
+            raise ValueError(f"line outside source: {row}")
+        encoded = lines[row - 1].encode("utf-8")
+        if column > len(encoded):
+            raise ValueError(f"column outside line: {value}")
+        try:
+            character = len(encoded[:column].decode("utf-8"))
+        except UnicodeDecodeError:
+            raise ValueError(f"column splits a UTF-8 character: {value}") from None
+        return row - 1, character
+
+    first, last = position(start), position(end)
+    if last < first:
+        raise ValueError("end precedes start")
+    excerpt = lines[first[0]:last[0] + 1]
+    excerpt[-1] = excerpt[-1][:last[1]]
+    excerpt[0] = excerpt[0][first[1]:]
+    return {"version": version, "member": member, "start": start, "end": end,
+            "text": "\n".join(excerpt)}
+
+
+def main_guard_lines(directory, version, member):
+    _, tree, lines = parsed_python_member(directory, version, member)
+    matches = []
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.If):
+            continue
+        test = stmt.test
+        if not (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq)):
+            continue
+        left, right = test.left, test.comparators[0]
+        if isinstance(left, ast.Constant):
+            left, right = right, left
+        if (isinstance(left, ast.Name) and left.id == "__name__" and
+                isinstance(right, ast.Constant) and right.value == "__main__"):
+            end = stmt.body[-1].end_lineno
+            matches.append({"line": stmt.lineno, "endLine": end, "sourceLines": lines[stmt.lineno - 1:end]})
+    return {"version": version, "member": member, "matches": matches}
+
+
+def docstring_lines(directory, version, member, owner, *, examples=False):
+    wheel, tree, lines = parsed_python_member(directory, version, member)
     matches = []
 
     def visit(node, scope):
@@ -189,6 +332,17 @@ def docstring_lines(directory, version, member, owner, *, examples=False):
 
     visit(tree, ())
     return {"version": version, "member": member, "owner": owner, "matches": matches}
+
+
+def compact_doctest_packet(report):
+    defaults = {"expectedOutput": "", "expectedException": None, "inlineOptions": {}}
+    matches = []
+    for match in report["matches"]:
+        examples = [{key: value for key, value in example.items() if key not in defaults or value != defaults[key]}
+                    for example in match["examples"]]
+        matches.append({**match, "examples": examples})
+    packet = {**report, "matches": matches, "exampleDefaults": defaults}
+    return (json.dumps(packet, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 
 def python_declarations(directory, release):
@@ -241,12 +395,25 @@ def type_ignore_directives(source, member):
     return [{"line": item.lineno, "tag": item.tag, "source": lines[item.lineno - 1]} for item in ignores]
 
 
-def coverage_directives(source, member):
-    pattern = re.compile(r"\bpragma:\s*no\s+cover\b", re.I)
+def comment_directives(source, pattern, *, standalone=False):
     physical_lines = BytesIO(source.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
     return [{"line": token.start[0], "source": token.line.removesuffix("\n")}
             for token in tokenize(physical_lines.readline)
-            if token.type == COMMENT and pattern.search(token.string)]
+            if token.type == COMMENT and pattern.search(token.string)
+            and (not standalone or not token.line[:token.start[1]].strip())]
+
+
+def coverage_directives(source, member):
+    return comment_directives(source, re.compile(r"\bpragma:\s*no\s+cover\b", re.I))
+
+
+def noqa_directives(source, member):
+    return comment_directives(source, re.compile(r"^#\s*noqa\b", re.I))
+
+
+def file_noqa_directives(source, member):
+    pattern = re.compile(r"^#\s*(?:flake8|ruff)\s*:\s*noqa\b", re.I)
+    return comment_directives(source, pattern, standalone=True)
 
 
 def scoped_coverage_directives(source, member):
@@ -289,9 +456,44 @@ def python_copies(directory, before, after, member):
             "afterPaths": sorted(path for path, value in new.items() if value == signature)}
 
 
-def changed_python_paths(directory, versions):
-    old, new = (python_payloads(pinned_wheel(directory, version)) for version in versions)
+CHANGED_PYTHON_RULE = "shared-pip-python-member-bytes-v1"
+
+
+def decode_changed_python_bitmap(inventory, before, after, packet):
+    data = json.loads(Path(packet).read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
+    if not isinstance(data, dict) or set(data) != {"beforeSha256", "afterSha256", "rule", "inventory", "bitmap"}:
+        raise ValueError("Expected a release-bound changed-file bitmap")
+    if (data["beforeSha256"], data["afterSha256"]) != (PUBLISHED[pinned_wheel_name(before)],
+                                                       PUBLISHED[pinned_wheel_name(after)]):
+        raise ValueError("Changed-file bitmap belongs to a different release pair")
+    if data["rule"] != CHANGED_PYTHON_RULE:
+        raise ValueError("Unknown changed-file comparison rule")
+    paths = json.loads(inventory.read_text(encoding="utf-8-sig"))
+    if not isinstance(paths, list) or not all(isinstance(p, str) and p.startswith("pip/") and
+                                              p.endswith(".py") for p in paths):
+        raise ValueError("Expected a JSON list of shared Python paths")
+    if len(paths) != len(set(paths)) or path_inventory_hash(paths) != data["inventory"]:
+        raise ValueError("Shared path inventory mismatch")
+    if not isinstance(data["bitmap"], str):
+        raise ValueError("Expected a base64 bitmap")
+    bits = base64.b64decode(data["bitmap"], validate=True)
+    if len(bits) != (len(paths) + 7) // 8 or (len(paths) % 8 and bits[-1] >> (len(paths) % 8)):
+        raise ValueError("Bitmap length or unused bits differ from the inventory")
+    return [path for i, path in enumerate(sorted(paths)) if bits[i // 8] & (1 << (i % 8))]
+
+
+def changed_python_paths(directory, versions, *, bitmap=False):
+    wheels = [pinned_wheel(directory, version) for version in versions]
+    old, new = map(python_payloads, wheels)
     shared = old.keys() & new.keys()
+    if bitmap:
+        bits = bytearray((len(shared) + 7) // 8)
+        for i, path in enumerate(sorted(shared)):
+            if old[path] != new[path]:
+                bits[i // 8] |= 1 << (i % 8)
+        return {"beforeSha256": PUBLISHED[wheels[0].name], "afterSha256": PUBLISHED[wheels[1].name],
+                "rule": CHANGED_PYTHON_RULE, "inventory": path_inventory_hash(shared),
+                "bitmap": base64.b64encode(bits).decode("ascii")}
     changed = sorted(path for path in shared if old[path] != new[path])
     return {"before": versions[0], "after": versions[1], "unchanged": len(shared) - len(changed),
             "changed": changed, "added": sorted(new.keys() - old.keys()), "removed": sorted(old.keys() - new.keys())}
@@ -529,6 +731,146 @@ def compare_type_guards(wheels):
             "fileOccurrences": dict(occurrences), "distinctPayloads": dict(distinct)}
 
 
+def single_import_binding(statement):
+    if not isinstance(statement, (ast.Import, ast.ImportFrom)) or len(statement.names) != 1:
+        return None
+    alias = statement.names[0]
+    if isinstance(statement, ast.ImportFrom):
+        if statement.level or alias.name == "*":
+            return None
+        return alias.asname or alias.name, statement.module, alias.name
+    return alias.asname or alias.name.split(".")[0], alias.name, None
+
+def import_fallbacks(source):
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Try) or len(node.body) != 1 or len(node.handlers) != 1:
+            continue
+        handler = node.handlers[0]
+        if not isinstance(handler.type, ast.Name) or handler.type.id not in {"ImportError", "ModuleNotFoundError"}:
+            continue
+        if len(handler.body) != 1:
+            continue
+        left, right = single_import_binding(node.body[0]), single_import_binding(handler.body[0])
+        if left and right and left[0] == right[0] and left[1] != right[1]:
+            yield (node.body[0].lineno, handler.body[0].lineno, left, right)
+
+def compare_import_fallbacks(wheels):
+    cache, pairs = {}, Counter()
+    files = blocks = 0
+    example = None
+    for wheel in wheels:
+        with ZipFile(wheel) as archive:
+            for name in sorted(archive.namelist()):
+                if not (name.startswith("pip/") and name.endswith(".py")):
+                    continue
+                source = archive.read(name)
+                digest = hashlib.sha256(source).digest()
+                if digest not in cache:
+                    cache[digest] = list(import_fallbacks(source))
+                rows = cache[digest]
+                files += bool(rows)
+                blocks += len(rows)
+                pairs.update((left[1], right[1]) for _, _, left, right in rows)
+                if rows and example is None:
+                    preferred, fallback, left, right = rows[0]
+                    example = {"wheel": wheel.name, "path": name, "binding": left[0],
+                               "preferredModule": left[1], "preferredLine": preferred,
+                               "fallbackModule": right[1], "fallbackLine": fallback}
+    return {"fileOccurrences": files, "blockOccurrences": blocks,
+            "distinctMatchingPayloads": sum(bool(rows) for rows in cache.values()),
+            "pairs": [{"preferred": a, "fallback": b, "blocks": n}
+                      for (a, b), n in pairs.most_common()], "example": example}
+
+
+def direct_import_lines(tree, module):
+    return sorted({node.lineno for node in ast.walk(tree) if
+                   (isinstance(node, ast.Import) and any(alias.name == module for alias in node.names)) or
+                   (isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == module)})
+
+
+def python_import_members(archive, member_path=None):
+    members = sorted(name for name in archive.namelist() if name.endswith(".py"))
+    if len(set(members)) != len(members):
+        raise ValueError("Repeated Python member path in wheel")
+    if member_path is not None:
+        if member_path not in members:
+            raise ValueError(f"No Python member with exact path {member_path!r}")
+        return [member_path]
+    return members
+
+
+def absolute_import_inventory(wheel, member_path=None, directory=None):
+    inventory = {}
+    with ZipFile(wheel) as archive:
+        members = python_import_members(archive, member_path)
+        if directory is not None:
+            prefix = directory.removesuffix("/") + "/"
+            members = [path for path in members if path.startswith(prefix)]
+            if not members:
+                raise ValueError(f"No Python members under wheel directory {directory!r}")
+        for path in members:
+            tree = ast.parse(archive.read(path), filename=path)
+            modules = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    modules.update(alias.name for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                    modules.add(node.module)
+            inventory[path] = sorted(modules)
+    return inventory
+
+
+def nodes_in_import_scope(tree, owner):
+    wanted = () if owner == "<module>" else tuple(owner.split("."))
+    pending = [(tree, ())]
+    while pending:
+        node, scope = pending.pop()
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            scope = (*scope, node.name)
+            if scope != wanted[:len(scope)]:
+                continue
+        if scope == wanted:
+            yield node
+        pending.extend((child, scope) for child in reversed(list(ast.iter_child_nodes(node))))
+
+
+def locate_module_imports(wheel, module, from_symbol=None, member_path=None, import_scope=None,
+                          expected_member_sha256=None):
+    matches, unparsed = [], []
+    with ZipFile(wheel) as archive:
+        members = python_import_members(archive, member_path)
+        for path in members:
+            data = archive.read(path)
+            if expected_member_sha256 is not None:
+                digest = hashlib.sha256(data).hexdigest()
+                if digest != expected_member_sha256.lower():
+                    raise ValueError(f"Member SHA-256 mismatch for {path}: expected {expected_member_sha256}, got {digest}")
+            try:
+                tree = ast.parse(data, filename=path)
+            except SyntaxError as error:
+                unparsed.append({"path": path, "line": error.lineno, "reason": error.msg})
+                continue
+            if from_symbol is not None:
+                nodes = ast.walk(tree) if import_scope is None else nodes_in_import_scope(tree, import_scope)
+                citations = [{"statementLine": node.lineno, "symbolLine": alias.lineno, "asName": alias.asname}
+                             for node in nodes if isinstance(node, ast.ImportFrom)
+                             and node.level == 0 and node.module == module
+                             for alias in node.names if alias.name == from_symbol]
+                if citations:
+                    citations.sort(key=lambda item: (item["statementLine"], item["symbolLine"]))
+                    matches.append({"path": path, "citations": citations})
+                continue
+            lines = direct_import_lines(tree, module)
+            if lines:
+                matches.append({"path": path, "lines": lines})
+    return {"wheel": wheel.name, "module": module, **({"fromSymbol": from_symbol} if from_symbol is not None else {}),
+            **({"memberPath": member_path} if member_path is not None else {}),
+            **({"importScope": import_scope} if import_scope is not None else {}),
+            "pythonMembers": len(members),
+            "matches": matches, "unparsed": unparsed}
+
+
 def compare_module_imports(wheels, module='subprocess'):
     direct = ('import ' + module).encode()
     from_import = ('from ' + module + ' import').encode()
@@ -546,9 +888,7 @@ def compare_module_imports(wheels, module='subprocess'):
                     except SyntaxError:
                         cache[signature] = ("unparsed", None, None)
                     else:
-                        imports = [node.lineno for node in ast.walk(tree) if
-                                   (isinstance(node, ast.Import) and any(a.name == module for a in node.names)) or
-                                   (isinstance(node, ast.ImportFrom) and node.level == 0 and node.module == module)]
+                        imports = direct_import_lines(tree, module)
                         literal = direct in source
                         outcome = ("both" if literal else "syntaxOnly") if imports else ("literalOnly" if literal else "neither")
                         line = min(imports) if imports else next((i for i, row in enumerate(source.splitlines(), 1)
@@ -2244,6 +2584,7 @@ if __name__ == "__main__":
         ("--compare-python-targets", compare_python_targets, "compare Python classifiers with pip 26.2 resolver choices"),
         ("--compare-function-defaults", compare_function_defaults, "find changed defaults under stable internal function parameter layouts"),
         ("--compare-syntax", compare_syntax, "compare syntax trees for changed shared Python paths"),
+        ("--compare-import-fallbacks", compare_import_fallbacks, "count alternate absolute imports that bind the same local name"),
         ("--compare-subprocess-imports", compare_module_imports, "compare literal and syntax-based subprocess import searches"),
         ("--compare-type-ignore-search", compare_type_ignore_search, "replay literal directive matches and quote each disagreement"),
         ("--excerpt-packet-tokens", lambda wheels: compare_excerpt_coverage(wheels, count_tokens=True),
@@ -2308,24 +2649,97 @@ if __name__ == "__main__":
                              help="compare a static pip command declaration, its top-level listing and command-specific help")
     comparisons.add_argument("--move-candidates", choices=("python", "all"),
                              help="group removed and added pip/ paths with identical bytes at adjacent releases")
+    comparisons.add_argument("--absolute-import-inventory", action="store_true",
+                             help="emit absolute import module names for every Python member of one wheel")
+    comparisons.add_argument("--locate-module-imports", metavar="NAME",
+                             help="list direct absolute import lines and unparsed Python members in one local wheel")
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--scoped-coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="include named class and function AST spans containing each marked line")
+    comparisons.add_argument("--file-noqa-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="quote standalone Flake8 and Ruff file-wide noqa comments in two pinned wheels")
+    comparisons.add_argument("--noqa-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="quote comments beginning with a noqa marker in one Python member of two pinned wheels")
     comparisons.add_argument("--coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote comment lines matching pragma: no cover in one Python member of two pinned wheels")
     comparisons.add_argument("--doctest-examples", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
                              help="parse an owner's ordered examples, expected outputs and inline flags without running them")
+    comparisons.add_argument("--python-source-span", nargs=4, metavar=("VERSION", "MEMBER", "START", "END"),
+                             help="quote a Python source span using AST LINE:BYTE_COLUMN positions (end exclusive)")
+    comparisons.add_argument("--main-guard-lines", nargs=2, metavar=("VERSION", "MEMBER"),
+                             help="quote module-level __name__ equality guards through the end of their true branch")
     comparisons.add_argument("--docstring-lines", nargs=3, metavar=("VERSION", "MEMBER", "OWNER"),
                              help="show every docstring source range for an exact dotted owner or <module>")
     comparisons.add_argument("--type-ignore-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote type-ignore directive lines in one Python member of two pinned wheels")
     comparisons.add_argument("--python-copies", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="list all Python paths in two pinned wheels matching the later member's payload")
+    comparisons.add_argument("--apply-python-path-delta", nargs=2, metavar=("BASE", "UPDATE_JSON"),
+                             help="check both inventory hashes and print the reconstructed Python paths")
+    comparisons.add_argument("--python-path-delta", nargs=2, metavar=("BEFORE", "AFTER"),
+                             help="emit a compact filename update with base and target inventory hashes")
+    comparisons.add_argument("--decode-changed-python-bitmap", nargs=3, metavar=("BEFORE", "AFTER", "PACKET"),
+                             help="decode a release-bound packet using PATH as the JSON shared path list")
+    comparisons.add_argument("--changed-python-bitmap", nargs=2, metavar=("BEFORE", "AFTER"),
+                             help="emit a release-pinned bitmap of retained Python members with changed bytes")
     comparisons.add_argument("--changed-python", nargs=2, metavar=("BEFORE", "AFTER"),
                              help="list changed, added and removed Python paths in two pinned pip wheels")
     parser.add_argument("--release", metavar="VERSION",
                         help="with --member-path-budget, list each over-budget path for one pinned wheel")
+    parser.add_argument("--compact-examples", action="store_true",
+                        help="emit parsed examples as compact UTF-8 JSON with shared defaults and one final LF")
+    parser.add_argument("--digest-only", action="store_true",
+                        help="with --absolute-import-inventory, print only its SHA-256 and one LF")
+    parser.add_argument("--expect-member-sha256", metavar="HEX",
+                        help="verify the exact member bytes before locating import citations")
+    parser.add_argument("--expect-inventory-sha256", metavar="HEX",
+                        help="verify the target path-list or absolute-import inventory against its independent SHA-256")
+    parser.add_argument("--from-symbol", metavar="NAME",
+                        help="with --locate-module-imports, cite an exact from-import name before aliasing")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--import-directory", metavar="DIR",
+                           help="with --absolute-import-inventory, scan Python members recursively under DIR")
+    selection.add_argument("--import-member", metavar="PATH",
+                        help="scan one exact Python member path for import citations or an absolute-import inventory")
+    parser.add_argument("--import-scope", metavar="OWNER",
+                        help="with --from-symbol, match the dotted class/function scope or '<module>'")
+    parser.add_argument("--require-one-citation", action="store_true",
+                        help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     args = parser.parse_args()
+    if args.import_scope is not None:
+        if args.from_symbol is None:
+            parser.error("--import-scope requires --from-symbol")
+        if args.import_scope != "<module>" and not all(part.isidentifier() for part in args.import_scope.split(".")):
+            parser.error("--import-scope expects a dotted class/function name or <module>")
+    if args.require_one_citation and args.locate_module_imports is None:
+        parser.error("--require-one-citation requires --locate-module-imports")
+    if args.import_directory is not None:
+        if not args.absolute_import_inventory:
+            parser.error("--import-directory requires --absolute-import-inventory")
+        if any(part in ("", ".", "..") for part in args.import_directory.removesuffix("/").split("/")):
+            parser.error("--import-directory expects a relative wheel directory")
+    if args.import_member is not None and args.locate_module_imports is None and not args.absolute_import_inventory:
+        parser.error("--import-member requires --locate-module-imports or --absolute-import-inventory")
+    if args.from_symbol is not None:
+        if args.locate_module_imports is None:
+            parser.error("--from-symbol requires --locate-module-imports")
+        if not args.from_symbol.isidentifier() and args.from_symbol != "*":
+            parser.error("--from-symbol expects one identifier or a literal *")
+
+    if args.digest_only and not args.absolute_import_inventory:
+        parser.error("--digest-only requires --absolute-import-inventory")
+    if args.expect_member_sha256 is not None:
+        if args.locate_module_imports is None or args.import_member is None:
+            parser.error("--expect-member-sha256 requires --locate-module-imports and --import-member")
+        if not re.fullmatch(r"[0-9A-Fa-f]{64}", args.expect_member_sha256):
+            parser.error("--expect-member-sha256 expects 64 hexadecimal digits")
+    if args.expect_inventory_sha256 is not None:
+        if not (args.apply_python_path_delta or args.absolute_import_inventory):
+            parser.error("--expect-inventory-sha256 requires --apply-python-path-delta or --absolute-import-inventory")
+        if not re.fullmatch(r"[0-9A-Fa-f]{64}", args.expect_inventory_sha256):
+            parser.error("expected a 64-digit hexadecimal inventory SHA-256")
+    if args.compact_examples and not args.doctest_examples:
+        parser.error("--compact-examples requires --doctest-examples")
     if args.release is not None and args.member_path_budget is None:
         parser.error("--release requires --member-path-budget")
     if args.member_path_budget is not None:
@@ -2355,16 +2769,58 @@ if __name__ == "__main__":
     if args.move_candidates is not None:
         from functools import partial
         args.compare = partial(compare_move_candidates, scope=args.move_candidates)
-    if args.compare_module_imports is not None:
-        module = args.compare_module_imports
-        if not module.isascii() or not all(part.isidentifier() for part in module.split(".")):
+    if args.absolute_import_inventory:
+        if args.download or args.published or args.directory.suffix.lower() != ".whl":
+            parser.error("--absolute-import-inventory takes one local wheel")
+        try:
+            inventory = absolute_import_inventory(args.directory, args.import_member, args.import_directory)
+        except (OSError, BadZipFile, ValueError, SyntaxError) as error:
+            parser.error(str(error))
+        body = compact_json_line(inventory)
+        if args.digest_only or args.expect_inventory_sha256 is not None:
+            actual = hashlib.sha256(body).hexdigest()
+            if args.expect_inventory_sha256 is not None and actual != args.expect_inventory_sha256.lower():
+                parser.error(f"Absolute-import inventory SHA-256 mismatch: expected {args.expect_inventory_sha256}, got {actual}")
+            if args.digest_only:
+                body = (actual + "\n").encode("ascii")
+        sys.stdout.buffer.write(body)
+        raise SystemExit
+    if args.compare_module_imports is not None or args.locate_module_imports is not None:
+        module = args.compare_module_imports if args.locate_module_imports is None else args.locate_module_imports
+        if not all(part.isidentifier() for part in module.split(".")):
+            parser.error("expected a dotted module name with nonempty identifiers")
+        if args.compare_module_imports is not None and not module.isascii():
             parser.error("expected an ASCII module name")
         from functools import partial
+        if args.locate_module_imports is not None:
+            if args.download or args.published or args.directory.suffix.lower() != ".whl":
+                parser.error("--locate-module-imports takes one local wheel")
+            try:
+                result = locate_module_imports(args.directory, module, args.from_symbol, args.import_member, args.import_scope,
+                                               args.expect_member_sha256)
+            except (OSError, BadZipFile, ValueError) as error:
+                parser.error(str(error))
+            print(json.dumps(result, indent=2))
+            if args.require_one_citation:
+                field = "citations" if args.from_symbol is not None else "lines"
+                count = sum(len(match[field]) for match in result["matches"])
+                if result["unparsed"] or count != 1:
+                    raise SystemExit(3)
+            raise SystemExit
         args.compare = partial(compare_module_imports, module=module)
     if args.compare_member is not None or args.find_member is not None:
         basename = args.compare_member[1] if args.compare_member else args.find_member
         if not basename or "/" in basename or "\\" in basename:
             parser.error("member lookup requires a filename without directory components")
+    if args.decode_changed_python_bitmap:
+        if args.published or args.download:
+            parser.error("--decode-changed-python-bitmap takes a local path list and packet")
+        try:
+            result = decode_changed_python_bitmap(args.directory, *args.decode_changed_python_bitmap)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        sys.stdout.buffer.write(compact_json_line(result))
+        raise SystemExit
     if args.compare_permissions:
         if args.published or args.download:
             parser.error("--compare-permissions takes two local wheels")
@@ -2418,6 +2874,16 @@ if __name__ == "__main__":
         except ValueError as error:
             parser.error(str(error))
         result = compare_member_paths([wheel], args.member_path_budget, include_paths=True)
+    elif args.python_source_span:
+        try:
+            result = python_source_span(args.directory, *args.python_source_span)
+        except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
+    elif args.main_guard_lines:
+        try:
+            result = main_guard_lines(args.directory, *args.main_guard_lines)
+        except (ValueError, OSError, SyntaxError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
     elif args.docstring_lines or args.doctest_examples:
         try:
             result = docstring_lines(args.directory, *(args.docstring_lines or args.doctest_examples),
@@ -2429,10 +2895,16 @@ if __name__ == "__main__":
             result = [python_declarations(args.directory, version) for version in args.python_declarations]
         except (ValueError, OSError, BadZipFile, KeyError) as error:
             parser.error(str(error))
-    elif args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines:
-        before, after, member = args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines
+    elif (args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines or
+          args.noqa_lines or args.file_noqa_lines):
+        before, after, member = (args.type_ignore_lines or args.coverage_lines or
+                                 args.scoped_coverage_lines or args.noqa_lines or args.file_noqa_lines)
         extract = type_ignore_directives
-        if args.coverage_lines:
+        if args.file_noqa_lines:
+            extract = file_noqa_directives
+        elif args.noqa_lines:
+            extract = noqa_directives
+        elif args.coverage_lines:
             extract = coverage_directives
         elif args.scoped_coverage_lines:
             extract = scoped_coverage_directives
@@ -2447,13 +2919,28 @@ if __name__ == "__main__":
             result = python_copies(args.directory, *args.python_copies)
         except ValueError as error:
             parser.error(str(error))
-    elif args.changed_python:
+    elif args.python_path_delta or args.apply_python_path_delta:
         try:
-            result = changed_python_paths(args.directory, args.changed_python)
-        except ValueError as error:
+            if args.apply_python_path_delta:
+                result = apply_python_path_delta(args.directory, *args.apply_python_path_delta,
+                                                 expected_target=args.expect_inventory_sha256)
+            else:
+                result = python_path_delta(args.directory, *args.python_path_delta)
+        except (ValueError, OSError, BadZipFile) as error:
+            parser.error(str(error))
+    elif args.changed_python or args.changed_python_bitmap:
+        try:
+            result = changed_python_paths(args.directory, args.changed_python or args.changed_python_bitmap,
+                                          bitmap=args.changed_python_bitmap is not None)
+        except (ValueError, OSError, BadZipFile, KeyError) as error:
             parser.error(str(error))
     elif args.compare:
         result = args.compare([args.directory / name for name in PUBLISHED])
     else:
         result = [inspect_wheel(wheel) for wheel in wheels]
-    print(json.dumps(result, indent=2))
+    if args.python_path_delta or args.apply_python_path_delta or args.changed_python_bitmap:
+        sys.stdout.buffer.write(compact_json_line(result))
+    elif args.compact_examples:
+        sys.stdout.buffer.write(compact_doctest_packet(result))
+    else:
+        print(json.dumps(result, indent=2))

@@ -1,0 +1,75 @@
+{
+  "fixtureSeed": 7,
+  "runs": [
+    {
+      "checkInput": "job 555609ad-fab6-2645-0224-6e68cb6cecc8 failed\njob 64a4201b-8b09-afa5-ff59-fe4db861c6d3 failed\njob 555609ad-fab6-2645-0224-6e68cb6cecc8 retry succeeded\nbatch closed",
+      "answer": "64a4201b-8b09-afa5-ff59-fe4db861c6d3",
+      "status": "completed",
+      "verified": true,
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "review": {
+        "delegationId": "bab4e7b4-e740-4111-9cf5-45921dc135db",
+        "turn": 1,
+        "provider": "groq",
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "taskKind": "terminal",
+        "verdict": "accepted"
+      },
+      "delegationId": "bab4e7b4-e740-4111-9cf5-45921dc135db",
+      "attempts": [
+        {
+          "platform": "groq",
+          "model": "openai/gpt-oss-120b",
+          "route": "groq",
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 1193,
+          "outputTokens": 296,
+          "usageComplete": true,
+          "elapsedMs": 1327
+        }
+      ]
+    },
+    {
+      "checkInput": "job 555609ad-fab6-2645-0224-6e68cb6cecc8 failed\njob 64a4201b-8b09-afa5-ff59-fe4db861c6d3 failed\njob 555609ad-fab6-2645-0224-6e68cb6cecc8 retry succeeded\nbatch closed",
+      "answer": "64a4201b-8b09-afa5-ff59-fe4db861c6d3",
+      "status": "completed",
+      "verified": true,
+      "served": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b"
+      },
+      "review": {
+        "delegationId": "f5b84c69-8f3c-49b4-98b5-ab2b890d7191",
+        "turn": 1,
+        "provider": "nvidia",
+        "route": "nemotron",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+        "taskKind": "terminal",
+        "verdict": "accepted"
+      },
+      "delegationId": "f5b84c69-8f3c-49b4-98b5-ab2b890d7191",
+      "attempts": [
+        {
+          "platform": "nvidia",
+          "model": "nvidia/nemotron-3-ultra-550b-a55b",
+          "route": "nemotron",
+          "tools": [
+            "read_file"
+          ],
+          "requests": 2,
+          "inputTokens": 1831,
+          "outputTokens": 354,
+          "usageComplete": true,
+          "elapsedMs": 6384
+        }
+      ]
+    }
+  ]
+}

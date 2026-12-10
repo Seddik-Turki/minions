@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {findModelLeads, refreshProviderLeads, savedModelQuotaHistory, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
+import {parseProviderSource, findModelLeads, refreshProviderLeads, savedModelQuotaHistory, savedLeadChanges, savedQuotaChanges, providerLeadChanges} from '../provider-sources.mjs';
 
 const tip='96fcf4a2f93050b545eb35cca4d568cebf80d1e2';
 const repo=process.argv[2];
@@ -45,6 +45,27 @@ if(summaryCheck>=0) {
 const encoding=process.argv.includes('--tokens') ? createRequire(import.meta.url)('js-tiktoken').getEncoding('o200k_base') : null;
 if (!repo) throw Error('Pass the path to a clone of mnfst/awesome-free-llm-apis');
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'});
+// Model identical batches, one per fixed minute, within one fresh day.
+const batchIndex=process.argv.indexOf('--batch-plan');
+let batchPlan;
+if(batchIndex>=0) {
+  const args=process.argv.slice(batchIndex+1);
+  if((batchIndex!==2 && batchIndex!==3) || args.length!==3 || args.some(n=>!(/^[1-9]\d*$/.test(n)) || !Number.isSafeInteger(Number(n))) ||
+      Number(args[0])>1440) throw Error('Usage: survey-provider-history.mjs [CLONE] --batch-plan BATCHES(1..1440) REQUESTS_PER_BATCH TOKENS_PER_BATCH');
+  const [batches,requests,tokens]=args.map(Number);
+  batchPlan={batches,requests,tokens};
+}
+if(batchIndex===2) {
+  const directory=new URL('./fixtures/provider-sources/',import.meta.url);
+  const manifest=JSON.parse(await readFile(new URL('sources.json',directory),'utf8'));
+  const source=manifest.sources.find(entry=>entry.id==='mnfst');
+  const raw=await readFile(new URL(source.file,directory),'utf8');
+  const {createHash}=await import('node:crypto');
+  assert.equal(createHash('sha256').update(raw.replaceAll('\r\n','\n')).digest('hex'),source.sha256);
+  const rows=parseProviderSource('mnfst',JSON.parse(raw));
+  console.log(JSON.stringify({tip:source.commit,...evaluateBatchPlan(rows,batchPlan)},null,2));
+  process.exit(0);
+}
 const revisions=git('rev-list','--first-parent','--reverse',tip,'--','data.json').trim().split(/\s+/);
 const auditListingHistory=process.argv.includes('--audit-listing-history');
 const listingSnapshots=[];
@@ -69,6 +90,40 @@ function exactQuota(text) {
     values.set(match[3],magnitude);
   }
   return values;
+}
+function evaluateBatchPlan(rows,batchPlan) {
+  const {batches,requests,tokens}=batchPlan;
+  // Consecutive fixed minute buckets starting at an hour boundary.
+  const peakHourlyRequests=BigInt(Math.min(60,batches))*BigInt(requests);
+  const needed=new Map([['RPM',BigInt(requests)],['TPM',BigInt(tokens)],
+    ['RPD',BigInt(batches)*BigInt(requests)],['TPD',BigInt(batches)*BigInt(tokens)]]);
+  const directRoutes=createRequire(import.meta.url)('../routes.json').filter(route=>route.transport==='direct');
+  const listings=rows.flatMap(row=>{
+    const labels=new Map(row.modelLimits.map(entry=>[entry.model,entry.rateLimit]));
+    return row.models.map(model=>{
+      const rateLimit=labels.get(model) ?? null;
+      const limits=exactQuota(rateLimit);
+      const missing=[], exceeded=[];
+      for(const [unit,required] of needed) {
+        if(!limits?.has(unit)) missing.push(unit);
+        else if(required>limits.get(unit)) exceeded.push(unit);
+      }
+      if(limits?.has('req/hr') && peakHourlyRequests>limits.get('req/hr')) exceeded.push('req/hr');
+      // A dynamic per-model ceiling proves infeasibility above the ceiling.
+      // The actual allocation below it remains unknown.
+      const scopedDaily=/^((?:[1-9]\d{0,2}(?:,\d{3})+|0|[1-9]\d*)) RPD total; <=((?:[1-9]\d{0,2}(?:,\d{3})+|0|[1-9]\d*)) RPD\/model \(dynamic\)$/.exec(rateLimit);
+      if(scopedDaily) {
+        const dailyRequests=needed.get('RPD');
+        if(dailyRequests>BigInt(scopedDaily[1].replaceAll(',',''))) exceeded.push('RPD total');
+        if(dailyRequests>BigInt(scopedDaily[2].replaceAll(',',''))) exceeded.push('RPD/model');
+      }
+      const builtInDirectRouteIds=directRoutes.filter(route=>route.platform===(row.catalogId ?? row.provider) &&
+        route.model===model).map(route=>route.id);
+      return {provider:row.provider,model,rateLimit,missing,exceeded,builtInDirectRouteIds,
+        status:exceeded.length?'exceeds':missing.length?'unknown':'withinFourLimits'};
+    });
+  });
+  return {...batchPlan,listings};
 }
 function quotaDirection({before,after}) {
   const old=exactQuota(before), current=exactQuota(after);
@@ -551,6 +606,7 @@ try {
       return {requestsPerTask,tokensPerRequest,pairedListings:examples.length,
         reducedListings:examples.filter(row=>row.combinedBound<row.requestBound).length,examples};
     });
+    if(batchPlan) result.batchPlan=evaluateBatchPlan(previous,batchPlan);
     const tipRows=new Map(previous.map(row=>[row.provider,new Set(row.models)]));
     result.replacementTipChecks=result.sameNameIdChanges.map(({revision,provider,removed,added})=>{
       const models=tipRows.get(provider);
@@ -645,6 +701,6 @@ try {
     }
     console.log(JSON.stringify({tip,comparisons:compared.size,editedRevisions:edited.size,searches},null,2));
   } else {
-    console.log(JSON.stringify(process.argv.includes('--replacements') ? replacementReports : result,null,2));
+    console.log(JSON.stringify(batchPlan ? {tip,...result.batchPlan} : process.argv.includes('--replacements') ? replacementReports : result,null,2));
   }
 } finally { await rm(home,{recursive:true,force:true}); }

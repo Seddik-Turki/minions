@@ -8,6 +8,72 @@ from zipfile import ZipFile
 
 
 class ScheduledTripMatchTest(unittest.TestCase):
+    def test_display_coordinates_round_half_away_from_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stops.txt", "stop_id,stop_name,stop_lat,stop_lon,location_type\n"
+                              "edge,Edge,1.25,-1.25,0\nexact,Exact,1.30,-1.30,0\n"
+                              "inner,Inner,1.249999,-1.249999,0\nstation,Station,1.30,-1.30,1\n")
+            cli = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path]
+            point = ["--stops-at-coordinates", "1.3", "-1.3"]
+            exact = json.loads(subprocess.check_output(cli + point))
+            self.assertEqual([row["stopId"] for row in exact["stops"]], ["exact"])
+            self.assertNotIn("coordinateDecimals", exact)
+            rounded = json.loads(subprocess.check_output(cli + point + ["--coordinate-decimals", "1"]))
+            self.assertEqual(rounded["coordinateDecimals"], 1)
+            self.assertEqual([row["stopId"] for row in rounded["stops"]], ["edge", "exact"])
+            for options in [["--coordinate-decimals", "1"], point + ["--coordinate-decimals", "-1"]]:
+                run = subprocess.run(cli + options, capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (2, b""))
+
+    def test_regular_handoff_filters_each_stop_before_grouping_by_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("routes.txt", "route_id\nA\nB\n")
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,service_id\nX,A,S\nY,B,S\n")
+                feed.writestr("stops.txt", "stop_id,parent_station\np,\na,p\nb,p\nc,p\nd,p\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id,pickup_type,drop_off_type\n"
+                              "X,a,1,\nX,b,1,2\nY,c,0,1\nY,d,3,1\n")
+            cli = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path]
+            day = ["--service-date", "2026-12-07"]
+            plain = json.loads(subprocess.check_output(cli + ["--shared-places", "A", "B"] + day))
+            def filtered(left, right):
+                return json.loads(subprocess.check_output(cli + ["--shared-places", left, right, "--regular-handoff"] + day))
+            forward = filtered("A", "B")
+            self.assertEqual(forward["sharedPlaces"], [{"placeId": "p", "stopIdsByRoute": {"A": ["a"], "B": ["c"]}}])
+            self.assertEqual(forward["routeCoverage"], plain["routeCoverage"])
+            self.assertEqual(plain["sharedPlaces"][0]["stopIdsByRoute"], {"A": ["a", "b"], "B": ["c", "d"]})
+            self.assertEqual(filtered("B", "A")["sharedPlaces"], [])
+            invalid = subprocess.run(cli + ["--regular-handoff"], capture_output=True)
+            self.assertEqual((invalid.returncode, invalid.stdout), (2, b""))
+
+    def test_dated_shared_places_keeps_per_route_stops_and_ignores_inactive_trips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("routes.txt", "route_id\nA\nB\nC\nD\n")
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                feed.writestr("trips.txt", "trip_id,route_id,service_id\nX,A,S\nY,B,S\nZ,B,T\nW,D,S\n")
+                feed.writestr("stops.txt", "stop_id,parent_station\np,\na,p\nb,p\ns,\nu,\nz,\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id\nX,a\nY,b\nX,s\nY,s\nX,a\nX,u\nZ,u\nW,z\n")
+            cli = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path, "--shared-places"]
+            day = ["--service-date", "2026-12-07"]
+            result = json.loads(subprocess.check_output(cli + ["A", "B"] + day))
+            self.assertEqual(result["sharedPlaces"], [
+                {"placeId": "p", "stopIdsByRoute": {"A": ["a"], "B": ["b"]}},
+                {"placeId": "s", "stopIdsByRoute": {"A": ["s"], "B": ["s"]}}])
+            self.assertEqual(result["routeCoverage"]["A"], {"scheduledTrips": 1, "visitedPlaces": 3})
+            for route, trips, places in [("C", 0, 0), ("D", 1, 1)]:
+                empty = json.loads(subprocess.check_output(cli + ["A", route] + day))
+                self.assertEqual(empty["sharedPlaces"], [])
+                self.assertEqual(empty["routeCoverage"][route], {"scheduledTrips": trips, "visitedPlaces": places})
+            for args, code in [(["A", "B"], 2), (["A", "Q"] + day, 1), (["A", "A"] + day, 1)]:
+                result = subprocess.run(cli + args, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (code, b""))
+
     def test_direct_ride_needs_regular_visits_in_order_on_one_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"
@@ -130,6 +196,70 @@ class ScheduledTripMatchTest(unittest.TestCase):
             cmd[-1] = "2026-12-08"
             empty = json.loads(subprocess.check_output(cmd))
             self.assertEqual((empty["cutoffPickupRows"], empty["omittedAtCutoff"]), (None, 0))
+
+    def test_range_shortlist_weights_services_by_active_dates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\n"
+                              "S,20261207,1\nS,20261208,1\nS,20261209,1\nT,20261208,1\n")
+                feed.writestr("trips.txt", "trip_id,service_id\ns,S\nt,T\n")
+                feed.writestr("stops.txt", "stop_id,wheelchair_boarding\nA,0\nB,0\nC,1\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id\ns,A\ns,C\nt,B\nt,B\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"), path,
+                   "--accessibility-shortlist", "1", "--service-date", "2026-12-07", "--through"]
+            result = json.loads(subprocess.check_output(cmd + ["2026-12-10"]))
+            self.assertEqual((result["startDate"], result["endDate"], result["serviceDays"]),
+                             ("2026-12-07", "2026-12-10", 4))
+            self.assertEqual((result["regularPickupRows"], result["unknownPickupRows"]), (8, 5))
+            self.assertEqual(result["stops"], [{"stopId": "A", "name": None, "pickupRows": 3}])
+
+    def test_accessibility_queue_distinguishes_flexible_service_from_missing_locations(self):
+        cases = [
+            ("trip_id", "T", "needs a location column"),
+            ("trip_id", "", "needs a location column"),
+            ("trip_id,stop_id", "T,", "exactly one populated location"),
+            ("trip_id,stop_id,location_id", "T,A,Z", "exactly one populated location"),
+            ("trip_id,location_group_id,location_id", "T,G,Z", "exactly one populated location"),
+            ("trip_id,location_group_id", "T,G", None),
+            ("trip_id,location_id", "T,Z", None),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            for header, row, error in cases:
+                with self.subTest(header=header, row=row):
+                    with ZipFile(path, "w") as feed:
+                        feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\n")
+                        feed.writestr("trips.txt", "trip_id,service_id\nT,S\n")
+                        feed.writestr("stops.txt", "stop_id,wheelchair_boarding\nA,0\n")
+                        feed.writestr("stop_times.txt", header + "\n" + row)
+                    result = subprocess.run([sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"),
+                                             path, "--accessibility-shortlist", "1", "--service-date", "2026-12-07"],
+                                            capture_output=True)
+                    if error:
+                        self.assertEqual((result.returncode, result.stdout), (1, b""))
+                        self.assertIn(error.encode(), result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(json.loads(result.stdout)["regularPickupRows"], 0)
+
+    def test_accessibility_profiles_preserve_empty_and_nonconsecutive_dates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("calendar_dates.txt", "service_id,date,exception_type\nS,20261207,1\nT,20261209,1\n")
+                feed.writestr("trips.txt", "trip_id,service_id\ns,S\nt,T\n")
+                feed.writestr("stops.txt", "stop_id,wheelchair_boarding\nA,0\n")
+                feed.writestr("stop_times.txt", "trip_id,stop_id\ns,A\nt,A\n")
+            cmd = [sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"),
+                   path, "--accessibility-profiles"]
+            result = json.loads(subprocess.check_output(cmd + ["2026-12-07", "2026-12-09"]))
+            self.assertEqual(result, [
+                {"serviceDates": ["2026-12-07", "2026-12-09"], "stopCounts": [["A", 1]]},
+                {"serviceDates": ["2026-12-08"], "stopCounts": []}])
+            bad = subprocess.run(cmd + ["2026-12-09", "2026-12-07"], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (1, b""))
+            self.assertIn(b"end date precedes start date", bad.stderr)
 
     def test_accessibility_shortlist_rejects_unresolvable_trip_joins(self):
         cases = [
@@ -284,6 +414,59 @@ class ScheduledTripMatchTest(unittest.TestCase):
                     self.assertNotIn(tmp, run.stderr)
                     if empty in (left, right):
                         self.assertIn("no stop times for trip 'T'", run.stderr)
+
+    def test_cross_feed_bad_row_reports_its_physical_end_after_blank_lines(self):
+        header = "trip_id,stop_sequence,stop_id,arrival_time,departure_time\r\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            valid, broken = (Path(tmp) / name for name in ("ok.zip", "broken.zip"))
+            for path, data in [(valid, "T,1,A,08:00:00,08:00:00\r\n"),
+                               (broken, '\r\n\r\nT,1,"two\r\nlines",08:00:00\r\n')]:
+                with ZipFile(path, "w") as feed:
+                    feed.writestr("stop_times.txt", header + data)
+            script = Path(__file__).with_name("survey-gtfs-departures.py")
+            for left, right, side in [(valid, broken, "right"), (broken, valid, "left")]:
+                run = subprocess.run([sys.executable, script, left, "--compare-trip-visits", "T", "T",
+                                      "--against-feed", right], capture_output=True, text=True)
+                self.assertEqual((run.returncode, run.stdout), (1, ""))
+                self.assertIn(f"{side} feed: stop_times.txt:5: row width differs", run.stderr)
+
+    def test_duplicate_sequence_cites_both_records_in_the_affected_feed(self):
+        header = "trip_id,stop_sequence,stop_id,arrival_time,departure_time\r\n"
+        clean_row = "T,2,A,08:00:00,08:00:00\r\n"
+        conflict = '\r\nT,02,"B\r\nplatform",09:00:00,09:00:00\r\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            clean, repeated = (Path(tmp) / name for name in ("clean.zip", "repeated.zip"))
+            for path, rows in ((clean, clean_row), (repeated, clean_row + conflict)):
+                with ZipFile(path, "w") as feed:
+                    feed.writestr("stop_times.txt", header + rows)
+            script = Path(__file__).with_name("survey-gtfs-departures.py")
+            for left, right, side in ((clean, repeated, "right"), (repeated, clean, "left")):
+                run = subprocess.run([sys.executable, script, left, "--compare-trip-visits", "T", "T",
+                                      "--against-feed", right], capture_output=True, text=True)
+                self.assertEqual((run.returncode, run.stdout), (1, ""))
+                self.assertIn(f"{side} feed: stop_times.txt:5: repeated stop_sequence 2 for trip T", run.stderr)
+                self.assertIn("first record ends at stop_times.txt:2", run.stderr)
+
+    def test_duplicate_stop_times_cannot_choose_a_trip_version_by_zip_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            clean = Path(tmp) / "clean.zip"
+            repeated = Path(tmp) / "repeated.zip"
+            header = "trip_id,stop_sequence,stop_id,arrival_time,departure_time\n"
+            rows = [header + f"T,1,A,{clock},{clock}\n" for clock in ("08:00:00", "09:00:00")]
+            with ZipFile(clean, "w") as feed:
+                feed.writestr("stop_times.txt", rows[0])
+            for order in (rows, rows[::-1]):
+                with ZipFile(repeated, "w") as feed:
+                    feed.writestr("stop_times.txt", order[0])
+                    with self.assertWarns(UserWarning):
+                        feed.writestr("stop_times.txt", order[1])
+                for left, right, side in ((clean, repeated, "right"), (repeated, clean, "left")):
+                    run = subprocess.run([sys.executable, Path(__file__).with_name("survey-gtfs-departures.py"),
+                                          left, "--compare-trip-visits", "T", "T", "--against-feed", right],
+                                         capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 1)
+                    self.assertEqual(run.stdout, "")
+                    self.assertIn(f"{side} feed: repeated ZIP member stop_times.txt", run.stderr)
 
     def test_adjacent_constraints_apply_to_one_visit(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -447,6 +630,18 @@ class DepartureSurveyTest(unittest.TestCase):
 
 
 class StopVisitsTest(unittest.TestCase):
+    def test_departure_filter_keeps_each_matching_sequence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "feed.zip"
+            with ZipFile(path, "w") as feed:
+                feed.writestr("stop_times.txt", "trip_id,stop_id,stop_sequence,departure_time\n"
+                              "T,S,8,25:10:00\nT,S,2,25:02:00\nT,S,6,25:10:00\nU,S,1,25:10:00\n")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-gtfs-departures.py")),
+                   str(path), "--stop-visits", "T", "S", "--at-departure"]
+            for clock, expected in [("25:10:00", [6, 8]), ("25:02:00", [2]), ("01:10:00", [])]:
+                visits = json.loads(subprocess.check_output([*cmd, clock]))["visits"]
+                self.assertEqual([visit["stopSequence"] for visit in visits], expected)
+
     def test_raw_flags_for_each_visit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "feed.zip"

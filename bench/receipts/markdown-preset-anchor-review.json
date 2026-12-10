@@ -1,0 +1,74 @@
+{
+  "task": "For each of the three examples, say whether either preset emits an actual anchor element, and explain the markup-to-text change evidenced by the two HTML outputs. Cite its terminal:N line. Do not infer browser visuals.",
+  "terminalOutput": "{\"example\":21,\"section\":\"Backslash escapes\",\"markdown\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"expectedHtml\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"commonmarkHtml\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"defaultHtml\":\"<p>&lt;a href=&quot;/bar/)&quot;&gt;</p>\\n\",\"treeChanged\":true}\n{\"example\":181,\"section\":\"HTML blocks\",\"markdown\":\"<!DOCTYPE html>\\n\",\"expectedHtml\":\"<!DOCTYPE html>\\n\",\"commonmarkHtml\":\"<!DOCTYPE html>\\n\",\"defaultHtml\":\"<p>&lt;!DOCTYPE html&gt;</p>\\n\",\"treeChanged\":true}\n{\"example\":491,\"section\":\"Links\",\"markdown\":\"[link](<foo\\nbar>)\\n\",\"expectedHtml\":\"<p>[link](<foo\\nbar>)</p>\\n\",\"commonmarkHtml\":\"<p>[link](<foo\\nbar>)</p>\\n\",\"defaultHtml\":\"<p>[link](&lt;foo\\nbar&gt;)</p>\\n\",\"treeChanged\":true}",
+  "answer": "**Example 21 – Backslash escapes** – *terminal:1*  \n- **Anchor emitted?** Yes – the *commonmark* preset outputs an actual `<a …>` element (`<a href=\"/bar\\\\/ )\">`). The *default* preset does **not**; it wraps an escaped version of the tag in a paragraph.  \n- **Markup‑to‑text change:** The default preset converts the literal markup `<a href=\"/bar/)\"` into escaped text (`&lt;a href=&quot;/bar/)&quot;&gt;`) and places it inside `<p>…</p>`. The commonmark preset leaves the markup intact, so the anchor is rendered as a real link element.\n\n**Example 181 – HTML blocks** – *terminal:2*  \n- **Anchor emitted?** No. Neither preset produces an `<a>` element; they are dealing with a doctype declaration.  \n- **Markup‑to‑text change:** The default preset escapes the declaration, turning `<!DOCTYPE html>` into `&lt;!DOCTYPE html&gt;` inside a paragraph (`<p>…</p>`). The commonmark preset leaves the declaration unescaped, outputting it verbatim as raw text.\n\n**Example 491 – Links** – *terminal:3*  \n- **Anchor emitted?** No. Both presets treat the link syntax as literal text, so no `<a>` element appears.  \n- **Markup‑to‑text change:** The default preset escapes the angle brackets around the URL, rendering `&lt;foo\\nbar&gt;` inside the paragraph, whereas the commonmark preset leaves the brackets unchanged (`<foo\\nbar>`), resulting in plain‑text display of the original markup.",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 966,
+      "outputTokens": 965,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "review": {
+    "anchorVerdictsCorrect": 3,
+    "anchorVerdictsTotal": 3,
+    "citedRowsCorrect": 3,
+    "example491": "The CommonMark fragment contains a foo element. The claim that the source markup displays as plain text is unsupported.",
+    "example21": "The illustrative href quote differs from the source."
+  },
+  "withElementsRun": {
+    "task": "For each of the three examples, say whether either preset emits an actual anchor element, and explain the markup-to-text change evidenced by the two HTML outputs. Cite its terminal:N line. Do not infer browser visuals.",
+    "terminalOutput": "{\"example\":21,\"section\":\"Backslash escapes\",\"markdown\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"expectedHtml\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"commonmarkHtml\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"defaultHtml\":\"<p>&lt;a href=&quot;/bar/)&quot;&gt;</p>\\n\",\"treeChanged\":true,\"commonmarkElements\":[\"a\"],\"defaultElements\":[\"p\"]}\n{\"example\":181,\"section\":\"HTML blocks\",\"markdown\":\"<!DOCTYPE html>\\n\",\"expectedHtml\":\"<!DOCTYPE html>\\n\",\"commonmarkHtml\":\"<!DOCTYPE html>\\n\",\"defaultHtml\":\"<p>&lt;!DOCTYPE html&gt;</p>\\n\",\"treeChanged\":true,\"commonmarkElements\":[],\"defaultElements\":[\"p\"]}\n{\"example\":491,\"section\":\"Links\",\"markdown\":\"[link](<foo\\nbar>)\\n\",\"expectedHtml\":\"<p>[link](<foo\\nbar>)</p>\\n\",\"commonmarkHtml\":\"<p>[link](<foo\\nbar>)</p>\\n\",\"defaultHtml\":\"<p>[link](&lt;foo\\nbar&gt;)</p>\\n\",\"treeChanged\":true,\"commonmarkElements\":[\"p\",\"foo\"],\"defaultElements\":[\"p\"]}",
+    "answer": "**Example 1 – line 1**  \n*Preset that emits an `<a>` element*: **commonmark** (its `commonmarkHtml` contains `<a href=\"/bar\\\\/)\"`). The **default** preset does **not** (its `defaultHtml` is `<p>&lt;a href=&quot;/bar/)&quot;&gt;</p>`).  \n\n*Markup‑to‑text change*:  \n- **commonmark** leaves the original markup untouched, producing a real anchor element (`<a …>`).  \n- **default** escapes the `<` and `>` characters, turning the markup into plain‑text inside a paragraph (`&lt;a href=\"…\"&gt;`).  \n\n**Example 2 – line 2**  \n*Preset that emits an `<a>` element*: **none** – both `commonmarkHtml` and `defaultHtml` contain no `<a>` tag (the commonmark output is a raw `<!DOCTYPE html>` block, the default output is escaped inside a `<p>`).  \n\n*Markup‑to‑text change*:  \n- **commonmark** treats the DOCTYPE as a raw HTML block and outputs it verbatim (`<!DOCTYPE html>`).  \n- **default** escapes the angle brackets, rendering the DOCTYPE as literal text inside a paragraph (`<p>&lt;!DOCTYPE html&gt;</p>`).  \n\n**Example 3 – line 3**  \n*Preset that emits an `<a>` element*: **none** – neither `commonmarkHtml` nor `defaultHtml` includes an `<a>` tag; both render the link syntax as plain text.  \n\n*Markup‑to‑text change*:  \n- **commonmark** leaves the link syntax exactly as written, including the angle‑bracketed URL with a newline (`[link](<foo\\nbar>)`).  \n- **default** escapes the angle brackets around the URL, turning them into `&lt;` and `&gt;` (`[link](&lt;foo\\nbar&gt;)`).  \n\nAll statements are backed by the JSON lines in the terminal file:\n\n- Line 1 (`terminal:1`) shows the differing HTML for the anchor example.  \n- Line 2 (`terminal:2`) shows the raw vs. escaped DOCTYPE output.  \n- Line 3 (`terminal:3`) shows the raw vs. escaped link‑syntax output.",
+    "served": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b"
+    },
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 1,
+        "text": "{\"example\":21,\"section\":\"Backslash escapes\",\"markdown\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"expectedHtml\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"commonmarkHtml\":\"<a href=\\\"/bar\\\\/)\\\">\\n\",\"defaultHtml\":\"<p>&lt;a href=&quot;/bar/)&quot;&gt;</p>\\n\",\"treeChanged\":true,\"commonmarkElements\":[\"a\"],\"defaultElements\":[\"p\"]}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 2,
+        "text": "{\"example\":181,\"section\":\"HTML blocks\",\"markdown\":\"<!DOCTYPE html>\\n\",\"expectedHtml\":\"<!DOCTYPE html>\\n\",\"commonmarkHtml\":\"<!DOCTYPE html>\\n\",\"defaultHtml\":\"<p>&lt;!DOCTYPE html&gt;</p>\\n\",\"treeChanged\":true,\"commonmarkElements\":[],\"defaultElements\":[\"p\"]}"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "{\"example\":491,\"section\":\"Links\",\"markdown\":\"[link](<foo\\nbar>)\\n\",\"expectedHtml\":\"<p>[link](<foo\\nbar>)</p>\\n\",\"commonmarkHtml\":\"<p>[link](<foo\\nbar>)</p>\\n\",\"defaultHtml\":\"<p>[link](&lt;foo\\nbar&gt;)</p>\\n\",\"treeChanged\":true,\"commonmarkElements\":[\"p\",\"foo\"],\"defaultElements\":[\"p\"]}"
+      }
+    ],
+    "attempts": [
+      {
+        "route": "groq",
+        "model": "openai/gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 994,
+        "outputTokens": 1033,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ]
+      }
+    ],
+    "review": {
+      "anchorVerdictsCorrect": 3,
+      "anchorVerdictsTotal": 3,
+      "citedRowsCorrect": 3,
+      "example491": "The response says both presets render plain text. The CommonMark fragment contains a foo element; the default fragment contains only a paragraph."
+    }
+  }
+}

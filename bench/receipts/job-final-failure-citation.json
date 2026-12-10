@@ -1,0 +1,42 @@
+{
+  "task": "Read the synthetic log. Report only the job ID that ended failed and cite the line showing its final failure as terminal:N. A later successful retry supersedes an earlier failure.",
+  "terminalOutput": "job J17 attempt 1 failed\njob J42 attempt 1 failed\njob J17 attempt 2 failed\njob J42 attempt 2 succeeded\nbatch closed",
+  "delegationId": "7c2ba416-77e7-4718-95cc-5a79fcc69732",
+  "name": "sidekick",
+  "status": "completed",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "switched": false,
+  "answer": "J17 (terminal:3)",
+  "attempts": [
+    {
+      "delegationId": "7c2ba416-77e7-4718-95cc-5a79fcc69732",
+      "turn": 1,
+      "name": "sidekick",
+      "taskKind": "terminal",
+      "platform": "groq",
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 761,
+      "outputTokens": 260,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "httpAttempts": 2,
+      "targetedFiles": [
+        "<terminal>"
+      ],
+      "elapsedMs": 1461
+    }
+  ],
+  "turn": 1,
+  "review": {
+    "turn": 1,
+    "model": "openai/gpt-oss-120b",
+    "verdict": "accepted"
+  }
+}

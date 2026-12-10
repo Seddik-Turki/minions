@@ -4,6 +4,12 @@ import {existsSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+export function utcTimestamp(value) {
+  const time=typeof value==='string' ? Date.parse(value) : NaN;
+  const iso=Number.isFinite(time) ? new Date(time).toISOString() : '';
+  return iso.length===24 && (value===iso || value===iso.replace('.000Z','Z')) ? time : NaN;
+}
+
 export function historyPath(workspace) {
   if(process.env.SIDEKICK_MEMORY) return process.env.SIDEKICK_MEMORY;
   const local=path.join(workspace,'.sidekick','observations.ndjson');
