@@ -46452,6 +46452,55 @@ print("same UTC date", sum(t.date() == u.date() for _, t, u in rows))
 print("longest lag", max(rows, key=lambda row: row[2] - row[1]))
 ```
 
+### Which earthquake workers should answer an update-since query?
+
+Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
+
+| Inclusive cutoff at midnight UTC | IDs selected by occurrence time | IDs selected by update time | Updated IDs missed using occurrence time | Workers needed using month maxima | Rows in selected months |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2024-04-01 | 4,757 | 5,848 | 1,091 | 12 | 6,397 |
+| 2024-07-01 | 2,999 | 4,400 | 1,401 | 12 | 6,397 |
+| 2024-10-01 | 1,594 | 2,842 | 1,248 | 12 | 6,397 |
+| 2025-01-01 | 0 | 1,408 | 1,408 | 12 | 6,397 |
+| 2026-12-01 | 0 | 2 | 2 | 1 | 585 |
+
+For the last cutoff, the December 2024 worker returned both IDs, `us6000ph8y` and `us7000nzf3`. For the January 2025 cutoff, all twelve occurrence months contributed. The routing rule reproduced the full-scan ID set at every cutoff. This measures rows in eligible partitions after building the twelve summaries. The export holds one latest version per ID, so historical edit counts and first publication times remain unknown.
+
+Run with the pinned USGS CSV.
+
+```python
+import csv, hashlib, sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+with source.open(encoding="utf-8-sig", newline="") as stream:
+    rows = list(csv.DictReader(stream))
+assert len({r["id"] for r in rows}) == len(rows) == 6397
+def utc(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc)
+records = [(r["id"], utc(r["time"]), utc(r["updated"])) for r in rows]
+months = {}
+for key, time, updated in records:
+    months.setdefault(time.strftime("%Y-%m"), []).append((key, time, updated))
+latest = {month: max(u for _,_,u in part) for month, part in months.items()}
+observed = []
+for day in ("2024-04-01", "2024-07-01", "2024-10-01", "2025-01-01","2026-12-01"):
+    cutoff = utc(day + "T00:00:00Z")
+    events = {key for key,time,updated in records if time >= cutoff}
+    updates = {key for key,time,updated in records if updated >= cutoff}
+    active = {month for month, last in latest.items() if last >= cutoff}
+    found = {key for month in active for key,_,u in months[month] if u >= cutoff}
+    assert found == updates
+    observed.append((len(events), len(updates), len(updates-events), len(active),
+                     sum(len(months[m]) for m in active)))
+    print(day, observed[-1])
+assert observed == [(4757,5848,1091,12,6397), (2999,4400,1401,12,6397),
+                    (1594,2842,1248,12,6397), (0,1408,1408,12,6397), (0,2,2,1,585)]
+assert active == {"2024-12"} and found == {"us6000ph8y", "us7000nzf3"}
+```
+
 #### Does receiving 95 percent of event rows finish 95 percent of daily reports?
 
 Consider an offline replay that delivers each of the 6,397 archived row versions once, at its recorded last-update timestamp. Each worker owns one UTC occurrence date. A daily report is complete when every archived row for that date has arrived. With a **79-day wait after the end of each event day**, workers received 6,082 rows (95.1%) and completed only **182 of 366 reports (49.7%)**. The smallest whole-day wait that completed at least 95% of daily reports was **716 days**: 354 reports were complete, with 13 versions still outstanding across the other 12.
