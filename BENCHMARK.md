@@ -43956,6 +43956,62 @@ spec = "." * node.level + node.module
 assert [resolve_name(spec, pkg) for pkg in ("oldpkg", "newpkg")] == ["oldpkg.helpers", "newpkg.helpers"]
 ```
 
+#### When does an unchanged Python importer need a fresh dependency report?
+
+Suppose a worker reports both a relative import’s base module and the digest of the source file that supplies it. Across the 26 adjacent pip wheel upgrades, 7,418 importer paths survived an upgrade with identical bytes. Of these comparisons, 3,151 had at least one other wheel member matching a relative import base. The matching path sets stayed the same in every comparison, but **635 reports (20.2% of 3,151) contained at least one stale target digest**. There were 1,237 changed importer–target pairs across 24 upgrades. Each count is per upgrade, so a path can contribute more than once.
+
+For example, from pip 20.0 to 20.1, `pip/_internal/req/__init__.py` kept digest prefix `5156983e51d9` and still contained `from .req_file import parse_requirements`. Its target `req_file.py` grew from 18,485 to 19,075 bytes and its digest changed from `102a91522702` to `e50959af7ea4`. A coordinator can reuse the importer's parse while looking up the target digest in the current wheel. The replay checks direct syntactic bases matching a `.py` or `/__init__.py` path and excludes the importer itself. It makes no inference about imported symbols, runtime execution, or transitive dependencies.
+
+Continue the preceding pinned-wheel replay:
+
+```python
+from collections import Counter
+
+def targets(path, inventory):
+    package = ".".join(path.split("/")[:-1])
+    result = {}
+    for spec in parsed[inventory[path]]:
+        base = resolve_name(spec, package).replace(".", "/")
+        for member in (base + ".py", base + "/__init__.py"):
+            if member in inventory and member != path:
+                result[member] = inventory[member]
+    return result
+
+totals = Counter()
+affected_releases = 0
+first_change = None
+previous = None
+for wheel in pins:
+    with ZipFile(Path(sys.argv[1]) / wheel) as z:
+        members = {p: hashlib.sha256(z.read(p)).digest() for p in z.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        changed_here = 0
+        for path in sorted(members.keys() & previous.keys()):
+            if members[path] != previous[path]:
+                continue
+            totals["unchanged"] += 1
+            old = targets(path, previous)
+            new = targets(path, members)
+            if old or new:
+                totals["with_targets"] += 1
+            if old == new:
+                continue
+            changed_here += 1
+            totals["inventory_changed"] += old.keys() != new.keys()
+            changes = [p for p in old.keys() | new.keys() if old.get(p) != new.get(p)]
+            totals["changed_edges"] += len(changes)
+            if first_change is None:
+                first_change = (before, wheel, path, sorted(changes)[0])
+        affected_releases += changed_here > 0
+        totals["stale"] += changed_here
+    before, previous = wheel, members
+assert totals == {"unchanged":7418, "with_targets":3151, "inventory_changed":0,
+                  "changed_edges":1237, "stale":635}
+assert affected_releases == 24
+print(dict(totals), affected_releases, first_change)
+```
+
 #### Can a worker reuse a resolved relative import after a file moves?
 
 The pinned wheels contain 3,911 distinct Python source payloads under `pip/`. Only four payloads appeared under more than one member path, and none of those four contained a relative import. The archive therefore supplies no real example that tests whether a digest-only cache preserves resolved relative module names across package moves.
