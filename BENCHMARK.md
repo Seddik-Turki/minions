@@ -20603,7 +20603,7 @@ Suppose a coordinator already holds the daily bounds above. An analyst now asks 
 | 5 | 18 | 1,056 | 21 | 15 | 565 | 6,462 | 27,805 | 20,724 |
 | 10 | 7 | 1,085 | 3 | 2 | 80 | 1,401 | 22,259 | 20,748 |
 
-Each row is a separate scenario. When the rule is known before dispatch, asking workers for one Boolean per day uses the fewest bytes of the three measured approaches. If the bounds are already held, the five-flight question costs just **7,027 additional bytes**. Requesting all missing IDs up front would cost 80,269 bytes and support other membership questions. The coordinator needs the pinned roster with scheduled times and numeric IDs to resolve follow-ups. Sizes cover compact JSON bodies with LF and exclude roster distribution, initial task instructions and message envelopes.
+Each row is a separate scenario. When the rule is known before dispatch, asking workers for one Boolean per day uses fewer bytes than requesting IDs or starting with bounds. The next replay compares a reusable integer reply. If the bounds are already held, the five-flight question costs just **7,027 additional bytes**. Requesting all missing IDs up front would cost 80,269 bytes and support other membership questions. The coordinator needs the pinned roster with scheduled times and numeric IDs to resolve follow-ups. Sizes cover compact JSON bodies with LF and exclude roster distribution, initial task instructions and message envelopes.
 
 Append this block to the preceding replay. The last assertion checks each coordinator decision against a direct scan of the ordered source flags.
 
@@ -20652,6 +20652,58 @@ for threshold in (3, 5, 10):
         assert verdict == direct_verdict
     print(threshold, yes, no, requests, followup_yes, request_bytes, reply_bytes,
           range_bytes + request_bytes + reply_bytes, direct_bytes)
+```
+
+#### Can one daily peak answer future run thresholds?
+
+Once the worker and coordinator agree to sort by scheduled departure minute and break ties by numeric flight ID, one integer answers every minimum-run threshold for that airport-day. Over 1,095 days, the 1,095 exact peaks took **16,388 bytes**. Applying thresholds of three, five and ten to the same replies flagged 110, 33 and nine days respectively. The largest daily peak was 141. A separate sliding-window scan agreed on all 3,285 decisions.
+
+Under the same compact JSON and final-LF convention, even a single round of keyed Boolean replies took 20,647 to 20,748 bytes, depending on the threshold. The decimal peak occupies one to three characters here, while JSON spells each Boolean with four or five. If the coordinator needs to reopen an example, workers can include the first flight ID of the earliest maximum run, or null on days with a peak of zero. Those replies totaled **23,482 bytes**. The anchor and peak identify the whole run on the agreed roster. Inspecting that run confirms a lower bound; proving it is the daily maximum also requires checking the rest of the day. The earlier tie-order bounds remain useful when no tie-break has been agreed. All totals count serialized reply bytes only.
+
+Append this block after the selective follow-up replay above.
+
+```python
+peak_bytes = witness_bytes = 0
+boolean_bytes = {k: 0 for k in (3, 5, 10)}
+alerts = dict.fromkeys(boolean_bytes, 0)
+largest = 0
+for key, records in sorted(days.items()):
+    ordered = sorted(records)
+    peak = longest(row[2] for row in ordered)
+    body = wire([*key, peak])
+    decoded = json.loads(body)
+    assert decoded[:3] == list(key)
+    peak_bytes += len(body)
+    largest = max(largest, peak)
+
+    # The first flight ID anchors the earliest run that reaches the daily maximum.
+    first_id = None
+    run_start = 0
+    for pos, (_, flight_id, missing) in enumerate(ordered):
+        if not missing:
+            run_start = pos + 1
+        elif pos - run_start + 1 == peak:
+            first_id = ordered[run_start][1]
+            break
+    witness = wire([*key, first_id, peak])
+    witness_bytes += len(witness)
+    _, _, _, anchor, length = json.loads(witness)
+    if anchor is None:
+        assert length == 0 and not any(row[2] for row in ordered)
+    else:
+        start = next(i for i, row in enumerate(ordered) if row[1] == anchor)
+        assert len(ordered[start:start+length]) == length
+        assert all(row[2] for row in ordered[start:start+length])
+
+    for k in alerts:
+        direct = any(all(row[2] for row in ordered[i:i+k])
+                     for i in range(len(ordered)-k+1))
+        assert (decoded[-1] >= k) == direct
+        alerts[k] += direct
+        boolean_bytes[k] += len(wire([*key, direct]))
+print(peak_bytes, witness_bytes, largest, alerts, boolean_bytes)
+assert (peak_bytes, witness_bytes, largest) == (16388, 23482, 141)
+assert alerts == {3: 110, 5: 33, 10: 9}
 ```
 
 #### Can a worker return exact flight IDs without the coordinator's ordered roster?
