@@ -9445,6 +9445,44 @@ keep, endpoints = shortlist([('a', 3, 1), ('b', 2, 3), ('c', 1, 5)], Fraction(1)
 assert keep['b'] == (2, 2) and endpoints == {'a', 'c'}
 ```
 
+### How many price rows preserve the cheapest fallback after a provider outage?
+
+For each model key, a worker first keeps every provider that ties for the lowest base price at some input/output ratio from 1 through 10. It then removes each of those providers in turn, repeats the calculation, and adds any newly cheapest provider. Removing a provider outside the original shortlist leaves every original winner available. The coordinator can use the resulting table to identify all tied winners after any single provider ID becomes unavailable.
+
+On the pinned catalog, the original shortlist held 2,373 of 6,513 rows for 1,137 model keys. Single-provider outage coverage required **3,558 rows**, an additional 1,185. For 538 model keys, at least one outage exposed a winner missing from the original shortlist. Across all 6,513 (model key, failed provider ID) scenarios, 539 exposed such a winner. The expanded table reproduced every surviving winner and its full winning interval in all scenarios, while omitting 2,955 source rows.
+
+For example, `ByteDance-Seed/Seed-OSS-36B-Instruct` had two listings. The international SiliconFlow listing had lower input and output rates, so it won at every tested ratio. Losing that provider ID left only `siliconflow-cn`, which the normal shortlist omitted. The replay treats each listed provider ID as independently available. A shared host outage can disable multiple IDs, and a user's regional account access can narrow the initial candidate set.
+
+Append this block to the preceding shortlist replay:
+
+```python
+totals = [0, 0, 0, 0, 0]
+failures = 0
+example = None
+for key, entries in sorted(rates.items()):
+    if len(entries) < 2:
+        continue
+    start, stop = Fraction(1), Fraction(10)
+    normal, _ = shortlist(entries, start, stop)
+    keep = set(normal)
+    for missing in normal:
+        surviving = [row for row in entries if row[0] != missing]
+        needed, _ = shortlist(surviving, start, stop)
+        keep.update(needed)
+        if needed.keys() - normal.keys():
+            failures += 1
+            if example is None and len(entries) == 2:
+                example = (key, missing, sorted(needed))
+    for missing, _, _ in entries:
+        surviving = [row for row in entries if row[0] != missing]
+        retained = [row for row in surviving if row[0] in keep]
+        assert shortlist(surviving, start, stop)[0] == shortlist(retained, start, stop)[0]
+    for i, count in enumerate((1, len(entries), len(normal), len(keep), len(keep) > len(normal))):
+        totals[i] += count
+print(totals, failures, example)
+assert totals == [1137, 6513, 2373, 3558, 538] and failures == 539
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
