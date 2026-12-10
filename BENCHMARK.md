@@ -9348,6 +9348,49 @@ free-sidekick discover leads --provider siliconflow-cn --all-prices-zero --exclu
 
 As checked December 10, SiliconFlow's China documentation says access to all free models requires identity verification and free-model calls appear at zero cost on the account bill. Its API guide documents function calling. For onboarding, have the user verify eligibility on the provider's site before attempting a tool call with an exact model ID. The documentation describes throughput limits; a tokens-per-minute ceiling alone supplies no monthly entitlement. No authenticated inference or account verification was performed in this study. [SiliconFlow account and rate limits](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation) and [function calling](https://docs.siliconflow.cn/docs/userguide/guides/function-calling)
 
+### Does the cheapest listed provider for a model depend on the task's token mix?
+
+A coordinator comparing two offers for the same model needs the expected input and output lengths. On the pinned Models.dev snapshot, 1,137 exact model keys had tool-calling listings with usable base prices from at least two providers. Comparing one input token per output token with ten input tokens per output token, the cheapest provider sets were identical for 1,111 keys. Three retained at least one winner while gaining or losing another. For 23 keys, the winners were entirely different. The replay counts ties and includes explicit zero prices.
+
+For `deepseek-ai/DeepSeek-V3`, DeepInfra and Hugging Face tied at input/output rates of 0.32/0.89, while SiliconFlow listed 0.25/1.00. At equal input and output lengths, the respective scores were 1.21 and 1.25. At ten input tokens per output token they were 4.09 and 3.50. The rates tie at 11 input tokens per seven output tokens. This calculation compares advertised base rates for a hypothetical workload. Cache rates, tiers, subscriptions, availability, retries and actual worker quality are outside its scope.
+
+```python
+import hashlib, json
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+raw = Path('catalog.json').read_bytes()
+assert hashlib.sha256(raw).hexdigest() == 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e'
+rates = defaultdict(list)
+for provider, entry in json.loads(raw, parse_float=Decimal).items():
+    for key, model in entry['models'].items():
+        cost = model.get('cost') or {}
+        pair = [cost.get(field) for field in ('input', 'output')]
+        if model.get('tool_call') is True and all(type(x) in (int, Decimal) and x >= 0 for x in pair):
+            rates[key].append((provider, *pair))
+
+def winners(rows, input_ratio):
+    scores = {p: input_ratio * i + o for p, i, o in rows}
+    minimum = min(scores.values())
+    return {p for p, score in scores.items() if score == minimum}
+
+counts = defaultdict(int)
+examples = []
+for key, rows in sorted(rates.items()):
+    if len(rows) < 2:
+        continue
+    balanced, input_heavy = winners(rows, 1), winners(rows, 10)
+    category = 'same' if balanced == input_heavy else 'overlap' if balanced & input_heavy else 'disjoint'
+    counts[category] += 1
+    if category == 'disjoint':
+        examples.append((key, sorted(balanced), sorted(input_heavy)))
+print(dict(counts))
+assert counts == {'same': 1111, 'overlap': 3, 'disjoint': 23}
+assert ('deepseek-ai/DeepSeek-V3', ['deepinfra', 'huggingface'], ['siliconflow']) in examples
+print(sorted(rates['deepseek-ai/DeepSeek-V3']))
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
