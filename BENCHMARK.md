@@ -80108,3 +80108,75 @@ assert results == [["dataclass","dataclass","pass"], ["sys","sys","pass"],
                    ["types","types","pass"], ["Enum","pass","pass"],
                    ["pass","pass","pass"], ["isawaitable","pass","pass"]]
 ```
+
+#### Is whitespace folding a useful shortcut for finding a reviewed example?
+
+For 5,352 target block occurrences in the Python 3.12.1 manual, an exact text lookup on the corresponding 3.12.0 page finds 5,305. Collapsing every whitespace run to one space and stripping both ends adds just **one** candidate. On the enum HOWTO, target block 89 indents a traceback placeholder by two spaces; the old block leaves it flush left. A worker reviewing displayed output should see that difference.
+
+| Old cache searched for each target occurrence | Exact text available | Only folded text available | Neither | Any unequal text under the same folded key |
+| --- | ---: | ---: | ---: | ---: |
+| Same page | 5,305 | 1 | 46 | 5 |
+| Entire manual | 5,305 | 1 | 46 | 10 |
+
+The last column overlaps the others: an exact match can coexist with a different body under the folded key. Widening the cache to all pages doubled exposure to unequal candidates without adding an exact-text hit. These are reusable text lookups, so one old block can serve multiple target occurrences; the preceding occurrence-alignment study instead consumed each old occurrence once.
+
+No unequal pair found here produced two different valid Python syntax trees when parsed as plain module source. Some blocks contain prompts, output or other languages. A separate executable control illustrates the risk for code: indenting the final assignment into an `if` leaves the folded key unchanged but changes the resulting value from 2 to 0 when the condition is false. For exact example retrieval, compare the original text digest; a folded key can help locate a candidate for inspection.
+
+Continue the example-inventory replay with this block. The only execution is the two fixed synthetic snippets.
+
+```python
+from collections import defaultdict
+import ast, warnings
+
+def folded(body):
+    return " ".join(body.split())
+
+def syntax(body):
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return ast.dump(ast.parse(body))
+    except (ValueError, SyntaxError):
+        return None
+
+cache = defaultdict(set)
+by_page = defaultdict(lambda: defaultdict(set))
+for page, (_, blocks) in old.items():
+    for body in blocks:
+        cache[folded(body)].add(body)
+        by_page[page][folded(body)].add(body)
+for label, index_for in [("same page", lambda p: by_page[p]), ("whole manual", lambda p: cache)]:
+    counts = Counter()
+    examples = {}
+    for page, (_, blocks) in sorted(new.items()):
+        for i, body in enumerate(blocks, 1):
+            candidates = index_for(page).get(folded(body), set())
+            if body in candidates:
+                category = "exact available"
+            elif candidates:
+                category = "folded only"
+            else:
+                category = "no match"
+            counts[category] += 1
+            if candidates - {body}:
+                counts["has unequal candidate"] += 1
+            for other in sorted(candidates - {body}):
+                a,b = syntax(other), syntax(body)
+                if a is not None and b is not None and a != b:
+                    counts["different parsed Python tree possible"] += 1
+                    examples.setdefault("tree", (page,i,other[:180],body[:180]))
+                    break
+            if category == "folded only":
+                examples.setdefault("folded only", (page,i,sorted(candidates)[0][:180],body[:180]))
+    print(label, counts)
+    for kind, example in examples.items():
+        print(kind, ascii(example))
+
+left = "if enabled:\n    value = 1\nvalue = 2\n"
+right = "if enabled:\n    value = 1\n    value = 2\n"
+assert folded(left) == folded(right) and syntax(left) != syntax(right)
+for body, expected in [(left, 2), (right, 0)]:
+    state = {"enabled": False, "value": 0}
+    exec(body, state)
+    assert state["value"] == expected
+```
