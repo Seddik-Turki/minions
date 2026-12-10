@@ -253,13 +253,16 @@ if __name__ == "__main__":
                         help="With --shared-deltas, emit each ordered reference list once with its importer paths")
     parser.add_argument("--members-file", metavar="JSON",
                         help="Return shared deltas only for the listed importer paths")
-    parser.add_argument("--report-offset", type=int, metavar="INDEX",
+    paging = parser.add_mutually_exclusive_group()
+    paging.add_argument("--page-if-needed", action="store_true",
+                        help="Return the first page when a full report delta exceeds the byte limit")
+    paging.add_argument("--report-offset", type=int, metavar="INDEX",
                         help="Page --report-delta from a zero-based offset under --max-reply-bytes")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="Limit a shared-delta packet, full report delta, or report page including its final LF")
     args = parser.parse_args()
-    if args.report_offset is not None and (args.report_delta is None or args.max_reply_bytes is None):
-        parser.error("--report-offset requires --report-delta and --max-reply-bytes")
+    if (args.page_if_needed or args.report_offset is not None) and (args.report_delta is None or args.max_reply_bytes is None):
+        parser.error("Report paging requires --report-delta and --max-reply-bytes")
     if args.max_reply_bytes is not None:
         if (not args.shared_deltas and args.report_delta is None) or args.max_reply_bytes < 0:
             parser.error("--max-reply-bytes requires a nonnegative limit with --shared-deltas or --report-delta")
@@ -277,6 +280,9 @@ if __name__ == "__main__":
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas or args.max_reply_bytes is not None:
             packet = body.encode("utf-8") + b"\n"
+            if args.page_if_needed and len(packet) > args.max_reply_bytes and result["changes"]:
+                page = report_page(result, 0, args.max_reply_bytes)
+                packet = json.dumps(page, separators=(",", ":")).encode("ascii") + b"\n"
             if args.max_reply_bytes is not None and len(packet) > args.max_reply_bytes:
                 raise ValueError(f"Worker packet requires {len(packet)} bytes (limit {args.max_reply_bytes})")
             sys.stdout.buffer.write(packet)

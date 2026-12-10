@@ -61,6 +61,26 @@ class WheelReviewTests(unittest.TestCase):
             short = subprocess.run(full + ["--max-reply-bytes", str(len(canonical)-1)], capture_output=True)
             self.assertEqual((short.returncode, short.stdout), (1, b""))
 
+    def test_page_if_needed_at_full_report_boundary(self):
+        script = Path(__file__).with_name("plan-wheel-import-reviews.py")
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [Path(directory) / name for name in ("old.whl", "new.whl")]
+            for version, path in enumerate(paths):
+                files = {"p/main.py": "from .a import x\nfrom .b import x\nfrom .c import x"}
+                files.update({f"p/{name}.py": f"x={version}" for name in "abc"})
+                path.write_bytes(wheel(files).getvalue())
+            cmd = [sys.executable, str(script), *map(str, paths), "--package", "p", "--report-delta", "p/main.py"]
+            full = subprocess.check_output(cmd + ["--max-reply-bytes", "10000"])
+            self.assertEqual(subprocess.check_output(cmd + ["--page-if-needed", "--max-reply-bytes", str(len(full))]), full)
+            bounded = cmd + ["--max-reply-bytes", str(len(full)-1)]
+            page = subprocess.check_output(bounded + ["--page-if-needed"])
+            self.assertEqual(page, subprocess.check_output(bounded + ["--report-offset", "0"]))
+            self.assertLess(len(json.loads(page)["changes"]), 3)
+            for extra, rc in [([], 2), (["--max-reply-bytes", "1"], 1),
+                              (["--max-reply-bytes", "500", "--report-offset", "0"], 2)]:
+                result = subprocess.run(cmd + ["--page-if-needed"] + extra, capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (rc, b""))
+
     def test_group_reports_retains_membership_and_distinct_reference_lists(self):
         old = {"p/a.py": "from .x import v", "p/b.py": "from .y import v",
                "p/c.py": "from .x import v", "p/x.py": "v=0", "p/y.py": "v=0"}

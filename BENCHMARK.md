@@ -74844,12 +74844,16 @@ To verify a reassembled report, require consecutive offsets, a consistent member
 
 Use `--report-delta MEMBER --max-reply-bytes N` to request a complete report first. A fitting report is emitted as compact JSON plus one LF. An oversized report exits 1 with its size diagnostic and empty stdout; retry that size failure with `--report-offset 0` and the same limit. Other failures, such as an unknown member, need their own correction.
 
+Add `--page-if-needed` on the initial request to return a fitting full report or the first bounded page immediately. A reply with an offset is a page; continue from the end of its changes using `--report-offset`. If even one entry plus the page header exceeds the limit, the command reports the size failure with empty stdout. Full replies retain the original two-field format.
+
 Across the same 26 pip upgrades, sending one canonical report per importer takes 74,888,096 bytes in 5,374 replies. The measurements below charge successful reply bodies including their final LF. Requests, failed attempts, diagnostics and compute time are excluded. Full report deltas name the fields in each change, so they have different sizes from the grouped table packets above.
 
 | Limit | Reports needing pages | Successful replies | Total reply bytes | Extra bytes over whole reports | Maximum pages for one report |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 8 KiB | 4,214 | 11,903 | 76,405,122 | 1,517,026 | 5 |
 | 16 KiB | 1,668 | 7,043 | 75,338,448 | 450,352 | 3 |
+
+With one CLI invocation per request, automatic first-page selection removes one rejected full-report invocation for each paged report. Applied to this replay, the count falls from 16,117 to 11,903 invocations at 8 KiB and from 8,711 to 7,043 at 16 KiB. These counts assume each delivered page succeeds on its first attempt.
 
 The 8 KiB policy added about 2.0% in reply bytes while more than doubling the number of successful replies. Run the following with the pinned wheel directory as its argument. It decodes the pages, checks their offsets and digest, and compares the restored entries against each full report.
 
