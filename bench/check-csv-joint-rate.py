@@ -1,0 +1,83 @@
+"""Count rows satisfying every numeric cutoff, bounding the effect of empty cells."""
+import argparse
+from collections import Counter, defaultdict
+import csv
+from decimal import Decimal, InvalidOperation
+import json
+import sys
+
+
+def finite(text):
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        value = None
+    if value is None or not value.is_finite():
+        raise ValueError(f"Expected a finite number, got {text!r}")
+    return value
+
+
+def summarize(counts, percent):
+    n = sum(counts.values())
+    lower = counts["yes"]
+    upper = lower + counts["unknown"]
+    required = (n * percent + 99) // 100
+    verdict = "empty" if not n else "pass" if lower >= required else "fail" if upper < required else "unresolved"
+    return {"rows": n, "confirmedYes": lower, "confirmedNo": counts["no"],
+            "unknown": counts["unknown"], "upper": upper, "required": required, "verdict": verdict}
+
+
+def audit(stream, cutoffs, percent, group_by):
+    if not 0 <= percent <= 100:
+        raise ValueError("Percent must be between 0 and 100")
+    reader = csv.reader(stream, strict=True)
+    header = next(reader, [])
+    fields = [name for name, _ in cutoffs]
+    if len(set(fields)) != len(fields) or len(set(group_by)) != len(group_by):
+        raise ValueError("Duplicate cutoff or grouping column")
+    for name in fields + group_by:
+        if header.count(name) != 1:
+            raise ValueError(f"Expected exactly one column named {name!r}")
+    checks = [(header.index(name), finite(limit)) for name, limit in cutoffs]
+    indices = [header.index(name) for name in group_by]
+    total, groups = Counter(), defaultdict(Counter)
+    for row in reader:
+        if not row:
+            continue
+        if len(row) != len(header):
+            raise ValueError(f"Wrong field count at line {reader.line_num}")
+        state = "yes"
+        for index, limit in checks:
+            text = row[index]
+            if text == "":
+                if state == "yes":
+                    state = "unknown"
+                continue
+            try:
+                value = finite(text)
+            except ValueError as error:
+                raise ValueError(f"Line {reader.line_num}, column {header[index]!r}: {error}") from error
+            if value < limit:
+                state = "no"
+        total[state] += 1
+        if indices:
+            groups[tuple(row[i] for i in indices)][state] += 1
+    result = summarize(total, percent)
+    if indices:
+        result["groups"] = [{"key": key, **summarize(groups[key], percent)} for key in sorted(groups)]
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv_file")
+    parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), required=True)
+    parser.add_argument("--percent", type=int, required=True)
+    parser.add_argument("--group-by", action="append", default=[])
+    args = parser.parse_args()
+    try:
+        with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
+            result = audit(source, args.at_least, args.percent, args.group_by)
+        print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
+    except (OSError, ValueError, csv.Error) as error:
+        sys.exit(str(error))

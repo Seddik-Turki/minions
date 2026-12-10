@@ -25406,6 +25406,12 @@ for a,b in product((False, True, None), repeat=2):
     assert joint(a,b) == expected
 ```
 
+The packaged CSV checker applies the same test to any named numeric columns, treating an empty cell as unknown. Repeat `--at-least` to require every cutoff and `--group-by` to set the group key. It reports `empty` for a header-only inventory. Reproduce the overall and per-carrier-month verdicts with:
+
+```sh
+python bench/check-csv-joint-rate.py flights.csv --at-least dep_delay 15 --at-least arr_delay 15 --percent 18 --group-by carrier --group-by month
+```
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
