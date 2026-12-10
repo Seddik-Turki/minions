@@ -11963,6 +11963,93 @@ for day, weekday in enumerate("monday tuesday wednesday thursday friday saturday
 print("latest calendar end", max(r["end_date"] for r in calendar))
 ```
 
+### Which date should a worker use when reporting a route's busiest clock hour?
+
+A worker asked for a calendar date needs starts from two service dates on the pinned MBTA feed. Take the current service date's starts before hour 24, then add the preceding service date's starts at hour 24 or later. The archive contains no first departure at or beyond hour 48. Simply taking all current-service starts and folding their hours modulo 24 can produce a plausible but incorrect peak, even when the worker handles ties correctly.
+
+| Calendar date, December 2026 | Previous-service starts to include | Current-service starts to exclude | Routes with either kind of start | Same hourly counts among those routes | Different peak sets |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 | 606 | 663 | 100 | 22 | 6 |
+| 8 | 663 | 535 | 94 | 87 | 3 |
+| 9 | 535 | 535 | 92 | 92 | 0 |
+| 10 | 535 | 535 | 92 | 92 | 0 |
+| 11 | 535 | 614 | 92 | 74 | 0 |
+| 12 | 614 | 593 | 93 | 29 | 17 |
+
+On Saturday, route 201 had four trip starts in the midnight hour, tying six other hours for first place. Folding Saturday's service hours alone gave zero midnight starts. On Wednesday and Thursday, folding gave identical counts on every route even though it used 535 trip occurrences from the wrong service date each day. A grader comparing hourly totals on those two dates would miss a date-selection error. To check membership, retain the service date alongside each trip ID.
+
+The replay takes the pinned ZIP path and counts the departure at the smallest stop sequence once per scheduled trip. It checks the two-part merge against assigning each occurrence its calendar date using its hour offset. It covers scheduled starts in this December panel.
+
+```python
+import csv, hashlib, io, sys, zipfile
+from collections import Counter, defaultdict
+from datetime import date, timedelta
+from pathlib import Path
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with zipfile.ZipFile(feed) as archive:
+    def rows(name):
+        with archive.open(name + ".txt") as raw, io.TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
+            yield from csv.DictReader(text)
+    calendar = list(rows("calendar"))
+    changes = list(rows("calendar_dates"))
+    trip_info = {r["trip_id"]: (r["service_id"], r["route_id"]) for r in rows("trips")}
+    first = {}
+    for row in rows("stop_times"):
+        trip, seq = row["trip_id"], int(row["stop_sequence"])
+        if trip not in first or seq < first[trip][0]:
+            first[trip] = seq, row["departure_time"]
+assert first.keys() == trip_info.keys()
+starts = defaultdict(list)
+for trip, (_, clock) in first.items():
+    service, route = trip_info[trip]
+    hour = int(clock.split(":")[0])
+    assert 0 <= hour < 48
+    starts[service].append((route, trip, hour))
+
+def day_starts(day):
+    key = day.strftime("%Y%m%d")
+    weekday = "monday tuesday wednesday thursday friday saturday sunday".split()[day.weekday()]
+    active = {r["service_id"] for r in calendar if r["start_date"] <= key <= r["end_date"] and r[weekday] == "1"}
+    for r in changes:
+        if r["date"] == key:
+            if r["exception_type"] == "1":
+                active.add(r["service_id"])
+            else:
+                assert r["exception_type"] == "2"
+                active.discard(r["service_id"])
+    return [item for service in active for item in starts[service]]
+
+def peak(hist):
+    return {h for h, n in hist.items() if n == max(hist.values())}
+
+for day_number in range(7, 13):
+    day = date(2026, 12, day_number)
+    previous = day - timedelta(days=1)
+    now, prior = day_starts(day), day_starts(previous)
+    incoming = [(r,t,h-24) for r,t,h in prior if h >= 24]
+    outgoing = [(r,t,h-24) for r,t,h in now if h >= 24]
+    daytime = [(r,t,h) for r,t,h in now if h < 24]
+    def histograms(events):
+        result = defaultdict(Counter)
+        for route, trip, hour in events:
+            result[route][hour] += 1
+        return result
+    folded = histograms(daytime + outgoing)
+    civil = histograms(daytime + incoming)
+    direct = [(r, t, h % 24) for service_day, events in [(previous, prior), (day, now)]
+              for r, t, h in events if service_day + timedelta(days=h // 24) == day]
+    assert histograms(direct) == civil
+    affected = {r for r,_,_ in incoming + outgoing}
+    equal = sum(folded[r] == civil[r] for r in affected)
+    changed_peaks = sorted(r for r in affected if peak(folded[r]) != peak(civil[r]))
+    print(day, len(incoming), len(outgoing), len(affected), equal, changed_peaks)
+    if day_number == 12:
+        print("201", sorted(peak(folded["201"])), sorted(peak(civil["201"])),
+              folded["201"][0], civil["201"][0])
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
