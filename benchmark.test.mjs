@@ -1384,6 +1384,17 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.deepEqual(reverse.added,[]);
   assert.deepEqual(reverse.removed,[]);
   assert.deepEqual(run('priced').lookup.counts,{listed:10,toolCalling:8,toolCallingWithZeroTokenPrices:0,toolCallingWithoutPublishedPrice:4,toolCallingWithUnreadablePrice:3});
+  const priced = run('priced','--model-key','paid','--summary').lookup;
+  assert.deepEqual(priced.modelBasePrices,{input:1,output:0});
+  assert.deepEqual(run('priced','--model-key','textZero').lookup.modelBasePrices,{input:null,output:0});
+  assert.deepEqual(run('priced','--model-key','inputOnly').lookup.modelBasePrices,{input:0,output:null});
+  assert.equal(Object.hasOwn(run('priced','--model-key','absent').lookup,'modelBasePrices'),false);
+  const olderPaid = {tool_call:true,cost:{input:0,output:2}};
+  await writeFile(join(dir,'prices-before'),JSON.stringify({priced:{models:{paid:olderPaid}}}));
+  const delta = run('priced','--model-key','paid','--since-catalog','prices-before');
+  assert.deepEqual(delta.lookup.previousModelBasePrices,{input:0,output:2});
+  assert.deepEqual(delta.added,[]);
+  assert.deepEqual(delta.removed,[]);
   const unpriced = run('priced','--model-key','missing').lookup;
   assert.equal(unpriced.counts.listed,10);
   assert.deepEqual(unpriced.modelCounts,{listed:1,toolCalling:1,toolCallingWithZeroTokenPrices:0,

@@ -161,6 +161,13 @@ function survey(bytes, {registrySha256, known, includeIntegrated, excludeDepreca
     if (hostMatches && provider) lookup.apiHostname = apiHostname(provider.api);
     const models = provider?.models ?? {};
     const scopedModel = modelKey !== undefined && Object.hasOwn(models, modelKey) ? models[modelKey] : undefined;
+    if (scopedModel) {
+      lookup.modelBasePrices = {};
+      for (const field of ['input', 'output']) {
+        const price = scopedModel.cost?.[field];
+        lookup.modelBasePrices[field] = Number.isFinite(price) && price >= 0 ? price : null;
+      }
+    }
     if (inputModalities.length && scopedModel) {
       const types = scopedModel.modalities?.input;
       lookup.modelInputs = Array.isArray(types) ? [...new Set(types.filter(type => typeof type === 'string'))].sort() : null;
@@ -218,6 +225,8 @@ function compareSurveys(current, previous) {
         row = {...row, previousApiHostname:old.apiHostname};
       }
       if (current.modelKey === undefined) return row;
+      if (JSON.stringify(old.modelBasePrices) !== JSON.stringify(row.modelBasePrices))
+        row = {...row, previousModelBasePrices:old.modelBasePrices ?? null};
       if (JSON.stringify(old.modelInputs) !== JSON.stringify(row.modelInputs))
         row = {...row, previousModelInputs:old.modelInputs ?? null};
       if (!current.tokenBudget) return row;
