@@ -75347,3 +75347,58 @@ print(len(old_stubs), len(new_stubs), sorted(changes.items()), sorted(origins.it
 print(sorted(after.keys() - before.keys())[:5])
 print(sorted(p for p in old_stubs & new_stubs if old[p] != new[p] and p[:-1] not in new)[:5])
 ```
+
+### Can an unchanged typing-test expression require a different error message?
+
+NumPy's typing test harness reads expected diagnostic text from `# E:` comments. Between 2.1.3 and 2.2.3, we found 46 negative-test `.pyi` fixtures present in both source archives. Within those files, 695 marked expression lines could be paired by identical text before the marker and a unique occurrence among marked lines in each version. Nine changed the expected diagnostic across four files. Four additional repeated-expression keys were ambiguous and excluded.
+
+Two of the nine changes were in files whose entire default Python syntax tree stayed identical. In `numpy/typing/tests/data/fail/npyio.pyi` line 15, `np.save(bytes_path, AR_i8)` went from expecting `incompatible type` to `No overload variant`. In `testing.pyi` line 26, `np.testing.assert_no_warnings(func, test=None)` went from `Unexpected keyword argument` to `No overload variant`. A coordinator can send the expression and both expectation comments to a typing-test reviewer even when the code tree matches. The replay checks fixture expectations in source; it does not run mypy or observe its diagnostics.
+
+Run with the NumPy 2.1.3 and 2.2.3 PyPI source archives in release order.
+
+```python
+import ast
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+import sys
+import tarfile
+
+pins = ("aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+        "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
+snapshots = []
+for path, pin in zip(map(Path, sys.argv[1:]), pins, strict=True):
+    assert sha256(path.read_bytes()).hexdigest() == pin
+    fixtures = {}
+    with tarfile.open(path, "r:gz") as archive:
+        for item in archive:
+            name = item.name.partition("/")[2]
+            if item.isfile() and name.startswith("numpy/typing/tests/data/fail/") and name.endswith(".pyi"):
+                raw = archive.extractfile(item).read()
+                markers = defaultdict(list)
+                for line_no, line in enumerate(raw.decode().splitlines(), 1):
+                    expression, delim, marker = line.partition("  # E: ")
+                    if delim:
+                        markers[expression].append((line_no, marker))
+                fixtures[name] = ast.dump(ast.parse(raw)), markers
+    snapshots.append(fixtures)
+before, after = snapshots
+counts = Counter()
+examples = []
+for name in sorted(before.keys() & after.keys()):
+    tree1, old = before[name]
+    tree2, new = after[name]
+    for expr in sorted(old.keys() & new.keys()):
+        if len(old[expr]) != 1 or len(new[expr]) != 1:
+            counts["ambiguous keys"] += 1
+            continue
+        (i, a), = old[expr]
+        (j, b), = new[expr]
+        counts["matched"] += 1
+        if a != b:
+            counts["changed marker"] += 1
+            counts["within equal tree"] += tree1 == tree2
+            examples.append((name, expr, i, j, a, b))
+print(len(before), len(after), len(before.keys() & after.keys()), dict(counts))
+print(len({e[0] for e in examples}), examples[:2])
+```
