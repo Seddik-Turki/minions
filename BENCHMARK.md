@@ -62216,6 +62216,44 @@ assert {cmd for cmd,_,listed,_ in covered if listed} == {"cssesc"}
 assert {cmd for cmd,_,_,folder in covered if folder} == {"npm", "npx"}
 ```
 
+### Which packaged manual pages need a content review after npm changes its release stamp?
+
+All 84 existing files under `package/man/` changed between npm 11.0.0 and 11.1.0. In 78 files the only change was the date and npm version in the first roff title line. The replay checks the exact substitution and compares all remaining bytes. It retains the six pages with body changes and the new `npm-undeprecate.1` page for review. For example, both `npm-ls.1` and `config.7` change the documented default depth without `--all` from 1 to 0.
+
+If the parent already holds the old archive and delegates inspection of complete new pages, that rule reduces the assignment from 85 files (584,223 uncompressed bytes) to seven (147,885 bytes). It still checks every title line. These sizes measure new file contents only. The replay neither renders the roff nor estimates model tokens.
+
+Run with the npm 11.0.0 and 11.1.0 tarballs in release order.
+
+```python
+import hashlib, sys, tarfile
+from pathlib import Path
+
+def manuals(filename, pin):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    with tarfile.open(filename) as archive:
+        return {m.name: archive.extractfile(m).read() for m in archive
+                if m.isfile() and m.name.startswith("package/man/")}
+
+old = manuals(sys.argv[1], "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new = manuals(sys.argv[2], "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+shared = sorted(old.keys() & new.keys())
+body_changes = []
+for path in shared:
+    head_a, sep_a, body_a = old[path].partition(b"\n")
+    head_b, sep_b, body_b = new[path].partition(b"\n")
+    assert sep_a == sep_b == b"\n"
+    assert b'"December 2024" "NPM@11.0.0"' in head_a
+    assert head_a.replace(b'"December 2024" "NPM@11.0.0"', b'"January 2025" "NPM@11.1.0"') == head_b
+    if body_a != body_b:
+        body_changes.append(path)
+print(len(old), len(new), len(shared), len(body_changes))
+print(body_changes, sorted(new.keys()-old.keys()))
+added = sorted(new.keys()-old.keys())
+assert added == ["package/man/man1/npm-undeprecate.1"] and not old.keys()-new.keys()
+assert len(shared) == 84 and len(body_changes) == 6
+print(sum(map(len,new.values())), sum(len(new[p]) for p in body_changes+added))
+```
+
 ### Can a worker stop at unchanged command launchers when reviewing a release?
 
 A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
