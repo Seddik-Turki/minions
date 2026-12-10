@@ -77238,6 +77238,10 @@ For a content reviewer, a changed `METADATA` path gives little indication of whi
 
 A reply containing only the first value of each header hid **16 field changes across 15 upgrades**. It hid all 12 classifier inventory changes, three license-file inventory changes and one project-URL inventory change. At 26.1, for example, the first classifier and first license-file value both stayed the same even though both inventories changed. A worker can compare the full multiset per field and return added and removed values for the reviewer's selected fields. Repeated identical values retain their multiplicity. This comparison ignores field ordering and concerns the declarations in these wheels; it does not test installation or interpret license terms.
 
+For a coordinator that already holds the exact previous header inventory, a worker can relay only changed fields. Across all 26 upgrades, complete target inventories used 32,603 bytes. Replacing just the changed fields used 10,880. Allowing each changed field to use the smaller of a replacement list and an object listing removed and added occurrences reduced the total to 2,740 bytes. Eighteen field updates used the occurrence-level format. All 78 serialized replies reconstructed the corresponding target inventory exactly.
+
+These are UTF-8 JSON body sizes including one final LF. The schema omits the declared version (known from the release pair) and the description body. Header names are lowercase, and values are sorted with duplicate occurrences preserved. Without the same verified baseline, an untouched field can silently retain stale values. The measurement excludes baseline transfer, archive identity, requests, and message framing.
+
 Run with Python 3.12 and the pinned wheel directory. The two axes in the summary are change in non-version header values and change in decoded description bytes, respectively.
 
 ```python
@@ -77248,6 +77252,48 @@ from email.parser import BytesParser
 from pathlib import Path
 from zipfile import ZipFile
 
+import json
+def encode(value):
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+def expanded(counts):
+    return sorted(counts.elements())
+
+def compare_updates(previous, current):
+    full = {k: expanded(v) for k,v in current.items()}
+    replace, hybrid = {}, {}
+    for k in sorted(previous.keys() | current.keys()):
+        left, right = previous.get(k, Counter()), current.get(k, Counter())
+        if left == right:
+            continue
+        values = expanded(right)
+        replace[k] = values
+        # A list replaces the field. An object removes and adds individual occurrences.
+        delta = {"-": expanded(left-right), "+": expanded(right-left)}
+        hybrid[k] = delta if len(encode(delta)) < len(encode(values)) else values
+    for label, message in (("full", full), ("replace", replace), ("hybrid", hybrid)):
+        wire = encode(message)
+        reply = json.loads(wire)
+        result = {} if label == "full" else {k:v.copy() for k,v in previous.items()}
+        for k, op in reply.items():
+            if isinstance(op, list):
+                counts = Counter(op)
+            else:
+                counts = result.get(k, Counter()).copy()
+                removed = Counter(op["-"])
+                assert removed <= counts
+                counts.subtract(removed)
+                counts.update(op["+"])
+            if +counts:
+                result[k] = +counts
+            else:
+                result.pop(k, None)
+        assert result == current
+        costs[label] += len(wire)
+    return sum(isinstance(v, dict) for v in hybrid.values())
+
+costs = Counter()
+delta_ops = 0
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 stats, edits, examples = Counter(), Counter(), {}
 prior = None
@@ -77266,6 +77312,7 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
     body = msg.get_payload(decode=True)
     first = {k: str(msg.get(k)) for k in fields}
     if prior is not None:
+        delta_ops += compare_updates(prior, fields)
         changed = sorted(k for k in prior.keys() | fields.keys() if prior.get(k) != fields.get(k))
         substantive = set(changed) & {"requires-python","requires-dist","provides-extra"}
         group = bool(changed), body != old_body
@@ -77283,4 +77330,5 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
 print(stats, edits, examples)
 assert stats == {(True, True): 12, (True, False): 8, (False, True): 3, (False, False): 3}
 assert missed_upgrades == 15 and missed_fields == {"classifier": 12, "license-file": 3, "project-url": 1}
+assert costs == {'full': 32603, 'replace': 10880, 'hybrid': 2740} and delta_ops == 18
 ```
