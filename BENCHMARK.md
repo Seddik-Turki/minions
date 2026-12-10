@@ -48448,6 +48448,78 @@ needs_read = [n for n, data in control.items() if hashlib.sha256(data).hexdigest
 assert needs_read == ["_static/py.svg"]
 ```
 
+### Can a worker resolve a Python API citation using the release inventory?
+
+Both pinned manuals contain a Sphinx `objects.inv` file. Give a worker the manual release, the qualified object name and its Python-domain type. The inventory supplies a relative destination, so the worker can open that page to check the cited text. Both inventory headers say `3.12`; use the archive digest to distinguish these patch releases. [Sphinx inventory documentation](https://www.sphinx-doc.org/en/master/usage/extensions/intersphinx.html)
+
+The 3.12.0 inventory has 9,607 distinct Python name/type keys across 274 target pages. The 3.12.1 inventory has 9,689 across 273 pages. Every key in each inventory resolves to one destination with exactly one matching element ID. All 9,579 shared keys keep the same destination. The new inventory adds 110 keys, including the attribute `StopIteration.value`, and drops 28, including the class `clinic.CConverter`. These are documentation-index changes. Determining runtime availability requires separate evidence.
+
+Run this offline replay with the pinned 3.12.0 and 3.12.1 HTML ZIPs, in order. It decodes the inventories and independently counts HTML element IDs on every target page. The lookup establishes a location; the worker still needs the passage when answering a question about behavior.
+
+```python
+import hashlib, re, sys, zlib
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote
+from zipfile import ZipFile
+
+class Ids(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = Counter()
+    def handle_starttag(self, tag, attrs):
+        value = dict(attrs).get("id")
+        if value:
+            self.ids[value] += 1
+
+def read_inventory(path, pin):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == pin
+    entries = defaultdict(set)
+    with ZipFile(path) as archive:
+        member, = [n for n in archive.namelist() if n.endswith("/objects.inv")]
+        prefix = member.rpartition("/")[0] + "/"
+        version, project, release, compression, payload = archive.read(member).split(b"\n", 4)
+        assert version == b"# Sphinx inventory version 2" and b"zlib" in compression
+        assert release == b"# Version: 3.12"
+        for line in zlib.decompress(payload).decode("utf-8").splitlines():
+            m = re.fullmatch(r"(.+?)\s+(py:\w+)\s+(-?\d+)\s+(\S+)\s+(.*)", line)
+            if m is None:
+                assert not re.search(r"\spy:", line)
+            else:
+                name, role, _, uri, display = m.groups()
+                if uri.endswith("$"):
+                    uri = uri[:-1] + name
+                entries[name, role].add(uri)
+        assert all(len(v) == 1 for v in entries.values())
+        targets = defaultdict(set)
+        for uris in entries.values():
+            for uri in uris:
+                page, sep, fragment = uri.partition("#")
+                assert sep
+                targets[page].add(unquote(fragment))
+        matches = Counter()
+        for page, fragments in targets.items():
+            parser = Ids()
+            parser.feed(archive.read(prefix + page).decode("utf-8"))
+            parser.close()
+            matches.update(parser.ids[f] for f in fragments)
+        return entries, matches, len(targets)
+
+pins = ("87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+(old, om, op), (new, nm, np) = [read_inventory(p,h) for p,h in zip(sys.argv[1:],pins,strict=True)]
+print(len(old),len(new),op,np,om,nm)
+shared = old.keys() & new.keys()
+changed = sorted(k for k in shared if old[k] != new[k])
+print(len(shared),len(changed),len(new.keys()-shared),len(old.keys()-shared), [(k,old[k],new[k]) for k in changed[:3]])
+print(sorted(new.keys()-shared)[:2],sorted(old.keys()-shared)[:2])
+assert (len(old),len(new),len(shared),len(changed)) == (9607,9689,9579,0)
+assert om == {1:9607} and nm == {1:9689}
+assert ("clinic.CConverter","py:class") in old.keys()-shared
+assert ("StopIteration.value","py:attribute") in new.keys()-shared
+```
+
 ### Which saved cross-page citations survive a Python manual upgrade?
 
 Run `python bench/check-saved-html-citations.py MANUAL.zip CITATIONS.json --prefix python-3.12.1-docs-html` to recheck saved citations. Give it a JSON array such as `[["howto/clinic.html","background"]]` with page paths relative to the prefix and already-decoded element IDs. Each output row preserves the input order. `matches` is null for a missing page, zero for a missing ID and the exact count otherwise. Repeated inputs retain their rows. The checker opens only requested pages and counts explicit HTML element IDs. A successful scan returns its report even when a citation is missing.
