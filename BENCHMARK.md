@@ -76785,3 +76785,75 @@ assert len(results) == smaller_line_peak == 27
 assert all(source < compressed for _, _, source, compressed in results)
 assert worst == ('21.1', 389, 587703, 696042)
 ```
+
+### How many files must change reviewers when the next wheel arrives?
+
+A coordinator can preserve the previous release's eight reviewer assignments for surviving paths, drop removed paths and assign new paths largest-first to the lightest reviewer. Compare each of the 26 adjacent pip upgrades separately, starting from the shipped planner's assignment on the earlier release. Rebuilding the assignment on the later release changes ownership for 8,605 of 10,866 surviving path occurrences, even after choosing the best of all 40,320 reviewer label permutations separately for each upgrade.
+
+Allow each reviewer up to 1% more source bytes than the largest fresh assignment on the later wheel. Keeping all surviving owners already fits on eight upgrades. On the other 18, move the largest file that fits from an overloaded reviewer to the lightest reviewer until the limit is met. All 26 then fit, with only **48 surviving path occurrences changing reviewers** across the comparisons. For pip 21.0, keeping owners initially puts 718,292 bytes on the busiest reviewer. Moving nine surviving files brings the peak to 605,064 bytes, below the 606,500-byte allowance.
+
+With zero extra bytes, this single-file rule stops short of the target on every upgrade, even though the fresh assignment demonstrates feasibility. It makes 251 surviving-path moves in that experiment. These are feasible assignments and measured move counts, without a claim of minimum moves. A surviving path can have changed contents and still need a new review. Carrying each repaired assignment forward across the entire release series would be a different experiment.
+
+Run with the pinned wheel directory as the first argument and either 0 or 1 as the second. The verifier independently sums assigned source sizes after each repair.
+
+```python
+import hashlib, runpy, sys
+from itertools import permutations
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+extra_percent = int(sys.argv[2])
+assert extra_percent in (0, 1)
+old = None
+rows = []
+for wheel in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / wheel
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[wheel]
+    with ZipFile(path) as archive:
+        jobs = plan(archive, "pip/*.py", 8)["assignments"]
+        fresh = {p: j["worker"] - 1 for j in jobs for p in j["members"]}
+        size = {p: archive.getinfo(p).file_size for p in fresh}
+    if old is not None:
+        owners = {p: old[p] for p in fresh.keys() & old.keys()}
+        surviving = len(owners)
+        overlap = [[0] * 8 for _ in range(8)]
+        loads = [0] * 8
+        for p, i in owners.items():
+            loads[i] += size[p]
+            overlap[i][fresh[p]] += 1
+        kept = max(sum(overlap[i][j] for i, j in enumerate(labels))
+                   for labels in permutations(range(8)))
+        for p in sorted(fresh.keys() - old.keys(), key=lambda p: (-size[p], p)):
+            i = min(range(8), key=lambda i: (loads[i], i))
+            owners[p] = i
+            loads[i] += size[p]
+        cap = max(j["bytes"] for j in jobs)
+        initial_peak = max(loads)
+        cap = cap * (100 + extra_percent) // 100
+        # Move the largest fitting positive-size file from any overloaded worker.
+        while max(loads) > cap:
+            dest = min(range(8), key=lambda i: (loads[i], i))
+            fits = (p for p, i in owners.items() if loads[i] > cap
+                    and 0 < size[p] <= cap - loads[dest])
+            p = min(fits, key=lambda p: (-size[p], p), default=None)
+            if p is None:
+                break
+            loads[owners[p]] -= size[p]
+            owners[p] = dest
+            loads[dest] += size[p]
+        assert set(owners) == set(fresh)
+        assert loads == [sum(size[p] for p in owners if owners[p] == i) for i in range(8)]
+        moved = sum(owners[p] != old[p] for p in owners.keys() & old.keys())
+        rows.append((wheel.split("-")[1], surviving, surviving-kept, initial_peak, cap, max(loads), moved))
+    old = fresh
+print("transitions, surviving, fresh moves:", len(rows), sum(r[1] for r in rows), sum(r[2] for r in rows))
+print("initial fits, repaired fits:", sum(r[3] <= r[4] for r in rows), sum(r[5] <= r[4] for r in rows))
+print("largest initial overload:", max(rows, key=lambda r: r[3]/r[4]))
+print("largest final overload:", max(rows, key=lambda r: r[5]/r[4]))
+print("total repair moves:", sum(r[6] for r in rows))
+assert (len(rows), sum(r[1] for r in rows), sum(r[2] for r in rows)) == (26, 10866, 8605)
+assert (sum(r[3] <= r[4] for r in rows), sum(r[5] <= r[4] for r in rows),
+        sum(r[6] for r in rows)) == ((0, 0, 251) if extra_percent == 0 else (8, 26, 48))
+```
