@@ -17153,3 +17153,9 @@ b[p][k] = hashlib.sha256(modified).digest()
 assert old[p] == new[p] and a[p] != b[p]
 print("Control missed by version comparison:", p, k)
 ```
+
+### Generate a tarball review queue
+
+Run `python bench/compare-tar-members.py BEFORE.tgz AFTER.tgz --prefix package/node_modules/` with Python 3.11 or newer. The output separates added and removed names and reports the changed fields for each surviving member. The two npm archives above contain 1,992 and 1,993 entries under that prefix. One path was added, zero were removed, and 17 changed their content digest. No surviving entry changed mode or link target. A synthetic fixture changing only the executable bit produces a mode ticket even when the digest is identical.
+
+The comparison streams regular files, records directory modes and compares symbolic and hard links by their stored targets. Prefix matching uses the stored name literally. Duplicate selected names and unsupported member types stop the comparison before it emits JSON. Timestamps, ownership, ordering, extended attributes and effective contents reached through links are outside this queue.
