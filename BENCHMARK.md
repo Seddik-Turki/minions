@@ -15744,3 +15744,63 @@ assert (len(months), trials, different, changed) == (36, 1059, 181, 79)
 ```
 
 How much evidence does a coordinator need to reopen? With the full monthly flags, run the packaged streak planner at threshold 25 with `--include-witness`. Seven passing months each require 25 consecutive qualifying days. Of the 29 failing months, 26 need one nonqualifying day and three need two. The 207 witness days across all 36 months suffice even if every unchecked day takes the opposite value. At Newark in January, day 7 alone intersects every possible 25-day window. Verifying a nonqualifying day requires checking that all its flights have recorded arrival delays. These counts measure days, not flight rows, tokens or elapsed time.
+
+## How many flight rows does a streak verdict cost to verify?
+
+Suppose the reviewer already has the complete airport-day rosters in source order. It opens each selected day at the first flight and stops at the first blank arrival delay or the end of that day. Under this rule, the planner's 207 witness days require 42,670 flight-row inspections. Choosing witnesses by their actual inspection cost reduces the total to 41,138, saving 1,532 inspections across 14 of 36 airport-months. The largest difference is LaGuardia in August, where choosing a different passing window cuts 5,148 inspections to 4,616.
+
+The optimum assumes the worker already knows the roster sizes and first-blank positions. It measures verification after those facts are available. Worker discovery, data transfer and indexing costs are outside the comparison. A source-row citation that lets a reviewer jump straight to a qualifying flight would change the cost model.
+
+Continue the preceding pinned CSV replay from the package root. For a passing month, compare all qualifying 25-day windows. For a failing month, find the cheapest set of nonqualifying days intersecting every window. The replay also enumerates one- and two-day proofs as a cross-check on this corpus.
+
+```python
+from collections import Counter
+from itertools import combinations
+from runpy import run_path
+
+plan = run_path("bench/plan-streak-evidence.py")["plan"]
+row_counts, first_blanks = Counter(), {}
+with path.open(encoding="utf-8-sig", newline="") as source:
+    for flight in csv.DictReader(source):
+        item = (flight["origin"], int(flight["month"]), int(flight["day"]))
+        row_counts[item] += 1
+        if flight["arr_delay"] == "":
+            first_blanks.setdefault(item, row_counts[item])
+
+totals = Counter()
+improved = []
+for key, days in sorted(months.items()):
+    dates = sorted(days)
+    windows = [dates[i:i+25] for i in range(len(dates)-24)]
+    result = plan([[d, days[d]] for d in dates], 25, include_witness=True)
+    witness = result["witnessIds"]
+    cost = {d: first_blanks.get((*key, d), row_counts[(*key, d)]) for d in dates}
+    original = sum(cost[d] for d in witness)
+    if result["verdict"] == "pass":
+        best = min(sum(cost[d] for d in w) for w in windows if all(days[d] for d in w))
+    else:
+        # A bit is set when a verified nonqualifying day rules out that window.
+        cheapest = {0: 0}
+        for day in dates:
+            if days[day]:
+                continue
+            hits = sum(1 << i for i, w in enumerate(windows) if day in w)
+            for mask, rows in list(cheapest.items()):
+                covered = mask | hits
+                candidate = rows + cost[day]
+                cheapest[covered] = min(cheapest.get(covered, candidate), candidate)
+        best = cheapest[(1 << len(windows))-1]
+        false_days = [d for d in dates if not days[d]]
+        assert best == min(sum(cost[d] for d in picked)
+                           for n in (1, 2) for picked in combinations(false_days, n)
+                           if all(any(d in w for d in picked) for w in windows))
+    assert best <= original
+    if best < original:
+        improved.append((key, original, best))
+    totals["default", result["verdict"]] += original
+    totals["cheapest", result["verdict"]] += best
+print(sorted(totals.items()), len(improved), max(improved, key=lambda row: row[1]-row[2]))
+assert (totals["default", "pass"], totals["default", "fail"]) == (33607, 9063)
+assert (totals["cheapest", "pass"], totals["cheapest", "fail"]) == (32517, 8621)
+assert len(improved) == 14
+```
