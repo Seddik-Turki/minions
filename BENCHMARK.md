@@ -65108,6 +65108,46 @@ with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("U
         print(split, first_best, histogram[best_width], safest_row, safest_gap)
 ```
 
+#### Can a rounded two-row fixture recover sensor column order?
+
+A loader exports sensor values rounded to three decimal places. The full-precision reference rows above no longer distinguish every retained column: training row 4,527 leaves **85 pairs** tied, and test row 1,957 leaves **129 pairs** tied. An exchange of two positions in one tied pair can pass a one-row check.
+
+Keep that first row and scan the same split in file order for a second row that separates every tie. The first successful additions are **training row 86** and **test row 158**. Each of the 540 retained columns now has a unique ordered pair of rounded values. A coordinator with this lookup can recover a worker's column permutation from the two rows alone. The replay checks an interleaving of all positions. Both sides must use the same row IDs, column permutation across rows, and decimal round-half-even convention. The 21 aliases still require their position map.
+
+Continue the full-matrix alias replay:
+
+```python
+from decimal import ROUND_HALF_EVEN
+
+retained = [i for i in range(1,562) if i not in aliases]
+def rounded(line):
+    return [Decimal(x.decode("ascii")).quantize(Decimal("0.001"), rounding=ROUND_HALF_EVEN)
+            for x in line.split()]
+
+with zipfile.ZipFile(archive) as outer, zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as data:
+    for split, seed, expected in (("train",4527,(85,86)), ("test",1957,(129,158))):
+        member = f"UCI HAR Dataset/{split}/X_{split}.txt"
+        with data.open(member) as stream:
+            first = next(rounded(line) for n,line in enumerate(stream,1) if n == seed)
+        buckets = defaultdict(list)
+        for col in retained:
+            buckets[first[col-1]].append(col)
+        pairs = sum(len(g)*(len(g)-1)//2 for g in buckets.values())
+        with data.open(member) as stream:
+            for second_row, line in enumerate(stream,1):
+                second = rounded(line)
+                signatures = {(first[i-1],second[i-1]):i for i in retained}
+                if len(signatures) == len(retained):
+                    break
+            else:
+                raise AssertionError("No second row separates the retained columns")
+        assert (pairs,second_row) == expected
+        permuted = retained[1::2] + retained[::2]
+        received = [(first[i-1],second[i-1]) for i in permuted]
+        assert [signatures[pair] for pair in received] == permuted
+        print(split, seed, pairs, second_row, len(signatures))
+```
+
 #### Can sensor feature names serve as unique column IDs?
 
 The pinned UCI HAR feature dictionary contains **561 numbered columns but only 477 distinct names**. Of those names, 435 occur once and 42 occur three times each. For example, `fBodyAcc-bandsEnergy()-1,8` labels columns 303, 317 and 331. In the first training row the lookup returns the recorded strings `-9.9996279e-001`, `-9.9965680e-001` and `-9.9359234e-001` respectively. A dictionary keyed only by name drops 84 column positions. Preserve the published column number alongside the display name when handing a worker measurements to compare.
