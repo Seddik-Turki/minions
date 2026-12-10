@@ -48458,6 +48458,42 @@ key = ("howto/clinic.html", "background")
 assert key in old_refs["contents.html"] and key in stale and key not in jobs
 ```
 
+### Can a worker repair a stale citation by finding the same fragment on another page?
+
+Of the 70 stale Python manual destinations above, 55 fragment names have no matching element ID anywhere in 3.12.1. Thirteen match multiple elements, and just two match a single element across all 516 pages. Both single matches already existed at their candidate locations in 3.12.0, when the original Argument Clinic sections also existed.
+
+| Old Argument Clinic fragment | Only matching page in 3.12.1 | Same ID already there in 3.12.0? |
+| --- | --- | --- |
+| `how-to-guides` | `library/sqlite3.html` | Yes |
+| `terminology` | `library/optparse.html` | Yes |
+
+A worker returning the first unique match would silently redirect these two citations to different library topics. For a citation repair, retain the original page and the claim being supported, then ask for a passage that still supports it. An archive-wide ID search supplies candidate locations; even a unique match needs that evidence. This replay checks literal element IDs and leaves semantic replacement passages ungraded.
+
+Continue the two-release replay above.
+
+```python
+from collections import defaultdict
+locations = defaultdict(list)
+for page, counts in sorted(ids.items()):
+    for fragment, count in counts.items():
+        locations[fragment].append((page, count))
+
+buckets = defaultdict(list)
+for original, fragment in stale:
+    candidates = locations[fragment]
+    matches = sum(n for _, n in candidates)
+    label = "missing" if not matches else "unique" if matches == 1 else "ambiguous"
+    buckets[label].append((original, fragment, candidates))
+print({label:len(rows) for label, rows in buckets.items()})
+for label, rows in buckets.items():
+    original, fragment, candidates = rows[0]
+    print(label, original, fragment, len(candidates), candidates[:5])
+assert {label:len(rows) for label, rows in buckets.items()} == {"missing":55, "unique":2, "ambiguous":13}
+for original, fragment, [(candidate, count)] in buckets["unique"]:
+    print(original, fragment, candidate, old_ids.get(candidate, {}).get(fragment, 0))
+    assert old_ids[candidate][fragment] == count == 1
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
