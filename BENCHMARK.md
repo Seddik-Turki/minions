@@ -81823,3 +81823,40 @@ for i in (1,3071,4095):
 assert compare(actual) == (7,1088)
 assert outcomes == {"smaller":4494,"equal":200,"larger":162}
 ```
+
+#### Can adjacent edits always be isolated with two complementary groups per bit?
+
+Keep the sorted file order and label position i with its reflected Gray code, `i ^ (i >> 1)`. Consecutive labels differ in exactly one bit. With exactly two adjacent changes, every other bit is fixed by an unchanged complementary group, leaving only those two labels possible. This holds for all 4,856 adjacent pairs, including the 4,095/4,096 boundary that left the entire roster eligible with ordinary binary numbering. The first reply contains 26 group digests and the inventory root. Fetching both candidate digests brings the total to **928 raw reply bytes**.
+
+The guarantee depends on adjacency in the agreed roster. For the actual changes at positions 1, 8 and 11, Gray labels leave 15 candidates and require 1,344 reply bytes. Ordinary binary labels with complementary groups leave seven candidates and cost 1,088 bytes on the same files. The replay checks the label property for every adjacent pair, exercises the hash decoder at four positions and reconstructs the verified root for the actual release. Counts exclude requests, hashing and shared roster setup. Continue the overlapping-group replay.
+
+```python
+labels = [i ^ (i >> 1) for i in range(1,len(paths)+1)]
+assert len(set(labels)) == len(paths)
+bits = len(paths).bit_length()
+def hashes(values):
+    return [root(d for label,d in zip(labels,values,strict=True) if (label >> bit) & 1 == side)
+            for bit in range(bits) for side in (0,1)]
+
+reference = hashes(baseline)
+def gray_lookup(values):
+    reply = hashes(values)
+    ids = [i for i,label in enumerate(labels,1)
+           if all(reply[2*b+((label>>b)&1)] != reference[2*b+((label>>b)&1)] for b in range(bits))]
+    rebuilt = baseline.copy()
+    for i in ids:
+        rebuilt[i-1] = values[i-1]
+    assert root(rebuilt) == root(values)
+    return ids
+
+for a,b in zip(labels,labels[1:]):
+    assert (a ^ b).bit_count() == 1
+for i in (1,3071,4095,len(paths)-1):
+    trial = baseline.copy()
+    for j in (i,i+1):
+        trial[j-1] = hashlib.sha256(b"edited"+trial[j-1]).digest()
+    assert gray_lookup(trial) == [i,i+1]
+found = gray_lookup(actual)
+print("actual",found,"reply bytes",32*(2*bits+1+len(found)))
+assert found == list(range(1,16))
+```
