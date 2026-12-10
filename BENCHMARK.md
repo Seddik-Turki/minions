@@ -51169,6 +51169,43 @@ For a numeric ranking, filter at the data source and compute the extrema locally
 
 Run `python bench/replay-usgs-extrema.py` to check the cited text and recompute the count, maxima and tied event IDs from the packaged snapshot. Supply `--catalog FILE.csv` to compare every qualifying event ID, magnitude and depth with a broader export for the same period.
 
+#### Which map cells need more depth evidence to classify half their events as shallow?
+
+Divide the pinned 2024 USGS export into 10° latitude by 10° longitude cells using the reported epicenters. Ask whether at least half of the events in each occupied cell could be confirmed at depths of 70 km or less. For this sensitivity analysis, each depth can vary independently within its reported value plus or minus `depthError`. A pass must hold for every allowed combination, and a fail must hold even if every uncertain event is shallow. Epicenters stay fixed. The intervals model a scenario and carry no confidence-level interpretation here.
+
+Across 6,397 events and 246 occupied cells, **236 passed, seven failed and three remained open**. Of 233 event intervals that crossed the cutoff, only **15** belonged to those three cells. A coordinator can send their IDs to a worker with additional depth evidence. Looking up the other 218 cannot change any cell verdict under these assumptions.
+
+| Cell southwest corner (latitude, longitude) | Definitely shallow | Definitely deeper | Uncertain | Shallow events needed to pass |
+| --- | ---: | ---: | ---: | ---: |
+| −30°, −180° | 170 | 172 | 9 | 176 |
+| 30°, 70° | 34 | 34 | 2 | 35 |
+| 50°, 150° | 6 | 8 | 4 | 9 |
+
+For the cell starting at 30° N, 70° E, a single confirmed shallow event among the two would settle a pass. Both must be deeper to settle a fail. Reproduce the queue from the repository root with the pinned CSV as the first argument. Band numbers in the output are southwest coordinates divided by ten.
+
+```python
+import csv, io, runpy, sys
+from fractions import Fraction
+
+audit = runpy.run_path("bench/check-csv-joint-rate.py")["audit"]
+prepared = io.StringIO()
+writer = csv.writer(prepared)
+writer.writerow(["id", "latBand", "lonBand", "depth", "depthError"])
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    for row in csv.DictReader(source):
+        bands = [Fraction(row[field]) // 10 for field in ("latitude", "longitude")]
+        writer.writerow([row["id"], *bands, row["depth"], row["depthError"]])
+prepared.seek(0)
+report = audit(prepared, [], 50, ["latBand", "lonBand"], at_most=[("depth", "70")],
+               error_columns=[("depth", "depthError")], review_id="id", decision_rows=True)
+from collections import Counter
+assert Counter(g["verdict"] for g in report["groups"]) == {"pass":236, "fail":7, "unresolved":3}
+assert (report["rows"], report["unknown"], len(report["reviewRows"])) == (6397, 233, 15)
+for g in report["groups"]:
+    if g["verdict"] == "unresolved":
+        print(g["key"], g["confirmedYes"], g["confirmedNo"], g["unknown"], g["required"])
+```
+
 #### Which earthquakes could be the deepest in their network on a given UTC day?
 
 A coordinator wants a worker to return every event that could tie for the greatest depth. For this sensitivity test, let each event vary independently in the closed interval from `depth - depthError` through `depth + depthError` (km). These are scenario bounds around the catalog measurements. No probability or guaranteed bound on actual depth is assumed. Group by reporting network and UTC event date, and defer groups with missing measurements or errors. All 6,397 earthquake records in the pinned export had both fields.
