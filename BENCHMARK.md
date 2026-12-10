@@ -43609,6 +43609,64 @@ for project, version in releases.items():
             print(" ", files[0], sorted(map(str, key - common)))
 ```
 
+### How much does it cost to hand off the dependency declarations for every wheel?
+
+Across the same 274 wheel filenames, seven per-release JSON replies repeating the ordered dependency list on every row cost 112,416 tokens. Sending each distinct ordered list once per release, followed by filename/index pairs, cost 13,437 tokens (88.0% fewer). The coordinator decoded every filename and every declaration, including marker text, duplicate entries if present, and header order. Both formats include the full filenames. The coordinator needs the shared schema and the zero-based index convention but no prior filename roster.
+
+| Release | Literal reply tokens | Indexed reply tokens |
+| --- | ---: | ---: |
+| NumPy 2.2.0 | 1,605 | 1,608 |
+| pandas 2.2.3 | 56,987 | 2,670 |
+| Pillow 11.0.0 | 17,618 | 2,437 |
+| SciPy 1.14.1 | 14,765 | 1,438 |
+| PyArrow 18.1.0 | 3,142 | 1,391 |
+| PyTorch 2.5.1 | 9,604 | 1,529 |
+| TensorFlow 2.15.0 | 8,695 | 2,364 |
+
+For NumPy, indexing saves 47 UTF-8 bytes but adds three tokens. These counts cover compact JSON bodies, each tokenized separately with its final LF. They exclude prompts, transport, digests and provider usage. A handoff that also has to prove artifact identity needs to carry or share the digest mapping separately.
+
+Use the imports and seven-release roster from the preceding wheel inventory replay. Make `js-tiktoken@1.0.21` available to Node, then run this block.
+
+```python
+import subprocess
+
+survey = runpy.run_path("bench/survey-source-wheel-files.py")
+def body(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+packets = []
+for project, version in releases.items():
+    url, files = survey["project_files"](project)
+    wheels = sorted((f for f in files if f["filename"].endswith(".whl")
+                     and f["filename"].split("-")[:2] == [project, version]),
+                    key=lambda f: f["filename"])
+    by_digest = {}
+    rows = []
+    for f in wheels:
+        digest = f["core-metadata"]["sha256"]
+        if digest not in by_digest:
+            raw, checked = survey["verified_sidecar"](url, f)
+            assert checked == digest
+            by_digest[digest] = BytesParser().parsebytes(raw).get_all("Requires-Dist", [])
+        rows.append([f["filename"], by_digest[digest]])
+    assert rows and len({name for name, _ in rows}) == len(rows)
+    dictionary = list(dict.fromkeys(tuple(deps) for _, deps in rows))
+    ids = {deps: i for i, deps in enumerate(dictionary)}
+    indexed = body([dictionary, [[name, ids[tuple(deps)]] for name, deps in rows]])
+    table, assignments = json.loads(indexed)
+    assert [[name, table[i]] for name, i in assignments] == json.loads(body(rows))
+    packets.append([body(rows), indexed])
+
+counter = """const fs=require('node:fs');
+const enc=require('js-tiktoken').getEncoding('o200k_base');
+const pairs=JSON.parse(fs.readFileSync(0,'utf8'));
+console.log(JSON.stringify(pairs.map(p=>p.map(s=>enc.encode(s).length))));"""
+tokens = json.loads(subprocess.check_output(["node", "-e", counter], input=body(packets).encode()))
+for project, pair, counts in zip(releases, packets, tokens):
+    print(project, [len(s.encode()) for s in pair], counts)
+print("total tokens", list(map(sum, zip(*tokens))))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
