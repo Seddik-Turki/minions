@@ -96,6 +96,20 @@ class JointRateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cutoff field"):
             audit(io.StringIO("v,e\n"), [("v","5")], 50, [], error_columns=[("bad","e")])
 
+    def test_decision_rows_after_replies(self):
+        data = "id,g,v\n1,A,1\n2,B,\n3,A,\n4,B,\n"
+        def run(groups, **kwargs):
+            return audit(io.StringIO(data), [("v", "1")], 50, groups, review_id="id", **kwargs)
+
+        full = run(["g"], bind_review=True)
+        filtered = run(["g"], bind_review=True, decision_rows=True)
+        self.assertEqual(filtered["reviewSha256"], full["reviewSha256"])
+        self.assertEqual([row["id"] for row in full["reviewRows"]], ["2", "3", "4"])
+        self.assertEqual([row["id"] for row in filtered["reviewRows"]], ["2", "4"])
+        for groups in ([], ["g"]):
+            settled = run(groups, field_replies=[["2", "v", True]], decision_rows=True)
+            self.assertEqual(settled["reviewRows"], [])
+
     def test_review_ids(self):
         data = "id,x,y\n01,,1\n1,,0\n3,,\n"
         def run(text):

@@ -88,7 +88,9 @@ def hashed_lines(stream, digest):
         yield line
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None, field_replies=None, bind_review=False):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None, field_replies=None, bind_review=False, decision_rows=False):
+    if decision_rows and review_id is None:
+        raise ValueError("--decision-rows requires --review-id")
     expected_digest = None
     if bind_review:
         if review_id is None:
@@ -142,6 +144,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     id_index = header.index(review_id) if review_id is not None else None
     seen_ids, review_rows = set(), []
     total, groups = Counter(), defaultdict(Counter)
+    review_keys = []
     for row in reader:
         if not row:
             if len(header) != 1:
@@ -155,6 +158,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
                 raise ValueError(f"Empty or repeated review ID at line {reader.line_num}: {record_id!r}")
             seen_ids.add(record_id)
             unresolved_fields = []
+        key = tuple(row[i] for i in indices)
         state = "yes"
         for index, error_index, low, high in checks:
             value = numeric_cell(row, index, header, reader.line_num)
@@ -180,9 +184,11 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
             if remaining and state == "yes":
                 state = "unknown"
                 review_rows.append({"id": record_id, "fields": remaining})
+                if decision_rows:
+                    review_keys.append(key)
         total[state] += 1
         if indices:
-            groups[tuple(row[i] for i in indices)][state] += 1
+            groups[key][state] += 1
     if bind_review and expected_digest is not None and expected_digest != digest.hexdigest():
         raise ValueError("Review digest differs from the CSV or cutoff settings")
     if replies:
@@ -202,6 +208,10 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         result["reviewRows"] = review_rows
     if indices:
         result["groups"] = [{"key": key, **summarize(groups[key], target_bps)} for key in sorted(groups)]
+    if decision_rows:
+        summaries = result.get("groups", [result])
+        unresolved = {g.get("key", ()) for g in summaries if g["verdict"] == "unresolved"}
+        result["reviewRows"] = [row for row, key in zip(review_rows, review_keys) if key in unresolved]
     return result
 
 
@@ -235,6 +245,8 @@ if __name__ == "__main__":
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--review-id", metavar="COLUMN", help="List unresolved received rows by unique ID and field")
+    parser.add_argument("--decision-rows", action="store_true",
+                        help="With --review-id, list unknown rows only for unresolved group verdicts")
     parser.add_argument("--bind-review", action="store_true", help="Bind review replies to the CSV and settings")
     parser.add_argument("--field-replies", metavar="JSON", help="Apply cumulative [ID, field, boolean] replies")
     parser.add_argument("--plan-followup", action="store_true",
@@ -254,7 +266,8 @@ if __name__ == "__main__":
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows,
-                           error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review)
+                           error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review,
+                           decision_rows=args.decision_rows)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

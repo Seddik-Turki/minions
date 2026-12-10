@@ -25582,6 +25582,16 @@ The target percentage accepts steps of 0.01. For example, 999 qualifying rows ou
 
 Add `--plan-followup` to return only the 17 unresolved group questions. For 9E in March, verifying 33 of its 115 unknown rows as joint positives would certify a pass; verifying 83 as negatives would certify a fail. Count distinct previously unknown rows within each group. Omit both grouping flags to ask the single fleet-wide question instead.
 
+#### Which missing arrivals can still change an airport's monthly verdict?
+
+Ask whether at least 10% of each airport's scheduled flights in a month arrived 60 or more minutes late. Across the pinned 336,776 rows, 11 of 36 airport-month verdicts remained open. The CSV contained 9,430 unknown arrival delays, but only 3,474 belonged to those 11 groups. A worker handling the threshold question can skip the other 5,956 records. The remaining count is the pool eligible for follow-up. The number of answers needed depends on which flights meet the cutoff.
+
+```sh
+python bench/check-csv-joint-rate.py flights.csv --at-least arr_delay 60 --percent 10 --group-by origin --group-by month --review-id rownames --plan-followup --decision-rows
+```
+
+The option preserves source order and reevaluates which groups need work after applying field replies. Omit it to obtain all unknown rows, including those in settled groups.
+
 #### How many scheduled flights departed late and arrived on time?
 
 Across 336,776 scheduled flights, **4,969** have recorded departure delays of 15 minutes or more and arrival delays of zero or less. A further 323,058 definitely miss at least one cutoff, leaving 8,749 unresolved. This puts the possible count between 4,969 and 13,718 over completions of the missing flags. The denominator here is the entire schedule, including flights that departed on time. A rate conditional on a late departure would require a different denominator.
