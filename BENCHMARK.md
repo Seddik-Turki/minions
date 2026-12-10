@@ -78174,3 +78174,48 @@ exchanges["joint"] = refine(sequence, joint_cache)
 print("joint cache", len(joint_cache))
 subprocess.run(["node", "-e", counter], input=json.dumps(exchanges), text=True, check=True)
 ```
+
+## Can a one-column flight export change a worker's rate verdict?
+
+Ask whether at least 59% or 60% of **all scheduled flights** have an arrival delay of zero or less. The pinned CSV has 336,776 flights, 194,342 confirmed on-time or early arrivals, and 9,430 missing delays. Depending on the missing values, the all-flight rate can be anywhere from 57.71% to 60.51%. Both targets therefore need more evidence.
+
+Project only `arr_delay` and write each missing observation either as a blank physical line or as a quoted empty field. The record locator and rate checker agree on both encodings: 336,776 records, 9,430 missing, and eight contiguous chunks with a minimum maximum size of 42,097 records. The 59% target needs 198,698 confirmed arrivals and the 60% target needs 202,066.
+
+If an exporter drops those lines altogether, the file has 327,346 records. The observed-only rate is 59.37%, so the checker reports pass at 59% and fail at 60%. Those verdicts answer a different question. Supplying the original count via `--expected-rows 336776` restores both all-flight verdicts to unresolved. This recovers the denominator when the only change is omission; a row count cannot identify the omitted flights or detect an omission masked by a duplicate.
+
+Run with the pinned flights CSV as the argument from the package root.
+
+```python
+import csv, hashlib, io, runpy, sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+with path.open(encoding="utf8", newline="") as source:
+    values = [row["arr_delay"] for row in csv.DictReader(source)]
+yes = sum(bool(v) and int(v) <= 0 for v in values)
+n = len(values)
+empty = values.count("")
+print(n, empty, yes, [100 * yes / n, 100 * yes / (n - empty), 100 * (yes + empty) / n])
+locator = runpy.run_path("bench/locate-csv-records.py")
+audit = runpy.run_path("bench/check-csv-joint-rate.py")["audit"]
+for form in ("blank", "quoted", "dropped"):
+    body = "arr_delay\n" + "".join(
+        (value or ('""' if form == "quoted" else "")) + "\n"
+        for value in values if value or form != "dropped")
+    chunks = locator["plan_chunks"](io.StringIO(body), max_chunks=8)
+    scan = locator["locate"](io.StringIO(body), "arr_delay", "", None, 0)
+    assert chunks["records"] == sum(c["records"] for c in chunks["chunks"]) == scan["records"]
+    print(form, scan["records"], scan["matches"], chunks["minimumRowLimit"])
+    for target in (59, 60):
+        for expected in (None, n):
+            report = audit(io.StringIO(body), [], target, [],
+                           at_most=[("arr_delay", "0")], expected_rows=expected)
+            print(target, expected, report["required"], report["unknown"], report["verdict"])
+            assert report["confirmedYes"] == yes
+            assert report["required"] == (target * report["rows"] + 99) // 100
+            if expected == n or form != "dropped":
+                assert report["unknown"] == empty and report["verdict"] == "unresolved"
+            else:
+                assert report["verdict"] == ("pass" if target == 59 else "fail")
+```
