@@ -59245,6 +59245,47 @@ for (const cap of [1024, 4096, 16384]) {
 }
 ```
 
+### How many linked receipts fit if the worker asks for the receipt list first?
+
+On the same pinned catalog, at a 4,096-byte limit per read, **111 of the 164 parent–receipt pairs** could be opened by reading a receipt list and then a whole receipt. All 111 receipts that fit the budget were reachable this way. Opening an overview or a full study first reached 14 pairs under that cap. The list gives the worker filenames or URIs; choosing the relevant receipt may still require the study's explanation.
+
+| Per-read limit | Pairs whose whole receipt fits | Via CLI path list | Via MCP URI list |
+| ---: | ---: | ---: | ---: |
+| 1,024 bytes | 4 | 4 | 4 |
+| 4,096 bytes | 111 | 111 | 111 |
+| 16,384 bytes | 162 | 162 | 162 |
+
+The largest nonempty parent list occupied 557 bytes as CLI paths and 748 bytes as MCP URIs. From a known topic, use `benchmarks read TOPIC --receipts --max-bytes 4096`, then `benchmarks receipt PATH --max-bytes 4096`. Each call applies its own cap. This counts parent–receipt pairs and raw resource bodies. No inference requests were needed.
+
+Run this ES module from the root of a clean export of `323ca9b6ab43513238fba30ef47206abbd0b37fe`. It compares every nonempty parent list to actual CLI output and sizes the MCP list using the server's URI serialization.
+
+```js
+import {benchmarkSections, receiptFiles, linkedUris} from './benchmark-catalog.mjs';
+import {execFileSync} from 'node:child_process';
+import {readFile} from 'node:fs/promises';
+const pairs = [];
+for (const topic of (await benchmarkSections()).filter(t => t.overview)) {
+  const uris = linkedUris(topic.text, receiptFiles);
+  const paths = uris.map(uri => receiptFiles.get(uri));
+  if (paths.length === 0) continue;
+  const output = execFileSync(process.execPath, ['bin/free-sidekick.mjs', 'benchmarks', 'read',
+                              topic.uri, '--receipts']);
+  if (output.toString() !== JSON.stringify(paths) + '\n') throw Error(topic.uri);
+  const cli = output.length;
+  const mcp = Buffer.byteLength(JSON.stringify(uris));
+  for (const path of paths) {
+    const evidence = (await readFile(path)).length;
+    pairs.push({cli, mcp, evidence});
+  }
+}
+for (const cap of [256, 512, 1024, 4096, 16384]) {
+  const possible = pairs.filter(p => p.evidence <= cap);
+  console.log(cap, possible.length, possible.filter(p => p.cli <= cap).length,
+              possible.filter(p => p.mcp <= cap).length);
+}
+console.log(pairs.length, Math.max(...pairs.map(p => p.cli)), Math.max(...pairs.map(p => p.mcp)));
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
