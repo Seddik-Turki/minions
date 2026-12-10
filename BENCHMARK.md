@@ -59622,6 +59622,62 @@ if closest is not None:
     print(split, places, left, right, gap, (gap - 1) // 2)
 ```
 
+#### Can a worker cite a HAR sensor column by feature name alone?
+
+The pinned UCI HAR feature table gives 561 numbered columns but only 477 distinct names. Exactly 42 names occur three times each. A lookup that chooses the first column with a given name silently redirects the second and third occurrences, affecting 84 possible column citations per window. To reopen an individual measurement, keep the split, one-based row, and one-based feature number with the dataset identity. The name can then serve as a cross-check.
+
+| Split | Windows | Redirected lookups with a different value | Redirected lookups with an equal value |
+| --- | ---: | ---: | ---: |
+| Train | 7,352 | 617,546 | 22 |
+| Test | 2,947 | 247,541 | 7 |
+
+For example, `fBodyAcc-bandsEnergy()-1,8` names columns 303, 317 and 331. In test row 1, looking up column 317 by its name returns column 303's value of -0.99850627 instead of -0.99620895. Across both splits, every window has at least one such disagreement. Checking the quoted value would catch most redirects but miss 29. In test row 780, columns 468 and 496 both contain `-9.9996139e-001`. A value match cannot establish which column the worker read.
+
+Pass the pinned outer UCI HAR ZIP path to this replay. It compares the published decimal values exactly, preserving feature order from `features.txt`.
+
+```python
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+import hashlib, io, sys, zipfile
+
+data = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(data).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with zipfile.ZipFile(io.BytesIO(data)) as outer:
+    inner = outer.read("UCI HAR Dataset.zip")
+with zipfile.ZipFile(io.BytesIO(inner)) as archive:
+    groups = defaultdict(list)
+    for expected, line in enumerate(archive.read("UCI HAR Dataset/features.txt").splitlines(), 1):
+        col, name = line.decode("ascii").split()
+        assert int(col) == expected
+        groups[name].append(expected)
+    repeats = {name: ids for name, ids in groups.items() if len(ids) > 1}
+    assert {len(ids) for ids in repeats.values()} == {3}
+    assert groups["fBodyAcc-bandsEnergy()-1,8"] == [303, 317, 331]
+    aliases = [(ids[0], col) for ids in repeats.values() for col in ids[1:]]
+    print(len(groups), len(repeats), len(aliases))
+    for split in ("train", "test"):
+        different = equal = affected = rows = 0
+        example = equal_example = None
+        with archive.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as matrix:
+            for rows, line in enumerate(matrix, 1):
+                cells = line.split()
+                assert len(cells) == 561
+                row_diffs = 0
+                for first, intended in aliases:
+                    a, b = cells[first-1], cells[intended-1]
+                    if a != b and Decimal(a.decode()) != Decimal(b.decode()):
+                        row_diffs += 1
+                        if example is None:
+                            example = (rows, first, intended, a.decode(), b.decode())
+                    elif equal_example is None:
+                        equal_example = (rows, first, intended, a.decode(), b.decode())
+                different += row_diffs
+                equal += len(aliases) - row_diffs
+                affected += row_diffs > 0
+        print(split, rows, different, equal, affected, example, equal_example)
+```
+
 #### Do matching rounded sensor keys establish duplicate train and test windows?
 
 A reviewer screening the published HAR split for duplicate feature rows can use a short key to find candidates. At four decimal places, matching the first two features flagged **188 test windows** for follow-up. Some matched more than one training row, producing **224 train/test pairs**. Comparing all 561 printed feature values found zero identical rows across the two splits.
