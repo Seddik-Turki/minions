@@ -48379,6 +48379,8 @@ Run `uv run --no-project --python 3.12 --with lxml==5.3.0 python bench/survey-do
 
 ### Which saved cross-page citations survive a Python manual upgrade?
 
+Run `python bench/check-saved-html-citations.py MANUAL.zip CITATIONS.json --prefix python-3.12.1-docs-html` to recheck saved citations. Give it a JSON array such as `[["howto/clinic.html","background"]]` with page paths relative to the prefix and already-decoded element IDs. Each output row preserves the input order. `matches` is null for a missing page, zero for a missing ID and the exact count otherwise. Repeated inputs retain their rows. The checker opens only requested pages and counts explicit HTML element IDs. A successful scan returns its report even when a citation is missing.
+
 A worker reopening citations from Python 3.12.0 in the 3.12.1 HTML manual would lose a unique element-ID match for **70 previously referenced destinations**. For example, the old `contents.html` linked to `howto/clinic.html#background`. That destination had one matching ID in 3.12.0 and zero in 3.12.1. A fresh link scan of 3.12.1 would never schedule this lookup because the new manual no longer points there.
 
 The 515 old pages referenced 20,186 distinct cross-page destinations. The 516 new pages referenced 20,282. All 20,113 destinations used in both releases retained their matching-ID counts. Of the 73 destinations referenced only in the old release, 70 lost a unique match. A coordinator revalidating saved answers therefore needs the destination roster from those answers. A coordinator reviewing links in the current publication needs its current roster.
