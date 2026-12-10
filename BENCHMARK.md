@@ -3743,6 +3743,10 @@ A coordinator can also request the entire current clearance set and replan once 
 
 Batching the clearance set costs 645 additional body tokens across the study and removes 4,600 round trips. Prompts, tool framing, inference and elapsed time are outside these counts.
 
+A simulated order error changes the result even when the worker returns every requested flag. Across the 2,034 all-pivotal replies, reversing flag order while assigning by position changed at least one flight in 1,209 replies. It missed 96 real alerts and raised 73 false alerts. Reversing the order of `[ID, boolean]` pairs and joining by ID preserved every verdict. These are outcomes of deliberately reversing every reply. They do not estimate how often workers return replies out of order.
+
+Encoding also matters for an ordered channel. Plain JSON boolean arrays in request order cost 30,551 reply tokens across those same outages, compared with 55,000 for numeric 0/1 arrays. Reversed `[ID, boolean]` replies cost 107,871 reply tokens and support out-of-order delivery. Each format uses the same 81,388 request tokens. The coordinator already knows which pinned export supplies the IDs.
+
 Set `MINIONS_FLIGHTS_CSV` to the pinned CSV path and run this block from the package root with js-tiktoken 1.0.21 available to Node.
 
 ```python
@@ -3783,6 +3787,15 @@ for rows in days.values():
             while result['verdict'] == 'unresolved':
                 ids = result[field][:width]
                 reply = [int(truth[i]) for i in ids]
+                if policy == 'all pivotal':
+                    keyed = list(zip(ids, map(bool, reply), strict=True))
+                    assert plan(visible, 5, dict(reversed(keyed)))['verdict'] == expected
+                    misplaced = dict(zip(ids, map(bool, reversed(reply)), strict=True))
+                    observed = plan(visible, 5, misplaced)['verdict']
+                    assert observed in ('pass', 'fail')
+                    counts['assignments_changed'] += misplaced != dict(keyed)
+                    if observed != expected:
+                        counts['false_' + observed] += 1
                 exchanges[policy].append([ids, reply])
                 for i, flag in zip(ids, reply, strict=True):
                     assert state[positions[i]][1] is None
@@ -3796,12 +3809,18 @@ counter = """
 const enc = require('js-tiktoken').getEncoding('o200k_base');
 const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 for (const [policy, exchanges] of Object.entries(groups)) {
-  let requests = 0, replies = 0, flags = 0;
+  let requests = 0, replies = 0, flags = 0, booleans = 0, keyed = 0;
   for (const [ids, bits] of exchanges) {
     requests += enc.encode(JSON.stringify(ids) + '\\n').length;
     replies += enc.encode(JSON.stringify(bits) + '\\n').length;
+    if (policy === 'all pivotal') {
+      booleans += enc.encode(JSON.stringify(bits.map(Boolean)) + '\\n').length;
+      const pairs = ids.map((id, i) => [id, Boolean(bits[i])]).reverse();
+      keyed += enc.encode(JSON.stringify(pairs) + '\\n').length;
+    }
     flags += bits.length;
   }
+  if (policy === 'all pivotal') console.log('boolean and reversed keyed reply tokens', booleans, keyed);
   console.log(policy, flags, exchanges.length, requests, replies, requests + replies);
 }
 """
