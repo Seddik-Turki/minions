@@ -54784,6 +54784,42 @@ for pages in (old, new):
     citation_stats(pages)
 ```
 
+### When does a saved prompt coordinate need repair after a patch release?
+
+A coordinator reopening all 7,746 Python 3.12.0 example citations against 3.12.1 retrieves identical command and response lines at the same relative page, interactive block and prompt position in 7,678 cases. Of the other 68, only 20 fall outside the new block or prompt range. The other 48 return a valid occurrence. Of these, 25 retain only the response, six retain only the command and 17 change both. An in-range check alone would silently accept all 48.
+
+For each of the 68 stale coordinates, searching the same new-release page for the complete old command and response finds one candidate in 54 cases, several in two, and none in 12. In `howto/enum.html`, block 36 prompt 1 previously began with `>>> @dataclass`. In 3.12.1 that coordinate holds an import. Prompt 2 holds the original example, including its continuation lines. A unique text match supplies a candidate for repairing a content citation. Surrounding prose and the identity of the underlying example were not compared.
+
+Run this block after loading the pinned transcripts in the interactive-example replay above. The Boolean pair records exact equality of command lines and response lines in that order. The relocation count groups two or more matches together.
+
+```python
+from collections import defaultdict
+
+outcomes = Counter()
+relocations = Counter()
+first_move = None
+for page, blocks in sorted(old.items()):
+    current = new.get(page, [])
+    matches = defaultdict(list)
+    for b, block in enumerate(current, 1):
+        for p, (cmd, out) in enumerate(block, 1):
+            matches[tuple(cmd), tuple(out)].append((b, p))
+    for b, block in enumerate(blocks, 1):
+        for p, (cmd, out) in enumerate(block, 1):
+            if b > len(current) or p > len(current[b-1]):
+                status = "out of range"
+            else:
+                other_cmd, other_out = current[b-1][p-1]
+                status = (cmd == other_cmd, out == other_out)
+            outcomes[status] += 1
+            if status != (True, True):
+                hits = matches[tuple(cmd), tuple(out)]
+                relocations[min(len(hits), 2)] += 1
+                if len(hits) == 1 and first_move is None:
+                    first_move = page, (b, p), hits[0], cmd[0]
+print(outcomes, relocations, first_move)
+```
+
 ### Can a worker reuse a heading-jump citation after a manual update?
 
 Across the 515 HTML paths shared by the Python 3.12.0 and 3.12.1 manuals, 514 retain the same ordered pairs of heading levels reported as jumps by the page-scope auditor. On **209 of those 514 pages**, the source coordinates change. For example, `c-api/abstract.html` still has nine headings and one H1-to-H4 jump. Its endpoints move from lines 183 and 240 to lines 184 and 241; the columns remain 28 and 5. A worker updating an issue can keep the description of this jump and refresh both source links.
