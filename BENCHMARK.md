@@ -52583,6 +52583,83 @@ for (const limit of [Infinity, 8192, 2048, 512]) {
 subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(groups).encode(), check=True)
 ```
 
+### Can a worker inventory image alternatives without returning every occurrence?
+
+A documentation maintainer wants the distinct alternative texts attached to each image asset, how often each occurs, and a source location to inspect. Across all 515 HTML pages in the pinned Python 3.12.0 documentation, 1,573 image elements reference nine local assets. All have nonblank alternative text. Returning one example per asset would miss one wording: `_static/py.svg` appears 515 times with `Logo` and 1,030 times with `python logo`. Both are visible in `about.html`, at line 72 column 17 and line 148 column 15 respectively.
+
+| Single compact JSON reply | Rows | UTF-8 bytes including final LF |
+| --- | ---: | ---: |
+| Every occurrence with asset, alt state, text, page, line and column | 1,573 | 106,538 |
+| Each asset, alt state and text with count and first source location | 10 | 923 |
+
+The smaller reply reconstructs the full frequency table and supplies one witness for every wording. A reviewer who needs every placement must retain or reopen the archive. Whether the text describes the purpose of the image depends on its surrounding content. The counts alone cannot settle that question. Coordinates are one-based line and character column at the opening tag. These sizes cover serialized replies only.
+
+Run the following with the pinned HTML ZIP as its argument.
+
+```python
+import hashlib, json, posixpath, sys
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlsplit, unquote
+from zipfile import ZipFile
+
+class Images(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img":
+            fields = dict(attrs)
+            alt = fields.get("alt")
+            state = ("absent" if "alt" not in fields else
+                     "blank" if not (alt or "").strip() else "text")
+            line, column = self.getpos()
+            self.rows.append((line, column + 1, fields.get("src"), state, alt))
+
+source = Path(sys.argv[1])
+digest = hashlib.sha256(source.read_bytes()).hexdigest()
+assert digest == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+by_asset = defaultdict(list)
+states = Counter()
+pages = 0
+with ZipFile(source) as archive:
+    members = set(archive.namelist())
+    for page in sorted(name for name in members if name.endswith(".html")):
+        pages += 1
+        parser = Images()
+        parser.feed(archive.read(page).decode("utf-8"))
+        parser.close()
+        for line, col, src, state, alt in parser.rows:
+            url = urlsplit(src)
+            assert src and not url.scheme and not url.netloc and not url.path.startswith("/")
+            asset = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(url.path)))
+            assert asset in members
+            by_asset[asset].append((page, line, col, state, alt))
+            states[state] += 1
+def encode(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+literal, grouped = [], []
+for asset, rows in sorted(by_asset.items()):
+    asset = asset.split("/", 1)[1]
+    alternatives = defaultdict(list)
+    for page, line, col, state, alt in rows:
+        hit = [page.split("/", 1)[1], line, col]
+        literal.append([asset, state, alt, *hit])
+        alternatives[state, alt].append(hit)
+    for (state, alt), hits in alternatives.items():
+        grouped.append([asset, state, alt, len(hits), *hits[0]])
+wire = encode(grouped)
+decoded = json.loads(wire)
+assert {(r[0], r[1], r[2]): r[3] for r in decoded} == Counter(tuple(r[:3]) for r in literal)
+assert all([*r[:3], *r[4:]] in literal for r in decoded)
+print(pages, len(literal), len(by_asset), len(decoded), states)
+print(len(encode(literal)), len(wire))
+print([r for r in decoded if r[0] == "_static/py.svg"])
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
