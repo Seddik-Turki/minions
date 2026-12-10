@@ -345,13 +345,20 @@ test('a provider that substitutes a different model is rejected', async t => {
   const worker = await freshWorker('substitution');
   process.env.SIDEKICK_UNOROUTER_FREE_KEY = 'synthetic-uno';
   t.after(() => { delete process.env.SIDEKICK_UNOROUTER_FREE_KEY; });
+  let reported;
   withFetch(t, async (url, opts) => {
     const reply = await goodReply(JSON.parse(opts.body)).json();
-    return Response.json({...reply, model: 'some-paid/other-model'});
+    return Response.json({...reply, model: reported});
   });
-  const result = await worker.delegate({task: 'First error?', files: ['build.log'], onlyRoute: 'uno-gptoss'});
-  assert.equal(result.status, 'unavailable');
-  assert.match(result.attempts[0].error, /receipt mismatch/);
+  const task = {task: 'First error?', files: ['build.log'], onlyRoute: 'uno-gptoss'};
+  for (reported of ['gpt-oss-120b', 'openai/gpt-oss-120b:free']) {
+    assert.equal((await worker.delegate(task)).status, 'completed');
+  }
+  for (reported of ['some-paid/other-model', 'other-owner/gpt-oss-120b', ['openai/gpt-oss-120b']]) {
+    const result = await worker.delegate(task);
+    assert.equal(result.status, 'unavailable');
+    assert.match(result.attempts[0].error, /receipt mismatch/);
+  }
 });
 test('direct Groq can follow a small-file overview with a read before its final answer', async t => {
   const worker = await freshWorker('groq-small-followup');

@@ -328,6 +328,7 @@
     "platform": "unorouter",
     "transport": "direct",
     "model": "gpt-oss-120b:free",
+    "servedModel": "openai/gpt-oss-120b",
     "tier": "free-model",
     "capabilities": [
       "text",

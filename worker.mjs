@@ -110,9 +110,12 @@ function directAvailable(platform) {
 // A provider may report the served model with an owner prefix or without the :free suffix.
 // Anything else means the provider substituted a different model.
 function servedModelMatches(endpoint,route,served) {
-  const name=String(served??'').replace(/^models\//,'');
+  if(typeof served!=='string' || !served) return false;
+  const name=served.replace(/^models\//,'');
   if(name===route.model || name===route.servedModel) return true;
   if(endpoint.servedModelMatch!=='basename') return false;
+  // When the expected owner is known, a different qualified ID cannot identify this route.
+  if(route.servedModel && name.includes('/')) return name.replace(/:free$/,'')===route.servedModel;
   const base=value=>value.split('/').pop().replace(/:free$/,'').toLowerCase();
   return base(name)===base(route.model);
 }// Agent-CLI providers (e.g. OpenCode Zen free models) run as a subprocess. Opt out with SIDEKICK_<ID>_CLI=0.
