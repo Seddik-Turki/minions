@@ -9348,6 +9348,30 @@ free-sidekick discover leads --provider siliconflow-cn --all-prices-zero --exclu
 
 As checked December 10, SiliconFlow's China documentation says access to all free models requires identity verification and free-model calls appear at zero cost on the account bill. Its API guide documents function calling. For onboarding, have the user verify eligibility on the provider's site before attempting a tool call with an exact model ID. The documentation describes throughput limits; a tokens-per-minute ceiling alone supplies no monthly entitlement. No authenticated inference or account verification was performed in this study. [SiliconFlow account and rate limits](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation) and [function calling](https://docs.siliconflow.cn/docs/userguide/guides/function-calling)
 
+### Does a zero-price model qualify a new Together AI account for a free handoff?
+
+The community directory identifies Ternary Bonsai 27B as a zero-price Together AI model. Together's model page names the endpoint `Prism-ML/Ternary-Bonsai-27B`, describes tool calling, and lists $0 per million input and output tokens. Its account support page requires a minimum $5 credit purchase for platform access. For a new user who wants to spend zero on setup, that purchase requirement rules out recommending the route. An existing customer evaluating the model can use the exact endpoint for a tool-call probe. This review made no inference request. [Directory](https://github.com/12britz/awesome-free-models#-free-api-providers) · [Together model details](https://www.together.ai/models/prism-ml-ternary-bonsai-27b) · [Together account access](https://support.together.ai/articles/1862638756-changes-to-free-tier-and-billing-july-2025)
+
+The pinned discovery snapshot contained 27 listings for provider ID `togetherai`. All advertised tool calling, none listed Bonsai, and none had numeric zero for both input and output. A negative catalog lookup can therefore miss a provider-published zero price, while finding the model on the provider page still leaves account access to check. Replay against the saved catalog:
+
+```python
+import hashlib, json
+from decimal import Decimal
+from pathlib import Path
+
+raw = Path('catalog.json').read_bytes()
+assert hashlib.sha256(raw).hexdigest() == 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e'
+models = json.loads(raw, parse_float=Decimal)['togetherai']['models']
+tools = [key for key, m in models.items() if m.get('tool_call') is True]
+bonsai = [key for key in models if 'bonsai' in key.casefold()]
+def zero(price):
+    return type(price) in (int, Decimal) and price == 0
+free = [key for key, m in models.items()
+        if all(zero(m.get('cost', {}).get(field)) for field in ('input', 'output'))]
+assert (len(models), len(tools), bonsai, free) == (27, 27, [], [])
+print(len(models), len(tools), bonsai, free)
+```
+
 ### Can a provider name match a retired inference API?
 
 The community directory warns that downstream lists may still mention GitHub Models. GitHub's July 30, 2026 retirement notice covers its model catalog and inference API for existing and new customers. A coordinator reviewing provider leads can close that specific lead from the notice without spending an inference request. GitHub identifies Copilot as a separate product. [Community directory](https://github.com/12britz/awesome-free-models#-resources--leaderboards) · [GitHub retirement notice](https://blog.github.com/changelog/2026-07-30-github-models-is-now-retired/)
