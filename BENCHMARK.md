@@ -82463,3 +82463,68 @@ assert (events[None], flights[None]) == (70, 603)
 for k in (1, 2, 3, 4, 6, 10):
     print(k, sum(n for age, n in flights.items() if age is not None and age <= k))
 ```
+
+#### Do airport arrival alerts survive a citywide lookup?
+
+One worker per origin airport flags carrier–destination pairs present this month and absent there the previous month. Across February–December, the workers send 213 alerts, representing 212 distinct month-and-pair candidates. Only 107 are new relative to the previous month citywide. For example, LaGuardia flags `9E`–`CLE` in February, but JFK already had that pair in January. Deduplicating alert IDs alone leaves 105 false citywide arrivals.
+
+The coordinator can recover the exact result from the alerts and targeted previous-month membership checks. A reporting airport has already established local absence. Ask only the other airports whether they saw the pair last month; any positive reply rules the candidate out. Every true citywide arrival appears in at least one local alert because it is present somewhere now and was absent everywhere last month.
+
+Checking all eligible peers takes 423 individual membership answers. Stopping after the first positive takes 368 in alphabetical airport order. The six fixed orders range from 349 to 385 on this export; LGA, EWR, JFK is the retrospective minimum. These are key–airport checks, not network requests: one worker can answer multiple keys per message. Pass the pinned flights CSV as the first argument.
+
+```python
+import csv
+import hashlib
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from itertools import permutations
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+observed = defaultdict(set)
+with source.open(newline="", encoding="utf-8") as f:
+    for r in csv.DictReader(f):
+        observed[int(r["month"]), r["origin"]].add((r["carrier"], r["dest"]))
+airports = sorted({a for _, a in observed})
+assert airports == ["EWR", "JFK", "LGA"]
+counts = Counter()
+examples = {}
+order_checks = Counter()
+for m in range(2, 13):
+    prev = {a: observed[m-1, a] for a in airports}
+    curr = {a: observed[m, a] for a in airports}
+    alerts = {a: curr[a] - prev[a] for a in airports}
+    union = set.union(*alerts.values())
+    truth = set.union(*curr.values()) - set.union(*prev.values())
+    answers = set()
+    queries = 0
+    for key in sorted(union):
+        # A reporting worker already certified its own previous-month absence.
+        peers = [a for a in airports if key not in alerts[a]]
+        found = False
+        for a in peers:
+            queries += 1
+            if key in prev[a]:
+                found = True
+                examples.setdefault("veto", (m, key, a, [b for b in airports if key in alerts[b]]))
+                break
+        if not found:
+            answers.add(key)
+    for order in permutations(airports):
+        for key in union:
+            for a in order:
+                if key in alerts[a]:
+                    continue
+                order_checks[order] += 1
+                if key in prev[a]:
+                    break
+    assert answers == truth
+    counts.update(local=sum(map(len, alerts.values())), unique=len(union), true=len(truth),
+                  false=len(union - truth), peerChecks=queries,
+                  allPeerChecks=sum(len(airports) - sum(key in alerts[a] for a in airports) for key in union))
+print(counts, examples)
+print(sorted(order_checks.items(), key=lambda x: x[1]))
+assert counts == dict(local=213, unique=212, true=107, false=105, peerChecks=368, allPeerChecks=423)
+assert sorted(order_checks.values()) == [349, 361, 366, 368, 373, 385]
+```
