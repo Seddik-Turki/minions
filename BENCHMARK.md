@@ -81077,3 +81077,5 @@ for (page,number),text in after.items():
 print(counts,first)
 assert counts == {"prefix matched":30,"pair only":13,"new pair":24}
 ```
+
+To inspect the setup for the class definition in the extracted 3.12.1 manual, run `python bench/audit-html-headings.py howto/enum.html --read-block 38 --prompt 2 --include-setup`. The optional `setup` array contains the parsed source and expected output of each earlier prompt in that block, in order. It is empty for the first prompt. The reader parses the example without executing it.

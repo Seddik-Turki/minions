@@ -122,7 +122,12 @@ class HeadingAuditTest(unittest.TestCase):
                 self.assertEqual((result["prompt"], result["source"], result["expectedOutput"]),
                                  (number, "f()\n", f"{number}\n"))
                 self.assertNotIn("text", result)
-            for args, status in [(["--prompt", "1"], 2), (["--read-block", "1", "--prompt", "0"], 2),
+                self.assertNotIn("setup", result)
+                with_setup = json.loads(subprocess.check_output(
+                    [*cmd, "--read-block", "1", "--prompt", str(number), "--include-setup"]))
+                expected_setup = [] if number == 1 else [{"source": "f()\n", "expectedOutput": "1\n"}]
+                self.assertEqual(with_setup, {**result, "setup": expected_setup})
+            for args, status in [(["--include-setup"], 2), (["--prompt", "1"], 2), (["--read-block", "1", "--prompt", "0"], 2),
                                  (["--read-block", "1", "--prompt", "3"], 1)]:
                 run = subprocess.run([*cmd, *args], capture_output=True)
                 self.assertEqual((run.returncode, run.stdout), (status, b""))
