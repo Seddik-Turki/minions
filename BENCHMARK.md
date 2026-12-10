@@ -75171,6 +75171,10 @@ For example, the second `PackageFinder.search_scope` declaration remained a sett
 
 In pip 21.2 and 21.3, `Command.parse_args` in `pip/_internal/cli/base_command.py` starts at line 91 with the same arguments. Its annotation changed from `Tuple[Any, Any]` to `Tuple[Values, List[str]]`, while the return statement remained `return self.parser.parse_args(args)`. This measures source annotations only. It does not normalize equivalent type spellings, resolve imports, read type comments or establish changes in returned values.
 
+**Existing return types in comments.** Of the 728 matched methods that gained an inline return annotation, 375 already declared a return type in a function type comment. For 362, the old comment and the new inline annotation had identical return-expression syntax trees. For 13, the expressions differed. The other 353 had no function type comment. All 728 old modules and all 375 relevant comments parsed in this check. A reviewer can separate syntax-preserving migrations from changes that need a closer look at the type expression.
+
+For example, pip 21.1 recorded `Command.add_options` as `# type: () -> None` on line 78 of `pip/_internal/cli/base_command.py`. Pip 21.2 moved the same return type to the definition on line 76. In the same upgrade, `BaseDistribution.canonical_name` went from a comment declaring `str` to the inline forward reference `"NormalizedName"`. This check compares expressions as written. Resolving aliases, stubs, inherited annotations and runtime behavior requires additional evidence.
+
 The replay counts each definition directly inside a module-level class once per wheel, including vendored code. Run it from the package root with the pinned wheel directory as its argument.
 
 ```python
@@ -75186,6 +75190,8 @@ pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 directory = Path(sys.argv[1])
 totals, first = Counter(), {}
 cache = {}
+comment_status = Counter()
+comment_examples = {}
 returns = Counter()
 example_returns = {}
 previous, ordinal_counts, ordinal_examples = {}, Counter(), {}
@@ -75201,6 +75207,13 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')
             digest = sha256(raw).digest()
             if digest not in cache:
                 methods = []
+                try:
+                    typed = ast.parse(raw, type_comments=True)
+                except SyntaxError:
+                    comments = None
+                else:
+                    comments = {f.lineno: f.type_comment for f in ast.walk(typed)
+                                if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
                 for cls in ast.parse(raw).body:
                     if isinstance(cls, ast.ClassDef):
                         for f in cls.body:
@@ -75208,7 +75221,7 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')
                                 decorators = tuple(ast.dump(d) for d in f.decorator_list)
                                 args = ast.dump(f.args)
                                 annotation = ast.dump(f.returns) if f.returns is not None else None
-                                methods.append((cls.name, f.name, decorators, args, annotation, f.lineno))
+                                methods.append((cls.name, f.name, decorators, args, annotation, comments.get(f.lineno) if comments is not None else False, f.lineno))
                 cache[digest] = methods
             methods = cache[digest]
             for row in methods:
@@ -75241,6 +75254,21 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split('-')[1].split('.')
                         change = "removed"
                     else:
                         change = "replaced"
+                    if change == "added":
+                        comment = row[5]
+                        if comment is False:
+                            status = "old module unparsed"
+                        elif comment is None:
+                            status = "no function type comment"
+                        else:
+                            try:
+                                old_return = ast.parse(comment, mode="func_type").returns
+                            except SyntaxError:
+                                status = "unparsed comment"
+                            else:
+                                status = "same expression" if ast.dump(old_return) == new_type else "different expression"
+                        comment_status[status] += 1
+                        comment_examples.setdefault(status, (prior, name, key, comment, new_type))
                     returns[change] += 1
                     example_returns.setdefault(change, (prior, name, key, prev_type, new_type))
                 if len(old) < 2:
@@ -75257,4 +75285,5 @@ print(dict(totals))
 print(first)
 print(dict(returns))
 print(example_returns.get("replaced"))
+print(dict(comment_status), comment_examples)
 ```
