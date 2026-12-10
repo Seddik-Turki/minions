@@ -75455,3 +75455,89 @@ assert len(pairs) == 8 and all(x == y for (_, x), (_, y) in pairs)
 Pass `--one-sided` to the packaged NumPy typing replay to include marker keys found in just one archive at the same fixture path. Each row carries the release-side line number, literal expression, expected diagnostic and a `commentOnly` flag. This also includes markers in a fixture present in only one archive. A changed spelling can appear once on each side.
 
 The 2.1.3 to 2.2.3 comparison returns eight old-only and eight new-only marked lines. All eight old-only lines contain code. Of the eight new-only lines, three contain code and five are commented-out calls to `np.piecewise` in `lib_function_base.pyi` lines 29–33. The fixture describes those five as pending mypy support. The new case at line 26 in the same file contains code. A coordinator reviewing newly written negative cases can hand off three code locations and retain the five deferred examples separately. This counts source markers; a checker run is needed to establish actual diagnostics.
+
+### Where do newly seen overload signatures enter NumPy's stubs?
+
+A release reviewer can prioritize new declarations that appear ahead of surviving alternatives. In the pinned NumPy 2.1.3 and 2.2.3 sources, 587 overload groups shared a path, class scope and function name. Of those, 357 kept the same sequence of argument and return syntax trees, and 230 changed their signature inventory. None changed only the order. In the 470 groups with at least two signatures occurring exactly once in each release, those surviving signatures kept their relative order.
+
+Within shared groups, 787 current declarations had a signature absent from the old group. Of those, 92 appear before the first surviving signature and 150 between survivors. Thus a worker checking whether new declarations precede an existing alternative has 242 locations to inspect. Another 162 follow the last survivor, and 383 belong to groups with no surviving signature. For example, in the new `numpy/__init__.pyi`, `dtype.__new__` has a new signature at line 1202 before its first survivor at line 1337, and another at line 1421 between survivors. These are source-review candidates. Establishing an effect on overload selection requires a call-site and type-checker test.
+
+The replay walks direct module and class bodies in non-test `.pyi` files. It recognizes literal `overload` and `typing.overload` decorators and compares argument and return ASTs, including parameter names and defaults. Conditional declarations, other decorators' effects, and resolved alias meanings are outside this comparison. Run with the NumPy 2.1.3 and 2.2.3 source archives in release order.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import sys
+import tarfile
+
+def groups(path, digest):
+    raw = Path(path).read_bytes()
+    assert sha256(raw).hexdigest() == digest
+    out = {}
+    def collect(nodes, scope):
+        for node in nodes:
+            if isinstance(node, ast.ClassDef):
+                collect(node.body, (*scope, node.name))
+            if isinstance(node, ast.FunctionDef) and any(
+                ast.unparse(d) in {"overload", "typing.overload"} for d in node.decorator_list
+            ):
+                signature = (ast.dump(node.args), ast.dump(node.returns) if node.returns else None)
+                out.setdefault((*scope, node.name), []).append((node.lineno, signature))
+    with tarfile.open(fileobj=BytesIO(raw)) as archive:
+        for m in archive:
+            name = m.name.partition("/")[2]
+            if m.isfile() and name.startswith("numpy/") and name.endswith(".pyi") and "/tests/" not in name:
+                collect(ast.parse(archive.extractfile(m).read()).body, (name,))
+    return out
+
+old, new = [groups(path, digest) for path, digest in zip(sys.argv[1:], (
+    "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+    "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020"), strict=True)]
+counts = Counter()
+examples = []
+for key in sorted(old.keys() & new.keys()):
+    a, b = ([sig for _, sig in snap[key]] for snap in (old, new))
+    if a == b:
+        counts["identical"] += 1
+    elif Counter(a) == Counter(b):
+        counts["order only"] += 1
+        examples.append((key, old[key][0][0], new[key][0][0]))
+    else:
+        counts["signature inventory changed"] += 1
+print(len(old), len(new), counts, examples[:5])
+reordered = []
+eligible = 0
+for key in sorted(old.keys() & new.keys()):
+    left, right = old[key], new[key]
+    ac, bc = (Counter(sig for _, sig in rows) for rows in (left, right))
+    shared = {sig for sig in ac if ac[sig] == bc[sig] == 1}
+    if len(shared) < 2:
+        continue
+    eligible += 1
+    positions = {sig: line for line, sig in right if sig in shared}
+    kept = [(line, positions[sig]) for line, sig in left if sig in shared]
+    witness = next(((a,b) for a,b in zip(kept, kept[1:]) if a[1] > b[1]), None)
+    if witness:
+        reordered.append((key, witness))
+print(eligible, len(reordered), reordered[:5])
+placements = Counter()
+first = {}
+for key in sorted(old.keys() & new.keys()):
+    old_sigs = {sig for _, sig in old[key]}
+    new_rows = new[key]
+    kept_lines = [line for line, sig in new_rows if sig in old_sigs]
+    for line, sig in new_rows:
+        if sig in old_sigs:
+            continue
+        bucket = ("no survivor" if not kept_lines else "before first" if line < kept_lines[0]
+                  else "after last" if line > kept_lines[-1] else "between survivors")
+        placements[bucket] += 1
+        first.setdefault(bucket, (key, line, kept_lines[:1], kept_lines[-1:]))
+print(placements, first)
+assert sum(counts.values()) == 587 and counts["order only"] == 0
+assert eligible == 470 and not reordered
+assert placements == {"before first": 92, "between survivors": 150, "after last": 162, "no survivor": 383}
+```
