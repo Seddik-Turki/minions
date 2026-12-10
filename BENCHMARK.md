@@ -46501,6 +46501,55 @@ assert observed == [(4757,5848,1091,12,6397), (2999,4400,1401,12,6397),
 assert active == {"2024-12"} and found == {"us6000ph8y", "us7000nzf3"}
 ```
 
+### Which event-day workers hold earthquakes updated on a requested day?
+
+The pinned USGS CSV contains 6,397 event IDs partitioned across 366 UTC event dates. Its recorded update dates occupy 214 of the 1,002 calendar days from 2024-03-09 through 2026-12-05. Across that interval, querying only the partition with the same event date as the requested update date retrieves zero of the 6,397 IDs. For example, 237 records have update date 2024-08-06, spread across 14 event-day partitions.
+
+For one query per calendar day over that interval, broadcasting to every event-day worker takes 366,732 worker requests. If the coordinator caches each worker’s earliest and latest update date, it can return the same sets with 77,425 requests. An exact index of the update dates present in each partition takes 624 requests across the sweep. The replay compares the union of returned IDs to a full-snapshot lookup for every query, including empty days.
+
+This is a snapshot lookup of the CSV’s `updated` field. Reconstructing historical revisions requires a revision history. The counts measure worker requests given an up-to-date coordinator index; they exclude index construction, storage, refresh and reply size.
+
+Run with the pinned USGS events CSV.
+
+```python
+import csv, hashlib, sys
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+def utc_day(stamp):
+    value = datetime.fromisoformat(stamp.replace("Z","+00:00"))
+    assert value.utcoffset() is not None
+    return value.astimezone(timezone.utc).date()
+
+partitions, truth = defaultdict(lambda: defaultdict(set)), defaultdict(set)
+with path.open(encoding="utf-8-sig", newline="") as f:
+    for row in csv.DictReader(f):
+        event, update = utc_day(row["time"]), utc_day(row["updated"])
+        partitions[event][update].add(row["id"])
+        truth[update].add(row["id"])
+bounds = {day:(min(groups),max(groups)) for day,groups in partitions.items()}
+day = min(truth)
+calls = [0,0,0]
+same_hits = 0
+while day <= max(truth):
+    all_parts = sorted(partitions)
+    possible = [p for p in all_parts if bounds[p][0] <= day <= bounds[p][1]]
+    exact = [p for p in all_parts if day in partitions[p]]
+    for i,roster in enumerate((all_parts,possible,exact)):
+        calls[i] += len(roster)
+        assert set().union(*(partitions[p].get(day,set()) for p in roster)) == truth.get(day,set())
+    same_hits += len(partitions.get(day,{}).get(day,set()))
+    day += timedelta(days=1)
+print(len(partitions),len(truth),(max(truth)-min(truth)).days+1,calls,same_hits)
+busy = max(truth,key=lambda d:len(truth[d]))
+print(busy,len(truth[busy]),sum(busy in g for g in partitions.values()),min(truth),max(truth))
+assert len(set().union(*truth.values())) == sum(map(len,truth.values())) == 6397
+assert (calls,same_hits) == ([366732,77425,624],0)
+```
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
