@@ -3,7 +3,8 @@ from pathlib import Path
 import runpy
 import unittest
 
-audit = runpy.run_path(str(Path(__file__).with_name("check-csv-joint-rate.py")))["audit"]
+checker = runpy.run_path(str(Path(__file__).with_name("check-csv-joint-rate.py")))
+audit = checker["audit"]
 
 
 class JointRateTests(unittest.TestCase):
@@ -23,3 +24,16 @@ class JointRateTests(unittest.TestCase):
         self.assertEqual(audit(io.StringIO("a\n"), [("a","1")], 0, [])["verdict"], "empty")
         with self.assertRaisesRegex(ValueError, "exactly one"):
             audit(io.StringIO("a,a\n"), [("a","1")], 0, [])
+
+
+    def test_followup_questions(self):
+        data = "group,score\nx,1\nx,1\ny,0\ny,\ny,\ny,\n"
+        def plan(group_by, pct):
+            report = audit(io.StringIO(data), [("score", "1")], pct, group_by)
+            return checker["followup_plan"](report)["questions"]
+
+        self.assertEqual(plan(["group"], 50), [
+            {"key": ("y",), "unknown": 3, "yesToPass": 2, "noToFail": 2}])
+        self.assertEqual(plan([], 50), [
+            {"key": [], "unknown": 3, "yesToPass": 1, "noToFail": 3}])
+        self.assertEqual(plan([], 0), [])

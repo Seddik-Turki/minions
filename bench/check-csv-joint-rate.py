@@ -68,16 +68,34 @@ def audit(stream, cutoffs, percent, group_by):
     return result
 
 
+def followup_plan(report):
+    groups = report.get("groups", [report])
+    questions = []
+    for group in groups:
+        if group["verdict"] == "unresolved":
+            questions.append({
+                "key": group.get("key", []),
+                "unknown": group["unknown"],
+                "yesToPass": group["required"] - group["confirmedYes"],
+                "noToFail": group["upper"] - group["required"] + 1,
+            })
+    return {"questions": questions}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file")
     parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), required=True)
     parser.add_argument("--percent", type=int, required=True)
     parser.add_argument("--group-by", action="append", default=[])
+    parser.add_argument("--plan-followup", action="store_true",
+                        help="Only show unresolved groups and the additional evidence needed for each verdict")
     args = parser.parse_args()
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by)
+        if args.plan_followup:
+            result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
     except (OSError, ValueError, csv.Error) as error:
         sys.exit(str(error))

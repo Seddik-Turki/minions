@@ -25412,6 +25412,8 @@ The packaged CSV checker applies the same test to any named numeric columns, tre
 python bench/check-csv-joint-rate.py flights.csv --at-least dep_delay 15 --at-least arr_delay 15 --percent 18 --group-by carrier --group-by month
 ```
 
+Add `--plan-followup` to return only the 17 unresolved group questions. For 9E in March, verifying 33 of its 115 unknown rows as joint positives would certify a pass; verifying 83 as negatives would certify a fail. Count distinct previously unknown rows within each group. Omit both grouping flags to ask the single fleet-wide question instead.
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.
