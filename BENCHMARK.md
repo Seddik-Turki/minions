@@ -53286,6 +53286,72 @@ if "--locations" in sys.argv[2:]:
     print(json.dumps(buckets, separators=(",", ":")))
 ```
 
+### Can page workers find heading-level jumps across line boundaries?
+
+In the pinned Python 3.12.0 HTML manual, 10,057 heading tags on 515 pages contain 209 adjacent pairs where the numeric heading level increases by more than one. Each pair occurs on a different page. With 100-line assignments, a worker checking only pairs inside its assignment finds seven of the 209.
+
+| Lines per assignment | Pairs found within assignments | Additional pairs found by joining boundaries |
+| ---: | ---: | ---: |
+| 50 | 3 | 206 |
+| 100 | 7 | 202 |
+| 250 | 51 | 158 |
+| 500 | 154 | 55 |
+
+Send the first and last heading level and source location from each nonempty assignment alongside its local findings. Within each page, compare the previous nonempty assignment's last heading with the next one's first. The replay recovered all 209 pairs and their exact locations at every width. It partitions already-parsed opening tags by their starting line. Workers parsing raw slices would also need enough HTML parser context to recognize the same tags.
+
+One example shows why this is a review queue. In `c-api/abstract.html`, the h1 “Abstract Objects Layer” at line 183 precedes the h4 “Previous topic” at line 240. That second heading labels page navigation. A reviewer concerned with article structure needs to establish which page regions to include before treating this pair as an article heading issue.
+
+Run with the pinned HTML ZIP.
+
+```python
+import hashlib, sys
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+
+class Headings(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("h1","h2","h3","h4","h5","h6"):
+            line, column = self.getpos()
+            self.rows.append((line, column + 1, int(tag[1])))
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+pages = {}
+with ZipFile(source) as archive:
+    for name in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        parser = Headings()
+        parser.feed(archive.read(name).decode("utf-8"))
+        parser.close()
+        pages[name.split("/",1)[1]] = parser.rows
+
+def jumps(rows):
+    return [(a,b) for a,b in zip(rows, rows[1:]) if b[2] > a[2] + 1]
+
+truth = {(p,a,b) for p,rows in pages.items() for a,b in jumps(rows)}
+print(len(pages),sum(map(len,pages.values())),len(truth),len({p for p,a,b in truth}))
+for width in (50,100,250,500):
+    local, restored = set(), set()
+    for page, rows in pages.items():
+        chunks = {}
+        for entry in rows:
+            chunks.setdefault((entry[0]-1)//width, []).append(entry)
+        previous = None
+        for index, chunk in sorted(chunks.items()):
+            found = {(page,a,b) for a,b in jumps(chunk)}
+            local.update(found)
+            restored.update(found)
+            if previous and chunk[0][2] > previous[2]+1:
+                restored.add((page, previous, chunk[0]))
+            previous = chunk[-1]
+    assert restored == truth
+    print(width,len(local),len(truth-local),next(iter(sorted(truth-local)),None))
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
