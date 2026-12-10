@@ -1757,6 +1757,8 @@ else switch (command) {
   case 'local': {
     const {listLocalModels, inspectLocalRuntimeModel, connectLocalRuntime, localBase} = await import('../local-runtimes.mjs');
     const [action, model] = options._;
+    if (options._.length > (action === 'use' ? 2 : 1))
+      fail('Unexpected positional argument. Select the local runtime with --runtime ollama|lmstudio|llamacpp.');
     const id = options.runtime === undefined ? 'ollama' : options.runtime;
     if (!isLocalRuntime(id)) fail('Use --runtime ollama, lmstudio or llamacpp');
     const runtime = localRuntimes[id];

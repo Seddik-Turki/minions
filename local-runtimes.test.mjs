@@ -532,6 +532,14 @@ test('local list and use select a runtime model only after it calls a tool', asy
   assert.notEqual(refused.status, 0);
   assert.match(refused.stderr, /does not list model unlisted/);
   assert.equal(JSON.parse(await readFile(path.join(home, '.free-sidekick', 'settings.json'), 'utf8')).SIDEKICK_LLAMACPP_MODEL, 'm1.gguf');
+  const settingsPath = path.join(home, '.free-sidekick', 'settings.json');
+  const saved = await readFile(settingsPath, 'utf8');
+  for (const args of [['off','lmstudio'], ['list','llamacpp'], ['use','m1.gguf','extra','--runtime','llamacpp']]) {
+    const invalid = await runCli(home, ['local', ...args], urlEnv);
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /--runtime/);
+    assert.equal(await readFile(settingsPath, 'utf8'), saved);
+  }
   const cleared = await runCli(home, ['local', 'off', '--runtime', 'llamacpp']);
   assert.equal(cleared.status, 0, cleared.stderr);
   assert.equal(JSON.parse(await readFile(path.join(home, '.free-sidekick', 'settings.json'), 'utf8')).SIDEKICK_LLAMACPP_MODEL, '');
