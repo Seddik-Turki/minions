@@ -80827,3 +80827,56 @@ print(next((key, list(counts)[:2]) for key,counts in tables[2].items() if len(co
 To reopen the second increment in the extracted 3.12.0 manual, run
 `python bench/audit-html-headings.py extending/newtypes_tutorial.html --read-block 52 --prompt 6`.
 Prompt 5 expects `1` and prompt 6 expects `2`. The JSON includes the block location and digest, prompt number, parsed source and expected output. Add `--expect-block-sha256 HEX` to check the decoded block against a saved digest before reading the prompt.
+
+#### How many saved prompt citations survive a Python manual update?
+
+Of 7,702 prompt citations from Python 3.12.0, 7,542 reopened at the same page, block and prompt number in 3.12.1 with identical block text. Of the other 160, 62 landed on different source or expected output, 61 no longer addressed a parsed prompt, and 37 still displayed the same command and expected output inside a different block. A check of only the prompt text would accept those 37 despite the changed context.
+
+Searching the same page for the saved block digest recovered 106 of the 160 at a unique block number. Each recovered prompt had the original source and expected output at its original within-block ordinal. The remaining 54 prompt citations had no identical block on that page and require a fresh review to establish context. These are counts of prompt occurrences; several can share one block. The comparison establishes literal text identity within the page, without executing the examples or checking changes to surrounding prose.
+
+Use the parser and pinned path from the command-to-output replay above and pass the 3.12.1 HTML ZIP as the second argument.
+
+```python
+def prompt_index(archive_path):
+    citations = {}
+    locations = defaultdict(list)
+    with ZipFile(archive_path) as archive:
+        for member in sorted(n for n in archive.namelist() if n.endswith(".html")):
+            page = member.split("/",1)[1]
+            html = PreBlocks()
+            html.feed(archive.read(member).decode("utf-8"))
+            html.close()
+            for number,text in enumerate(html.blocks,1):
+                if ">>>" not in text:
+                    continue
+                digest = hashlib.sha256(text.encode()).hexdigest()
+                locations[page,digest].append(number)
+                try:
+                    examples = parser.get_examples(text)
+                except ValueError:
+                    continue
+                for i,e in enumerate(examples,1):
+                    citations[page,number,i] = (digest,e.source,e.want)
+    return citations,locations
+
+new_path = Path(sys.argv[2])
+assert hashlib.sha256(new_path.read_bytes()).hexdigest() == "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"
+old,_ = prompt_index(path)
+new,locations = prompt_index(new_path)
+coordinates, recovery = Counter(), Counter()
+for (page,number,i), saved in old.items():
+    current = new.get((page,number,i))
+    if current == saved:
+        coordinates["same block"] += 1
+        continue
+    status = "missing prompt" if current is None else (
+        "same source and output" if current[1:] == saved[1:] else "different source or output")
+    coordinates[status] += 1
+    matches = locations[page,saved[0]]
+    if len(matches) == 1:
+        assert new[page,matches[0],i] == saved
+    recovery["unique" if len(matches) == 1 else "ambiguous" if matches else "absent"] += 1
+print(len(old),len(new),coordinates,recovery)
+assert coordinates == {"same block":7542,"different source or output":62,"missing prompt":61,"same source and output":37}
+assert recovery == {"unique":106,"absent":54}
+```
