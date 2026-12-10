@@ -76308,3 +76308,42 @@ assert all(wrong[t] != truth[t] for t in tasks)
 assert endpoints(truth.values()) == [-4.5667, -2.5406]
 assert endpoints(wrong) == [-6.2498, -1.1116]
 ```
+
+### How many paired replicates justify sending the airport's daily totals once?
+
+For the same 2013 JFK and Newark data, compare two reply formats. A per-replicate worker returns `[airport,replicate,totalDelay,observations]`. A daily export returns `[airport,[[totalDelay,observations],...]]` once, in the shared January 1 to December 31 roster order. The coordinator receiving daily totals performs the resampling itself. Both formats recover all 1,024 reference differences exactly after JSON decoding.
+
+The two daily replies cost 4,147 and 4,117 bytes, or 8,264 bytes together. For replicate IDs starting at zero in order, 160 paired replicates cost 8,226 reply bytes. The 161st takes the cumulative size to 8,279 bytes, making the daily export smaller from that point onward. At 1,024 replicates the per-replicate replies total 53,835 bytes in 2,048 messages. This crossing applies to these exact packet layouts and counts one final LF per compact JSON body. It excludes requests, envelopes, computation and tokens. The daily alternative also requires permission to share each day's aggregate and capacity for a larger single reply.
+
+Run after the paired-day replay above with its pinned CSV and sampling configuration.
+
+```python
+import json
+def body(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode("ascii")
+
+daily_bodies = [body([a, daily[a].tolist()]) for a in airports]
+totals = {}
+for packet in reversed(daily_bodies):
+    a, pairs = json.loads(packet)
+    assert a in airports and a not in totals and len(pairs) == 365
+    totals[a] = np.asarray(pairs, dtype=np.int64)
+daily_bytes = sum(map(len, daily_bodies))
+cumulative = [0]
+for t in tasks:
+    packets = [body([a, t, *worker(a, t)]) for a in airports]
+    received = {}
+    for packet in reversed(packets):
+        a, task, minutes, observations = json.loads(packet)
+        assert task == t and a in airports and a not in received
+        received[a] = minutes, observations
+    cumulative.append(cumulative[-1] + sum(map(len, packets)))
+    assert difference(received["JFK"], received["EWR"]) == truth[t]
+    days = sample(np.random.SeedSequence(4527, spawn_key=(t,)))
+    assert difference(*(totals[a][days].sum(axis=0) for a in airports)) == truth[t]
+crossing = next(k for k, size in enumerate(cumulative) if size > daily_bytes)
+print(list(map(len, daily_bodies)), daily_bytes, cumulative[-1], crossing,
+      cumulative[crossing-1:crossing+1])
+assert (daily_bytes, cumulative[-1], crossing) == (8264, 53835, 161)
+assert cumulative[160:162] == [8226, 8279]
+```
