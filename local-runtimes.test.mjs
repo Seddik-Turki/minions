@@ -699,6 +699,15 @@ test('connect local --model without --runtime means an Ollama model and never se
 test('connect local --runtime --model keeps that exact model and does not try another', async t => {
   const lm = await startRuntime(t, {kind: 'lmstudio', models: ['alpha', 'beta']});
   const home = await profile(t);
+  for (const extra of [['--runtim=lmstudio'], ['lmstudio'], ['--runtime=llamacpp','--runtime=lmstudio'],
+    ['--model=alpha','--model=beta'], ['--model']]) {
+    const refused = await runCli(home, ['connect','local',...extra], {SIDEKICK_LMSTUDIO_URL:lm.url});
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /--runtime|--model/);
+    assert.equal(lm.seen.length, 0);
+    await assert.rejects(readFile(path.join(home,'.free-sidekick','settings.json')), {code:'ENOENT'});
+    await assert.rejects(readFile(path.join(home,'.mcp.json')), {code:'ENOENT'});
+  }
   const run = await runCli(home, ['connect', 'local', '--runtime', 'lmstudio', '--model', 'beta'], {SIDEKICK_LMSTUDIO_URL: lm.url});
   assert.equal(run.status, 0, run.stderr);
   assert.equal(JSON.parse(run.stdout.slice(run.stdout.indexOf('{'))).worker.model, 'beta');

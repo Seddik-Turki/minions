@@ -579,6 +579,16 @@ function installUsagePrompt(source, dir, filename='sidekick-usage.md') {
   return destination;
 }
 
+function validateLocalOptions(args, allowed) {
+  const seen = new Set();
+  for (const arg of args.filter(arg => arg.startsWith('--'))) {
+    const name = arg.slice(2).split('=', 1)[0];
+    if (!allowed.includes(name)) fail('Unknown local option --' + name + '. Select a runtime with --runtime.');
+    if (seen.has(name)) fail('Supply --' + name + ' only once so the target is unambiguous.');
+    seen.add(name);
+  }
+}
+
 function installOptions(options) {
   const scope = options.scope ?? 'project';
   if (!['project', 'user'].includes(scope)) fail('--scope must be project or user');
@@ -1252,6 +1262,14 @@ else switch (command) {
   case 'connect': {
     installOptions(options);
     const mode=options._[0]??'auto';
+    if (mode === 'local') {
+      validateLocalOptions(rest, ['runtime','model','workspace','scope','host','fallback']);
+      if (options._.length !== 1) fail('Select the local runtime with --runtime and a model with --model.');
+      for (const name of ['model','workspace']) {
+        if (options[name] !== undefined && (typeof options[name] !== 'string' || !options[name].trim()))
+          fail('--' + name + ' requires a value.');
+      }
+    }
     if (!['auto','local','openrouter','opencode'].includes(mode)) fail('Usage: free-sidekick connect [local|openrouter|opencode] [--model TAG] [--workspace DIR]');
     const workspace=workspaceFrom(options);
     const opencode=mode==='opencode';
@@ -1756,11 +1774,7 @@ else switch (command) {
   }
   case 'local': {
     const {listLocalModels, inspectLocalRuntimeModel, connectLocalRuntime, localBase} = await import('../local-runtimes.mjs');
-    const flags = rest.filter(arg => arg.startsWith('--')).map(arg => arg.split('=', 1)[0]);
-    const unknown = flags.find(flag => !['--runtime', '--workspace'].includes(flag));
-    if (unknown) fail('Unknown local option ' + unknown + '. Select a runtime with --runtime.');
-    if (flags.filter(flag => flag === '--runtime').length > 1)
-      fail('Supply --runtime only once so the target is unambiguous.');
+    validateLocalOptions(rest, ['runtime','workspace']);
     const [action, model] = options._;
     if (options._.length > (action === 'use' ? 2 : 1))
       fail('Unexpected positional argument. Select the local runtime with --runtime ollama|lmstudio|llamacpp.');
