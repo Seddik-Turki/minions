@@ -24006,12 +24006,12 @@ These are individual search requests after the common daily setup. The early-sto
 ```python
 from bisect import bisect_right
 
-def search(parts, policy):
+def search(parts, policy, width=1):
     headers = [(len(v), v[0], v[-1]) for v in parts]
     rank = (1+sum(n for n, _, _ in headers))//2
     lo, hi = min(h[1] for h in headers), max(h[2] for h in headers)
     history = [[] for _ in parts]
-    queries = 0
+    queries = waves = 0
     while lo < hi:
         pivot = (lo+hi)//2
         floor = ceiling = 0
@@ -24028,20 +24028,22 @@ def search(parts, policy):
                 pending.append((i, low, high))
         if policy == "widest":
             pending.sort(key=lambda row: row[1]-row[2])
-        for i, low, high in pending:
+        for offset in range(0, len(pending), width):
             if policy != "all" and (floor >= rank or ceiling < rank):
                 break
-            k = bisect_right(parts[i], pivot)
-            history[i].append((pivot, k))
-            queries += 1
-            floor += k-low
-            ceiling -= high-k
+            waves += 1
+            for i, low, high in pending[offset:offset+width]:
+                k = bisect_right(parts[i], pivot)
+                history[i].append((pivot, k))
+                queries += 1
+                floor += k-low
+                ceiling -= high-k
         assert floor >= rank or ceiling < rank
         if floor >= rank:
             hi = pivot
         else:
             lo = pivot+1
-    return lo, queries
+    return lo, queries, waves
 
 totals = Counter()
 for days in daily.values():
@@ -24049,12 +24051,41 @@ for days in daily.values():
     truth = lower_median([x for v in parts for x in v])
     calls = {}
     for policy in ("all", "chronological", "widest"):
-        value, calls[policy] = search(parts, policy)
+        value, calls[policy], _ = search(parts, policy)
         assert value == truth
         totals[policy] += calls[policy]
     delta = calls["widest"] - calls["chronological"]
     totals["fewer" if delta < 0 else "more" if delta > 0 else "same"] += 1
 print(dict(totals))
+```
+
+#### How many parallel daily queries should a median coordinator send at once?
+
+Four workers per batch kept all 185 monthly lower medians exact. Compared with asking one day at a time, width four sent 1,052 extra queries but reduced sequential waits from 14,773 to 3,979 across the carrier-months. The busiest individual month needed 46 waits instead of 172. A wait here is one nonempty batch whose replies must arrive before the coordinator can decide whether to issue another batch.
+
+| Maximum concurrent queries per month | Daily queries | Sum of batch waits | Most waits in one month |
+| ---: | ---: | ---: | ---: |
+| 1 | 14,773 | 14,773 | 172 |
+| 2 | 15,086 | 7,552 | 87 |
+| 4 | 15,825 | 3,979 | 46 |
+| 8 | 17,276 | 2,200 | 24 |
+| 31 | 28,230 | 1,025 | 9 |
+
+The coordinator checks the aggregate bounds before sending each batch, including the first at each pivot. This is why width 31 can still skip queries compared with asking all pending days unconditionally. Within a batch, all issued queries count, even if one answer would have settled the pivot. The sum describes running the months separately; elapsed time depends on scheduling and worker response times. Counts exclude the common setup messages.
+
+Continue the preceding early-stopping replay. The same widest-interval ordering and calendar-day tie break apply at every width.
+
+```python
+for width in (1, 2, 4, 8, 31):
+    requests = waves = peak_waves = 0
+    for days in daily.values():
+        parts = [sorted(v) for _,v in sorted(days.items())]
+        value, calls, waits = search(parts, "widest", width)
+        assert value == lower_median([x for v in parts for x in v])
+        requests += calls
+        waves += waits
+        peak_waves = max(peak_waves, waits)
+    print(width, requests, waves, peak_waves)
 ```
 
 ### Can monthly workers reconstruct the median daily missing share?
