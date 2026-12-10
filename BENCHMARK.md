@@ -43856,6 +43856,7 @@ A release worker can preserve compatibility and still change the artifact a buil
 For CPython 3.10 on Apple Silicon macOS 14, the full NumPy 2.2.1 roster prefers the wheel tagged `macosx_14_0_arm64`. The smaller mirror offers the wheel tagged `macosx_11_0_arm64`. Every one of the 98 matching files was the unique first choice for some target, so a mirror promising to preserve that choice needs all 98. This replay compares tag priority within a fixed release. It does not run the binaries or measure a performance difference.
 
 ```python
+selected = {target: set() for target in targets}
 for (project, release), (options, forced) in mirrors.items():
     preferred = set()
     changes = []
@@ -43870,9 +43871,44 @@ for (project, release), (options, forced) in mirrors.items():
         winners = [name for name in names if scores[name] == best]
         assert len(winners) == 1
         preferred.add(winners[0])
+        selected[target].add(winners[0])
         if winners[0] not in forced:
             changes.append(target)
     print(project, release, len(preferred), len(changes), sorted(changes))
+```
+
+### How many macOS CI environments select every preferred wheel?
+
+For a file-level smoke test, a coordinator can assign workers by interpreter, architecture and OS version. In the 75-target panel above, **18 environments suffice to select all 98 preferred wheel filenames** across the ten pinned releases. Each environment can run separate jobs for the releases it covers. These are planned selections based on wheel tags. Runtime testing on every supported OS remains a different coverage objective.
+
+| Standard CPython | Intel macOS versions in one minimum plan | Apple Silicon macOS versions |
+| --- | --- | --- |
+| 3.9 | 10.15 | 12 |
+| 3.10, 3.11, 3.12 and 3.13 (each) | 10.13 and 14 | 12 and 14 |
+
+For example, an Apple Silicon worker on Python 3.10 and macOS 14 selects the NumPy 2.2.1 wheel built for macOS 14. Its peer on macOS 12 selects the wheel built for macOS 11. A CI plan that runs only the newest OS misses the latter preferred artifact for that interpreter and architecture.
+
+Continue the preceding replay. First verify that filenames selected by different interpreter/architecture groups are disjoint in this inventory. Within each group, try all subsets of OS versions in order of increasing size and keep the first that covers the group's files. Disjointness makes the sum of these local minima a global minimum. The last assertion checks the chosen environments against the full filename set.
+
+```python
+from itertools import combinations
+
+seen = set()
+plan = []
+for minor, arch in sorted({(m, a) for m, a, os in selected}):
+    panel = sorted(t for t in selected if t[:2] == (minor, arch))
+    needed = set.union(*(selected[t] for t in panel))
+    assert needed.isdisjoint(seen)
+    seen.update(needed)
+    for size in range(len(panel) + 1):
+        choices = [subset for subset in combinations(panel, size)
+                   if set().union(*(selected[t] for t in subset)) == needed]
+        if choices:
+            plan.extend(choices[0])
+            print(minor, arch, len(needed), size, [t[2] for t in choices[0]])
+            break
+assert set().union(*(selected[t] for t in plan)) == seen
+print(len(plan), len(seen))
 ```
 
 ### What does a Linux review worker miss when checking another platform's wheel?
