@@ -7764,6 +7764,52 @@ for workers in (4, 8, 16, 32):
 PY
 ```
 
+### Does balancing catalog listings also balance the tokens workers receive?
+
+For a full-record audit, send each provider as a separate compact JSON pair `[providerId, providerRecord]` followed by LF. Counting each body separately with js-tiktoken 1.0.21 and o200k_base gives 2,032,607 input-body tokens across 329 providers. Reassigning whole packets leaves that total unchanged. The assignment affects which worker gets the longest queue.
+
+| Workers | Peak tokens when balancing listings | Peak tokens when balancing tokens | Lower bound on peak tokens |
+| ---: | ---: | ---: | ---: |
+| 4 | 516,916 | 508,294 | 508,152 |
+| 8 | 266,833 | 254,093 | 254,076 |
+| 16 | 135,748 | 127,083 | 127,038 |
+| 32 | 122,931 | 122,931 | 122,931 |
+
+With eight workers and a cumulative allowance of 255,000 input-body tokens per worker, the listing-based plan exceeds the allowance by 11,833 on its busiest worker. The token-based plan fits every worker, with 907 tokens left on the busiest one. At 32 workers, both plans reach the lower bound because the largest indivisible packet, `nano-gpt`, already takes 122,931 tokens. These allowances cover separate serialized packet bodies over the assignment. A per-request context limit also needs room for instructions, tool definitions and the reply.
+
+Both plans assign the largest remaining packet by the chosen weight to the least-loaded worker by that same weight. Ties use provider ID order and then worker index. Replay with the pinned catalog path in `CATALOG` and js-tiktoken 1.0.21 available to Node.
+
+```sh
+node - "$CATALOG" <<'JS'
+const fs = require('node:fs');
+const crypto = require('node:crypto');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const raw = fs.readFileSync(process.argv[2]);
+if (crypto.createHash('sha256').update(raw).digest('hex') !== 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e') throw Error('Catalog differs');
+const catalog = JSON.parse(raw);
+const rows = Object.keys(catalog).sort().map(id => ({
+  id, listings:Object.keys(catalog[id].models).length,
+  tokens:enc.encode(JSON.stringify([id,catalog[id]])+'\n', [], []).length
+}));
+const total = rows.reduce((n,r) => n+r.tokens,0);
+const largest = rows.reduce((a,b) => a.tokens >= b.tokens ? a : b);
+console.log(rows.length,total,largest.id,largest.tokens);
+for (const k of [4,8,16,32]) {
+  function peak(weight) {
+    const planned = Array(k).fill(0), tokens = Array(k).fill(0);
+    for (const row of rows.slice().sort((a,b) => b[weight]-a[weight])) {
+      const owner = planned.indexOf(Math.min(...planned));
+      planned[owner] += row[weight];
+      tokens[owner] += row.tokens;
+    }
+    if (tokens.reduce((a,b) => a+b,0) !== total) throw Error('Assignment lost tokens');
+    return Math.max(...tokens);
+  }
+  console.log(k,peak('listings'),peak('tokens'),Math.max(largest.tokens,Math.ceil(total/k)));
+}
+JS
+```
+
 ### Which SiliconFlow listings merit a free-worker probe?
 
 On the pinned December 9 catalog, the command below selected three model keys under `siliconflow-cn`: `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B` and `Qwen/Qwen3.5-4B`. Each advertised tool calling, was not marked deprecated and listed zero for every published price. These observations apply to the China provider ID.
