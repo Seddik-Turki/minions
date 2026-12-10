@@ -15867,3 +15867,49 @@ print(dict(packet_bytes), dict(checks))
 assert packet_bytes == {"days": 631, "cited": 1369}
 assert checks == {"days": 42670, "cited": 9238}
 ```
+
+## Can a worker prove the exact longest streak with a partial roster?
+
+A coordinator may want to set several alert thresholds after receiving a worker reply. For an airport-month with a longest streak of L days, the worker can return the days proving a pass at L and the nonqualifying days ruling out every window of length L+1. Skip a threshold outside 1 through the roster length. The receiver reconstructs the longest streak twice, assigning every omitted day false and then true. Equal results establish the exact length and settle every threshold. The receiver can compute both bounds without trusting a claimed L.
+
+For the 36 airport-months above, verifying each threshold independently takes 7,465 day checks for 1,095 verdicts. Caching every checked day reduces that to 844 distinct airport-days. Sending just the two boundary proofs requires 702 day checks and proves the same 1,095 verdicts. Each retained day is necessary in its returned packet: dropping it leaves the receiver with two different possible longest streaks. These counts assume a shared ordered roster and independent verification of the returned daily flags. They count day checks, whose flight-row costs vary.
+
+Continue from the pinned CSV setup in the adjacent-pair swap replay using the same monthly flags and longest-run function.
+
+```python
+import json
+from collections import Counter
+from runpy import run_path
+
+plan = run_path("bench/plan-streak-evidence.py")["plan"]
+summary = Counter()
+for key, days in sorted(months.items()):
+    rows = [[d, days[d]] for d in sorted(days)]
+    peak = longest([flag for _, flag in rows])
+    n = len(rows)
+    summary["threshold verdicts"] += n
+    all_ids = set()
+    boundary_ids = set()
+    for k in range(1, n + 1):
+        report = plan(rows, k, include_witness=True)
+        assert (report["verdict"] == "pass") == (k <= peak)
+        ids = report["witnessIds"]
+        summary["separate day checks"] += len(ids)
+        all_ids.update(ids)
+        if k in (peak, peak + 1):
+            boundary_ids.update(ids)
+    summary["cached day checks"] += len(all_ids)
+    # The receiver knows the ordered monthly roster. Omitted flags are unknown.
+    packet = [[d, days[d]] for d in sorted(boundary_ids)]
+    received = dict(json.loads(json.dumps(packet)))
+    lower = longest([received.get(d, False) for d, _ in rows])
+    upper = longest([received.get(d, True) for d, _ in rows])
+    assert lower == upper == peak
+    for removed in received:
+        fewer = {d: flag for d, flag in received.items() if d != removed}
+        assert longest([fewer.get(d, False) for d, _ in rows]) < longest([fewer.get(d, True) for d, _ in rows])
+    summary["boundary day checks"] += len(received)
+    summary["full roster"] += n
+print(dict(summary))
+assert (summary["separate day checks"], summary["cached day checks"], summary["boundary day checks"]) == (7465, 844, 702)
+```
