@@ -8205,6 +8205,33 @@ console.log({shared, changed, sameDate});
 JS
 ```
 
+### Which model additions does a provider-discovery watch actually report?
+
+The two pinned catalogs above grew from 10,051 to 10,056 provider/model listings. Comparing exact pairs shows eight additions and three removals. All eleven advertised tool calling. Each removed listing published positive input and output prices, so the strict zero-price shortlist lost no entries.
+
+Five additions published positive prices. Three published zero for every listed charge. Running `discover leads --all-prices-zero --exclude-deprecated --since-catalog` reported two additions, both for `kimi-k3.1-pro`, under `alibaba-token-plan` and `alibaba-token-plan-cn`. The third was `opencode/flint-v1.1-free`. The provider registry already contained OpenCode, so this new listing was outside the provider-discovery watch. A host tracking model releases on an integrated provider needs that provider's inventory as well. The two reported leads still require account eligibility and a tool-backed probe.
+
+Reproduce the raw changes with the same catalog files, then compare them with the filtered CLI output. The CLI counts use provider registry SHA-256 `1be55356e6306c669c87d7c2b0fdd56e0ec0d3173a3f2154007792efa1fbe38a`.
+
+```sh
+python - "$PREVIOUS_CATALOG" "$CURRENT_CATALOG" <<'PY'
+import json,sys,hashlib
+from pathlib import Path
+def inventory(path, digest):
+    raw = Path(path).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == digest
+    return {(provider, key): model for provider, entry in json.loads(raw).items()
+            for key, model in entry['models'].items()}
+old = inventory(sys.argv[1], 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e')
+new = inventory(sys.argv[2], '7fc6018ee7e22fd6299a82f33446ea00f022f9bfe08002b5a362534f13d17036')
+for action, source, other in [('added', new, old), ('removed', old, new)]:
+    for pair in sorted(source.keys() - other.keys()):
+        model = source[pair]
+        print(action, *pair, model.get('tool_call'), model.get('cost'))
+PY
+node bin/free-sidekick.mjs discover leads --all-prices-zero --exclude-deprecated --since-catalog "$PREVIOUS_CATALOG" "$CURRENT_CATALOG"
+```
+
 ### Can a worker explain why a model left a strict-price shortlist?
 
 In one synthetic six-row trial, the host supplied before-and-after catalog evidence for three models. Larch gained a paid context tier, Elm lost tool support, and Ash dropped its last nonzero cache charge. Groq's `openai/gpt-oss-120b` correctly explained all six eligibility decisions. All six returned excerpts matched the source text and line numbers. The answer used numbered source markers where the task explicitly requested `terminal:N`, so the format check failed and the recorded overall grade was incorrect.
