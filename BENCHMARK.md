@@ -137,6 +137,66 @@ try {
 JS
 ```
 
+### When can the original line text verify the wrong edit location?
+
+Across 27 pinned pip wheels, we simulated a proposal that preserved the full original line, including indentation, but cited the preceding line in the same file. We tested every nonblank line after line 1 in `pip/*.py` members. Each release contributed its own occurrences, including shared source between releases. There were 3,444,274 simulated proposals.
+
+| Result | Line occurrences |
+| --- | ---: |
+| The preceding line already had identical text, so the incorrect citation passed a text check | 3,437 |
+| The citation failed the text check and the intended line was unique in the file | 2,446,815 |
+| The text repeated, but supplying the actual preceding line identified a unique ordered pair | 368,699 |
+| The text and its preceding line still matched multiple positions | 625,323 |
+
+In pip 20.0, lines 394 and 395 of `pip/_internal/network/session.py` both contain the indented argument `origin_host,`. Comparing the proposed original text with line 394 would accept the wrong coordinate for an edit intended for line 395. When position matters, verify which argument or statement the task addresses. The preceding-line result assumes the reviewer has that extra evidence from the intended location. These are simulated coordinate shifts; the counts do not estimate how often a worker makes this mistake.
+
+```sh
+python - "$WHEEL_DIR" <<'PY'
+import hashlib, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+wheels = sorted(Path(sys.argv[1]).glob("pip-*.whl"))
+digest = lambda data: hashlib.sha256(data).hexdigest()
+manifest = "".join(f"{p.name} {digest(p.read_bytes())}\n" for p in wheels)
+assert digest(manifest.encode()) == "717287d71e0be2ac6f31fbd966d6cd889185fc801c5fac2c7f904e5e7ce9009f"
+totals = Counter()
+cache = {}
+example = None
+for path in wheels:
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if not (name.startswith("pip/") and name.endswith(".py")):
+                continue
+            data = archive.read(name)
+            key = digest(data)
+            if key not in cache:
+                lines = data.replace(b"\r\n", b"\n").split(b"\n")
+                counts = Counter(lines)
+                pairs = Counter(zip(lines, lines[1:]))
+                result = Counter()
+                for i in range(1, len(lines)):
+                    line = lines[i]
+                    if not line.strip():
+                        continue
+                    prev = lines[i-1]
+                    if prev == line:
+                        result["wrong_line_matches"] += 1
+                        if example is None:
+                            example = (path.name, name, i+1, line[:80])
+                    elif counts[line] == 1:
+                        result["unique_line"] += 1
+                    elif pairs[prev,line] == 1:
+                        result["unique_with_previous"] += 1
+                    else:
+                        result["still_ambiguous"] += 1
+                cache[key] = result
+            totals.update(cache[key])
+print(sum(totals.values()), dict(sorted(totals.items())))
+print(example)
+PY
+```
+
 ### Structured code edit
 
 With `-Case retry-edit`, each Claude Code arm received the same two-file timer bug and had to return the filename, line, original text and replacement. The parent relayed the free worker's structured proposal exactly. All three arms produced the same change to line 4 of `retry.cjs`. Applying each answer to a temporary copy gave the scheduler 25 milliseconds and preserved the helper's conversion to 25,000 microseconds. [Answers, calls and usage receipts](retry-edit-pilot.json)
