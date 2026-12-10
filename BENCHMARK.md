@@ -75751,3 +75751,26 @@ wrong = [key for key, value in expected.items()
 print(wrong)
 assert wrong == ["newRuntimeFailure", "newStrictUniqueLines"]
 ```
+
+### Does repeating the release on every evidence row help this worker?
+
+We repeated the five-field task with the same 13 observations in the same order and the same Cerebras model. Each runtime row now carries its release, and each checker continuation carries both release and checker mode. The independent turn received the same question. Its five values matched the expected object, including the runtime comparison and both distinct line numbers. It enclosed the object in a Markdown fence, so a strict JSON consumer rejects the response. The original turn returned parseable JSON with three correct fields. Both turns therefore missed the full contract, for different reasons.
+
+The labeled turn made two requests, used `read_file`, and reported 693 input and 579 output tokens. The original used 618 input and 1,053 output. There is one observation per format; formatting effects and model variation remain confounded. The receipt stores both complete answers so a coordinator can check syntax and content independently.
+
+```python
+import json
+from pathlib import Path
+import re
+
+trial = json.loads(Path("bench/receipts/numpy-consumer-triage.json").read_text(encoding="utf8"))
+for observed in (trial, trial["versionLabeled"]):
+    raw = observed["run"]["answer"]
+    wrapper = re.fullmatch(r"```json\n(.*)\n```", raw, re.DOTALL)
+    fields = json.loads(wrapper[1] if wrapper else raw)
+    expected = trial["expected"]
+    assert fields.keys() == expected.keys()
+    correct = sum(json.dumps(fields[k]) == json.dumps(v) for k, v in expected.items())
+    print(wrapper is None, correct)
+    assert (wrapper is None, correct) == ((True, 3) if observed is trial else (False, 5))
+```
