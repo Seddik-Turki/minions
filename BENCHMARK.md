@@ -25416,7 +25416,7 @@ The target percentage accepts steps of 0.01. For example, 999 qualifying rows ou
 
 Add `--plan-followup` to return only the 17 unresolved group questions. For 9E in March, verifying 33 of its 115 unknown rows as joint positives would certify a pass; verifying 83 as negatives would certify a fail. Count distinct previously unknown rows within each group. Omit both grouping flags to ask the single fleet-wide question instead.
 
-#### How many late departures recovered by arrival?
+#### How many scheduled flights departed late and arrived on time?
 
 Across 336,776 scheduled flights, **4,969** have recorded departure delays of 15 minutes or more and arrival delays of zero or less. A further 323,058 definitely miss at least one cutoff, leaving 8,749 unresolved. This puts the possible count between 4,969 and 13,718 over completions of the missing flags. The denominator here is the entire schedule, including flights that departed on time. A rate conditional on a late departure would require a different denominator.
 
@@ -25424,6 +25424,65 @@ Run the packaged CSV checker on the pinned flights file. Both cutoffs include eq
 
 ```sh
 python bench/check-csv-joint-rate.py flights.csv --at-least dep_delay 15 --at-most arr_delay 0 --percent 2
+```
+
+#### What share of late departures could have recovered when both delay fields can be missing?
+
+A coordinator comparing recovery rates needs to agree with workers on two details: which flights enter the denominator and what counts as recovery. Of the 72,420 departures at least 15 minutes late with both times scored, 4,969 arrived on time or early, while 14,543 arrived less than 15 minutes late. Workers can return both numerators alongside three counts: paired late departures, known late departures missing arrival delay (494), and rows missing both delays (8,255). In this snapshot every missing departure delay also lacks an arrival delay.
+
+Across binary completions of those missing flags, the on-time recovery rate among late departures spans **6.12% to 16.90%**. With arrival less than 15 minutes late as the criterion, it spans **17.92% to 28.70%**. Both endpoints are attainable: include every uncertain departure as late, then assign all uncertain arrivals to fail or all to pass. Removing an optional failure can only raise the lower rate, and removing an optional success can only lower the upper rate. These are sensitivity bounds; treating cancellations or diversions separately requires a different population definition.
+
+At a 10% on-time recovery target, 44 carrier-month groups definitely pass, 48 definitely fail, and 89 remain open. Four groups have no possible late departure, so their rate is undefined. For a 20% target with the less-than-15-minute arrival criterion the counts are 76, 34, 71 and four respectively. A zero denominator needs its own status even when the worker observed every row.
+
+Run with the pinned flights CSV:
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from fractions import Fraction
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(Counter)
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        d, a = row["dep_delay"], row["arr_delay"]
+        counts = groups[row["carrier"], int(row["month"])]
+        if not d:
+            assert not a
+            counts["bothMissing"] += 1
+        elif int(d) >= 15:
+            if not a:
+                counts["missingArrival"] += 1
+            else:
+                counts["pairedLate"] += 1
+                counts["onTime"] += int(a) <= 0
+                counts["under15"] += int(a) < 15
+
+def rates(c, field):
+    paired, wins = c["pairedLate"], c[field]
+    uncertain = c["missingArrival"] + c["bothMissing"]
+    n = paired + uncertain
+    assert n > 0
+    return Fraction(wins, n), Fraction(wins+uncertain, n)
+
+total = sum(groups.values(), Counter())
+print(total)
+for field, pct in (("onTime",10), ("under15",20)):
+    low, high = rates(total, field)
+    print(field, float(low*100), float(high*100))
+    outcomes = Counter()
+    for c in groups.values():
+        if not c["pairedLate"]:
+            assert not c["missingArrival"] and not c["bothMissing"]
+            outcomes["noPairedLate"] += 1
+            continue
+        lo, hi = rates(c,field)
+        outcomes["pass" if 100*lo >= pct else "fail" if 100*hi < pct else "open"] += 1
+    expected = (44,48,89,4) if field == "onTime" else (76,34,71,4)
+    assert tuple(outcomes[k] for k in ("pass","fail","open","noPairedLate")) == expected
+    print(outcomes)
 ```
 
 #### How much additional delay did flights accumulate after departure?
