@@ -59792,7 +59792,7 @@ A worker reading one of the 2,131 test rows above can send a shorter rendering o
 | 7 | 2,127 | 8 | 2 |
 | 8 | 2,131 | 0 | 1 |
 
-Rows 362 and 1556 both yield `-0.0170058` at seven places. An eighth place separates them as `-0.01700581` and `-0.01700584`. Eight places resolves this filtered test roster. The packaged `--also-value` lookup expects the original printed token. For a rounded reply, use the decimal comparison below, then request the original token if multiple candidates remain. Run with the pinned outer ZIP as the sole argument.
+Rows 362 and 1556 both yield `-0.0170058` at seven places. An eighth place separates them as `-0.01700581` and `-0.01700584`. Eight places resolves this filtered test roster. The packaged `--also-value` lookup expects the original printed token. For a rounded reply, add `--also-rounded 2=-0.0170058` to the column-64 lookup to return rows 362 and 1556. Preserve trailing zeros in the reply because they specify the precision. Request the original token if multiple candidates remain. Run with the pinned outer ZIP as the sole argument.
 
 ```python
 import hashlib, io, sys, zipfile

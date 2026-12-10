@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import random
+import re
 from array import array
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
@@ -219,7 +220,7 @@ def feature_cell(data, split, row_number, column):
     return dict(split=split, row=row_number, column=column, feature=names[column - 1], value=values[column - 1])
 
 
-def matching_feature_rows(data, split, column, printed_value, also_values=()):
+def matching_feature_rows(data, split, column, printed_value, also_values=(), also_rounded=()):
     if split not in ("train", "test"):
         raise ValueError("Expected train or test for feature row lookup")
     names = feature_names(data)
@@ -236,6 +237,17 @@ def matching_feature_rows(data, split, column, printed_value, also_values=()):
         if other in evidence and evidence[other] != value:
             raise ValueError(f"Conflicting printed values for column {other}")
         evidence[other] = value
+    rounded = []
+    for field in also_rounded:
+        match = re.fullmatch(r"([0-9]+)=([+-]?[0-9]+(?:[.][0-9]+)?)", field)
+        if not match:
+            raise ValueError("Expected --also-rounded COLUMN=FIXED_DECIMAL")
+        other = int(match[1])
+        if not 1 <= other <= len(names):
+            raise ValueError(f"Expected a one-based feature column between 1 and {len(names)}")
+        value = Decimal(match[2])
+        places = -value.as_tuple().exponent
+        rounded.append((other, match[2], places, Fraction(value)))
     tokens = [(col - 1, value.encode("ascii")) for col, value in evidence.items()]
     rows = []
     with data.open(f"UCI HAR Dataset/{split}/X_{split}.txt") as source:
@@ -244,8 +256,12 @@ def matching_feature_rows(data, split, column, printed_value, also_values=()):
             if len(cells) != len(names):
                 raise ValueError(f"Feature count differs from dictionary at {split} row {index}")
             if all(cells[pos] == token for pos, token in tokens):
-                rows.append(index)
+                if all(round(Fraction(finite_decimal(cells[col - 1].decode("ascii"))), places) == target
+                       for col, _, places, target in rounded):
+                    rows.append(index)
     result = dict(split=split, column=column, feature=names[column - 1], value=printed_value, rows=rows)
+    if rounded:
+        result["alsoRounded"] = [{"column": col, "value": text} for col, text, _, _ in rounded]
     if also_values:
         result["alsoValues"] = [{"column": col, "value": evidence[col]} for col in sorted(evidence) if col != column]
     return result
@@ -473,6 +489,8 @@ def main():
                          help="return every maximum-magnitude feature and the lowest tied column")
     lookups.add_argument("--find-feature-rows", nargs=2, metavar=("SPLIT", "COLUMN"),
                          help="find one-based rows containing the exact printed value in a numbered column")
+    parser.add_argument("--also-rounded", action="append", default=[], metavar="COLUMN=FIXED_DECIMAL",
+                        help="match a rounded value at its displayed decimal places, ties to even (repeatable)")
     parser.add_argument("--also-value", action="append", default=[], metavar="COLUMN=TEXT",
                         help="with --find-feature-rows, require another exact cell on the same row (repeatable)")
     parser.add_argument("--printed-value", metavar="TEXT",
@@ -492,6 +510,8 @@ def main():
         parser.error("--individual-review-budget requires --centroid-errors and a nonnegative budget")
     if args.columns and not args.feature_interval:
         parser.error("--columns requires --feature-interval")
+    if args.also_rounded and not args.find_feature_rows:
+        parser.error("--also-rounded requires --find-feature-rows")
     if args.also_value and not args.find_feature_rows:
         parser.error("--also-value requires --find-feature-rows")
     if (args.printed_value is not None) != bool(args.find_feature_rows):
@@ -533,7 +553,7 @@ def main():
         if args.find_feature_rows:
             split, column = args.find_feature_rows
             try:
-                result = matching_feature_rows(data, split, int(column), args.printed_value, args.also_value)
+                result = matching_feature_rows(data, split, int(column), args.printed_value, args.also_value, args.also_rounded)
             except (ValueError, KeyError) as error:
                 parser.error(str(error))
             print(json.dumps(result))

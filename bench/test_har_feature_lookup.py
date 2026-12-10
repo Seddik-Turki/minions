@@ -182,6 +182,18 @@ class FeatureLookupTest(unittest.TestCase):
         self.assertEqual((invalid.returncode, invalid.stdout), (2, ""))
         self.assertIn("Expected a finite decimal", invalid.stderr)
 
+    def test_rounded_evidence_precision_and_half_even(self):
+        cmd = [sys.executable, SCRIPT, self.archive, "--find-feature-rows", "train", "1",
+               "--printed-value=-0.000", "--also-rounded"]
+        for label, rows in [("3=0.00", [2]), ("3=-0.00", [2]), ("3=0.01", []),
+                            ("3=0.000", []), ("3=0.005", [2])]:
+            result = json.loads(subprocess.check_output([*cmd, label]))
+            self.assertEqual(result["rows"], rows)
+            self.assertEqual(result["alsoRounded"], [{"column": 3, "value": label[2:]}])
+        for label in ("3=1e-2", "4=0", "3=NaN"):
+            result = subprocess.run([*cmd, label], capture_output=True)
+            self.assertEqual((result.returncode, result.stdout), (2, b""))
+
     def test_training_range_witness(self):
         cmd = [sys.executable, SCRIPT, self.archive, "--training-range-exceptions"]
         row = json.loads(subprocess.check_output([*cmd, "1"]))["exceptions"]
