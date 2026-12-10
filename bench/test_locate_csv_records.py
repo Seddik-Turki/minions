@@ -15,6 +15,20 @@ locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_previous_record_is_a_separate_logical_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "rows.csv")
+            path.write_bytes(b'key,value\r\nA,"x\r\ny"\r\n\r\nB,zz\r\nC,tt\r\n')
+            cli = [sys.executable, Path(__file__).with_name("locate-csv-records.py"), path]
+            for mode in (["--chunk-records", "1", "--keep-group", "key"],
+                         ["--max-chunks", "3"], ["--chunk-bytes", "21"]):
+                plain = json.loads(subprocess.check_output(cli + mode))
+                enriched = json.loads(subprocess.check_output(cli + mode + ["--previous-record"]))
+                spans = [chunk.pop("previousRecord") for chunk in enriched["chunks"]]
+                self.assertEqual(spans, [None, {"firstLine": 2, "lastLine": 3},
+                                         {"firstLine": 5, "lastLine": 5}])
+                self.assertEqual(enriched, plain)
+
     def test_one_column_missing_records_keep_their_lines_in_worker_plans(self):
         for newline in ("\n", "\r\n"):
             data = newline.join(["a", "1", "", '""', "0", ""])

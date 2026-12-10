@@ -275,6 +275,30 @@ def plan_byte_chunks(stream, cap, delimiter, group_field, newlines=None):
                 records=sum(c["records"] for c in chunks), chunks=chunks)
 
 
+def add_previous_records(stream, plan, delimiter):
+    """Attach a separate context read, leaving owned ranges and packet sizes intact."""
+    chunks = iter(plan["chunks"])
+    first = next(chunks, None)
+    if first is None:
+        return
+    first["previousRecord"] = None
+    chunk = next(chunks, None)
+    if chunk is None:
+        return
+    stream.seek(0)
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
+    header = next(reader)
+    previous = None
+    for start, end, _ in record_spans(reader, header):
+        if start == chunk["firstLine"]:
+            chunk["previousRecord"] = previous
+            chunk = next(chunks, None)
+            if chunk is None:
+                return
+        previous = {"firstLine": start, "lastLine": end}
+    raise ValueError("Could not locate every chunk boundary in the context scan")
+
+
 def positive_int(text):
     value = int(text)
     if value < 1:
@@ -291,6 +315,8 @@ if __name__ == "__main__":
     mode.add_argument("--chunk-bytes", type=positive_int, metavar="N", help="cap original bytes per assignment including header")
     mode.add_argument("--max-chunks", type=positive_int, metavar="N", help="minimize the largest assignment under a limit of N chunks")
     parser.add_argument("--keep-group", metavar="FIELD", action="append", help="keep each group in one chunk; reject keys in multiple runs (repeat for composite keys)")
+    parser.add_argument("--previous-record", action="store_true",
+                        help="include the preceding record span as a separate context read outside the chunk and its byte budget")
     parser.add_argument("--measure-bytes", action="store_true",
                         help="count original UTF-8 bytes in each chunk plus the repeated header")
     parser.add_argument("--packet-newlines", choices=("lf", "crlf"),
@@ -332,6 +358,8 @@ if __name__ == "__main__":
         parser.error("--packet-newlines requires --chunk-bytes or --measure-bytes")
     if args.keep_group is not None and args.field is not None:
         parser.error("--keep-group requires a chunk planning mode")
+    if args.previous_record and args.field is not None:
+        parser.error("--previous-record requires a chunk planning mode")
     if args.measure_bytes and args.field is not None:
         parser.error("--measure-bytes requires a chunk planning mode")
     if args.field is not None and args.equals is None:
@@ -374,6 +402,8 @@ if __name__ == "__main__":
                                 group_by=args.group_by, group_presence=args.group_presence, where_equals=args.where_equals,
                                 where_present=args.where_present, or_equals=args.or_equals, read_range_lines=args.read_range_lines,
                                 read_setup_lines=args.read_setup_lines, include_empty_groups=args.include_empty_groups)
+            if args.previous_record:
+                add_previous_records(stream, result, delimiter)
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Could not read CSV: {error}\n")
     if args.packet_newlines:
