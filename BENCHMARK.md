@@ -59917,6 +59917,40 @@ for (const cap of [4096, 8192, 16384, 32768]) {
 }
 ```
 
+### Can one worker review cover duplicate Markdown files in a release archive?
+
+In the pinned npm 11.0.0 tarball, 157 Markdown members had 147 distinct byte bodies. In 11.1.0 the counts were 158 and 148. In each archive the only repeated bodies were three license files with two, five and six copies. A coordinator assigning one text read per distinct body can omit ten reads and 11,801 raw bytes per release. This counts file content only. The worker still needs a mapping from each reviewed body to every archive path where it was found.
+
+The five-copy group illustrates why the mapping matters. Its `[Notices](#notices)` link opens the same heading text in all five copies. Those copies belong to three distinct package name/version pairs and have **five different archive-local citation targets**. For a package inventory, keep the manifest identity and the full member path on each ticket. Reusing a text review establishes what the file says. Determining which files it covers is a separate question.
+
+Run this after the pinned npm archive loader in the citation replay above. The comparison groups raw member bytes, including line endings.
+
+```python
+from collections import defaultdict
+from pathlib import PurePosixPath
+
+for filename, pages in zip(sys.argv[1:], docs, strict=True):
+    with tarfile.open(filename) as tar:
+        by_body = defaultdict(list)
+        for path in pages:
+            by_body[tar.extractfile(path).read()].append(path)
+        repeated = [paths for paths in by_body.values() if len(paths) > 1]
+        saved = sum((len(paths) - 1) * len(body) for body, paths in by_body.items())
+        print(len(pages), len(by_body), sorted(map(len, repeated)), saved)
+        for paths in repeated:
+            assert all(PurePosixPath(p).name == "LICENSE.md" for p in paths)
+        linked = [paths for body, paths in by_body.items()
+                  if len(paths) > 1 and b"[Notices](#notices)" in body]
+        assert len(linked) == 1 and len(linked[0]) == 5
+        tickets = []
+        for path in linked[0]:
+            assert pages[path].splitlines().count("## Notices") == 1
+            manifest = str(PurePosixPath(path).with_name("package.json"))
+            info = json.load(tar.extractfile(manifest))
+            tickets.append((info["name"], info["version"], path + "#notices"))
+        print(len(tickets), len({t[:2] for t in tickets}), len({t[2] for t in tickets}))
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
