@@ -76580,3 +76580,56 @@ print(examples)
 assert changes == {("pass", "pass"): 670, ("fail", "fail"): 382,
                    ("unresolved", "pass"): 28, ("unresolved", "fail"): 15}
 ```
+
+### When should a worker send two delay bounds instead of a verdict per cutoff?
+
+Suppose the coordinator keeps the same 75% target but may ask about different arrival-delay cutoffs. A worker can return two cutoffs per airport-day: the smallest delay at which a pass is possible, and the smallest delay at which a pass is certain. Below the first cutoff the verdict is fail. At or above the second it is pass. Between them it is unresolved. A null first value leaves the lower end open, and a null second value leaves the upper end open. This covers every finite cutoff, including cutoffs chosen after the worker replies.
+
+Across 1,095 airport-days the two cutoffs coincide on 411 days, differ with both finite on 670, and have an open end on 14. The two-value replies total 8,260 bytes. If the coordinator already knows the cutoff list and its order, a compact JSON string with one ASCII verdict per cutoff totals 7,665 bytes at four cutoffs per day and 8,760 at five. Five is therefore the first uniform list width where sending reusable bounds takes fewer bytes across this roster. This measures JSON reply bodies with one LF each. Both formats assume the same airport-day assignment, scheduled population and target percentage. Changing the percentage requires new bounds.
+
+Run after the preceding replay with its `groups` mapping. If a day needs `rank` successes, then assigning every missing observation to the successful side leaves `rank - missing` successes to find among the recorded delays. For a certain pass, all `rank` successes must already be recorded.
+
+```python
+import json
+from bisect import bisect_right
+from collections import Counter
+
+def body(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+
+bounds_bytes = checked = 0
+by_width = Counter()
+shapes = Counter()
+for key, raw in sorted(groups.items()):
+    observed = sorted(int(v) for v in raw if v)
+    missing = len(raw) - len(observed)
+    rank = (3 * len(raw) + 3) // 4
+    low = observed[rank - missing - 1] if rank > missing else None
+    high = observed[rank - 1] if rank <= len(observed) else None
+    packet = body([low, high])
+    bounds_bytes += len(packet)
+    low, high = json.loads(packet)
+    shapes[("open" if low is None or high is None else
+            "point" if low == high else "interval")] += 1
+
+    def decode(cutoff):
+        if low is not None and cutoff < low:
+            return "F"
+        if high is not None and cutoff >= high:
+            return "P"
+        return "U"
+
+    # Test each step of the empirical count and the value immediately below it.
+    cuts = {v + shift for v in observed for shift in (-1, 0)} | {15}
+    for c in cuts:
+        yes = bisect_right(observed, c)
+        expected = "P" if yes >= rank else "F" if yes + missing < rank else "U"
+        assert decode(c) == expected
+    checked += len(cuts)
+    for width in range(1, 17):
+        by_width[width] += len(body("".join(decode(c) for c in range(width))))
+print(bounds_bytes, checked, shapes)
+assert (bounds_bytes, checked) == (8260, 138625)
+assert shapes == {"interval": 670, "point": 411, "open": 14}
+assert (by_width[4], by_width[5]) == (7665, 8760)
+```
