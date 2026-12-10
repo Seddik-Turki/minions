@@ -43452,6 +43452,49 @@ Run `python bench/survey-source-wheel-files.py --contacts` to inspect nine fixed
 
 Click 8.1.8 and Flask 3.1.0 supplied a maintainer mailbox and no author declaration. Filling the author slot from the maintainer in these two cases would invent an attribution. The reverse shortcut also loses information: urllib3 supplied one author mailbox and three maintainer mailboxes. A coordinator keeping only the first maintainer would drop two. These observations concern the sampled wheel metadata. A missing field leaves the role unknown in the artifact.
 
+### Can a metadata reviewer skip downloading the wheel?
+
+Across the same nine project releases, every PyPI `.metadata` sidecar matched the wheel's internal METADATA byte for byte, including all author and maintainer headers. The replay checked the wheel SHA-256 against both index records and the sidecar SHA-256 against the per-file digest in the Simple API. For a worker that already has the file URL and the appropriate digest, the nine sidecars totaled 57,499 response-body bytes versus 1,280,791 for the wheels (95.5% fewer). A sidecar suffices for these header questions. It cannot answer which files the wheel contains.
+
+Index discovery changes the comparison. With an exact wheel filename but no cached index, fetching each project's full Simple JSON listing plus the sidecar cost 989,389 bytes. Fetching the version-specific JSON record plus the wheel cost 1,406,611 bytes. For Requests 2.32.3 the order reversed, with 127,714 bytes via the Simple listing and sidecar versus 75,073 via the release record and wheel. Project listings cover many releases and can grow. These are observed uncompressed response-body sizes, excluding HTTP overhead, retries and cache hits. Neither token usage nor elapsed time was measured.
+
+Run from the repository root. The byte comparison checks the complete metadata payload before relying on the contact inventory.
+
+```python
+from collections import Counter
+from hashlib import sha256
+from io import BytesIO
+from urllib.request import Request, urlopen
+from zipfile import ZipFile
+import json, runpy
+
+survey = runpy.run_path("bench/survey-source-wheel-files.py")
+releases = survey["RELEASES"] | {"requests": "2.32.3", "click": "8.1.8", "flask": "3.1.0",
+                                 "pytest": "8.3.4", "rich": "13.9.4"}
+totals = Counter()
+for project, version in releases.items():
+    release = survey["fetch"](f"https://pypi.org/pypi/{project}/{version}/json")
+    wheel, = [f for f in json.loads(release)["urls"] if f["filename"].endswith("-none-any.whl")]
+    req = Request(f"https://pypi.org/simple/{project}/",
+                  headers={"Accept": "application/vnd.pypi.simple.v1+json", "Accept-Encoding": "identity"})
+    with urlopen(req, timeout=45) as response:
+        index = response.read()
+    entry, = [f for f in json.loads(index)["files"] if f["filename"] == wheel["filename"]]
+    pin = entry["hashes"]["sha256"]
+    assert pin == wheel["digests"]["sha256"]
+    archive = survey["fetch"](wheel["url"])
+    assert sha256(archive).hexdigest() == pin
+    sidecar = survey["fetch"](wheel["url"] + ".metadata")
+    assert sha256(sidecar).hexdigest() == entry["core-metadata"]["sha256"]
+    with ZipFile(BytesIO(archive)) as z:
+        member, = [p for p in z.namelist() if p.endswith(".dist-info/METADATA")]
+        assert z.read(member) == sidecar
+    sizes = dict(wheel=len(archive), sidecar=len(sidecar), release=len(release), index=len(index))
+    totals.update(sizes)
+    print(project, *sizes.values())
+print(totals)
+```
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.
