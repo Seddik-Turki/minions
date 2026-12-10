@@ -29,6 +29,20 @@ class WheelReviewTests(unittest.TestCase):
             self.assertEqual(direct["removed"], sorted(before.keys() - after.keys()))
             self.assertEqual(plan(wheel(before), wheel(after), "p", True)["affectedImporters"], ["p/a.py", "p/b.py"])
 
+    def test_parent_initializers_of_resolved_targets(self):
+        old = {"p/use.py": "from .sub.deep.target import value",
+               "p/sub/deep/target.py": "value = 1", "p/__init__.py": "",
+               "p/unused.py": "import p.sub.absent"}
+        new = {**old, "p/__init__.py": "# revised", "p/sub/__init__.py": "# new"}
+        def paths(before, after, member, include):
+            report = plan(wheel(before), wheel(after), "p", report_delta=member,
+                          absolute_imports=True, parent_initializers=include)
+            return [change["path"] for change in report["changes"]]
+        for before, after in ((old, new), (new, old)):
+            self.assertEqual(paths(before, after, "p/use.py", False), [])
+            self.assertEqual(paths(before, after, "p/use.py", True), ["p/__init__.py", "p/sub/__init__.py"])
+            self.assertEqual(paths(before, after, "p/unused.py", True), [])
+
     def test_absolute_imports_within_selected_package(self):
         caller = "p/tool.py"
         old = {caller: "import p.a as a, outside.a\nfrom p.sub import child",

@@ -24,7 +24,7 @@ def import_specs(tree, named_submodules, absolute_imports):
     return specs
 
 
-def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=False):
+def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=False, parent_initializers=False):
     inventory, reverse = {}, defaultdict(set)
     with ZipFile(wheel) as archive:
         for member in archive.infolist():
@@ -49,8 +49,16 @@ def snapshot(wheel, package, parsed, named_submodules=False, absolute_imports=Fa
                 base = resolve_name(spec, owner).replace(".", "/")
             except ImportError as error:
                 raise ValueError(f"Cannot resolve {spec!r} in {path}") from error
-            for target in (base + ".py", base + "/__init__.py"):
-                if target in inventory and target != path:
+            targets = [target for target in (base + ".py", base + "/__init__.py") if target in inventory]
+            if parent_initializers and targets:
+                parent = base.rpartition("/")[0]
+                while parent:
+                    initializer = parent + "/__init__.py"
+                    if initializer in inventory:
+                        targets.append(initializer)
+                    parent = parent.rpartition("/")[0]
+            for target in targets:
+                if target != path:
                     reverse[target].add(path)
     return inventory, reverse
 
@@ -119,7 +127,7 @@ def report_payload(member, entries):
         for path, prior, latest in entries]}
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False, parent_initializers=False):
     if digest_encoding is not None:
         if not report_digests or digest_encoding not in ("hex", "base64"):
             raise ValueError("--digest-encoding requires --report-digests and either hex or base64")
@@ -139,8 +147,8 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
         if len(set(requested_members)) != len(requested_members):
             raise ValueError("Repeated importer in request")
     parsed = {}
-    old, previous = snapshot(before, package, parsed, named_submodules, absolute_imports)
-    new, current = snapshot(after, package, parsed, named_submodules, absolute_imports)
+    old, previous = snapshot(before, package, parsed, named_submodules, absolute_imports, parent_initializers)
+    new, current = snapshot(after, package, parsed, named_submodules, absolute_imports, parent_initializers)
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
     if report_delta is not None or shared_deltas or report_digests:
@@ -198,6 +206,8 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("--package", required=True)
     parser.add_argument("--transitive", action="store_true")
+    parser.add_argument("--parent-initializers", action="store_true",
+                        help="Include existing parent package initializers of resolved import targets")
     parser.add_argument("--absolute-imports", action="store_true",
                         help="Also track absolute imports resolving to files in the selected package")
     parser.add_argument("--named-submodules", action="store_true",
@@ -224,7 +234,7 @@ if __name__ == "__main__":
             if requested is None:
                 raise ValueError("Expected a JSON array of importer paths")
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")

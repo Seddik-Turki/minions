@@ -73610,6 +73610,8 @@ print(sorted(counts.items()))
 
 The wheel planner's direct absolute-import queue resolves the named module. To audit initialization as well, a coordinator can examine each existing parent `__init__.py` along those dotted imports. For `pip/_internal/cli/main.py` across 26 adjacent upgrades, the named target path-and-byte-digest inventory changed 23 times. Adding the parent files flags all 26. The three additional upgrades end at pip 22.1, 24.2 and 25.0. In each, the only additional file was `pip/__init__.py`, and changing just its literal version assignment reproduced the entire revised file byte for byte.
 
+To reproduce the 24.1 to 24.2 queue with the packaged planner, run `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --absolute-imports --parent-initializers --report-delta pip/_internal/cli/main.py`. This returns just `pip/__init__.py` with its two file digests. Omitting `--parent-initializers` gives an empty changes list for this pair.
+
 Across all upgrades, the additional inventory recorded 26 changes for `pip/__init__.py`, eight for `pip/_internal/__init__.py`, and three for `pip/_internal/cli/__init__.py`. Only 22 of the 26 top-level changes passed the exact version-substitution check. A release reviewer can dispatch the remaining four for inspection instead of assuming every edit to that file is a version bump. This check concerns initializer contents; a version change can itself matter to consumers of `pip.__version__`.
 
 Run from the package root with the pinned wheel directory. The replay compares byte digests, tracks absolute imports with an existing in-package target, and counts a parent separately only when it is outside the named targets for that edition. It does not execute imports.

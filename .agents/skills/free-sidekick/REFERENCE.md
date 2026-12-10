@@ -226,6 +226,8 @@ When a worker explains a marker decision from a terminal capture, include the ta
 
 ## Assigning ZIP member changes to release reviewers
 
+For a Python wheel entry point, run `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package PACKAGE --report-delta MEMBER --absolute-imports` from the Minions package root. Add `--parent-initializers` when the review includes package initialization. It includes existing ancestor `__init__.py` files for import targets the planner resolves in the wheel. Give the worker the changed paths and verify the before/after digests against the two releases. The report identifies source differences. Whether a branch executes needs separate evidence.
+
 To build a review queue for Python files under `pip/`, run:
 
 ```sh
