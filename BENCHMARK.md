@@ -52482,6 +52482,10 @@ The largest directory in the Python documentation scan takes 94,169 tokens to re
 
 At a 2,048-token cap, bisection added 18,363 content tokens across the archive compared with the same unbounded format. These measurements cover compact JSON plus a final LF per reply. Prompts, message envelopes and inference are outside the measurement. Reverse-order reconstruction assumes all replies eventually arrive.
 
+A receiver can spot a missing middle reply when the next starting offset leaves a gap. Losing the final reply for a directory leaves a contiguous prefix, including an empty prefix when the directory had just one reply. We withheld each reply individually and delivered the survivors in reverse order. At the 2,048-token cap, offsets alone exposed 96 of 108 outages. The 12 undetectable outages omitted 2,082 citations summed across those separate trials.
+
+A compact JSON object mapping each of the 12 directories to its expected citation count took 59 content tokens including its final LF. Given that object in advance, the coordinator recovered the exact missing range in all 108 trials. The same check located every single omission at the other caps. This assumes a trusted roster for the same snapshot and intact surviving replies. A worker can use the resulting half-open range to rerun just the missing part.
+
 Continue the pinned Python documentation scan with the tokenizer directory as the second argument.
 
 ```python
@@ -52494,8 +52498,22 @@ counter = r"""
 const assert = require('node:assert/strict');
 const groups = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
 const encoder = require(process.argv[1]).getEncoding('o200k_base');
+const roster = Object.fromEntries(Object.entries(groups).map(([dir, rows]) => [dir, rows.length]));
+assert.equal(encoder.encode(JSON.stringify(roster) + '\n').length, 59);
+function gaps(received, end) {
+  const missing = [];
+  let cursor = 0;
+  for (const [start, stop] of received.slice().sort((a, b) => a[0] - b[0])) {
+    assert(start >= cursor && stop > start && stop <= end);
+    if (cursor < start) missing.push([cursor, start]);
+    cursor = stop;
+  }
+  if (cursor < end) missing.push([cursor, end]);
+  return missing;
+}
 const cache = new Map();
 for (const limit of [Infinity, 8192, 2048, 512]) {
+  let hidden = 0, hiddenRows = 0;
   let replies = 0, total = 0, largest = 0;
   for (const [directory, rows] of Object.entries(groups)) {
     const packets = [];
@@ -52527,6 +52545,19 @@ for (const limit of [Infinity, 8192, 2048, 512]) {
       }
     }
     split(0, rows.length);
+    const ranges = packets.map(body => {
+      const [, start, , stream] = JSON.parse(body);
+      return [start, start + stream.filter(item => typeof item === 'string').length];
+    });
+    for (let i = 0; i < ranges.length; i++) {
+      const survivors = ranges.filter((_, j) => j !== i).reverse();
+      const visibleEnd = Math.max(0, ...survivors.map(range => range[1]));
+      if (gaps(survivors, visibleEnd).length === 0) {
+        hidden++;
+        hiddenRows += ranges[i][1] - ranges[i][0];
+      }
+      assert.deepEqual(gaps(survivors, roster[directory]), [ranges[i]]);
+    }
     const restored = [];
     for (const body of packets.reverse()) {
       const [scope, offset, names, stream] = JSON.parse(body);
@@ -52542,7 +52573,7 @@ for (const limit of [Infinity, 8192, 2048, 512]) {
     }
     assert.deepEqual(restored, rows);
   }
-  console.log(limit, replies, total, largest);
+  console.log(limit, replies, total, largest, hidden, hiddenRows);
 }
 """
 subprocess.run(["node", "-e", counter, sys.argv[2]], input=json.dumps(groups).encode(), check=True)
