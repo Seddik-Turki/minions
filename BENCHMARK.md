@@ -8134,6 +8134,8 @@ JS
 
 In the same pinned catalog, 94 of 4,227 exact model keys had listings that explicitly disagreed about tool calling. Across those 94 keys, 383 listings advertised support and 124 reported no support. A coordinator that treats one positive listing as evidence for every provider of that key would mark all 124 as tool-capable. For example, `llmgateway-providers` advertised tools for `moonshot/kimi-k2.5` and `merge-gateway` reported no support for that exact key. For a task that needs a worker to read a file, use the chosen provider's listing and verify that route with a tool call. The replay compares catalog declarations only.
 
+For a screenshot task, even two routes that advertise tool calling can list different input types. Among 9,169 tool-calling listings, 132 of 3,668 exact model keys appeared with both kinds of input declaration. Those keys covered 1,270 listings that included images and 269 whose input lists omitted images. Copying image support by model key would admit all 269 to a screenshot assignment. For example, both providers advertised tools for `Qwen/Qwen3.5-4B`. The `siliconflow-cn` listing accepted text, image and video inputs according to the catalog, while `thinkingmachines` listed only text.
+
 ```sh
 node --input-type=module - "$CATALOG" <<'JS'
 import assert from 'node:assert/strict';
@@ -8141,20 +8143,30 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const bytes = readFileSync(process.argv[2]);
 assert.equal(createHash('sha256').update(bytes).digest('hex'), 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
-const byKey = new Map();
-for (const {models} of Object.values(JSON.parse(bytes))) {
-  for (const [key, model] of Object.entries(models)) {
-    if (!byKey.has(key)) byKey.set(key, {yes: 0, no: 0});
-    const counts = byKey.get(key);
-    if (model.tool_call === true) counts.yes++;
-    if (model.tool_call === false) counts.no++;
+const catalog = JSON.parse(bytes);
+function compareListings(flag) {
+  const groups = new Map();
+  for (const {models} of Object.values(catalog)) {
+    for (const [key, model] of Object.entries(models)) {
+      const value = flag(model);
+      if (typeof value !== 'boolean') continue;
+      if (!groups.has(key)) groups.set(key, {yes: 0, no: 0});
+      groups.get(key)[value ? 'yes' : 'no']++;
+    }
   }
+  const mixed = [...groups.values()].filter(row => row.yes && row.no);
+  return [groups.size, mixed.length, ...['yes', 'no'].map(field =>
+    mixed.reduce((sum, row) => sum + row[field], 0))];
 }
-const mixed = [...byKey.values()].filter(row => row.yes && row.no);
-const totals = [byKey.size, mixed.length, ...['yes', 'no'].map(field =>
-  mixed.reduce((sum, row) => sum + row[field], 0))];
-assert.deepEqual(totals, [4227, 94, 383, 124]);
-console.log(...totals);
+const tools = compareListings(model => model.tool_call);
+const images = compareListings(model => {
+  if (model.tool_call === true && Array.isArray(model.modalities?.input))
+    return model.modalities.input.includes('image');
+});
+assert.deepEqual(tools, [4227, 94, 383, 124]);
+assert.deepEqual(images, [3668, 132, 1270, 269]);
+console.log(...tools);
+console.log(...images);
 JS
 ```
 
