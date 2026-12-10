@@ -7861,6 +7861,10 @@ const enc = require('js-tiktoken').getEncoding('o200k_base');
 JS
 ```
 
+### Can a worker distinguish a paid context tier from missing pricing?
+
+A synthetic review gave Groq's openai/gpt-oss-120b three compact provider packets. It read the capture, returned every model key with the right case and cited the correct line for each. It correctly identified the paid tier in fir and the missing prices in yew. It labeled elm unknown even though the tool flag was true and all three published prices were zero. Its catalog verdict was correct on two of three rows. The worker used two requests, 868 input tokens and 400 output tokens. One trial measures neither a general accuracy rate nor token savings. A host can evaluate the catalog eligibility rule directly before acting on the explanation. [Saved task, packets and answer](bench/receipts/provider-price-tier-verdicts.json)
+
 ### Which SiliconFlow listings merit a free-worker probe?
 
 On the pinned December 9 catalog, the command below selected three model keys under `siliconflow-cn`: `Qwen/Qwen2.5-7B-Instruct`, `Qwen/Qwen3-8B` and `Qwen/Qwen3.5-4B`. Each advertised tool calling, was not marked deprecated and listed zero for every published price. These observations apply to the China provider ID.

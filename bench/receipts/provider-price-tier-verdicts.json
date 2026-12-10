@@ -1,0 +1,29 @@
+{
+  "task": "Read the three provider packets using a tool. Each row is [exact model key, tool flag, cost]. Which provider/model pairs have tool support and explicitly zero prices at every published tier? Missing prices are unknown. Reply with exactly one verdict per provider (eligible, charged, or unknown), its exact model key and terminal:N citation.",
+  "terminalOutput": "[\"fir\",[[\"Echo/V1\",true,{\"input\":0,\"output\":0,\"tiers\":[{\"tier\":{\"type\":\"context\",\"size\":8192},\"input\":0,\"output\":0.01}]}]]]\n[\"elm\",[[\"Echo/V1\",true,{\"input\":0,\"output\":0,\"cache_read\":0}]]]\n[\"yew\",[[\"echo/v1\",true,null]]]",
+  "answer": "fir: charged, Echo/V1 – terminal:1  \nelm: unknown, Echo/V1 – terminal:2  \nyew: unknown, echo/v1 – terminal:3",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 868,
+      "outputTokens": 400,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ],
+      "elapsedMs": 1290
+    }
+  ],
+  "expected": [
+    "charged",
+    "eligible",
+    "unknown"
+  ],
+  "review": "incorrect"
+}
