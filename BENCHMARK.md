@@ -46574,6 +46574,8 @@ A worker scanning the fixed export can keep all IDs with the same update time on
 
 At 100 records per page, three additional replies let the coordinator recover all 6,397 rows with a time-only cursor. At 500, respecting the group boundaries costs no extra replies. A hard cap of 32 cannot carry the largest group of 33. At a cap of ten, 142 groups spanning 2,503 records each require splitting or a larger reply. An upstream endpoint that truncates equal-time results without revealing the rest of the group cannot implement this strategy from the truncated page alone.
 
+Add `--whole-groups` to `bench/audit-csv-cursor.py` to report the minimum feasible cap, count of oversized groups and required pages for a fixed CSV. A null page count means at least one timestamp group exceeds the requested cap. An empty export needs zero pages.
+
 Continue the preceding pinned replay. The dynamic program independently checks the smallest feasible number of contiguous whole-group pages for each tested cap.
 
 ```python

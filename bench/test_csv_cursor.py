@@ -20,3 +20,14 @@ class CursorTest(unittest.TestCase):
                      "id,time\nx,2025-01-01T00:00:00Z\nx,2025-01-01T00:00:01Z\n"]:
             with self.subTest(text=text), self.assertRaises(ValueError):
                 audit(StringIO(text), "time", "id", 1)
+
+    def test_whole_groups(self):
+        text = "id,time\n" + "".join(
+            f"{s}-{i},2025-01-01T00:00:0{s}Z\n"
+            for s, size in enumerate([2, 3, 2]) for i in range(size))
+        for cap, expected in [(2, (1, None)), (3, (0, 3)), (5, (0, 2))]:
+            report = audit(StringIO(text), "time", "id", cap, whole_groups=True)
+            self.assertEqual(report["wholeGroups"], {"minimumPageSize": 3,
+                             "oversizedGroups": expected[0], "pages": expected[1]})
+        empty = audit(StringIO("id,time\n"), "time", "id", 1, whole_groups=True)
+        self.assertEqual(empty["wholeGroups"], {"minimumPageSize": 0, "oversizedGroups": 0, "pages": 0})
