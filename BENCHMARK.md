@@ -79913,3 +79913,71 @@ assert stats["target"] == sum(stats[k] for k in
 print(stats)
 print(examples)
 ```
+
+#### Which copy of the identical monitoring callback inherits the saved review?
+
+For a review of the **PY_START and PY_RESUME** callback, the evidence points to target block **3**. The matching unit is the event label and signature together. Old block 2 sits in a list item whose first paragraph reads `PY_START and PY_RESUME:`. In 3.12.1 the same paragraph introduces block 3. Block 9 repeats the exact signature under a different event, `INSTRUCTION:`. A worker checking only the block digest would accept either. Both bodies have SHA-256 `5007b0280ca6487de9d5242c5f02c69464003d19004b2833cea6b6ea4f86179e`.
+
+For a coordinator with the old event label, this resolves the sole discretionary occurrence match in the preceding two-manual alignment. Reuse the PY_START/PY_RESUME signature review for block 3 and queue block 9 for a review of its own event. With that evidence the conservative queue falls from 49 to **48 target occurrences**. A review of broader callback semantics still depends on the relevant descriptions and implementation. The replay checks the example and label as documented; it does not execute a callback.
+
+Run with the two pinned manuals in release order. This page-specific parser takes the first paragraph of the enclosing list item as the label and preserves the decoded block text exactly.
+
+```python
+from hashlib import sha256
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+import sys
+
+class ListExamples(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.items = []
+        self.paragraph = None
+        self.body = None
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "li":
+            self.items.append(None)
+        if tag == "p" and self.items and self.items[-1] is None:
+            self.paragraph = []
+        if tag == "pre":
+            assert self.body is None
+            self.body = []
+
+    def handle_data(self, data):
+        if self.paragraph is not None:
+            self.paragraph.append(data)
+        if self.body is not None:
+            self.body.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "p" and self.paragraph is not None:
+            self.items[-1] = " ".join("".join(self.paragraph).split())
+            self.paragraph = None
+        if tag == "pre":
+            self.rows.append((self.items[-1] if self.items else None, "".join(self.body)))
+            self.body = None
+        if tag == "li":
+            self.items.pop()
+
+def read_callbacks(path, expected):
+    assert sha256(Path(path).read_bytes()).hexdigest() == expected
+    with ZipFile(path) as archive:
+        name, = [n for n in archive.namelist() if n.endswith("/library/sys.monitoring.html")]
+        parser = ListExamples()
+        parser.feed(archive.read(name).decode("utf-8"))
+        parser.close()
+    return parser.rows
+
+old = read_callbacks(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = read_callbacks(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+label, body = old[1]
+assert label == "PY_START and PY_RESUME:"
+matches = [(i, event) for i,(event,text) in enumerate(new,1) if text == body]
+assert matches == [(3, label), (9, "INSTRUCTION:")]
+print("old/new blocks", len(old),len(new), "old body SHA-256", sha256(body.encode()).hexdigest())
+print("label and body matches", [i for i,event in matches if event == label])
+print("labeled callback blocks", [(i,event) for i,(event,_) in enumerate(new,1) if event])
+```
