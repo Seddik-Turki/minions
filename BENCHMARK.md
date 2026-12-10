@@ -78560,3 +78560,62 @@ for (const [name, list] of Object.entries(bodies)) {
 """
 subprocess.run(["node", "-e", counter], input=json.dumps(bodies), text=True, check=True)
 ```
+
+## How can workers count adjacent activity changes at file boundaries?
+
+Ask for a change when two consecutive rows in the UCI HAR split belong to the same participant and carry different activity labels. The pinned training file has 259 such changes in 7,352 rows; the test file has 111 in 2,947. Counting label changes across participant boundaries would give 279 and 119. The unit here is adjacency in the distributed file. The replay makes no assumption about elapsed time, recording-session boundaries or the participant's real-world transition rate.
+
+Give each worker a nonempty contiguous row range. It returns its first and last (participant, activity) pairs and its count within the range. The host adds all counts, then checks the last pair of each range against the first pair of the next one in source order. The table varies the length of the first range from one through the stated width; later ranges use that width until the final partial range. A layout misses a change if the simple sum of worker counts is below the full scan.
+
+| Split | Width | Layouts missing at least one change | Largest undercount |
+| --- | ---: | ---: | ---: |
+| Train | 32 | 32 of 32 | 19 |
+| Train | 128 | 108 of 128 | 7 |
+| Train | 512 | 199 of 512 | 4 |
+| Test | 32 | 32 of 32 | 9 |
+| Test | 128 | 74 of 128 | 4 |
+| Test | 512 | 102 of 512 | 2 |
+
+After decoding the three-field summaries, the boundary check recovered the exact answer in all 1,344 layouts. The host must know that the assignments cover the same snapshot exactly once and must restore their source order before joining endpoints. The boundary rule applies because every adjacent pair lies either within one range or across one seam.
+
+Run with the pinned UCI HAR outer ZIP as the argument.
+
+```python
+from collections import Counter
+from io import BytesIO
+from itertools import pairwise
+from pathlib import Path
+from zipfile import ZipFile
+import hashlib
+import json
+import sys
+
+def changed(left, right):
+    return int(left[0] == right[0] and left[1] != right[1])
+
+def summarize(rows):
+    return [rows[0], rows[-1], sum(changed(a, b) for a, b in pairwise(rows))]
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with ZipFile(path) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+    for split in ("train", "test"):
+        prefix = f"UCI HAR Dataset/{split}/"
+        def read(field):
+            return map(int, archive.read(f"{prefix}{field}_{split}.txt").split())
+        rows = list(zip(read("subject"), read("y"), strict=True))
+        truth = sum(changed(a, b) for a, b in pairwise(rows))
+        unconditional = sum(a[1] != b[1] for a, b in pairwise(rows))
+        print(split, len(rows), truth, unconditional)
+        for width in (32, 128, 512):
+            misses = Counter()
+            for first_size in range(1, width + 1):
+                cuts = [0, *range(first_size, len(rows), width), len(rows)]
+                replies = [json.dumps(summarize(rows[a:b])) for a,b in pairwise(cuts)]
+                reports = [json.loads(body) for body in replies]
+                local = sum(r[2] for r in reports)
+                cross = sum(changed(left[1], right[0]) for left,right in pairwise(reports))
+                assert local + cross == truth
+                misses[truth - local] += 1
+            print(width, width - misses[0], max(misses))
+```
