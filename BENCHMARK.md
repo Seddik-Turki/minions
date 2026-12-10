@@ -23805,6 +23805,57 @@ for key, days in sorted(daily.items()):
 print(dict(counts), examples[:3])
 ```
 
+#### Do neighboring observations reduce the rounds needed to find the exact monthly median?
+
+To recover the numerical lower median, each daily worker first supplies its observation count, minimum and maximum. The coordinator then bisects the integer delay range. For each pivot, a worker counts flights at or below it. The coordinator sums those counts and keeps the half containing the target rank. A second protocol also asks for the greatest observed delay at or below the pivot and the smallest above it, when present. These two values let the coordinator skip empty portions of the delay range.
+
+Both protocols recovered the flight-level median in **all 185 carrier-months**. Across months, asking for neighboring values reduced the sum of search rounds from 1,580 to 1,508 and daily-worker replies from 46,794 to 45,098. The richer replies saved rounds in 52 months, tied in 119 and took one extra round in each of 14. Tightening a bound changes the next midpoint, so a narrower interval need not finish sooner on a particular median. Carrier OO in June took one round instead of eight to reach -20 minutes. Carrier 9E in October took nine instead of eight to reach -10.
+
+A round here is one threshold query sent to every contributing daily worker for a single carrier-month. The figures exclude the identical initial summaries. Replies in the second protocol carry up to two additional values each; these counts establish the round and message tradeoff only. Continue the preceding replay with the recorded-delay `daily` groups and `lower_median` function.
+
+```python
+from bisect import bisect_right
+from collections import Counter
+
+def locate(parts, neighbors):
+    headers = [(len(v), v[0], v[-1]) for v in parts]
+    rank = (sum(n for n, _, _ in headers)+1)//2
+    lo = min(a for _, a, _ in headers)
+    hi = max(b for _, _, b in headers)
+    rounds = 0
+    while lo < hi:
+        pivot = (lo+hi)//2
+        replies = []
+        for v in parts:
+            k = bisect_right(v, pivot)
+            if neighbors:
+                replies.append((k, v[k-1] if k else None, v[k] if k < len(v) else None))
+            else:
+                replies.append((k,))
+        rounds += 1
+        if sum(r[0] for r in replies) >= rank:
+            hi = max(r[1] for r in replies if r[1] is not None) if neighbors else pivot
+        else:
+            lo = min(r[2] for r in replies if r[2] is not None) if neighbors else pivot+1
+    return lo, rounds
+
+totals = Counter()
+cases = []
+for key, days in sorted(daily.items()):
+    parts = [sorted(v) for v in days.values()]
+    plain, a = locate(parts, False)
+    clipped, b = locate(parts, True)
+    assert plain == clipped == lower_median([x for v in parts for x in v])
+    totals["plainRounds"] += a
+    totals["neighborRounds"] += b
+    totals["plainReplies"] += a*len(parts)
+    totals["neighborReplies"] += b*len(parts)
+    totals["fewer" if b < a else "same" if b == a else "more"] += 1
+    item = (a-b, key, plain, a, b)
+    cases.append(item)
+print(dict(totals), min(cases), max(cases))
+```
+
 ### Can monthly workers reconstruct the median daily missing share?
 
 On the pinned flights CSV, taking the median of the monthly medians gave a different annual result for five of 16 carriers (9E, EV, MQ, UA and US). For 9E the shortcut gave 1.87%, even though the annual median daily share was zero.
