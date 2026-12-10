@@ -300,9 +300,7 @@ export async function surveyProviderLeads(args) {
   const registrySha256 = createHash('sha256').update(registryBytes).digest('hex');
   const registry = JSON.parse(registryBytes.toString('utf8'));
   const known = new Set(registry.map(provider => provider.id));
-  if (values['include-integrated']) {
-    for (const provider of registry) if (provider.catalogId) known.add(provider.catalogId);
-  }
+  for (const provider of registry) if (provider.catalogId) known.add(provider.catalogId);
   let hostMatches;
   if (values['show-api-host']) {
     hostMatches = new Map();

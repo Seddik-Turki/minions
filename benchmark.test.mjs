@@ -1336,7 +1336,7 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   const script=fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
   const model={tool_call:true,cost:{input:0,output:0}};
   const old={example:{models:{old:model}},'example-plus':{models:{other:model}}};
-  const current={example:{models:{next:model}},empty:{models:{}},
+  const current={example:{models:{next:model}},google:{models:{newModel:model}},empty:{models:{}},
     priced:{doc:'https://example.test/pricing',models:{paid:{tool_call:true,cost:{input:1,output:0}}, other:{...model,tool_call:false},
       textZero:{tool_call:true,cost:{input:'0',output:0}}, negative:{tool_call:true,cost:{input:0,output:-1}},
       boolean:{tool_call:true,cost:{input:false,output:0}}, partial:{tool_call:true,cost:{input:'0'}},
@@ -1369,6 +1369,11 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.equal(run('priced','--model-key','toString').lookup.modelCounts.listed,0);
   assert.equal(Object.hasOwn(run('priced').lookup,'modelCounts'),false);
   assert.equal(run('groq').lookup.status,'already-integrated');
+  const alias=run('google','--since-catalog','old');
+  assert.equal(alias.lookup.status,'already-integrated');
+  assert.deepEqual(alias.added,[]);
+  const included=run('google','--since-catalog','old','--include-integrated');
+  assert.deepEqual(included.added.map(row=>[row.catalogProviderId,row.models,row.integratedProvider]),[['google',['newModel'],true]]);
   assert.equal(run('toString').lookup.status,'absent');
   assert.deepEqual(run('example','--summary').leads,{providers:1,modelListings:1});
 });
