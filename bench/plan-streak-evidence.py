@@ -22,7 +22,7 @@ def read_replies(paths):
     return flags
 
 
-def plan(rows, threshold, reply_flags=None, *, last_source_digits=None):
+def plan(rows, threshold, reply_flags=None, *, last_source_digits=None, include_witness=False):
     if not isinstance(rows, list) or type(threshold) is not int or threshold < 1:
         raise ValueError("Expected an ordered JSON array and a positive integer threshold")
     if last_source_digits is not None:
@@ -35,6 +35,9 @@ def plan(rows, threshold, reply_flags=None, *, last_source_digits=None):
     intervals = []
     last_false = -1
     confirmed = False
+    true_run = 0
+    first_pass_end = None
+    fail_positions = []
     for i, row in enumerate(rows):
         if not isinstance(row, list) or len(row) != 2:
             raise ValueError(f"Row {i+1} requires [ID, true|false|null]")
@@ -60,6 +63,13 @@ def plan(rows, threshold, reply_flags=None, *, last_source_digits=None):
             last_false = i
         prefix.append(len(unknown))
         start = i + 1 - threshold
+        if include_witness:
+            true_run = true_run + 1 if flag is True else 0
+            if true_run == threshold and first_pass_end is None:
+                first_pass_end = i + 1
+            # Hit the earliest uncovered window at its rightmost known false.
+            if start >= 0 and last_false >= start and (not fail_positions or fail_positions[-1] < start):
+                fail_positions.append(last_false)
         if start <= last_false:
             continue
         # Half-open interval of unknown IDs in this feasible window.
@@ -80,6 +90,13 @@ def plan(rows, threshold, reply_flags=None, *, last_source_digits=None):
                 raise ValueError(f"Unknown reply ID {key!r}")
     verdict = "pass" if confirmed else "unresolved" if intervals else "fail"
     result = {"verdict": verdict, "pivotalIds": [], "confirmIds": [], "clearIds": []}
+    if include_witness:
+        if verdict == "pass":
+            result["witnessIds"] = [key for key, _ in rows[first_pass_end-threshold:first_pass_end]]
+        elif verdict == "fail":
+            result["witnessIds"] = [rows[i][0] for i in fail_positions]
+        else:
+            result["witnessIds"] = None
     if verdict != "unresolved":
         return result
     lo, hi = min(intervals, key=lambda span: span[1] - span[0])
@@ -105,6 +122,8 @@ if __name__ == "__main__":
                         help="resolve unknown OR flags using the final source's JSON string of 0/1 in roster order")
     parser.add_argument("--expect-assignment", metavar="ID",
                         help="require a final-source reply of [assignment ID, digit string] matching this ID")
+    parser.add_argument("--include-witness", action="store_true",
+                        help="include a smallest set of known day IDs proving the verdict (null if unresolved)")
     args = parser.parse_args()
     if args.expect_assignment is not None:
         if args.last_source_digits is None:
@@ -124,7 +143,8 @@ if __name__ == "__main__":
                     raise ValueError(f"Reply assignment differs from expected {args.expect_assignment!r}")
             if not isinstance(digits, str):
                 raise ValueError("Expected a JSON string of binary digits from the last source")
-        result = plan(rows, args.threshold, read_replies(args.reply), last_source_digits=digits)
+        result = plan(rows, args.threshold, read_replies(args.reply), last_source_digits=digits,
+                      include_witness=args.include_witness)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result))

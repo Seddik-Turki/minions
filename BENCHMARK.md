@@ -15742,3 +15742,5 @@ for key, days in sorted(months.items()):
 print(len(months), trials, different, changed)
 assert (len(months), trials, different, changed) == (36, 1059, 181, 79)
 ```
+
+How much evidence does a coordinator need to reopen? With the full monthly flags, run the packaged streak planner at threshold 25 with `--include-witness`. Seven passing months each require 25 consecutive qualifying days. Of the 29 failing months, 26 need one nonqualifying day and three need two. The 207 witness days across all 36 months suffice even if every unchecked day takes the opposite value. At Newark in January, day 7 alone intersects every possible 25-day window. Verifying a nonqualifying day requires checking that all its flights have recorded arrival delays. These counts measure days, not flight rows, tokens or elapsed time.

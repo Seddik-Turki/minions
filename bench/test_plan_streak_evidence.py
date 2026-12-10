@@ -12,6 +12,25 @@ plan = planner["plan"]
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_known_witness_is_sufficient_and_minimum(self):
+        for flags in itertools.product((True, False, None), repeat=5):
+            rows = list(map(list, enumerate(flags)))
+            known = [i for i, flag in rows if flag is not None]
+            for k in range(1, 7):
+                result = plan(rows, k, include_witness=True)
+                ids = result["witnessIds"]
+                if result["verdict"] == "unresolved":
+                    self.assertIsNone(ids)
+                    continue
+
+                def settles(selected):
+                    partial = [[i, flag if i in selected else None] for i, flag in rows]
+                    return plan(partial, k)["verdict"] == result["verdict"]
+
+                self.assertTrue(settles(ids))
+                if ids:
+                    self.assertFalse(any(settles(s) for s in itertools.combinations(known, len(ids)-1)))
+
     def test_all_completions_and_minimum_certificates(self):
         for n in range(6):
             for flags in itertools.product((True, False, None), repeat=n):
