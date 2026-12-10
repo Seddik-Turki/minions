@@ -75943,3 +75943,47 @@ assert sum(z == "ok" for _, z, _ in debug_rows) == 13
 assert [v for (v, status, _), (w, debug_status, _) in zip(rows, debug_rows, strict=True)
         if v == w and status == "ok" and debug_status != "ok"] == ["22.2", "22.3", "23.0", "23.1"]
 ```
+
+### Which vendor was pip checking when debug failed?
+
+The final exception names a vendored module, but the worker may also need the package whose version pip was trying to report. We traced the vendor lookups in pip 22.3 and 23.0 on Windows with CPython 3.12.16. For each release the extracted run stopped on its fifteenth lookup, `rich`. The wheel run reached the same lookup, continued through `pygments`, then stopped on its seventeenth, `typing_extensions`.
+
+The original command tracebacks show where to look. In both releases, `pip/_internal/commands/debug.py:81` asks for a vendor version. The extracted failure passes through line 68, the distribution lookup, and ends at `pip/_vendor/pkg_resources/__init__.py:2164` referencing `pkgutil.ImpImporter`. The wheel failure passes through line 61, the module lookup, and ends at `pip/_vendor/typing_extensions.py:1167` defining a subclass of `typing.TypeVar`. Reporting only “pkg_resources failed” would omit the `rich` lookup that triggered it. The two traces identify different stages of the same vendor-reporting loop.
+
+Run this probe after the wheel entry-point setup above. It records the lookup argument before calling the original function and runs the vendor-reporting step in isolation.
+
+```python
+probe = """
+import os, sys
+root = sys.argv[1]
+sys.path.insert(0, root)
+from pip._internal.commands import debug
+assert os.path.normcase(debug.__file__).startswith(os.path.normcase(root + os.sep))
+original = debug.get_vendor_version_from_module
+def record(name):
+    print("LOOKUP", name, flush=True)
+    return original(name)
+debug.get_vendor_version_from_module = record
+debug.show_vendor_versions()
+"""
+def vendor_trace(root):
+    proc = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", probe, str(root)],
+                          text=True, capture_output=True, timeout=60)
+    assert proc.returncode != 0
+    names = [line.removeprefix("LOOKUP ") for line in proc.stdout.splitlines() if line.startswith("LOOKUP ")]
+    return names, proc.stderr.strip().splitlines()[-1]
+
+for filename in pins:
+    if filename.split("-")[1] not in {"22.3", "23.0"}:
+        continue
+    wheel = directory / filename
+    assert sha256(wheel.read_bytes()).hexdigest() == pins[filename]
+    with TemporaryDirectory() as tmp, ZipFile(wheel) as archive:
+        archive.extractall(tmp)
+        zipped, zip_error = vendor_trace(wheel)
+        extracted, dir_error = vendor_trace(tmp)
+        assert len(extracted) == 15 and extracted[-1] == "rich"
+        assert zipped == extracted + ["pygments", "typing_extensions"]
+        assert "typing.TypeVar" in zip_error and "ImpImporter" in dir_error
+        print(filename, extracted[-1], zipped[-1], dir_error, zip_error)
+```
