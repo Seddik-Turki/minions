@@ -42011,6 +42011,7 @@ directive = re.compile(r"%%|%\(([^()]+)\)s|%")
 totals = Counter()
 by_tree = Counter()
 issues = []
+successful = []
 with tarfile.open(path) as archive:
     for member in archive:
         if not member.isfile() or not member.name.endswith("/LC_MESSAGES/django.mo"):
@@ -42038,6 +42039,8 @@ with tarfile.open(path) as archive:
                 reason = type(exc).__name__
             else:
                 reason = "missing" if any(v not in rendered for v in values.values()) else "ok"
+            if reason == "ok":
+                successful.append((member.name, source, translation, values, rendered))
             totals[reason] += 1
             if reason != "ok":
                 by_tree[tree, "review"] += 1
@@ -42051,6 +42054,49 @@ for member, source, translation, reason in issues:
     fixed = translation.replace(old, fixes[old])
     assert fixed % {"person": "Camille"} == fixed.replace("%(person)s", "Camille")
     print(member, reason, repr(translation), "=>", repr(fixed))
+```
+
+#### Should a translation reviewer enforce English placeholder order?
+
+Across the 7,676 successful rendering checks above, 2,032 source entries use multiple distinct fields. In 170 translations the rendered fields change order but preserve occurrence counts. These span 102 catalogs and 21 distinct English messages. For example, the French uniqueness message puts the lookup type before the date field to read “la partie [lookup type] de [date field]”. A release gate enforcing English order would send all 170 to review for that reason alone.
+
+Four other translations retain every field but change its number of occurrences. The Japanese duplicate-data message repeats the field name across two sentences. An Urdu validation message places a second current-value marker immediately after the closing parenthesis. Those cases merit different editorial questions. A live Groq worker (openai/gpt-oss-120b, 877 input and 717 output tokens, two requests) prioritized the Urdu entry correctly but described the placeholders as back-to-back and claimed author intent. Intervening text separates the markers; the evidence supports review, not a conclusion about intent.
+
+One additional translation passed the runtime marker-order check while changing the conversion itself. The Irish admin action uses `%(verbose_name_plural) roghnaithe`. Python interprets the space as a formatting flag and the initial `r` of the next word as the repr conversion. Substituting `sampla` produces `Scrios 'sampla'oghnaithe`: the supplied value survives, but gains quotes and the next word loses a letter. Comparing the translated plain named conversions with the actual rendered marker sequence isolates this one entry among the 7,676. Reordering, repetition, and conversion drift warrant separate review decisions.
+
+Continue the preceding pinned catalog replay.
+
+```python
+counts = Counter()
+multi = 0
+order_catalogs = set()
+order_sources = set()
+conversion_differences = []
+for member, source, translation, values, rendered in successful:
+    markers = {marker: field for field, marker in values.items()}
+    marker_pattern = "|".join(re.escape(marker) for marker in markers)
+    before = [markers[x] for x in re.findall(marker_pattern, source % values)]
+    after = [markers[x] for x in re.findall(marker_pattern, rendered)]
+    multi += len(values) > 1
+    if Counter(before) != Counter(after):
+        counts["multiplicity"] += 1
+    elif before != after:
+        counts["order"] += 1
+        order_catalogs.add(member)
+        order_sources.add(source)
+    else:
+        counts["same"] += 1
+    plain_fields = [m[1] for m in directive.finditer(translation) if m[1]]
+    if plain_fields != after:
+        conversion_differences.append((member, source, translation))
+
+assert counts == {"same": 7502, "order": 170, "multiplicity": 4}
+assert (multi, len(order_catalogs), len(order_sources)) == (2032, 102, 21)
+(member, source, translation), = conversion_differences
+assert member.endswith("/contrib/admin/locale/ga/LC_MESSAGES/django.mo")
+assert source == "Delete selected %(verbose_name_plural)s"
+assert translation % {"verbose_name_plural": "sampla"} == "Scrios 'sampla'oghnaithe"
+print(counts, member, translation)
 ```
 
 ### Do shipped gettext catalogs agree with their translation sources?
