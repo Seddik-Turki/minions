@@ -51206,6 +51206,60 @@ for g in report["groups"]:
         print(g["key"], g["confirmedYes"], g["confirmedNo"], g["unknown"], g["required"])
 ```
 
+#### Can one earthquake review serve maps at four resolutions?
+
+A worker deciding whether an event is at most 70 km deep can reuse that answer at every map resolution. Generate a decision queue at each width before combining the queues. Keep the same event IDs, fixed epicenters, depth intervals and 50% target as above.
+
+| Cell width | Occupied cells | Cells needing review | Event IDs requested |
+| ---: | ---: | ---: | ---: |
+| 1° | 1,965 | 37 | 62 |
+| 2° | 1,119 | 25 | 47 |
+| 5° | 494 | 2 | 8 |
+| 10° | 246 | 3 | 15 |
+
+Running the four queues independently requests 132 event checks. Their union has **91 distinct IDs**, saving 41 repeated checks in a single round. Of those IDs, 58 appear at one resolution, 25 at two, and eight at three. The 10° queue alone misses 76 IDs from the union. A settled coarse cell can contain a finer cell whose verdict is still open.
+
+Replay three possible worker answer sets for the uncertain events: use the reported point depth, resolve every crossing interval to shallow, or resolve every crossing interval to deep. For each, the combined queue settled all 3,824 cell verdicts. Using just the 10° answers left 36 one-degree, 23 two-degree and one five-degree verdict open in each scenario. These are checks of evidence reuse in a pinned snapshot. They do not establish the actual depths of those events.
+
+```python
+# Continue the preceding depth replay with the same CSV path.
+from collections import Counter
+
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    events = list(csv.DictReader(source))
+def grid_report(width, replies=None):
+    prepared = io.StringIO()
+    writer = csv.writer(prepared)
+    writer.writerow(["id", "latBand", "lonBand", "depth", "depthError"])
+    for row in events:
+        bands = [Fraction(row[f]) // width for f in ("latitude", "longitude")]
+        writer.writerow([row["id"], *bands, row["depth"], row["depthError"]])
+    prepared.seek(0)
+    return audit(prepared, [], 50, ["latBand", "lonBand"], at_most=[("depth", "70")],
+                 error_columns=[("depth", "depthError")], review_id="id", decision_rows=True,
+                 field_replies=replies)
+
+queues = {}
+for width in (1, 2, 5, 10):
+    report = grid_report(width)
+    queues[width] = {r["id"] for r in report["reviewRows"]}
+    print(width, len(report["groups"]), sum(g["verdict"] == "unresolved" for g in report["groups"]),
+          len(queues[width]))
+union = set.union(*queues.values())
+assert Counter(sum(i in q for q in queues.values()) for i in union) == {1:58, 2:25, 3:8}
+assert len(union) == 91 and sum(map(len, queues.values())) == 132
+for scenario in ("point", "shallow", "deep"):
+    cache = {r["id"]: (Fraction(r["depth"]) <= 70 if scenario == "point" else scenario == "shallow")
+             for r in events if r["id"] in union}
+    for width, queue in queues.items():
+        replies = [[i, "depth", cache[i]] for i in sorted(queue)]
+        restored = grid_report(width, replies)
+        assert all(g["verdict"] in ("pass", "fail") for g in restored["groups"])
+        partial = grid_report(width, [r for r in replies if r[0] in queues[10]])
+        count = sum(g["verdict"] == "unresolved" for g in partial["groups"])
+        assert count == {1:36, 2:23, 5:1, 10:0}[width]
+```
+
 #### Which earthquakes could be the deepest in their network on a given UTC day?
 
 A coordinator wants a worker to return every event that could tie for the greatest depth. For this sensitivity test, let each event vary independently in the closed interval from `depth - depthError` through `depth + depthError` (km). These are scenario bounds around the catalog measurements. No probability or guaranteed bound on actual depth is assumed. Group by reporting network and UTC event date, and defer groups with missing measurements or errors. All 6,397 earthquake records in the pinned export had both fields.
