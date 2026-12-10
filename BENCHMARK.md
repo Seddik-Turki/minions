@@ -80659,3 +80659,59 @@ print(entries, requests)
 assert entries == {"calendar": 986, "carrier volume": 986, "hindsight": 970}
 assert requests["calendar"] == 152 and requests["carrier volume"] == 234
 ```
+
+#### What does waiting for the first monthly retry save on the wire?
+
+Across all 66 two-month outages, contacting both workers in parallel recovered the annual verdicts in one round for 4,300 request and reply tokens. Waiting for the earlier month before requesting carriers from the later month took two rounds in every outage and 3,879 tokens. The 421-token saving (9.8%) came entirely from shorter replies. Both policies sent 132 requests totaling 792 tokens. Their replies totaled 3,508 and 3,087 tokens respectively.
+
+Here the calendar policy assigns one entire month to each wave. This produces 132 requests instead of the preceding carrier-level calendar policy's 152 because a carrier absent in the earlier month waits with the other later-month requests. The parallel coordinator fixes both masks before opening either reply. Both policies know monthly carrier order and schedule sizes. Counts use the same compact JSON, final LF and o200k_base tokenizer as the exact-count replay. They cover recovery traffic only. Rounds measure dependencies between requests; wall-clock latency and model usage were not measured.
+
+Run after the exact monthly count and two-month retry-order blocks:
+
+```python
+rosters = {m: sorted(c for c in groups if m in groups[c]) for m in range(1,13)}
+schedule = {c: {m: row.total() for m,row in months.items()} for c,months in groups.items()}
+truth = {c: verdict(sum(schedule[c].values()), sum(r["yes"] for r in months.values()),
+                    sum(r["no"] for r in months.values()), 80) for c,months in groups.items()}
+messages = defaultdict(list)
+rounds = defaultdict(Counter)
+for a,b in combinations(range(1,13), 2):
+    for policy,waves in (("parallel", ((a,b),)), ("sequential", ((a,), (b,)))):
+        known = defaultdict(Counter)
+        pending = {c: schedule[c].get(a,0) + schedule[c].get(b,0) for c in groups}
+        for c,months in groups.items():
+            for m,row in months.items():
+                if m not in (a,b):
+                    known[c].update(row)
+        used = 0
+        for wave in waves:
+            needed = {c for c in groups if needs_reply(sum(schedule[c].values()),
+                      known[c]["yes"], known[c]["no"], pending[c])}
+            jobs = []
+            for m in wave:
+                mask = sum(1 << i for i,c in enumerate(rosters[m]) if c in needed)
+                if mask:
+                    jobs.append(wire([m,mask]))
+            used += bool(jobs)
+            for request in jobs:
+                m,mask = json.loads(request)
+                positions = [i for i in range(len(rosters[m])) if mask & (1 << i)]
+                exact = json.loads(packets["no+unknown rank"][m-1])
+                reply = wire([m,[exact[i] for i in positions]])
+                response,values = json.loads(reply)
+                assert response == m
+                for i,value in zip(positions,values,strict=True):
+                    c = rosters[m][i]
+                    late,unknown = unrank(value)
+                    known[c].update(yes=schedule[c][m]-late-unknown, no=late)
+                    pending[c] -= schedule[c][m]
+                messages[policy+" request"].append(request)
+                messages[policy+" reply"].append(reply)
+        rounds[policy][used] += 1
+        for c in groups:
+            n = sum(schedule[c].values())
+            yes,no = known[c]["yes"],known[c]["no"]
+            assert not needs_reply(n,yes,no,pending[c]) and verdict(n,yes,no,80) == truth[c]
+print(rounds, {k:len(v) for k,v in messages.items()})
+subprocess.run(["node","-e",js],input=json.dumps(messages),text=True,check=True)
+```
