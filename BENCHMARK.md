@@ -15913,3 +15913,82 @@ for key, days in sorted(months.items()):
 print(dict(summary))
 assert (summary["separate day checks"], summary["cached day checks"], summary["boundary day checks"]) == (7465, 844, 702)
 ```
+
+## Can an annual streak be verified while a monthly worker is offline?
+
+Split the pinned 2013 flights by origin and carrier, then assign one calendar month per worker. A day qualifies if any scheduled flight has a blank arrival delay. A day without flights is false. For all 35 observed origin/carrier pairs, combining each month's length, leading run, trailing run and longest internal run reproduces the full-year answer. Taking only the largest monthly run understates five annual peaks. For Delta at JFK it gives three days, while the annual run is five.
+
+Withhold each month in turn for 420 simulated outages. The coordinator can replace missing dates with false for its lower bound. For the upper bound, let every scheduled date in the missing month qualify. Both bounds are attainable given only the surviving summaries and the scheduled dates. Treating every calendar day as potentially qualifying settles zero outages. Knowing which days actually have flights tightens 59 upper bounds and settles 24 annual answers. Of those 24, 21 cover months without a flight for that pair. Three settle despite scheduled flights, including carrier YV at LaGuardia in March: 18 scheduled dates still leave the annual peak fixed at three days. The remaining 396 outages require additional evidence to establish an exact peak. No worker calls or token savings were measured.
+
+Run with the pinned flights CSV path in `FLIGHTS_CSV`.
+
+```python
+import calendar
+import csv
+import hashlib
+import json
+import os
+from itertools import groupby, takewhile
+from collections import Counter
+from pathlib import Path
+
+path = Path(os.environ["FLIGHTS_CSV"])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+pairs = {}
+with path.open(encoding="utf-8-sig", newline="") as f:
+    for row in csv.DictReader(f):
+        assert row["year"] == "2013"
+        days = pairs.setdefault((row["origin"], row["carrier"]), {})
+        key = int(row["month"]), int(row["day"])
+        days[key] = days.get(key, False) or row["arr_delay"] == ""
+
+def peak(flags):
+    return max((sum(run) for flag, run in groupby(flags) if flag), default=0)
+
+def summary(flags):
+    return [len(flags), sum(takewhile(bool, flags)),
+            sum(takewhile(bool, reversed(flags))), peak(flags)]
+
+def annual(packets):
+    trailing = best = 0
+    for size, prefix, suffix, within in packets:
+        best = max(best, within, trailing + prefix)
+        trailing = trailing + size if prefix == size else suffix
+    return best
+
+counts = Counter()
+examples = []
+for pair, days in sorted(pairs.items()):
+    dates = [[(m, d) for d in range(1, calendar.monthrange(2013, m)[1]+1)]
+             for m in range(1, 13)]
+    flags = [[days.get(date, False) for date in month] for month in dates]
+    truth = peak([flag for month in flags for flag in month])
+    packets = json.loads(json.dumps([summary(month) for month in flags]))
+    assert annual(packets) == truth
+    local = max(p[3] for p in packets)
+    counts["pairs"] += 1
+    if local < truth:
+        examples.append((pair, local, truth))
+    for i, month in enumerate(dates):
+        before, after = packets[:i], packets[i+1:]
+        lower = annual(before + [summary([False]*len(month))] + after)
+        unbounded = annual(before + [summary([True]*len(month))] + after)
+        upper = annual(before + [summary([date in days for date in month])] + after)
+        assert lower <= truth <= upper <= unbounded
+        # Check both bounds against full-year daily scans with the outage filled.
+        for fill, expected in ((False, lower), (True, upper)):
+            completed = [fill and date in days if j == i else days.get(date, False)
+                         for j, calendar_days in enumerate(dates) for date in calendar_days]
+            assert peak(completed) == expected
+        if lower == upper and any(date in days for date in month):
+            counts["exact despite scheduled flights"] += 1
+        counts["outages"] += 1
+        counts["exact with calendar alone"] += lower == unbounded
+        counts["exact with schedule"] += lower == upper
+        counts["narrower upper"] += upper < unbounded
+print(dict(counts), examples)
+assert len(examples) == 5 and (("JFK", "DL"), 3, 5) in examples
+assert counts == {"pairs": 35, "outages": 420, "exact with calendar alone": 0,
+                  "exact with schedule": 24, "narrower upper": 59,
+                  "exact despite scheduled flights": 3}
+```
