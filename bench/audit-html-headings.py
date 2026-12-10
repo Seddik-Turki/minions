@@ -56,12 +56,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("page", type=Path)
     parser.add_argument("--scope", choices=("page", "main"), default="page")
+    parser.add_argument("--require-main", action="store_true",
+                        help="fail if main scope finds no main landmark")
     args = parser.parse_args()
+    if args.require_main and args.scope != "main":
+        parser.error("--require-main requires --scope main")
     report = Outline(args.scope)
     with args.page.open(encoding="utf-8") as source:
         for line in source:
             report.feed(line)
     report.close()
+    if args.require_main and report.landmarks == 0:
+        parser.exit(1, f"{args.page}: no main landmark found\n")
     print(json.dumps({"scope": args.scope, "mainLandmarks": report.landmarks,
                       "headings": report.headings, "jumps": report.jumps}))
 

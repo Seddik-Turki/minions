@@ -53412,6 +53412,38 @@ assert transitions == {("main", "navigation"): 209} and article_jumps == 0
 assert regions == {"main": 5521, "navigation": 2783, "other": 1753}
 ```
 
+### Can a zero-finding heading report have zero article coverage?
+
+Yes. In npm 11.0.0 and 11.1.0, none of the 84 and 85 generated manual pages, respectively, declare a main landmark recognized by the checker. Main scope therefore examines zero headings. Whole-page scope examines 1,335 and 1,345 headings and finds zero upward jumps larger than one level in either release. By comparison, main scope in the pinned Python manual examines 5,521 headings on 515 pages.
+
+When assigning an article audit, use `python bench/audit-html-headings.py PAGE.html --scope main --require-main` to detect a missing landmark. The worker exits 1 with a diagnostic and emits no report in that case. A coordinator can request a whole-page scan separately and label its scope. An explicit but empty main landmark still gives a successful report with zero headings.
+
+Run from the repository root with the two pinned npm tarballs in release order. The columns are pages, pages with a recognized main landmark, headings checked, pages with jumps, and jumps.
+
+```python
+import hashlib, runpy, sys, tarfile
+from pathlib import Path
+
+Outline = runpy.run_path("bench/audit-html-headings.py")["Outline"]
+pins = ["f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"]
+for filename, pin in zip(sys.argv[1:], pins, strict=True):
+    assert hashlib.sha256(Path(filename).read_bytes()).hexdigest() == pin
+    for scope in ("main", "page"):
+        counts = [0] * 5
+        with tarfile.open(filename) as archive:
+            for member in archive:
+                if not member.name.startswith("package/docs/output/") or not member.name.endswith(".html"):
+                    continue
+                parser = Outline(scope)
+                parser.feed(archive.extractfile(member).read().decode("utf-8"))
+                parser.close()
+                row = [1, int(parser.landmarks > 0), parser.headings,
+                       int(bool(parser.jumps)), len(parser.jumps)]
+                counts = [a+b for a,b in zip(counts,row)]
+        print(Path(filename).name, scope, counts)
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.

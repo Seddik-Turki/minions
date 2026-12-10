@@ -22,3 +22,18 @@ class HeadingAuditTest(unittest.TestCase):
                                   for p in report["jumps"]], expected)
                 if scope == "main":
                     self.assertEqual(report["jumps"][0]["to"], {"line": 2, "column": 2, "level": 3})
+
+    def test_required_landmark(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            for markup, expected in [("<h1>A</h1>", 1), ("<main></main>", 0)]:
+                page.write_text(markup, encoding="utf-8")
+                run = subprocess.run([sys.executable, script, page, "--scope", "main", "--require-main"],
+                                     capture_output=True)
+                self.assertEqual(run.returncode, expected)
+                if expected:
+                    self.assertEqual(run.stdout, b"")
+                    self.assertIn(b"no main landmark", run.stderr)
+                else:
+                    self.assertEqual(json.loads(run.stdout)["headings"], 0)
