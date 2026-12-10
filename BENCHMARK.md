@@ -54117,6 +54117,54 @@ assert (len(drift), len(collisions), len(offset_fail)) == (1567, 0, 158)
 assert len({p for p, i in offset_fail}) == 142
 ```
 
+### Can saved source text relocate a repeated image citation?
+
+On the 1,573 image placements shared by the two Python manuals, an exact copy of the old source line identifies one correct position for 522 citations. Requiring the preceding and following lines as well raises that to 543. The other 1,030 remain ambiguous. For example, the old `about.html` logo at line 148 matches both lines 149 and 277 in the new page, even with both neighboring lines.
+
+A coordinator with the old page can also record which occurrence of that exact source line it cited. Selecting the same occurrence in the new page recovered all 1,573 positions, including the opening tag's column, in this release pair. The occurrence counts identical text lines within the page; computing it requires the old page or a saved count. Its success depends on the order of repeated lines. Inserting an identical line earlier could silently select the wrong placement. A worker without that ordering evidence should preserve the ambiguous candidates.
+
+Continue the image-placement replay. The reference positions come from parsed image tags in the new archive. The lookup itself uses only old source text and position, the new page text, and (for the last rule) the occurrence count.
+
+```python
+placements = defaultdict(list)
+for key in old_by_id:
+    placements[key[0]].append(key)
+counts = defaultdict(Counter)
+first = {}
+with ZipFile(archive_path) as before, ZipFile(next_path) as after:
+    for page, keys in placements.items():
+        def lines(archive, prefix):
+            text = archive.read(prefix + "/" + page).decode("utf-8")
+            return text.replace("\r\n","\n").split("\n")
+        old_lines = lines(before, "python-3.12.0-docs-html")
+        new_lines = lines(after, "python-3.12.1-docs-html")
+        index = defaultdict(list)
+        for i, text in enumerate(new_lines):
+            index[text].append(i)
+        def neighbors(rows, i):
+            return (rows[i-1] if i else None, rows[i+1] if i+1 < len(rows) else None)
+        for key in keys:
+            line, col = old_by_id[key][1]
+            expected = new_by_id[key][1]
+            i = line - 1
+            exact = index[old_lines[i]]
+            context = [j for j in exact if neighbors(new_lines,j) == neighbors(old_lines,i)]
+            prior_hits = sum(text == old_lines[i] for text in old_lines[:i])
+            ranked = exact[prior_hits:prior_hits+1]
+            for rule, hits in (("line and occurrence", ranked), ("line", exact), ("context", context),
+                               ("context on tie", context if len(exact) > 1 else exact)):
+                if len(hits) == 1:
+                    verdict = "correct" if (hits[0]+1,col) == expected else "wrong"
+                else:
+                    verdict = "ambiguous" if hits else "absent"
+                counts[rule][verdict] += 1
+                first.setdefault((rule,verdict), (key,line,col,expected,hits[:4]))
+print(dict(counts))
+assert counts["line"] == {"correct":522,"ambiguous":1051}
+assert counts["context"] == counts["context on tie"] == {"correct":543,"ambiguous":1030}
+assert counts["line and occurrence"] == {"correct":1573}
+```
+
 ### Which headerless documentation tables should a worker send for review?
 
 A scan of the pinned Python 3.12.0 documentation found 364 HTML tables on 141 pages. Of those, 104 contain no `th` elements. A worker checking only for a missing `thead` would queue 105. The extra table, on `download.html` line 147, has three header cells identifying the download format and the two archive formats.
