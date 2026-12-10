@@ -48578,6 +48578,60 @@ assert sum(k[0] == j[0] for k,j in replacements) == 9
 assert sum(k[1] == j[1] for k,j in replacements) == 5
 ```
 
+### When does a saved inventory URI identify several API names?
+
+Reverse lookup across all domains in the Python 3.12.1 manual finds **1,007 destinations with multiple name/type pairs**, out of 14,470 distinct inventory URIs. A request for an exact object type can distinguish every candidate at 481 of those destinations. At the remaining 526, at least two candidates share a type. The largest candidate list contains 19 entries.
+
+For example, `c-api/allocation.html#c.PyObject_Init` is the destination for the C function and its two indexed parameters, `op` and `type`. A worker told only that the question concerns a function parameter still has two candidates. To cite the parameter reliably, retain its qualified name or use the passage to distinguish it. The lookup command with `--uri` and `--require-unique` returns all three records and signals ambiguity.
+
+| Manual | Distinct URIs | Multiple keys | Multiple keys sharing a type | Largest candidate list |
+| --- | ---: | ---: | ---: | ---: |
+| 3.12.0 | 14,370 | 1,010 | 529 | 19 |
+| 3.12.1 | 14,470 | 1,007 | 526 | 19 |
+
+Between the two inventories, 14,326 URIs recur and 64 of those have changed key sets. None changes from one key to multiple keys. A retained singleton can still have a different name or type after an upgrade, as the preceding examples show. The unit here is an exact inventory URI after expanding the trailing name placeholder.
+
+Run with the pinned Python manual ZIPs in release order.
+
+```python
+import hashlib, re, sys, zlib
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+def destinations(path, pin):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == pin
+    with ZipFile(path) as archive:
+        member, = (n for n in archive.namelist() if n.endswith("/objects.inv"))
+        header = archive.read(member).split(b"\n", 4)
+        assert header[0] == b"# Sphinx inventory version 2"
+        rows = zlib.decompress(header[4]).decode("utf-8").splitlines()
+    grouped = defaultdict(set)
+    for line in rows:
+        name, kind, _, dest, _ = re.fullmatch(r"(.+?)\s+(\S+:\S+)\s+(-?\d+)\s+(\S+)\s+(.*)",line).groups()
+        if dest.endswith("$"):
+            dest = dest[:-1] + name
+        grouped[dest].add((name,kind))
+    return grouped
+
+pins = ("87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+old, new = [destinations(p,h) for p,h in zip(sys.argv[1:],pins,strict=True)]
+for grouped, expected in zip((old,new), ((14370,1010,529,19), (14470,1007,526,19))):
+    multiple = {u:keys for u,keys in grouped.items() if len(keys)>1}
+    same_type = {u for u,keys in multiple.items() if len({t for n,t in keys}) < len(keys)}
+    observed = (len(grouped),len(multiple),len(same_type),max(map(len,grouped.values())))
+    assert observed == expected
+    print(observed)
+shared = old.keys() & new.keys()
+changed = {u for u in shared if old[u] != new[u]}
+assert (len(shared),len(changed)) == (14326,64)
+assert not any(len(old[u]) == 1 and len(new[u]) > 1 for u in shared)
+assert new["c-api/allocation.html#c.PyObject_Init"] == {
+    ("PyObject_Init","c:function"), ("PyObject_Init.op","c:functionParam"),
+    ("PyObject_Init.type","c:functionParam")}
+```
+
 ### Which shortened API citations stay unique after a documentation upgrade?
 
 From the Minions package directory, run `python bench/lookup-sphinx-object.py MANUAL.zip py:method ZipFile.close --suffix --require-unique`. The report lists qualified names and URIs relative to the inventory directory. Omit `--suffix` for an exact key. With `--require-unique`, zero or multiple matches print the candidates and exit 3. Pass `--expect-archive-sha256 HEX` to bind the lookup to a release. An archive digest mismatch exits 1 before any report.
