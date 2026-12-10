@@ -19542,6 +19542,60 @@ measure(packets)
 measure([grouped[i*len(grouped)//8:(i+1)*len(grouped)//8] for i in range(8)])
 ```
 
+#### Can seven workers each take a license packet under 5,000 tokens?
+
+Yes, for the npm 11.1.0 text inventory, counting compact JSON bodies with all 201 paths included. Holding the 96 groups intact, assign the largest group first to the least-loaded worker, with stable ties. Eight workers readily fit: the largest packet is 4,469 tokens when groups are weighted by UTF-8 bytes, or 4,368 when weighted by singleton-packet tokens. Seven workers expose a difference between balancing an estimate and meeting a hard token budget.
+
+| Seven-worker assignment | Largest initial packet | Largest after swaps |
+| --- | ---: | ---: |
+| Use bytes to estimate load | 5,043 tokens | 5,056 tokens |
+| Use singleton-packet tokens to estimate load | 5,014 tokens | 4,949 tokens |
+
+The swap pass repeatedly exchanges two groups between the heaviest and lightest estimated loads to reduce their gap. With token weights the seven final packet sizes are 4,949, 4,949, 4,949, 4,949, 4,946, 4,942 and 4,943 tokens. This is a feasible assignment at the stated cap. It leaves at least 51 tokens per packet before accounting for instructions or tool framing. A coordinator enforcing a model input cap must include that extra text when it measures the final request.
+
+Continue the preceding replay. Each check retokenizes the complete packets and verifies the decoded path/text pairs against the literal inventory.
+
+```python
+def token_lengths(bodies):
+    script = """const enc = require('js-tiktoken').getEncoding('o200k_base');
+const bodies = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+console.log(JSON.stringify(bodies.map(s => enc.encode(s).length)));"""
+    inputs = [wire(body).decode("utf-8") for body in bodies]
+    return json.loads(subprocess.check_output(["node", "-e", script], input=wire(inputs)))
+
+units = [[group] for group in grouped]
+for workers in (7, 8):
+    for weights in ([len(wire(unit)) for unit in units], token_lengths(units)):
+        packets = [[] for _ in range(workers)]
+        loads = [0] * workers
+        for i in sorted(range(len(units)), key=lambda i: (-weights[i], i)):
+            worker = min(range(workers), key=loads.__getitem__)
+            packets[worker].append(i)
+            loads[worker] += weights[i]
+        def check():
+            bodies = [[grouped[i] for i in packet] for packet in packets]
+            restored = sorted([p, t] for body in bodies for paths, t in json.loads(wire(body)) for p in paths)
+            assert restored == literal
+            return token_lengths(bodies)
+
+        sizes = check()
+        print(workers, sum(sizes), max(sizes))
+        if workers == 7 and max(sizes) > 5000:
+            for _ in range(20):
+                hi, lo = loads.index(max(loads)), loads.index(min(loads))
+                candidates = [(abs(loads[hi]-loads[lo]-2*(weights[a]-weights[b])), i, j)
+                              for i,a in enumerate(packets[hi]) for j,b in enumerate(packets[lo])]
+                gap, i, j = min(candidates)
+                if gap >= loads[hi]-loads[lo]:
+                    break
+                a, b = packets[hi][i], packets[lo][j]
+                packets[hi][i], packets[lo][j] = b, a
+                delta = weights[a] - weights[b]
+                loads[hi] -= delta
+                loads[lo] += delta
+            print("after swaps", check())
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
