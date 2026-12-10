@@ -18976,6 +18976,47 @@ for a,b in zip(old,new):
     print(sorted(b-a),sorted(a-b))
 ```
 
+#### Did adding npm undeprecate redirect an existing shorthand?
+
+Ask one worker per release to resolve the same list of spellings, including ambiguous prefixes. Across npm 11.0.0 and 11.1.0, the command and alias names yield 411 distinct nonempty lowercase prefixes. Of these, 345 resolved in 11.0.0, and all 345 kept their destination in 11.1.0. Nine previously unresolved spellings gained a destination: every prefix of `undeprecate` from `und` through the full name. The other 57 remained unresolved.
+
+The two-character boundary matters for a migration note. In both releases `u` is ambiguous, `un` is an explicit alias for `uninstall`, and `uni` also resolves to `uninstall`. Adding the new command did not make `un` ambiguous. The replay calls the archived name resolver and its bundled abbrev library on both releases. It executes no npm subcommands and checks only prefixes of the archived command and alias names.
+
+```python
+import hashlib, json, subprocess, tarfile, tempfile
+from pathlib import Path
+
+resolver = """
+const registry = require(process.argv[1])
+const keys = [...registry.commands, ...Object.keys(registry.aliases)]
+const prefixes = new Set(keys.flatMap(k => Array.from(k, (_, i) => k.slice(0, i + 1))))
+for (const p of JSON.parse(process.argv[2])) prefixes.add(p)
+console.log(JSON.stringify(Object.fromEntries([...prefixes].map(p => [p, registry.deref(p) ?? null]))))
+"""
+def registry_prefixes(path, digest, extra=()):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    with tempfile.TemporaryDirectory() as tmp, tarfile.open(path) as z:
+        root = Path(tmp)
+        for name in ["lib/utils/cmd-list.js", "node_modules/abbrev/package.json",
+                     "node_modules/abbrev/lib/index.js"]:
+            dest = root / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(z.extractfile("package/" + name).read())
+        return json.loads(subprocess.check_output(
+            ["node", "-e", resolver, str(root / "lib/utils/cmd-list.js"), json.dumps(extra)], cwd=root))
+
+pins = [(Path("minions-npm-11.0.0.tgz"), "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289"),
+        (Path("minions-npm-11.1.0.tgz"), "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")]
+old, new = [registry_prefixes(*pin) for pin in pins]
+keys = sorted(old.keys() | new.keys())
+before, after = [registry_prefixes(*pin, extra=keys) for pin in pins]
+changes = [(p, before[p], after[p]) for p in keys if before[p] != after[p]]
+assert all(after[p] == dest for p, dest in old.items() if dest is not None)
+assert changes == [(p, None, "undeprecate") for p in keys if p.startswith("und")]
+print(len(old), len(new), sum(v is not None for v in before.values()), len(changes))
+print([(p, after[p]) for p in ["u", "un", "und", "uni", "unp", "uns"]])
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
