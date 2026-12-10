@@ -44046,6 +44046,46 @@ for arch in ("arm64", "x86_64"):
     print(arch, retention(by_image), bound, [sum(sizes[n] for n in g) for g in common])
 ```
 
+### Which wheels should a worker keep when the paired jobs exceed its cache?
+
+With the paired job order above, each repeat wheel is requested exactly twice, once in each job of one pair. The coordinator can solve each pair separately. Of the whole files shared by both jobs, keep the subset with the greatest total bytes that fits the retention cap. Every omitted shared byte costs one additional download. Python 3.9 has only one job per architecture.
+
+| Between-job cap per architecture | Minimum repeat bytes | Largest files first | Smallest files first |
+| ---: | ---: | ---: | ---: |
+| 64 MiB | 1,622,047,001 | 1,622,047,001 | 1,746,958,085 |
+| 72 MiB | 1,589,271,052 | 1,622,047,001 | 1,746,958,085 |
+| 128 MiB | 1,430,427,380 | 1,430,427,380 | 1,555,338,464 |
+| 256 MiB | 729,254,695 | 729,254,695 | 889,584,110 |
+| 384 MiB | 472,922,036 | 472,922,036 | 478,154,004 |
+| 512 MiB | 0 | 0 | 0 |
+
+These are repeat archive bytes across both architectures, on top of the 3,973,155,817 bytes needed to fetch each preferred file once. Both greedy rules skip files that do not fit and continue through the list. At 72 MiB, the Apple Silicon CPython 3.12 pair shows why checking combinations matters. Largest-first keeps only the 64,261,171-byte torch 2.5.0 wheel. Keeping torch 2.5.1 and pandas 2.2.3 together retains 75,221,584 bytes, within the 75,497,472-byte limit. The calculation assumes files survive intact between jobs and excludes the active job's workspace.
+
+```python
+from itertools import combinations
+
+def greedy_keep(weights, limit, largest_first):
+    kept = 0
+    for value in sorted(weights, reverse=largest_first):
+        if kept + value <= limit:
+            kept += value
+    return kept
+
+for mib in (64, 72, 128, 256, 384, 512):
+    limit = mib * 1024**2
+    extra = [0, 0, 0]
+    for arch in ("arm64", "x86_64"):
+        for minor in range(10, 14):
+            shared = selected[minor, arch, (12, 0)] & selected[minor, arch, (14, 0)]
+            weights = [sizes[name] for name in shared]
+            best = max(sum(c) for n in range(len(weights)+1)
+                       for c in combinations(weights, n) if sum(c) <= limit)
+            retained = [best, greedy_keep(weights, limit, True), greedy_keep(weights, limit, False)]
+            for i, count in enumerate(retained):
+                extra[i] += sum(weights) - count
+    print(mib, *extra)
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
