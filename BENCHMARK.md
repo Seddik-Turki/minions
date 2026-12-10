@@ -59880,6 +59880,43 @@ subprocess.run(["node", "--input-type=module", "-e", script],
                input=json.dumps(docs).encode("utf-8"), check=True)
 ```
 
+#### Can a worker read the child study when its overview exceeds the reply limit?
+
+At revision `8a165995d83cbe26c80ff989be11cc8438adf126`, the catalog contained 1,090 parent-child pairs across 105 parents. With an 8 KiB limit per reply, 591 child studies could be read directly even though their parent and overview each exceeded the limit. A host that already has the child URI from a search can open it immediately. For example, the workbook formula-citation study takes 3,203 bytes. Its parent takes 169,087 bytes and its overview takes 17,211.
+
+| Limit per reply | Full parent fits | Only the split plan fits among the two parent-based plans | Only a direct child read fits | None fits |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 KiB | 13 | 132 | 792 | 153 |
+| 8 KiB | 40 | 428 | 591 | 31 |
+| 16 KiB | 141 | 519 | 426 | 4 |
+| 32 KiB | 222 | 868 | 0 | 0 |
+
+Each pair contributes once per row. The split plan reads the overview and the child in separate replies, so each body must fit individually. The counts measure complete UTF-8 Markdown bodies under a per-reply cap. A session-wide budget would also need to account for their sum and the cost of finding the URI.
+
+Run from the pinned checkout with Node in module mode.
+
+```js
+import {benchmarkSections, benchmarkOverview} from './benchmark-catalog.mjs';
+const topics = await benchmarkSections();
+const pairs = [];
+for (const parent of topics.filter(t => t.navigation)) {
+  const opening = Buffer.byteLength(benchmarkOverview(parent, true));
+  for (const child of topics.filter(t => t.uri.startsWith(parent.uri + '/'))) {
+    pairs.push([Buffer.byteLength(parent.text), opening, Buffer.byteLength(child.text)]);
+  }
+}
+for (const cap of [4096, 8192, 16384, 32768]) {
+  const counts = [0, 0, 0, 0];
+  for (const [full, opening, child] of pairs) {
+    if (full <= cap) counts[0]++;
+    else if (Math.max(opening, child) <= cap) counts[1]++;
+    else if (child <= cap) counts[2]++;
+    else counts[3]++;
+  }
+  console.log(cap, ...counts);
+}
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
