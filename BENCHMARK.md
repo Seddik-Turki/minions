@@ -73876,3 +73876,55 @@ for rows in days.values():
     assert resolved["verdict"] == truth
 print(len(days), dict(totals))
 ```
+
+## Can a worker stop inside an eight-flight batch?
+
+On the preceding held-out flight review, sending eight rows at a time and waiting for the whole batch checked 1,926 rows beyond the first decisive flight. Shrinking the next batch to the smaller of eight, the remaining yes threshold, and the remaining no threshold avoided those extra checks, but added 1,127 request/reply rounds. A third policy sends up to eight ordered row IDs **and both remaining thresholds**. The worker stops after the first decisive row and returns the inspected prefix. Across all 1,095 airport-days, this used the same rows as shrinking and the same number of rounds as fixed batches, day by day. All three reproduced the recorded verdicts.
+
+| Policy | Flight rows inspected | Batch request/reply rounds |
+| --- | ---: | ---: |
+| Always finish the eight-row batch | 23,582 | 2,964 |
+| Shrink the batch at the coordinator | 21,656 | 4,091 |
+| Stop inside the batch at the worker | 21,656 | 2,964 |
+
+This is a replay of dispatch policies, assuming one worker per batch and ordered row access. To use worker-side stopping, count a row as qualifying only after both fields pass. Return the ID and evidence for each inspected row. The coordinator can recompute the stopping point and leave the uninspected tail unprocessed. The round counts exclude field lookups inside a worker. If the host sends eight complete source rows up front, stopping early cannot reclaim the input tokens already sent.
+
+Continue the preceding replay with its `days` mapping. Airport-days settled before dispatch contribute zero rounds.
+
+```python
+def review_day(flags, needed_yes, needed_no, mode):
+    cursor = rounds = 0
+    while needed_yes > 0 and needed_no > 0:
+        width = 8
+        if mode == "shrink":
+            width = min(width, needed_yes, needed_no)
+        batch = flags[cursor:cursor + width]
+        assert batch
+        rounds += 1
+        for flag in batch:
+            needed_yes -= int(flag)
+            needed_no -= int(not flag)
+            cursor += 1
+            if mode == "worker-stop" and min(needed_yes, needed_no) == 0:
+                break
+    return cursor, rounds, needed_yes <= 0
+
+modes = ("fixed", "shrink", "worker-stop")
+cost = {mode: Counter() for mode in modes}
+for rows in days.values():
+    visible = [max(d, a) <= 15 for rid, d, a in rows if int(rid) % 5]
+    flags = [max(d, a) <= 15 for rid, d, a in rows if int(rid) % 5 == 0]
+    required = (4 * len(rows) + 4) // 5
+    need_yes = required - sum(visible)
+    need_no = len(flags) - need_yes + 1
+    truth = sum(visible) + sum(flags) >= required
+    outcomes = {}
+    for mode in modes:
+        used, rounds, verdict = review_day(flags, need_yes, need_no, mode)
+        assert verdict == truth
+        cost[mode]["rows"] += used
+        cost[mode]["rounds"] += rounds
+        outcomes[mode] = used, rounds
+    assert outcomes["worker-stop"] == (outcomes["shrink"][0], outcomes["fixed"][1])
+print(cost)
+```
