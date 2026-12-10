@@ -2074,7 +2074,8 @@ test('provider catalog refreshes report material limit, modality and docs change
     await writeFile(state,JSON.stringify({catalog:{...catalog(),broken}}));
     const rejected = spawnSync(process.execPath,[bin,'providers','refresh'],{env:childEnv,encoding:'utf8'});
     assert.equal(rejected.status,1);
-    assert.match(rejected.stderr,/unexpected format/);
+    assert.match(rejected.stderr,/unexpected format: provider "broken"/);
+    if (Object.hasOwn(broken.models,'x')) assert.match(rejected.stderr,/model "x"/);
     assert.doesNotMatch(rejected.stderr,/payload-marker/);
     assert.equal(await readFile(file,'utf8'),snapshot);
   }

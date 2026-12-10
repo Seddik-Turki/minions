@@ -157,17 +157,18 @@ const identity=value=>typeof value==='string' && value.trim()!=='';
 function validateCatalog(catalog) {
   const fail=detail=>{throw Error('Provider catalog has an unexpected format: '+detail);};
   if(!plainObject(catalog)) fail('expected an object of providers');
-  const providers=Object.values(catalog);
+  const providers=Object.entries(catalog);
   if(!providers.length) fail('no providers');
-  providers.forEach((p,i)=>{
-    if(!plainObject(p)) fail(`provider ${i+1} is not an object`);
-    if(!identity(p.id)) fail(`provider ${i+1} has no valid id`);
-    if(!plainObject(p.models)) fail(`provider ${i+1} has no model map`);
-    Object.values(p.models).forEach((m,j)=>{
-      if(!plainObject(m)) fail(`provider ${i+1} model ${j+1} is not an object`);
-      if(!identity(m.id)) fail(`provider ${i+1} model ${j+1} has no valid id`);
-    });
-  });
+  for(const [providerKey,p] of providers) {
+    const provider='provider '+JSON.stringify(providerKey);
+    if(!plainObject(p)) fail(provider+' is not an object');
+    if(!identity(p.id)) fail(provider+' has no valid id');
+    if(!plainObject(p.models)) fail(provider+' has no model map');
+    for(const [modelKey,m] of Object.entries(p.models)) {
+      if(!plainObject(m)) fail(provider+' model '+JSON.stringify(modelKey)+' is not an object');
+      if(!identity(m.id)) fail(provider+' model '+JSON.stringify(modelKey)+' has no valid id');
+    }
+  }
 }
 export async function advertisedFreeModels() {
   const source='https://models.dev/api.json';
