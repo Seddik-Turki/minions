@@ -708,7 +708,7 @@ function citedSourceLines(answer,{items,lineStarts}) {
     const location=file.startsWith('https://')
       ? '(?:'+literal+':|'+literal.split('#')[0]+'#L(?=\\d+\\b(?![:-])))'
       : file==='<terminal>' && !items.has('terminal') ? '(?:<terminal>|terminal):' : literal+':';
-    const coordinates=file==='<terminal>' ? '(\\d+)(?:-(\\d+))?\\b(?!-)' : '(\\d+)\\b';
+    const coordinates='(\\d+)(?:-(\\d+))?\\b(?!-)';
     const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+coordinates,'g');
     for(const m of answer.matchAll(pattern)) {
       const start=Number(m[1]);

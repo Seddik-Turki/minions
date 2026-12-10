@@ -1004,16 +1004,24 @@ test('a read-only worker can correct a bad first read but repeated misses releas
 test('compact source receipts quote cited local code with original line numbers',async t=>{
   const file='delay[1].js';
   await writeFile(path.join(root,file),'// milliseconds\r\nreturn timeout * 1000;\r\n');
+  let answer='See (delay[1].js:2) and (delay[1].js:3).';
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     const {messages,model}=JSON.parse(opts.body);
     const message=messages.at(-1).role==='tool'
-      ? {role:'assistant',content:'The helper divides by 1000 (delay[1].js:2). Check (delay[1].js:3) too.'}
+      ? {role:'assistant',content:answer}
       : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
     return Response.json({model,choices:[{message}]});
   });
-  const result=await createJobs(delegate).delegate({task:'Check the unit conversion',files:[file],onlyRoute:'groq',compact:true});
+  const run=()=>createJobs(delegate).delegate({task:'Check the unit conversion',files:[file],onlyRoute:'groq',compact:true});
+  const result=await run();
   assert.equal(result.status,'completed');
   assert.deepEqual(result.sourceLines,[{file,line:2,text:'return timeout * 1000;'}]);
+  answer='See delay[1].js:1-2, then delay[1].js:2:4.';
+  assert.deepEqual((await run()).sourceLines,[
+    {file,line:1,text:'// milliseconds'}, {file,line:2,text:'return timeout * 1000;'}
+  ]);
+  answer='See delay[1].js:2-1, delay[1].js:1-3, delay[1].js:1- and delay[1].js:1-2oops.';
+  assert.equal((await run()).sourceLines,undefined);
 });
 test('named citations resolve to the supplied log even when line numbers coincide',async t=>{
   const files=['build[1].log','compile.log'];
