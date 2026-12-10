@@ -82295,3 +82295,55 @@ print(len(base), len(deltas), len(bitmap([t <= 120 for t in times.values()])))
 assert counts == {"one direction": 1, "equal": 503, "unequal": 740}
 assert (len(crossings), len(base), len(deltas)) == (46, 156, 47)
 ```
+
+#### Does a unique trip lookup prove a requested transfer pair is listed?
+
+A coordinator wants to check whether the feed explicitly lists a transfer for a particular pair of trips. The 7,975 MBTA transfer records cover 2,561 ordered stop pairs. Only 55 stop pairs repeat, but they account for 5,469 records. Three repeated stop pairs even mix answers to the narrower question about `transfer_type` and `min_transfer_time`. Within each stop pair, adding either the originating or arriving trip ID makes every stored row unique on this snapshot.
+
+That uniqueness makes a compact index possible: look up the origin trip within its ordered stop pair, then compare the retrieved destination trip to the requested one. Skipping the comparison creates 2,872,122 unlisted trip combinations if every observed origin is paired with every observed destination within the same stop pair. For example, at `10000` to `10000`, origin trip `78181462` and destination trip `78181281` each occur, but never together. Of the unlisted combinations, 5,132 have a generic record at the same stop pair. The count concerns explicit trip-pair records; it does not count impossible journeys or estimate rider frequency.
+
+Pass the pinned MBTA ZIP as the first argument. The replay verifies the one-to-one mapping before using the cross-product count.
+
+```python
+import csv
+import hashlib
+import io
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as archive, archive.open("transfers.txt") as f:
+    rows = list(csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig", newline="")))
+groups = defaultdict(list)
+for row in rows:
+    groups[row["from_stop_id"], row["to_stop_id"]].append(row)
+counts = Counter()
+example = None
+for stops, group in sorted(groups.items()):
+    actual = {(r["from_trip_id"], r["to_trip_id"]): r for r in group}
+    assert len(actual) == len(group)
+    assert all(bool(a) == bool(b) for a, b in actual)
+    assert len({a for a, b in actual}) == len({b for a, b in actual}) == len(group)
+    if len(group) > 1:
+        counts["ambiguous row"] += len(group)
+        counts["repeated stop pair"] += 1
+    if len({(r["transfer_type"], r["min_transfer_time"]) for r in group}) > 1:
+        counts["mixed answer"] += 1
+    restricted = sorted((a,b) for a,b in actual if a)
+    # Each origin and destination occurs once within this restricted group.
+    phantom = len(restricted) * (len(restricted) - 1)
+    counts["fabricated combinations"] += phantom
+    if ("", "") in actual:
+        counts["with generic row"] += phantom
+    if phantom and example is None:
+        a, b = restricted[0][0], restricted[1][1]
+        assert (a,b) not in actual
+        example = (stops, a, b, ("", "") in actual)
+print(len(rows), len(groups), counts, example)
+assert (len(rows), len(groups)) == (7975, 2561)
+assert counts == {"ambiguous row": 5469, "repeated stop pair": 55, "mixed answer": 3,
+                  "fabricated combinations": 2872122, "with generic row": 5132}
+```
