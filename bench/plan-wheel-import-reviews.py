@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from hashlib import sha256
 from importlib.util import resolve_name
 import json
+import re
 import sys
 from zipfile import BadZipFile, ZipFile
 
@@ -127,6 +128,11 @@ def report_payload(member, entries):
         for path, prior, latest in entries]}
 
 
+def report_digest(report):
+    canonical = json.dumps(report, separators=(",", ":")).encode("ascii") + b"\n"
+    return sha256(canonical).digest()
+
+
 def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None, digest_encoding=None, absolute_imports=False, parent_initializers=False, group_reports=False):
     if group_reports and not shared_deltas:
         raise ValueError("--group-reports requires --shared-deltas")
@@ -192,8 +198,7 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
                     raise ValueError(f"Importer has no changed report entries: {member}")
                 continue
             if report_digests:
-                body = json.dumps(report_payload(member, entries), separators=(",", ":")) + "\n"
-                digest = sha256(body.encode("ascii")).digest()
+                digest = report_digest(report_payload(member, entries))
                 by_member[member] = base64.b64encode(digest).decode("ascii") if digest_encoding == "base64" else digest.hex()
             else:
                 by_member[member] = [indices.setdefault(entry, len(indices)) for entry in entries]
@@ -211,8 +216,7 @@ def report_page(report, offset, limit):
     changes = report["changes"]
     if not 0 <= offset <= len(changes):
         raise ValueError(f"Expected a report offset between 0 and {len(changes)}")
-    canonical = json.dumps(report, separators=(",", ":")).encode("ascii") + b"\n"
-    page = {"member": report["member"], "reportSha256": sha256(canonical).hexdigest(),
+    page = {"member": report["member"], "reportSha256": report_digest(report).hex(),
             "offset": offset, "total": len(changes), "changes": []}
     size = len(json.dumps(page, separators=(",", ":"))) + 1
     for entry in changes[offset:]:
@@ -260,7 +264,12 @@ if __name__ == "__main__":
                         help="Page --report-delta from a zero-based offset under --max-reply-bytes")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="Limit a shared-delta packet, full report delta, or report page including its final LF")
+    parser.add_argument("--expect-report-sha256", metavar="HEX",
+                        help="Require this canonical full-report digest before emitting any part of a report delta")
     args = parser.parse_args()
+    if args.expect_report_sha256 is not None:
+        if args.report_delta is None or not re.fullmatch(r"[0-9A-Fa-f]{64}", args.expect_report_sha256):
+            parser.error("--expect-report-sha256 requires --report-delta and a 64-digit hexadecimal digest")
     if (args.page_if_needed or args.report_offset is not None) and (args.report_delta is None or args.max_reply_bytes is None):
         parser.error("Report paging requires --report-delta and --max-reply-bytes")
     if args.max_reply_bytes is not None:
@@ -275,6 +284,8 @@ if __name__ == "__main__":
                 raise ValueError("Expected a JSON array of importer paths")
         result = plan(args.before, args.after, args.package, args.transitive,
                       args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested, args.digest_encoding, args.absolute_imports, args.parent_initializers, args.group_reports)
+        if args.expect_report_sha256 is not None and report_digest(result).hex() != args.expect_report_sha256.lower():
+            raise ValueError("Full report SHA-256 differs from the expected digest")
         if args.report_offset is not None:
             result = report_page(result, args.report_offset, args.max_reply_bytes)
         body = json.dumps(result, separators=(",", ":"))

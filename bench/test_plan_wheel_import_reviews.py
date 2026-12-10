@@ -81,6 +81,19 @@ class WheelReviewTests(unittest.TestCase):
                 result = subprocess.run(cmd + ["--page-if-needed"] + extra, capture_output=True)
                 self.assertEqual((result.returncode, result.stdout), (rc, b""))
 
+            pin = json.loads(page)["reportSha256"]
+            self.assertEqual(pin, hashlib.sha256(full).hexdigest())
+            resume = bounded + ["--report-offset", str(len(json.loads(page)["changes"]))]
+            expected_page = subprocess.check_output(resume)
+            self.assertEqual(subprocess.check_output(resume + ["--expect-report-sha256", pin.upper()]), expected_page)
+            paths[1].write_bytes(wheel({**files, "p/b.py": "x=2"}).getvalue())
+            for flags in ([], ["--page-if-needed"], ["--report-offset", "1"]):
+                stale = subprocess.run(bounded + flags + ["--expect-report-sha256", pin], capture_output=True)
+                self.assertEqual((stale.returncode, stale.stdout), (1, b""))
+                self.assertIn(b"SHA-256 differs", stale.stderr)
+            bad = subprocess.run(cmd + ["--expect-report-sha256", "a" * 63], capture_output=True)
+            self.assertEqual((bad.returncode, bad.stdout), (2, b""))
+
     def test_group_reports_retains_membership_and_distinct_reference_lists(self):
         old = {"p/a.py": "from .x import v", "p/b.py": "from .y import v",
                "p/c.py": "from .x import v", "p/x.py": "v=0", "p/y.py": "v=0"}

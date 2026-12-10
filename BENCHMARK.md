@@ -74838,6 +74838,8 @@ Run the wheel planner with `--report-delta MEMBER --report-offset 0 --max-reply-
 
 For the 191-change resolver example above, an 8 KiB limit produced five pages of 8,007, 8,161, 8,074, 8,089 and 2,304 bytes. At 16 KiB the three pages measured 16,257, 16,281 and 1,738 bytes. Both sequences restored the full ordered report exactly. Each CLI request reopens the wheels and recalculates the report, so these sizes measure reply traffic only.
 
+To resume against the same canonical report, pass `--expect-report-sha256 HEX` with `--report-delta`. Use the expected digest from the coordinator's report inventory, or retain the first page's digest for continuity. In the pip 24.0 to 24.1 resolver example, the 8 KiB first page contains 40 of 191 changes. Offset 40 with the same digest succeeds. Dropping `--transitive` while keeping that digest exits 1 with empty stdout. This pins report contents; pin the wheel hashes separately when archive identity matters.
+
 To verify a reassembled report, require consecutive offsets, a consistent member, total and digest, and exactly the advertised number of changes. Serialize the original two-field object (`member`, then `changes`) with compact ASCII-escaped JSON and one final LF, and compare its SHA-256 with the expected full report digest. The planner's `--report-digests` mode supplies this value independently of the pages.
 
 ### What does paging cost if the worker sends whole reports whenever they fit?
