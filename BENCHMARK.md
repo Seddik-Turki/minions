@@ -52489,6 +52489,52 @@ print(sorted(sizes.items()))
 assert sizes == {(1,1):630, (2,1):76}
 ```
 
+#### Can one-to-one matching recover a citation without its release ID?
+
+For the 811 saved Python 3.12.0 changelog citations, 731 distinct lead paragraphs appeared once in each manual and 40 appeared twice in each. Picking the first candidate for both occurrences of each repeated quote produced 40 destination collisions. Pairing occurrences in document order resolved all 80 repeated-quote citations to the release identified by the old manual. Reversing each pair still used every destination exactly once and preserved every quote, yet all 80 release assignments were wrong.
+
+Keeping the original anchor whenever it still has the quote settles 103 citations. Of the remaining 708, 632 then have one available destination. The other 76 form 38 independent two-by-two groups, allowing `2**38` complete assignments under the quote and one-to-one constraints alone. For example, old anchors `id390` and `id474` share a paragraph, and both new anchors `id399` and `id483` carry it. The release headings identify which belongs to Python 3.7.0rc1 and which belongs to 3.6.6rc1. A coordinator can use document order to propose matches on these snapshots. Before accepting a worker's assignment, verify each ambiguous match against the saved release, especially if replies arrive out of order.
+
+Continue the release-context replay above. Order here is the source document's section-lead order on each side. The reference answer uses release IDs independently of that order.
+
+```python
+leads = []
+for filename in sys.argv[1:]:
+    with ZipFile(filename) as archive:
+        member, = (n for n in archive.namelist() if n.endswith("/" + page))
+        reader = LeadParagraph()
+        reader.feed(archive.read(member).decode("utf-8"))
+        reader.close()
+        by_quote = defaultdict(list)
+        for anchor, quote in reader.leads.items():
+            if quote:
+                by_quote[quote].append(anchor)
+        leads.append(by_quote)
+
+widths = Counter()
+remaining = Counter()
+correct = Counter()
+for quote, origins in leads[0].items():
+    options = leads[1][quote]
+    widths[len(origins), len(options)] += 1
+    kept = set(origins).intersection(options)
+    remaining[len(origins) - len(kept), len(options) - len(kept)] += 1
+    if len(origins) != 2:
+        continue
+    assert len(options) == 2
+    for source, ordered, reverse in zip(origins, options, reversed(options), strict=True):
+        expected, = [target for target in options
+                     if release(contexts[1][target]) == release(contexts[0][source])]
+        correct["first"] += options[0] == expected
+        correct["ordered"] += ordered == expected
+        correct["reverse"] += reverse == expected
+
+assert widths == {(1, 1): 731, (2, 2): 40}
+assert remaining == {(1, 1): 632, (0, 0): 101, (2, 2): 38}
+assert correct == {"first": 40, "ordered": 80, "reverse": 0}
+print(widths, remaining, correct)
+```
+
 ### When should a changelog worker ask for the release ID?
 
 In the 706-ticket changelog replay, sending the release ID on every ticket costs 40,107 tokens for the request and reply. Sending each old anchor and quote first, then supplying the release ID for the 76 ambiguous tickets, costs 34,832 tokens across two exchanges. The coordinator recovers the same 706 replacement anchors and saves 5,275 body tokens (13.2%).
