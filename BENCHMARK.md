@@ -82093,3 +82093,52 @@ assert counts == Counter({"new content": 304, "byte match": 7, "empty": 5, "none
 print(counts)
 print(examples)
 ```
+
+#### Should a station audit send child accessibility codes or only exceptions?
+
+A worker auditing the pinned MBTA feed can read each child directly: all 922 station-linked stops/platforms and 344 entrances/exits publish their own wheelchair boarding code. Substituting the parent station code changes 31 platform answers and 107 entrance answers. Platform `26623` reports `1` under a station reporting `2`; entrance `door-NHRML-0078-aberjonanorth-01` reports `2` under a station reporting `1`. These are published schedule fields; actual conditions at the time of travel require separate information. GTFS specifies parent inheritance for a child with a zero or empty field. [GTFS stops reference](https://gtfs.org/documentation/schedule/reference/#stopstxt)
+
+For a coordinator already holding the pinned parent codes and the child-to-parent mapping, which reply should it ask for? In stop-ID order, a JSON string with one digit per platform took 925 bytes, while a list of zero-based `[position,code]` exceptions took 311. For entrances, the digit string took 347 bytes and the exception list 1,047. Choosing one format per location type gave 658 bytes versus 1,272 for both digit strings. Counts include a final LF per body and exclude the request, roster setup and any format indicator. This measures these two formats only.
+
+Pass the pinned MBTA ZIP path as the first argument. The replay applies the transmitted exceptions to the station codes and checks the full ordered child vector.
+
+```python
+import csv
+import hashlib
+import io
+import sys
+import json
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+with ZipFile(feed) as archive, archive.open("stops.txt") as member:
+    rows = list(csv.DictReader(io.TextIOWrapper(member, encoding="utf-8-sig", newline="")))
+stations = {r["stop_id"]: r["wheelchair_boarding"] or "0" for r in rows if r["location_type"] == "1"}
+for kind in ("0", "2"):
+    children = [r for r in rows if (r["location_type"] or "0") == kind and r["parent_station"]]
+    pending = [r for r in children if r["wheelchair_boarding"] in ("", "0")]
+    request = sorted({r["parent_station"] for r in pending})
+    replies = {p: stations[p] for p in request}
+    inherited = Counter(replies[r["parent_station"]] for r in pending)
+    conflicts = [r for r in children if r["wheelchair_boarding"] in ("1","2")
+                 and stations[r["parent_station"]] in ("1","2")
+                 and r["wheelchair_boarding"] != stations[r["parent_station"]]]
+    print(kind, len(children), len(pending), len(request), inherited, len(conflicts))
+    print([(r["stop_id"], r["parent_station"], r["wheelchair_boarding"], stations[r["parent_station"]])
+           for r in conflicts[:1]])
+    roster = sorted(children, key=lambda r: r["stop_id"])
+    direct = [r["wheelchair_boarding"] for r in roster]
+    default = [stations[r["parent_station"]] for r in roster]
+    edits = [[i, value] for i, value in enumerate(direct) if value != default[i]]
+    def packet(value):
+        return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+    restored = default.copy()
+    for i, value in json.loads(packet(edits)):
+        restored[i] = value
+    assert restored == direct
+    print("direct digits, exception pairs", len(packet("".join(direct))), len(packet(edits)), len(edits))
+    assert (len(pending), len(edits), len(packet(edits))) == {"0": (0, 31, 311), "2": (0, 107, 1047)}[kind]
+```
