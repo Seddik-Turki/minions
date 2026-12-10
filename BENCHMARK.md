@@ -7722,6 +7722,16 @@ for matches in (lookup(), lookup("--token-budget", "32768,4096")):
     print(sorted((k, sorted(v)) for (p, k), v in matches.items() if p == "anyapi"))
 ```
 
+### Does a directory's monthly credit claim apply to a new Hugging Face worker?
+
+On December 10, 2026, the community directory listed $0.10 per month for a free Hugging Face account. Hugging Face's own Inference Providers pricing table listed no included monthly credits for free users and required a credit purchase to use the service on that plan. The $2 monthly allowance applied to PRO subscribers. For a host budgeting a new free account, the documented recurring allowance contributes zero. [Community directory](https://github.com/12britz/awesome-free-models#-free-api-providers) and [Hugging Face pricing](https://huggingface.co/docs/inference-providers/pricing)
+
+The pinned 10,051-listing catalog gives a separate model-level check. Of 106 Hugging Face listings, 95 advertised tool calling and all 95 published readable input and output prices. Zero advertised both prices as zero. The following offline lookup returns these counts under `lookup.counts`. Account entitlements come from the pricing terms. No inference request or billing measurement was needed for this comparison.
+
+```sh
+free-sidekick discover leads --provider huggingface --expected-catalog-sha256 c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e catalog.json
+```
+
 ### Can a worker return a display name when the host needs a model ID?
 
 Suppose a worker reads the provider catalog and sends the host a provider ID plus a human-readable model name. The host wants to reopen exactly the chosen listing. On the 10,051-listing snapshot, the default discovery command shortlisted 362 listings across 64 providers. Every shortlisted catalog key equaled the listing's embedded model ID. Only 48 display names equaled that ID. The other 314 display names did not match any key at their provider.
