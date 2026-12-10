@@ -19,6 +19,8 @@ def main():
         *(f"10.{i}" for i in range(9, 16)), "11.0", "12.0", "13.0", "14.0"])
     parser.add_argument("--arch", required=True, choices=["arm64", "x86_64"])
     parser.add_argument("--release", action="append", help="Exact roster key, e.g. numpy==2.2.1 (repeatable)")
+    parser.add_argument("--require-compatible", action="store_true",
+                        help="Exit 3 after printing the report if any selected release lacks a wheel")
     args = parser.parse_args()
     mac = tuple(map(int, args.macos.split(".")))
     if args.arch == "arm64" and mac < (11, 0):
@@ -51,6 +53,8 @@ def main():
                      "preferred": sorted(name for priority, name in candidates if priority == best)})
     print(json.dumps({"python": args.python, "macos": args.macos, "arch": args.arch,
                       "rosterSha256": DIGEST, "releases": rows}))
+    if args.require_compatible and any(row["compatible"] == 0 for row in rows):
+        raise SystemExit(3)
 
 
 if __name__ == "__main__":
