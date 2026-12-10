@@ -59823,6 +59823,53 @@ for places in range(2, 9):
         print([(i, str(rows[i])) for i in ambiguous[0]])
 ```
 
+#### Can rounding a worker's sensor citation twice exclude its source row?
+
+A relay that shortens a three-decimal worker reply to two decimal places changes the search key for **71,252 of 1,653,267** test cells (4.31%). Both stages use nearest rounding with ties to even. Relative to rounding the archived reading straight to two places, 38,054 relayed keys are lower and 33,198 are higher. At least one key changes in every one of the 2,947 windows and in 553 of the 561 feature columns.
+
+For the 2,131 candidates with column 64 printed as `-1.0000000e+000`, double rounding column 2 excludes the source row in 84 cases. All 84 relayed keys still match other rows. For example, row 8 contains `-2.5035130e-002`. It rounds directly to `-0.03`, but passing through `-0.025` produces `-0.02`. With the column-64 filter, `--also-rounded 2=-0.03` includes row 8 among 240 candidates. The relayed value returns 724 candidates and excludes row 8.
+
+Keep the worker's original decimal string when forwarding evidence. If only the twice-rounded key survives, the coordinator needs to reproduce both rounding steps on each source candidate before using that key to filter rows. The following replay takes the pinned outer HAR ZIP as its argument.
+
+```python
+import hashlib, io, sys, zipfile
+from collections import Counter
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(raw).hexdigest() == "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
+with zipfile.ZipFile(io.BytesIO(raw)) as outer:
+    with zipfile.ZipFile(io.BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+        lines = archive.read("UCI HAR Dataset/test/X_test.txt").splitlines()
+
+fine, coarse = Decimal("0.001"), Decimal("0.01")
+changes = Counter()
+affected_rows, affected_cols = set(), set()
+filtered = []
+for i, line in enumerate(lines, 1):
+    tokens = line.split()
+    assert len(tokens) == 561
+    for j, token in enumerate(tokens, 1):
+        value = Decimal(token.decode())
+        shown = value.quantize(fine, rounding=ROUND_HALF_EVEN)
+        relayed = shown.quantize(coarse, rounding=ROUND_HALF_EVEN)
+        direct = value.quantize(coarse, rounding=ROUND_HALF_EVEN)
+        if relayed != direct:
+            changes["higher" if relayed > direct else "lower"] += 1
+            affected_rows.add(i)
+            affected_cols.add(j)
+        if j == 2 and tokens[63] == b"-1.0000000e+000":
+            filtered.append((i, token, shown, direct, relayed))
+
+counts = Counter(direct for _, _, _, direct, _ in filtered)
+bad = [r for r in filtered if r[3] != r[4]]
+print(len(lines) * 561, dict(changes), len(affected_rows), len(affected_cols))
+print(len(filtered), len(bad), sum(counts[r[4]] > 0 for r in bad))
+i, token, shown, direct, relayed = next(r for r in bad if counts[r[4]])
+print(i, token.decode(), shown, direct, relayed, counts[relayed])
+```
+
 #### Do matching rounded sensor keys establish duplicate train and test windows?
 
 A reviewer screening the published HAR split for duplicate feature rows can use a short key to find candidates. At four decimal places, matching the first two features flagged **188 test windows** for follow-up. Some matched more than one training row, producing **224 train/test pairs**. Comparing all 561 printed feature values found zero identical rows across the two splits.
