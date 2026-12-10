@@ -11811,6 +11811,48 @@ for counts in product(range(3), repeat=3):
         assert peak_bounds(live, missing, range(3)) == (set.union(*completions), set.intersection(*completions))
 ```
 
+### Should one worker own every trip for a route's peak-hour review?
+
+For the 183-route MBTA roster above, placing each route entirely with one worker lets that worker report the exact peak count and every tied hour in a single row. Assign routes in descending trip count to the worker with the fewest assigned trips, breaking ties by route ID and worker number respectively. The four loads are 4,481, 4,481, 4,480 and 4,480 trips. The maximum reaches the lower bound of 4,481 from dividing 17,922 trips among four workers. This balances trip counts. The experiment did not time workers or measure the cost of distributing their input.
+
+| Four-worker layout and reply | Healthy reply bytes | Exact route winner sets across four single outages |
+| --- | ---: | ---: |
+| Split by trip ID, send hourly counts | 113,994 | 12 of 732 |
+| Assign whole routes, send hourly counts | 44,171 | 549 of 732 |
+| Assign whole routes, send peak count and tied hours | 3,850 | 549 of 732 |
+
+The middle row holds the histogram format fixed to isolate the effect of assignment. With whole-route ownership, losing one worker still leaves 137, 137, 137 or 138 complete routes, depending on which worker is absent. The missing routes' trip totals alone leave their peak hours unknown. Returning only peaks also gives up the ability to answer a later question about an arbitrary hour from the saved reply. Byte totals cover compact JSON replies with a final LF each and exclude the assignment map and requests.
+
+Continue the preceding replay. It derives ownership from the coordinator's trip roster, builds worker answers from the assigned trips, and checks the surviving answers against the independent full-roster tally for each outage.
+
+```python
+owners = {}
+loads = [0] * 4
+for route in sorted(roster, key=lambda r: (-roster[r], r)):
+    owner = min(range(4), key=loads.__getitem__)
+    owners[route] = owner
+    loads[owner] += roster[route]
+histograms = [defaultdict(Counter) for _ in loads]
+for trip, (_, clock) in first.items():
+    route = trips[trip]
+    histograms[owners[route]][route][int(clock.split(":")[0])] += 1
+packets = []
+for group in histograms:
+    packets.append(wire([[route, max(hist.values()), sorted(leaders(hist))]
+                         for route, hist in sorted(group.items())]))
+for absent in range(4):
+    received = {route: (n, wins) for w, packet in enumerate(packets) if w != absent
+                for route, n, wins in json.loads(packet)}
+    assert set(received) == {r for r in roster if owners[r] != absent}
+    assert all(n == max(truth[r].values()) and set(wins) == leaders(truth[r])
+               for r, (n, wins) in received.items())
+    print(absent, len(received), loads[absent], len(packets[absent]))
+print(sum(map(len, packets)), [sum(group[i].total() for group in parts.values()) for i in range(4)])
+hist_bytes = sum(len(wire(sorted([r, h, n] for r, counts in group.items() for h, n in counts.items())))
+                 for group in histograms)
+print(hist_bytes)
+```
+
 ### Audit overnight departures in a transit schedule
 
 A stop-time filter from 00:00 through 01:59 searches the start of a GTFS service day. Scheduled departures late in the same service day can have hours of 24 or more. In the MBTA Fall 2026 version D feed published December 1, **123,417 of 2,423,398 stop-time rows** had departure hours of at least 24. They represented 6,164 distinct trips, of which 1,573 had departures on both sides of the 24-hour boundary. No departure field was blank. [GTFS Schedule time semantics](https://gtfs.org/documentation/schedule/reference/#field-types)
