@@ -48625,6 +48625,56 @@ assert ("build", ["id11"]) in groups[1]
 assert ("id390", ["id399", "id483"]) in groups[2]
 ```
 
+### Which release context distinguishes duplicate changelog quotes?
+
+For all 76 changed anchors whose saved paragraph matched two new changelog sections, exactly one candidate belonged to the original release. Adding that same release check kept all 630 single-candidate matches too. Across this 3.12.0 to 3.12.1 comparison, the old paragraph plus the enclosing release therefore identified one new anchor for each of the 706 changed changelog leads.
+
+For example, the old `#id390` citation belonged to the Library section of Python 3.7.0 release candidate 1. The paragraph appears under both `#id399` and `#id483` in the new manual. Both are Library sections. Only `#id399` is under the original release; `#id483` belongs to Python 3.6.6 release candidate 1. A worker with access to the old page can recover the enclosing release ID before searching. Without that page, the coordinator needs to retain this context with the quote.
+
+Continue the preceding quote-recovery replay. The check compares the enclosing HTML section ID for the release, including its prerelease suffix. It asserts each candidate has exactly one such section in its path. Its evidence covers normalized lead text and release identity.
+
+```python
+class ReleaseContext(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sections = []
+        self.paths = {}
+    def handle_starttag(self, tag, attrs):
+        if tag == "section":
+            section = dict(attrs).get("id")
+            self.sections.append(section)
+            if section:
+                self.paths[section] = tuple(self.sections)
+    def handle_endtag(self, tag):
+        if tag == "section":
+            self.sections.pop()
+
+contexts = []
+for filename in sys.argv[1:]:
+    with ZipFile(filename) as archive:
+        member, = (n for n in archive.namelist() if n.endswith("/" + page))
+        context = ReleaseContext()
+        context.feed(archive.read(member).decode("utf-8"))
+        context.close()
+        contexts.append(context.paths)
+
+def release(path):
+    names = [part for part in path if part and part.startswith("python-3-")]
+    assert len(names) == 1, path
+    return names[0]
+
+sizes = Counter()
+for number, rows in groups.items():
+    for origin, options in rows:
+        old_release = release(contexts[0][origin])
+        kept = [target for target in options if release(contexts[1][target]) == old_release]
+        sizes[number,len(kept)] += 1
+        if origin == "id390":
+            print(origin, old_release, kept)
+print(sorted(sizes.items()))
+assert sizes == {(1,1):630, (2,1):76}
+```
+
 ### Which documentation anchor would affect the most pages if renamed?
 
 The 116,361 checked links in the pinned Python documentation archive referred to **21,714 distinct page and fragment destinations**. A release reviewer can check each destination once and retain a count per referring page. That gives 73,942 source-page and destination pairs and preserves the distinction between repeated links on one page and links spread across many pages.
