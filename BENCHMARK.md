@@ -77475,3 +77475,74 @@ The preceding replay compares original bytes for every declaration. Its basename
 To generate the content review queue for two local wheels, run `python bench/compare-wheel-headers.py PREVIOUS.whl TARGET.whl --license-files`. The command reports each added, removed or content-changed declaration with the exact archive member and SHA-256 on each available side. A missing side is JSON null. It covers declared files only and requires each declaration to resolve to exactly one member across the two supported layouts. In the 26 pinned transitions, its 24 additions, 17 content edits and two removals matched an independent byte comparison.
 
 The packaged header comparator passes only the header block to the email parser. Across the 27 pinned wheels those blocks, including the blank separator, totaled 38,222 bytes out of 108,999 uncompressed METADATA bytes. All 27 header inventories matched the previous whole-member reader. The comparator still drains the description in bounded chunks so a corrupt ZIP member fails its CRC check. On Python 3.12.16 with a synthetic 8 MiB single-line description and a short folded header, peak traced allocations for one LF-terminated read fell from 84,298,371 to 209,468 bytes. The large memory reduction is a synthetic stress result; the corpus measurement counts parser input bytes.
+
+## Can a documentation worker identify a manual page by title alone?
+
+In the pinned Python 3.12.0 manual, 515 HTML pages have 483 distinct titles after removing the release suffix. Four titles leave 36 pages ambiguous. Thirty index pages share `Index`, two C API pages share `Type Objects`, and two pages each share `Introduction` and `Importing Modules`. Python 3.12.1 adds a page and has the same four collisions. Of the 515 shared paths, 514 keep the same normalized title. The home page includes its release number in the title itself.
+
+When resolving a worker citation against a known release, adding the directory to the title still leaves 32 pages ambiguous. Adding the basename leaves only `c-api/intro.html` and `library/intro.html`, both titled `Introduction`. Return the archive-relative path to distinguish every page. This identifies the page within the pinned manual. Verifying the cited passage requires opening that page.
+
+Run with the two pinned HTML ZIP paths in release order as arguments.
+
+```python
+from collections import defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from zipfile import ZipFile
+import hashlib, sys
+
+class Title(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.active = False
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "title":
+            self.active = True
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.active = False
+
+    def handle_data(self, text):
+        if self.active:
+            self.parts.append(text)
+
+pins = ["87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"]
+releases = []
+for version, arg, digest in zip(("3.12.0","3.12.1"), sys.argv[1:], pins, strict=True):
+    path = Path(arg)
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
+    titles = {}
+    with ZipFile(path) as archive:
+        for p in archive.namelist():
+            if not p.endswith(".html"):
+                continue
+            parser = Title()
+            body = archive.read(p)
+            end = body.find(b"</title>")
+            assert end >= 0
+            parser.feed(body[:end + 8].decode("utf-8"))
+            parser.close()
+            raw = " ".join("".join(parser.parts).split())
+            assert raw
+            titles[p.split("/",1)[1]] = raw.removesuffix(f" — Python {version} documentation")
+    releases.append(titles)
+    by_title = defaultdict(list)
+    for p, title in titles.items():
+        by_title[title].append(p)
+    ambiguous = [paths for paths in by_title.values() if len(paths)>1]
+    print(version, len(titles), len(by_title), sorted(map(len, ambiguous)))
+    for paths in ambiguous:
+        print(titles[paths[0]], sorted(paths)[:2])
+    for key in (lambda p: p.rpartition("/")[0], lambda p: p.rpartition("/")[2]):
+        groups = defaultdict(list)
+        for p, title in titles.items():
+            groups[title, key(p)].append(p)
+        print("still ambiguous", sum(len(g) for g in groups.values() if len(g) > 1))
+before, after = releases
+print("shared paths", len(before.keys() & after.keys()))
+print("unchanged titles", sum(after.get(p) == t for p, t in before.items()))
+```
