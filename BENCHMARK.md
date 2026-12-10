@@ -11464,6 +11464,60 @@ for threshold in (100, 150, 200):
     print(threshold, false_yes, false_no, rejected, first)
 ```
 
+### How many reply tokens does grouping JSON Schema verdicts save?
+
+A coordinator assigns one top-level draft2020-12 test group at a time and already knows the case order. Each worker gets string IDs equal to the zero-based case indexes within that group. Keep the group identity with the assignment because different groups reuse the same IDs. Across 364 assignments containing 1,245 cases, one `[ID,boolean]` pair per case used 6,589 reply tokens. Two lists of IDs, false first and true second, used 3,946. Grouping saved 2,643 tokens (40.1%) across these reply bodies. It was smaller on 321 assignments and tied on the other 43.
+
+The replay reverses case order in both formats, passes every grouped reply through the shipped validator, and compares its ordered output with the original fixture. The verdicts come from the archive. The experiment measures serialization and recovery of known answers. It excludes requests, model inference and billing.
+
+From the package root, set `MINIONS_SCHEMA_ZIP` to the pinned JSON Schema Test Suite archive. Node must be able to resolve `js-tiktoken` 1.0.21.
+
+```python
+import hashlib, json, os, subprocess, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+archive = Path(os.environ['MINIONS_SCHEMA_ZIP'])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == 'c45536dc8df1f1e7c6081e742e0b80b60274d0eae39b6cf2ca9901431c3729f7'
+assignments = []
+with ZipFile(archive) as z:
+    for name in sorted(z.namelist()):
+        parts = name.split('/')
+        if len(parts) != 4 or parts[1:3] != ['tests', 'draft2020-12'] or not name.endswith('.json'):
+            continue
+        for group in json.loads(z.read(name)):
+            assignments.append([[str(i), case['valid']] for i, case in enumerate(group['tests'])])
+counter = """
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const assert = require('node:assert/strict');
+const spec = path.join(process.argv[1], 'spec.json');
+const cli = 'skills/free-sidekick/validate-batch.mjs';
+const stats = {groups:0, cases:0, pairs:0, grouped:0, smaller:0, tied:0, larger:0};
+for (const rows of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  const ids = rows.map(([id]) => id);
+  const buckets = [[], []];
+  for (const [id, flag] of rows.slice().reverse()) buckets[Number(flag)].push(id);
+  const body = JSON.stringify(buckets) + '\\n';
+  fs.writeFileSync(spec, JSON.stringify({ids, labels:[false,true]}));
+  const decoded = execFileSync(process.execPath,[cli,'--boolean-groups',spec,'-'],{input:body});
+  assert.deepEqual(JSON.parse(decoded),rows);
+  const paired = enc.encode(JSON.stringify(rows.slice().reverse()) + '\\n').length;
+  const grouped = enc.encode(body).length;
+  stats.groups++;
+  stats.cases += rows.length;
+  stats.pairs += paired;
+  stats.grouped += grouped;
+  stats[grouped < paired ? 'smaller' : grouped === paired ? 'tied' : 'larger']++;
+}
+console.log(stats);
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    subprocess.run(['node','-e',counter,tmp], input=json.dumps(assignments), text=True, check=True)
+```
+
 ### Can a test-suite coverage audit finish with one keyword file offline?
 
 A maintainer asks whether at least half the cases in a JSON Schema draft are negative examples. Give one worker each top-level test file. The coordinator has the complete per-file case counts from the same revision, and each available worker returns the number of cases labeled `valid: false`. Count case occurrences within each draft, excluding optional subdirectories. This measures the composition of the fixtures. It requires no validator execution.
