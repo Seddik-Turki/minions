@@ -724,6 +724,18 @@ When a question asks whether two thresholds were reached in the same observation
 
 For each candidate, use its entity ID and time window to retrieve the original observations. Give the worker the thresholds, units and coverage of those rows. Ask it to cite one row containing both qualifying values for each confirmed event. Count distinct qualifying groups separately from qualifying rows. A missing value or incomplete archive can leave a candidate unresolved. For the measured airport example, run the flight-weather replay with `--joint-maxima-candidates`. [Candidate screening and station reports](sidekick://benchmarks/topics/does-the-nearest-weather-reading-occur-after-scheduled-departure)
 
+## Checking a CSV percentage with uncertain measurements
+
+Use the joint-rate checker when a target percentage of records must satisfy several cutoffs. For example, a quality team might require at least 90% of samples to score 80 or higher and have a defect count of at most two. From the Minions package root, create the review queue with:
+
+```sh
+python bench/check-csv-joint-rate.py samples.csv --percent 90 --at-least score 80 --at-most defects 2 --error-column score score_error --review-id sample_id --bind-review --plan-followup
+```
+
+Read `questions` first. An empty list means the percentage needs no follow-up. When a question is open, `yesToPass` and `noToFail` count additional distinct **rows**. Assign workers the IDs and fields from `reviewRows`, the matching cutoffs, the evidence they need to check them, and the returned `reviewSha256`. Each reply triple answers one **field**: `["sample-17","score",true]` means this sample meets the score cutoff. One confirmed failure settles the row; confirming a pass requires every remaining field to pass.
+
+Collect the triples in a JSON object with `reviewSha256` and `replies`. Rerun the command above with `--field-replies replies.json`, keeping all replies collected for this assignment. A changed input or cutoff requires a fresh digest. For an incomplete ungrouped export, include `--expected-rows N` from the first run so absent records stay in the denominator.
+
 ## Investigating CSV imports
 
 For an exact field match in a UTF-8 comma-separated export, use the [CSV record locator](sidekick://benchmarks/replays/locate-csv-records.py) locally. For counts alone, pass the field name, exact value and `--limit 0`. For citation spans also specify the identifier column with `--id-field` and a positive limit. For tab-separated exports with CSV-style quoting, also pass `--tsv`. Use its first and last physical lines when checking a worker citation. Quoted notes may contain whole lines that resemble other records.
