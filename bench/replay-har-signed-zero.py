@@ -11,7 +11,7 @@ from zipfile import ZipFile
 ARCHIVE_SHA256 = "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
 
 
-def summarize(archive, split, sweep_targets=False):
+def summarize(archive, split, sweep_targets=False, plan_followup=None):
     cent = Decimal("0.01")
     sizes = Counter()
     groups = defaultdict(lambda: [0, 0, 0, 0])
@@ -35,9 +35,17 @@ def summarize(archive, split, sweep_targets=False):
     targets = range(1, 101) if sweep_targets else (80,)
     by_target = {target: {"roundedFalsePasses": 0, "unsignedUnresolved": 0, "signedUnresolved": 0}
                  for target in targets}
-    for (person, _), (exact, lower, signed_lower, upper) in groups.items():
+    requests = []
+    for (person, column), (exact, lower, signed_lower, upper) in groups.items():
         if not lower <= signed_lower <= exact <= upper:
             raise ValueError("Rounded bounds exclude the source count")
+        if plan_followup:
+            known = signed_lower if plan_followup == "signed" else lower
+            first = 100 * known // sizes[person] + 1
+            last = 100 * upper // sizes[person]
+            if first <= last:
+                requests.append({"participant": person, "feature": column,
+                                 "firstPercent": first, "lastPercent": last})
         for target, totals in by_target.items():
             required = (target * sizes[person] + 99) // 100
             totals["roundedFalsePasses"] += exact < required <= upper
@@ -47,6 +55,8 @@ def summarize(archive, split, sweep_targets=False):
               **by_target[80]}
     if sweep_targets:
         result["byTargetPercent"] = by_target
+    if plan_followup:
+        result["followup"] = {"bounds": plan_followup, "requests": requests}
     return result
 
 
@@ -54,13 +64,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sweep-targets", action="store_true", help="include results for each whole percentage from 1 through 100")
+    parser.add_argument("--plan-followup", choices=("signed", "unsigned"),
+                        help="list one exact-count request per group with any open target from 1 to 100")
     args = parser.parse_args()
     try:
         data = args.archive.read_bytes()
         if sha256(data).hexdigest() != ARCHIVE_SHA256:
             raise ValueError("Expected the pinned UCI HAR archive")
         with ZipFile(BytesIO(data)) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as inner:
-            results = {split: summarize(inner, split, args.sweep_targets) for split in ("test", "train")}
+            results = {split: summarize(inner, split, args.sweep_targets, args.plan_followup) for split in ("test", "train")}
         print(json.dumps(results, separators=(",", ":")))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")

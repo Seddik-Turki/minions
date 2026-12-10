@@ -74432,3 +74432,16 @@ Run `python bench/replay-har-signed-zero.py ARCHIVE --sweep-targets` to repeat t
 | Train | 1,178,100 | 2,782 | 5,682 | 2,944 |
 
 Each participant-feature group contributes 100 decisions on the same windows. The reduction counts decisions a coordinator can settle from signed readings before requesting full precision. Actual worker calls depend on how those requests are batched.
+
+### Can one worker count settle several percentage targets?
+
+Run `python bench/replay-har-signed-zero.py ARCHIVE --plan-followup signed` to list each participant and one-based feature column needing an exact count across the 100 targets. Use `unsigned` for readings that discard the sign of rounded zero. Each request includes the first and last unresolved percentage, both inclusive. The worker returns the number of full-precision values at or below zero in that group. The coordinator already knows the participant's window count and compares the returned count against each target.
+
+| Split | Bounds | Unresolved decisions | Distinct counts requested | Most targets settled by one count |
+| --- | --- | ---: | ---: | ---: |
+| Test | Signed | 1,215 | 944 | 9 |
+| Test | Unsigned | 2,362 | 1,455 | 20 |
+| Train | Signed | 2,944 | 2,271 | 14 |
+| Train | Unsigned | 5,682 | 3,481 | 29 |
+
+Across both splits, the signed plan needs 3,215 exact counts for 4,159 unresolved decisions. A worker can return several counts in one message. Figures count logical requests, with no assumptions about transport or token usage.
