@@ -1512,6 +1512,7 @@ test('subcommand help flags print help before any command runs',async()=>{
       [['connect','--runtim','local'], '--runtim'],
       [['connect','openrouter','--runtime','lmstudio'], '--runtime'],
       [['connect','opencode','--model=a','--model=b'], '--model'],
+      [['connect',workspace], 'Use --workspace DIR to select the project directory'],
       [['connect','openrouter','extra'], 'Usage:'],
       [['connect','auto','--model='], '--model'],
     ]) {

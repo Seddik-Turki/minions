@@ -1264,7 +1264,7 @@ else switch (command) {
     const mode=options._[0]??'auto';
     validateCommandOptions(rest, ['runtime','model','workspace','scope','host','fallback']);
     if (!['auto','local','openrouter','opencode'].includes(mode) || options._.length > 1)
-      fail('Usage: free-sidekick connect [auto|local|openrouter|opencode] [--model ID] [--workspace DIR]. Select a local runtime with --runtime.');
+      fail('Usage: free-sidekick connect [auto|local|openrouter|opencode] [--model ID] [--workspace DIR]. Use --workspace DIR to select the project directory. Select a local runtime with --runtime.');
     for (const name of ['model','workspace']) {
       if (options[name] !== undefined && (typeof options[name] !== 'string' || !options[name].trim()))
         fail('--' + name + ' requires a value.');
