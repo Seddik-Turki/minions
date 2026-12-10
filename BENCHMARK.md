@@ -43717,6 +43717,50 @@ for project, before, after in pairs:
     print("literal shared", len(a.keys() & b.keys()))
 ```
 
+### Which macOS targets lose a compatible wheel after a patch upgrade?
+
+A release reviewer can assign follow-up work by the deployment targets that lose coverage. For standard CPython 3.10, we checked 15 targets per release: Intel macOS 10.9 through 10.15 and 11 through 14, plus Apple Silicon macOS 11 through 14. A target counted as covered if at least one published wheel intersected its accepted tags.
+
+| Project | Earlier targets covered | Later targets covered | Targets losing coverage |
+| --- | ---: | ---: | --- |
+| TensorFlow 2.15.0 to 2.15.1 | 8 | 8 | None |
+| NumPy 2.2.0 to 2.2.1 | 15 | 15 | None |
+| SciPy 1.14.0 to 1.14.1 | 14 | 10 | Intel macOS 10.9 through 10.12 |
+| pandas 2.2.2 to 2.2.3 | 15 | 15 | None |
+| PyTorch 2.5.0 to 2.5.1 | 4 | 4 | None |
+
+All four losses were in SciPy, and no target gained coverage. The pandas wheel roster changed while every tested deployment target retained coverage. This check uses published filename tags. An installation or runtime claim would require separate evidence for dependencies and execution on the target.
+
+```python
+import runpy
+from pip._vendor.packaging.tags import mac_platforms, cpython_tags, compatible_tags
+from pip._vendor.packaging.utils import parse_wheel_filename
+
+files = runpy.run_path("bench/survey-source-wheel-files.py")["project_files"]
+pairs = [("tensorflow","2.15.0","2.15.1"), ("numpy","2.2.0","2.2.1"),
+         ("scipy","1.14.0","1.14.1"), ("pandas","2.2.2","2.2.3"),
+         ("torch","2.5.0","2.5.1")]
+targets = {}
+for arch in ("x86_64", "arm64"):
+    versions = [(v, 0) for v in range(11, 15)]
+    if arch == "x86_64":
+        versions = [(10, v) for v in range(9, 16)] + versions
+    for os in versions:
+        platforms = list(mac_platforms(version=os, arch=arch))
+        targets[arch, os] = set(cpython_tags((3, 10), ["cp310"], platforms))
+        targets[arch, os].update(compatible_tags((3, 10), "cp310", platforms))
+
+for project, old, new in pairs:
+    tags = {old: set(), new: set()}
+    for row in files(project)[1]:
+        name = row["filename"]
+        if name.endswith(".whl") and name.split("-")[1] in tags:
+            _, version, _, wheel_tags = parse_wheel_filename(name)
+            tags[str(version)].update(wheel_tags)
+    a, b = [{k for k, t in targets.items() if t & tags[v]} for v in (old, new)]
+    print(project, len(a), len(b), "lost", sorted(a-b), "gained", sorted(b-a))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
