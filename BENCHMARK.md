@@ -59199,6 +59199,52 @@ console.log({totals,worst});
 
 
 
+
+### Can a worker follow the receipt link under a per-read byte cap?
+
+At commit `323ca9b6ab43513238fba30ef47206abbd0b37fe`, 105 benchmark parents offered an overview. Their full texts linked 164 distinct **parent–receipt pairs**; the opening overviews directly linked 34 of those pairs. Count a pair as reachable when both the navigation page and the raw receipt individually fit the cap and the navigation page links that receipt. The same receipt can count under different parents. This measures two reads from a known parent and excludes paths through child studies.
+
+| Cap per read | Full parent then receipt | Overview then receipt | Only via overview | Only via full parent |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,024 bytes | 0 | 0 | 0 | 0 |
+| 4,096 bytes | 4 | 12 | 10 | 2 |
+| 16,384 bytes | 54 | 34 | 16 | 36 |
+
+At 4,096 bytes the severity overview (2,265 bytes) links the saved stderr receipt (4,074 bytes in the pinned tree). Its full parent takes 14,748 bytes. The opposite case occurs for the failure-banner study: the 2,634-byte full parent links the 518-byte PHP diagnostic receipt, while its 1,499-byte overview omits that link. A coordinator that can choose either page can reach 14 pairs at this cap. If a search already supplies the receipt URI, it can read the receipt directly.
+
+From a clean export of the pinned commit, run this block as an ES module from the checkout root. Use Git blob line endings to reproduce the raw receipt byte counts.
+
+```js
+import {benchmarkSections, benchmarkOverview, receiptFiles, linkedUris} from './benchmark-catalog.mjs';
+import {readFile} from 'node:fs/promises';
+
+const parents = (await benchmarkSections()).filter(topic => topic.overview);
+const receiptBytes = new Map();
+for (const [uri, path] of receiptFiles) receiptBytes.set(uri, (await readFile(path)).length);
+const pairs = [];
+for (const parent of parents) {
+  const overview = benchmarkOverview(parent, true);
+  const overviewBytes = Buffer.byteLength(overview);
+  const direct = new Set(linkedUris(overview, receiptFiles));
+  for (const uri of linkedUris(parent.text, receiptFiles)) {
+    pairs.push({title: parent.title, uri, full: parent.resourceBytes, overview: overviewBytes,
+                direct: direct.has(uri), evidence: receiptBytes.get(uri)});
+  }
+}
+console.log(parents.length, pairs.length, pairs.filter(p => p.direct).length);
+for (const cap of [1024, 4096, 16384]) {
+  const full = p => p.full <= cap && p.evidence <= cap;
+  const overview = p => p.direct && p.overview <= cap && p.evidence <= cap;
+  if (cap === 4096) {
+    console.log(pairs.find(p => overview(p) && !full(p)));
+    console.log(pairs.find(p => full(p) && !overview(p)));
+  }
+  console.log(cap, pairs.filter(full).length, pairs.filter(overview).length,
+              pairs.filter(p => overview(p) && !full(p)).length,
+              pairs.filter(p => full(p) && !overview(p)).length);
+}
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
