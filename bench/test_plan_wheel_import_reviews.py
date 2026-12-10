@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import json
@@ -90,6 +91,11 @@ class WheelReviewTests(unittest.TestCase):
             body = json.dumps(run(report_delta=name), separators=(",", ":")) + "\n"
             self.assertEqual(digest, hashlib.sha256(body.encode("ascii")).hexdigest())
             self.assertEqual(run(report_digests=True, shard=(index, 2)), {name: digest})
+        self.assertEqual(run(report_digests=True, digest_encoding="hex"), result)
+        encoded = run(report_digests=True, digest_encoding="base64")
+        self.assertEqual(encoded, {p: base64.b64encode(bytes.fromhex(h)).decode("ascii") for p, h in result.items()})
+        with self.assertRaisesRegex(ValueError, "--digest-encoding"):
+            run(digest_encoding="base64")
         self.assertNotEqual(*result.values())
         self.assertEqual(run(report_digests=True, shard=(3, 3)), {})
         self.assertEqual(plan(wheel(old), wheel(new), "p", report_digests=True), {})

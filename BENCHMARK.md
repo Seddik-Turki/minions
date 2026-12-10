@@ -44553,7 +44553,7 @@ for transitive in (False, True):
 
 #### How many tokens does a complete wheel report refresh send?
 
-Count the full shared packet and each digest-first message separately with `js-tiktoken` 1.0.21, `o200k_base`, including each body's final LF. The coordinator starts with the same cached base-rule reports. As an encoding comparison, replace every 64-character hexadecimal digest in the manifest with standard padded Base64 of the same 32 bytes. Verify the round trip before counting. The CLI emits hexadecimal; the Base64 variant here is a replay.
+Count the full shared packet and each digest-first message separately with `js-tiktoken` 1.0.21, `o200k_base`, including each body's final LF. The coordinator starts with the same cached base-rule reports. As an encoding comparison, replace every 64-character hexadecimal digest in the manifest with standard padded Base64 of the same 32 bytes. Verify the round trip before counting. The CLI defaults to hexadecimal. Use `--report-digests --digest-encoding base64` for the compact manifest. Compare decoded values when the cached manifest uses a different encoding.
 
 | Scope | Full packet tokens | Hex manifest | Request + reply | Total with hex | Total with Base64 | Upgrades cheaper than full (hex / Base64) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
