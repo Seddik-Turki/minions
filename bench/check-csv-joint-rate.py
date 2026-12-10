@@ -17,19 +17,31 @@ def finite(text):
     return value
 
 
-def summarize(counts, percent):
+def basis_points(percent):
+    value = finite(percent)
+    if not 0 <= value <= 100:
+        raise ValueError("Percent must be between 0 and 100")
+    if value == 0:
+        return 0
+    _, digits, exponent = value.as_tuple()
+    places = max(0, -exponent - 2)
+    if places and any(digits[-places:]):
+        raise ValueError("Percent must be a multiple of 0.01")
+    return int(value * 100)
+
+
+def summarize(counts, target_bps):
     n = sum(counts.values())
     lower = counts["yes"]
     upper = lower + counts["unknown"]
-    required = (n * percent + 99) // 100
+    required = (n * target_bps + 9999) // 10000
     verdict = "empty" if not n else "pass" if lower >= required else "fail" if upper < required else "unresolved"
     return {"rows": n, "confirmedYes": lower, "confirmedNo": counts["no"],
             "unknown": counts["unknown"], "upper": upper, "required": required, "verdict": verdict}
 
 
 def audit(stream, cutoffs, percent, group_by):
-    if not 0 <= percent <= 100:
-        raise ValueError("Percent must be between 0 and 100")
+    target_bps = basis_points(percent)
     reader = csv.reader(stream, strict=True)
     header = next(reader, [])
     fields = [name for name, _ in cutoffs]
@@ -62,9 +74,9 @@ def audit(stream, cutoffs, percent, group_by):
         total[state] += 1
         if indices:
             groups[tuple(row[i] for i in indices)][state] += 1
-    result = summarize(total, percent)
+    result = summarize(total, target_bps)
     if indices:
-        result["groups"] = [{"key": key, **summarize(groups[key], percent)} for key in sorted(groups)]
+        result["groups"] = [{"key": key, **summarize(groups[key], target_bps)} for key in sorted(groups)]
     return result
 
 
@@ -86,7 +98,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file")
     parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), required=True)
-    parser.add_argument("--percent", type=int, required=True)
+    parser.add_argument("--percent", required=True, help="Target percentage in steps of 0.01")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")

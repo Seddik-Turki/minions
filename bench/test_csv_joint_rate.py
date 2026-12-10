@@ -37,3 +37,14 @@ class JointRateTests(unittest.TestCase):
         self.assertEqual(plan([], 50), [
             {"key": [], "unknown": 3, "yesToPass": 1, "noToFail": 3}])
         self.assertEqual(plan([], 0), [])
+
+    def test_fractional_target(self):
+        data = "a\n" + "1\n" * 999 + "0\n"
+        for pct, required, verdict in [("99.9", 999, "pass"), ("99.9000", 999, "pass"),
+                                       ("99.91", 1000, "fail"), ("0.01", 1, "pass")]:
+            with self.subTest(pct=pct):
+                result = audit(io.StringIO(data), [("a", "1")], pct, [])
+                self.assertEqual((result["required"], result["verdict"]), (required, verdict))
+        for pct in ("99.90000000000000000000000000001", "1e-1000000", "100.01", "NaN"):
+            with self.subTest(pct=pct), self.assertRaises(ValueError):
+                audit(io.StringIO(data), [("a", "1")], pct, [])

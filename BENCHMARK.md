@@ -25412,6 +25412,8 @@ The packaged CSV checker applies the same test to any named numeric columns, tre
 python bench/check-csv-joint-rate.py flights.csv --at-least dep_delay 15 --at-least arr_delay 15 --percent 18 --group-by carrier --group-by month
 ```
 
+The target percentage accepts steps of 0.01. For example, 999 qualifying rows out of 1,000 meet `--percent 99.90`; raising the target to 99.91 requires all 1,000. The checker rounds the required row count up once for each group.
+
 Add `--plan-followup` to return only the 17 unresolved group questions. For 9E in March, verifying 33 of its 115 unknown rows as joint positives would certify a pass; verifying 83 as negatives would certify a fail. Count distinct previously unknown rows within each group. Omit both grouping flags to ask the single fleet-wide question instead.
 
 #### How much additional delay did flights accumulate after departure?
