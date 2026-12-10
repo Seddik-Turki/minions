@@ -24488,6 +24488,8 @@ Given the three rows above (late count, recorded arrivals and mean daily percent
 
 #### Can airport workers return every flight tied for the longest arrival delay?
 
+To return the complete set directly from a CSV snapshot, run `python bench/group-csv-maxima.py flights.csv --group-by carrier --group-by month --group-by day --value arr_delay --id rownames`. Add `--group-by origin` for per-airport replies. The tool compares exact decimal values, skips empty measurements, and preserves source IDs as strings in input order. A group with only missing measurements returns a null maximum and an empty ID list. Group order follows the first appearance of each key. The command includes group keys in its output; the body-only measurements below assume the coordinator already knows them.
+
 For each carrier and date, find the largest recorded arrival delay across the three origin airports and return every source row ID attaining it. Keep negative delays and skip blank arrivals. Of 5,432 carrier-days, 13 have no recorded delay and 84 have multiple winners. Returning one witness from each airport that matches the citywide maximum still loses 73 flight IDs across 69 carrier-days. On November 12, for example, two 9E flights tie at 111 minutes (rows 66244 and 66260); the one-witness merge returns only 66244.
 
 | Worker protocol | Initial reply bytes | Follow-up request + reply bytes | Total bytes |
