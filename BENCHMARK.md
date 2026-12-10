@@ -76389,3 +76389,47 @@ const assert = require("node:assert/strict");
 assert.deepEqual([daily, first, totals[first-1], totals[first], totals.at(-1)],
                  [[1928,1884],154,3795,3819,25383]);
 ```
+
+### Which date most changes the annual airport delay comparison?
+
+The same two daily worker exports support a leave-one-day-out sensitivity check using only Python's standard library. For each date, subtract its delay minutes and recorded flight count from each airport's annual totals, then recompute the two flight-weighted means. The original JFK-minus-Newark difference was −3.5556 minutes. Omitting December 14 produced the largest absolute change, lowering the difference by 0.1052 to −3.6608 minutes. Omitting April 26 raised it the most, by 0.0989 to −3.4567. All 365 omissions left the difference below zero.
+
+The largest absolute gap between the two airports' *daily* means occurred on March 8. That answers a different question: the influence of removing a date also depends on its observed flight counts at each airport. A separate check filtering individual flight records by each omitted date matched all 365 exact rational differences. This is a sensitivity calculation for recorded delays; it does not estimate delays for missing arrivals.
+
+Run with the two pinned daily packets produced by `replay-airport-bootstrap.py export`.
+
+```python
+from datetime import date, timedelta
+from fractions import Fraction
+import json
+from pathlib import Path
+import sys
+
+packets = dict(json.loads(Path(p).read_bytes()) for p in sys.argv[1:])
+assert set(packets) == {"JFK", "EWR"}
+jfk, ewr = (packets[a] for a in ("JFK", "EWR"))
+assert len(jfk) == len(ewr) == 365
+def totals(rows):
+    return tuple(map(sum, zip(*rows)))
+def minus(x, y):
+    return Fraction(x[0] - y[0], x[1] - y[1])
+jt, et = totals(jfk), totals(ewr)
+annual = Fraction(*jt) - Fraction(*et)
+influence = []
+single = []
+for i, (j, e) in enumerate(zip(jfk, ewr, strict=True)):
+    day = date(2013, 1, 1) + timedelta(days=i)
+    omitted = minus(jt, j) - minus(et, e)
+    influence.append((omitted - annual, day, omitted))
+    if j[1] and e[1]:
+        single.append((Fraction(*j) - Fraction(*e), day))
+for change, day, omitted in (min(influence), max(influence)):
+    print(day, float(change), float(omitted))
+print("annual", float(annual), "single", max(single, key=lambda x: abs(x[0])),
+      "most influential", max(influence, key=lambda x: abs(x[0]))[1],
+      "below zero", sum(x[2] < 0 for x in influence))
+assert max(influence, key=lambda x: abs(x[0]))[1] == date(2013, 12, 14)
+assert max(influence)[1] == date(2013, 4, 26)
+assert max(single, key=lambda x: abs(x[0]))[1] == date(2013, 3, 8)
+assert all(x[2] < 0 for x in influence)
+```
