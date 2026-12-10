@@ -17093,3 +17093,63 @@ for p in updated:
 assert len(updated) == 5
 assert sum(n.rsplit("/", 1)[0] in updated for n in new) == 4
 ```
+
+## Do version changes find every bundled package that needs a file review?
+
+The npm 11.1.0 archive contains 1,993 regular files under `package/node_modules/`. Assign each to the nearest installed package root so that a nested dependency owns its own files. Across the 209 roots present in both pinned releases, five changed name/version pairs and those same five had changed file inventories. Comparing paths and SHA-256 hashes identifies 18 file paths for review. The five package queues contain 2, 4, 7, 3 and 2 paths respectively in the order printed below. For `spdx-license-ids`, the two are `index.json` and `package.json`; the previous notice-file comparison alone would not have found that data change.
+
+A host with access to both archives can establish the path-level difference locally and delegate just the affected files. A version-only queue happened to pick the right five packages in this upgrade. To test its limit, the replay appends a comment to one unchanged JavaScript file in memory while keeping its manifest intact. The digest comparison flags that package and the version comparison misses it. These checks cover regular file contents and paths; archive modes and links would require separate checks.
+
+Set `NPM_ARCHIVES` to the directory containing the two pinned tarballs.
+
+```python
+import hashlib, json, os, re, tarfile
+from pathlib import Path
+
+def inventory(path, pin):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as archive:
+        files = {m.name: m for m in archive.getmembers()
+                 if m.isfile() and m.name.startswith("package/node_modules/")}
+        roots = {}
+        for name, member in files.items():
+            if re.fullmatch(r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)+package\.json", name):
+                manifest = json.load(archive.extractfile(member))
+                roots[name.rsplit("/", 1)[0]] = (manifest["name"], manifest["version"])
+        bodies = {root: {} for root in roots}
+        unowned = []
+        for name, member in files.items():
+            parent = Path(name).parent
+            while parent.as_posix() not in roots and parent != parent.parent:
+                parent = parent.parent
+            root = parent.as_posix()
+            if root in roots:
+                bodies[root][name[len(root)+1:]] = hashlib.sha256(archive.extractfile(member).read()).digest()
+            else:
+                unowned.append(name)
+        return roots, bodies, unowned
+
+base = Path(os.environ["NPM_ARCHIVES"])
+old, a, unowned_a = inventory(base / "minions-npm-11.0.0.tgz", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new, b, unowned_b = inventory(base / "minions-npm-11.1.0.tgz", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+assert old.keys() == new.keys()
+versions = {p for p in old if old[p] != new[p]}
+changes = {p for p in old if a[p] != b[p]}
+print(len(old), len(versions), len(changes), len(unowned_a), len(unowned_b))
+for p in sorted(changes):
+    paths = sorted(k for k in a[p].keys() | b[p].keys() if a[p].get(k) != b[p].get(k))
+    print(new[p], len(paths), paths[:3])
+assert len(old) == 209 and versions == changes and len(changes) == 5
+assert not unowned_a and not unowned_b
+total = sum(len(rows) for rows in b.values())
+delta = sum(sum(a[p].get(k) != b[p].get(k) for k in a[p].keys() | b[p].keys()) for p in changes)
+print(total, delta)
+assert delta == 18
+# Negative control: append one comment to an otherwise unchanged source file.
+p, k = next((p, k) for p in sorted(old.keys() - changes) for k in sorted(b[p]) if k.endswith(".js"))
+with tarfile.open(base / "minions-npm-11.1.0.tgz") as archive:
+    modified = archive.extractfile(p + "/" + k).read() + b"\n// fixture\n"
+b[p][k] = hashlib.sha256(modified).digest()
+assert old[p] == new[p] and a[p] != b[p]
+print("Control missed by version comparison:", p, k)
+```
