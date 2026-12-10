@@ -24486,6 +24486,93 @@ For a flight-level comparison, ask each worker for the late count, count with a 
 
 Given the three rows above (late count, recorded arrivals and mean daily percentage), one Groq worker ranked both measures correctly, identified both reversed pairs and cited all three rows accurately. It then said carriers with many flights dominate the statistic. Each carrier has its own rate. Within that carrier, a day with twice the recorded arrivals contributes twice the weight to its flight-level rate. Score the ranking and the explanation separately. This trial took two requests, 798 worker input tokens and 1,104 output tokens. [Prompt, answer and review](bench/receipts/carrier-delay-rankings.json)
 
+#### Can airport workers return every flight tied for the longest arrival delay?
+
+For each carrier and date, find the largest recorded arrival delay across the three origin airports and return every source row ID attaining it. Keep negative delays and skip blank arrivals. Of 5,432 carrier-days, 13 have no recorded delay and 84 have multiple winners. Returning one witness from each airport that matches the citywide maximum still loses 73 flight IDs across 69 carrier-days. On November 12, for example, two 9E flights tie at 111 minutes (rows 66244 and 66260); the one-witness merge returns only 66244.
+
+| Worker protocol | Initial reply bytes | Follow-up request + reply bytes | Total bytes |
+| --- | ---: | ---: | ---: |
+| Send the local maximum and a nested list of all tied IDs | 167,794 | 0 | 167,794 |
+| Send maximum, first ID and count; request remaining winning IDs | 165,949 | 828 + 614 | 167,391 |
+| Send one flat array with maximum followed by all tied IDs | 143,991 | 0 | 143,991 |
+
+All three recovered the full-scan result on every carrier-day. The count-based protocol saved 403 bytes over the nested format and required 69 follow-ups. Flattening the initial reply saved 23,803 bytes over the nested format in one round. For an airport with scheduled flights and no recorded delay, the nested reply is `[null,[]]` and the other two are `[]`. The coordinator already knows the airport and carrier-day for each exchange. Totals cover compact JSON bodies with a final LF, including the `"remaining"` requests on the same task. Initial dispatch, routing identifiers, model tokens and latency are outside the measurement.
+
+Replay with the pinned flights CSV path in `sys.argv[1]`:
+
+```python
+import csv, hashlib, json, sys
+from collections import defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+shards = defaultdict(dict)
+truth = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        key = (row["carrier"], int(row["month"]), int(row["day"]))
+        workers = shards[key]
+        local = workers.setdefault(row["origin"], [])
+        if row["arr_delay"] != "":
+            entry = (int(row["arr_delay"]), int(row["rownames"]))
+            local.append(entry)
+            truth[key].append(entry)
+
+def packet(value):
+    body = (json.dumps(value, separators=(",", ":")) + "\n").encode()
+    return json.loads(body), len(body)
+
+totals = defaultdict(int)
+example = None
+for key, workers in sorted(shards.items()):
+    expected = truth[key]
+    target = max((v for v, _ in expected), default=None)
+    winners = sorted(i for v, i in expected if v == target)
+    complete, flat, summaries, tails = {}, {}, {}, {}
+    for airport, entries in workers.items():
+        peak = max((v for v, _ in entries), default=None)
+        ids = sorted(i for v, i in entries if v == peak)
+        complete[airport], cost = packet([peak, ids])
+        totals["eager"] += cost
+        flat[airport], cost = packet([peak, *ids] if ids else [])
+        totals["flat"] += cost
+        summaries[airport], cost = packet([peak, ids[0], len(ids)] if ids else [])
+        totals["summary"] += cost
+        tails[airport] = ids[1:]
+    highest = max((r[0] for r in summaries.values() if r), default=None)
+    best = [a for a, r in summaries.items() if r and r[0] == highest]
+    eager_peak = max((v for v, _ in complete.values() if v is not None), default=None)
+    eager_ids = sorted(i for v, ids in complete.values() if v == eager_peak for i in ids)
+    flat_peak = max((r[0] for r in flat.values() if r), default=None)
+    flat_ids = sorted(i for r in flat.values() if r and r[0] == flat_peak for i in r[1:])
+    assert flat_peak == target and flat_ids == winners
+    found = [summaries[a][1] for a in best]
+    if sorted(found) != winners:
+        totals["incomplete"] += 1
+        totals["missed"] += len(winners) - len(found)
+        if example is None:
+            example = (key, target, winners, sorted(found))
+    for airport in best:
+        if summaries[airport][2] > 1:
+            request, cost = packet("remaining")
+            totals["requests"] += cost
+            assert request == "remaining"
+            reply, cost = packet(tails[airport])
+            totals["tails"] += cost
+            totals["followups"] += 1
+            assert len(reply) == summaries[airport][2] - 1
+            found.extend(reply)
+    assert highest == eager_peak == target and sorted(found) == eager_ids == winners
+    totals["empty"] += not winners
+    totals["tied"] += len(winners) > 1
+    totals["cross"] += len(best) > 1
+assert len(shards) == 5432 and (totals["empty"], totals["tied"], totals["cross"]) == (13, 84, 15)
+assert (totals["incomplete"], totals["missed"], totals["followups"]) == (69, 73, 69)
+assert [totals[k] for k in ("eager","summary","requests","tails","flat")] == [167794,165949,828,614,143991]
+print(len(shards), dict(sorted(totals.items())), example)
+```
+
 #### Does the carrier ranking change for hour-long delays?
 
 Among the same 327,346 recorded arrival delays, 80,100 reached 15 minutes and 28,317 reached 60 minutes. Raising the threshold reversed 18 of 120 carrier pairs. For example, B6 had a higher 15-minute rate than 9E (14,567/54,049 versus 4,422/17,294), while 9E had a higher 60-minute rate (1,858/17,294 versus 5,064/54,049). Both comparisons use the same flights for each carrier.
