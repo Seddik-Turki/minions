@@ -52114,6 +52114,87 @@ On the separate 12-question held-out fixture at `3ce7944`, a [second title-selec
 
 Reading the three off-label selections changed the interpretation of that score. For the Git question, [the alternative rename study](#compare-rename-thresholds-on-two-git-releases) directly addresses how much to trust a count. The same path pair scored R095 at 95% similarity and appeared as an addition and deletion at 96%. Its exact-match example also shows that identical content can admit several prior paths. For the scheduler question, [the selected clock-change study](#reviewing-recurring-jobs-at-clock-changes) explains repeated or missing local times but supplies no before/after comparison of timezone data versions. For the French-string question, [the compiler study](#checking-whether-the-compiler-can-use-a-translation) shows how to check for missing or stale runtime keys. A matching key with identical visible text still leaves the actual lookup path to verify. This retrospective reading identifies one directly useful alternative and two partial ones. The frozen exact-URI score remains nine of 12. No end-user answers were generated or graded in this check.
 
+### How much of a Python documentation citation must a worker return?
+
+A coordinator with an anchor index for the pinned Python 3.12.0 HTML ZIP can reconstruct the page for 16,888 distinct linked destinations from the fragment alone. For another 4,749 destinations, adding just the HTML filename resolves the ambiguity. The directory still matters for 76 destinations, accounting for 339 link occurrences. One destination is missing and must retain its original page and fragment for diagnosis.
+
+| Smallest sufficient coordinate among the three forms tested | Distinct linked destinations | Link occurrences |
+| --- | ---: | ---: |
+| Fragment | 16,888 | 99,008 |
+| Filename and fragment | 4,749 | 17,013 |
+| Archive-relative path and fragment | 76 | 339 |
+| Unmatched target | 1 | 1 |
+
+For a handoff about *where a link lands*, checking whether an anchor exists anywhere in the archive answers only part of the question. Resolve the candidate page against the shared index before shortening a citation. These counts assume the coordinator already holds the index and identify a page, without selecting among repeated anchor elements on that page.
+
+Run this independent standard-library replay with the pinned HTML ZIP as the argument.
+
+```python
+import hashlib, posixpath, sys
+from collections import Counter, defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.anchors = set()
+        self.hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get("id"):
+            self.anchors.add(attrs["id"])
+        if tag == "a" and attrs.get("name"):
+            self.anchors.add(attrs["name"])
+        if tag == "a" and attrs.get("href"):
+            self.hrefs.append(attrs["href"])
+        assert tag != "base" or "href" not in attrs
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+owners = defaultdict(set)
+tickets = Counter()
+with ZipFile(archive) as z:
+    pages = {p for p in z.namelist() if p.endswith(".html")}
+    for path in sorted(pages):
+        page = Page()
+        page.feed(z.read(path).decode("utf-8"))
+        page.close()
+        for anchor in page.anchors:
+            owners[anchor].add(path)
+        for href in page.hrefs:
+            u = urlsplit(href)
+            if u.fragment and not (u.scheme or u.netloc or u.path.startswith("/")):
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(path),unquote(u.path))) if u.path else path
+                if target in pages:
+                    tickets[target, unquote(u.fragment)] += 1
+results = defaultdict(Counter)
+example = None
+for (target, fragment), count in tickets.items():
+    candidates = owners[fragment]
+    if target not in candidates:
+        label = "missing"
+    elif len(candidates) == 1:
+        label = "fragment sufficient"
+    elif sum(posixpath.basename(p) == posixpath.basename(target) for p in candidates) == 1:
+        label = "basename sufficient"
+    else:
+        label = "needs directory"
+        if example is None:
+            example = (target, fragment, sorted(p for p in candidates if posixpath.basename(p) == posixpath.basename(target)))
+    results[label]["tickets"] += 1
+    results[label]["links"] += count
+print(dict(results))
+assert len(pages) == 515 and len(tickets) == 21714
+assert {k:(v["tickets"], v["links"]) for k,v in results.items()} == {
+    "fragment sufficient":(16888, 99008), "basename sufficient":(4749, 17013),
+    "needs directory":(76, 339), "missing":(1, 1)}
+print(example)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
