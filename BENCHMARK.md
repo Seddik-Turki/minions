@@ -61537,6 +61537,67 @@ assert groups[True,False] == [("26.0","26.1",True)]
 assert sum(same for upgrades in groups.values() for _,_,same in upgrades) == 17
 ```
 
+#### Which invocation exposes the pip wrapper's changed condition?
+
+A source change in `pip/__main__.py` establishes that a guard changed. To identify a useful reproduction, we took the actual guard expressions from the digest-checked pip 26.0 and 26.1 wheels and evaluated both in the same synthetic Python entry point. On Windows with CPython 3.12.16, just one of six invocation modes selected a different branch.
+
+| Invocation | 26.0 condition | 26.1 condition |
+| --- | --- | --- |
+| Run the package's `__main__.py` as a file | False | True |
+| Run the package with `-m` | False | False |
+| Run a top-level module with `-m` | True | True |
+| Run a directory containing `__main__.py` | True | True |
+| Run the ZIP application | True | True |
+| Run the package directory inside the ZIP | True | True |
+
+In the file invocation, both `__package__` and `__spec__` were `None`. The older guard compares the first value with an empty string. The newer guard takes the branch when the second value is absent. A worker assigned to test only the usual package invocation with `-m` would miss this difference. These results describe branch selection in the probe. They do not establish a failure or success of a pip installation.
+
+Run from the package root with the directory of pinned pip wheels. The replay creates temporary fixtures and starts a fresh interpreter for each invocation.
+
+```python
+import ast, json, runpy, subprocess, sys, tempfile, zipfile
+from pathlib import Path
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+expressions = []
+for version in ("26.0", "26.1"):
+    wheel = survey["pinned_wheel"](Path(sys.argv[1]), version)
+    with zipfile.ZipFile(wheel) as archive:
+        module = ast.parse(archive.read("pip/__main__.py"))
+    guards = [node for node in module.body if isinstance(node, ast.If)
+              and any(isinstance(call, ast.Call) and ast.unparse(call.func) == "sys.path.insert"
+                      for child in node.body for call in ast.walk(child))]
+    guard, = guards
+    expressions.append(ast.unparse(guard.test))
+assert expressions == ["__package__ == ''", "not __spec__ or __spec__.parent == ''"]
+probe = ("import json\nprint(json.dumps([__package__, "
+         "None if __spec__ is None else __spec__.parent, "
+         + ", ".join(expressions) + "]))\n")
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    package = root / "probe_pkg"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf8")
+    (package / "__main__.py").write_text(probe, encoding="utf8")
+    (root / "single.py").write_text(probe, encoding="utf8")
+    with zipfile.ZipFile(root / "probe.pyz", "w") as archive:
+        archive.writestr("__main__.py", probe)
+        archive.writestr("probe_pkg/__main__.py", probe)
+    cases = [
+        ("script file", ["probe_pkg/__main__.py"]),
+        ("package module", ["-m", "probe_pkg"]),
+        ("top-level module", ["-m", "single"]),
+        ("directory", ["probe_pkg"]),
+        ("zip application", ["probe.pyz"]),
+        ("directory inside ZIP", ["probe.pyz/probe_pkg"]),
+    ]
+    expected = [(False, True), (False, False)] + [(True, True)] * 4
+    for (label, args), pair in zip(cases, expected, strict=True):
+        result = subprocess.check_output([sys.executable, "-E", "-S", *args], cwd=root)
+        values = json.loads(result)
+        assert tuple(values[-2:]) == pair
+        print(label, values)
+```
+
 ## Was the first scheduled flight at each airport at least 15 minutes late?
 
 A punctuality reviewer asks about the flight with the earliest scheduled departure on each airport-day. On the pinned 2013 NYC flights CSV, 158 of 1,095 airport-days had several flights at that minute. A handoff containing one arbitrary first row can give opposite verdicts even when all delays are present. At EWR on February 3, rows 112914, 112915 and 112934 all had a scheduled departure of 06:00. Their departure delays were −3, +2 and +28 minutes.
