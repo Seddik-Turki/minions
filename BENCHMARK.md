@@ -9667,6 +9667,60 @@ print(missing_pairs, len(affected), example)
 assert (total, len(ratios), missing_pairs, len(affected)) == (25, 24, 13, 6)
 ```
 
+### What does it cost to cover output-heavy worker attempts in the shortlist?
+
+Hold the upper bound at ten input tokens per output token. Lowering the other bound from one to the smallest ratio in the saved attempts adds seven provider rows across six model keys. One flat JSON reply per model key costs 89 additional tokens across the entire catalog and retains every cheapest provider at all 24 observed ratios.
+
+| Lower input/output ratio | Provider rows | Keys with extra rows | Reply tokens | Observed ratio/model comparisons missing a cheapest provider |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 2,373 | 0 | 40,406 | 13 |
+| 964/2535 | 2,380 | 6 | 40,495 | 0 |
+| 0 | 2,419 | 31 | 40,961 | 0 |
+
+The middle row uses the observed minimum after seeing all the receipts. When the monthly sample certification receipt is held out, the other files give a minimum of 522/703. That bound misses a cheapest provider in two comparisons on the held-out file. Removing any other single file leaves the original minimum in place. The zero lower bound costs 555 extra reply tokens over the default and covers the full output-heavy part of the range by construction. All three rows still assume a maximum ratio of ten and use only advertised base rates.
+
+Append this block to the saved worker token mix replay. The tokenizer counts compact JSON plus a final LF separately for each model key.
+
+```python
+traffic = []
+normal_count = {}
+for label, low in [('default', Fraction(1)), ('observed', min(ratios)), ('zero', Fraction(0))]:
+    count = changes = misses = 0
+    for key, entries in sorted(rates.items()):
+        if len(entries) < 2:
+            continue
+        chosen, _ = shortlist(entries, low, Fraction(10))
+        flat = [[p, str(i), str(o)] for p, i, o in sorted(entries) if p in chosen]
+        traffic.append([label, [key, flat]])
+        count += len(flat)
+        if label == 'default':
+            normal_count[key] = len(flat)
+        changes += len(flat) > normal_count[key]
+        rows = [(p, Fraction(i), Fraction(o)) for p, i, o in entries]
+        misses += sum(bool(winners(rows, r) - chosen.keys()) for r in ratios)
+    print(label, count, changes, misses)
+counter = r"""const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = {};
+for (const [name, body] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  totals[name] = (totals[name] ?? 0) + enc.encode(JSON.stringify(body) + '\n').length;
+}
+console.log(totals);"""
+subprocess.run(['node', '-e', counter], input=json.dumps(traffic), text=True, check=True)
+for path in sorted({row[1] for row in observed}):
+    held = [row[0] for row in observed if row[1] == path]
+    bound = min(row[0] for row in observed if row[1] != path)
+    if min(held) < bound:
+        failures = 0
+        for entries in rates.values():
+            if len(entries) < 2:
+                continue
+            keep, _ = shortlist(entries, bound, Fraction(10))
+            rows = [(p, Fraction(i), Fraction(o)) for p, i, o in entries]
+            failures += sum(bool(winners(rows, r) - keep.keys()) for r in held)
+        print(path, str(bound), failures)
+```
+
 ### Does the exact API URL identify a model's catalog price?
 
 In the pinned Models.dev catalog, 79 of 7,462 distinct (API hostname, model key) pairs had tool-capable listings from multiple provider IDs with readable base prices. In 37 pairs one listing had zero input and output prices while another had a positive price. Reusing a zero-price decision across each of those groups would misclassify 37 positive-price listings.
