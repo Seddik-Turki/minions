@@ -9489,6 +9489,74 @@ for name, digest in sorted(pins.items()):
 print(dict(totals), example)
 ```
 
+#### When does a function name identify a repeated return statement?
+
+A worker reviewing a pinned pip wheel can send its enclosing function name along with the exact indented line and member path. All 6,105 physical `return None` hits in the preceding study parse as Python return statements. Of the 4,487 ambiguous occurrences, a bare function name identifies 2,382 uniquely. Including the names of enclosing classes and functions raises that to 2,600. The comparison uses lexical names from the syntax tree, so repeated definitions with the same name remain candidates.
+
+The function path is especially helpful as a follow-up when the excerpt already contains both neighboring lines. Of the 362 occurrences still ambiguous with that excerpt, the path identifies **336**, leaving only **26** that require another clue. A coordinator can check uniqueness in the pinned file before asking the worker for a line number. These counts measure identification within a release; they do not establish that the same function path denotes the same code in a later wheel.
+
+Run with Python 3.12 and the directory of pinned wheels. The replay parses each distinct source body once and counts its occurrences separately in each release.
+
+```python
+import ast, hashlib, runpy, sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+def classify(source):
+    lines = source.replace(b"\r\n", b"\n").split(b"\n")
+    if lines[-1] == b"":
+        lines.pop()
+    hits = {i for i, line in enumerate(lines, 1) if line.strip() == b"return None"}
+    scopes = {}
+    def visit(node, path):
+        if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            path = (*path, node.name)
+        if isinstance(node, ast.Return) and node.lineno in hits:
+            scopes[node.lineno] = path
+        for child in ast.iter_child_nodes(node):
+            visit(child, path)
+    visit(ast.parse(source), ())
+    bare, short, qualified = Counter(), Counter(), Counter()
+    for i, path in scopes.items():
+        line = lines[i-1]
+        bare[line] += 1
+        short[line, path[-1]] += 1
+        qualified[line, path] += 1
+    result = Counter(textOnly=len(hits)-len(scopes), statements=len(scopes))
+    for i, path in scopes.items():
+        line = lines[i-1]
+        if bare[line] > 1:
+            result["repeated"] += 1
+            result["uniqueShort"] += short[line, path[-1]] == 1
+            result["uniqueQualified"] += qualified[line, path] == 1
+            same = [j for j in scopes if lines[j-1] == line]
+            candidates = [j for j in same
+                          if (i == 1 or (j > 1 and lines[j-2] == lines[i-2]))
+                          and (i == len(lines) or (j < len(lines) and lines[j] == lines[i]))]
+            if len(candidates) > 1:
+                result["repeatedWithNeighbors"] += 1
+                result["resolvedByAddingScope"] += sum(scopes[j] == path for j in candidates) == 1
+    return result
+
+cache, counts = {}, Counter()
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+for name, digest in sorted(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == digest
+    with ZipFile(wheel) as archive:
+        for member in archive.namelist():
+            if member.startswith("pip/") and member.endswith(".py"):
+                source = archive.read(member)
+                if b"return None" not in source:
+                    continue
+                key = hashlib.sha256(source).digest()
+                if key not in cache:
+                    cache[key] = classify(source)
+                counts.update(cache[key])
+print(dict(counts))
+```
+
 #### How often does a removed wheel member have several byte-identical destinations?
 
 A release reviewer can delegate a candidate path for inspection when a member disappears. Across 26 adjacent pairs of the 27 pinned pip wheels, 535 member paths disappeared from one release to the next. For 384, no newly added path had the same uncompressed payload. For 123 there was one candidate, for 25 there were two, for one there were three, and for two there were four. The 151 removed paths with a match generated 184 possible source-destination pairs. These counts cover the entire wheel, including versioned distribution metadata. Each removal counts once per transition.
