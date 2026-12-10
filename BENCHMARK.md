@@ -46618,6 +46618,7 @@ Continue the preceding replay with this block.
 ```python
 from zipfile import ZipFile
 
+workloads = []
 cache = {}
 total_slots = shared_reads = checked = stale = 0
 individual_bytes = shared_bytes = 0
@@ -46626,11 +46627,13 @@ for wheel in wheels:
     assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[wheel]
     inventory, reverse = planner["snapshot"](path, "pip", parsed, named_submodules=True)
     edges = planner["forward_edges"](reverse)
+    jobs = {}
     hits = []
     for member, digest in inventory.items():
         current = planner["dependency_report"](member, edges, inventory, True)
         previous = cache.get((member, digest))
         if previous is not None:
+            jobs[member] = set(current)
             hits.append((previous, current))
         cache[member, digest] = current
 
@@ -46641,6 +46644,7 @@ for wheel in wheels:
         shared_bytes += sum(sizes.values())
         individual_bytes += sum(sizes[name] for _, current in hits for name in current)
         shared = {name: hashlib.sha256(archive.read(name)).hexdigest() for name in targets}
+    workloads.append((jobs, sizes))
     for previous, current in hits:
         restored = {name: shared[name] for name in current}
         assert restored == current
@@ -46651,6 +46655,53 @@ for wheel in wheels:
 print(checked, stale, total_slots, shared_reads, individual_bytes, shared_bytes)
 assert (checked, stale, total_slots, shared_reads) == (7620, 812, 63227, 4563)
 assert (individual_bytes, shared_bytes) == (805493092, 63471556)
+```
+
+### Can four reviewers avoid duplicate hashing with separate caches?
+
+Across the 26 upgrades with cached reports, four equal-count shares of alphabetically sorted importer paths required 82,189,647 bytes of dependency hashing. Keeping the same number of reports per worker and assigning reviews by overlapping dependencies reduced that to **63,471,556 bytes**, exactly the byte total achieved by one shared cache. The busiest worker also hashed fewer bytes in 25 upgrades and the same bytes in one. Summing the busiest worker's load separately for each upgrade gives 32,941,265 bytes for alphabetical assignment and 19,696,044 bytes for overlap-based assignment.
+
+The coordinator needs the target paths and their uncompressed sizes before assigning the work. It visits reports in descending order of dependency bytes, breaking ties by importer path. Among workers with a free slot it picks the one that needs the fewest additional bytes, breaking ties by resulting byte load and then worker number. Each worker caches its own target digests for the current wheel. The shared-cache total is a lower bound on aggregate bytes under these assumptions. The heuristic reached that bound on these wheels; the replay makes no optimality claim for the busiest worker or for other packages. These figures exclude graph construction, scheduling and communication.
+
+Continue the shared-digest replay with this block.
+
+```python
+from itertools import accumulate
+
+def assign(jobs, sizes, affinity):
+    ordered = sorted(jobs)
+    base, extra = divmod(len(ordered), 4)
+    caps = [base + (i < extra) for i in range(4)]
+    used = [set() for _ in caps]
+    loads = [0] * 4
+    groups = [[] for _ in caps]
+    weight = lambda paths: sum(sizes[p] for p in paths)
+    if affinity:
+        ordered.sort(key=lambda name: -weight(jobs[name]))
+    ends = list(accumulate(caps))
+    for pos, name in enumerate(ordered):
+        choices = [w for w in range(4) if len(groups[w]) < caps[w]]
+        costs = {w: weight(jobs[name] - used[w]) for w in choices}
+        if affinity:
+            worker = min(choices, key=lambda w: (costs[w], loads[w] + costs[w], w))
+        else:
+            worker = next(w for w in choices if pos < ends[w])
+        loads[worker] += costs[worker]
+        used[worker].update(jobs[name])
+        groups[worker].append(name)
+    assert sorted(n for group in groups for n in group) == sorted(jobs)
+    assert list(map(len, groups)) == caps
+    assert loads == [weight(set().union(*(jobs[n] for n in group))) for group in groups]
+    return sum(loads), max(loads)
+
+pairs = [(assign(j, s, False), assign(j, s, True)) for j, s in workloads if j]
+assert len(pairs) == 26
+assert sum(a[0] for a, b in pairs) == 82189647
+assert sum(b[0] for a, b in pairs) == shared_bytes == 63471556
+assert sum(a[1] for a, b in pairs) == 32941265
+assert sum(b[1] for a, b in pairs) == 19696044
+assert sum(b[1] < a[1] for a, b in pairs) == 25
+assert all(b[1] <= a[1] for a, b in pairs)
 ```
 
 ### Which release will the installer select for a Python target?
