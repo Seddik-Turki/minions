@@ -62347,6 +62347,64 @@ assert (len(tickets),len(bodies),len(literal.encode()),len(indexed.encode())) ==
 assert list(map(int,result.stdout.split())) == [27557,14823]
 ```
 
+### Can two 8,000-token workers split the npm manual review?
+
+No contiguous split fits an 8,000-token **packet-body** budget per worker. Testing all 42 cuts of the 43-ticket queue, the smallest peak is 13,038 tokens after ticket 26 (12,436 on the first worker). Cutting after ticket 21 or 22 gives peaks of 13,144 and 13,123. These assignments split repeated sections across workers, who each need their own text table.
+
+Grouping tickets by identical **before-and-after text** gives 26 groups. Price each group as a standalone indexed packet, assign groups in descending cost order to the worker with the lower sum, then encode the two actual packets. They use 7,416 and 7,412 tokens: 14,828 in total, five more than the single indexed packet. Each ticket retains its file, heading and occurrence. The replay decodes both assignments and checks full roster coverage. This demonstrates a feasible noncontiguous plan; only the contiguous search is exhaustive. Prompt framing and response space need a separate allowance.
+
+Continue the preceding packet replay with the same tokenizer.
+
+```python
+def local_packet(rows):
+    texts, refs, jobs = [], {}, []
+    for row in rows:
+        job = row[:3]
+        for body in row[3:]:
+            if body is None:
+                job.append(None)
+                continue
+            if body not in refs:
+                refs[body] = len(texts)
+                texts.append(body)
+            job.append(refs[body])
+        jobs.append(job)
+    wire = packet([texts,jobs])
+    table, assignments = json.loads(wire)
+    assert [r[:3]+[None if i is None else table[i] for i in r[3:]] for r in assignments] == rows
+    return wire
+
+def costs(packets):
+    run = subprocess.run(["node","-e",counter],input=json.dumps(packets).encode(),
+                         capture_output=True,check=True)
+    return list(map(int,run.stdout.split()))
+
+inputs = []
+for cut in range(1,len(tickets)):
+    inputs.extend((local_packet(tickets[:cut]),local_packet(tickets[cut:])))
+sizes = costs(inputs)
+options = [(i+1,a,b) for i,(a,b) in enumerate(zip(sizes[::2],sizes[1::2],strict=True))]
+best = min(options,key=lambda v:(max(v[1:]),sum(v[1:]),v[0]))
+cheapest = min(options,key=lambda v:(sum(v[1:]),max(v[1:]),v[0]))
+print(best,cheapest,options[20:22])
+print(tickets[best[0]-1][:3], tickets[best[0]][:3])
+from collections import defaultdict
+groups = defaultdict(list)
+for i,row in enumerate(tickets):
+    groups[tuple(row[3:])].append(i)
+units = list(groups.values())
+weights = costs([local_packet([tickets[i] for i in g]) for g in units])
+workers, loads = [[],[]], [0,0]
+for g,weight in sorted(zip(units,weights),key=lambda x:(-x[1],x[0][0])):
+    worker = loads.index(min(loads))
+    workers[worker].extend(g)
+    loads[worker] += weight
+assert sorted(workers[0]+workers[1]) == list(range(len(tickets)))
+measured = costs([local_packet([tickets[i] for i in sorted(ids)]) for ids in workers])
+print(len(groups), measured)
+assert best == (26,12436,13038) and measured == [7416,7412]
+```
+
 ### Can a worker stop at unchanged command launchers when reviewing a release?
 
 A scan of all 17 installed command entries in npm 11.1.0 found changed files below two unchanged launchers, `npm` and `npx`. Both reference the same unchanged `lib/cli.js`, which loads the changed `lib/cli/validate-engines.js`. That file in turn references the changed root `package.json`. The coordinator can assign those two files once and attach the results to both command reviews.
