@@ -82198,3 +82198,100 @@ print(counts)
 assert (len(transfers), len(groups), len(mixed), errors) == (7975, 156, 69, 2061)
 assert counts == {True: 26, False: 516, None: 1945}
 ```
+
+#### Can a worker reuse the return direction's transfer verdict?
+
+Keep the same 2,487 trip-unrestricted type-2 MBTA transfer records as above, keyed by ordered stop IDs. There are 1,243 stop pairs with records in both directions and one with a record in only one direction. Among the two-way pairs, 503 publish the same minimum transfer time and 740 publish different times. For a 120-second cutoff only 46 disagree on the Boolean verdict. For example, `11531` to `70006` takes a published minimum of 101 seconds and the return direction takes 151. An absent reverse record supplies no minimum in this lookup.
+
+A worker can exploit the agreement without guessing a return time. Both parties need the same directed roster, stop-ID sort order and cutoff. Send one bit per unordered stop pair for its lexicographically first available direction (156 bytes), then the positive gaps between indices whose reverse verdict differs (47 bytes, unsigned base-128 varints, initial index -1). The coordinator derives the bitmap boundary from its roster. The 203 raw bytes reproduce every directed Boolean verdict, compared with 311 bytes for a bit per directed record. This excludes roster exchange and transport encoding. The reply answers this cutoff only.
+
+Pass the pinned MBTA schedule ZIP as the first argument.
+
+```python
+import csv
+import hashlib
+import io
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+feed = Path(sys.argv[1])
+assert hashlib.sha256(feed.read_bytes()).hexdigest() == "b863aa41c93c3c3ac7ebf6058c4410bc0001424dda3b93c4f75881ce070332af"
+times = {}
+with ZipFile(feed) as archive, archive.open("transfers.txt") as member:
+    for row in csv.DictReader(io.TextIOWrapper(member, encoding="utf-8-sig", newline="")):
+        if row["transfer_type"] != "2" or row["from_trip_id"] or row["to_trip_id"]:
+            continue
+        key = row["from_stop_id"], row["to_stop_id"]
+        assert key not in times
+        times[key] = int(row["min_transfer_time"])
+counts = Counter()
+crossings = []
+gaps = []
+for (a, b), t in sorted(times.items()):
+    if a == b:
+        counts["self"] += 1
+    elif (b, a) not in times:
+        counts["one direction"] += 1
+    elif a < b:
+        reverse = times[b, a]
+        counts["equal" if t == reverse else "unequal"] += 1
+        gaps.append((abs(t - reverse), a, b, t, reverse))
+        if (t <= 120) != (reverse <= 120):
+            crossings.append((a, b, t, reverse))
+print(counts, len(times), len(crossings), max(gaps), crossings[:1])
+# Both parties hold the exact directed roster and sort IDs as strings.
+roster = sorted({tuple(sorted(pair)) for pair in times})
+def bitmap(flags):
+    data = bytearray((len(flags) + 7) // 8)
+    for i, flag in enumerate(flags):
+        data[i // 8] |= int(flag) << (i % 8)
+    return bytes(data)
+
+primary = []
+flips = []
+for i, (a, b) in enumerate(roster):
+    first = (a, b) if (a, b) in times else (b, a)
+    primary.append(times[first] <= 120)
+    other = first[::-1]
+    if other in times and (times[other] <= 120) != primary[-1]:
+        flips.append(i)
+base = bitmap(primary)
+previous = -1
+deltas = bytearray()
+for i in flips:
+    gap = i - previous
+    while gap >= 128:
+        deltas.append((gap & 127) | 128)
+        gap >>= 7
+    deltas.append(gap)
+    previous = i
+
+def decode(base, deltas, directed):
+    reverse_flips = set()
+    pos = -1
+    gap = shift = 0
+    for byte in deltas:
+        gap |= (byte & 127) << shift
+        if byte >= 128:
+            shift += 7
+            continue
+        pos += gap
+        reverse_flips.add(pos)
+        gap = shift = 0
+    assert shift == 0
+    answers = {}
+    for i, (a, b) in enumerate(sorted({tuple(sorted(p)) for p in directed})):
+        first = (a, b) if (a, b) in directed else (b, a)
+        value = bool(base[i // 8] & (1 << (i % 8)))
+        answers[first] = value
+        if first[::-1] in directed and first != first[::-1]:
+            answers[first[::-1]] = value ^ (i in reverse_flips)
+    return answers
+
+assert decode(base, bytes(deltas), set(times)) == {p: t <= 120 for p, t in times.items()}
+print(len(base), len(deltas), len(bitmap([t <= 120 for t in times.values()])))
+assert counts == {"one direction": 1, "equal": 503, "unequal": 740}
+assert (len(crossings), len(base), len(deltas)) == (46, 156, 47)
+```
