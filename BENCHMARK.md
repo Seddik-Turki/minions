@@ -76641,3 +76641,67 @@ python bench/check-percentile-limit.py flights.csv --group origin --group month 
 ```
 
 Each group adds `cutoffBounds.possibleAt` and `certainAt` for the requested whole percentage. The existing fixed-limit fields still describe p95 at the supplied limit. The optional calculation retains the observed integer values per group. With `--absolute`, an otherwise open lower cutoff is zero because every completed absolute value is nonnegative.
+
+### Which airport has the lowest daily 75th-percentile delay despite missing observations?
+
+Give each airport worker its own scheduled flights and ask for the possible and certain 75% cutoffs for each date. Treat these as the lower and upper bounds on its nearest-rank 75th-percentile arrival delay. If an airport's upper bound is strictly below both peers' lower bounds, it must lead alone. If its lower bound is at most both peers' upper bounds, it can lead, allowing ties. This second conclusion uses the fact that the three airport rosters are disjoint and missing delays can vary independently. A null endpoint is open in its indicated direction.
+
+The bounds settle the sole leader on 274 of 365 dates: LaGuardia on 131, JFK on 103 and Newark on 40. On 63 dates two airports could lead, and on 28 all three could. On January 1 JFK's interval was 12–14 minutes, below LaGuardia's 16–17 and Newark's 26–27. On January 2 JFK and LaGuardia both spanned 13–14, ruling out Newark (37–44) while leaving their order open. A coordinator seeking only the daily leader can finish 274 dates from the existing replies. It may need more evidence on the other 91.
+
+Run from the package root with the pinned flights CSV as the first argument. The grouped command simulates the three workers using the same checker. The independent verification fills the missing raw observations first in each candidate's favor and then against it, and ranks the completed rows directly. The finite replacement values are outside the observed range and are used only to verify these comparisons.
+
+```python
+import csv, hashlib, json, subprocess, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+command = [sys.executable, "bench/check-percentile-limit.py", str(source),
+           "--group", "month", "--group", "day", "--group", "origin",
+           "--value", "arr_delay", "--limit", "15", "--cutoff-percent", "75"]
+days = defaultdict(dict)
+for row in json.loads(subprocess.check_output(command))["groups"]:
+    month, day, airport = row["key"]
+    bounds = row["cutoffBounds"]
+    lo, hi = bounds["possibleAt"], bounds["certainAt"]
+    days[int(month), int(day)][airport] = (
+        float("-inf") if lo is None else lo, float("inf") if hi is None else hi)
+
+values = defaultdict(list)
+with source.open(newline="") as stream:
+    for row in csv.DictReader(stream):
+        key = int(row["month"]), int(row["day"]), row["origin"]
+        values[key].append(int(row["arr_delay"]) if row["arr_delay"] else None)
+
+possible_counts, guaranteed, examples = Counter(), Counter(), {}
+for date, airports in sorted(days.items()):
+    assert set(airports) == {"EWR", "JFK", "LGA"}
+    possible = set()
+    for airport, (lo, hi) in airports.items():
+        peers = [b for name, b in airports.items() if name != airport]
+        can_lead = lo <= min(b[1] for b in peers)
+        must_lead_alone = hi < min(b[0] for b in peers)
+        # Independent favorable and unfavorable completions of the original rows.
+        trials = []
+        for favorable in (True, False):
+            ranked = {}
+            for name in airports:
+                raw = values[(*date, name)]
+                fill = -1000000 if (name == airport) == favorable else 1000000
+                assert all(v is None or abs(v) < 1000000 for v in raw)
+                ordered = sorted(fill if v is None else v for v in raw)
+                ranked[name] = ordered[(3 * len(raw) + 3) // 4 - 1]
+            trials.append(ranked[airport] - min(v for n, v in ranked.items() if n != airport))
+        assert can_lead == (trials[0] <= 0)
+        assert must_lead_alone == (trials[1] < 0)
+        if can_lead:
+            possible.add(airport)
+        if must_lead_alone:
+            guaranteed[airport] += 1
+    possible_counts[len(possible)] += 1
+    examples.setdefault(len(possible), (date, airports))
+print(possible_counts, guaranteed, examples)
+assert possible_counts == {1: 274, 2: 63, 3: 28}
+assert guaranteed == {"LGA": 131, "JFK": 103, "EWR": 40}
+```
