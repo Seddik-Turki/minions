@@ -19,6 +19,20 @@ class SavedCitationsTest(unittest.TestCase):
             self.assertEqual([[r["page"], r["id"]] for r in rows], pairs)
             self.assertEqual([r["matches"] for r in rows], [2, 0, 1, 0, 2, None])
 
+    def test_lead_lookup(self):
+        with ZipFile(io.BytesIO(), "w") as archive:
+            archive.writestr("page", '<section id="release"><section id="a"><p>same '
+                             '<i>text</i></p><p>later</p></section></section>'
+                             '<section id="b"><p>same text</p></section>'
+                             '<section id="dup"><p>same text</p></section><i id="dup"></i>')
+            rows = [["page", "old", "same\ntext"], ["page", "old", "same text", "release"],
+                    ["page", "a", "later"], ["gone", "old", "same text"]]
+            actual = check(archive, rows, "", True)
+            self.assertEqual([r["candidateIds"] for r in actual], [["a", "b"], ["a"], [], []])
+            self.assertEqual([r["matches"] for r in actual], [0, 0, 1, None])
+            with self.assertRaisesRegex(ValueError, "empty normalized quote"):
+                check(archive, [["page", "old", "   "]], "", True)
+
     def test_bad_roster_and_ambiguous_page(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)

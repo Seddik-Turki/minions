@@ -48627,6 +48627,8 @@ assert ("id390", ["id399", "id483"]) in groups[2]
 
 ### Which release context distinguishes duplicate changelog quotes?
 
+To locate candidates with the packaged checker, run `python bench/check-saved-html-citations.py MANUAL.zip QUOTES.json --prefix python-3.12.1-docs-html --locate-leads`. Supply rows of `[page, originalID, wholeLeadQuote]` and optionally append a fourth string containing an enclosing section ID. Each output row gives the original ID match count and every qualifying unique candidate ID on that page. The lookup collapses whitespace and uses the first paragraph in the nearest enclosing section. It searches HTML source text, including inline markup text.
+
 For all 76 changed anchors whose saved paragraph matched two new changelog sections, exactly one candidate belonged to the original release. Adding that same release check kept all 630 single-candidate matches too. Across this 3.12.0 to 3.12.1 comparison, the old paragraph plus the enclosing release therefore identified one new anchor for each of the 706 changed changelog leads.
 
 For example, the old `#id390` citation belonged to the Library section of Python 3.7.0 release candidate 1. The paragraph appears under both `#id399` and `#id483` in the new manual. Both are Library sections. Only `#id399` is under the original release; `#id483` belongs to Python 3.6.6 release candidate 1. A worker with access to the old page can recover the enclosing release ID before searching. Without that page, the coordinator needs to retain this context with the quote.
