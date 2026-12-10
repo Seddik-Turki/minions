@@ -9623,6 +9623,47 @@ for name in sorted(pins, key=version):
 print(dict(counts), example)
 ```
 
+#### When a cited file disappears, does a unique wheel-wide match indicate a move?
+
+For the 126 citations whose member path vanished in the next pinned pip release, a search across all packaged `pip/*.py` paths found **31** unique matches for the full three-line excerpt. A search of the prior wheel then showed that **19 of those 31** already had the same excerpt at the destination path. The other 12 matched at a path that previously lacked the excerpt. Seven citations had multiple matches in the new wheel and 88 had none.
+
+For example, pip 20.0 cited line 56 of `pip/_internal/collector.py`. In 20.1, the sole match was line 76 of `pip/_internal/index/collector.py`, a path that already contained the excerpt in 20.0. A different citation, line 226 of `pip/_internal/legacy_resolve.py`, produced a new match at line 230 of `pip/_internal/resolution/legacy/resolver.py`. Both are leads for a reviewer. The prior-release check distinguishes an existing copy from a newly matching location; neither observation alone establishes file history or behavioral equivalence.
+
+Continue the preceding stale-coordinate replay with its `pins`, `version` and `index` definitions. The unit is one old citation per adjacent release pair. The old excerpt must be unique within its cited member; the new match must be unique across all scanned members to qualify as a single lead.
+
+```python
+def locations(members):
+    found = defaultdict(list)
+    for path, (_, excerpts) in members.items():
+        for excerpt, rows in excerpts.items():
+            found[excerpt].extend((path, row) for row in rows)
+    return found
+
+counts = Counter()
+examples = {}
+old = {}
+for name in sorted(pins, key=version):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    new = index(wheel)
+    before, after = locations(old), locations(new)
+    for path in sorted(old.keys()-new.keys()):
+        for excerpt, rows in old[path][1].items():
+            if len(rows) != 1:
+                continue
+            matches = after.get(excerpt, [])
+            if len(matches) == 1:
+                target, line = matches[0]
+                existed = any(p == target for p, _ in before[excerpt])
+                label = "unique old copy" if existed else "unique new location"
+                examples.setdefault(label, (name, path, rows[0], target, line))
+            else:
+                label = "ambiguous" if matches else "absent"
+            counts[label] += 1
+    old = new
+print(dict(counts), examples)
+```
+
 #### How often does a removed wheel member have several byte-identical destinations?
 
 A release reviewer can delegate a candidate path for inspection when a member disappears. Across 26 adjacent pairs of the 27 pinned pip wheels, 535 member paths disappeared from one release to the next. For 384, no newly added path had the same uncompressed payload. For 123 there was one candidate, for 25 there were two, for one there were three, and for two there were four. The 151 removed paths with a match generated 184 possible source-destination pairs. These counts cover the entire wheel, including versioned distribution metadata. Each removal counts once per transition.
