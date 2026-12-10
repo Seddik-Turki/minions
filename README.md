@@ -118,8 +118,4 @@ On a separate 5,000-line log with searchable error records, native search and Mi
 
 ## License
 
-All rights reserved. A license has yet to be selected.
-
-## License
-
 Minions is available under the [MIT License](LICENSE). Third-party code, datasets and fixtures retain their respective licenses.
