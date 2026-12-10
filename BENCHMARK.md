@@ -50555,6 +50555,76 @@ assert (counts["candidates"], counts["top_two_ids"], counts["top_two_incomplete"
 print(dict(sorted(counts.items())), example)
 ```
 
+#### When should six-hour workers send earthquake IDs to the coordinator?
+
+Suppose different workers hold the four six-hour UTC shifts of each network-day. The coordinator knows which shifts have events. With the same depth-error intervals as above, a shift working alone would retain every event whose upper endpoint reaches the shift's largest lower endpoint. Across the catalog those local lists contain 1,843 IDs, of which 473 survive the network-day comparison. For a day with only one occupied shift, both protocols return its candidate IDs immediately.
+
+| Protocol | Initial replies | Follow-up requests | Follow-up replies | Total body bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Send each shift's lower bound and local candidates with upper endpoints | 63,944 | 0 | 0 | 63,944 |
+| Send shift bounds first, then request IDs from possible winning shifts | 30,920 | 4,032 | 6,341 | 41,293 |
+
+Of 414 network-days, 368 had multiple occupied shifts. On those days the coordinator took the greatest reported lower endpoint. It skipped 1,031 shifts whose maximum upper endpoint fell strictly below it and requested IDs from the remaining 407. Both protocols reconstructed all 473 IDs. The second saved 22,651 bytes (35.4%) and added 814 messages to the 1,484 initial replies. Equality must trigger a request because the event could tie. Counts include compact JSON and a final LF per body. The snapshot, group and shift identities are already known to both sides; initial dispatch and transport framing are excluded.
+
+Continue the preceding catalog replay:
+
+```python
+import json
+
+traffic = Counter()
+def send(kind, obj):
+    wire = (json.dumps(obj, separators=(",", ":")) + "\n").encode()
+    traffic[kind, "messages"] += 1
+    traffic[kind, "bytes"] += len(wire)
+    return json.loads(wire)
+
+eligible_groups = multiple = pruned = local_count = final_count = 0
+for key, events in sorted(groups.items()):
+    if any(not e["depth"] or not e["depthError"] for e in events):
+        continue
+    eligible_groups += 1
+    shifts = defaultdict(list)
+    for e in events:
+        center, error = Decimal(e["depth"]), Decimal(e["depthError"])
+        shift = int(e["time"][11:13]) // 6
+        shifts[shift].append((e["id"], center-error, center+error))
+    floor = max(lo for rows in shifts.values() for _, lo, _ in rows)
+    truth = sorted(i for rows in shifts.values() for i, _, hi in rows if hi >= floor)
+    final_count += len(truth)
+    if len(shifts) == 1:
+        rows, = shifts.values()
+        lower = max(lo for _, lo, _ in rows)
+        local_ids = sorted(i for i, _, hi in rows if hi >= lower)
+        local_count += len(local_ids)
+        for kind in ("eager", "summary"):
+            assert send(kind, local_ids) == truth
+        continue
+    multiple += 1
+    packets, summaries = [], {}
+    for shift, rows in shifts.items():
+        lower = max(lo for _, lo, _ in rows)
+        upper = max(hi for _, _, hi in rows)
+        candidates = [[i, str(hi)] for i, _, hi in rows if hi >= lower]
+        local_count += len(candidates)
+        packets.append(send("eager", [str(lower), candidates]))
+        summaries[shift] = send("summary", [str(lower), str(upper)])
+    cutoff = max(Decimal(lo) for lo, _ in packets)
+    eager_ids = sorted(i for _, pairs in packets for i, hi in pairs if Decimal(hi) >= cutoff)
+    cutoff = max(Decimal(lo) for lo, _ in summaries.values())
+    recovered = []
+    for shift, (_, upper) in summaries.items():
+        if Decimal(upper) < cutoff:
+            pruned += 1
+            continue
+        requested = Decimal(send("request", str(cutoff)))
+        recovered.extend(send("reply", [i for i, _, hi in shifts[shift] if hi >= requested]))
+    assert eager_ids == sorted(recovered) == truth
+assert (eligible_groups, multiple, pruned, local_count, final_count) == (414,368,1031,1843,473)
+assert [(traffic[k,"messages"],traffic[k,"bytes"]) for k in ("eager","summary","request","reply")] == [
+    (1484,63944), (1484,30920), (407,4032), (407,6341)]
+print(eligible_groups, multiple, pruned, local_count, final_count, sorted(traffic.items()))
+```
+
 #### Which events must a worker retain if the minimum depth can change?
 
 For the ten magnitude-7-or-greater events in the saved 2024 export, four rows suffice to answer this family of follow-ups: among events at or below a given depth in the earth (depth in km greater than or equal to the cutoff), which IDs tie for the highest magnitude? Run `python bench/replay-usgs-extrema.py --depth-candidates` to print the four rows in descending depth order.
