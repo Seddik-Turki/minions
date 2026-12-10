@@ -80180,3 +80180,89 @@ for body, expected in [(left, 2), (right, 0)]:
     exec(body, state)
     assert state["value"] == expected
 ```
+
+#### How much can monthly pass, fail and unresolved labels prove about the annual target?
+
+At an 80% punctuality target, a coordinator receiving only the monthly schedule sizes and three-way verdicts can settle **one of 16** annual carrier decisions. For 14 carriers, exactly the same monthly reports are compatible with all three annual verdicts. The remaining carrier permits either fail or unresolved. Asking workers to send the two counts (confirmed qualifying and confirmed nonqualifying flights) per carrier-month suffices to reproduce all annual decisions; the schedule gives the remaining unknown count.
+
+| Annual target | Carriers with one possible verdict | Two possible | All three possible |
+| --- | ---: | ---: | ---: |
+| 75% | 1 | 2 | 13 |
+| 80% | 1 | 1 | 14 |
+| 85% | 4 | 4 | 8 |
+| 90% | 13 | 0 | 3 |
+
+For AA at 80%, six months passed, four failed and two were unresolved. The full schedule has 32,729 flights and requires 26,184 qualifying arrivals. Of these flights, 25,943 qualified, 6,004 exceeded 15 minutes and 782 lack a recorded arrival delay. AA's annual decision therefore remains unresolved. The full-schedule verdicts at this cutoff are four pass, ten fail and two unresolved. Rates here use all scheduled rows, with recorded arrival delays of 15 minutes or less qualifying.
+
+The feasible sets are exact for nonempty months and targets above zero through 100%. For monthly requirement T out of N, pass certifies at least T yes and fail certifies at least N−T+1 no. Unresolved permits at most T−1 yes and N−T no. Each monthly maximum yes or maximum no can be attained independently across months. Both monthly minima can also be attained together by assigning every remaining row to unknown. That last construction establishes when the annual verdict can remain unresolved. The replay checks this rule against exhaustive two-month controls as well as the pinned flight CSV.
+
+```python
+import csv, hashlib, sys
+from pathlib import Path
+from collections import Counter, defaultdict
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(lambda: defaultdict(Counter))
+with path.open(encoding="utf-8-sig", newline="") as stream:
+    for row in csv.DictReader(stream):
+        delay = row["arr_delay"]
+        key = "unknown" if not delay else ("yes" if int(delay) <= 15 else "no")
+        groups[row["carrier"]][int(row["month"])][key] += 1
+
+def required(n, pct):
+    return (n*pct + 99)//100
+
+def verdict(n, yes, no, pct):
+    t = required(n,pct)
+    return "pass" if yes >= t else "fail" if no > n-t else "open"
+
+def bounds(n, label, pct):
+    t = required(n,pct)
+    # Min yes, max yes, min no, max no
+    if label == "pass":
+        return t,n,0,n-t
+    if label == "fail":
+        return 0,t-1,n-t+1,n
+    return 0,t-1,0,n-t
+
+def possible(n, boxes, pct):
+    low_y, high_y, low_n, high_n = map(sum, zip(*boxes))
+    t = required(n,pct)
+    return tuple(label for label, feasible in [
+        ("pass",high_y >= t), ("fail",high_n > n-t), ("open",low_y < t and low_n <= n-t)
+    ] if feasible)
+
+for pct in (75,80,85,90):
+    outcomes = Counter()
+    truth = Counter()
+    for carrier, months in sorted(groups.items()):
+        annual = sum(months.values(),Counter())
+        n = annual.total()
+        labels = [verdict(c.total(),c["yes"],c["no"],pct) for c in months.values()]
+        boxes = [bounds(c.total(),label,pct) for c,label in zip(months.values(),labels)]
+        options = possible(n,boxes,pct)
+        actual = verdict(n,annual["yes"],annual["no"],pct)
+        assert actual in options
+        truth[actual] += 1
+        outcomes[options] += 1
+        if pct == 80 and carrier == "AA":
+            print("AA", n, Counter(labels), options, annual)
+    print(pct, outcomes, truth)
+
+from itertools import product
+controls = 0
+for pct in (1, 50, 75, 80, 100):
+    for a,b in product(range(1,6), repeat=2):
+        oracle = defaultdict(set)
+        for y1 in range(a+1):
+            for n1 in range(a-y1+1):
+                for y2 in range(b+1):
+                    for n2 in range(b-y2+1):
+                        labels = verdict(a,y1,n1,pct), verdict(b,y2,n2,pct)
+                        oracle[labels].add(verdict(a+b,y1+y2,n1+n2,pct))
+        for labels, expected in oracle.items():
+            assert set(possible(a+b,[bounds(a,labels[0],pct),bounds(b,labels[1],pct)],pct)) == expected
+            controls += 1
+print("small two-month controls", controls)
+```
