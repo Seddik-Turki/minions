@@ -73308,3 +73308,62 @@ subprocess.run(["node", "-e", counter], input=json.dumps(messages), text=True, c
 
 
 
+
+## How much release-description text does a proofreading worker need?
+
+Across the 27 pinned pip wheels, the UTF-8 description following the METADATA header changed in 15 of 26 upgrades. A coordinator comparing successive releases can skip the 11 identical descriptions. For the 15 revisions, sending both editions with a release label took 82,507 bytes. The proofreading packer with its default two surrounding lines took 25,392 bytes (69.2% fewer). Every decoded packet reconstructed the exact revised description against its previous edition, including line endings.
+
+| Context lines | Changed-description packet bytes | Smaller than sending both editions |
+| ---: | ---: | ---: |
+| 0 | 17,313 | 13/15 |
+| 2 | 25,392 | 13/15 |
+| 5 | 33,846 | 13/15 |
+
+At two lines of context, the upgrades to 23.2 and 23.3 each produced one edit block costing nine bytes more than the full pair. A coordinator that already has both editions can compare the serialized sizes before dispatch. These measurements cover compact UTF-8 JSON bodies with a final LF. They measure transfer size and reconstruction fidelity. How much context a human or model needs for a correct editorial judgment remains an open question.
+
+Run from the package root with the wheel directory as the first Python argument. The release label in this replay is the target pip version.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+import json
+import re
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+packer = runpy.run_path("bench/pack-proofreading-edits.py")
+editions = []
+for name, digest in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert sha256(wheel.read_bytes()).hexdigest() == digest
+    with ZipFile(wheel) as archive:
+        metadata, = [p for p in archive.namelist() if p.endswith(".dist-info/METADATA")]
+        header, body = re.split(rb"\r?\n\r?\n", archive.read(metadata), maxsplit=1)
+        editions.append((name.split("-")[1], body.decode("utf-8")))
+
+for context in (0, 2, 5):
+    changed = full = patches = wins = 0
+    for (_, before), (version, after) in zip(editions, editions[1:]):
+        if before == after:
+            continue
+        changed += 1
+        packet = packer["change_packet"](version, before, after, context)
+        wire = packer["json_bytes"](packet) + b"\n"
+        full_wire = packer["json_bytes"]([version, before, after]) + b"\n"
+        label, edits = json.loads(wire)
+        assert label == version
+        old = before.splitlines(keepends=True)
+        cursor, parts = 0, []
+        for start, stop, prior, replacement in edits:
+            assert cursor <= start <= stop <= len(old)
+            assert "".join(old[start:stop]) == prior
+            parts.extend(["".join(old[cursor:start]), replacement])
+            cursor = stop
+        assert "".join(parts) + "".join(old[cursor:]) == after
+        full += len(full_wire)
+        patches += len(wire)
+        wins += len(wire) < len(full_wire)
+    print(context, changed, full, patches, wins)
+```
