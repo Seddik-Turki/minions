@@ -16545,3 +16545,34 @@ assert Counter((exists, len(hits)) for _, _, _, exists, hits in traces) == {(Tru
 assert len(attributed) == 37
 assert [r[3] for r in attributed if r[1].endswith("#tmp")] == [(82, 15)]
 ```
+
+## Is a missing configuration anchor a rendering problem or a stale option reference?
+
+Before suggesting a replacement for `config#tmp`, compare three sources from the same npm release: literal Markdown links, the configuration reference headings, and the CLI's shipped configuration definitions. In npm 11.1.0, the 155 distinct literal `new Definition` names exactly match the 155 backticked option headings. Across 83 packaged Markdown files, 31 inline links of the tested form refer to 16 distinct configuration names. Thirty occurrences name both a defined option and an existing HTML anchor. The one exception is `configuring-npm/folders.md` line 82: `tmp` occurs in neither inventory.
+
+The actionable handoff is to review the paragraph claiming that a `tmp` option controls temporary storage. Pointing its link at a different existing heading would leave that claim unsupported. This check does not determine where every npm operation writes temporary files or establish a successor option. It checks inline Markdown links with the literal `/using-npm/config#NAME` destination and ASCII option-name characters. It is not a general Markdown parser.
+
+Continue the cross-page fragment replay with the same pinned archive and parsed target pages.
+
+```python
+import re
+from collections import Counter
+with tarfile.open(archive) as tar:
+    definitions = tar.extractfile("package/node_modules/@npmcli/config/lib/definitions/definitions.js").read().decode()
+    md = {m.name: tar.extractfile(m).read().decode()
+          for m in tar if m.name.startswith("package/docs/content/") and m.name.endswith(".md")}
+keys = re.findall(r"new Definition\('([^']+)'", definitions)
+headings = re.findall(r"^#### `([^`]+)`[ \t]*$", md["package/docs/content/using-npm/config.md"], re.M)
+assert len(keys) == len(set(keys)) == len(headings) == len(set(headings))
+assert set(keys) == set(headings)
+refs = [(name, n, hit.group(1)) for name, content in md.items()
+        for n, line in enumerate(content.splitlines(), 1)
+        for hit in re.finditer(r"\]\(/using-npm/config#([A-Za-z0-9_-]+)\)", line)]
+anchors = pages["package/docs/output/using-npm/config.html"].ids
+counts = Counter((key in keys, key in anchors) for _, _, key in refs)
+exceptions = [row for row in refs if row[2] not in keys or row[2] not in anchors]
+print(len(md), len(keys), len(refs), len({row[2] for row in refs}), counts, exceptions)
+assert (len(md), len(keys), len(refs), len({row[2] for row in refs})) == (83, 155, 31, 16)
+assert counts == {(True, True): 30, (False, False): 1}
+assert exceptions == [("package/docs/content/configuring-npm/folders.md", 82, "tmp")]
+```
