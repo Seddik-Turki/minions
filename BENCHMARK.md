@@ -43849,6 +43849,37 @@ for project, old, new in pairs:
         print(project, release, len(covered), sum(map(bool, hits.values())), len(forced))
 ```
 
+### How much storage does the smaller macOS wheel mirror save?
+
+A worker planning a mirror can sum the published archive sizes for its assigned releases. The full 98-file mirror needs 3,973,155,817 bytes. The minimum 68-file mirror needs 3,536,532,998 bytes. Removing 30.6% of the files therefore saves **436,622,819 bytes, or 11.0% of the original archive bytes**. The denominator is one copy of each matching wheel for the ten pinned releases. Filesystem overhead, dependencies and network retries are outside this calculation.
+
+| Releases | Files omitted | Archive bytes saved |
+| --- | ---: | ---: |
+| NumPy 2.2.0 and 2.2.1 | 16 | 96,353,851 |
+| SciPy 1.14.0 and 1.14.1 | 14 | 340,268,968 |
+| TensorFlow, pandas and PyTorch pairs | 0 | 0 |
+
+The coordinator saves more bytes on SciPy despite dropping fewer files. The bundled sizes came from the `urls[].size` fields in PyPI's version-specific release JSON, matched by exact filename against all 297 entries in the pinned roster. Continue the preceding replay with Python 3.10 or later to reproduce each release subtotal offline.
+
+```python
+import json
+
+size_data = Path("bench/fixtures/pypi-patch-wheel-sizes.json").read_bytes()
+assert hashlib.sha256(size_data).hexdigest() == "57878025755d0269944ef94212b1e0bccb10d566c2b600a18bbcdeeded1142e2"
+snapshot = json.loads(size_data)
+assert snapshot["filenameRosterSha256"] == hashlib.sha256(raw).hexdigest()
+sizes = dict(zip(filenames, snapshot["bytes"], strict=True))
+totals = [0, 0]
+for release, (options, forced) in mirrors.items():
+    matching = {name for candidates in options.values() for name in candidates}
+    full = sum(sizes[n] for n in matching)
+    minimum = sum(sizes[n] for n in forced)
+    print(*release, full, minimum, full-minimum)
+    totals[0] += full
+    totals[1] += minimum
+print(*totals, totals[0]-totals[1])
+```
+
 ### Does the smaller mirror preserve the preferred wheel for each target?
 
 A release worker can preserve compatibility and still change the artifact a build fetches. For each of the 397 covered project-release-target combinations above, we ranked wheels by their earliest matching tag in the target's ordered CPython tag list. Every winner was unique in this inventory. Keeping the 68 mandatory files changed the winner in 30 combinations, all on macOS 14. NumPy accounted for eight changes in each release. SciPy accounted for six in 1.14.0 and eight in 1.14.1.
