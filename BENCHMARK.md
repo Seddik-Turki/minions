@@ -46779,6 +46779,57 @@ for budget in (512,1024,4096,16384):
 print(len(day_cost),sum(extra.values()))
 ```
 
+### How many events can a cache export in complete daily batches?
+
+An offline export may require every event for each included date. Under that rule, the initial mixed cache holds 284 IDs but can export only 228 of them across its 162 complete dates. Finishing the cheapest dates maximizes the number of dates. Finishing dates with more events can yield a larger usable export at the same byte budget.
+
+| Extra bytes available | Events on complete dates, cheapest dates first | Maximum events on complete dates | Complete dates in the maximizing plan | Extra bytes used |
+| ---: | ---: | ---: | ---: | ---: |
+| 512 | 261 | 261 | 163 | 13 |
+| 1,024 | 345 | 373 | 164 | 1,001 |
+| 4,096 | 700 | 762 | 168 | 4,088 |
+| 16,384 | 2,122 | 2,209 | 182 | 16,379 |
+
+At 4,096 extra bytes both plans finish 168 dates, but the second makes 62 more events exportable. Each candidate date has one completion cost and one value: the full number of events on that date, including IDs already cached. A zero-or-one knapsack over the 52 unfinished dates gives the maximum. The replay verifies those maxima with a second calculation of minimum bytes per event total and checks each selected date’s decoded IDs. This objective applies when partial dates cannot be used.
+
+Continue the preceding budget replay.
+
+```python
+baseline = set(truth) - set(day_cost)
+base_events = sum(len(truth[d]) for d in baseline)
+days = sorted(day_cost)
+limit = 16384
+values = [0]*(limit+1)
+masks = [0]*(limit+1)
+for i,day in enumerate(days):
+    cost, gain = day_cost[day], len(truth[day])
+    for cap in range(limit,cost-1,-1):
+        candidate = values[cap-cost]+gain
+        if candidate > values[cap]:
+            values[cap] = candidate
+            masks[cap] = masks[cap-cost] | (1<<i)
+# Independent check: least extra bytes for each attainable event total.
+minimum = {0:0}
+for day in days:
+    for n,used in list(minimum.items()):
+        target,expense = n+len(truth[day]),used+day_cost[day]
+        if expense < minimum.get(target,float("inf")):
+            minimum[target] = expense
+for cap in (512,1024,4096,16384):
+    assert values[cap] == max(n for n,used in minimum.items() if used <= cap)
+    selected = {d for i,d in enumerate(days) if masks[cap] & (1<<i)}
+    cheapest = fill(((v,k) for k,v in day_cost.items()), cap)
+    used = sum(day_cost[d] for d in selected)
+    assert used <= cap and sum(len(truth[d]) for d in selected) == values[cap]
+    for day in selected:
+        roster = [[p.isoformat(),len(g[day]),sorted(g[day])] for p,g in sorted(partitions.items()) if day in g]
+        decoded = json.loads(encode(["S",day.isoformat(),roster]))
+        assert {i for _,_,ids in decoded[2] for i in ids} == truth[day]
+    print(cap,base_events+sum(len(truth[d]) for d in cheapest),
+          base_events+values[cap],len(baseline)+len(selected),used)
+print(base_events)
+```
+
 ### Can a worker resume an earthquake update scan from its last timestamp?
 
 In the 6,397-row snapshot, 903 update timestamps belong to several records. The largest group contains 33. If a worker sorts by update time and event ID, returns a capped page, then requests only timestamps strictly later than its last row, any remaining IDs at that timestamp disappear from the handoff.
