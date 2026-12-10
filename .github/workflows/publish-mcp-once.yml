@@ -17,7 +17,7 @@ jobs:
     steps:
       - name: Publish the verified GitHub bundle
         env:
-          SERVER_JSON: "{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"io.github.seddik-turki/minions\",\"title\":\"Minions\",\"description\":\"Delegate focused reading tasks to configured free hosted or local workers.\",\"version\":\"0.3.0\",\"repository\":{\"url\":\"https://github.com/Seddik-Turki/minions\",\"source\":\"github\"},\"packages\":[{\"registryType\":\"mcpb\",\"identifier\":\"https://github.com/Seddik-Turki/minions/releases/download/mcp-v0.3.0/minions-0.3.0.mcpb\",\"fileSha256\":\"6c395fb7655152a19a502333d06c3cf8fca2150706b2c5f15687a4d114185df3\",\"transport\":{\"type\":\"stdio\"}}]}"
+          SERVER_JSON: "{\"$schema\":\"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json\",\"name\":\"io.github.Seddik-Turki/minions\",\"title\":\"Minions\",\"description\":\"Delegate focused reading tasks to configured free hosted or local workers.\",\"version\":\"0.3.0\",\"repository\":{\"url\":\"https://github.com/Seddik-Turki/minions\",\"source\":\"github\"},\"packages\":[{\"registryType\":\"mcpb\",\"identifier\":\"https://github.com/Seddik-Turki/minions/releases/download/mcp-v0.3.0/minions-0.3.0.mcpb\",\"fileSha256\":\"6c395fb7655152a19a502333d06c3cf8fca2150706b2c5f15687a4d114185df3\",\"transport\":{\"type\":\"stdio\"}}]}"
         run: |
           python3 - <<'PY'
           import json
