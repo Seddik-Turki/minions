@@ -73928,3 +73928,59 @@ for rows in days.values():
     assert outcomes["worker-stop"] == (outcomes["shrink"][0], outcomes["fixed"][1])
 print(cost)
 ```
+
+## When is it worth sending the worker both stopping thresholds?
+
+In the preceding eight-flight replay, always sending the thresholds saves 14,836 reply tokens but adds 17,784 request tokens. The combined bodies grow by 2,948 tokens. A coordinator can decide when to include the thresholds using only the outstanding yes and no counts and the size of the next batch. If the smaller count is at least the batch length, no result can settle the verdict **before** its final row. Sending only the ordered IDs in that case preserved the early-stopping replies and reduced the combined bodies to 251,219 tokens, 8,782 below the fixed-batch baseline.
+
+| Policy | Rounds | Request tokens | Reply tokens | Combined |
+| --- | ---: | ---: | ---: | ---: |
+| Always finish the batch | 2,964 | 73,710 | 186,291 | 260,001 |
+| Always send thresholds | 2,964 | 91,494 | 171,455 | 262,949 |
+| Send thresholds only when an early stop is possible | 2,964 | 79,764 | 171,455 | 251,219 |
+
+Each request is either an array of string IDs or `[yesNeeded,noNeeded,ids]`. The worker already knows the two cutoffs, holds the original measurements, and returns an ordered prefix with the ID and arrival delay for each checked flight. A row whose arrival qualifies also carries its departure delay. All three policies reproduced the complete-data verdict on every airport-day. Costs cover each compact JSON body plus LF tokenized separately. They exclude system prompts, framing, tool reads and billing. Continue the held-out flight replay with its `days` mapping and pass the installed js-tiktoken 1.0.21 package directory as the second argument after the CSV path.
+
+```python
+import json, subprocess
+from pathlib import Path
+
+def body(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+counter = """const fs=require('node:fs'),path=require('node:path');
+const dir=path.resolve(process.argv[1]);
+if(require(path.join(dir,'package.json')).version!=='1.0.21')process.exit(2);
+const enc=require(dir).getEncoding('o200k_base');
+console.log(JSON.parse(fs.readFileSync(0,'utf8')).reduce((n,s)=>n+enc.encode(s).length,0));"""
+for policy in ("fixed", "always", "when-useful"):
+    requests, replies = [], []
+    for rows in days.values():
+        hidden = [r for r in rows if int(r[0]) % 5 == 0]
+        visible_yes = sum(max(d,a) <= 15 for rid,d,a in rows if int(rid) % 5)
+        yes = (4 * len(rows) + 4) // 5 - visible_yes
+        no = len(hidden) - yes + 1
+        used = 0
+        while min(yes, no) > 0:
+            batch = hidden[used:used+8]
+            ids = [rid for rid, _, _ in batch]
+            early = policy == "always" or (policy == "when-useful" and min(yes,no) < len(ids))
+            requests.append(body([yes,no,ids] if early else ids))
+            answer = []
+            for rid, dep, arr in batch:
+                answer.append([rid,arr,dep] if arr <= 15 else [rid,arr])
+                passed = max(dep,arr) <= 15
+                yes -= int(passed)
+                no -= int(not passed)
+                if early and min(yes,no) == 0:
+                    break
+            replies.append(body(answer))
+            decoded = json.loads(replies[-1])
+            assert [r[0] for r in decoded] == ids[:len(decoded)]
+            assert [max(r[1:]) <= 15 for r in decoded] == [max(d,a) <= 15 for _,d,a in batch[:len(decoded)]]
+            used += len(decoded)
+        assert (yes <= 0) == (sum(max(d,a)<=15 for _,d,a in rows)*5 >= len(rows)*4)
+    costs = [int(subprocess.check_output(["node","-e",counter,sys.argv[2]],
+                 input=json.dumps(packets).encode())) for packets in (requests,replies)]
+    print(policy, len(requests), *costs, sum(costs))
+```
