@@ -31,3 +31,17 @@ class CursorTest(unittest.TestCase):
                              "oversizedGroups": expected[0], "pages": expected[1]})
         empty = audit(StringIO("id,time\n"), "time", "id", 1, whole_groups=True)
         self.assertEqual(empty["wholeGroups"], {"minimumPageSize": 0, "oversizedGroups": 0, "pages": 0})
+
+    def test_partition_day_counts(self):
+        header = "id,event,updated\n"
+        data = ("a,2024-04-03T23:30:00-02:00,2024-06-12T00:30:00+02:00\n"
+                "b,2024-04-04T01:00:00Z,2024-06-11T17:00:00Z\n")
+        def report(text):
+            return audit(StringIO(text), "updated", "id", 1, partition_time_column="event")
+        self.assertEqual(report(header + data)["partitionDayCounts"], {"2024-04-04": {"2024-06-11": 2}})
+        self.assertEqual(report(header)["partitionDayCounts"], {})
+        self.assertNotIn("partitionDayCounts", audit(StringIO(header + data), "updated", "id", 1))
+        for bad in [header.replace("event", "other"), header + data.replace("-02:00", ""),
+                    header + data + data]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                report(bad)

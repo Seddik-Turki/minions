@@ -46609,6 +46609,8 @@ print(first,sum(ranges),sum(exact))
 
 ### Can the coordinator count updates when an event-day worker is offline?
 
+To export a count index from your own CSV, run `python bench/audit-csv-cursor.py FILE --time-column updated --partition-time-column time --id-column id --page-size 100`. In `partitionDayCounts`, the outer key is the worker's UTC event date and each inner key is a UTC update date. Each nonzero count covers the entire snapshot regardless of page size.
+
 Sending each update date with its event count enlarges the exact index from 14,334 to 17,179 bytes, an extra 2,845 bytes for the pinned snapshot. A count-only query now needs zero worker requests after setup. On every one of the 1,002 query dates the sum of the decoded counts equals the number of distinct event IDs in the CSV. Each ID belongs to exactly one event-date partition in this snapshot.
 
 Across 366 possible single-worker outages per query date, surviving workers return a complete ID list in 366,108 cases and a partial list in 624. Presence alone already identifies those 624 cases. Counts additionally tell the parent exactly how many IDs are missing. For example, 195 IDs have recorded update date 2024-06-12. With the 2024-04-03 event partition offline, 116 IDs remain available and its cached count accounts for the missing 79. A count answers the size question; retrieving the missing IDs requires the worker or another copy.
