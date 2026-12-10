@@ -60159,6 +60159,77 @@ print(sorted(depths.items()))
 assert depths == {1:9, 2:3, 3:7, 4:3, 5:1}
 ```
 
+### How much of a dependency-chain handoff is repeated?
+
+For the 23 npm installation reviews above, shortest paths to the two selected endpoints contain 53 dependency hops in total. Choosing the lexicographically first installation path whenever equally short continuations exist makes the chains share their suffixes. Sending one next hop per distinct source takes 24 entries. The extra source beyond the 23 assigned roots is `@npmcli/package-json`, which occurs inside a chain and needs its own continuation.
+
+| Information already held by the coordinator | Full chains | Shared next hops |
+| --- | ---: | ---: |
+| Assignment membership and the two endpoints | 3,182 bytes | 2,054 bytes |
+| Same information plus agreed assignment order | 2,198 bytes | 1,028 bytes |
+
+Each entry measures one compact UTF-8 JSON reply including its final LF. In the second row both formats omit the known starting IDs. The next-hop reply supplies the 23 destinations in assignment order and one explicit source/destination pair for the intermediate package. The coordinator can reconstruct all 23 chains without the dependency graph. Checking that each cited edge is authentic still requires the corresponding manifest evidence. These are serialized reply sizes, with no model call or billing measurement.
+
+Continue the pinned dependency-inventory replay. Distances are computed backwards from the two endpoints so every selected hop strictly shortens the remaining route.
+
+```python
+from collections import defaultdict, deque
+ends = {base / "@sigstore/protobuf-specs", base / "spdx-license-ids"}
+reverse = defaultdict(set)
+for source, deps in be.items():
+    for target in deps.values():
+        reverse[target].add(source)
+distance = dict.fromkeys(ends, 0)
+todo = deque(ends)
+while todo:
+    target = todo.popleft()
+    for source in reverse[target]:
+        if source not in distance:
+            distance[source] = distance[target] + 1
+            todo.append(source)
+chains = []
+hops = {}
+for source in sorted(affected):
+    chain = [str(source)]
+    while source not in ends:
+        target = min(dep for dep in be[source].values()
+                     if distance.get(dep) == distance[source] - 1)
+        hops[str(source)] = str(target)
+        chain.append(str(target))
+        source = target
+    chains.append(chain)
+
+def body(rows):
+    return (json.dumps(rows, separators=(",", ":")) + "\n").encode()
+
+literal = body(chains)
+shared = body(sorted(hops.items()))
+received = dict(json.loads(shared))
+end_ids = set(map(str, ends))
+restored = []
+for root in sorted(map(str, affected)):
+    chain = [root]
+    while chain[-1] not in end_ids:
+        target = received[chain[-1]]
+        assert target not in chain
+        chain.append(target)
+    restored.append(chain)
+assert restored == json.loads(literal)
+print(sum(len(chain)-1 for chain in chains), len(hops), len(literal), len(shared))
+roots = sorted(map(str, affected))
+tails = body([chain[1:] for chain in chains])
+extras = sorted(hops.keys() - set(roots))
+compact = body([[hops[root] for root in roots], [[key, hops[key]] for key in extras]])
+first, extra = json.loads(compact)
+table = dict(zip(roots, first, strict=True))
+table.update(extra)
+assert table == received
+assert [[root, *tail] for root, tail in zip(roots, json.loads(tails), strict=True)] == restored
+print(len(tails), len(compact), extras)
+assert (sum(len(c)-1 for c in chains), len(hops)) == (53, 24)
+assert tuple(map(len, (literal, shared, tails, compact))) == (3182, 2054, 2198, 1028)
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
