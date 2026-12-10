@@ -17,6 +17,38 @@ def placeholders(message):
     return {(m[1], m[2]) for m in TOKEN.finditer(message) if m[1]}
 
 
+PLAIN_FIELD = re.compile(r"%%|%\(([^()]+)\)s|%")
+
+
+def review_fields(messages):
+    eligible = 0
+    findings = []
+    for key, translated in messages.items():
+        if not isinstance(key, str) or not key:
+            continue
+        context, separator, source = key.partition("\x04")
+        if not separator:
+            source, context = key, None
+        parts = list(PLAIN_FIELD.finditer(source))
+        expected = Counter(m[1] for m in parts if m[1])
+        if not expected or any(m[0] == "%" for m in parts):
+            continue
+        eligible += 1
+        translated_parts = list(PLAIN_FIELD.finditer(translated))
+        actual = Counter(m[1] for m in translated_parts if m[1])
+        reasons = []
+        if any(m[0] == "%" for m in translated_parts):
+            reasons.append("nonPlainDirective")
+        if expected.keys() != actual.keys():
+            reasons.append("fieldSet")
+        elif expected != actual:
+            reasons.append("occurrenceCount")
+        if reasons:
+            findings.append(dict(context=context, message=source, translation=translated,
+                                 expected=dict(expected), actual=dict(actual), reasons=reasons))
+    return dict(eligible=eligible, findings=findings)
+
+
 def survey(wheel):
     if hashlib.sha256(wheel.read_bytes()).hexdigest() != WHEEL_SHA256:
         raise ValueError("Expected the Django 5.1.4 wheel")
@@ -87,6 +119,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="pinned Django wheel, or a compiled .mo file for message lookup")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--review-fields", action="store_true",
+                      help="list singular translations with changed plain named string fields in one .mo catalog")
     mode.add_argument("--lookup-message", metavar="MSGID", help="locate the catalog entry used for a singular gettext lookup")
     mode.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
     parser.add_argument("--count", action="append", type=int, help="integer count to probe; repeat for multiple counts")
@@ -96,7 +130,16 @@ if __name__ == "__main__":
     parser.add_argument("--require-catalog-entry", action="store_true",
                         help="exit 3 when a lookup falls through all supplied catalogs")
     args = parser.parse_args()
-    if args.lookup_message is not None:
+    if args.review_fields:
+        if args.count is not None or args.context is not None or args.fallback_catalog or args.require_catalog_entry:
+            parser.error("--review-fields reads one catalog and takes no lookup options")
+        try:
+            with args.input.open("rb") as stream:
+                result = review_fields(GNUTranslations(stream)._catalog)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(result, separators=(",", ":")))
+    elif args.lookup_message is not None:
         if not args.lookup_message or args.count:
             parser.error("--lookup-message needs a nonempty message and takes no --count")
         result = lookup_message(args.input, args.lookup_message, args.context, args.fallback_catalog)

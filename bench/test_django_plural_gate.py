@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import runpy
 import struct
 import subprocess
 import sys
@@ -16,6 +17,19 @@ def write_plural_catalog(path, translation, original=b"cat\0cats"):
 
 
 class PluralGateTest(unittest.TestCase):
+    def test_named_field_review(self):
+        review = runpy.run_path(str(Path(__file__).with_name("survey-django-translations.py")))["review_fields"]
+        rows = {"": "header", ("plural", 0): "ignored", "n=%d": "n=%d",
+                "%(a)s 100%% %(b)s": "%(b)s %(a)s 100%%",
+                "menu\x04%(a)s": "%(a)s %(a)s", "use %(a)s": "use %(b)s",
+                "keep %(a)s": "keep %(a) r", "escape %%": "escape %%"}
+        result = review(rows)
+        self.assertEqual(result["eligible"], 4)
+        self.assertEqual([r["reasons"] for r in result["findings"]],
+                         [["occurrenceCount"], ["fieldSet"], ["nonPlainDirective", "fieldSet"]])
+        self.assertEqual(result["findings"][0]["context"], "menu")
+        self.assertEqual(result["findings"][0]["actual"], {"a": 2})
+
     def test_one_missing_slot_and_base_recovery(self):
         with tempfile.TemporaryDirectory() as tmp:
             primary, base = Path(tmp) / "primary.mo", Path(tmp) / "base.mo"

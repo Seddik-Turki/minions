@@ -42056,6 +42056,8 @@ for member, source, translation, reason in issues:
     print(member, reason, repr(translation), "=>", repr(fixed))
 ```
 
+To prepare a worker queue from an individual compiled catalog, run `python bench/survey-django-translations.py CATALOG.mo --review-fields`. The JSON report includes the number of eligible singular entries and the original message, context, translation, plain-field counts and reasons for each finding. Reordering alone leaves the queue empty. Changed counts can be appropriate in translation, so successful scans return the report with exit 0 even when findings exist. The scanner checks template syntax without evaluating arbitrary format widths. Across the 1,151 pinned catalogs this queue contains seven entries: four occurrence-count changes, the Irish conversion change, and the two French test fixtures. Its scope is source messages with plain named string conversions and escaped percent signs.
+
 #### Should a translation reviewer enforce English placeholder order?
 
 Across the 7,676 successful rendering checks above, 2,032 source entries use multiple distinct fields. In 170 translations the rendered fields change order but preserve occurrence counts. These span 102 catalogs and 21 distinct English messages. For example, the French uniqueness message puts the lookup type before the date field to read “la partie [lookup type] de [date field]”. A release gate enforcing English order would send all 170 to review for that reason alone.
