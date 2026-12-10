@@ -43911,6 +43911,46 @@ assert set().union(*(selected[t] for t in plan)) == seen
 print(len(plan), len(seen))
 ```
 
+### Can the CI workers share macOS runner images across Python versions?
+
+Count each architecture and OS version as one runner image. Assume an image can supply the required interpreters and each release can run in its own environment. The 18-environment example above uses five images. A different assignment exercises the same 98 preferred wheel files in 18 environments using **four images and two OS versions**.
+
+| Runner image | CPython versions to schedule |
+| --- | --- |
+| macOS 12, Apple Silicon | 3.9 through 3.13 |
+| macOS 12, Intel | 3.9 through 3.13 |
+| macOS 14, Apple Silicon | 3.10 through 3.13 |
+| macOS 14, Intel | 3.10 through 3.13 |
+
+Of the 15 architecture/OS pairs in the panel, no subset of three covers all files. Twelve four-image layouts do, and every one can attain the 18-environment minimum. All twelve include macOS 14 on both architectures. The other Apple Silicon image can run macOS 12 or 13, and the other Intel image can run any of 10.13, 10.14, 10.15, 11, 12 or 13. Runner availability and interpreter provisioning still need checking on the chosen CI service.
+
+Continue the preceding replay to enumerate the smallest layouts, then minimize interpreter jobs within each. A job runs one interpreter, so jobs for different Python versions can be counted separately.
+
+```python
+hosts = sorted({(arch, os) for minor, arch, os in targets})
+files_by_host = {h: set.union(*(names for (minor, arch, os), names in selected.items()
+                                if (arch, os) == h)) for h in hosts}
+for size in range(1, len(hosts) + 1):
+    layouts = [group for group in combinations(hosts, size)
+               if set.union(*(files_by_host[h] for h in group)) == seen]
+    if layouts:
+        break
+print(size, len(layouts))
+for layout in layouts:
+    runs = []
+    for minor in range(9, 14):
+        allowed = sorted(t for t in targets if t[0] == minor and t[1:] in layout)
+        required = set.union(*(names for t, names in selected.items() if t[0] == minor))
+        for n in range(len(allowed) + 1):
+            choice = next((c for c in combinations(allowed, n)
+                           if set().union(*(selected[t] for t in c)) == required), None)
+            if choice is not None:
+                runs.extend(choice)
+                break
+    assert set.union(*(selected[t] for t in runs)) == seen
+    print(layout, len(runs))
+```
+
 ### What does a Linux review worker miss when checking another platform's wheel?
 
 For nine of the 15 TensorFlow 2.15.0 wheels, evaluating the wheel's own dependency markers as Linux x86-64 returns **zero** active dependency names with no extras selected. Evaluating those same headers for the intended target returns **one**. The result holds for all three included CPython versions (3.9, 3.10 and 3.11) on each affected platform.
