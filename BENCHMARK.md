@@ -3382,6 +3382,58 @@ assert windows == 1059 and two_day == [(('LGA', 5), 24, 25, 8, 9)]
 PY
 ```
 
+### Can the coordinator settle a delay alert when one day is offline?
+
+Suppose the coordinator retains the daily schedule counts, and one airport-day worker has yet to report its delay flags. To bound the month's longest streak, fill that day's known positions first with all on-time flags and then with all late flags. Changing any flag from on-time to late can only preserve or extend the longest streak, so both endpoints are attainable. A missing report for a nonempty day must retain its place between the surviving reports.
+
+Withhold each of the 1,095 daily reports in turn. None of the resulting intervals gives an exact monthly peak. For an alert at 20 consecutive late flights, the surviving evidence confirms 243 alerts. The other 852 cases need more evidence, and none can rule out an alert. The replay checks both bounds against full ordered flight flags and enumerates all completions of 900 small cases, including empty days and streaks spanning both edges of the missing day.
+
+Append this block to the first delay-streak replay, which builds `months` and defines `longest`.
+
+```python
+def merged_peak(packets):
+    carry = peak = 0
+    for size, leading, trailing, internal in packets:
+        peak = max(peak, internal, carry + leading)
+        carry = carry + size if leading == size else trailing
+    return peak
+
+outages = exact = settled_yes = settled_no = 0
+for reports in months.values():
+    packets = [packet for _, _, packet in reports]
+    observed = merged_peak(packets)
+    for pos, (day, flags, packet) in enumerate(reports):
+        n = len(flags)
+        ends = []
+        for value in [False, True]:
+            substitute = [n, n, n, n] if value else [n, 0, 0, 0]
+            bound = merged_peak(packets[:pos] + [substitute] + packets[pos+1:])
+            truth = longest(itertools.chain.from_iterable(
+                itertools.repeat(value, n) if i == pos else bits
+                for i, (_, bits, _) in enumerate(reports)))
+            assert bound == truth
+            ends.append(bound)
+        lower, upper = ends
+        assert lower <= observed <= upper
+        outages += 1
+        exact += lower == upper
+        settled_yes += lower >= 20
+        settled_no += upper < 20
+print(outages, exact, settled_yes, settled_no, outages - settled_yes - settled_no)
+assert (outages, exact, settled_yes, settled_no) == (1095, 0, 243, 0)
+
+def packet(bits):
+    leading = sum(1 for _ in itertools.takewhile(bool, bits))
+    trailing = sum(1 for _ in itertools.takewhile(bool, reversed(bits)))
+    return [len(bits), leading, trailing, longest(bits)]
+
+short = [bits for n in range(4) for bits in itertools.product([False, True], repeat=n)]
+for left, right, n in itertools.product(short, short, range(4)):
+    possible = [longest(left + gap + right) for gap in itertools.product([False, True], repeat=n)]
+    for fill, endpoint in [(False, min(possible)), (True, max(possible))]:
+        assert merged_peak([packet(left), packet((fill,) * n), packet(right)]) == endpoint
+```
+
 ### What does it cost to reopen the nine flights behind the delay streak?
 
 Tokenizing each of the 1,095 daily reply bodies separately with `o200k_base` gave 674,647 tokens for numeric flag arrays, 114,823 for the same flags packed into JSON strings of zeroes and ones, and 9,855 for the four-integer summaries. A host that needs to answer other questions about individual flights can still use the digit strings to recover every flag in schedule order.

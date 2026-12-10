@@ -24,6 +24,12 @@ Merge in slice order. Add each slice's local counts once. When the previous none
 
 Retry the missing slice by number. Replace its missing entry and recompute the merge from the saved replies, including both boundaries. In the Blue Gene/L replay, treating a timeout as empty invented a tag pair absent from the entire log in six of 48 single-slice outages.
 
+## Checking a streak across consecutive assignments
+
+Give each worker a contiguous slice of a shared order. Agree on tie-breaking and how to treat blank values. Ask for the slice length, leading streak, trailing streak, and longest streak within the slice. Process replies in assignment order. At each slice, compare the best length so far with the internal maximum and the previous trailing streak plus this leading streak. If the entire slice qualifies, extend the trailing streak by its length. Otherwise use its reported trailing streak. An empty slice preserves the carry.
+
+When a reply is missing and its slice length is known, compute the peak twice, treating every missing position as failing and then as qualifying. For a threshold K, a lower bound of at least K confirms the alert and an upper bound below K clears it. Otherwise request the missing summary. If the host needs evidence for a streak crossing a boundary, request the matching suffix and prefix row IDs from their owners using the original order.
+
 ## Deciding whether a total reaches a threshold
 
 Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. When partition names recur, include the reporting period and snapshot in the assignment ID and have the worker return that ID unchanged. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.
