@@ -212,6 +212,18 @@ To recheck a saved citation after an upgrade, write its page path and decoded el
 
 If the saved evidence was the whole opening paragraph of a section, add its text as the third string in the row and run the checker with `--locate-leads`. A fourth string can restrict the search to an enclosing section ID, such as the original release. `candidateIds` lists matching sections on that page after whitespace normalization. Keep multiple candidates open until the cited context identifies one. Reopen the candidate passage before using it to support the claim.
 
+## Checking dependencies for a deployment target
+
+Ask for the exact wheel filename, target OS and architecture, interpreter version, and requested extras. From the package root, run the following command, substituting the deployment artifact.
+
+```sh
+python bench/survey-source-wheel-files.py --wheel-dependencies tensorflow-2.15.0-cp310-cp310-macosx_12_0_arm64.whl
+```
+
+The lookup verifies the metadata sidecar digest and returns the ordered `requiresDist` declarations with their markers intact. Keep the filename and both digests with the result. Evaluate markers against the deployment environment. If a needed target field is missing, report the unresolved condition. Establishing successful installation requires separate evidence from the target.
+
+When a worker explains a marker decision from a terminal capture, include the target and declarations on separate lines. Request JSON with `targetCitation`, `active` (pairs of dependency name and declaration citation), `installProven` and `installCitation` when the capture provides installation status. Require literal `terminal:N` values. Verify the target citation and each name-to-line pairing before accepting the answer. To inspect the scored example from an installed CLI, run `free-sidekick benchmarks read bench/receipts/target-marker-structured.json`.
+
 ## Assigning ZIP member changes to release reviewers
 
 To build a review queue for Python files under `pip/`, run:
