@@ -19109,6 +19109,64 @@ assert remaining == {"deprecate", "publish"}
 assert x["publish"] == y["publish"]
 ```
 
+#### Does npm's prerelease dry run honor a tag in the manifest?
+
+The unchanged publish manual and the edited module above lead to a focused compatibility check. Give each worker the same synthetic package and change only the npm release. Have it report both the exit code and the tag printed in the publishing notice. With Node 24.19.0, the two archived CLIs differed in one of four scenarios.
+
+| Package and tag source | npm 11.0.0 | npm 11.1.0 |
+| --- | --- | --- |
+| Stable 1.0.0, no tag | Exit 0, prints latest | Exit 0, prints latest |
+| Prerelease 1.0.0-beta.1, no tag | Exit 1, tag required | Exit 1, tag required |
+| Prerelease, only manifest publishConfig.tag set to next | Exit 1, tag required | Exit 0, prints latest |
+| Prerelease, only CLI --tag=next | Exit 0, prints next | Exit 0, prints next |
+
+The manifest-only dry run in 11.1.0 clears the prerelease check, but its notice still says `latest`. A worker returning only “passed” would hide that discrepancy. The replay establishes the diagnostic and the exit status. The registry tag a real upload would receive remains unverified.
+
+Continue with the two archive pins above, Python 3.12 and Node. The fixture has no scripts. Both CLIs run with an isolated npm configuration, offline mode, dry-run mode, and a loopback registry address.
+
+```python
+import os, subprocess, tempfile, json
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    fixture = root / "fixture"
+    fixture.mkdir()
+    config = root / "user.npmrc"
+    config.write_text("", encoding="ascii")
+    env = {k: v for k, v in os.environ.items()
+           if not k.lower().startswith(("npm_", "npmconfig_")) and k.upper() != "NODE_OPTIONS"}
+    env.update(HOME=tmp, USERPROFILE=tmp)
+    for archive, sha in pins:
+        assert hashlib.sha256(archive.read_bytes()).hexdigest() == sha
+        dest = root / archive.stem
+        with tarfile.open(archive) as z:
+            z.extractall(dest, filter="data")
+        cli = dest / "package/bin/npm-cli.js"
+        for version, manifest_tag, flags in [
+            ("1.0.0", None, []), ("1.0.0-beta.1", None, []),
+            ("1.0.0-beta.1", "next", []), ("1.0.0-beta.1", None, ["--tag=next"])]:
+            manifest = {"name": "minions-offline-tag-fixture", "version": version}
+            if manifest_tag:
+                manifest["publishConfig"] = {"tag": manifest_tag}
+            (fixture / "package.json").write_text(json.dumps(manifest), encoding="ascii")
+            result = subprocess.run(["node", cli, "publish", "--dry-run", "--ignore-scripts", "--offline",
+                                     "--registry=http://127.0.0.1:9/", "--cache", root/"cache",
+                                     "--userconfig", config, "--globalconfig", root/"global.npmrc", *flags],
+                                    cwd=fixture, env=env, text=True, capture_output=True)
+            expected = "latest" if version == "1.0.0" else None
+            if flags:
+                expected = "next"
+            elif manifest_tag and sha == pins[1][1]:
+                expected = "latest"
+            if expected is None:
+                assert result.returncode == 1 and not result.stdout
+                assert "You must specify a tag" in result.stderr
+            else:
+                assert result.returncode == 0 and f"with tag {expected} " in result.stderr
+            print(archive.name, version, manifest_tag, flags, result.returncode, expected)
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
