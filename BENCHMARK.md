@@ -46517,6 +46517,8 @@ With a limit of 100, the third page ends at `us6000m48n` at `2024-03-29T17:37:52
 
 For a worker reading a fixed export, retain the last emitted pair and request rows strictly after that pair under the same ordering. The replay compares each recovered sequence with the complete sorted input. It counts data replies and excludes a final empty poll. A live service would need compatible filtering and ordering, and records changing during pagination would require separate handling.
 
+Use `python bench/audit-csv-cursor.py SNAPSHOT.csv --time-column updated --id-column id --page-size 100` to check another fixed export. Add `--list-skipped` to return the omitted IDs. The checker sorts by UTC instant and then by the literal ID string. Supply unique nonempty IDs and timestamps with explicit offsets and at most six fractional digits.
+
 Run with the pinned USGS CSV.
 
 ```python

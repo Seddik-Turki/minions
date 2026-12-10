@@ -95,6 +95,7 @@
     "bench/paired-build-logs.mjs",
     "bench/replay-csv-spectrum.py",
     "bench/locate-csv-records.py",
+    "bench/audit-csv-cursor.py",
     "bench/plan-block-reads.py",
     "bench/replay-schema-dialects.py",
     "bench/request-trace-score.mjs",
