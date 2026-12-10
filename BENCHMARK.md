@@ -50486,6 +50486,75 @@ For a numeric ranking, filter at the data source and compute the extrema locally
 
 Run `python bench/replay-usgs-extrema.py` to check the cited text and recompute the count, maxima and tied event IDs from the packaged snapshot. Supply `--catalog FILE.csv` to compare every qualifying event ID, magnitude and depth with a broader export for the same period.
 
+#### Which earthquakes could be the deepest in their network on a given UTC day?
+
+A coordinator wants a worker to return every event that could tie for the greatest depth. For this sensitivity test, let each event vary independently in the closed interval from `depth - depthError` through `depth + depthError` (km). These are scenario bounds around the catalog measurements. No probability or guaranteed bound on actual depth is assumed. Group by reporting network and UTC event date, and defer groups with missing measurements or errors. All 6,397 earthquake records in the pinned export had both fields.
+
+The highest lower endpoint in a group is a depth some event must reach in every scenario. Keep each event whose upper endpoint reaches or exceeds it. Each retained event can actually win or tie: place it at its upper endpoint and every competitor at its lower endpoint. This selects **473 candidate IDs across 414 network-days**. In 363 groups the candidate was unique (42 had only one event); 51 groups needed more than one ID. Returning the two largest point estimates per group, breaking ties by ascending ID, would send **786 IDs** and still omit eight possible winners across six groups.
+
+For network `ci` on 2024-08-07, the deepest point estimate was 11.98 km for `ci40865192`, with a scenario interval of 11.19–12.77 km. Event `ci40865184` measured 11.60 km with an interval of 10.82–12.38 km. Either can be the deeper event. The comparison counts IDs returned by the worker; it does not measure model tokens.
+
+Replay with the pinned USGS CSV path in `sys.argv[1]`:
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+groups = defaultdict(list)
+with path.open(encoding="utf-8", newline="") as source:
+    for row in csv.DictReader(source):
+        if row["type"] == "earthquake":
+            assert row["time"].endswith("Z")
+            groups[row["net"], row["time"][:10]].append(row)
+
+counts = Counter()
+example = None
+for key, events in sorted(groups.items()):
+    counts["groups"] += 1
+    counts["events"] += len(events)
+    if any(not e["depth"] or not e["depthError"] for e in events):
+        counts["incomplete"] += 1
+        continue
+    intervals = {}
+    depths = {}
+    for e in events:
+        depth, error = Decimal(e["depth"]), Decimal(e["depthError"])
+        assert depth.is_finite() and error.is_finite() and error >= 0 and e["id"] not in intervals
+        intervals[e["id"]] = (depth - error, depth + error)
+        depths[e["id"]] = depth
+    floor = max(lo for lo, hi in intervals.values())
+    candidates = sorted(i for i, (lo, hi) in intervals.items() if hi >= floor)
+    maximum = max(depths.values())
+    nominal = sorted(i for i, d in depths.items() if d == maximum)
+    top_two = sorted(depths, key=lambda i: (-depths[i], i))[:2]
+    omitted = set(candidates).difference(top_two)
+    counts["top_two_incomplete"] += bool(omitted)
+    counts["top_two_missed_ids"] += len(omitted)
+    counts["top_two_ids"] += len(top_two)
+    counts["eligible_events"] += len(events)
+    counts["candidates"] += len(candidates)
+    counts["single_event"] += len(events) == 1
+    counts["resolved"] += len(candidates) == 1
+    counts["ambiguous"] += len(candidates) > 1
+    counts["extra"] += len(candidates) > len(nominal)
+    assert set(nominal) <= set(candidates)
+    # Put each potential winner at its high endpoint and every competitor at its low endpoint.
+    for i, (_, hi) in intervals.items():
+        can_win = all(j == i or hi >= lo for j, (lo, _) in intervals.items())
+        assert can_win == (i in candidates)
+    if example is None and len(nominal) == 1 and len(candidates) == 2:
+        example = (key, nominal, [(i, str(depths[i]), tuple(map(str, intervals[i]))) for i in candidates])
+assert counts["incomplete"] == 0 and counts["eligible_events"] == 6397
+assert (counts["groups"], counts["single_event"], counts["resolved"], counts["ambiguous"]) == (414,42,363,51)
+assert (counts["candidates"], counts["top_two_ids"], counts["top_two_incomplete"],
+        counts["top_two_missed_ids"]) == (473,786,6,8)
+print(dict(sorted(counts.items())), example)
+```
+
 #### Which events must a worker retain if the minimum depth can change?
 
 For the ten magnitude-7-or-greater events in the saved 2024 export, four rows suffice to answer this family of follow-ups: among events at or below a given depth in the earth (depth in km greater than or equal to the cutoff), which IDs tie for the highest magnitude? Run `python bench/replay-usgs-extrema.py --depth-candidates` to print the four rows in descending depth order.
