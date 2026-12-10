@@ -77259,7 +77259,7 @@ def encode(value):
 def expanded(counts):
     return sorted(counts.elements())
 
-def compare_updates(previous, current):
+def compare_updates(release, previous, current):
     full = {k: expanded(v) for k,v in current.items()}
     replace, hybrid = {}, {}
     for k in sorted(previous.keys() | current.keys()):
@@ -77290,8 +77290,10 @@ def compare_updates(previous, current):
                 result.pop(k, None)
         assert result == current
         costs[label] += len(wire)
+    records.append((release, encode(full), encode(hybrid)))
     return sum(isinstance(v, dict) for v in hybrid.values())
 
+records = []
 costs = Counter()
 delta_ops = 0
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
@@ -77311,8 +77313,10 @@ for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")
     del fields["version"]
     body = msg.get_payload(decode=True)
     first = {k: str(msg.get(k)) for k in fields}
-    if prior is not None:
-        delta_ops += compare_updates(prior, fields)
+    if prior is None:
+        records.append((release, encode({k: expanded(v) for k,v in fields.items()}), None))
+    else:
+        delta_ops += compare_updates(release, prior, fields)
         changed = sorted(k for k in prior.keys() | fields.keys() if prior.get(k) != fields.get(k))
         substantive = set(changed) & {"requires-python","requires-dist","provides-extra"}
         group = bool(changed), body != old_body
@@ -77331,4 +77335,51 @@ print(stats, edits, examples)
 assert stats == {(True, True): 12, (True, False): 8, (False, True): 3, (False, False): 3}
 assert missed_upgrades == 15 and missed_fields == {"classifier": 12, "license-file": 3, "project-url": 1}
 assert costs == {'full': 32603, 'replace': 10880, 'hybrid': 2740} and delta_ops == 18
+```
+
+### What does it cost to reopen any metadata inventory within three updates?
+
+One full header inventory and 26 adjacent updates occupy 3,854 bytes for all 27 releases, but opening the final release from scratch takes 26 updates. Storing all inventories in full takes 33,717 bytes. With a limit of three updates after a snapshot, taking a full snapshot every fourth release from 20.0 takes 10,720 bytes. Choosing the snapshot positions from the measured body sizes reduces that to **10,597 bytes**, a 123-byte improvement under the same lookup bound.
+
+One minimum-size schedule snapshots pip 20.0, 21.0, 22.0, 23.0, 24.0, 24.3 and 25.3. Each release was reconstructed independently from the most recent stored snapshot and up to three subsequent replies. The byte minimum applies to these fixed full and adjacent-update encodings, with release order, snapshot positions and packet identity already known. It excludes indexes and transport. The calculation below considers every permissible length for the final segment of each prefix, then reopens all 27 releases.
+
+Run this block after the preceding metadata replay.
+
+```python
+def storage(starts):
+    return sum(len(full if i in starts else delta)
+               for i, (_, full, delta) in enumerate(records))
+
+# best[j] covers the first j releases. The last segment has 1..4 releases.
+best = [(0, ())]
+for stop in range(1, len(records) + 1):
+    choices = []
+    for start in range(max(0, stop-4), stop):
+        previous_cost, starts = best[start]
+        segment = len(records[start][1]) + sum(len(records[i][2]) for i in range(start+1, stop))
+        choices.append((previous_cost + segment, starts + (start,)))
+    best.append(min(choices))
+size, starts = best[-1]
+periodic = tuple(range(0,len(records),4))
+assert size == storage(starts)
+for i, (_, full, _) in enumerate(records):
+    start = max(j for j in starts if j <= i)
+    assert i-start <= 3
+    restored = json.loads(records[start][1])
+    for j in range(start+1,i+1):
+        for key, op in json.loads(records[j][2]).items():
+            if isinstance(op,list):
+                values = op
+            else:
+                values = restored.get(key, [])[:]
+                for v in op["-"]:
+                    values.remove(v)
+                values = sorted(values + op["+"])
+            if values:
+                restored[key] = values
+            else:
+                restored.pop(key,None)
+    assert encode(restored) == full
+print(size,storage(periodic),storage((0,)),storage(tuple(range(len(records)))),[records[j][0] for j in starts])
+assert (size, storage(periodic), storage((0,))) == (10597, 10720, 3854)
 ```
