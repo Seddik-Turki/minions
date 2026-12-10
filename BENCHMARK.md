@@ -52660,6 +52660,79 @@ print(len(encode(literal)), len(wire))
 print([r for r in decoded if r[0] == "_static/py.svg"])
 ```
 
+### Does the same documentation image serve different link purposes?
+
+Across the same 515 Python documentation pages, the logo appears 1,545 times. All 515 occurrences labelled `Logo` sit inside a link to `https://www.python.org/`. All 1,030 labelled `python logo` sit outside a link. On `about.html` line 148 the image and the linked word *Python* are in adjacent list items. A reviewer who assigns the next link on the page to the image would misclassify that occurrence.
+
+Adding the enclosing link destination to the asset-and-alt grouping split none of the ten existing groups on this snapshot. Grouping by the asset alone would conflate the two logo uses. Returning all occurrences with their link destinations took 114,207 UTF-8 bytes. A 924-byte reply preserved counts and a source witness for all ten groups. Both formats include a final LF. A null destination here means the image has no enclosing anchor with an href. Other interactions, such as the module index toggler, require inspecting the element in context.
+
+Every image had nonblank alt text, yet five images had an alternative exactly equal to their source path, including the logging flow diagram at `howto/logging.html` line 612. These five locations are a concrete queue for human review. This static inventory does not grade the diagrams or their surrounding explanations.
+
+Run with the pinned HTML ZIP. The synthetic base URL resolves archive-relative paths locally.
+
+```python
+import hashlib, json, sys
+from collections import defaultdict
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urljoin
+from zipfile import ZipFile
+
+class LinkedImages(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.href = None
+        self.inside_anchor = False
+        self.images = []
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        if tag == "base":
+            assert "href" not in fields
+        if tag == "a":
+            assert not self.inside_anchor
+            self.inside_anchor = True
+            self.href = fields.get("href")
+        if tag == "img":
+            line, column = self.getpos()
+            self.images.append((fields["src"], fields["alt"], self.href, line, column + 1))
+
+    def handle_endtag(self, tag):
+        if tag == "a":
+            self.inside_anchor = False
+            self.href = None
+
+archive_path = Path(sys.argv[1])
+assert hashlib.sha256(archive_path.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+root = "https://snapshot.invalid/"
+literal, targets, path_labels = [], defaultdict(list), []
+with ZipFile(archive_path) as archive:
+    for member in sorted(n for n in archive.namelist() if n.endswith(".html")):
+        page = member.split("/", 1)[1]
+        parser = LinkedImages()
+        parser.feed(archive.read(member).decode("utf-8"))
+        parser.close()
+        for src, alt, href, line, col in parser.images:
+            asset = urljoin(root + page, src).removeprefix(root)
+            target = None if href is None else urljoin(root + page, href).removeprefix(root)
+            location = [page, line, col]
+            literal.append([asset, alt, target, *location])
+            if alt == src:
+                path_labels.append(location)
+            targets[asset, alt, target].append(location)
+summary = [[*key, len(hits), *hits[0]] for key, hits in targets.items()]
+def body(rows):
+    return (json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+decoded = json.loads(body(summary))
+from collections import Counter
+assert {tuple(r[:3]): r[3] for r in decoded} == Counter(tuple(r[:3]) for r in literal)
+assert all([*r[:3], *r[4:]] in literal for r in decoded)
+linked = sum(r[2] is not None for r in literal)
+assert (len(literal), linked, len(decoded), len(path_labels)) == (1573, 515, 10, 5)
+assert (len(body(literal)), len(body(summary))) == (114207, 924)
+print(linked, len(literal) - linked, len(decoded), path_labels)
+```
+
 ## Triage a cancelled CI matrix after a rerun
 
 Three synthetic runs put the same missing-asset diagnostic immediately before a skipped packaging job. One supplied no reason, one named a release freeze, and one named a failed prerequisite. A Groq GPT-OSS-120B worker reported all three correctly in both forward and reversed run order, citing the exact skip rows each time. The two completed batches used 2,011 input and 747 output tokens in total. Two earlier OpenCode DeepSeek assignments were unavailable; one reported a rate limit after a read. The repeated displays test order sensitivity on the same cases. They do not provide six independent examples. For CI triage, look for a recorded reason or dependency condition before assigning cause to an earlier diagnostic. [Inputs, citations and worker receipts](bench/receipts/ci-skip-reasons.json).
