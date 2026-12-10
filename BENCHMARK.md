@@ -50343,6 +50343,12 @@ Suppose one worker per UTC event day counts its qualifying events. The coordinat
 
 April 22 is one example. Its worker holds 73 events, 27 of them qualifying. The survivors have 1,194 of 6,324, below 19%. For the full snapshot the coordinator should ask whether at least **22** of the missing 73 qualify. The answer is yes. Missing April 3 yields the same 22-event question; missing December 9 needs 14. These are simulated missing replies over a fixed export.
 
+For a partial export containing each surviving event once, supply the coordinator's full roster size with `--expected-rows 6397`. The report distinguishes absent rows from received rows with missing measurements; both contribute to the unknown count. With April 22 absent, the command below asks for 22 additional qualifying events to certify yes, or 52 nonqualifying events to certify no. A total row count cannot detect duplicate or substituted IDs. For group decisions, apply a known roster size separately to each group's file.
+
+```sh
+python bench/check-csv-joint-rate.py surviving-events.csv --expected-rows 6397 --at-least mag 5 --at-most depth 70 --percent 19 --plan-followup
+```
+
 Run with the pinned CSV:
 
 ```python

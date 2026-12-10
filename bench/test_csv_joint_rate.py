@@ -61,3 +61,16 @@ class JointRateTests(unittest.TestCase):
             run([("a", "3")], [("a", "2")])
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             run([], [("a", "2"), ("a", "3")])
+
+    def test_partial_roster(self):
+        def partial(data, expected, groups=()):
+            return audit(io.StringIO(data), [("a", "1")], 50, groups, expected_rows=expected)
+
+        report = partial('a\n1\n""\n0\n', 5)
+        self.assertEqual((report["receivedRows"], report["missingRows"], report["unknown"]), (3, 2, 3))
+        self.assertEqual(checker["followup_plan"](report)["questions"][0]["yesToPass"], 2)
+        self.assertEqual(partial("a\n", 4)["verdict"], "unresolved")
+        self.assertEqual(partial("a\n", 0)["verdict"], "empty")
+        for data, expected, groups in [("a\n1\n", 0, []), ("a\n", -1, []), ("a\n", 2, ["a"])]:
+            with self.subTest(expected=expected, groups=groups), self.assertRaises(ValueError):
+                partial(data, expected, groups)

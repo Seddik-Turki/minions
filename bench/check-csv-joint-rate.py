@@ -40,7 +40,12 @@ def summarize(counts, target_bps):
             "unknown": counts["unknown"], "upper": upper, "required": required, "verdict": verdict}
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=()):
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None):
+    if expected_rows is not None:
+        if expected_rows < 0:
+            raise ValueError("Expected row count must be nonnegative")
+        if group_by:
+            raise ValueError("A total roster size cannot assign missing rows to groups")
     target_bps = basis_points(percent)
     reader = csv.reader(stream, strict=True)
     header = next(reader, [])
@@ -51,7 +56,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=()):
     if len(lower) != len(cutoffs) or len(upper) != len(at_most) or len(set(group_by)) != len(group_by):
         raise ValueError("Duplicate cutoff or grouping column")
     fields = list(dict.fromkeys([*lower, *upper]))
-    for name in fields + group_by:
+    for name in [*fields, *group_by]:
         if header.count(name) != 1:
             raise ValueError(f"Expected exactly one column named {name!r}")
     for name in lower.keys() & upper.keys():
@@ -81,7 +86,15 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=()):
         total[state] += 1
         if indices:
             groups[tuple(row[i] for i in indices)][state] += 1
+    received = sum(total.values())
+    if expected_rows is not None:
+        if received > expected_rows:
+            raise ValueError(f"Received {received} rows, exceeding expected roster size {expected_rows}")
+        total["unknown"] += expected_rows - received
     result = summarize(total, target_bps)
+    if expected_rows is not None:
+        result["receivedRows"] = received
+        result["missingRows"] = expected_rows - received
     if indices:
         result["groups"] = [{"key": key, **summarize(groups[key], target_bps)} for key in sorted(groups)]
     return result
@@ -107,6 +120,7 @@ if __name__ == "__main__":
     parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--at-most", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--percent", required=True, help="Target percentage in steps of 0.01")
+    parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
@@ -115,7 +129,8 @@ if __name__ == "__main__":
         parser.error("Supply --at-least or --at-most")
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
-            result = audit(source, args.at_least, args.percent, args.group_by, at_most=args.at_most)
+            result = audit(source, args.at_least, args.percent, args.group_by,
+                           at_most=args.at_most, expected_rows=args.expected_rows)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
