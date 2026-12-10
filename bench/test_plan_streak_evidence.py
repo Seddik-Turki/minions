@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import itertools
 import json
 import tempfile
@@ -43,6 +45,35 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "conflicts"):
             plan(rows, 1, {"b": False}, last_source_digits="010")
         self.assertEqual(plan([], 1, last_source_digits="")["verdict"], "fail")
+
+    def test_tagged_month_reply_through_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            records = Path(directory) / "records.json"
+            records.write_text(json.dumps([[1, True], [2, None], [3, False]]))
+            reply = records.with_name("reply.json")
+            base = [sys.executable, str(Path(__file__).with_name("plan-streak-evidence.py")),
+                    str(records), "--threshold", "2"]
+            for payload, options, expected in [
+                (["aug", "010"], ["--expect-assignment", "aug"], 0),
+                (["jul", "010"], ["--expect-assignment", "aug"], 1),
+                ("010", ["--expect-assignment", "aug"], 1),
+                (["aug", "01"], ["--expect-assignment", "aug"], 1),
+                (["aug", None], ["--expect-assignment", "aug"], 1),
+                (["aug", "010"], [], 1),
+                ("010", [], 0),
+            ]:
+                with self.subTest(payload=payload, options=options):
+                    reply.write_text(json.dumps(payload))
+                    result = subprocess.run(base + ["--last-source-digits", str(reply)] + options,
+                                            capture_output=True)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    if expected:
+                        self.assertEqual(result.stdout, b"")
+                    else:
+                        self.assertEqual(json.loads(result.stdout)["verdict"], "pass")
+            misuse = subprocess.run(base + ["--expect-assignment", "aug"], capture_output=True)
+            self.assertEqual(misuse.returncode, 2)
+            self.assertEqual(misuse.stdout, b"")
 
     def test_partial_replies_and_retries(self):
         rows = [[1, None], ["1", None], [3, True]]

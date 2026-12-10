@@ -103,12 +103,25 @@ if __name__ == "__main__":
                         help="apply a partial JSON array of [ID, boolean] pairs (repeatable)")
     parser.add_argument("--last-source-digits", type=Path, metavar="FILE",
                         help="resolve unknown OR flags using the final source's JSON string of 0/1 in roster order")
+    parser.add_argument("--expect-assignment", metavar="ID",
+                        help="require a final-source reply of [assignment ID, digit string] matching this ID")
     args = parser.parse_args()
+    if args.expect_assignment is not None:
+        if args.last_source_digits is None:
+            parser.error("--expect-assignment requires --last-source-digits")
+        if not args.expect_assignment.strip():
+            parser.error("--expect-assignment requires a nonblank ID")
     try:
         rows = json.loads(args.records.read_text(encoding="utf-8-sig"))
         digits = None
         if args.last_source_digits is not None:
             digits = json.loads(args.last_source_digits.read_text(encoding="utf-8-sig"))
+            if args.expect_assignment is not None:
+                if not isinstance(digits, list) or len(digits) != 2:
+                    raise ValueError("Expected [assignment ID, digit string] from the last source")
+                assignment, digits = digits
+                if assignment != args.expect_assignment:
+                    raise ValueError(f"Reply assignment differs from expected {args.expect_assignment!r}")
             if not isinstance(digits, str):
                 raise ValueError("Expected a JSON string of binary digits from the last source")
         result = plan(rows, args.threshold, read_replies(args.reply), last_source_digits=digits)
