@@ -50575,6 +50575,8 @@ Keep the USGS snapshot, 70 km depth limit, and 19% target fixed. Increase the mi
 
 With stable underlying measurements, an earlier negative magnitude answer remains negative under a tighter minimum. A depth answer remains valid because its cutoff is unchanged. Reuse just those shared answers and review the rest. The replay reconstructs the exact report in all three cases. Key-only reuse at 5.1 happens to produce the right aggregate fail verdict while overstating the qualifying count by 44. This is a simulated review using the recorded measurements as adjudications.
 
+To reject stale batches, add `--bind-review` when creating the queue and when applying replies. Send the queue's `reviewSha256` with the assignment and have the worker return `{"reviewSha256":"...","replies":[...]}`. The checker recomputes the digest from the review settings and decoded UTF-8 CSV text, including line endings, before emitting a result. Keep cutoff arguments and their order stable. The digest identifies the assignment; answer quality still depends on the reviewer.
+
 From the package root, continue with the pinned `path` from the depth replay:
 
 ```python

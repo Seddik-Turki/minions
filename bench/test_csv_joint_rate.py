@@ -123,3 +123,17 @@ class JointRateTests(unittest.TestCase):
         for extra in (["y","a",True], ["z","b",True], ["x","c",False], ["foreign","b",True], ["x","a",1]):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 run(entries + [extra])
+
+    def test_bound_field_replies(self):
+        def run(text="id,v\na,\n", cutoff="1", replies=None):
+            return audit(io.StringIO(text), [("v",cutoff)], 50, [],
+                         review_id="id", bind_review=True, field_replies=replies)
+        tag = run()["reviewSha256"]
+        packet = {"reviewSha256":tag, "replies":[["a","v",True]]}
+        self.assertEqual(run(replies=packet)["confirmedYes"], 1)
+        self.assertEqual(checker["followup_plan"](run())["reviewSha256"], tag)
+        for text, cutoff in [("id,v\na,\n","2"), ("id,v\na,\nb,2\n","1")]:
+            with self.assertRaisesRegex(ValueError, "digest differs"):
+                run(text, cutoff, packet)
+        with self.assertRaisesRegex(ValueError, "bound reply"):
+            run(replies=packet["replies"])

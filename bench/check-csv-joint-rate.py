@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 import csv
+import hashlib
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import json
@@ -81,7 +82,24 @@ def index_replies(entries):
     return replies
 
 
-def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None, field_replies=None):
+def hashed_lines(stream, digest):
+    for line in stream:
+        digest.update(line.encode("utf-8"))
+        yield line
+
+
+def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None, error_columns=(), review_id=None, field_replies=None, bind_review=False):
+    expected_digest = None
+    if bind_review:
+        if review_id is None:
+            raise ValueError("--bind-review requires --review-id")
+        if field_replies is not None:
+            if not isinstance(field_replies, dict) or set(field_replies) != {"reviewSha256", "replies"}:
+                raise ValueError("Expected a bound reply with reviewSha256 and replies")
+            expected_digest = field_replies["reviewSha256"]
+            if not isinstance(expected_digest, str) or not isinstance(field_replies["replies"], list):
+                raise ValueError("Expected a digest string and a list of field replies")
+            field_replies = field_replies["replies"]
     if field_replies is not None and review_id is None:
         raise ValueError("Field replies require a review ID column")
     replies = {} if field_replies is None else index_replies(field_replies)
@@ -91,6 +109,12 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         if group_by:
             raise ValueError("A total roster size cannot assign missing rows to groups")
     target_bps = basis_points(percent)
+    if bind_review:
+        definition = ["csv-joint-rate/v1", cutoffs, at_most, error_columns, review_id,
+                      group_by, target_bps, expected_rows]
+        prefix = json.dumps(definition, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        digest = hashlib.sha256(prefix + bytes([0]))
+        stream = hashed_lines(stream, digest)
     reader = csv.reader(stream, strict=True)
     header = next(reader, [])
     lower = {name: finite(limit) for name, limit in cutoffs}
@@ -159,6 +183,8 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
         total[state] += 1
         if indices:
             groups[tuple(row[i] for i in indices)][state] += 1
+    if bind_review and expected_digest is not None and expected_digest != digest.hexdigest():
+        raise ValueError("Review digest differs from the CSV or cutoff settings")
     if replies:
         raise ValueError(f"Reply outside original review queue: {next(iter(replies))!r}")
     received = sum(total.values())
@@ -167,6 +193,8 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
             raise ValueError(f"Received {received} rows, exceeding expected roster size {expected_rows}")
         total["unknown"] += expected_rows - received
     result = summarize(total, target_bps)
+    if bind_review:
+        result["reviewSha256"] = digest.hexdigest()
     if expected_rows is not None:
         result["receivedRows"] = received
         result["missingRows"] = expected_rows - received
@@ -189,6 +217,8 @@ def followup_plan(report):
                 "noToFail": group["upper"] - group["required"] + 1,
             })
     plan = {"questions": questions}
+    if "reviewSha256" in report:
+        plan["reviewSha256"] = report["reviewSha256"]
     if "reviewRows" in report:
         plan["reviewRows"] = report["reviewRows"]
     return plan
@@ -205,6 +235,7 @@ if __name__ == "__main__":
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--review-id", metavar="COLUMN", help="List unresolved received rows by unique ID and field")
+    parser.add_argument("--bind-review", action="store_true", help="Bind review replies to the CSV and settings")
     parser.add_argument("--field-replies", metavar="JSON", help="Apply cumulative [ID, field, boolean] replies")
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
@@ -223,7 +254,7 @@ if __name__ == "__main__":
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
             result = audit(source, args.at_least, args.percent, args.group_by,
                            at_most=args.at_most, expected_rows=args.expected_rows,
-                           error_columns=args.error_column, review_id=args.review_id, field_replies=entries)
+                           error_columns=args.error_column, review_id=args.review_id, field_replies=entries, bind_review=args.bind_review)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))
