@@ -24,6 +24,15 @@ class SharedFilesTest(unittest.TestCase):
         self.assertEqual((balanced["totalBytes"], balanced["peakBytes"]), (38, 20))
         self.assertEqual([len(a["reports"]) for a in balanced["assignments"]], [2, 2])
 
+    def test_capacity_bounds(self):
+        spec = {"sizes": {"core": 10, "heavy": 100},
+                "reports": {"a": ["core", "core"], "b": ["core"], "c": ["core"], "d": ["heavy"]}}
+        result = plan(spec, 2, include_bounds=True)
+        self.assertEqual(result["lowerBounds"], {"totalBytes": 120, "peakBytes": 110})
+        self.assertNotIn("lowerBounds", plan(spec, 2))
+        spec["reports"] = {}
+        self.assertEqual(plan(spec, 7, include_bounds=True)["lowerBounds"], {"totalBytes": 0, "peakBytes": 0})
+
     def test_empty_idle_and_invalid(self):
         spec = {"sizes": {}, "reports": {}}
         self.assertEqual(plan(spec, 4)["assignments"], [])

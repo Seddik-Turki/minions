@@ -46717,6 +46717,8 @@ The pinned Python 3.12.0 HTML manual contains 515 pages. Across them, 25 archive
 
 Use `--balance-bytes` on the shared-file planner to select the worker with the lowest projected load after adding the report. Ties go to the worker needing fewer additional bytes and then to the lowest worker number. The default prefers fewer additional bytes first. Both rules can run from the same manifest before dispatch. On other inputs, spreading the load can require reading a shared file on an extra worker. These estimates count uncompressed bytes in each worker’s distinct file set and exclude manifest construction. Browser caching, render time and model usage were unmeasured.
 
+Add `--include-bounds` to check how much improvement is still possible under the same report counts. For each file, take the fewest workers whose combined report capacity can hold every page referencing it. Thirteen assets require all four workers. Summing the mandatory copies by size proves the observed total bytes are minimal in both rows. The peak must cover at least a quarter of that total (rounded up), and must also cover the largest single report together with all assets required on every worker. The stronger bound is 2,104,808 bytes for assets alone, attained by the load-first plan. With page HTML included the bound is 13,368,851 bytes, leaving at most 65,761 bytes of possible peak improvement. A positive gap does not establish that a better assignment exists.
+
 Run this from the package root with the pinned Python 3.12.0 HTML ZIP path as its first argument. The extraction covers direct page-relative references to archived files. It skips external URLs and does not recursively fetch dependencies from CSS or JavaScript.
 
 ```python
@@ -46784,6 +46786,8 @@ for include_html in (False, True):
                 (3076016, 2239963, 2611583, 2104808))
     assert sum(baseline) == result["totalBytes"] == balanced["totalBytes"]
     assert (sum(baseline), max(baseline), result["peakBytes"], balanced["peakBytes"]) == expected
+    bounds = plan({"sizes": sizes, "reports": jobs}, 4, include_bounds=True)["lowerBounds"]
+    assert bounds == {"totalBytes": sum(baseline), "peakBytes": 13368851 if include_html else 2104808}
 ```
 
 ### Which release will the installer select for a Python target?
