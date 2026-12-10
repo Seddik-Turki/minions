@@ -8078,6 +8078,8 @@ A coordinator caching a worker's catalog lookup by model key alone can assign a 
 
 Keep the catalog snapshot, provider ID and exact model key together when caching a price check. The 830 counts potential misclassifications if a host copies any observed zero to all providers of that key. It measures catalog records. Account eligibility, free credits and actual charges require separate evidence.
 
+Lowercasing the model key in a cache shared across providers exposes another 144 positive-price listings, bringing the total to 974. For example, `cheapllm` lists zero charges for `deepseek-v4.1-flash-1017`, while `wafer.ai` lists a positive price for `DeepSeek-V4.1-Flash-1017`. To isolate the effect of letter case, we also repeated the lookup within each provider. Lowercasing exposed zero additional positive-price listings in that control. These counts apply to the pinned snapshot.
+
 Run from the package root with the pinned catalog file as the argument to Node.
 
 ```sh
@@ -8112,6 +8114,19 @@ for (const key of [...byKey.keys()].sort()) {
 
 console.log(byKey.size, mixedKeys, zeroRows, pricedRows);
 console.log(JSON.stringify(example));
+
+// Count positive listings newly exposed when a coordinator lowercases model keys.
+const entries = [...byKey].flatMap(([key, rows]) => rows.map(row => ({...row, key})));
+for (const keepProvider of [false, true]) {
+  const cacheKey = (row, key) => JSON.stringify([keepProvider ? row.provider : null, key]);
+  const zero = entries.filter(row => zeroCost(row.cost));
+  const exact = new Set(zero.map(row => cacheKey(row, row.key)));
+  const folded = new Set(zero.map(row => cacheKey(row, row.key.toLowerCase())));
+  const exposed = entries.filter(row =>
+    [row.cost?.input, row.cost?.output].some(v => Number.isFinite(v) && v > 0) &&
+    !exact.has(cacheKey(row, row.key)) && folded.has(cacheKey(row, row.key.toLowerCase())));
+  console.log({keepProvider, additionalPositiveListings: exposed.length});
+}
 JS
 ```
 
