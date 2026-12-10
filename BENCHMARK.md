@@ -75593,3 +75593,77 @@ for key in sorted(old.keys() & new.keys()):
 print(candidates, len(witnesses), pairs, overlapping, witnesses[:2])
 assert (candidates, len(witnesses), pairs, overlapping) == (242, 235, 1207, 1197)
 ```
+
+### Which remaining NumPy overload pairs accept the same keyword call?
+
+Checking keyword names recovers six of the ten pairs that lacked an all-positional call. All six accept the shape `a=..., dtype=...` with zero positional arguments. They involve three newly seen declarations in `numpy/_core/fromnumeric.pyi`: one for `mean` and two for `sum`. A worker can start with those two keyword names when constructing typed test cases. Across both screens, 238 of the 242 new declarations and 1,203 of the 1,207 pairs share a binding shape. The four pairs with no witness belong to `ndarray.view`, `assert_no_gc_cycles`, `assert_no_warnings` and `assert_warns`.
+
+For each positional count, take the union of both signatures' still-required keyword names and try binding it to each signature. Adding optional names cannot repair a missing positional-only argument, a duplicate binding or a rejected keyword. Once every fixed positional slot is filled, extra positional values can only enter variadic slots. The comparison uses stub parameter names and calling conventions as written. Compatible argument types and actual overload selection require separate checks.
+
+Run after the two overload replays above.
+
+```python
+from inspect import Parameter as P, Signature
+
+def layout(args):
+    pos = args.posonlyargs + args.args
+    required = len(pos) - len(args.defaults)
+    params = [P(arg.arg, P.POSITIONAL_ONLY if i < len(args.posonlyargs) else P.POSITIONAL_OR_KEYWORD,
+                default=P.empty if i < required else None) for i, arg in enumerate(pos)]
+    if args.vararg:
+        params.append(P(args.vararg.arg, P.VAR_POSITIONAL))
+    params.extend(P(arg.arg, P.KEYWORD_ONLY, default=P.empty if default is None else None)
+                  for arg, default in zip(args.kwonlyargs, args.kw_defaults, strict=True))
+    if args.kwarg:
+        params.append(P(args.kwarg.arg, P.VAR_KEYWORD))
+    return Signature(params)
+
+def keyword_witness(args_pair):
+    signatures = [layout(args) for args in args_pair]
+    cutoff = max(len(args.posonlyargs) + len(args.args) for args in args_pair)
+    for n in range(cutoff + 1):
+        values = [None] * n
+        required = set()
+        try:
+            for sig in signatures:
+                bound = sig.bind_partial(*values)
+                required.update(p.name for p in sig.parameters.values()
+                                if p.default is P.empty and p.name not in bound.arguments
+                                and p.kind in (P.POSITIONAL_OR_KEYWORD, P.KEYWORD_ONLY))
+            for sig in signatures:
+                sig.bind(*values, **dict.fromkeys(required))
+        except TypeError:
+            continue
+        return n, sorted(required)
+    return None
+
+definitions = {}
+with tarfile.open(fileobj=BytesIO(raw)) as archive:
+    for m in archive:
+        path = m.name.partition("/")[2]
+        if path in paths and m.isfile():
+            for fn in ast.walk(ast.parse(archive.extractfile(m).read())):
+                if isinstance(fn, ast.FunctionDef):
+                    definitions[path, fn.lineno] = fn.args
+
+remaining = []
+for key in sorted(old.keys() & new.keys()):
+    prior = {sig for _, sig in old[key]}
+    for line, sig in new[key]:
+        if sig in prior:
+            continue
+        for n, survivor in new[key]:
+            if n <= line or survivor not in prior:
+                continue
+            locs = [(key[0], i) for i in (line, n)]
+            a, b = map(arities.get, locs)
+            if a and b and max(a[0], b[0]) <= min(a[1], b[1]):
+                continue
+            shape = keyword_witness([definitions[loc] for loc in locs])
+            remaining.append((key, line, n, shape))
+print(*remaining, sep="\n")
+assert len(remaining) == 10
+hits = [(key, i) for key, i, j, shape in remaining if shape is not None]
+assert len(hits) == 6 and len(set(hits)) == 3
+assert all(shape == (0, ["a", "dtype"]) for _, _, _, shape in remaining if shape is not None)
+```
