@@ -1088,6 +1088,10 @@ test('provider catalog comparison reports changed eligibility per provider and m
   const changed = run('after');
   assert.deepEqual(ids(changed.added),[['one',['changed']]]);
   assert.deepEqual(ids(changed.removed),[['one',['old']],['two',['same']]]);
+  const all = JSON.parse(execFileSync(process.execPath,[script,'--include-integrated','--since-catalog','before','after'],{cwd:dir}));
+  assert.deepEqual(ids(all.added),[['groq',['new']],['one',['changed']]]);
+  assert.deepEqual(all.added.map(row=>row.integratedProvider),[true,false]);
+  assert.equal(all.includeIntegrated,true);
   const same = run('before');
   assert.equal(same.previousSha256,same.sha256);
   assert.deepEqual([same.added,same.removed],[[],[]]);
