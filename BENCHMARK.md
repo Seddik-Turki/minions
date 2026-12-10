@@ -15804,3 +15804,66 @@ assert (totals["default", "pass"], totals["default", "fail"]) == (33607, 9063)
 assert (totals["cheapest", "pass"], totals["cheapest", "fail"]) == (32517, 8621)
 assert len(improved) == 14
 ```
+
+## When does citing flights save the coordinator a scan?
+
+For the same 36 airport-months, keep the planner's default witness days. For a passing alert, the worker can send one flight ID per qualifying day. Looking up those IDs and checking the airport, month, blank arrival delay and 25 distinct consecutive dates takes 175 record inspections across seven passing alerts. For the 29 failing alerts, the coordinator still checks every flight on the selected days, totaling 9,063 inspections. Overall, switching the passing replies to flight IDs reduces inspections from 42,670 to 9,238 while increasing the 36 compact reply bodies from 631 to 1,369 UTF-8 bytes. One blank flight proves a day qualifies. A single flight with a recorded delay cannot establish that every flight on that day has one.
+
+This comparison assumes the coordinator already has a lookup by unique flight ID, complete daily rosters, the pinned snapshot, and the assignment and verdict for each reply. It excludes the work of building the index and finding the witnesses. Each byte count includes the array and one final LF. Continue the preceding replay to check the replies, including duplicate-day and wrong-airport controls.
+
+```python
+import json
+
+source_by_id, first_id = {}, {}
+with path.open(encoding="utf-8-sig", newline="") as source:
+    for flight in csv.DictReader(source):
+        row_id = int(flight["rownames"])
+        item = flight["origin"], int(flight["month"]), int(flight["day"])
+        assert row_id not in source_by_id
+        blank = flight["arr_delay"] == ""
+        source_by_id[row_id] = (*item, blank)
+        if blank:
+            first_id.setdefault(item, row_id)
+
+def verify_pass(key, ids):
+    if not isinstance(ids, list) or len(ids) != 25:
+        return False
+    days_seen = []
+    for row_id in ids:
+        if type(row_id) is not int or row_id not in source_by_id:
+            return False
+        airport, month, day, blank = source_by_id[row_id]
+        if (airport, month) != key or not blank:
+            return False
+        days_seen.append(day)
+    return sorted(days_seen) == list(range(min(days_seen), min(days_seen) + 25))
+
+def body(values):
+    return (json.dumps(values, separators=(",", ":")) + "\n").encode()
+
+packet_bytes = Counter()
+checks = Counter()
+for key, days in sorted(months.items()):
+    report = plan([[d, days[d]] for d in sorted(days)], 25, include_witness=True)
+    witness = report["witnessIds"]
+    day_body = body(witness)
+    packet_bytes["days"] += len(day_body)
+    if report["verdict"] == "pass":
+        cited = body([first_id[(*key, day)] for day in witness])
+        ids = json.loads(cited)
+        assert verify_pass(key, ids) and verify_pass(key, ids[::-1])
+        assert not verify_pass(key, [ids[0], *ids[:-1]])
+        assert not verify_pass(("OTHER", key[1]), ids)
+        checks["cited"] += len(ids)
+        checks["days"] += sum(first_blanks[(*key, day)] for day in witness)
+    else:
+        cited = day_body
+        scans = sum(row_counts[(*key, day)] for day in witness)
+        checks["days"] += scans
+        checks["cited"] += scans
+    packet_bytes["cited"] += len(cited)
+
+print(dict(packet_bytes), dict(checks))
+assert packet_bytes == {"days": 631, "cited": 1369}
+assert checks == {"days": 42670, "cited": 9238}
+```
