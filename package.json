@@ -55,6 +55,7 @@
     "docs/MANUAL.md",
     "BENCHMARK.md",
     "bench/fixtures/pypi-patch-wheel-filenames.txt",
+    "bench/lookup-macos-wheels.py",
     "demo/asset-build.log",
     "demo/bgl-hourly-counts.csv",
     "demo/export-tests.xml",

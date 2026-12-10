@@ -43719,6 +43719,8 @@ for project, before, after in pairs:
 
 ### Which macOS targets lose a compatible wheel after a patch upgrade?
 
+To check one deployment target offline, run `python bench/lookup-macos-wheels.py --python 3.13 --macos 11.0 --arch arm64 --release scipy==1.14.1 --release pandas==2.2.3`. Each release row gives its compatible file count and the filenames with the best matching tag. An empty list means the pinned roster has no match. Omit the release options to check all ten releases. The command requires Python with pip installed.
+
 A release reviewer can assign follow-up work by the deployment targets that lose coverage. For standard CPython 3.10, we checked 15 targets per release: Intel macOS 10.9 through 10.15 and 11 through 14, plus Apple Silicon macOS 11 through 14. A target counted as covered if at least one published wheel intersected its accepted tags.
 
 | Project | Earlier targets covered | Later targets covered | Targets losing coverage |
