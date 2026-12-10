@@ -11,7 +11,7 @@ from zipfile import ZipFile
 ARCHIVE_SHA256 = "c00b803081a5c797cd5e4b83700a9810b38d53d9d84e01917e090e1fdbc81031"
 
 
-def summarize(archive, split):
+def summarize(archive, split, sweep_targets=False):
     cent = Decimal("0.01")
     sizes = Counter()
     groups = defaultdict(lambda: [0, 0, 0, 0])
@@ -32,28 +32,35 @@ def summarize(archive, split):
                 counts[2] += rounded.is_signed()
                 counts[3] += rounded <= 0
 
-    result = {"windows": sum(sizes.values()), "participants": len(sizes), "groups": len(groups),
-              "roundedFalsePasses": 0, "unsignedUnresolved": 0, "signedUnresolved": 0}
+    targets = range(1, 101) if sweep_targets else (80,)
+    by_target = {target: {"roundedFalsePasses": 0, "unsignedUnresolved": 0, "signedUnresolved": 0}
+                 for target in targets}
     for (person, _), (exact, lower, signed_lower, upper) in groups.items():
-        required = (4 * sizes[person] + 4) // 5
         if not lower <= signed_lower <= exact <= upper:
             raise ValueError("Rounded bounds exclude the source count")
-        result["roundedFalsePasses"] += exact < required <= upper
-        result["unsignedUnresolved"] += lower < required <= upper
-        result["signedUnresolved"] += signed_lower < required <= upper
+        for target, totals in by_target.items():
+            required = (target * sizes[person] + 99) // 100
+            totals["roundedFalsePasses"] += exact < required <= upper
+            totals["unsignedUnresolved"] += lower < required <= upper
+            totals["signedUnresolved"] += signed_lower < required <= upper
+    result = {"windows": sum(sizes.values()), "participants": len(sizes), "groups": len(groups),
+              **by_target[80]}
+    if sweep_targets:
+        result["byTargetPercent"] = by_target
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--sweep-targets", action="store_true", help="include results for each whole percentage from 1 through 100")
     args = parser.parse_args()
     try:
         data = args.archive.read_bytes()
         if sha256(data).hexdigest() != ARCHIVE_SHA256:
             raise ValueError("Expected the pinned UCI HAR archive")
         with ZipFile(BytesIO(data)) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as inner:
-            results = {split: summarize(inner, split) for split in ("test", "train")}
+            results = {split: summarize(inner, split, args.sweep_targets) for split in ("test", "train")}
         print(json.dumps(results, separators=(",", ":")))
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")

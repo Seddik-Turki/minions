@@ -74421,3 +74421,14 @@ Keeping the test-split rule fixed, we checked the 21 other participants in the U
 | Train | 7,352 | 11,781 | 24 | 61 | 24 |
 
 Run `python bench/replay-har-signed-zero.py ARCHIVE` from the package root. The replay checks the archive digest, processes both matrices, and verifies that every group's source count lies between the signed bounds. This extends the observation to a second participant split of the same dataset. It does not estimate performance on other sensors.
+
+### Does preserving the sign help at other percentage targets?
+
+Run `python bench/replay-har-signed-zero.py ARCHIVE --sweep-targets` to repeat the inclusive zero-cutoff decision at each whole percentage from 1 through 100. On the test split, preserving the sign reduced unresolved decisions at 99 of 100 targets. On the training split it helped at all 100.
+
+| Split | Group-target decisions | False passes from naive rounding | Open with unsigned bounds | Open with sign preserved |
+| --- | ---: | ---: | ---: | ---: |
+| Test | 504,900 | 1,135 | 2,362 | 1,215 |
+| Train | 1,178,100 | 2,782 | 5,682 | 2,944 |
+
+Each participant-feature group contributes 100 decisions on the same windows. The reduction counts decisions a coordinator can settle from signed readings before requesting full precision. Actual worker calls depend on how those requests are batched.
