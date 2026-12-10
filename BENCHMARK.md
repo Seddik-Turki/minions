@@ -17263,3 +17263,56 @@ assert (len(groups), sum(map(len, groups.values())), len(missing), len(legacy)) 
 assert [json.loads(row)[1:] for row in output.splitlines()] == [
     [False, 2, 17], [False, 1, 16], [True, 0, 0], [False, 1, 16], [True, 0, 0]]
 ```
+
+## Which executable does a worker mean by mkdirp?
+
+The pinned npm 11.1.0 distribution declares 17 launchers across 16 package manifests, including npm's own manifest. They have only 14 distinct command names. A queue keyed by command name would collapse three `mkdirp` declarations into one and two `node-which` declarations into one. The three `mkdirp` paths contain two distinct script payloads. Both `node-which` paths have different payloads. A worker reviewing script text can inspect each of the 16 unique payloads once, while the coordinator retains all 17 manifest-and-command pairs for attribution.
+
+Each declared target exists as a regular file, has at least one execute bit, and starts with an env-based Node shebang. Comparing npm 11.0.0 with 11.1.0 finds identical target paths, modes, first lines and script hashes for all 17 pairs. That supports reusing a launcher-file review across this upgrade. It cannot certify the commands' behavior: the unchanged `bin/npm-cli.js` delegates to `lib/cli.js`, and npm 11.1.0 added the `undeprecate` subcommand. Command resolution by a shell or package manager is outside this archive inventory.
+
+Set `NPM_ARCHIVES` to the directory containing the two pinned tarballs.
+
+```python
+from pathlib import Path, PurePosixPath
+import hashlib, json, os, re, tarfile
+
+def launchers(version, pin):
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    rows = {}
+    with tarfile.open(path) as archive:
+        files = {m.name: m for m in archive if m.isfile()}
+        manifests = [n for n in files if re.fullmatch(
+            r"package/(?:node_modules/(?:@[^/]+/)?[^/]+/)*package\.json", n)]
+        for name in manifests:
+            data = json.load(archive.extractfile(files[name]))
+            bins = data.get("bin", {})
+            if isinstance(bins, str):
+                bins = {data["name"].split("/")[-1]: bins}
+            for command, relative in bins.items():
+                target = (PurePosixPath(name).parent / relative).as_posix()
+                member = files.get(target)
+                if member is None:
+                    rows[name, command] = (target, None, None, None)
+                    continue
+                body = archive.extractfile(member).read()
+                rows[name, command] = (target, member.mode, body.split(b"\n", 1)[0], hashlib.sha256(body).hexdigest())
+    return rows
+
+old = launchers("11.0.0", "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new = launchers("11.1.0", "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+print(len(new), len({k[0] for k in new}), len({row[0] for row in new.values()}))
+print("missing", [k for k,v in new.items() if v[1] is None])
+print("nonexec", [k for k,v in new.items() if v[1] is not None and not v[1] & 0o111])
+print("shebang", {v[2] for v in new.values()})
+print("delta", old.keys() ^ new.keys(), [k for k in new.keys() & old.keys() if old[k]!=new[k]])
+from collections import Counter
+duplicates = {cmd: n for cmd, n in Counter(cmd for _, cmd in new).items() if n > 1}
+assert old == new and len(new) == 17 and duplicates == {"mkdirp": 3, "node-which": 2}
+for cmd in sorted(duplicates):
+    subset = [row for (_, c), row in new.items() if c == cmd]
+    print(cmd, len(subset), len({row[3] for row in subset}))
+print("distinct names and payloads", len({cmd for _, cmd in new}), len({r[3] for r in new.values()}))
+assert all(mode is not None and mode & 0o111 and first in
+           (b"#!/usr/bin/env node", b"#! /usr/bin/env node") for _, mode, first, _ in new.values())
+```
