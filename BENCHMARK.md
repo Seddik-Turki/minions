@@ -81542,3 +81542,48 @@ console.log(...sets.map(arr=>arr.reduce((n,s)=>n+e.encode(s).length,0)))"""
     req,rep = map(int,costs.split())
     print(width,len(requests),req,rep,req+rep)
 ```
+
+#### Does the preferred digest split depend on which NumPy file changed?
+
+Hold the six component rosters fixed and put exactly one hypothetical change at each of the 4,857 possible file positions in turn. Among the five tested widths, a three-way split minimizes returned digest count outright at 3,898 positions and ties for minimum at 952 more. It loses at seven positions. Its worst case is 30 digests in at most nine rounds. Four-way splitting reduces the maximum to eight rounds but can return 32 digests. These are location sensitivity results, not observed changes or token measurements.
+
+| Maximum parts | Digests summed across 4,857 scenarios | Maximum digests | Maximum rounds |
+| ---: | ---: | ---: | ---: |
+| 2 | 148,070 | 32 | 14 |
+| 3 | 141,670 | 30 | 9 |
+| 4 | 148,070 | 32 | 8 |
+| 8 | 186,700 | 40 | 6 |
+| 26 | 315,123 | 66 | 4 |
+
+Each scenario starts with all six component digests. At each subsequent round only the range containing the changed position differs, so the coordinator asks for that range's children. The replay follows those same floor-divided ranges until it isolates the specified file. The summed column weights every file equally, giving the 4,823 Meson positions most of the weight. Actual release changes can have a different distribution. Run after the bundled-source inventory replay.
+
+```python
+from collections import Counter
+def single_change_cost(size, offset, width, roots):
+    start, stop = 0, size
+    digests, rounds = roots, 1
+    while stop-start > 1:
+        parts = min(width,stop-start)
+        cuts = [start+j*(stop-start)//parts for j in range(parts+1)]
+        start,stop = next((a,b) for a,b in zip(cuts,cuts[1:]) if a <= offset < b)
+        digests += parts
+        rounds += 1
+    assert start == offset
+    return digests,rounds
+
+widths = (2,3,4,8,26)
+costs = {w:[] for w in widths}
+winners = Counter()
+for paths in old.values():
+    for offset in range(len(paths)):
+        row = {w:single_change_cost(len(paths),offset,w,len(old)) for w in widths}
+        minimum = min(d for d,r in row.values())
+        winners[tuple(w for w,(d,r) in row.items() if d == minimum)] += 1
+        for w in widths:
+            costs[w].append(row[w])
+for w,rows in costs.items():
+    print(w,sum(d for d,r in rows),max(d for d,r in rows),max(r for d,r in rows))
+print(winners)
+assert sum(winners.values()) == 4857
+assert winners[(3,)] == 3898 and sum(n for winners_at_position,n in winners.items() if 3 in winners_at_position) == 4850
+```
