@@ -22,6 +22,18 @@ class RollingWindowEvidenceTest(unittest.TestCase):
             self.assertEqual(json.loads(subprocess.check_output(cmd + ["--summary"])), result)
             self.assertEqual(subprocess.run(cmd + ["--absent-months", "1"], capture_output=True).returncode, 2)
 
+    def test_arrival_cites_first_qualifying_record_end_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.csv"
+            path.write_bytes(b'y,m,k,ok\r\n2025,12,"A\r\nB",\r\n2026,2,"A\r\nB",1\r\n'
+                             b'2026,1,C,1\r\n2025,12,"A\r\nB",1\r\n2026,2,"A\r\nB",2\r\n')
+            cmd = [sys.executable, Path(__file__).with_name("compare-csv-windows.py"), path,
+                   "--year", "y", "--month", "m", "--key", "k", "--require-nonblank", "ok",
+                   "--start", "2025-12", "--through", "2026-02", "--arrivals", "--evidence"]
+            events = json.loads(subprocess.check_output(cmd))["events"]
+            self.assertEqual([(e["key"], e["csvEndLine"], e["lastSeenCsvEndLine"]) for e in events],
+                             [("C", 6, None), ("A\r\nB", 5, 8)])
+
     def test_changed_keys_have_one_source_record_per_observed_month(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "history.csv"

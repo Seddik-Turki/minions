@@ -58,8 +58,8 @@ def read_periods(path, year_field, month_field, key_fields, start, width, eviden
 
 
 def arrival_report(args, width):
-    periods, _, first = read_periods(args.csv_file, args.year, args.month, args.key,
-                                     args.start, width, False, args.require_nonblank)
+    periods, first_lines, first = read_periods(args.csv_file, args.year, args.month, args.key,
+                                               args.start, width, args.evidence, args.require_nonblank)
     last = dict.fromkeys(periods[0], 0)
     first_seen = returning = 0
     events = []
@@ -71,8 +71,12 @@ def arrival_report(args, width):
             else:
                 returning += 1
             if not args.summary:
-                events.append({"month": month_label(first + offset), "key": key,
-                               "lastSeen": None if prior is None else month_label(first + prior)})
+                event = {"month": month_label(first + offset), "key": key,
+                         "lastSeen": None if prior is None else month_label(first + prior)}
+                if args.evidence:
+                    event["csvEndLine"] = first_lines[offset, key]
+                    event["lastSeenCsvEndLine"] = None if prior is None else first_lines[prior, key]
+                events.append(event)
         last.update(dict.fromkeys(periods[offset], offset))
     report = {"start": args.start, "through": args.through, "keyColumns": args.key,
               "firstSeen": first_seen, "returning": returning}
@@ -232,7 +236,7 @@ if __name__ == "__main__":
                         help="show added and removed member tuples for changed groups present in both windows")
     detail.add_argument("--summary", action="store_true", help="return aggregate counts without per-key details")
     detail.add_argument("--evidence", action="store_true",
-                        help="show the first CSV record end line for each active month of each changed key")
+                        help="cite first matching CSV record end lines for changed keys or for current and prior arrivals")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", args.start):
         parser.error("--start must be YYYY-MM")
@@ -248,7 +252,7 @@ if __name__ == "__main__":
             parser.error("expected an ordered month range within years 0001 through 9999")
         if not args.arrivals and min(args.absent_months or 0, args.followup_months or 0) < 1:
             parser.error("alert mode needs an ordered month range and positive --absent-months and --followup-months")
-        if (args.evidence or args.count_continuing_by or args.member_changes_by
+        if ((args.evidence and not args.arrivals) or args.count_continuing_by or args.member_changes_by
                 or args.min_active_months != 1 or len(set(args.key)) != len(args.key)):
             parser.error("alert mode requires distinct keys and does not accept rolling-window report options")
     elif args.arrivals:
