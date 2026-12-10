@@ -44482,6 +44482,75 @@ To compare saved reports across settings, run `--report-digests` on each side an
 
 Across the same 26 upgrades with named submodules enabled, the direct manifests occupied 66,169 bytes versus 103,506 for the full shared-delta packets. For transitive reports the totals were 78,656 versus 146,159. These are canonical JSON body sizes including one LF per upgrade. They exclude later requests for changed reports. Every manifest entry matched a report independently reconstructed from its packet dictionary and references.
 
+#### Do wheel report digests still save bytes after workers fetch changed reports?
+
+Assume the coordinator already holds the base-rule reports for each pinned upgrade and needs the named-submodule versions. The worker sends the new digest manifest. When reports are missing or stale, the coordinator sends one sorted list of importer paths and receives one shared-delta packet scoped to those paths. The receiver verifies the returned reports against the manifest and discards any old path absent from it.
+
+| Dependency scope | Manifest bytes | Request bytes | Scoped reply bytes | Total bytes | Full shared packet bytes | Smaller exchanges |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | 66,169 | 1,585 | 14,213 | 81,967 | 103,506 | 21 of 26 |
+| Transitive | 78,656 | 4,150 | 33,216 | 116,022 | 146,159 | 19 of 26 |
+
+Fetching the changed reports retained a **21,539-byte direct saving** and a **30,137-byte transitive saving** across the 26 upgrades. These totals count each compact JSON body with a final LF, including the manifest on upgrades with no changes. They assume both sides know the release pair and scope. Cache creation, tool framing and latency are outside the measurement. The replay constructs the requested subset from the worker's full shared packet in memory.
+
+```python
+import hashlib, json, sys, runpy
+from collections import Counter
+from pathlib import Path
+
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = [Path(sys.argv[1]) / name for name in pins]
+for w in wheels:
+    assert hashlib.sha256(w.read_bytes()).hexdigest() == pins[w.name]
+def wire(obj):
+    return (json.dumps(obj, separators=(",", ":")) + "\n").encode("ascii")
+
+def decode(packet):
+    table, uses = packet
+    return {p: [table[i] for i in ids] for p, ids in uses.items()}
+
+def digest(member, rows):
+    changes = [dict(zip(("path","before","after"), row)) for row in rows]
+    return hashlib.sha256(wire({"member":member, "changes":changes})).hexdigest()
+
+for transitive in (False, True):
+    sums = Counter()
+    for before, after in zip(wheels, wheels[1:]):
+        def packet(named):
+            return plan(before, after, "pip", transitive, shared_deltas=True, named_submodules=named)
+        old = decode(json.loads(wire(packet(False))))
+        target = packet(True)
+        current = decode(json.loads(wire(target)))
+        manifest = wire(plan(before, after, "pip", transitive, report_digests=True, named_submodules=True))
+        index = json.loads(manifest)
+        kept = {p: rows for p, rows in old.items() if digest(p, rows) == index.get(p)}
+        missing = sorted(index.keys() - kept.keys())
+        traffic = len(manifest)
+        sums["manifest"] += traffic
+        if missing:
+            request = wire(missing)
+            dictionary, uses = {}, {}
+            for p in json.loads(request):
+                uses[p] = [dictionary.setdefault(tuple(r), len(dictionary)) for r in current[p]]
+            reply = wire([list(dictionary), uses])
+            received = decode(json.loads(reply))
+            assert set(received) == set(missing)
+            assert all(digest(p, rows) == index[p] for p, rows in received.items())
+            kept.update(received)
+            traffic += len(request) + len(reply)
+            sums["requests"] += len(request)
+            sums["replies"] += len(reply)
+        assert kept == current
+        full = len(wire(target))
+        sums["full"] += full
+        sums["traffic"] += traffic
+        sums["smaller"] += traffic < full
+    print(transitive, sums)
+    expected = (116022, 146159, 19) if transitive else (81967, 103506, 21)
+    assert (sums["traffic"], sums["full"], sums["smaller"]) == expected
+```
+
 #### How should four workers split a shared dependency-change table?
 
 Each worker receives its own dictionary and the indices needed for its assigned importers. Split the affected importer paths as evenly as possible by count and charge only nonempty packets. Across the same 26 upgrades, 24 had work; each layout produced 96 worker packets. Every layout reconstructed the same 740 reports and 5,626 changed entries.
