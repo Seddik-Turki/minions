@@ -1756,6 +1756,11 @@ else switch (command) {
   }
   case 'local': {
     const {listLocalModels, inspectLocalRuntimeModel, connectLocalRuntime, localBase} = await import('../local-runtimes.mjs');
+    const flags = rest.filter(arg => arg.startsWith('--')).map(arg => arg.split('=', 1)[0]);
+    const unknown = flags.find(flag => !['--runtime', '--workspace'].includes(flag));
+    if (unknown) fail('Unknown local option ' + unknown + '. Select a runtime with --runtime.');
+    if (flags.filter(flag => flag === '--runtime').length > 1)
+      fail('Supply --runtime only once so the target is unambiguous.');
     const [action, model] = options._;
     if (options._.length > (action === 'use' ? 2 : 1))
       fail('Unexpected positional argument. Select the local runtime with --runtime ollama|lmstudio|llamacpp.');
