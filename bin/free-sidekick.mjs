@@ -101,6 +101,12 @@ function tokenBudgetOptions(options) {
   return budgets;
 }
 
+function benchmarkPage(rows, value) {
+  const page = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(page)) fail('Expected a positive page number');
+  const start = (page - 1) * 10;
+  return {total: rows.length, items: rows.slice(start, start + 10), nextPage: start + 10 < rows.length ? page + 1 : null};
+}
 function boundedReadWriter(limit) {
   if (limit !== undefined && (typeof limit !== 'string' || !/^\d+$/.test(limit) || !Number.isSafeInteger(Number(limit))))
     fail('--max-bytes requires a nonnegative safe integer');
@@ -1019,7 +1025,7 @@ Commands:
   benchmarks find <phrase> [--page N]           Find exact text, paths or diagnostics (use -- before flags)
   benchmarks receipt <path-or-uri> --fields /pointer /pointer ... [--max-bytes N]  Return an ordered array of values
   benchmarks receipt <path-or-uri> [--field /pointer] [--outline | --key-counts] [--max-bytes N]  Inspect packaged JSON evidence
-  benchmarks read <topic-uri> [--overview | --children | --receipts | --replays] [--max-bytes N]  Read a study, overview or linked artifact within a UTF-8 output budget
+  benchmarks read <topic-uri> [--overview | --children [--page N] | --receipts | --replays] [--max-bytes N]  Read a study, overview or linked artifact within a UTF-8 output budget
   benchmarks read <readme-uri|manual-uri|source-uri>  Read packaged guidance or source evidence
   usage compare PAIRED-SUMMARIES.json  Compare reported host and worker tokens for two runs, baseline first
   usage [--since session|today|7d|30d|all] [--json | --json-period | --reasons | --reviews]  Usage dashboard, detailed JSON or failure counts
@@ -1436,9 +1442,10 @@ else switch (command) {
     }
     if (action === 'read') {
       const readModes = [options.overview, options.children, options.receipts, options.replays].filter(flag => flag !== undefined);
-      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','children','receipts','replays','max-bytes'].includes(key)) ||
+      if (words.length !== 1 || Object.keys(options).some(key => !['_','overview','children','page','receipts','replays','max-bytes'].includes(key)) ||
           readModes.length > 1 || readModes.some(flag => flag !== true))
-        fail('Use benchmarks read <topic-uri> [--overview | --children | --receipts | --replays] [--max-bytes N]');
+        fail('Use benchmarks read <topic-uri> [--overview | --children [--page N] | --receipts | --replays] [--max-bytes N]');
+      if (options.page !== undefined && !options.children) fail('--page requires --children for a topic read.');
       const writeRead = boundedReadWriter(options['max-bytes']);
       const uri = words[0];
       const artifactUri = artifactUris.get(uri) ?? uri;
@@ -1483,7 +1490,7 @@ else switch (command) {
         const sections = await benchmarkSections().catch(reportCatalogError);
         const children = sections.filter(child => child.uri.startsWith(prefix))
           .map(child => ({id:child.uri.slice(prefix.length), resourceBytes:child.resourceBytes}));
-        writeRead(JSON.stringify(children)+'\n');
+        writeRead(JSON.stringify(options.page === undefined ? children : benchmarkPage(children, options.page))+'\n');
       } else if (options.receipts || options.replays) {
         const files = options.receipts ? receiptFiles : replayFiles;
         writeRead(JSON.stringify(linkedUris(topic.text,files).map(uri => files.get(uri)))+'\n');
@@ -1505,14 +1512,12 @@ else switch (command) {
     if (!['search', 'find'].includes(action) || !words.length || Object.keys(options).some(key => !searchFlags.includes(key)) ||
         (options['whole-words'] !== undefined && options['whole-words'] !== true))
       fail('Use benchmarks suggest <question>, benchmarks search <words>, benchmarks find <phrase>, benchmarks read <topic-uri>, or benchmarks receipt <path-or-uri>');
-    const page = Number(options.page ?? 1);
-    if (!/^[1-9]\d*$/.test(options.page ?? '1') || !Number.isSafeInteger(page)) fail('Expected a positive page number');
     try {
       const query = words.join(' ');
       const matches = action === 'find' ? findBenchmarks(sections, query) : matchingBenchmarks(sections, query, true, {wholeWordsOnly:options['whole-words']});
-      const start = (page - 1) * 10;
-      const items = matches.slice(start, start + 10).map(({title, uri}) => ({title, uri}));
-      console.log(JSON.stringify({total: matches.length, items, nextPage: start + 10 < matches.length ? page + 1 : null}, null, 2));
+      const result = benchmarkPage(matches, options.page ?? '1');
+      result.items = result.items.map(({title, uri}) => ({title, uri}));
+      console.log(JSON.stringify(result, null, 2));
     } catch (error) { fail(error.message); }
     break;
   }
