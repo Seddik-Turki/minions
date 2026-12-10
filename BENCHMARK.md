@@ -23856,6 +23856,76 @@ for key, days in sorted(daily.items()):
 print(dict(totals), min(cases), max(cases))
 ```
 
+#### What did shorter median searches cost in request and reply tokens?
+
+On the 185 carrier-months above, sending neighboring delays saved 72 search rounds in aggregate but increased serialized message bodies from **255,389 to 461,714 tokens**. Shorter searches saved 4,296 query tokens. Sending up to two neighboring values per daily reply added 210,621 reply tokens. The richer protocol used fewer tokens in two carrier-months, tied in one, and used more in 182.
+
+| o200k_base tokens | Count only | Count with neighbors |
+| --- | ---: | ---: |
+| Initial requests | 5,419 | 5,419 |
+| Daily count, minimum and maximum replies | 37,938 | 37,938 |
+| Pivot requests | 118,444 | 114,148 |
+| Search replies | 93,588 | 304,209 |
+| Total | 255,389 | 461,714 |
+
+The worker already knows its assigned carrier, month and day. Each receives an empty-array setup request, returns an integer triple, then receives a separate integer pivot each round. A search reply is either an integer count or a three-element array with explicit nulls for absent neighbors. Tokenize each compact JSON body separately with a final LF. The comparison assumes one request per participating worker per round. Shared broadcasts, model prompts, latency and billing are outside the measurement.
+
+Continue the daily airline replay with `daily` and `lower_median` in scope. Make `js-tiktoken@1.0.21` available on Node's module path.
+
+```python
+import json, subprocess
+from bisect import bisect_right
+
+def messages(parts, neighbors):
+    headers = [(len(v), v[0], v[-1]) for v in parts]
+    rank = (sum(n for n, _, _ in headers)+1)//2
+    lo, hi = min(h[1] for h in headers), max(h[2] for h in headers)
+    requests, replies = [], []
+    while lo < hi:
+        pivot = (lo+hi)//2
+        batch = []
+        for v in parts:
+            k = bisect_right(v, pivot)
+            requests.append(pivot)
+            reply = [k, v[k-1] if k else None, v[k] if k < len(v) else None] if neighbors else k
+            replies.append(reply)
+            batch.append(reply)
+        if neighbors:
+            if sum(r[0] for r in batch) >= rank:
+                hi = max(r[1] for r in batch if r[1] is not None)
+            else:
+                lo = min(r[2] for r in batch if r[2] is not None)
+        elif sum(batch) >= rank:
+            hi = pivot
+        else:
+            lo = pivot+1
+    assert lo == lower_median([x for v in parts for x in v])
+    return requests, replies
+
+records = []
+for days in daily.values():
+    parts = [sorted(v) for v in days.values()]
+    records.append([[[] for v in parts], [[len(v), v[0], v[-1]] for v in parts],
+                    *messages(parts, False), *messages(parts, True)])
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const memo = new Map(), totals = Array(6).fill(0), outcomes = [0,0,0];
+function size(value) {
+  const body = JSON.stringify(value) + '\\n';
+  if (!memo.has(body)) memo.set(body, enc.encode(body).length);
+  return memo.get(body);
+}
+for (const groups of JSON.parse(fs.readFileSync(0,'utf8'))) {
+  const costs = groups.map(g => g.reduce((sum, msg) => sum + size(msg), 0));
+  costs.forEach((n,i) => {totals[i] += n;});
+  outcomes[1 + Math.sign(costs[4]+costs[5]-costs[2]-costs[3])]++;
+}
+console.log(totals, outcomes);
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(records), text=True, check=True)
+```
+
 ### Can monthly workers reconstruct the median daily missing share?
 
 On the pinned flights CSV, taking the median of the monthly medians gave a different annual result for five of 16 carriers (9E, EV, MQ, UA and US). For 9E the shortcut gave 1.87%, even though the annual median daily share was zero.
