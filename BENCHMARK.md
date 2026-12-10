@@ -82347,3 +82347,70 @@ assert (len(rows), len(groups)) == (7975, 2561)
 assert counts == {"ambiguous row": 5469, "repeated stop pair": 55, "mixed answer": 3,
                   "fabricated combinations": 2872122, "with generic row": 5132}
 ```
+
+#### When a monthly flight lookup misses, which part should the worker investigate?
+
+A coordinator reuses the previous month's complete lookup keys for every February–December flight in the pinned 2013 NYC export. For 11,380 complete carrier–aircraft rows with no exact match, just one had both components in their respective prior-month columns: an April `EV` flight with tail `N153PQ`, which appeared under `9E` in March. For carrier–destination lookups, the same diagnosis held for 764 of 991 misses. These are counts of flight rows, so a frequently used pair can contribute several misses. Absence describes the previous month's export only.
+
+| Lookup key | Prior pair present | Both values present separately only | At least one value absent | Incomplete current row |
+| --- | ---: | ---: | ---: | ---: |
+| Carrier and aircraft | 296,035 | 1 | 11,379 | 2,357 |
+| Carrier and destination | 308,781 | 764 | 227 | 0 |
+
+This distinguishes two follow-up assignments. For the 764 carrier–destination rows, asking for proof that each code exists repeats a check the coordinator has already passed. The worker needs evidence about that specific pairing. For the 11,379 carrier–aircraft misses with an absent value, the worker can first identify which column's previous roster lacks the value. Neither category establishes a source-data error.
+
+Run from the repository root with the pinned flights CSV as the first argument. The replay compares the lookup auditor with an independent set-membership count for each of the 22 month/key combinations.
+
+```python
+import csv
+import hashlib
+import runpy
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+source = Path(sys.argv[1])
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+audit = runpy.run_path("bench/check-csv-lookup.py")["audit"]
+with tempfile.TemporaryDirectory() as tmp:
+    months = defaultdict(list)
+    with source.open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            months[int(r["month"])].append((r["carrier"], r["tailnum"], r["dest"]))
+    header = ["carrier", "tailnum", "dest"]
+    def file(m):
+        return Path(tmp) / f"{m}.csv"
+    for m, rows in months.items():
+        with file(m).open("w", newline="", encoding="utf-8") as f:
+            out = csv.writer(f)
+            out.writerow(header)
+            out.writerows(rows)
+    for j in (1, 2):
+        total = Counter()
+        for m in range(2, 13):
+            prior = {(row[0], row[j]) for row in months[m-1] if row[0] and row[j]}
+            left = {a for a, b in prior}
+            right = {b for a, b in prior}
+            counts = Counter()
+            for row in months[m]:
+                a, b = row[0], row[j]
+                if not a or not b:
+                    category = "incomplete"
+                elif (a, b) in prior:
+                    category = "matched"
+                elif a in left and b in right:
+                    category = "separate"
+                else:
+                    category = "absent"
+                counts[category] += 1
+            report = audit(file(m), file(m-1), [header[0], header[j]], diagnose_components=True)
+            assert report["unmatchedByComponent"] == {"allPresentSeparately": counts["separate"],
+                                                      "someAbsent": counts["absent"]}
+            assert report["oneMatch"] + report["multipleMatches"] == counts["matched"]
+            assert report["incompleteQueueKeys"] == counts["incomplete"]
+            total.update(counts)
+        print(header[j], total)
+        assert [total[k] for k in ("matched", "separate", "absent", "incomplete")] == (
+            [296035, 1, 11379, 2357] if j == 1 else [308781, 764, 227, 0])
+```
