@@ -157,7 +157,9 @@ function survey(bytes, {registrySha256, known, includeIntegrated, excludeDepreca
     else if (Object.hasOwn(catalog,providerId)) status = 'no-eligible-listings';
     const lookup = {providerId, status};
     if (includeIntegrated) lookup.integratedProvider = known.has(providerId);
-    const models = Object.hasOwn(catalog, providerId) ? catalog[providerId].models : {};
+    const provider = Object.hasOwn(catalog, providerId) ? catalog[providerId] : undefined;
+    if (hostMatches && provider) lookup.apiHostname = apiHostname(provider.api);
+    const models = provider?.models ?? {};
     const scopedModel = modelKey !== undefined && Object.hasOwn(models, modelKey) ? models[modelKey] : undefined;
     if (inputModalities.length && scopedModel) {
       const types = scopedModel.modalities?.input;

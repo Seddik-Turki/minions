@@ -1337,7 +1337,7 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   const model={tool_call:true,cost:{input:0,output:0}};
   const old={example:{models:{old:model}},'example-plus':{models:{other:model}}};
   const current={example:{models:{next:model}},google:{models:{newModel:model}},empty:{models:{}},
-    priced:{doc:'https://example.test/pricing',models:{paid:{tool_call:true,cost:{input:1,output:0}}, other:{...model,tool_call:false},
+    priced:{api:'https://regional.example.test/v1',doc:'https://example.test/pricing',models:{paid:{tool_call:true,cost:{input:1,output:0}}, other:{...model,tool_call:false},
       textZero:{tool_call:true,cost:{input:'0',output:0}}, negative:{tool_call:true,cost:{input:0,output:-1}},
       boolean:{tool_call:true,cost:{input:false,output:0}}, partial:{tool_call:true,cost:{input:'0'}},
       missing:{tool_call:true}, inputOnly:{tool_call:true,cost:{input:0}},
@@ -1360,6 +1360,10 @@ test('provider lookup distinguishes exact IDs and filters both catalog snapshots
   assert.deepEqual(multiple.removed,report.removed);
   assert.equal(run('Example').lookup.status,'absent');
   assert.equal(run('priced','--summary').lookup.documentation,'https://example.test/pricing');
+  assert.equal(run('priced','--show-api-host','--summary').lookup.apiHostname,'regional.example.test');
+  assert.equal(run('empty','--show-api-host').lookup.apiHostname,null);
+  assert.equal(Object.hasOwn(run('missing','--show-api-host').lookup,'apiHostname'),false);
+  assert.equal(Object.hasOwn(run('priced').lookup,'apiHostname'),false);
   assert.deepEqual(run('priced').lookup.counts,{listed:10,toolCalling:8,toolCallingWithZeroTokenPrices:0,toolCallingWithoutPublishedPrice:4,toolCallingWithUnreadablePrice:3});
   const unpriced = run('priced','--model-key','missing').lookup;
   assert.equal(unpriced.counts.listed,10);
