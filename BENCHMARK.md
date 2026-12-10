@@ -25416,6 +25416,16 @@ The target percentage accepts steps of 0.01. For example, 999 qualifying rows ou
 
 Add `--plan-followup` to return only the 17 unresolved group questions. For 9E in March, verifying 33 of its 115 unknown rows as joint positives would certify a pass; verifying 83 as negatives would certify a fail. Count distinct previously unknown rows within each group. Omit both grouping flags to ask the single fleet-wide question instead.
 
+#### How many late departures recovered by arrival?
+
+Across 336,776 scheduled flights, **4,969** have recorded departure delays of 15 minutes or more and arrival delays of zero or less. A further 323,058 definitely miss at least one cutoff, leaving 8,749 unresolved. This puts the possible count between 4,969 and 13,718 over completions of the missing flags. The denominator here is the entire schedule, including flights that departed on time. A rate conditional on a late departure would require a different denominator.
+
+Run the packaged CSV checker on the pinned flights file. Both cutoffs include equality. To test a closed interval on one column, supply that column once to each flag.
+
+```sh
+python bench/check-csv-joint-rate.py flights.csv --at-least dep_delay 15 --at-most arr_delay 0 --percent 2
+```
+
 #### How much additional delay did flights accumulate after departure?
 
 Of 336,776 flights in the [pinned flight data](https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv), 327,346 had both delays recorded. On those same flights, the nearest-rank 95th percentile was 88 minutes at departure and 91 minutes at arrival. Subtracting those summaries gives 3 minutes. Computing arrival delay minus departure delay for each flight first gives a 95th percentile of **25 minutes**.

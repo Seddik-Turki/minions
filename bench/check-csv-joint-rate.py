@@ -40,17 +40,24 @@ def summarize(counts, target_bps):
             "unknown": counts["unknown"], "upper": upper, "required": required, "verdict": verdict}
 
 
-def audit(stream, cutoffs, percent, group_by):
+def audit(stream, cutoffs, percent, group_by, *, at_most=()):
     target_bps = basis_points(percent)
     reader = csv.reader(stream, strict=True)
     header = next(reader, [])
-    fields = [name for name, _ in cutoffs]
-    if len(set(fields)) != len(fields) or len(set(group_by)) != len(group_by):
+    lower = {name: finite(limit) for name, limit in cutoffs}
+    upper = {name: finite(limit) for name, limit in at_most}
+    if not lower and not upper:
+        raise ValueError("Supply at least one cutoff")
+    if len(lower) != len(cutoffs) or len(upper) != len(at_most) or len(set(group_by)) != len(group_by):
         raise ValueError("Duplicate cutoff or grouping column")
+    fields = list(dict.fromkeys([*lower, *upper]))
     for name in fields + group_by:
         if header.count(name) != 1:
             raise ValueError(f"Expected exactly one column named {name!r}")
-    checks = [(header.index(name), finite(limit)) for name, limit in cutoffs]
+    for name in lower.keys() & upper.keys():
+        if lower[name] > upper[name]:
+            raise ValueError(f"Lower cutoff exceeds upper cutoff for {name!r}")
+    checks = [(header.index(name), lower.get(name), upper.get(name)) for name in fields]
     indices = [header.index(name) for name in group_by]
     total, groups = Counter(), defaultdict(Counter)
     for row in reader:
@@ -59,7 +66,7 @@ def audit(stream, cutoffs, percent, group_by):
         if len(row) != len(header):
             raise ValueError(f"Wrong field count at line {reader.line_num}")
         state = "yes"
-        for index, limit in checks:
+        for index, low, high in checks:
             text = row[index]
             if text == "":
                 if state == "yes":
@@ -69,7 +76,7 @@ def audit(stream, cutoffs, percent, group_by):
                 value = finite(text)
             except ValueError as error:
                 raise ValueError(f"Line {reader.line_num}, column {header[index]!r}: {error}") from error
-            if value < limit:
+            if (low is not None and value < low) or (high is not None and value > high):
                 state = "no"
         total[state] += 1
         if indices:
@@ -97,15 +104,18 @@ def followup_plan(report):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv_file")
-    parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), required=True)
+    parser.add_argument("--at-least", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
+    parser.add_argument("--at-most", action="append", nargs=2, metavar=("COLUMN", "NUMBER"), default=[])
     parser.add_argument("--percent", required=True, help="Target percentage in steps of 0.01")
     parser.add_argument("--group-by", action="append", default=[])
     parser.add_argument("--plan-followup", action="store_true",
                         help="Only show unresolved groups and the additional evidence needed for each verdict")
     args = parser.parse_args()
+    if not args.at_least and not args.at_most:
+        parser.error("Supply --at-least or --at-most")
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as source:
-            result = audit(source, args.at_least, args.percent, args.group_by)
+            result = audit(source, args.at_least, args.percent, args.group_by, at_most=args.at_most)
         if args.plan_followup:
             result = followup_plan(result)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

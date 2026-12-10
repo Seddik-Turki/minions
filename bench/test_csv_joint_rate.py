@@ -48,3 +48,16 @@ class JointRateTests(unittest.TestCase):
         for pct in ("99.90000000000000000000000000001", "1e-1000000", "100.01", "NaN"):
             with self.subTest(pct=pct), self.assertRaises(ValueError):
                 audit(io.StringIO(data), [("a", "1")], pct, [])
+
+    def test_inclusive_ranges_and_upper_only(self):
+        def run(low, high):
+            return audit(io.StringIO("a,b\n1,\n2,0\n3,-1\n4,1\n"), low, 50, [], at_most=high)
+
+        ranged = run([("a", "1")], [("a", "3"), ("b", "0")])
+        self.assertEqual((ranged["confirmedYes"], ranged["confirmedNo"], ranged["unknown"]), (2, 1, 1))
+        self.assertEqual(run([], [("a", "1")])["confirmedYes"], 1)
+        self.assertEqual(run([("a", "2")], [("a", "2")])["confirmedYes"], 1)
+        with self.assertRaisesRegex(ValueError, "Lower cutoff exceeds"):
+            run([("a", "3")], [("a", "2")])
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            run([], [("a", "2"), ("a", "3")])
