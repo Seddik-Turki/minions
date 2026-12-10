@@ -81907,3 +81907,63 @@ for width in (3,4,8,16,32):
     assert gray_lookup(trial) == expected
     print(width,counts[width],sum(counts.values()),peak,start_at_peak+1)
 ```
+
+#### Do overlapping digest groups save traffic across pip upgrades?
+
+Across 26 adjacent upgrades of 27 pinned pip wheels, 3,448 of 10,866 retained Python file occurrences changed. Both binary and Gray labels left every retained file as a candidate on 24 upgrades. Both reduced the shortlist to 255 files on the other two, from 495 files entering pip 24.0 and 397 entering 26.0. Checking the surviving file digests recovered every change in each upgrade.
+
+The worker sends two group hashes per label bit, followed by one file hash per candidate. Each scheme eliminated 382 file hashes but spent 468 group hashes to do it. At 32 bytes per SHA-256 digest, the grouped replies cost 350,464 bytes versus 347,712 bytes for all file digests directly, an extra 2,752 bytes even before requests or framing. Both parties already know the same sorted roster of retained paths, and the coordinator holds their previous digests. Added and removed paths require a separate inventory. The adjacent-pair guarantee for Gray labels did little for these release-wide edits.
+
+Run from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+
+def version(name):
+    return tuple(map(int, name.split("-")[1].split(".")))
+
+def candidates(paths, before, after, gray):
+    labels = list(range(1, len(paths) + 1))
+    if gray:
+        labels = [i ^ (i >> 1) for i in labels]
+    keep = set(paths)
+    for bit in range(len(paths).bit_length()):
+        for side in (0, 1):
+            group = [p for p, label in zip(paths, labels, strict=True)
+                     if ((label >> bit) & 1) == side]
+            old = hashlib.sha256(b"".join(before[p] for p in group)).digest()
+            new = hashlib.sha256(b"".join(after[p] for p in group)).digest()
+            if old == new:
+                keep.difference_update(group)
+    return keep
+
+previous = None
+rows = []
+for name in sorted(pins, key=version):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(wheel) as archive:
+        current = {p: hashlib.sha256(archive.read(p)).digest() for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        paths = sorted(previous.keys() & current.keys())
+        changed = {p for p in paths if previous[p] != current[p]}
+        sizes = []
+        for gray in (False, True):
+            keep = candidates(paths, previous, current, gray)
+            assert {p for p in keep if previous[p] != current[p]} == changed
+            sizes.append(len(keep))
+        rows.append((name.split("-")[1], len(paths), len(changed), *sizes))
+    previous = current
+
+totals = [sum(r[i] for r in rows) for i in range(1, 5)]
+groups = sum(2 * r[1].bit_length() for r in rows)
+assert len(rows) == 26 and totals == [10866, 3448, 10484, 10484]
+print(totals, groups, [r for r in rows if min(r[3:]) < r[1]])
+```
