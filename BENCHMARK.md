@@ -3950,6 +3950,7 @@ with path.open(encoding='utf-8', newline='') as stream:
         airport = row['origin']
         days[key][airport] = days[key].get(airport, False) or row['arr_delay'] == ''
 
+packets = []
 for k in (2, 3, 7):
     totals = [0] * 7
     for carrier, month in sorted({key[:2] for key in days}):
@@ -3965,6 +3966,14 @@ for k in (2, 3, 7):
             totals[0] += 1
             totals[1] += first['verdict'] == 'unresolved'
             totals[2] += len(first['pivotalIds'])
+            def record(policy, ids):
+                request = [missing, carrier, month, ids]
+                reply = [days[carrier, month, day][missing] for day in ids]
+                assert all(actual == truth[day] for day, actual in zip(ids, reply))
+                packets.append([k, policy, request, reply])
+
+            if first['pivotalIds']:
+                record('pivotal', first['pivotalIds'])
             pivotal = set(first['pivotalIds'])
             filled = [[d, truth[d] if d in pivotal else value] for d, value in rows]
             assert plan(filled, k)['verdict'] == expected
@@ -3974,6 +3983,7 @@ for k in (2, 3, 7):
                 while answer['verdict'] == 'unresolved':
                     ids = answer[field]
                     assert ids
+                    record(field, ids)
                     for day in ids:
                         assert known[day - 1][1] is None
                         known[day - 1][1] = truth[day]
@@ -3982,6 +3992,39 @@ for k in (2, 3, 7):
                     answer = plan(known, k)
                 assert answer['verdict'] == expected
     print(k, *totals)
+```
+
+### Do smaller airport streak lookups also use fewer tokens?
+
+Each request carries `[airport,carrier,month,days]`. The worker returns one Boolean per requested day, in order. Both parties already know the year, the pinned dataset and which request the reply belongs to. The table counts each compact JSON request and reply separately with a final LF using `o200k_base`.
+
+| Consecutive days | All pivotal days | Try to confirm first | Try to clear first |
+| ---: | ---: | ---: | ---: |
+| 2 | 10,058 | 20,248 | 6,507 |
+| 3 | 14,379 | 22,586 | 7,688 |
+| 7 | 22,590 | 26,193 | 9,937 |
+
+At seven days, trying to confirm first retrieved 1,587 fewer daily flags than requesting all pivotal days, yet spent 3,603 more body tokens. Its 1,137 batches repeated the request header frequently. Trying to clear first took 485 batches and used 7,309 request tokens plus 2,628 reply tokens. An additional uniform overhead of 78 tokens per batch would erase its advantage over the 321-batch pivotal policy at this threshold. Actual tool framing, model reasoning and latency were unmeasured.
+
+Append this block to the preceding Python replay with Node able to resolve `js-tiktoken@1.0.21`:
+
+```python
+import json, subprocess
+
+counter = r"""const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const totals = new Map();
+const count = body => enc.encode(JSON.stringify(body) + '\n').length;
+for (const [k, policy, request, reply] of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  const key = [k, policy].join(' ');
+  const pair = totals.get(key) ?? [0, 0];
+  pair[0] += count(request);
+  pair[1] += count(reply);
+  totals.set(key, pair);
+}
+for (const [key, [requests, replies]] of totals)
+  console.log(key, requests, replies, requests + replies);"""
+subprocess.run(['node', '-e', counter], input=json.dumps(packets), text=True, check=True)
 ```
 
 ### What does complete carrier-day coverage cost before an airport outage?
