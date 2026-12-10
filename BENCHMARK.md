@@ -44491,7 +44491,7 @@ Assume the coordinator already holds the base-rule reports for each pinned upgra
 | Direct | 66,169 | 1,585 | 14,213 | 81,967 | 103,506 | 21 of 26 |
 | Transitive | 78,656 | 4,150 | 33,216 | 116,022 | 146,159 | 19 of 26 |
 
-Fetching the changed reports retained a **21,539-byte direct saving** and a **30,137-byte transitive saving** across the 26 upgrades. These totals count each compact JSON body with a final LF, including the manifest on upgrades with no changes. They assume both sides know the release pair and scope. Cache creation, tool framing and latency are outside the measurement. The replay constructs the requested subset from the worker's full shared packet in memory.
+Fetching the changed reports retained a **21,539-byte direct saving** and a **30,137-byte transitive saving** across the 26 upgrades. These totals count each compact JSON body with a final LF, including the manifest on upgrades with no changes. They assume both sides know the release pair and scope. Cache creation, tool framing and latency are outside the measurement. Save the request array as UTF-8 JSON and pass it to the worker with `--shared-deltas --members-file REQUEST.json`, using the same wheel pair and analysis settings. The worker builds a local dictionary for the selected reports. An empty array yields an empty packet. Repeated paths and paths outside the selected roster are rejected.
 
 ```python
 import hashlib, json, sys, runpy
@@ -44530,10 +44530,8 @@ for transitive in (False, True):
         sums["manifest"] += traffic
         if missing:
             request = wire(missing)
-            dictionary, uses = {}, {}
-            for p in json.loads(request):
-                uses[p] = [dictionary.setdefault(tuple(r), len(dictionary)) for r in current[p]]
-            reply = wire([list(dictionary), uses])
+            reply = wire(plan(before, after, "pip", transitive, shared_deltas=True,
+                              named_submodules=True, requested_members=json.loads(request)))
             received = decode(json.loads(reply))
             assert set(received) == set(missing)
             assert all(digest(p, rows) == index[p] for p, rows in received.items())

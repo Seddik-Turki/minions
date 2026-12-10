@@ -116,7 +116,7 @@ def report_payload(member, entries):
         for path, prior, latest in entries]}
 
 
-def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False):
+def plan(before, after, package, transitive=False, explain=None, report_delta=None, shared_deltas=False, shard=None, named_submodules=False, report_digests=False, requested_members=None):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
     if shard is not None:
@@ -125,6 +125,13 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
         worker, count = shard
         if not 1 <= worker <= count:
             raise ValueError("Expected 1 <= worker number <= worker count")
+    if requested_members is not None:
+        if not shared_deltas:
+            raise ValueError("--members-file requires --shared-deltas")
+        if not isinstance(requested_members, list) or not all(isinstance(p, str) for p in requested_members):
+            raise ValueError("Expected a JSON array of importer paths")
+        if len(set(requested_members)) != len(requested_members):
+            raise ValueError("Repeated importer in request")
     parsed = {}
     old, previous = snapshot(before, package, parsed, named_submodules)
     new, current = snapshot(after, package, parsed, named_submodules)
@@ -157,9 +164,16 @@ def plan(before, after, package, transitive=False, explain=None, report_delta=No
             size, extra = divmod(len(members), count)
             start = (worker - 1) * size + min(worker - 1, extra)
             members = members[start:start + size + int(worker <= extra)]
+        if requested_members is not None:
+            missing = set(requested_members).difference(members)
+            if missing:
+                raise ValueError(f"Importer outside report roster: {min(missing)}")
+            members = sorted(requested_members)
         for member in members:
             entries = changes_for(member)
             if not entries:
+                if requested_members is not None:
+                    raise ValueError(f"Importer has no changed report entries: {member}")
                 continue
             if report_digests:
                 body = json.dumps(report_payload(member, entries), separators=(",", ":")) + "\n"
@@ -188,10 +202,18 @@ if __name__ == "__main__":
     mode.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
     parser.add_argument("--shard", nargs=2, type=int, metavar=("WORKER", "COUNT"),
                         help="Export one contiguous share of sorted affected importers (workers start at 1)")
+    parser.add_argument("--members-file", metavar="JSON",
+                        help="Return shared deltas only for the listed importer paths")
     args = parser.parse_args()
     try:
+        requested = None
+        if args.members_file is not None:
+            with open(args.members_file, encoding="utf-8-sig") as source:
+                requested = json.load(source)
+            if requested is None:
+                raise ValueError("Expected a JSON array of importer paths")
         result = plan(args.before, args.after, args.package, args.transitive,
-                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests)
+                      args.explain, args.report_delta, args.shared_deltas, args.shard, args.named_submodules, args.report_digests, requested)
         body = json.dumps(result, separators=(",", ":"))
         if args.shared_deltas:
             sys.stdout.buffer.write(body.encode("utf-8") + b"\n")

@@ -94,6 +94,23 @@ class WheelReviewTests(unittest.TestCase):
         self.assertEqual(run(report_digests=True, shard=(3, 3)), {})
         self.assertEqual(plan(wheel(old), wheel(new), "p", report_digests=True), {})
 
+    def test_requested_members_rebuild_local_dictionary(self):
+        old = {"p/a.py": "from .x import a", "p/b.py": "from .y import b",
+               "p/c.py": "from .y import c", "p/x.py": "", "p/y.py": ""}
+        new = {**old, "p/x.py": "a=1", "p/y.py": "b=c=2"}
+        def packet(names, **kwargs):
+            return plan(wheel(old), wheel(new), "p", shared_deltas=True, requested_members=names, **kwargs)
+        table, uses = packet(["p/c.py", "p/b.py"])
+        self.assertEqual(list(uses), ["p/b.py", "p/c.py"])
+        self.assertEqual(uses, {"p/b.py": [0], "p/c.py": [0]})
+        self.assertEqual([row[0] for row in table], ["p/y.py"])
+        self.assertEqual(packet([]), [[], {}])
+        for invalid in (["p/a.py"] * 2, ["p/z.py"], ["p/x.py"], [1], "p/a.py", {}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                packet(invalid)
+        with self.assertRaisesRegex(ValueError, "outside report roster"):
+            packet(["p/c.py"], shard=(1, 2))
+
     def test_worker_shares_decode_independently(self):
         old = {"p/base.py":"x=0", "p/other.py":"y=0"}
         for name in "abcde":
