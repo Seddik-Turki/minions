@@ -59785,6 +59785,57 @@ subprocess.run(["node","--input-type=module","-e",script],input=json.dumps(docs)
                text=True,check=True)
 ```
 
+### Where should the coordinator insert a newly documented section?
+
+Of the eight section coordinates added in npm 11.1.0, seven belong to the new `npm-undeprecate.md` command page and can be appended in the order supplied. The eighth belongs in slot six of seven in `npm-deprecate.md`. Appending it would give the coordinator all the right sections but exchange the final two positions. The relative order of existing sections stayed the same in every target file.
+
+| Reply convention for the eight new sections | Serialized reply tokens | Reconstructs file-local order |
+| --- | ---: | --- |
+| Append every section | 912 | No |
+| Include the zero-based insertion index every time | 927 | Yes |
+| Default to append, send an index only for an interior insertion | 914 | Yes |
+
+Two extra tokens over append-only restored the correct order. Combined with the preceding 3,559-token update for the 20 changed sections, the selective-index convention takes **4,473 reply tokens**. This refreshes the indexed level-two through level-four section texts and their file-local order when the coordinator already holds the old index. The protocol assumes additions arrive in target order within each file. File preambles, discovery, message framing and billing are outside the comparison.
+
+Append the JavaScript below inside the preceding patch replay, after `old`, `current` and the tokenizer have been initialized. It independently compares each reconstructed list with the order in the target archive.
+
+```js
+const files = new Set([...current.keys()].map(k => JSON.parse(k)[0]));
+let additions = 0, misplaced = 0, changedOrder = 0, appendWrong = 0;
+const newTokens = [0,0,0];
+for (const file of files) {
+  const inFile = key => JSON.parse(key)[0] === file;
+  const prior = [...old.keys()].filter(inFile);
+  const target = [...current.keys()].filter(inFile);
+  const existing = target.filter(k => old.has(k));
+  if (JSON.stringify(prior) !== JSON.stringify(existing)) changedOrder++;
+  const newKeys = target.filter(k => !old.has(k));
+  if (!newKeys.length) continue;
+  const appended = [...prior,...newKeys];
+  if (JSON.stringify(appended) !== JSON.stringify(target)) appendWrong++;
+  misplaced += appended.filter((k,i) => k !== target[i]).length;
+  const restored = [...prior];
+  for (const key of newKeys) {
+    const text = current.get(key), pos = target.indexOf(key);
+    const plain = [...JSON.parse(key),'set',sha(text),text];
+    const packet = pack([...plain,pos]);
+    newTokens[0] += enc.encode(pack(plain)).length;
+    newTokens[1] += enc.encode(packet).length;
+    const sparse = pos === restored.length ? pack(plain) : packet;
+    newTokens[2] += enc.encode(sparse).length;
+    const [path,id,occ,op,digest,body,index = restored.length] = JSON.parse(sparse);
+    if (op !== 'set' || sha(body) !== digest || index > restored.length) throw Error('bad insertion');
+    restored.splice(index,0,JSON.stringify([path,id,occ]));
+    additions++;
+  }
+  if (JSON.stringify(restored) !== JSON.stringify(target)) throw Error('section order differs');
+  console.log(file,newKeys.length,target.length,JSON.stringify(newKeys.map(k=>target.indexOf(k))));
+}
+console.log(additions, changedOrder, appendWrong, misplaced, newTokens);
+if (additions !== 8 || changedOrder !== 0 || appendWrong !== 1 || misplaced !== 2 ||
+    newTokens.join() !== '912,927,914') throw Error('unexpected insertion replay');
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
