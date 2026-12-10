@@ -74780,3 +74780,54 @@ for before, after in zip(wheels, wheels[1:]):
 print(dict(totals), dict(excess))
 print(dict(bytes_sent), dict(largest), dict(paired))
 ```
+
+## When can splitting a wheel assignment meet the byte limit?
+
+Giving a worker one importer still requires that importer's full table of changed dependencies. We rebuilt all 5,374 single-importer packets in the grouped transitive format across the same 26 pinned upgrades, including each packet's final LF.
+
+| Limit per packet | Importer assignments exceeding the limit on their own | Upgrades with at least one such assignment |
+| --- | ---: | ---: |
+| 8 KiB | 3,670 | 21 |
+| 16 KiB | 1,077 | 10 |
+| 32 KiB | 0 | 0 |
+
+The largest was `pip/_internal/resolution/resolvelib/resolver.py` from pip 24.0 to 24.1. Its 191 dependency changes produced a 29,871-byte packet. With just that path in `--members-file`, the grouped CLI accepted a limit of 29,871 and returned exit 1 with empty stdout at 29,870. Above this floor, splitting by importer can help. If a single importer exceeds the cap, the coordinator needs a larger limit or a protocol that can split the dependency evidence itself. The measured floor is specific to these wheels, import options, and encoding.
+
+Run from the package root with the pinned wheel directory as the argument.
+
+```python
+from hashlib import sha256
+import json
+from pathlib import Path
+import runpy
+import sys
+
+directory = Path(sys.argv[1])
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+wheels = sorted((directory / n for n in pins), key=lambda p: tuple(map(int, p.name.split("-")[1].split("."))))
+assert all(sha256(w.read_bytes()).hexdigest() == pins[w.name] for w in wheels)
+plan = runpy.run_path("bench/plan-wheel-import-reviews.py")["plan"]
+caps = (8192, 16384, 32768)
+oversize = dict.fromkeys(caps, 0)
+blocked_pairs = dict.fromkeys(caps, 0)
+largest = (0,)
+count = 0
+for before, after in zip(wheels, wheels[1:]):
+    table, groups = plan(before, after, "pip", absolute_imports=True, parent_initializers=True,
+                         transitive=True, shared_deltas=True, group_reports=True)
+    sizes = []
+    for refs, names in groups:
+        entries = [table[i] for i in refs]
+        local_refs = list(range(len(entries)))
+        for name in names:
+            packet = [entries, [[local_refs, [name]]]]
+            body = (json.dumps(packet, separators=(",", ":")) + "\n").encode()
+            sizes.append(len(body))
+            largest = max(largest, (len(body), before.name, after.name, name, len(refs)))
+    count += len(sizes)
+    for cap in caps:
+        failures = sum(size > cap for size in sizes)
+        oversize[cap] += failures
+        blocked_pairs[cap] += bool(failures)
+print(count, oversize, blocked_pairs, largest)
+```
