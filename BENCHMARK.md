@@ -81331,3 +81331,37 @@ print(totals,ties)
 assert totals == {"verified":82,"ambiguous":8,"wrong lexical first":4}
 assert ties == {("src/pip/_vendor/tomli/LICENSE","src/pip/_vendor/tomli_w/LICENSE"):8}
 ```
+
+#### Can a compiled wheel name several bundled components for one installed file?
+
+The NumPy 2.1.3 CPython 3.12 Windows x86-64 wheel has zero `License-File` headers and four archive members matching the preceding notice filename rule. Its metadata `License` header and the root metadata `LICENSE.txt` agree when split on whitespace. Inside that notice, three named entries (OpenBLAS, LAPACK and the GCC runtime library) give the same Windows DLL glob. After normalizing path separators for ZIP lookup, all three resolve to the same installed DLL.
+
+For a component inventory, a worker can report the DLL path once with all three names. Collapsing by installed path and retaining just one name loses two attributions. The pip `src/` header lookup would return no candidates here. This is a textual inventory of one pinned wheel; it does not establish what was linked into the binary. Run this replay with `numpy-2.1.3-cp312-cp312-win_amd64.whl` as its first argument.
+
+```python
+import fnmatch, hashlib, re, sys
+from email.parser import BytesParser
+from pathlib import Path
+from zipfile import ZipFile
+
+wheel = Path(sys.argv[1])
+assert hashlib.sha256(wheel.read_bytes()).hexdigest() == "0d30c543f02e84e92c4b1f415b7c6b5326cbe45ee7882b6b77db7195fb971e3a"
+with ZipFile(wheel) as archive:
+    members = archive.namelist()
+    root = "numpy-2.1.3.dist-info/"
+    metadata = BytesParser().parsebytes(archive.read(root+"METADATA"),headersonly=True)
+    assert not metadata.get_all("License-File")
+    files = sorted(p for p in members if re.fullmatch(
+        r"(?:licen[sc]e|copying|notice)(?:[._-].+)?",p.split("/")[-1],re.I))
+    notice = archive.read(root+"LICENSE.txt").decode("utf-8")
+    assert metadata["License"].split() == notice.split()
+    binary_matches = {}
+    for name,pattern in re.findall(r"^Name: ([^\r\n]+)\r?\nFiles: ([^\r\n]+)",notice,re.M):
+        if pattern.endswith(".dll"):
+            binary_matches[name] = [p for p in members if fnmatch.fnmatchcase(p,pattern.replace("\\","/"))]
+    print(files,binary_matches)
+    assert len(files) == 4
+    assert set(binary_matches) == {"OpenBLAS","LAPACK","GCC runtime library"}
+    assert len({tuple(v) for v in binary_matches.values()}) == 1
+    assert len(binary_matches["OpenBLAS"]) == 1
+```
