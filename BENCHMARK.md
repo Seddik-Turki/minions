@@ -12084,6 +12084,51 @@ print(dict(counts))
 PY
 ```
 
+### Does a verbatim terminal excerpt identify the cited occurrence?
+
+Across the same 267 saved receipt files, 95 terminal citations had both the capture and the source rows in the same JSON object. The supplied line number matched the excerpt in all 95 cases. Searching the capture for the excerpt alone located one line in 93 cases and two lines in the remaining two. The search compared whole records for 93 full excerpts and prefixes for the two explicitly truncated excerpts.
+
+Both ambiguous citations come from `doctest-repeated-prompt.json`. Lines 3 and 6 contain exactly `>>> bool(queue)`. Line 4 documents `False` for the empty queue. After the append on line 5, line 7 documents `True`. A host that always jumps to the first matching excerpt would give the wrong expected output for the second occurrence. Keeping the coordinate lets it reopen the right example. The receipt describes documented expectations and supplies no test-run record.
+
+```sh
+python - <<'PY'
+from collections import Counter
+from io import BytesIO
+import json, re, subprocess, zipfile
+revision = 'e0234f62cddf7aff38b7b8e15b7727028aee184c'
+archive = subprocess.check_output(['git','archive','--format=zip',revision,'bench/receipts'])
+counts = Counter()
+def visit(value, path):
+    if isinstance(value, list):
+        for child in value: visit(child, path)
+    if not isinstance(value, dict): return
+    capture, citations = value.get('terminalOutput'), value.get('sourceLines')
+    if isinstance(capture,str) and isinstance(citations,list):
+        lines = re.split(r'\r\n|[\r\n]',capture)
+        if lines[-1] == '': lines.pop()
+        for row in citations:
+            if not isinstance(row,dict) or row.get('file') != '<terminal>': continue
+            text, line = row.get('text'), row.get('line')
+            if not isinstance(text,str) or type(line) is not int: continue
+            prefix = row.get('truncated') is True
+            hits = [i for i,s in enumerate(lines,1) if (s.startswith(text) if prefix else s == text)]
+            counts['citations'] += 1
+            if line not in hits:
+                counts['coordinateMismatch'] += 1
+                continue
+            counts['truncated' if prefix else 'full'] += 1
+            counts['unique' if len(hits) == 1 else 'ambiguous'] += 1
+            if len(hits)>1 and counts['ambiguous']<=2: print(path,line,hits[:8],repr(text[:80]))
+    for child in value.values(): visit(child,path)
+with zipfile.ZipFile(BytesIO(archive)) as snapshot:
+    for name in sorted(snapshot.namelist()):
+        if name.endswith('.json'):
+            counts['files']+=1
+            visit(json.loads(snapshot.read(name)),name)
+print(dict(counts))
+PY
+```
+
 ### Would referencing text in the answer shrink a citation packet?
 
 Sending a UTF-16 start and end offset in place of an excerpt already quoted in the answer reduced 84 serialized answer-and-citation packets from 29,497 to 29,198 tokens. The saving was 299 tokens (1.0%). Seventeen packets shrank, 64 stayed the same and three grew. The decoder reconstructed every source row, including file, line, text and any truncation marker. The 31 references always pointed into the answer carried in that same packet.
