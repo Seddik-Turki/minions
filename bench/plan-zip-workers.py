@@ -2,7 +2,7 @@
 import argparse
 import hashlib
 import re
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager
 from fnmatch import fnmatchcase
 from heapq import heapify, heapreplace
 import json
@@ -79,6 +79,22 @@ def plan(archive, pattern, workers, worker=None, unavailable_worker=None, comple
             "assignments": [a for a in assignments if a["members"]]}
 
 
+@contextmanager
+def open_archive(path, expected, label):
+    with open(path, "rb") as raw:
+        if expected is not None:
+            if not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+                raise ValueError("Expected a 64-digit SHA-256 hex digest")
+            digest = hashlib.sha256()
+            for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+                digest.update(chunk)
+            if digest.hexdigest() != expected.lower():
+                raise ValueError(f"{label} SHA-256 differs from the expected digest")
+            raw.seek(0)
+        with ZipFile(raw) as archive:
+            yield archive
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive")
@@ -94,7 +110,11 @@ def main():
                         help="return just worker N's assignment (one-based)")
     parser.add_argument("--expect-archive-sha256", metavar="HEX",
                         help="verify the complete archive before returning any assignment")
+    parser.add_argument("--expect-previous-sha256", metavar="HEX",
+                        help="verify the complete --changed-since archive before assigning files")
     args = parser.parse_args()
+    if args.expect_previous_sha256 is not None and args.changed_since is None:
+        parser.error("--expect-previous-sha256 requires --changed-since")
     if args.workers < 1:
         parser.error("--workers must be positive")
     if args.worker is not None and not 1 <= args.worker <= args.workers:
@@ -105,19 +125,14 @@ def main():
         if not 1 <= args.unavailable_worker <= args.workers or args.workers < 2:
             parser.error("--unavailable-worker requires a roster member and at least one survivor")
     try:
-        with open(args.archive, "rb") as raw:
-            if args.expect_archive_sha256 is not None:
-                if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_archive_sha256):
-                    raise ValueError("Expected a 64-digit SHA-256 hex digest")
-                digest = hashlib.sha256()
-                for chunk in iter(lambda: raw.read(1024 * 1024), b""):
-                    digest.update(chunk)
-                if digest.hexdigest() != args.expect_archive_sha256.lower():
-                    raise ValueError("Archive SHA-256 differs from the expected digest")
-                raw.seek(0)
-            with ZipFile(raw) as archive, (ZipFile(args.changed_since) if args.changed_since is not None else nullcontext()) as previous:
-                result = plan(archive, args.match, args.workers, args.worker,
-                              args.unavailable_worker, args.completed_prefix or 0, previous)
+        with ExitStack() as stack:
+            archive = stack.enter_context(open_archive(args.archive, args.expect_archive_sha256, "Archive"))
+            previous = None
+            if args.changed_since is not None:
+                previous = stack.enter_context(open_archive(args.changed_since, args.expect_previous_sha256,
+                                                            "Previous archive"))
+            result = plan(archive, args.match, args.workers, args.worker,
+                          args.unavailable_worker, args.completed_prefix or 0, previous)
     except (BadZipFile, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))

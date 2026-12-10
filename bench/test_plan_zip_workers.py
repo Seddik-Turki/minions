@@ -119,6 +119,25 @@ class ZipWorkerPlanTest(unittest.TestCase):
                 self.assertEqual(result.stdout, b"")
                 self.assertIn(error, result.stderr)
 
+    def test_pin_both_release_archives(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = [Path(tmp) / name for name in ("old.zip", "new.zip")]
+            for path, content in [(old, "old"), (new, "new")]:
+                with ZipFile(path, "w") as archive:
+                    archive.writestr("source.py", content)
+            cmd = [sys.executable, str(Path(__file__).with_name("plan-zip-workers.py")),
+                   str(new), "--workers", "2", "--expect-archive-sha256",
+                   hashlib.sha256(new.read_bytes()).hexdigest()]
+            pin = hashlib.sha256(old.read_bytes()).hexdigest().upper()
+            delta = cmd + ["--changed-since", str(old)]
+            self.assertEqual(subprocess.check_output(delta + ["--expect-previous-sha256", pin]),
+                             subprocess.check_output(delta))
+            for args, status, diagnostic in [(cmd, 2, b"requires --changed-since"),
+                                             (delta + ["--worker", "1"], 1, b"Previous archive SHA-256 differs")]:
+                result = subprocess.run(args + ["--expect-previous-sha256", "0"*64], capture_output=True)
+                self.assertEqual((result.returncode, result.stdout), (status, b""))
+                self.assertIn(diagnostic, result.stderr)
+
     def test_ambiguous_member(self):
         with ZipFile(io.BytesIO(), "w") as archive, warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)

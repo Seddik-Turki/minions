@@ -76903,3 +76903,37 @@ python bench/plan-zip-workers.py NEW.whl --changed-since OLD.whl --match "pip/*.
 ```
 
 Omit `--worker` for the full assignment. The comparison uses exact archive member paths and uncompressed contents. A renamed path appears as new. Removed paths and metadata-only changes contribute no source files to this queue. Size and CRC differences establish a change immediately; when both agree, the planner compares decompressed bytes in chunks to handle CRC collisions. Across all 26 pinned upgrades the CLI selected the same 3,759 paths as a separate raw-byte comparison, with the same 6,658,617 summed peak bytes as the dedicated queues above.
+
+### Can an older baseline hide a change in the correct target wheel?
+
+For each of 25 target wheels with two earlier releases available, compare the target with its immediate predecessor and then substitute the preceding release as the baseline. The selected source paths differ on 24 targets. The stale comparisons add 1,810 unnecessary path occurrences and omit 196 required ones. For example, `pip/_vendor/__init__.py` in 20.3 differs from 20.2 but matches 20.1. A correct target digest alone accepts both comparisons.
+
+To bind both inputs, supply `--expect-archive-sha256 TARGET_HEX --changed-since OLD.whl --expect-previous-sha256 BASE_HEX` to the ZIP planner. Both digests cover the full archive bytes. A mismatch stops the command before it emits a worker assignment.
+
+Run this independent comparison from the package root with the pinned wheel directory:
+
+```python
+import hashlib, runpy, sys
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+history = []
+extra = missing = wrong = 0
+for name in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pins[name]
+    with ZipFile(path) as archive:
+        now = {p: hashlib.sha256(archive.read(p)).digest() for p in archive.namelist()
+               if p.startswith("pip/") and p.endswith(".py")}
+    if len(history) == 2:
+        expected, stale = ({p for p in now if now[p] != prior.get(p)} for prior in reversed(history))
+        extra += len(stale - expected)
+        missing += len(expected - stale)
+        wrong += stale != expected
+        if expected - stale:
+            print(name.split("-")[1], sorted(expected - stale)[:1])
+    history = (history + [now])[-2:]
+print(wrong, extra, missing)
+assert (wrong, extra, missing) == (24, 1810, 196)
+```
