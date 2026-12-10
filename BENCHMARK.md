@@ -81860,3 +81860,50 @@ found = gray_lookup(actual)
 print("actual",found,"reply bytes",32*(2*bits+1+len(found)))
 assert found == list(range(1,16))
 ```
+
+#### How many neighboring files enter a Gray-code follow-up for a longer edit run?
+
+With three consecutive edits in the 4,857-file NumPy roster, 4,854 of 4,855 placements leave four candidates and one leaves exactly three. For four consecutive edits, exactly half of the 4,854 placements identify just those four paths; the largest candidate list contains eight. The exact two-file guarantee therefore does not extend to every longer run.
+
+| Consecutive edits | Tested placements | Placements with no extra candidates | Largest candidate list |
+| ---: | ---: | ---: | ---: |
+| 3 | 4,855 | 1 | 4 |
+| 4 | 4,854 | 2,427 | 8 |
+| 8 | 4,850 | 1,212 | 16 |
+| 16 | 4,842 | 605 | 32 |
+| 32 | 4,826 | 301 | 64 |
+
+For the tested widths and roster, budgeting a follow-up for twice the number of consecutive edits covered every placement. The worker and coordinator share the same sorted roster. The replay enumerates the labels allowed by the fixed bits, checks that every edited position is present, and applies actual digest mutations at the first worst-case placement for each width. These placements are synthetic. Continue the preceding Gray-code replay.
+
+```python
+from collections import Counter
+from functools import reduce
+from operator import and_, or_
+
+position = {label:i for i,label in enumerate(labels,1)}
+for width in (3,4,8,16,32):
+    counts = Counter()
+    peak = 0
+    for start in range(len(labels)-width+1):
+        segment = labels[start:start+width]
+        fixed = reduce(and_,segment)
+        free = reduce(or_,segment) ^ fixed
+        subset = free
+        candidates = []
+        while True:
+            if fixed | subset in position:
+                candidates.append(position[fixed | subset])
+            if subset == 0:
+                break
+            subset = (subset-1) & free
+        assert set(range(start+1,start+width+1)) <= set(candidates)
+        counts[len(candidates)] += 1
+        if len(candidates) > peak:
+            peak,start_at_peak = len(candidates),start
+            expected = sorted(candidates)
+    trial = baseline.copy()
+    for i in range(start_at_peak,start_at_peak+width):
+        trial[i] = hashlib.sha256(b"edited"+trial[i]).digest()
+    assert gray_lookup(trial) == expected
+    print(width,counts[width],sum(counts.values()),peak,start_at_peak+1)
+```
