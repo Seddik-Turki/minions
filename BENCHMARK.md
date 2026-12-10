@@ -8288,19 +8288,38 @@ The two pinned catalogs above grew from 10,051 to 10,056 provider/model listings
 
 Five additions published positive prices. Three published zero for every listed charge. Running `discover leads --all-prices-zero --exclude-deprecated --since-catalog` reported two additions, both for `kimi-k3.1-pro`, under `alibaba-token-plan` and `alibaba-token-plan-cn`. The third was `opencode/flint-v1.1-free`. The provider registry already contained OpenCode, so this new listing was outside the provider-discovery watch. Repeating the same comparison with `--include-integrated --provider opencode` reports that listing as an addition with `integratedProvider: true`. The two reported leads still require account eligibility and a tool-backed probe.
 
+A coordinator estimating the base price of a repeated workload also needs to refresh existing listings. For a hypothetical batch totaling one million uncached input tokens and 100,000 output tokens, 8,954 exact provider/model pairs advertised tools and numeric base rates in both snapshots. The base estimate rose for 22 pairs and fell for 33. At a ceiling of 1.00 in the catalog's per-million pricing units, two pairs moved above the ceiling and three moved within it. For example, the estimate for `deepinfra/tencent/Hy4` rose from 0.921485 to 1.0841. This scenario uses aggregate token counts across requests and omits tiers, discounts, and other charges. It measures the effect of stale catalog rates on a budget decision. No bill or provider request is involved.
+
 Reproduce the raw changes with the same catalog files, then compare them with the filtered CLI output. The CLI counts use provider registry SHA-256 `1be55356e6306c669c87d7c2b0fdd56e0ec0d3173a3f2154007792efa1fbe38a`.
 
 ```sh
 python - "$PREVIOUS_CATALOG" "$CURRENT_CATALOG" <<'PY'
 import json,sys,hashlib
 from pathlib import Path
+from decimal import Decimal
 def inventory(path, digest):
     raw = Path(path).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == digest
-    return {(provider, key): model for provider, entry in json.loads(raw).items()
+    return {(provider, key): model for provider, entry in json.loads(raw, parse_float=Decimal).items()
             for key, model in entry['models'].items()}
 old = inventory(sys.argv[1], 'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e')
 new = inventory(sys.argv[2], '7fc6018ee7e22fd6299a82f33446ea00f022f9bfe08002b5a362534f13d17036')
+def estimate(model):
+    rates = model.get('cost') or {}
+    if model.get('tool_call') is True and all(type(rates.get(k)) in (int, Decimal) for k in ('input', 'output')):
+        return rates['input'] + Decimal('0.1') * rates['output']
+
+quotes = {}
+for key in old.keys() & new.keys():
+    before, after = estimate(old[key]), estimate(new[key])
+    if before is not None and after is not None:
+        quotes[key] = before, after
+pairs = quotes.values()
+counts = (len(pairs), sum(a < b for a,b in pairs), sum(a > b for a,b in pairs),
+          sum(a <= 1 < b for a,b in pairs), sum(b <= 1 < a for a,b in pairs))
+assert counts == (8954, 22, 33, 2, 3)
+assert quotes['deepinfra', 'tencent/Hy4'] == (Decimal('0.921485'), Decimal('1.0841'))
+print('Comparable, increased, decreased, over ceiling, within ceiling:', *counts)
 for action, source, other in [('added', new, old), ('removed', old, new)]:
     for pair in sorted(source.keys() - other.keys()):
         model = source[pair]
