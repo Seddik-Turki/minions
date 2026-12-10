@@ -327,6 +327,11 @@ test('GitHub line links preserve source coordinates and limit all document tools
     {file,line:4,text:'use --brief'},
     {file:second,line:2,text:'revision 3'}
   ]);
+  citationAnswer='See ('+base+'#L3-L4) and '+base+'#L4.';
+  const range=await worker.delegate(args);
+  assert.deepEqual(range.sourceLines,[{file,line:3,text:'class Example'},{file,line:4,text:'use --brief'}]);
+  citationAnswer=[base+'#L2-L3',base+'#L4-L5',base+'#L4-L3',base+'#L3-L',base+'#L3-L4oops'].join(' ');
+  assert.equal((await worker.delegate(args)).sourceLines,undefined);
   second=raw+'#L5';
   citationAnswer=undefined;
   const blank=await worker.delegate({...args,publicDocs:[file,second]});

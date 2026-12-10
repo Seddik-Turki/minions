@@ -705,18 +705,21 @@ function citedSourceLines(answer,{items,lineStarts}) {
   const records=new Map();
   for(const file of files) {
     const literal=file.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-    const location=file.startsWith('https://')
-      ? '(?:'+literal+':|'+literal.split('#')[0]+'#L(?=\\d+\\b(?![:-])))'
-      : file==='<terminal>' && !items.has('terminal') ? '(?:<terminal>|terminal):' : literal+':';
-    const coordinates='(\\d+)(?:-(\\d+))?\\b(?!-)';
-    const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+location+coordinates,'g');
+    const location=file==='<terminal>' && !items.has('terminal') ? '(?:<terminal>|terminal)' : literal;
+    let citation=location+':(\\d+)(?:-(\\d+))?\\b(?!-)';
+    if(file.startsWith('https://')) {
+      const fragment=literal.split('#')[0]+'#L(\\d+)(?:-L(\\d+))?\\b(?![:-])';
+      citation='(?:'+citation+'|'+fragment+')';
+    }
+    const pattern=new RegExp('(?:^|[\\s(<【\u0060\\[\\x22\\x27])[*]{0,3}'+citation,'g');
     for(const m of answer.matchAll(pattern)) {
-      const start=Number(m[1]);
-      if(m[2]===undefined) {
+      const start=Number(m[1] ?? m[3]);
+      const last=m[2] ?? m[4];
+      if(last===undefined) {
         references.push({file,line:start,offset:m.index});
         continue;
       }
-      const end=Number(m[2]), first=lineStarts.get(file)??1;
+      const end=Number(last), first=lineStarts.get(file)??1;
       if(start<first || end<start || end-first>=linesFor(file).length) continue;
       if(end-start+1>excerptLimit) sourceLinesOmitted=true;
       for(let line=start;line<=Math.min(end,start+excerptLimit-1);line++)
