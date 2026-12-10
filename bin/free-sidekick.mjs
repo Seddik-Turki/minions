@@ -851,6 +851,7 @@ Commands:
   hooks claude capture|remind|combined         Print Claude Code settings for this installation
   usage history-path [--workspace DIR]  Print the resolved worker history path
   research search <heading words> [--view full|brief] [--limit 1..20] [--after-line N] [--max-bytes N]  Page through matching benchmark headings
+  research locate <sha256>                           Find current section links by exact digest
   research read <heading-line|section-URI> [--expected-sha256 HEX] [--max-bytes N]  Print the matching section as Markdown
   usage compare BASELINE.jsonl MINIONS.jsonl [--worker-history FILE] [--require-prompt-match]
   usage compare PAIRED-SUMMARIES.json [--require-prompt-match]  Compare tokens across two runs, baseline first
@@ -883,9 +884,13 @@ if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'research': {
     const [action,...query]=options._;
-    const {readSection,searchBenchmark}=await import('./research.mjs');
+    const {locateSections,readSection,searchBenchmark}=await import('./research.mjs');
     try {
-      if(action==='read') {
+      if(action==='locate') {
+        if(query.length!==1 || Object.keys(options).some(key=>key!=='_'))
+          fail('Usage: free-sidekick research locate <sha256>');
+        console.log(JSON.stringify(await locateSections(query[0])));
+      } else if(action==='read') {
         if(query.length!==1 || Object.keys(options).some(key=>!['_','expected-sha256','max-bytes'].includes(key)))
           fail('Usage: free-sidekick research read <heading-line|section-URI> [--expected-sha256 HEX] [--max-bytes N]');
         process.stdout.write(await readSection(query[0],options['expected-sha256'],options['max-bytes'],'--max-bytes'));

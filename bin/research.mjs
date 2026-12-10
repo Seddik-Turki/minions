@@ -68,6 +68,24 @@ export async function searchBenchmark(query, after='0', maxBytes, limitName='max
   return {file,total,matches,...cursor};
 }
 
+function checkDigest(expected) {
+  if(typeof expected!=='string' || expected.length!==64 || /[^0-9a-f]/i.test(expected))
+    throw new RangeError('Expected a SHA-256 digest of 64 hexadecimal characters');
+}
+
+export async function locateSections(expected) {
+  checkDigest(expected);
+  const digest=expected.toLowerCase();
+  const lines=await benchmarkLines();
+  const matches=[];
+  for(const section of sections(lines)) {
+    const text=lines.slice(section.line-1,section.endLine).join('');
+    if(sha256(text)===digest)
+      matches.push({...section,bytes:Buffer.byteLength(text),uri:sectionPrefix+section.line+'?sha256='+digest});
+  }
+  return matches;
+}
+
 export async function readSection(start, expected, maxBytes, limitName = 'maxBytes') {
   if(typeof start==='string' && start.startsWith(sectionPrefix)) {
     const uri=start;
@@ -86,8 +104,7 @@ export async function readSection(start, expected, maxBytes, limitName = 'maxByt
     maxBytes ??= params.get('maxBytes') ?? undefined;
   }
   checkBudget(maxBytes,limitName);
-  if(expected!==undefined && (typeof expected!=='string' || expected.length!==64 || /[^0-9a-f]/i.test(expected)))
-    throw new RangeError('Expected a SHA-256 digest of 64 hexadecimal characters');
+  if(expected!==undefined) checkDigest(expected);
   if(!/^[1-9]\d*$/.test(start) || !Number.isSafeInteger(Number(start)))
     throw new RangeError('Expected a positive benchmark heading line');
   const lines=await benchmarkLines();

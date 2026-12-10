@@ -35,6 +35,10 @@ test('research search locates real headings in the bundled benchmark', () => {
   const lines = readFileSync(report.file,'utf8').split(/\r?\n/);
   const ranking=report.matches.find(m=>m.heading.includes('rounded ranking exchange'));
   assert.ok(ranking);
+  const locate = hash => spawnSync(process.execPath,[bin,'research','locate',hash],{encoding:'utf8'});
+  assert.ok(JSON.parse(locate(ranking.sha256.toUpperCase()).stdout).some(hit => hit.uri===ranking.uri));
+  assert.deepEqual(JSON.parse(locate('0'.repeat(64)).stdout),[]);
+  assert.equal(locate('truncated').status,1);
   const readLink = (...args) => spawnSync(process.execPath,[bin,'research','read',...args],{encoding:'utf8'});
   const fromLink = readLink(ranking.uri,'--max-bytes',String(ranking.bytes));
   assert.equal(fromLink.status,0,fromLink.stderr);
