@@ -59349,6 +59349,71 @@ for (const striped of [false, true]) {
 }
 ```
 
+### Can moving three assignment boundaries reduce the busiest worker's reads?
+
+In the four-worker receipt audit above, consecutive groups of 72, 71, 72 and 71 topics produced worker loads of 468,517, 336,094, 324,227 and 371,601 raw bytes read on cache misses. Equal topic counts left the busiest worker reading about 45% more bytes than the lightest. If the coordinator already knows the receipt links, sizes and visit order, it can plan the three boundaries before dispatch.
+
+| Allowed topics per worker | Cut after linked topic (one-based) | Largest worker load, bytes | Total bytes across workers |
+| --- | --- | ---: | ---: |
+| 71–72, original assignment | 72, 143, 215 | 468,517 | 1,500,439 |
+| 71–72, best cuts | 71, 142, 214 | 464,264 | 1,481,062 |
+| 60–83, best cuts | 60, 120, 203 | 430,714 | 1,481,062 |
+| Any nonempty group, best cuts | 45, 135, 213 | 375,751 | 1,481,062 |
+
+With unrestricted group sizes the peak falls **19.8%**, while one worker takes 90 topics and another takes 45. If topic count represents other work beyond reading receipts, the 60–83 scenario gives a narrower range. The search covers all 3,817,670 placements of three cuts among 285 gaps, minimizes the peak first, then total bytes, and keeps the earliest cut tuple on ties. Four initially empty caches each hold four receipts. These are simulated reads, with no elapsed-time or model-token measurement.
+
+Append this block to the preceding receipt-cache replay and run it against the same pinned catalog export.
+
+```js
+// Each segment starts with an empty four-receipt LRU cache.
+const n = jobs.length;
+const cost = Array.from({length:n}, () => Array(n+1).fill(0));
+for (let start = 0; start < n; start++) {
+  const recent = new Set();
+  let bytes = 0;
+  for (let end = start; end < n; end++) {
+    for (const uri of jobs[end]) {
+      if (!recent.delete(uri)) bytes += sizes.get(uri);
+      recent.add(uri);
+      if (recent.size > 4) recent.delete(recent.values().next().value);
+    }
+    cost[start][end+1] = bytes;
+  }
+}
+function loads(a,b,c) {
+  return [cost[0][a], cost[a][b], cost[b][c], cost[c][n]];
+}
+function bestCuts(minJobs, maxJobs) {
+  let best = null;
+  function valid(len) { return minJobs <= len && len <= maxJobs; }
+  for (let a=1; a<n-2; a++) {
+    if (!valid(a)) continue;
+    for (let b=a+1; b<n-1; b++) {
+      if (!valid(b-a)) continue;
+      for (let c=b+1; c<n; c++) {
+        if (!valid(c-b) || !valid(n-c)) continue;
+        const bytes = loads(a,b,c);
+        const peak = Math.max(...bytes);
+        const total = bytes.reduce((x,y) => x+y, 0);
+        if (!best || peak < best.peak || (peak === best.peak && total < best.total))
+          best = {cuts:[a,b,c], bytes, peak, total};
+      }
+    }
+  }
+  return best;
+}
+console.log('equal-count reference', loads(72,143,215));
+for (const limits of [[71,72],[60,83],[1,n]]) {
+  const best = bestCuts(...limits);
+  const ends = [0,...best.cuts,n];
+  for (let i=0; i<4; i++) {
+    const [,bytes] = scan([jobs.slice(ends[i],ends[i+1]).flat()],4);
+    if (bytes !== best.bytes[i]) throw Error('segment mismatch');
+  }
+  console.log(limits, JSON.stringify(best));
+}
+```
+
 ## Does the cheapest Qasper evidence packet support the selected answer?
 
 A reviewer with an extractive answer and a fixed evidence budget must choose among annotations that recorded that same answer. In the pinned test archive, 1,464 distinct question and answer-span-set combinations have at least one complete body-paragraph reference. Only 37 have several distinct complete packets for the same answer. Within that eligible pool, choosing the fewest paragraphs and breaking ties by tokens reached the minimum token count for all 1,464. This result depends on the answer being fixed first.
