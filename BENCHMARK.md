@@ -79054,3 +79054,84 @@ print("error in thirds", [sum(row[i][0] for row in scores) for i in range(2)])
 print("monthly peak excess", [[row[i][1] for row in scores] for i in range(2)])
 print("months with lower forecast error", sum(b[0] < a[0] for a,b in scores))
 ```
+
+#### Can dispatching only flights with an aircraft ID settle the wrong monthly question?
+
+Across the 336,776 scheduled NYC flights, 2,512 rows lack an aircraft ID and all 2,512 also lack an arrival delay. If workers receive only identifiable aircraft, their combined rows cover a different denominator. At an 80% target for arrivals no more than 15 minutes late, five carrier-months appear to pass and two appear to fail although all seven are unresolved on the full schedule. A missing delay counts as unknown for this question. A policy that counts cancellations as failures asks a different question.
+
+| Target share | Unresolved groups that appear to pass | Unresolved groups that appear to fail |
+| --- | ---: | ---: |
+| 75% | 6 | 0 |
+| 80% | 5 | 2 |
+| 85% | 2 | 3 |
+| 90% | 0 | 0 |
+
+For carrier 9E in March, the worker sees 1,200 qualifying arrivals out of 1,514 rows, with four delays unknown. Even four more qualifying arrivals would fall short of the 1,212 required. The schedule contains 113 more flights, bringing the requirement to 1,302 and the possible qualifying count to 1,317. A coordinator with the scheduled row count per carrier-month can pass that roster via `--expected-groups`. At 80% the checker then reproduces the full scan's denominator, unknown count, required count and verdict for every one of the 185 groups. This recovery depends on the omitted delays all being unknown in this export.
+
+Run from the repository root with the pinned CSV as the first argument.
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+groups = defaultdict(Counter)
+with path.open(encoding="utf-8-sig", newline="") as source:
+    for row in csv.DictReader(source):
+        delay = row["arr_delay"]
+        result = "unknown" if not delay else "yes" if int(delay) <= 15 else "no"
+        groups[row["carrier"], int(row["month"])][bool(row["tailnum"]), result] += 1
+
+def verdict(counts, cutoff, keep_all):
+    totals = Counter()
+    for (has_id, result), n in counts.items():
+        if keep_all or has_id:
+            totals[result] += n
+    needed = (sum(totals.values()) * cutoff + 99) // 100
+    if not totals:
+        return "empty"
+    if totals["yes"] >= needed:
+        return "pass"
+    if totals["yes"] + totals["unknown"] < needed:
+        return "fail"
+    return "open"
+
+missing = Counter()
+for counts in groups.values():
+    for (has_id, result), n in counts.items():
+        if not has_id:
+            missing[result] += n
+print(len(groups), missing)
+for cutoff in (75, 80, 85, 90):
+    changed = [(k, a, b) for k, c in sorted(groups.items())
+               if (a := verdict(c, cutoff, True)) != (b := verdict(c, cutoff, False))]
+    print(cutoff, len(changed), Counter((a,b) for k,a,b in changed))
+    if changed:
+        key = changed[0][0]
+        print(key, sorted(groups[key].items()))
+
+import json, subprocess, tempfile
+with tempfile.TemporaryDirectory() as folder:
+    projected = Path(folder) / "known-aircraft.csv"
+    roster = Path(folder) / "roster.json"
+    with path.open(encoding="utf-8-sig", newline="") as source, projected.open("w", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow(["carrier", "month", "arr_delay"])
+        for row in csv.DictReader(source):
+            if row["tailnum"]:
+                writer.writerow([row["carrier"], row["month"], row["arr_delay"]])
+    roster.write_text(json.dumps([[[c, str(m)], sum(v.values())] for (c,m),v in groups.items()]))
+    def check(file, *extra):
+        cmd = [sys.executable, "bench/check-csv-joint-rate.py", str(file), "--at-most", "arr_delay", "15",
+               "--percent", "80", "--group-by", "carrier", "--group-by", "month", *extra]
+        return {tuple(g["key"]): g for g in json.loads(subprocess.check_output(cmd))["groups"]}
+    full = check(path)
+    partial = check(projected)
+    restored = check(projected, "--expected-groups", str(roster))
+    fields = ("rows", "unknown", "required", "verdict")
+    assert full.keys() == restored.keys() == partial.keys()
+    assert all(full[k][f] == restored[k][f] for k in full for f in fields)
+    assert sum(full[k]["verdict"] != partial[k]["verdict"] for k in full) == 7
+```
