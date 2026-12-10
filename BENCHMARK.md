@@ -19664,6 +19664,43 @@ assert len(rows) == len(truth) and dict(rows).keys() == truth.keys()
 assert [i for i, v in rows if v != truth[i]] == [18]
 ```
 
+#### Would the npm text inventory catch a worker using the wrong phrase-matching rule?
+
+For `without fee`, the literal substring, whole-word and whitespace-normalized scans all identify exactly the same 97 of 201 npm 11.1.0 paths. Even a perfect score on that inventory could miss the plural-suffix error exposed by the synthetic trial above. Three other phrases distinguish a worker that collapses whitespace before searching from one that preserves the source text.
+
+| Case-insensitive phrase | Literal substring paths | Whole-word paths | Whitespace-normalized paths | Distinct texts added by normalization |
+| --- | ---: | ---: | ---: | ---: |
+| without fee | 97 | 97 | 97 | 0 |
+| without restriction | 76 | 76 | 81 | 4 |
+| copies of the software | 75 | 75 | 81 | 5 |
+| copyright notice | 190 | 190 | 193 | 3 |
+
+For example, `abbrev/LICENSE` splits "without" and "restriction" across a line break. In `npm-install-checks/LICENSE` the newline between "copyright" and "notice" is followed by three spaces. If the task asks for a verbatim match, normalization changes the answer. If the task asks for a match across wrapped lines, a worker citing it should preserve the original excerpt. These counts describe text search on the selected files and do not classify licensing terms.
+
+Continue the license-file inventory replay. Each exact text contributes all associated paths once per phrase. The whole-word test adds a Python regular-expression word boundary at each end. The normalized test replaces each run of whitespace with a single space before substring search.
+
+```python
+for phrase in ("without fee", "without restriction", "copies of the software", "copyright notice"):
+    literal_paths, word_paths, normalized_paths = set(), set(), set()
+    added_bodies = []
+    for raw, paths in copies.items():
+        text = raw.decode("utf-8").casefold()
+        if phrase in text:
+            literal_paths.update(paths)
+        if re.search(r"\b" + re.escape(phrase) + r"\b", text):
+            word_paths.update(paths)
+        if phrase in " ".join(text.split()):
+            normalized_paths.update(paths)
+            if phrase not in text:
+                added_bodies.append(raw)
+    assert literal_paths == word_paths and literal_paths <= normalized_paths
+    print(phrase, len(literal_paths), len(normalized_paths), len(added_bodies))
+    if added_bodies:
+        raw = min(added_bodies, key=lambda body: min(copies[body]))
+        match = re.search(r"\s+".join(phrase.split()), raw.decode("utf-8"), re.I)
+        print(min(copies[raw]), repr(match.group()))
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
