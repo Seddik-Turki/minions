@@ -79981,3 +79981,63 @@ print("old/new blocks", len(old),len(new), "old body SHA-256", sha256(body.encod
 print("label and body matches", [i for i,event in matches if event == label])
 print("labeled callback blocks", [(i,event) for i,(event,_) in enumerate(new,1) if event])
 ```
+
+#### Can a passing documentation smoke test hide a broken command-line example?
+
+The Python manual illustrates package entry points with `python -m bandclass`. That exact command succeeds with block 13 from both the 3.12.0 and 3.12.1 `library/__main__.html` pages: each passes the empty string to `search_students`. Supplying one name exposes a behavior change that the documented invocation misses. With two distinct names both programs succeed, so a worker checking only the exit status misses the wrong argument in 3.12.0.
+
+| Arguments after the package name | 3.12.0 example | 3.12.1 example |
+| --- | --- | --- |
+| None | Empty string | Empty string |
+| Ada | IndexError before lookup | Ada |
+| Ada Grace | Grace | Ada |
+
+The old example checks that at least one user argument exists, then reads `sys.argv[2]`. The updated example reads `sys.argv[1]`. A worker can reproduce the distinction by retrieving the pinned block unchanged and supplying the missing helper in a temporary package. The helper returns the argument representation so the coordinator sees which name was selected. This verifies the sample's argument handling on the host interpreter; the manual does not specify a policy for rejecting additional names or provide an actual student database.
+
+Run from the repository root with both pinned manual ZIPs in release order.
+
+```python
+import hashlib, json, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+reader = Path("bench/audit-html-headings.py").resolve()
+pins = [
+    ("87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+     "62ce93cfe89f477606e84bec2405eb228ebf1873337366adc76bd39424f76bef"),
+    ("a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a",
+     "96233082510d141c5820e1a86bdd2105a4c7d97d2d25b3535159a3d83e897b41"),
+]
+for release, (path, (archive_hash, block_hash)) in enumerate(zip(sys.argv[1:], pins, strict=True)):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == archive_hash
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        page = root / "main.html"
+        with ZipFile(path) as archive:
+            member, = [n for n in archive.namelist() if n.endswith("/library/__main__.html")]
+            page.write_bytes(archive.read(member))
+        cmd = [sys.executable, reader, page, "--scope", "main", "--read-block", "13",
+               "--expect-block-sha256", block_hash]
+        block = json.loads(subprocess.check_output(cmd))
+        package = root / "bandclass"
+        package.mkdir()
+        (package / "__init__.py").touch()
+        (package / "student.py").write_text("def search_students(name):\n    return repr(name)\n")
+        (package / "__main__.py").write_bytes(block["text"].encode())
+        observed = []
+        for argv in ([], ["Ada"], ["Ada", "Grace"]):
+            run = subprocess.run([sys.executable, "-E", "-s", "-B", "-m", "bandclass", *argv],
+                                 cwd=root, capture_output=True, text=True, check=False)
+            if run.returncode:
+                assert run.returncode == 1 and not run.stdout
+                assert run.stderr.splitlines()[-1] == "IndexError: list index out of range"
+                observed.append("IndexError")
+            else:
+                assert not run.stderr
+                observed.append(run.stdout.rstrip("\r\n"))
+        expected = ["Found student: ''", "Found student: 'Ada'", "Found student: 'Ada'"]
+        if release == 0:
+            expected[1:] = ["IndexError", "Found student: 'Grace'"]
+        assert observed == expected
+        print(block["sha256"][:8], observed)
+```
