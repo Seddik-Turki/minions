@@ -73605,3 +73605,73 @@ for name, digest in pins.items():
     previous = version, root_trees, dependencies
 print(sorted(counts.items()))
 ```
+
+## Should a pip launcher review include parent package initializers?
+
+The wheel planner's direct absolute-import queue resolves the named module. To audit initialization as well, a coordinator can examine each existing parent `__init__.py` along those dotted imports. For `pip/_internal/cli/main.py` across 26 adjacent upgrades, the named target path-and-byte-digest inventory changed 23 times. Adding the parent files flags all 26. The three additional upgrades end at pip 22.1, 24.2 and 25.0. In each, the only additional file was `pip/__init__.py`, and changing just its literal version assignment reproduced the entire revised file byte for byte.
+
+Across all upgrades, the additional inventory recorded 26 changes for `pip/__init__.py`, eight for `pip/_internal/__init__.py`, and three for `pip/_internal/cli/__init__.py`. Only 22 of the 26 top-level changes passed the exact version-substitution check. A release reviewer can dispatch the remaining four for inspection instead of assuming every edit to that file is a version bump. This check concerns initializer contents; a version change can itself matter to consumers of `pip.__version__`.
+
+Run from the package root with the pinned wheel directory. The replay compares byte digests, tracks absolute imports with an existing in-package target, and counts a parent separately only when it is outside the named targets for that edition. It does not execute imports.
+
+```python
+import ast
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import runpy
+import sys
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+root = "pip/_internal/cli/main.py"
+previous = None
+stats = Counter()
+paths = Counter()
+version_only = []
+for wheel, digest in pins.items():
+    path = Path(sys.argv[1]) / wheel
+    assert sha256(path.read_bytes()).hexdigest() == digest
+    with ZipFile(path) as archive:
+        files = set(archive.namelist())
+        targets, parents = set(), set()
+        for node in ast.walk(ast.parse(archive.read(root))):
+            if isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module]
+            elif isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            else:
+                continue
+            for name in names:
+                parts = name.split(".")
+                if parts[0] != "pip":
+                    continue
+                base = "/".join(parts)
+                found = files.intersection((base + ".py", base + "/__init__.py"))
+                if not found:
+                    continue
+                targets.update(found)
+                parents.update("/".join(parts[:i]) + "/__init__.py" for i in range(1, len(parts)))
+        parents = (parents & files) - targets - {root}
+        def hashes(members):
+            return {member: sha256(archive.read(member)).digest() for member in members}
+        version = wheel.split("-")[1]
+        initializer = archive.read("pip/__init__.py")
+        current = hashes(targets), hashes(parents)
+    if previous is not None:
+        old_line = b'__version__ = "' + old_version.encode() + b'"'
+        new_line = b'__version__ = "' + version.encode() + b'"'
+        if old_init.count(old_line) == 1 and old_init.replace(old_line, new_line) == initializer:
+            version_only.append(version)
+        prior_targets, prior_parents = previous
+        extra = sorted(p for p in parents | prior_parents.keys()
+                       if prior_parents.get(p) != current[1].get(p))
+        stats[prior_targets != current[0], bool(extra)] += 1
+        paths.update(extra)
+        if prior_targets == current[0] and extra:
+            print(wheel.split("-")[1], extra)
+    previous = current
+    old_version, old_init = version, initializer
+print(sorted(stats.items()), paths.most_common())
+print(version_only)
+```
