@@ -54707,41 +54707,12 @@ Run from the repository root with the 3.12.0 and 3.12.1 HTML ZIP paths in order.
 ```python
 from collections import Counter
 from hashlib import sha256
-from html.parser import HTMLParser
+import runpy
 from pathlib import Path
 from zipfile import ZipFile
 import sys
 
-class Sessions(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = None
-        self.blocks = []
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "pre":
-            self.parts = []
-
-    def handle_data(self, data):
-        if self.parts is not None:
-            self.parts.append(data)
-
-    def handle_endtag(self, tag):
-        if tag != "pre" or self.parts is None:
-            return
-        lines = "".join(self.parts).splitlines()
-        self.parts = None
-        if not lines or not lines[0].startswith(">>> "):
-            return
-        examples = []
-        for line in lines:
-            if line.startswith(">>> "):
-                examples.append(([line], []))
-            elif (line == "..." or line.startswith("... ")) and not examples[-1][1]:
-                examples[-1][0].append(line)
-            else:
-                examples[-1][1].append(line)
-        self.blocks.append(examples)
+Sessions = runpy.run_path("bench/locate-html-example.py")["Sessions"]
 
 def snapshot(path, pin):
     assert sha256(Path(path).read_bytes()).hexdigest() == pin
@@ -54779,6 +54750,8 @@ for pages in (old, new):
 ### Can a worker identify a displayed response by quoting its command?
 
 In the pinned Python 3.12.1 manual, the command text alone admits multiple displayed responses for 883 of 7,758 prompt occurrences. Supplying the page narrows that to 715 occurrences. Even the page and interactive block leave 407 ambiguous because earlier commands in the same block can change state. For example, in `faq/programming.html`, interactive block 26, prompt 4 calls `sio.getvalue()` and displays `'Hello, world'`. After a seek and write, prompt 7 uses the identical command and displays `'Hello, there!'`. A worker handing off that example can cite the pinned release, page, block and one-based prompt position.
+
+From the package root, run `python bench/locate-html-example.py MANUAL.zip python-3.12.1-docs-html/faq/programming.html 26 7` to return that occurrence with its exact command and response lines. Use `--expect-archive-sha256 HEX` to bind the lookup to a saved archive. Empty response arrays and blank output lines are preserved.
 
 | Context supplied with command (3.12.1) | Distinct lookup keys | Keys with multiple responses | Occurrences under those keys | Fewest wrong occurrences if one response is chosen per key |
 | --- | ---: | ---: | ---: | ---: |
