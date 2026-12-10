@@ -52439,6 +52439,51 @@ tokens = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(b
 assert [len(b) for b in bodies] == [3297,1864,1147] and tokens == [1662,1539,672]
 ```
 
+#### When should a coordinator fetch the whole weekly index?
+
+Suppose a coordinator with an empty cache gets one query per Sunday for consecutive weeks. It can ask once for the packed calendar index (`"all"` costs 3 tokens and the reply costs 672), or send each Sunday as an ISO date and receive a sorted JSON list of the UTC occurrence dates to contact. The weekly reply for an empty week is `[]`. Both approaches use the same pinned catalog and recover the same event IDs. Charge each request and reply separately, including its final LF.
+
+| Consecutive weeks queried | Weekly lookup tokens, min–max | Windows where fetching the whole index used fewer tokens |
+| ---: | ---: | ---: |
+| 1 | 9–324 | 0 of 144 |
+| 4 | 36–498 | 0 of 141 |
+| 13 | 166–1,111 | 47 of 132 |
+| 26 | 444–2,026 | 69 of 119 |
+| 52 | 930–3,590 | 93 of 93 |
+
+Seven weeks was the shortest window where fetching the entire index could save tokens. At 40 consecutive weeks it saved tokens for every starting date in this export. Querying all 144 weeks individually consumed 5,608 tokens versus 675 for the full exchange. These thresholds apply to the ISO-date weekly protocol and separate calls. A range request or compressed weekly reply would have different costs. The measurement excludes transport, tool framing and the subsequent worker replies with event data.
+
+Continue the preceding packed-index replay:
+
+```python
+messages = [encode("all").decode()]
+for w in range(week_count):
+    query = encode((sunday + timedelta(weeks=w)).isoformat())
+    end = datetime.fromisoformat(json.loads(query)).date()
+    reply = encode(sorted({day.isoformat() for day,_ in weeks.get(end, ())}))
+    days = [datetime.fromisoformat(day).date() for day in json.loads(reply)]
+    found = {key for day in days for updated,key in workers[day] if end-timedelta(days=6) <= updated <= end}
+    assert found == {key for _,key in weeks.get(end, ())}
+    messages.extend([query.decode(), reply.decode()])
+
+costs = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(messages).encode()))
+bulk_request, costs = costs[0], costs[1:]
+weekly = [a+b for a,b in zip(costs[::2], costs[1::2])]
+prefix = [0, *accumulate(weekly)]
+budget = bulk_request + tokens[-1]
+any_bulk = all_bulk = None
+for length in range(1, week_count+1):
+    totals = [b-a for a,b in zip(prefix, prefix[length:])]
+    if any_bulk is None and max(totals) > budget:
+        any_bulk = length
+    if all_bulk is None and min(totals) > budget:
+        all_bulk = length
+    if length in (1, 4, 13, 26, 52):
+        print(length, min(totals), max(totals), sum(t > budget for t in totals), len(totals))
+print(any_bulk, all_bulk, sum(weekly), budget)
+assert (any_bulk, all_bulk, sum(weekly), budget) == (7, 40, 5608, 675)
+```
+
 ### Which earthquake workers should answer an update-since query?
 
 Suppose twelve workers each hold one occurrence month from the pinned export of 2024 earthquakes. A coordinator wants every event ID whose archived version has an `updated` timestamp at or after a given UTC cutoff. Skipping older occurrence months loses valid rows. Instead, retain each month's maximum `updated` time for this snapshot and query every worker whose maximum reaches the cutoff.
