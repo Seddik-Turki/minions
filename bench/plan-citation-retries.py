@@ -1,5 +1,6 @@
 """Identify missing ranges in directory-scoped citation replies."""
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -41,13 +42,24 @@ def packet_range(packet, roster):
     return directory, start, end
 
 
-def plan(roster, replies):
+def plan(roster, replies, allow_repeats=False):
     if not isinstance(roster, dict) or any(type(n) is not int or n < 0 for n in roster.values()):
         raise ValueError("Expected a JSON object mapping directories to nonnegative counts")
     ranges = {directory: [] for directory in roster}
+    fingerprints = {}
     for line_number, line in enumerate(replies, 1):
         try:
-            directory, start, end = packet_range(json.loads(line), roster)
+            packet = json.loads(line)
+            directory, start, end = packet_range(packet, roster)
+            if allow_repeats:
+                key = (directory, start, end)
+                canonical = json.dumps(packet, ensure_ascii=True, separators=(",", ":"))
+                digest = hashlib.sha256(canonical.encode("ascii")).digest()
+                if key in fingerprints:
+                    if fingerprints[key] != digest:
+                        raise ValueError(f"Conflicting replies in {directory!r} at offset {start}")
+                    continue
+                fingerprints[key] = digest
         except ValueError as error:
             raise ValueError(f"Reply line {line_number}: {error}") from error
         ranges[directory].append((start, end))
@@ -69,11 +81,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roster", type=Path, help="JSON object with expected counts")
     parser.add_argument("replies", type=Path, help="one complete JSON reply per line")
+    parser.add_argument("--allow-repeats", action="store_true",
+                        help="count repeated copies of the same JSON packet once")
     args = parser.parse_args()
     try:
         roster = json.loads(args.roster.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_fields)
         with args.replies.open(encoding="utf-8-sig") as replies:
-            missing = plan(roster, replies)
+            missing = plan(roster, replies, args.allow_repeats)
     except (OSError, ValueError) as error:
         sys.exit(str(error))
     print(json.dumps({"missingRanges": missing}, ensure_ascii=True, separators=(",", ":")))

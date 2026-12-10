@@ -52488,6 +52488,8 @@ A compact JSON object mapping each of the 12 directories to its expected citatio
 
 Run `python bench/plan-citation-retries.py roster.json replies.jsonl` to obtain the missing half-open ranges as `[directory,start,end]`. Supply one complete packet per line in any order. An empty replies file requests every nonempty directory. An empty `missingRanges` list means every expected position is covered. The planner validates packet structure, bounds and overlaps. Citation content and roster identity require separate verification.
 
+If a worker retries after losing an acknowledgement, pass `--allow-repeats` to count the same JSON packet once. The planner compares SHA-256 digests of normalized JSON, so whitespace and equivalent string escapes can differ. Changed packet contents for the same range and partial overlaps still raise errors. The default rejects all overlaps.
+
 Continue the pinned Python documentation scan with the tokenizer directory as the second argument.
 
 ```python
