@@ -53567,6 +53567,30 @@ key = ("package/docs/output/commands/npm-ls.html","depth")
 assert "otherwise 1 Type:" in old[key] and "otherwise 0 Type:" in new[key]
 ```
 
+### Can a reviewer repair the 84 missing npm citations without guessing by title?
+
+All 84 missing citations point to release-stamped headings. Neither the old fragment nor its exact normalized text occurs anywhere in the new heading inventory. On each original page, replacing the fragment suffix `----1100` with `----1110` locates a distinct new target. In all 84 cases its full heading block matches after replacing the single displayed version marker `@11.0.0` with `@11.1.0`. This accounts for 84 of the 94 newly appearing targets, leaving ten additional headings.
+
+For example, the npm-access heading changes from `----npm-access----1100` to `----npm-access----1110`; both describe setting the access level on published packages. A worker updating links between these two releases can return the verified replacement and record the version change. A claim specifically about the older release still needs its original source. The suffix rule is specific to these generated manuals.
+
+Continue the preceding replay.
+
+```python
+missing = old.keys() - new.keys()
+new_anchors = {anchor for page,anchor in new}
+new_blocks = set(new.values())
+mapped = {}
+for page,anchor in sorted(missing):
+    body = old[page,anchor]
+    assert anchor not in new_anchors and body not in new_blocks
+    assert anchor.endswith("----1100") and body.count("@11.0.0") == 1
+    target = (page, anchor[:-4] + "1110")
+    assert target not in old and new[target] == body.replace("@11.0.0", "@11.1.0", 1)
+    mapped[page,anchor] = target
+assert len(mapped) == len(set(mapped.values())) == 84
+print(len(mapped), len(new.keys() - old.keys() - set(mapped.values())))
+```
+
 ### How many source coordinates must the coordinator request for a heading audit?
 
 For 100-line chunks of the same Python manual, a per-page array containing both endpoint coordinates and levels for every nonempty chunk takes 85,400 bytes. Sending just the two levels first takes 23,086 bytes. The coordinator can identify all 202 cross-chunk jumps from those levels alone. Asking for their coordinates costs 811 bytes of requests and 4,232 bytes of replies, bringing the total to 28,129 bytes (67.1% smaller). Both approaches recover the exact same source locations when combined with the seven local findings.
