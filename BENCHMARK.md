@@ -76794,6 +76794,8 @@ Allow each reviewer up to 1% more source bytes than the largest fresh assignment
 
 With zero extra bytes, this single-file rule stops short of the target on every upgrade, even though the fresh assignment demonstrates feasibility. It makes 251 surviving-path moves in that experiment. These are feasible assignments and measured move counts, without a claim of minimum moves. A surviving path can have changed contents and still need a new review. In a second replay, each release inherits the actual repaired owners from its predecessor. With the same 1% allowance, all 26 upgrades still fit. The coordinator reassigns 53 surviving file occurrences across 46 distinct paths. Of the 53 handoffs, 26 have identical source bytes across the upgrade and 27 have changed bytes. Eight upgrades fit with no surviving path reassigned. The busiest transitions by handoff count are pip 24.1 and 25.2, with seven each. These counts represent ownership changes; whether workers retained useful review context was not measured.
 
+For an incremental source review, restrict the queue to the 3,759 new or byte-changed Python file occurrences. On every one of the 26 transitions, assigning just that queue largest-first gave a smaller peak than sending each review to its current full-wheel owner. On the upgrade to pip 24.3 the 40 changed files placed 216,133 bytes on the busiest existing reviewer. Balancing just those files reduced the peak to 95,258 bytes, with 27 of the 40 reviews assigned to a different worker even after optimal relabeling. Across the series the two policies summed to 9,183,651 versus 6,658,617 peak bytes. The dedicated queues assigned 2,897 reviews away from their current owners. These are temporary review assignments; the persistent file ownership map can stay in place. The comparison counts whole changed-file bytes and excludes removed files and unchanged dependents.
+
 Run with the pinned wheel directory as the first argument and either 0 or 1 as the second. For the continuous series, use 1 and append `--carry` as the third argument. The verifier independently sums assigned source sizes after each repair.
 
 ```python
@@ -76802,6 +76804,20 @@ from itertools import permutations
 from pathlib import Path
 from zipfile import ZipFile
 
+def compare(version, size, owners, current, previous):
+    overlap = [[0]*8 for _ in range(8)]
+    changed = [p for p in owners if current[p] != previous.get(p)]
+    inherited, dedicated = [0]*8, [0]*8
+    for p in sorted(changed, key=lambda p: (-size[p], p)):
+        inherited[owners[p]] += size[p]
+        worker = min(range(8), key=lambda i: (dedicated[i], i))
+        dedicated[worker] += size[p]
+        overlap[owners[p]][worker] += 1
+    assert sum(inherited) == sum(dedicated) == sum(size[p] for p in changed)
+    kept = max(sum(overlap[i][j] for i,j in enumerate(labels)) for labels in permutations(range(8)))
+    return version, len(changed), max(inherited), max(dedicated), len(changed) - kept
+
+changed_queues = []
 pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
 plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
 extra_percent = int(sys.argv[2])
@@ -76853,6 +76869,7 @@ for wheel in sorted(pins, key=lambda n: tuple(map(int, n.split("-")[1].split("."
         assert loads == [sum(size[p] for p in owners if owners[p] == i) for i in range(8)]
         moved = sum(owners[p] != old[p] for p in owners.keys() & old.keys())
         if carry:
+            changed_queues.append(compare(wheel.split("-")[1], size, owners, fingerprints, previous_fingerprints))
             changed_owners = {p for p in owners.keys() & old.keys() if owners[p] != old[p]}
             moved_paths.update(changed_owners)
             unchanged_moves += sum(fingerprints[p] == previous_fingerprints[p] for p in changed_owners)
@@ -76866,6 +76883,10 @@ print("largest initial overload:", max(rows, key=lambda r: r[3]/r[4]))
 print("largest final overload:", max(rows, key=lambda r: r[5]/r[4]))
 print("total repair moves:", sum(r[6] for r in rows))
 if carry:
+    assert sum(r[1] for r in changed_queues) == 3759
+    assert all(r[2] > r[3] for r in changed_queues)
+    assert tuple(sum(r[i] for r in changed_queues) for i in (2, 3, 4)) == (9183651, 6658617, 2897)
+    assert max(changed_queues, key=lambda r: r[2] / r[3]) == ("24.3", 40, 216133, 95258, 27)
     assert all(r[5] <= r[4] for r in rows)
     assert (len(rows), sum(r[1] for r in rows), sum(r[6] for r in rows),
             len(moved_paths), unchanged_moves) == (26, 10866, 53, 46, 26)
