@@ -43495,6 +43495,54 @@ for project, version in releases.items():
 print(totals)
 ```
 
+### Does HTTP compression change which metadata lookup is smaller?
+
+With `Accept-Encoding: gzip` on all four requests per release, the Simple index plus metadata sidecar used fewer encoded response-body bytes for each of the nine releases. Requests 2.32.3 switched sides compared with the uncompressed replay, taking 33,319 bytes for its Simple index and sidecar versus 68,625 for its version record and wheel. PyPI served both JSON responses and the sidecar with gzip, and served the wheel with identity encoding in all nine cases.
+
+| Lookup component | Encoded body bytes across nine releases |
+| --- | ---: |
+| Version-specific JSON | 38,717 |
+| Wheel | 1,280,791 |
+| Simple JSON project listing | 237,834 |
+| Metadata sidecar | 21,842 |
+
+With no cached index, the totals were 259,676 bytes via the sidecar and 1,319,508 via the wheel, an 80.3% reduction on this sample. Both routes used two HTTP requests per release. This measures bodies as received before content decompression and excludes request headers, response headers and transport overhead. The worker verified artifact digests on the decoded bytes and compared the sidecar with the wheel member. Live project listings and server encoding choices can change.
+
+Reuse the imports and nine-release roster from the preceding replay.
+
+```python
+import gzip
+
+def response_body(url, accept="*/*"):
+    req = Request(url, headers={"Accept": accept, "Accept-Encoding": "gzip"})
+    with urlopen(req, timeout=45) as response:
+        encoded = response.read()
+        encoding = response.headers.get("Content-Encoding", "identity").lower()
+    assert encoding in ("identity", "gzip")
+    decoded = gzip.decompress(encoded) if encoding == "gzip" else encoded
+    return decoded, len(encoded), encoding
+
+totals = Counter()
+encodings = Counter()
+for project, version in releases.items():
+    release, r, re = response_body(f"https://pypi.org/pypi/{project}/{version}/json")
+    wheel, = [f for f in json.loads(release)["urls"] if f["filename"].endswith("-none-any.whl")]
+    index, i, ie = response_body(f"https://pypi.org/simple/{project}/",
+                                 "application/vnd.pypi.simple.v1+json")
+    entry, = [f for f in json.loads(index)["files"] if f["filename"] == wheel["filename"]]
+    archive, w, we = response_body(wheel["url"])
+    sidecar, s, se = response_body(wheel["url"] + ".metadata")
+    assert sha256(archive).hexdigest() == entry["hashes"]["sha256"] == wheel["digests"]["sha256"]
+    assert sha256(sidecar).hexdigest() == entry["core-metadata"]["sha256"]
+    with ZipFile(BytesIO(archive)) as z:
+        member, = [name for name in z.namelist() if name.endswith(".dist-info/METADATA")]
+        assert z.read(member) == sidecar
+    encodings[re, ie, we, se] += 1
+    totals.update(release=r, index=i, wheel=w, sidecar=s)
+    print(project, r + w, i + s)
+print(totals, encodings)
+```
+
 ### Did a bundled certificate set change across a release?
 
 Across 27 digest-verified pip wheels, the bundled `pip/_vendor/certifi/cacert.pem` changed bytes in 20 of 26 consecutive release pairs. All 20 also changed certificate membership. Comparing counts alone missed three changes: pip 20.1 to 20.2 added four certificates and removed four, 20.2 to 20.3 added three and removed three, and 24.1 to 24.2 added one and removed one. Each wheel contained distinct certificates throughout its bundle.
