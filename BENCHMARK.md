@@ -80574,3 +80574,45 @@ for missing in range(1,13):
 print("requested carriers by month",asked_counts)
 subprocess.run(["node","-e",js],input=json.dumps(traffic),text=True,check=True)
 ```
+
+#### Which month should reply first when two monthly reports are missing?
+
+Across all 66 pairs of missing months, requesting the month with more scheduled flights first took 1,003 carrier entries to recover the annual verdicts. Starting with the smaller month took 1,005. Larger-first saved entries in 24 outages, used more in 23 and tied in 19. Calendar order used 986 entries on this dataset. Choosing the cheaper order after inspecting both outcomes gives a hindsight minimum of 973 across the two orders. The volume rule offers little guidance here.
+
+Each policy requests only carriers whose annual verdict could still change, then reassesses after the first reply. The coordinator already knows monthly schedule sizes and holds the ten surviving reports. The unit is one returned carrier-month count record. Timing, framing and token costs are outside this comparison. Continue the annual-target replay with this block to check every final carrier verdict against the full counts in both orders.
+
+```python
+from itertools import combinations
+
+def needs_reply(n, yes, no, pending):
+    threshold = required(n, 80)
+    return (yes < threshold and no <= n - threshold and
+            (yes + pending >= threshold or no + pending > n - threshold))
+
+def retry_entries(first, second):
+    counts = [0, 0]
+    for months in groups.values():
+        total = sum(months.values(), Counter())
+        a, b = (months.get(m, Counter()) for m in (first, second))
+        known = sum((row for m, row in months.items() if m not in (first, second)), Counter())
+        n = total.total()
+        if needs_reply(n, known["yes"], known["no"], a.total() + b.total()):
+            if a:
+                counts[0] += 1
+                known.update(a)
+            if b and needs_reply(n, known["yes"], known["no"], b.total()):
+                counts[1] += 1
+                known.update(b)
+        assert verdict(n, known["yes"], known["no"], 80) == verdict(n, total["yes"], total["no"], 80)
+    return sum(counts)
+
+volume = {m: sum(rows.get(m, Counter()).total() for rows in groups.values()) for m in range(1, 13)}
+costs = Counter()
+outcomes = Counter()
+for a, b in combinations(range(1, 13), 2):
+    ab, ba = retry_entries(a, b), retry_entries(b, a)
+    larger, smaller = (ab, ba) if volume[a] >= volume[b] else (ba, ab)
+    costs.update(dict(earlier=ab, larger=larger, smaller=smaller, hindsight=min(ab, ba)))
+    outcomes["fewer" if larger < smaller else "more" if larger > smaller else "tie"] += 1
+print(costs, outcomes)
+```
