@@ -19167,6 +19167,12 @@ with tempfile.TemporaryDirectory() as tmp:
             print(archive.name, version, manifest_tag, flags, result.returncode, expected)
 ```
 
+#### Which tag does npm actually send to the registry?
+
+For the prerelease fixture above, npm 11.1.0 printed `latest` with only `publishConfig.tag=next` set, then sent a single package PUT whose `dist-tags` object was `{"next":"1.0.0-beta.1"}`. A release reviewer reading only the notice would report the wrong outgoing tag. npm 11.0.0 rejected the same fixture before sending a PUT. With an explicit CLI tag of `next`, both versions printed and sent `next`. With no tag, both rejected the prerelease without a PUT.
+
+Run `python bench/replay-npm-publish-tags.py minions-npm-11.0.0.tgz minions-npm-11.1.0.tgz` with Python 3.12 and Node. The replay checks the two pinned archives and records the exit status, notice, request path and dist-tags for all six cases. It uses a disposable loopback registry, a fixture-only credential and disabled lifecycle scripts. The receiver acknowledges uploads and discards the bodies. The evidence establishes what the client sends; public registry persistence is outside this fixture.
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.

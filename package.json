@@ -57,6 +57,7 @@
     "bench/fixtures/pypi-patch-wheel-filenames.txt",
     "bench/fixtures/pypi-patch-wheel-sizes.json",
     "bench/lookup-macos-wheels.py",
+    "bench/replay-npm-publish-tags.py",
     "demo/asset-build.log",
     "demo/bgl-hourly-counts.csv",
     "demo/export-tests.xml",
