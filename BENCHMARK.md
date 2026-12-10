@@ -46662,6 +46662,52 @@ assert observed == [(10,12,120,5533,110), (50,12,600,5093,550),
                     (100,12,1200,4543,1100), (500,8,5892,450,3500)]
 ```
 
+### Does keeping the event ID compensate for rounding the cursor time?
+
+A worker that reads the full update timestamp but writes only whole seconds into its checkpoint can resume at the wrong row even when it preserves the event ID. We stopped the exact-order earthquake scan at every nonfinal page boundary and independently reopened that boundary twice, once rounding the timestamp down to the second and once rounding it up. The source continued comparing full-precision timestamps.
+
+| Records per page | Boundaries checked | Previously seen rows revisited by rounding down | Unread rows bypassed by rounding up | Downward restarts that reached the beginning of the just-read page or earlier |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 639 | 3,195 | 2,678 | 118 |
+| 50 | 127 | 573 | 602 | 0 |
+| 100 | 63 | 304 | 316 | 0 |
+| 500 | 12 | 59 | 78 | 0 |
+
+The totals sum single-restart errors across independent checkpoints. For example, the first 100-row page ended at `2024-03-09T21:39:40.040Z` and ID `us6000m246`. Truncating its timestamp reopened the scan after 99 rows, so the next page repeated the hundredth row. Retaining milliseconds recovered the exact position at every boundary tested.
+
+As a control, we also sorted and resumed consistently by whole seconds and ID. That ordering happened to match the original ordering on this snapshot, and every boundary reopened correctly. The failure above comes from comparing a rounded checkpoint against a higher-precision key. For another feed, changing the ordering precision can also reorder records within a second.
+
+Continue the pinned pagination replay using its `ordered` list.
+
+```python
+from bisect import bisect_right
+from datetime import timedelta
+observed = {}
+for cap in (10, 50, 100, 500):
+    boundaries = range(cap, len(ordered), cap)
+    for precision in (1000, 1000000):
+        replayed = skipped = stalled = 0
+        for stop in boundaries:
+            stamp, key = ordered[stop - 1]
+            tail = stamp.microsecond % precision
+            floor = stamp - timedelta(microseconds=tail)
+            ceil = floor + timedelta(microseconds=precision) if tail else floor
+            lower = bisect_right(ordered, (floor, key))
+            upper = bisect_right(ordered, (ceil, key))
+            replayed += stop - lower
+            skipped += upper - stop
+            stalled += lower <= stop - cap
+        observed[cap, precision] = (replayed, skipped, stalled)
+        print(cap, precision, len(boundaries), replayed, skipped, stalled)
+assert all(observed[c, 1000] == (0,0,0) for c in (10,50,100,500))
+assert [observed[c,1000000] for c in (10,50,100,500)] == [(3195,2678,118),(573,602,0),(304,316,0),(59,78,0)]
+coarse = [(stamp.replace(microsecond=0), key) for stamp,key in ordered]
+assert coarse == sorted(coarse) and len(set(coarse)) == len(ordered)
+for cap in (10,50,100,500):
+    for stop in range(cap, len(coarse), cap):
+        assert bisect_right(coarse, coarse[stop-1]) == stop
+```
+
 #### Does receiving 95 percent of event rows finish 95 percent of daily reports?
 
 Consider an offline replay that delivers each of the 6,397 archived row versions once, at its recorded last-update timestamp. Each worker owns one UTC occurrence date. A daily report is complete when every archived row for that date has arrived. With a **79-day wait after the end of each event day**, workers received 6,082 rows (95.1%) and completed only **182 of 366 reports (49.7%)**. The smallest whole-day wait that completed at least 95% of daily reports was **716 days**: 354 reports were complete, with 13 versions still outstanding across the other 12.
