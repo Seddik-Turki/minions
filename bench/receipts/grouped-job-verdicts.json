@@ -1,0 +1,27 @@
+{
+  "task": "Read the supplied terminal capture. For each job ID \"0\" through \"5\", true means its last attempt ended OK, false means it ended ERROR. Return exactly two lines without prose, fences or citations. First line must be {\"release\":\"trial-17\"}. Second line must be a JSON array [falseIDs,trueIDs] containing all six IDs as strings exactly once.",
+  "terminalOutput": "attempt=1 id=2 ERROR\nattempt=1 id=0 OK\nattempt=1 id=5 ERROR\nattempt=1 id=3 OK\nattempt=1 id=4 ERROR\nattempt=2 id=2 OK\nattempt=1 id=1 OK\nattempt=2 id=3 ERROR",
+  "served": {
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b"
+  },
+  "answer": "{\"release\":\"trial-17\"}\n[[\"3\",\"4\",\"5\"],[\"0\",\"1\",\"2\"]]",
+  "attempts": [
+    {
+      "route": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 2,
+      "inputTokens": 877,
+      "outputTokens": 444,
+      "usageComplete": true,
+      "tools": [
+        "read_file"
+      ]
+    }
+  ],
+  "review": {
+    "verdict": "accepted",
+    "correct": 6,
+    "total": 6
+  }
+}
