@@ -20,6 +20,14 @@ test('price audit export preserves nested charges and exact catalog keys', async
   const pass = run('--expected-catalog-sha256',pin,'catalog','demo');
   assert.equal(pass.status,0,pass.stderr);
   assert.equal(pass.stdout,JSON.stringify(['demo',[['A/B',true,cost],['a/b',null,null]]])+'\n');
+  const precise = '{"input":1e-400,"output":1.00000000000000000001,"tiers":[{"input":1e400,"output":9007199254740993}]}';
+  await writeFile(join(dir,'precise'),'{"demo":{"models":{"model":{"tool_call":true,"cost":'+precise+'},"invalid":1e400}}}');
+  const preserved = run('--model-key','model','precise','demo');
+  assert.equal(preserved.status,0,preserved.stderr);
+  assert.equal(preserved.stdout,'["demo",[["model",true,'+precise+']]]\n');
+  const invalidRow = run('precise','demo');
+  assert.equal(invalidRow.status,1);
+  assert.equal(invalidRow.stdout,'');
   const one = run('--model-key','A/B','--expected-catalog-sha256',pin,'catalog','demo');
   assert.equal(one.status,0,one.stderr);
   assert.equal(one.stdout,JSON.stringify(['demo',[['A/B',true,cost]]])+'\n');
@@ -1365,6 +1373,11 @@ test('strict price discovery excludes a newly charged tier while base prices sta
   const dir=await mkdtemp(join(tmpdir(),'sidekick-tier-prices-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const script=fileURLToPath(new URL('./bench/survey-provider-leads.mjs',import.meta.url));
+  await writeFile(join(dir,'tiny'),'{"example":{"models":{"charged":{"tool_call":true,"cost":{"input":1e-400,"output":0}},"zero":{"tool_call":true,"cost":{"input":0e-400,"output":-0}}}}}');
+  for (const flags of [[],['--all-prices-zero']]) {
+    const result=JSON.parse(execFileSync(process.execPath,[script,...flags,'tiny'],{cwd:dir}));
+    assert.deepEqual(result.leads[0].models,['zero']);
+  }
   const base={input:0,output:0};
   for(const [name,output] of [['old',0],['new',1]]) {
     const models={tiered:{tool_call:true,cost:{...base,tiers:[{input:0,output,tier:{type:'context',size:32000}}]}},
