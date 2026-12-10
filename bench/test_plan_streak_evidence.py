@@ -1,9 +1,12 @@
 import itertools
+import json
+import tempfile
 import runpy
 import unittest
 from pathlib import Path
 
-plan = runpy.run_path(str(Path(__file__).with_name("plan-streak-evidence.py")))["plan"]
+planner = runpy.run_path(str(Path(__file__).with_name("plan-streak-evidence.py")))
+plan = planner["plan"]
 
 
 class EvidenceTests(unittest.TestCase):
@@ -29,6 +32,25 @@ class EvidenceTests(unittest.TestCase):
                         self.assertFalse(answers[missing - no])
                         self.assertEqual(len(yes), min(len(s) for s in choices if answers[s]))
                         self.assertEqual(len(no), min(len(s) for s in choices if not answers[missing-s]))
+
+    def test_partial_replies_and_retries(self):
+        rows = [[1, None], ["1", None], [3, True]]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reply.json"
+            path.write_text(json.dumps([["1", True]]))
+            flags = planner["read_replies"]([path, path])
+            self.assertEqual(plan(rows, 3, flags)["pivotalIds"], [1])
+            other = path.with_name("other.json")
+            other.write_text(json.dumps([[1, True]]))
+            for paths in [[path, other], [other, path]]:
+                self.assertEqual(plan(rows, 3, planner["read_replies"](paths))["verdict"], "pass")
+            other.write_text(json.dumps([["1", False]]))
+            with self.assertRaisesRegex(ValueError, "conflicting replies"):
+                planner["read_replies"]([path, other])
+            for reply in [[[9, True]], [[3, False]], [[True, True]], [[1, 1]], [None], {}]:
+                other.write_text(json.dumps(reply))
+                with self.assertRaises(ValueError):
+                    plan(rows, 1, planner["read_replies"]([other]))
 
     def test_invalid_input_even_after_confirmed_window(self):
         for row in [[1, False], [True, None], ["", True], [2, 1], None]:
