@@ -18737,6 +18737,43 @@ for _, key, _, _ in results:
 print(sorted(decisions.items()), extended, rescued)
 ```
 
+#### Can hourly workers identify the longest gap between departures?
+
+Taking the largest gap reported by any single hourly worker understated the scheduled gap for **1,613 of 4,688** route-pattern and stop pairs. For 303 pairs it missed at least ten minutes. At `Boat-Lewis`, workers saw gaps of at most 30 minutes within their own hours. The noon and 15:30 departures of `Boat-EastBoston-0-1` were 210 minutes apart, with two empty hourly partitions between them.
+
+Each nonempty worker can return three numbers per pair: its first departure, last departure and largest internal gap in seconds. A single departure supplies both endpoints and an internal gap of zero. After collecting all eight hourly responses, compare each nonempty partition's first departure with the previous nonempty partition's last. Taking the maximum over those gaps and the internal gaps reproduced the full schedule for every pair. A missing worker response still needs a retry or separate evidence that its partition was empty.
+
+Continue the December 5 replay under 'Is half the average departure gap a good estimate of passenger wait?' with its `times` map. This evaluates distinct regular-pickup times from 09:00 inclusive to 17:00 exclusive for pairs with at least ten departures. It measures gaps between scheduled departures inside the window.
+
+```python
+from collections import Counter
+
+tallies = Counter()
+example = None
+for key, stamps in times.items():
+    ordered = sorted(stamps)
+    if len(ordered) < 10:
+        continue
+    groups = defaultdict(list)
+    for second in ordered:
+        groups[second // 3600].append(second)
+    # Each nonempty hourly worker returns its endpoints and largest internal gap.
+    packets = [(part[0], part[-1], max((b-a for a, b in pairwise(part)), default=0))
+               for part in groups.values()]
+    local = max(gap for _, _, gap in packets)
+    bridges = [right[0]-left[1] for left, right in pairwise(packets)]
+    restored = max([local, *bridges])
+    truth = max(b-a for a, b in pairwise(ordered))
+    assert restored == truth
+    tallies["pairs"] += 1
+    tallies["understated"] += local < truth
+    tallies["understatedByAtLeast10Min"] += truth-local >= 600
+    candidate = (truth-local, key, local, truth)
+    if example is None or candidate > example:
+        example = candidate
+print(dict(tallies), example)
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
