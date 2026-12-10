@@ -38,6 +38,24 @@ When records themselves have missing values, run `python bench/plan-streak-evide
 
 When a follow-up round trip is expensive and you are trying to clear an alert, request the current `clearIds` together. If each record is expensive to inspect, try one ID and replan after its answer. If the worker will be available for only one exchange, request all `pivotalIds`. Ask for ID/flag pairs when replies may arrive out of order. Pass each partial JSON array of `[ID, boolean]` pairs to the planner with `--reply FILE`. Omitted IDs keep their previous flags. Identical retries are safe, and conflicting or foreign IDs fail the command. For a complete binary assignment with string IDs, a worker can return two ID lists in fixed order, false first and true second. Run `node validate-batch.mjs --boolean-groups SPEC.json REPLY.json` from this skill directory to check coverage and restore ordinary ID/boolean pairs in assignment order. When assignments reuse IDs, add `--expect-release ID` immediately after `--boolean-groups` and give each assignment a distinct identifier. Have the worker start the reply with the compact JSON line `{"release":"ID"}` using that identifier, then put the two lists on the following line. In the flight-delay replay, batching the clearance set cut round trips from 7,585 to 2,985 and increased serialized request and reply tokens from 53,069 to 53,714.
 
+
+#### Binding a positional reply to its roster
+
+The coordinator can derive the assignment ID from the pinned input digest, the worker's scope, the flag definition and the ordered record IDs. For example, this Python helper returns a JSON string value suitable for the first element of a tagged reply.
+
+```python
+import hashlib
+import json
+
+def assignment_id(snapshot_sha256, scope, flag_definition, rows):
+    ordered_ids = [record_id for record_id, _ in rows]
+    fields = [snapshot_sha256, scope, flag_definition, ordered_ids]
+    encoded = json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+```
+
+Use strings for the snapshot digest, scope and flag definition. For the flight example the scope could be `EWR-AA-2013-08` and the flag definition `any scheduled flight has blank arr_delay`. Send the resulting ID and the ordered roster to the worker. Have it echo the ID unchanged. At receipt, compute the expected ID from the coordinator's current assignment and pass it to `--expect-assignment`. Reordering rows or switching between record IDs `1` and `"1"` changes the digest. Changing only the alert threshold leaves it usable. The tag checks which assignment the reply names. Verifying the worker put the correct flag in each position still requires source evidence.
+
 ## Deciding whether a total reaches a threshold
 
 Use this when workers own disjoint partitions and the parent needs a yes/no answer such as “Do at least 200 scheduled flights lack arrival delays?” Start with the expected partition IDs and a verified row count for each on the same snapshot. Each row can contribute at most one match. Ask for the partition ID and its exact match count. Check the ID and that the count is a whole number between zero and the partition size. When partition names recur, include the reporting period and snapshot in the assignment ID and have the worker return that ID unchanged. Count each partition once, including after retries; resolve conflicting replies before relying on that partition.

@@ -132,7 +132,7 @@ if __name__ == "__main__":
     source.add_argument("--last-source-mask", type=Path, metavar="FILE",
                         help="resolve the final source from a nonnegative JSON integer, first row at bit 0")
     parser.add_argument("--expect-assignment", metavar="ID",
-                        help="require a final-source reply of [assignment ID, payload] matching this ID")
+                        help="require [assignment ID, payload] with this exact nonblank JSON string ID")
     parser.add_argument("--include-witness", action="store_true",
                         help="include a smallest set of known day IDs proving the verdict (null if unresolved)")
     parser.add_argument("--include-streak-bounds", action="store_true",
