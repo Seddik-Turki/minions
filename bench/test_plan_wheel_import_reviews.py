@@ -29,3 +29,18 @@ class WheelReviewTests(unittest.TestCase):
     def test_bad_source(self):
         with self.assertRaisesRegex(ValueError, "p/bad.py"):
             plan(wheel({}), wheel({"p/bad.py":"from ("}), "p")
+
+    def test_explanation_uses_one_snapshot(self):
+        a, b, c = "p/a.py", "p/b.py", "p/c.py"
+        old = {a:"from .b import x", b:"from .c import x"}
+        new = {**old, c:"x = 1"}
+        for first, second, snapshot, change in ((old,new,"after","added"), (new,old,"before","removed")):
+            answer = plan(wheel(first), wheel(second), "p", True, a)
+            self.assertEqual(answer, {"member": a, "status":"affectedImporter", "snapshot":snapshot,
+                                      "chain":[a,b,c], "targetChange":change})
+            self.assertEqual(plan(wheel(first), wheel(second), "p", False, a)["status"], "reusable")
+            self.assertEqual(plan(wheel(first), wheel(second), "p", False, c)["status"], change)
+        both = {**new, c:"x = 2"}
+        self.assertEqual(plan(wheel(new), wheel(both), "p", True, a)["snapshot"], "after")
+        with self.assertRaisesRegex(ValueError, "Unknown Python member"):
+            plan(wheel(old), wheel(new), "p", True, "p/absent.py")

@@ -41,18 +41,44 @@ def snapshot(wheel, package, parsed):
 
 
 def callers(reverse, changes, transitive):
-    seen = set(changes)
-    pending = deque(changes)
+    next_hop = {}
+    pending = deque(sorted(changes))
     while pending:
-        for caller in reverse.get(pending.popleft(), ()):
-            if caller not in seen:
-                seen.add(caller)
+        target = pending.popleft()
+        for caller in sorted(reverse.get(target, ())):
+            if caller not in changes and caller not in next_hop:
+                next_hop[caller] = target
                 if transitive:
                     pending.append(caller)
-    return seen - changes
+    return next_hop
 
 
-def plan(before, after, package, transitive=False):
+def explain_member(member, old, new, changed, before_hops, after_hops):
+    if member not in old and member not in new:
+        raise ValueError(f"Unknown Python member: {member}")
+    paths = []
+    for snapshot_name, inventory, hops in (("after", new, after_hops), ("before", old, before_hops)):
+        if member not in inventory:
+            continue
+        chain = [member]
+        while chain[-1] in hops:
+            chain.append(hops[chain[-1]])
+        if chain[-1] in changed:
+            paths.append((snapshot_name, chain))
+    if not paths:
+        return {"member": member, "status": "reusable"}
+    snapshot_name, chain = min(paths, key=lambda item: len(item[1]))
+    target = chain[-1]
+    reason = "modified"
+    if target not in old:
+        reason = "added"
+    elif target not in new:
+        reason = "removed"
+    return {"member": member, "status": "affectedImporter" if len(chain) > 1 else reason,
+            "snapshot": snapshot_name, "chain": chain, "targetChange": reason}
+
+
+def plan(before, after, package, transitive=False, explain=None):
     if not package.isidentifier():
         raise ValueError("Expected a top-level Python package name")
     parsed = {}
@@ -61,7 +87,11 @@ def plan(before, after, package, transitive=False):
     if not (new or old):
         raise ValueError(f"No Python members found for {package!r} in either wheel")
     changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
-    affected = callers(previous, changed, transitive) | callers(current, changed, transitive)
+    before_hops = callers(previous, changed, transitive)
+    after_hops = callers(current, changed, transitive)
+    if explain is not None:
+        return explain_member(explain, old, new, changed, before_hops, after_hops)
+    affected = before_hops.keys() | after_hops.keys()
     return {"addedOrModified": sorted(changed & new.keys()), "removed": sorted(old.keys() - new.keys()),
             "affectedImporters": sorted(affected)}
 
@@ -72,8 +102,9 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("--package", required=True)
     parser.add_argument("--transitive", action="store_true")
+    parser.add_argument("--explain", metavar="MEMBER", help="Show one shortest dependency chain to a change")
     args = parser.parse_args()
     try:
-        print(json.dumps(plan(args.before, args.after, args.package, args.transitive), separators=(",", ":")))
+        print(json.dumps(plan(args.before, args.after, args.package, args.transitive, args.explain), separators=(",", ":")))
     except (OSError, BadZipFile, ValueError) as error:
         parser.exit(1, f"{error}\n")
