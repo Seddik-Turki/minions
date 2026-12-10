@@ -19173,6 +19173,8 @@ For the prerelease fixture above, npm 11.1.0 printed `latest` with only `publish
 
 Run `python bench/replay-npm-publish-tags.py minions-npm-11.0.0.tgz minions-npm-11.1.0.tgz` with Python 3.12 and Node. The replay checks the two pinned archives and records the exit status, notice, request path and dist-tags for all six cases. It uses a disposable loopback registry, a fixture-only credential and disabled lifecycle scripts. The receiver acknowledges uploads and discards the bodies. The evidence establishes what the client sends; public registry persistence is outside this fixture.
 
+To test precedence, add `--conflicting-tags` to the replay. It adds two cases per release, with the same prerelease package. With manifest tag `next` and CLI tag `canary`, both npm versions print and send `canary`. Reversing the two values makes both print and send `next`. The explicit CLI tag wins in all four cases. Comparing both directions distinguishes precedence from a fixed preference for either spelling.
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
