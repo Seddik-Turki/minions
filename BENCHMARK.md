@@ -78619,3 +78619,73 @@ with ZipFile(path) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip")))
                 misses[truth - local] += 1
             print(width, width - misses[0], max(misses))
 ```
+
+## Is one extra input row cheaper than returning both endpoints?
+
+For the preceding within-participant change count, a host can move the start of each range after the first back by one row. Then each adjacent pair belongs to exactly one worker: the worker owning its second row. Each worker returns one integer, and the coordinator adds them. This requires access to the preceding row of the same pinned source. The repeated read is one (participant, label) pair per seam; workers do not need the sensor feature matrix.
+
+| Split | Rows per assignment before overlap | Assignments | Additional row reads | Request + reply tokens, disjoint | Request + reply tokens, overlapping |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Train | 32 | 230 | 229 | 4,077 | 2,007 |
+| Train | 128 | 58 | 57 | 1,029 | 507 |
+| Train | 512 | 15 | 14 | 267 | 132 |
+| Test | 32 | 93 | 92 | 1,611 | 774 |
+| Test | 128 | 24 | 23 | 417 | 201 |
+| Test | 512 | 6 | 5 | 105 | 51 |
+
+For the 128-row training assignment, the two layouts each spend 391 tokens on range requests. Sending the change count alone takes 116 reply tokens versus 638 for two endpoints and a count. Both recover all 259 changes. If the downstream question also needs the endpoint labels, the count-only replies cannot supply them. These six layouts start at the first row and use inclusive one-based range requests. Costs use compact JSON plus one LF per body with js-tiktoken 1.0.21 o200k_base. The workers already know the file and task; transport, shared setup, local data access and inference costs are excluded.
+
+Continue the previous replay with this block.
+
+```python
+import subprocess
+
+def wire(value):
+    return json.dumps(value, separators=(",", ":")) + "\n"
+
+def dispatch(rows, width, overlap):
+    messages = []
+    replies = []
+    visits = 0
+    for first in range(0, len(rows), width):
+        start = first - int(overlap and first > 0)
+        stop = min(first + width, len(rows))
+        request = wire([start + 1, stop])
+        lo, hi = json.loads(request)
+        view = rows[lo - 1:hi]
+        visits += len(view)
+        summary = summarize(view)
+        reply = wire(summary[2] if overlap else summary)
+        messages.append([request, reply])
+        replies.append(json.loads(reply))
+    if overlap:
+        result = sum(replies)
+    else:
+        result = sum(row[2] for row in replies) + sum(
+            changed(a[1], b[0]) for a, b in pairwise(replies))
+    return result, visits, messages
+
+packets = {}
+with ZipFile(path) as outer, ZipFile(BytesIO(outer.read("UCI HAR Dataset.zip"))) as archive:
+    for split in ("train", "test"):
+        prefix = f"UCI HAR Dataset/{split}/"
+        columns = [archive.read(f"{prefix}{field}_{split}.txt").split() for field in ("subject", "y")]
+        rows = list(zip(map(int, columns[0]), map(int, columns[1]), strict=True))
+        expected = sum(changed(a,b) for a,b in pairwise(rows))
+        for width in (32, 128, 512):
+            for overlap in (False, True):
+                result, visits, messages = dispatch(rows, width, overlap)
+                assert result == expected
+                assert visits == len(rows) + (len(messages) - 1 if overlap else 0)
+                packets[f"{split} {width} {int(overlap)}"] = messages
+
+counter = """
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const groups = JSON.parse(require('fs').readFileSync(0,'utf8'));
+for (const [key, pairs] of Object.entries(groups)) {
+  const counts = [0,1].map(i => pairs.reduce((s,p) => s + enc.encode(p[i]).length, 0));
+  console.log(key, pairs.length, ...counts, counts[0]+counts[1]);
+}
+"""
+subprocess.run(["node", "-e", counter], input=json.dumps(packets), text=True, check=True)
+```
