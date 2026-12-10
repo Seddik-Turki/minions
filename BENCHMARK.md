@@ -81444,3 +81444,49 @@ for pair in old:
 assert sum(map(len,new.values())) == 4857
 assert sorted(changed) == [".spin/cmds.py","numpy/_core/src/multiarray/dragon4.c","numpy/linalg/lapack_lite/clapack_scrub.py"]
 ```
+
+#### How many digest replies locate three changes in the bundled NumPy sources?
+
+A worker holding the 2.2.3 file digests can first return one SHA-256 per component. The coordinator compares these with its 2.1.3 inventory. The first six digests identify changes in two single-file components immediately and clear all 4,823 Meson entries. Only the 26-file lapack-lite component needs another round. Splitting each differing range into three nearly equal parts locates the third file in four rounds overall, with 15 digests (480 bytes) returned. Sending a digest for every path in one round would take 155,424 bytes.
+
+| Maximum parts per differing range | Digest counts by round | Raw reply bytes |
+| ---: | --- | ---: |
+| 2 | 6, 2, 2, 2, 2, 2 | 512 |
+| 3 | 6, 3, 3, 3 | 480 |
+| 4 | 6, 4, 4, 2 | 512 |
+| 8 | 6, 8, 3 | 544 |
+| 26 | 6, 26 | 1,024 |
+
+Both parties must already agree on component order and each component's sorted path roster. A range digest hashes the concatenated raw 32-byte file digests in that order. Replies are consumed in request order. These counts exclude request bodies, roster verification, framing and file hashing time. Continue the preceding archive comparison to verify every recovered path against the full scan.
+
+```python
+rosters = {pair: sorted(old[pair]) for pair in old}
+def range_digest(inventory, pair, start, end):
+    keys = rosters[pair][start:end]
+    return hashlib.sha256(b"".join(inventory[pair][p] for p in keys)).digest()
+
+def reconcile(fanout):
+    pending = [(pair,0,len(keys)) for pair,keys in rosters.items() if keys]
+    recovered, per_round = [], []
+    while pending:
+        reply = b"".join(range_digest(new,*query) for query in pending)
+        per_round.append(len(pending))
+        next_round = []
+        for i,(pair,start,end) in enumerate(pending):
+            if reply[32*i:32*i+32] == range_digest(old,pair,start,end):
+                continue
+            length = end-start
+            if length == 1:
+                recovered.append(rosters[pair][start])
+                continue
+            parts = min(fanout,length)
+            cuts = [start+j*length//parts for j in range(parts+1)]
+            next_round.extend((pair,a,b) for a,b in zip(cuts,cuts[1:]))
+        pending = next_round
+    assert sorted(recovered) == sorted(changed)
+    return per_round
+
+for width in (2,3,4,8,26):
+    rounds = reconcile(width)
+    print(width,rounds,32*sum(rounds))
+```
