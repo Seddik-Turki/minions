@@ -54640,6 +54640,56 @@ print("fixed", loads, "fresh", fresh)
 print("largest moved", max(moved, key=lambda p: new[p][1]))
 ```
 
+### Which worker outages justify redistributing the Python manual?
+
+Suppose one of the eight Python 3.12.0 manual reviewers is unavailable for the 3.12.1 update. Keeping every surviving reviewer’s pages moves only the absent reviewer’s 47–68 shared pages. Rebuilding seven largest-first bundles moves 420–423 shared pages even after trying all 5,040 assignments of those bundles to the surviving reviewers and choosing the one that preserves the most page owners. Both strategies also assign the one new page, which has no prior owner.
+
+| Absent reviewer | Shared pages moved, keep owners | Fewest shared pages moved, fresh bundles | Largest load keeping owners (bytes) |
+| ---: | ---: | ---: | ---: |
+| 1 | 47 | 420 | 10,716,936 |
+| 2 | 64 | 421 | 7,918,878 |
+| 3 | 67 | 421 | 7,225,129 |
+| 4 | 67 | 420 | 7,226,101 |
+| 5 | 66 | 420 | 7,227,370 |
+| 6 | 68 | 423 | 7,224,483 |
+| 7 | 68 | 420 | 7,226,353 |
+| 8 | 68 | 420 | 7,225,982 |
+
+The fresh plan peaks at 7,225,438 uncompressed bytes in every case. For outages 3–8 the peak from keeping owners differs by at most 1,932 bytes. For outages 1 and 2, the largest displaced page plus the lightest survivor’s existing load gives a lower bound of 10,716,936 and 7,918,878 bytes respectively. The repair reaches both bounds. Getting below either peak requires moving at least one surviving reviewer’s page or splitting a page. These are assignment sizes. The replay does not measure elapsed review time.
+
+Continue the preceding two-archive Python replay with the following block. For each outage, it prints the two movement counts, the two peaks and the lower bound under fixed surviving owners.
+
+```python
+from collections import Counter
+from itertools import permutations
+
+with ZipFile(paths[1]) as archive:
+    bundles = plan(archive, "*.html", 7)["assignments"]
+bundle_peak = max(row["bytes"] for row in bundles)
+overlap = Counter((row["worker"], old[key][0]) for row in bundles
+                  for name in row["members"] if (key := name.split("/", 1)[1]) in shared)
+for absent in range(1, 9):
+    loads = {i: 0 for i in range(1, 9) if i != absent}
+    assigned = {}
+    for key in shared:
+        owner = old[key][0]
+        if owner != absent:
+            assigned[key] = owner
+            loads[owner] += new[key][1]
+    largest = max(new[k][1] for k in new.keys() - assigned.keys())
+    lower_bound = max(max(loads.values()), min(loads.values()) + largest)
+    for key in sorted(new.keys() - assigned.keys(), key=lambda k: (-new[k][1], k)):
+        owner = min(loads, key=lambda i: (loads[i], i))
+        assigned[key] = owner
+        loads[owner] += new[key][1]
+    assert assigned.keys() == new.keys() and absent not in assigned.values()
+    assert sum(loads.values()) == sum(row["bytes"] for row in bundles)
+    moved = sum(assigned[k] != old[k][0] for k in shared)
+    best_kept = max(sum(overlap[b, owner] for b, owner in enumerate(order, 1))
+                    for order in permutations(loads))
+    print(absent, moved, len(shared) - best_kept, max(loads.values()), bundle_peak, lower_bound)
+```
+
 ### Can a worker reuse a heading-jump citation after a manual update?
 
 Across the 515 HTML paths shared by the Python 3.12.0 and 3.12.1 manuals, 514 retain the same ordered pairs of heading levels reported as jumps by the page-scope auditor. On **209 of those 514 pages**, the source coordinates change. For example, `c-api/abstract.html` still has nine headings and one H1-to-H4 jump. Its endpoints move from lines 183 and 240 to lines 184 and 241; the columns remain 28 and 5. A worker updating an issue can keep the description of this jump and refresh both source links.
