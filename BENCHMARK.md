@@ -75395,6 +75395,50 @@ assert counts["typing fixture", "edited"] == 68 and len(edited) == 9
 assert sum(p.startswith("numpy/random/") for p in edited) == 7
 ```
 
+#### Which changed declarations have Cython sources a reviewer can open?
+
+Seven of the nine edited non-test declarations without a Python sibling have a same-directory, same-stem `.pyx` file in both NumPy source archives. All seven belong to `numpy.random`. The Cython source bytes changed for `_generator` and `mtrand`; they stayed identical for `_mt19937`, `_pcg64`, `_philox`, `_sfc64` and `bit_generator`. A coordinator can send the first two source diffs alongside the stub diffs and keep the other five declaration edits in the review queue. Identical `.pyx` bytes say nothing about included Cython files, linked native code, or compiler settings. The remaining two declarations, `_typing/_callable.pyi` and `polynomial/_polytypes.pyi`, had neither sibling extension in either archive.
+
+Run after the unpaired-stub replay in the preceding subsection.
+
+```python
+from collections import defaultdict
+def cython_sources(path, pin):
+    raw = Path(path).read_bytes()
+    assert sha256(raw).hexdigest() == pin
+    with tarfile.open(fileobj=BytesIO(raw)) as archive:
+        return {m.name.partition("/")[2]: sha256(archive.extractfile(m).read()).hexdigest()
+                for m in archive if m.isfile() and m.name.endswith(".pyx")}
+
+before, after = [cython_sources(path, pin) for path, pin in zip(sys.argv[1:], (
+    "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761",
+    "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020"), strict=True)]
+groups = defaultdict(list)
+for stub in edited:
+    source = stub.removesuffix(".pyi") + ".pyx"
+    if source in before and source in after:
+        state = "changed" if before[source] != after[source] else "unchanged"
+    else:
+        state = "missing" if source not in before and source not in after else "one-sided"
+    groups[state].append(stub)
+print(dict(groups))
+assert {k: len(v) for k, v in groups.items()} == {"changed": 2, "unchanged": 5, "missing": 2}
+assert groups["changed"] == ["numpy/random/_generator.pyi", "numpy/random/mtrand.pyi"]
+```
+
+As an independent module-name check, run the following in each installed Windows wheel environment on Python 3.12. All fourteen lookups resolved to extension modules with a `.pyd` origin. This verifies the installed module identity; it does not identify every build input.
+
+```python
+import importlib.util
+from importlib.machinery import ExtensionFileLoader
+import numpy as np
+
+for name in ("_generator", "_mt19937", "_pcg64", "_philox", "_sfc64", "bit_generator", "mtrand"):
+    spec = importlib.util.find_spec("numpy.random." + name)
+    assert spec and isinstance(spec.loader, ExtensionFileLoader)
+    print(np.__version__, spec.name, spec.origin.rsplit(".", 1)[-1])
+```
+
 ### Can an unchanged typing-test expression require a different error message?
 
 NumPy's typing test harness reads expected diagnostic text from `# E:` comments. Between 2.1.3 and 2.2.3, we found 46 negative-test `.pyi` fixtures present in both source archives. Within those files, 695 marked expression lines could be paired by identical text before the marker and a unique occurrence among marked lines in each version. Nine changed the expected diagnostic across four files. Four additional repeated-expression keys were ambiguous and excluded.
