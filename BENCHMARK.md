@@ -78121,3 +78121,56 @@ for compressed in (False, True):
 subprocess.run(["node", "-e", counter], input=json.dumps(first_use), text=True, check=True)
 print("zlib", zlib.ZLIB_RUNTIME_VERSION)
 ```
+
+## When do repeated flight-delay questions justify retrieving every exact delay?
+
+Ask for the same 30,452 observed pair verdicts at four inclusive gap thresholds, in order: 30, 15, 45 and 60 minutes. Starting with the compressed bins costs 8,779 tokens. The host keeps every exact delay it receives, recomputes the possible gap from its current bounds and requests only previously unseen values, United first. Fetching compressed exact delays up front costs 13,054 tokens once and serves all four queries.
+
+| Threshold in minutes | New request and reply tokens | Exact delays now cached | Cumulative tokens including bins |
+| ---: | ---: | ---: | ---: |
+| 30 | 2,126 | 2,832 | 10,905 |
+| 15 | 2,471 | 6,527 | 13,376 |
+| 45 | 958 | 7,118 | 14,334 |
+| 60 | 720 | 7,449 | 15,054 |
+
+For this sequence, direct exact delivery becomes cheaper on the second question, by 322 tokens. Asking an already resolved question again requires no packets. If all four thresholds are known before dispatch, the host can combine their uncertain pairs into one United request and one subsequent Delta request. This joint refinement retrieves 7,541 exact values, 92 more than the sequential cache, yet its requests and replies take only 3,851 tokens. Including the opening bins gives 12,630 tokens, 424 below direct exact delivery. These results depend on threshold order, packet encoding and the assumed shared roster. They measure serialized bodies and leave model usage and elapsed time unmeasured.
+
+Continue the previous first-use replay with this block. The assertions compare each recovered pair verdict with its exact counterpart at each threshold.
+
+```python
+def verdict(gap, threshold):
+    return 1 if gap >= threshold else 2 if gap <= -threshold else 0
+
+def interval(pair, cache, threshold):
+    a, b = pair
+    lo = cache.get(a, bins[a]) - cache.get(b, bins[b] + 4)
+    hi = cache.get(a, bins[a] + 4) - cache.get(b, bins[b])
+    lower = verdict(lo, threshold)
+    return lower if lower == verdict(hi, threshold) else None
+
+def refine(thresholds, cache):
+    bodies = []
+    for side in (1, 0):
+        wanted = {pair[side] for pair in pairs if pair[side] not in cache
+                  and any(interval(pair, cache, t) is None for t in thresholds)}
+        if wanted:
+            received = exchange(side, wanted, bodies)
+            assert not cache.keys() & received.keys()
+            cache.update(received)
+    for threshold in thresholds:
+        assert all(interval(p, cache, threshold) == verdict(actual[p[0]] - actual[p[1]], threshold)
+                   for p in pairs)
+    return bodies
+
+sequence = [30, 15, 45, 60]
+cache = {}
+exchanges = {}
+for t in sequence:
+    exchanges[f"increment {t}"] = refine([t], cache)
+    print("cached", t, len(cache))
+assert refine(sequence, cache) == []
+joint_cache = {}
+exchanges["joint"] = refine(sequence, joint_cache)
+print("joint cache", len(joint_cache))
+subprocess.run(["node", "-e", counter], input=json.dumps(exchanges), text=True, check=True)
+```
