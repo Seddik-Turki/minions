@@ -1,4 +1,5 @@
 """Compare streaming percentile decisions against small sorted samples."""
+from collections import Counter
 import itertools
 from pathlib import Path
 import runpy
@@ -11,6 +12,18 @@ Counts = checker["Counts"]
 
 
 class LimitTest(unittest.TestCase):
+    def test_frequency_table_matches_cutoff_sort(self):
+        for raw in itertools.combinations_with_replacement([None, -8, 0, 4], 5):
+            full = Counts(values=[], missing=raw.count(None))
+            counted = Counts(values=Counter(), missing=raw.count(None))
+            for value in raw:
+                if value is not None:
+                    full.add(value, 0)
+                    counted.add(value, 0)
+            for percent in (1, 20, 21, 50, 75, 99, 100):
+                self.assertEqual(counted.cutoff_bounds(percent, False),
+                                 full.cutoff_bounds(percent, False))
+
     def test_reusable_cutoffs_with_missing_rows(self):
         counts = Counts(missing=2, values=[])
         for value in (-3, 8):

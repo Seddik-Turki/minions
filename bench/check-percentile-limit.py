@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,17 +17,35 @@ class Counts:
     smallest_above: int | None = None
     at_limit: int = 0
 
-    values: list[int] | None = None
+    values: list[int] | Counter | None = None
 
     def cutoff_bounds(self, percent, absolute):
-        values = sorted(self.values)
         rank = (percent * (self.observed + self.missing) + 99) // 100
-        lower = values[rank - self.missing - 1] if rank > self.missing else (0 if absolute else None)
-        upper = values[rank - 1] if rank <= self.observed else None
+        low_rank = rank - self.missing
+        lower = 0 if absolute else None
+        upper = None
+        if isinstance(self.values, Counter):
+            seen = 0
+            for value in sorted(self.values):
+                end = seen + self.values[value]
+                if seen < low_rank <= end:
+                    lower = value
+                if seen < rank <= end:
+                    upper = value
+                    break
+                seen = end
+        else:
+            ordered = sorted(self.values)
+            if low_rank > 0:
+                lower = ordered[low_rank - 1]
+            if rank <= self.observed:
+                upper = ordered[rank - 1]
         return {"percent": percent, "possibleAt": lower, "certainAt": upper}
 
     def add(self, value, limit):
-        if self.values is not None:
+        if isinstance(self.values, Counter):
+            self.values[value] += 1
+        elif self.values is not None:
             self.values.append(value)
         self.observed += 1
         if value <= limit:
@@ -106,7 +125,7 @@ def integer_cell(raw, column, path, start, end):
     return int(raw)
 
 
-def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract=None, absolute=False, keep_values=False):
+def read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract=None, absolute=False, keep_values=False, count_repeats=False):
     excluded = 0
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
@@ -145,7 +164,8 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
                 continue
             key = tuple(row[i] for i in indices)
             if key not in groups:
-                groups[key] = Counts(values=[] if keep_values else None)
+                values = [] if keep_values else None
+                groups[key] = Counts(values=Counter() if count_repeats else values)
             value = integer_cell(row[measure], value_column, path, start, end)
             if baseline is not None:
                 before = integer_cell(row[baseline], subtract, path, start, end)
@@ -157,7 +177,9 @@ def read_groups(path, groups, group_columns, value_column, limit, id_columns, id
     return excluded
 
 
-def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False, compare_strict=False, cutoff_percent=None):
+def check(paths, group_columns, value_column, limit, id_column=None, missing_bounds=False, where_present=None, append_margins=False, unresolved_only=False, subtract=None, absolute=False, observed_failures_only=False, fixed_sample_margins=False, compare_strict=False, cutoff_percent=None, count_repeats=False):
+    if count_repeats and cutoff_percent is None:
+        raise ValueError("--count-repeats requires --cutoff-percent")
     if cutoff_percent is not None and (type(cutoff_percent) is not int or not 1 <= cutoff_percent <= 100):
         raise ValueError("--cutoff-percent requires an integer from 1 to 100")
     excluded = 0
@@ -173,7 +195,7 @@ def check(paths, group_columns, value_column, limit, id_column=None, missing_bou
         if identity in seen:
             raise ValueError(f"Repeated input file: {path}")
         seen.add(identity)
-        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract, absolute, cutoff_percent is not None)
+        excluded += read_groups(path, groups, group_columns, value_column, limit, id_columns, ids, where_present, subtract, absolute, cutoff_percent is not None, count_repeats)
     rows = []
     for key in sorted(groups):
         row = groups[key].report(limit, missing_bounds or unresolved_only, append_margins, compare_strict)
@@ -235,9 +257,11 @@ if __name__ == "__main__":
                         help="also compare observed nearest-rank and linear p95 with a strict upper limit and report the number exactly at the limit")
     parser.add_argument("--cutoff-percent", type=int, metavar="PERCENT",
                         help="include possible and certain inclusive cutoffs at this whole percentage of all rows (1-100)")
+    parser.add_argument("--count-repeats", action="store_true",
+                        help="store a frequency table for --cutoff-percent, useful for repeated integer values")
     args = parser.parse_args()
     try:
-        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins, args.compare_strict, args.cutoff_percent), indent=2))
+        print(json.dumps(check(args.csv, args.group, args.value, args.limit, args.id, args.missing_bounds, args.where_present, args.append_margins, args.unresolved_only, args.subtract, args.absolute, args.observed_failures_only, args.fixed_sample_margins, args.compare_strict, args.cutoff_percent, args.count_repeats), indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not check percentile limit: {error}\n")
 

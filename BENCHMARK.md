@@ -76705,3 +76705,30 @@ print(possible_counts, guaranteed, examples)
 assert possible_counts == {1: 274, 2: 63, 3: 28}
 assert guaranteed == {"LGA": 131, "JFK": 103, "EWR": 40}
 ```
+
+### Can repeated measurements reduce a percentile worker's memory use?
+
+Add `--count-repeats` to a `--cutoff-percent` command when many rows in a group share integer measurements. The worker keeps a count per distinct observed value and locates both requested ranks by accumulating frequencies in sorted value order. Missing rows still count toward the group size. A group with mostly distinct values may use more memory for a frequency table, so the list remains the default.
+
+On the pinned 336,776-row flights CSV with the 75% cutoff, grouping by airport produced identical reports in both modes. Peak traced Python allocations fell from 8,839,668 to 227,821 bytes. Grouping more finely into 1,095 airport-days gave a smaller reduction, from 8,376,816 to 6,270,404 bytes, again with identical reports. Measurements cover the checker call on Python 3.12.16 and may vary by runtime. They exclude interpreter startup and do not measure model tokens or process RSS.
+
+Run from the package root with the pinned CSV path:
+
+```python
+import gc, hashlib, runpy, sys, tracemalloc
+from pathlib import Path
+csv_path = Path(sys.argv[1])
+assert hashlib.sha256(csv_path.read_bytes()).hexdigest()=="b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+check = runpy.run_path("bench/check-percentile-limit.py")["check"]
+for groups in (["origin"], ["origin", "month", "day"]):
+    reports = []
+    for frequencies in (False, True):
+        gc.collect()
+        tracemalloc.start()
+        report = check(csv_path, groups, "arr_delay", 15, cutoff_percent=75, count_repeats=frequencies)
+        _, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+        reports.append(report)
+        print(groups, frequencies, peak, flush=True)
+    assert reports[0] == reports[1]
+```
