@@ -25592,6 +25592,71 @@ python bench/check-csv-joint-rate.py flights.csv --at-least arr_delay 60 --perce
 
 The option preserves source order and reevaluates which groups need work after applying field replies. Omit it to obtain all unknown rows, including those in settled groups.
 
+#### Can departure delays help workers choose which arrival records to open first?
+
+In the pinned flight CSV, keep the 327,346 flights with recorded arrival delays. Hide the arrival result for every flight whose numeric row ID is divisible by ten. The coordinator knows the departure delay for each of these flights. Its task is to decide whether at least 10% of flights in each airport-month arrived 60 or more minutes late. Nine of 36 verdicts were already settled. Across the other 27, workers could look up 24,267 hidden results.
+
+Source order provides a baseline. A second policy counts how many additional late arrivals would certify a pass and how many on-time or less-than-60-minute-late arrivals would certify a fail. If the pass needs fewer confirmations or the counts tie, inspect the longest departure delays first. Otherwise inspect the shortest first. Choose the order once per group. Only retrieved arrival results count toward the decision.
+
+| Records requested per batch | Source-order records | Departure-ranked records | Source-order batches | Departure-ranked batches |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 15,768 | 13,840 | 15,768 | 13,840 |
+| 16 | 15,920 | 14,048 | 995 | 878 |
+| 64 | 16,448 | 14,720 | 257 | 230 |
+
+At width 16, departure order saved 1,872 lookups and 117 batches relative to source order. Increasing the ranked batch size to 64 saved a further 648 batches while requesting 672 more records. Every policy recovered all 36 verdicts. These are simulated retrieval counts with one airport-month per batch. Flights with genuinely missing outcomes were excluded so that every answer could be verified. Pass the pinned CSV as the first argument to this replay.
+
+```python
+import csv
+import sys
+from collections import defaultdict, Counter
+
+groups = defaultdict(list)
+with open(sys.argv[1], newline="", encoding="utf-8") as source:
+    for row in csv.DictReader(source):
+        if row["arr_delay"] != "":
+            groups[row["origin"], row["month"]].append(
+                (int(row["rownames"]), int(row["dep_delay"]), int(row["arr_delay"]) >= 60))
+
+def decide(known_yes, remaining, required):
+    if known_yes >= required:
+        return "pass"
+    if known_yes + remaining < required:
+        return "fail"
+    return "open"
+
+stats = defaultdict(Counter)
+for group in groups.values():
+    required = (len(group) + 9) // 10
+    known_yes = sum(hit for ident, _, hit in group if ident % 10)
+    pending = [(ident, delay) for ident, delay, _ in group if ident % 10 == 0]
+    oracle = {ident: hit for ident, _, hit in group}
+    truth = decide(sum(oracle.values()), 0, required)
+    if decide(known_yes, len(pending), required) != "open":
+        assert decide(known_yes, len(pending), required) == truth
+        continue
+    need_yes = required - known_yes
+    need_no = len(pending) - need_yes + 1
+    ranked = sorted(pending, key=lambda r: (-r[1] if need_yes <= need_no else r[1], r[0]))
+    for policy, order in (("source", pending), ("departure", ranked)):
+        for width in (1, 16, 64):
+            yes, remaining = known_yes, len(order)
+            totals = stats[policy, width]
+            totals["groups"] += 1
+            totals["eligible"] += remaining
+            for start in range(0, len(order), width):
+                batch = order[start:start + width]
+                yes += sum(oracle[ident] for ident, _ in batch)
+                remaining -= len(batch)
+                totals["lookups"] += len(batch)
+                totals["batches"] += 1
+                if decide(yes, remaining, required) != "open":
+                    break
+            assert decide(yes, remaining, required) == truth
+for key, totals in stats.items():
+    print(key, dict(totals))
+```
+
 #### How many scheduled flights departed late and arrived on time?
 
 Across 336,776 scheduled flights, **4,969** have recorded departure delays of 15 minutes or more and arrival delays of zero or less. A further 323,058 definitely miss at least one cutoff, leaving 8,749 unresolved. This puts the possible count between 4,969 and 13,718 over completions of the missing flags. The denominator here is the entire schedule, including flights that departed on time. A rate conditional on a late departure would require a different denominator.
