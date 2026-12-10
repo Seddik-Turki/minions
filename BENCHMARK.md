@@ -18937,6 +18937,45 @@ for filename, pin in zip(sys.argv[1:], pins, strict=True):
 assert observed == [(22,19,8,8,2), (28,25,12,12,0), (28,25,12,12,0), (29,25,13,12,0)]
 ```
 
+#### Does a new npm command manual correspond to a new registered subcommand?
+
+A release-notes worker comparing npm 11.0.0 with 11.1.0 finds one new command manual, `npm-undeprecate`. A coordinator can verify that claim inside the two published tarballs. The newer archive adds `undeprecate` to the explicit commands array in `package/lib/utils/cmd-list.js`, adds `package/lib/commands/undeprecate.js`, and ships the new manual in Markdown, HTML and man-page form. No registered subcommand or command manual disappeared.
+
+| Release | Explicitly registered subcommands | Command implementation files | Command manual names in each format |
+| --- | ---: | ---: | ---: |
+| npm 11.0.0 | 66 | 66 | 65 |
+| npm 11.1.0 | 67 | 67 | 66 |
+
+The totals differ by only one, but five names explain that difference in both releases. Three registered commands (`get`, `ll`, `set`) have no same-named standalone command manual. Two manual names (`npm`, `npx`) describe top-level commands. A filename comparison alone would misclassify those five. Aliases, references inside other pages and runtime behavior fall outside this inventory.
+
+Run from a directory containing the two npm registry tarballs saved under the filenames below. The replay reads the command list as text without loading the archived JavaScript.
+
+```python
+import hashlib, re, tarfile
+from pathlib import Path
+
+def inventory(path, sha):
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == sha
+    with tarfile.open(path) as z:
+        names = {m.name for m in z if m.isfile()}
+        source = z.extractfile("package/lib/utils/cmd-list.js").read().decode()
+    block = source.split("const commands = [", 1)[1].split("]", 1)[0]
+    commands = {re.fullmatch(r"  '([a-z-]+)',", s)[1] for s in block.splitlines() if s}
+    def stems(pattern):
+        return {m[1] for n in names if (m := re.fullmatch("package/"+pattern, n))}
+    assert commands == stems(r"lib/commands/([a-z-]+)\.js")
+    pages = stems(r"docs/content/commands/(?:npm-)?([a-z-]+)\.md")
+    assert pages == stems(r"docs/output/commands/(?:npm-)?([a-z-]+)\.html") == stems(r"man/man1/(?:npm-)?([a-z-]+)\.1")
+    return commands, pages
+
+old = inventory(Path("minions-npm-11.0.0.tgz"), "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289")
+new = inventory(Path("minions-npm-11.1.0.tgz"), "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7")
+for commands, pages in (old, new):
+    print(len(commands), len(pages), sorted(commands-pages), sorted(pages-commands))
+for a,b in zip(old,new):
+    print(sorted(b-a),sorted(a-b))
+```
+
 #### Which npm commands need review when a release changes?
 
 For an entry-point migration, identify each declaration by its manifest path and command name. For a retained declaration, compare both the resolved target path and that file's contents. The following counts compare the archive snapshots named in each row.
