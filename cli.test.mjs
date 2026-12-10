@@ -35,6 +35,17 @@ test('research search locates real headings in the bundled benchmark', () => {
   const lines = readFileSync(report.file,'utf8').split(/\r?\n/);
   const ranking=report.matches.find(m=>m.heading.includes('rounded ranking exchange'));
   assert.ok(ranking);
+  const readLink = (...args) => spawnSync(process.execPath,[bin,'research','read',...args],{encoding:'utf8'});
+  const fromLink = readLink(ranking.uri,'--max-bytes',String(ranking.bytes));
+  assert.equal(fromLink.status,0,fromLink.stderr);
+  assert.equal(fromLink.stdout,readLink(String(ranking.line),'--expected-sha256',ranking.sha256).stdout);
+  for(const args of [[ranking.uri,'--max-bytes',String(ranking.bytes-1)],
+    [ranking.uri,'--expected-sha256','0'.repeat(64)],[ranking.uri+'&maxBytes=0','--max-bytes','999999'],
+    [ranking.uri.replace(ranking.sha256,'0'.repeat(64))],[ranking.uri+'#extra']]) {
+    const result=readLink(...args);
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+  }
   const within = n => JSON.parse(run('rounded','ranking','--max-bytes',String(n)).stdout);
   assert.deepEqual(within(ranking.bytes).matches,report.matches.filter(m=>m.bytes<=ranking.bytes));
   assert.ok(!within(ranking.bytes-1).matches.some(m=>m.line===ranking.line));

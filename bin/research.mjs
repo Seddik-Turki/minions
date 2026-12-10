@@ -69,6 +69,22 @@ export async function searchBenchmark(query, after='0', maxBytes, limitName='max
 }
 
 export async function readSection(start, expected, maxBytes, limitName = 'maxBytes') {
+  if(typeof start==='string' && start.startsWith(sectionPrefix)) {
+    const uri=start;
+    const suffix=uri.slice(sectionPrefix.length);
+    const [line,...query]=suffix.split('?');
+    const params=new URLSearchParams(query[0]);
+    if(query.length>1 || uri.includes('#') || [...params.keys()].some(key=>
+      !['sha256','maxBytes'].includes(key) || params.getAll(key).length!==1))
+      throw new RangeError('Expected a heading line with optional sha256 and maxBytes');
+    if(expected!==undefined && params.has('sha256'))
+      throw new RangeError('Specify the expected digest once, in the link or as an option');
+    if(maxBytes!==undefined && params.has('maxBytes'))
+      throw new RangeError('Specify the byte budget once, in the link or as an option');
+    start=line;
+    expected ??= params.get('sha256') ?? undefined;
+    maxBytes ??= params.get('maxBytes') ?? undefined;
+  }
   checkBudget(maxBytes,limitName);
   if(expected!==undefined && (typeof expected!=='string' || expected.length!==64 || /[^0-9a-f]/i.test(expected)))
     throw new RangeError('Expected a SHA-256 digest of 64 hexadecimal characters');

@@ -146,13 +146,7 @@ async function respond(msg){
       const uri=msg.params?.uri;
       if(typeof uri==='string' && uri.startsWith(sectionPrefix)) {
         try {
-          const suffix=uri.slice(sectionPrefix.length);
-          const [line,...query]=suffix.split('?');
-          const params=new URLSearchParams(query[0]);
-          if(query.length>1 || uri.includes('#') || [...params.keys()].some(key=>
-            !['sha256','maxBytes'].includes(key) || params.getAll(key).length!==1))
-            throw new RangeError('Expected a heading line with optional sha256 and maxBytes');
-          const text=await readSection(line,params.get('sha256') ?? undefined,params.get('maxBytes') ?? undefined);
+          const text=await readSection(uri);
           result={contents:[{uri,mimeType:'text/markdown',text}]};
         } catch(error) {
           if(!(error instanceof RangeError)) throw error;
