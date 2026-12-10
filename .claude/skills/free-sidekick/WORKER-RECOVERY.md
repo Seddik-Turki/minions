@@ -32,7 +32,7 @@ When a reply is missing and its slice length is known, compute the peak twice, t
 
 From the Minions package root, run `python bench/check-streak-summaries.py slices.json --threshold 20`. Supply a JSON array in assignment order with a four-integer row for each completed slice and a single-element row `[size]` for each missing reply. Include every slice exactly once. The checker rejects impossible individual summaries and returns lower and upper peak lengths plus a threshold verdict. The coordinator supplies the order and slice sizes.
 
-When replies arrive out of order, use `python bench/check-streak-summaries.py replies.json --roster assignments.json --threshold 20`. Give each assignment a unique string ID. Write `[ID,size]` rows in source order to the assignments file and `[ID,size,leading,trailing,peak]` rows to the replies file in any order. Omitted IDs retain their assigned length as missing evidence. Duplicate IDs, foreign IDs and size mismatches produce an error.
+When replies arrive out of order, use `python bench/check-streak-summaries.py replies.json --roster assignments.json --threshold 20`. Give each assignment a unique string ID. Write `[ID,size]` rows in source order to the assignments file and `[ID,size,leading,trailing,peak]` rows to the replies file in any order. Omitted IDs retain their assigned length as missing evidence. Duplicate IDs, foreign IDs and size mismatches produce an error. Add `--retry-ids` to list missing assignments that could contribute to a threshold-length streak. A settled verdict returns an empty list. After each retry, rerun the checker because the remaining list can shrink.
 
 ## Deciding whether a total reaches a threshold
 

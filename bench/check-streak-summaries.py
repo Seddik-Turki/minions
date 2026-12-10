@@ -67,23 +67,53 @@ def order_replies(roster, replies):
     return list(slices.values())
 
 
+def candidate_retries(rows, threshold):
+    """Find missing slices touched by a possible qualifying streak in an unresolved plan."""
+    left = {}
+    carry = 0
+    for i, row in enumerate(rows):
+        size = row[0]
+        if len(row) == 1:
+            left[i] = carry
+        trailing = size if len(row) == 1 else row[2]
+        carry = carry + size if trailing == size else trailing
+    carry = 0
+    candidates = []
+    for i in reversed(range(len(rows))):
+        row = rows[i]
+        size = row[0]
+        if i in left and size and left[i] + size + carry >= threshold:
+            candidates.append(i)
+        leading = size if len(row) == 1 else row[1]
+        carry = carry + size if leading == size else leading
+    return candidates[::-1]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("slices", type=Path, help="JSON file of ordered slices, or identified replies when using --roster")
     parser.add_argument("--roster", type=Path, help="JSON array of [ID, size] assignments in source order")
     parser.add_argument("--threshold", type=int, required=True)
+    parser.add_argument("--retry-ids", action="store_true", help="Include missing assignment IDs that could contribute to the alert")
     args = parser.parse_args()
+    if args.retry_ids and args.roster is None:
+        parser.error("--retry-ids requires --roster")
     if args.threshold < 1:
         parser.error("--threshold must be positive")
     try:
         rows = json.loads(args.slices.read_text(encoding="utf-8-sig"))
         if args.roster is not None:
-            rows = order_replies(json.loads(args.roster.read_text(encoding="utf-8-sig")), rows)
+            roster = json.loads(args.roster.read_text(encoding="utf-8-sig"))
+            rows = order_replies(roster, rows)
         lower, upper = bounds(rows)
     except (ValueError, OSError) as error:
         parser.exit(1, f"{error}\n")
     verdict = "pass" if lower >= args.threshold else "fail" if upper < args.threshold else "unresolved"
-    print(json.dumps({"lower": lower, "upper": upper, "threshold": args.threshold, "verdict": verdict}))
+    result = {"lower": lower, "upper": upper, "threshold": args.threshold, "verdict": verdict}
+    if args.retry_ids:
+        positions = candidate_retries(rows, args.threshold) if verdict == "unresolved" else []
+        result["retryIds"] = [roster[i][0] for i in positions]
+    print(json.dumps(result))
 
 
 if __name__ == "__main__":

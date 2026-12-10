@@ -31,6 +31,11 @@ class StreakTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 checker["bounds"](ordered(assignments, replies))
 
+    def test_retry_candidates_span_adjacent_unknowns_and_skip_empty_slices(self):
+        rows = [[1], [2, 0, 0, 0], [2], [0], [1, 1, 1, 1], [2]]
+        self.assertEqual(checker["candidate_retries"](rows, 5), [2, 5])
+        self.assertEqual(checker["candidate_retries"](rows[::-1], 5), [0, 3])
+
     def test_missing_slices_and_empty_slices(self):
         self.assertEqual(checker["bounds"]([[3, 0, 2, 2], [2], [0], [1], [2, 1, 0, 1]]), (2, 6))
         self.assertEqual(checker["bounds"]([]), (0, 0))

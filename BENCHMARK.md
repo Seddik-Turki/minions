@@ -5856,6 +5856,50 @@ print(outcomes)
 PY
 ```
 
+### Which of two offline daily workers can affect a 30-hour BGL alert?
+
+Across 2,730 within-month pairs of missing days, the surviving summaries ruled out the alert in 2,470 cases. Of the 260 unresolved pairs, only one missing day could contribute to a 30-hour streak in 82 cases. Both could contribute in the other 178. Requesting all candidate replies at once would take 438 requests across those 260 cases, compared with 520 requests to both workers. These are counts of requests in a replay.
+
+For July 1 and 19 missing together, the monthly peak could range from five to 30 hours. Restoring July 19 alone lowered the upper bound to 24, so July 1 could stay offline. Run the keyed streak checker with `--retry-ids` to reproduce candidate selection from summaries. This replay checks its choices against a separate scan that temporarily treats each missing hour as qualifying and inspects which unknown days touch a long enough streak. Append it to the first sustained-alert replay.
+
+```python
+from collections import Counter
+from itertools import combinations
+candidate_retries = runpy.run_path('bench/check-streak-summaries.py')['candidate_retries']
+threshold = 30
+cases = Counter()
+example = None
+for month in range(7, 13):
+    first = int(datetime(2005, month, 1, tzinfo=timezone.utc).timestamp()) // 3600
+    hours = calendar.monthrange(2005, month)[1] * 24
+    bits = [counts[first+h] > 0 for h in range(hours)]
+    replies = [summary(bits[h:h+24]) for h in range(0,hours,24)]
+    for pair in combinations(range(len(replies)), 2):
+        rows = [([24] if i in pair else packet) for i, packet in enumerate(replies)]
+        lo, hi = bounds(rows)
+        if not lo < threshold <= hi:
+            cases['settled'] += 1
+            continue
+        maximum = bits.copy()
+        for i in pair:
+            maximum[24*i:24*i+24] = [True]*24
+        touched = set()
+        for value, group in itertools.groupby(enumerate(maximum), key=lambda item:item[1]):
+            positions = [index for index, flag in group]
+            if value and len(positions) >= threshold:
+                touched.update(i for i in pair if positions[0] < 24*(i+1) and positions[-1] >= 24*i)
+        assert touched == set(candidate_retries(rows, threshold)) and touched
+        cases[len(touched)] += 1
+        for i in touched:
+            rows[i] = replies[i]
+        low, high = bounds(rows)
+        assert high < threshold or low >= threshold
+        if len(touched) == 1 and example is None:
+            example = (month, [i+1 for i in pair], [i+1 for i in touched], (lo,hi), (low,high))
+assert cases == Counter(settled=2470) + Counter({1:82, 2:178})
+print(cases, example)
+```
+
 ### How long should a BGL alert worker's assignment be?
 
 Consider the same 4,416 UTC hours from July through December. Pick an hour, withhold the worker assignment covering it, and ask whether the month's longest streak reaches the threshold. Every width faces the same 4,416 choices. This weights a short final assignment by the hours it actually covers. Assignments start at each month's first hour and never cross the month boundary.
