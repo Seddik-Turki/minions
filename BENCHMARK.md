@@ -16879,3 +16879,58 @@ old, new = snapshots.values()
 for before, after in zip(old, new):
     assert after - before == {"undeprecate"} and not before - after
 ```
+
+## Which existing npm command pages need an upgrade review?
+
+A filename-only handoff for npm 11.0.0 to 11.1.0 finds the new `undeprecate` page. It misses two changes to existing instructions. `npm ls` revises the documented default depth from 1 to 0 when `--all` is absent. `npm deprecate` adds a `dry-run` section. A worker assigned only changed implementation files would miss the `ls` correction because `lib/commands/ls.js` stayed byte-identical.
+
+The comparison below covers the 63 existing commands with a same-name implementation, Markdown page and rendered HTML page in both pinned tarballs. All 63 HTML pages changed. For 61, replacing the version in the visible heading and its HTML anchor reproduces the new page byte for byte. Eight of those 61 also have implementation changes, so they still belong in a code-to-documentation review. A coordinator checking edited help text can send just two pages. A coordinator checking whether changed code needs new instructions can also send those eight implementation diffs. The heading anchors themselves changed on all 61, which matters for a separate incoming-link audit.
+
+With `NPM_ARCHIVES` set as above, this replay compares archive bytes without executing npm.
+
+```python
+from pathlib import Path
+import hashlib, os, tarfile
+pins = {"11.0.0":"f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "11.1.0":"0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"}
+trees = []
+for version, pin in pins.items():
+    path = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{version}.tgz"
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with tarfile.open(path) as archive:
+        trees.append({m.name: archive.extractfile(m).read() for m in archive
+                      if m.isfile() and m.name.startswith(("package/lib/commands/", "package/docs/content/commands/", "package/docs/output/commands/"))})
+old, new = trees
+prefix = "package/lib/commands/"
+groups = {}
+for file in sorted(old.keys() & new.keys()):
+    if not file.startswith(prefix) or not file.endswith(".js"):
+        continue
+    cmd = file[len(prefix):-3]
+    md = f"package/docs/content/commands/npm-{cmd}.md"
+    html = f"package/docs/output/commands/npm-{cmd}.html"
+    if not all(p in old and p in new for p in (md, html)):
+        continue
+    changes = tuple(label for label, p in (("code", file), ("markdown", md), ("html", html)) if old[p] != new[p])
+    groups.setdefault(changes, []).append(cmd)
+for changes, commands in groups.items():
+    print(changes, len(commands), commands if len(commands) < 10 else '')
+cosmetic = []
+for names in groups.values():
+    for cmd in names:
+        page = f"package/docs/output/commands/npm-{cmd}.html"
+        before = old[page]
+        after = before.replace(b'<span class="version">@11.0.0</span>', b'<span class="version">@11.1.0</span>')
+        after = after.replace(f'<h1 id="----npm-{cmd}----1100">'.encode(),
+                              f'<h1 id="----npm-{cmd}----1110">'.encode())
+        if after == new[page]:
+            cosmetic.append(cmd)
+print("Matched after two heading replacements:", len(cosmetic))
+print("Remaining pages:", sorted(set().union(*groups.values()) - set(cosmetic)))
+assert len(cosmetic) == 61
+assert set().union(*groups.values()) - set(cosmetic) == {"deprecate", "ls"}
+assert {k: len(v) for k, v in groups.items()} == {
+    ("html",): 53, ("code", "html"): 8,
+    ("code", "markdown", "html"): 1, ("markdown", "html"): 1,
+}
+```
