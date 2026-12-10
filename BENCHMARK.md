@@ -19031,6 +19031,54 @@ for key, stamps in sorted(times.items()):
 print(dict(audit), example)
 ```
 
+#### Do verified Saturday gap citations still hold the following Saturday?
+
+Every endpoint in the 34,596 verified December 5 gap citations still appeared in the December 12 schedule for the same pattern and stop. Yet **15 citations became invalid** because a departure fell between their endpoints. The other 34,581 remained consecutive. All 15 changes were on the East Boston ferry: eight at `Boat-Long-North-5B` on pattern `Boat-EastBoston-0-0` and seven at `Boat-Lewis` on `Boat-EastBoston-0-1`.
+
+For example, the 10:15 and 10:45 departures at `Boat-Long-North-5B` were consecutive on December 5. On December 12, a 10:30 departure split the interval. Run `--departure-gap Boat-EastBoston-0-0 Boat-Long-North-5B 10:15:00 10:45:00` with each service date to verify the change. A worker reusing a citation needs the feed identity and service date as well as the pattern, stop and times. Both Saturdays here come from the same feed ZIP.
+
+Continue the December 5 departure-gap replay with its `times` map. Eligibility (at least ten distinct regular pickups between 09:00 inclusive and 17:00 exclusive) is fixed on December 5. The replay checks the old citations against all qualifying pickup times on the second date, even if the new roster is smaller.
+
+```python
+from bisect import bisect_right
+from collections import Counter
+
+later = defaultdict(set)
+with ZipFile(sys.argv[1]) as feed:
+    active = gtfs["active_services"](feed, date(2026, 12, 12))
+    patterns = {r["trip_id"]: r["route_pattern_id"] for r in gtfs["records"](feed, "trips.txt")
+                if r["service_id"] in active and r["route_pattern_id"]}
+    for r in gtfs["records"](feed, "stop_times.txt"):
+        pattern = patterns.get(r["trip_id"])
+        if pattern and (r["pickup_type"] or "0") == "0":
+            h, m, s = map(int, r["departure_time"].split(":"))
+            second = h * 3600 + m * 60 + s
+            if 9*3600 <= second < 17*3600:
+                later[pattern, r["stop_id"]].add(second)
+
+status = Counter()
+examples = {}
+affected = Counter()
+for key, old in sorted(times.items()):
+    if len(old) < 10:
+        continue
+    new = later.get(key, set())
+    ordered = sorted(new)
+    for a, b in pairwise(sorted(old)):
+        if b-a < 1800:
+            continue
+        if a not in new or b not in new:
+            label = "missing endpoint"
+        else:
+            successor = ordered[bisect_right(ordered, a)]
+            label = "still consecutive" if successor == b else "intervening departure"
+            if successor < b:
+                affected[key] += 1
+                examples.setdefault(label, (key, a, successor, b))
+        status[label] += 1
+print(dict(status), examples, sorted(affected.items()))
+```
+
 #### Can last Saturday's overnight timetable answer this Saturday's query?
 
 For the Boston 00:00 to 02:00 window, the pinned feed yielded 18,653 scheduled stop records on December 5 and 18,143 on December 12, 2026. Reusing December 5 would overcount the second Saturday by 510. Applying only the weekly calendar for December 12 would undercount it by 1,690. All 1,690 came from two service additions for **Friday, December 11**: 1,591 and 99 records scheduled from 24:00 through 25:59:59. Checking only Saturday's exceptions would miss both additions.
