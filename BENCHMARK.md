@@ -46943,6 +46943,66 @@ assert "bugs.html" in links_changed
 print(next((a, b) for a, b in zip(old["bugs.html"][2], new["bugs.html"][2]) if a != b))
 ```
 
+### How much text does a worker receive to proofread just the edits?
+
+Across the 166 queued pages, sending a full pair of old and new main-text strings took 4,110,139 tokens. Sending just the full current pages took 2,054,148. Sending both sides of each changed block with up to two unchanged lines of context on either side took **130,566 tokens** across 798 blocks. That is 93.6% fewer input-body tokens than sending the complete current text. Each count uses one compact UTF-8 JSON body and a final LF per page, tokenized separately with `js-tiktoken` 1.0.21 and `o200k_base`.
+
+The extracted text is split at line boundaries with endings preserved. Each block carries its zero-based start and exclusive stop in the old text, the old excerpt and its replacement. A coordinator with the exact old text reconstructed all 166 current strings from the serialized packets, including the new page from an empty baseline. The worker only sees the edits and their local context. A review of whole-page consistency may need more text. No model reviewed these packets in this replay.
+
+Byte totals were 16,018,362 for full pairs, 8,003,363 for current pages and 492,843 for change packets. The change packet was smaller than the current page on 162 of 166 pages. For `howto/clinic.html`, most of the old text disappeared: the change packet took 62,525 bytes and the current-page packet took 189. A deletion-review task and a current-copy proofreading task can therefore favor different packets.
+
+Continue the preceding two-archive replay with Node able to resolve `js-tiktoken` 1.0.21.
+
+```python
+import difflib, json
+
+def packet(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+sizes = []
+messages = []
+for page in sorted(new.keys() - same):
+    before = old[page][1] if page in old else ""
+    after = new[page][1]
+    left, right = before.splitlines(keepends=True), after.splitlines(keepends=True)
+    matcher = difflib.SequenceMatcher(None, left, right, autojunk=True)
+    hunks = []
+    for group in matcher.get_grouped_opcodes(n=2):
+        first, last = group[0], group[-1]
+        start, stop = first[1], last[2]
+        hunks.append([start, stop, "".join(left[start:stop]), "".join(right[first[3]:last[4]])])
+    body = packet([page, hunks])
+    page_id, received = json.loads(body)
+    assert page_id == page
+    result, cursor = [], 0
+    for start, stop, prior, replacement in received:
+        assert cursor <= start <= stop <= len(left) and "".join(left[start:stop]) == prior
+        result.extend(left[cursor:start])
+        result.append(replacement)
+        cursor = stop
+    assert "".join(result + left[cursor:]) == after
+    messages.append([packet([page, before, after]).decode(), packet([page, after]).decode(), body.decode()])
+    sizes.append((page, len(packet([page, before, after])), len(packet([page, after])), len(body), len(hunks)))
+print(len(sizes), [sum(row[i] for row in sizes) for i in range(1,5)])
+print(sum(r[3] < r[1] for r in sizes),sum(r[3] < r[2] for r in sizes))
+print(sorted(sizes,key=lambda r:-r[3])[:3])
+import subprocess
+counter = """
+const fs = require('fs')
+const enc = require('js-tiktoken').getEncoding('o200k_base')
+const totals = [0,0,0]
+for (const row of JSON.parse(fs.readFileSync(0, 'utf8'))) {
+  row.forEach((value,i) => { totals[i] += enc.encode(value, [], []).length })
+}
+console.log(JSON.stringify(totals))
+"""
+tokens = subprocess.check_output(["node", "-e", counter], input=json.dumps(messages).encode())
+print(tokens.decode())
+assert len(sizes) == 166 and sum(r[4] for r in sizes) == 798
+assert [sum(r[i] for r in sizes) for i in (1, 2, 3)] == [16018362, 8003363, 492843]
+assert json.loads(tokens) == [4110139, 2054148, 130566]
+```
+
 ### Which release will the installer select for a Python target?
 
 An agent reviewing a runtime upgrade can compare three pieces of evidence: the explicit minor-version classifiers in the wheel, the `Requires-Python` constraint, and the file the resolver actually selects. The replay ran pip 26.2 offline against only the 27 pinned pip wheels. It used binary-only downloads, disabled dependencies and verified the digest of every selected file.
