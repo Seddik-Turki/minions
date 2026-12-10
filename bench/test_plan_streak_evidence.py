@@ -112,6 +112,34 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(misuse.returncode, 2)
             self.assertEqual(misuse.stdout, b"")
 
+    def test_last_source_mask_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            records = Path(directory) / "records.json"
+            reply = records.with_name("reply.json")
+            base = [sys.executable, str(Path(__file__).with_name("plan-streak-evidence.py")),
+                    str(records), "--threshold", "1", "--include-witness", "--last-source-mask", str(reply)]
+            records.write_text(json.dumps([[1, None], [2, None], [3, False]]))
+            for payload, options, witness in [
+                (0, [], [1, 2, 3]), (1, [], [1]), (2, [], [2]),
+                (["aug", 2], ["--expect-assignment", "aug"], [2]),
+                (["jul", 2], ["--expect-assignment", "aug"], None),
+                (4, [], None), (8, [], None), (-1, [], None), (True, [], None),
+                (1.5, [], None), ("2", [], None), (None, [], None),
+            ]:
+                with self.subTest(payload=payload):
+                    reply.write_text(json.dumps(payload))
+                    completed = subprocess.run(base + options, capture_output=True)
+                    if witness is None:
+                        self.assertEqual((completed.returncode, completed.stdout), (1, b""))
+                    else:
+                        self.assertEqual(completed.returncode, 0, completed.stderr)
+                        self.assertEqual(json.loads(completed.stdout)["witnessIds"], witness)
+            records.write_text("[]")
+            reply.write_text("0")
+            self.assertEqual(json.loads(subprocess.check_output(base))["witnessIds"], [])
+            both = subprocess.run(base + ["--last-source-digits", str(reply)], capture_output=True)
+            self.assertEqual((both.returncode, both.stdout), (2, b""))
+
     def test_partial_replies_and_retries(self):
         rows = [[1, None], ["1", None], [3, True]]
         with tempfile.TemporaryDirectory() as directory:

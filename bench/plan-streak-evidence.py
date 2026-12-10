@@ -126,32 +126,47 @@ if __name__ == "__main__":
     parser.add_argument("--threshold", type=int, required=True)
     parser.add_argument("--reply", type=Path, action="append", default=[],
                         help="apply a partial JSON array of [ID, boolean] pairs (repeatable)")
-    parser.add_argument("--last-source-digits", type=Path, metavar="FILE",
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--last-source-digits", type=Path, metavar="FILE",
                         help="resolve unknown OR flags using the final source's JSON string of 0/1 in roster order")
+    source.add_argument("--last-source-mask", type=Path, metavar="FILE",
+                        help="resolve the final source from a nonnegative JSON integer, first row at bit 0")
     parser.add_argument("--expect-assignment", metavar="ID",
-                        help="require a final-source reply of [assignment ID, digit string] matching this ID")
+                        help="require a final-source reply of [assignment ID, payload] matching this ID")
     parser.add_argument("--include-witness", action="store_true",
                         help="include a smallest set of known day IDs proving the verdict (null if unresolved)")
     parser.add_argument("--include-streak-bounds", action="store_true",
                         help="report the minimum and maximum possible longest run after applying replies")
     args = parser.parse_args()
+    reply_path = args.last_source_digits or args.last_source_mask
     if args.expect_assignment is not None:
-        if args.last_source_digits is None:
-            parser.error("--expect-assignment requires --last-source-digits")
+        if reply_path is None:
+            parser.error("--expect-assignment requires --last-source-digits or --last-source-mask")
         if not args.expect_assignment.strip():
             parser.error("--expect-assignment requires a nonblank ID")
     try:
         rows = json.loads(args.records.read_text(encoding="utf-8-sig"))
         digits = None
-        if args.last_source_digits is not None:
-            digits = json.loads(args.last_source_digits.read_text(encoding="utf-8-sig"))
+        if reply_path is not None:
+            payload = json.loads(reply_path.read_text(encoding="utf-8-sig"))
             if args.expect_assignment is not None:
-                if not isinstance(digits, list) or len(digits) != 2:
-                    raise ValueError("Expected [assignment ID, digit string] from the last source")
-                assignment, digits = digits
+                if not isinstance(payload, list) or len(payload) != 2:
+                    raise ValueError("Expected [assignment ID, payload] from the last source")
+                assignment, payload = payload
                 if assignment != args.expect_assignment:
                     raise ValueError(f"Reply assignment differs from expected {args.expect_assignment!r}")
-            if not isinstance(digits, str):
+            if args.last_source_mask is not None:
+                if not isinstance(rows, list):
+                    raise ValueError("Expected an ordered JSON array of records")
+                if type(payload) is not int or payload < 0:
+                    raise ValueError("Expected a nonnegative JSON integer from the last source")
+                if payload.bit_length() > len(rows):
+                    raise ValueError("Last-source mask sets a bit outside the roster")
+                bits = format(payload, "b")[::-1] if payload else ""
+                digits = bits.ljust(len(rows), "0")
+            elif isinstance(payload, str):
+                digits = payload
+            else:
                 raise ValueError("Expected a JSON string of binary digits from the last source")
         result = plan(rows, args.threshold, read_replies(args.reply), last_source_digits=digits,
                       include_witness=args.include_witness, include_streak_bounds=args.include_streak_bounds)
