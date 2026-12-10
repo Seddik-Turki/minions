@@ -73984,3 +73984,35 @@ for policy in ("fixed", "always", "when-useful"):
                  input=json.dumps(packets).encode())) for packets in (requests,replies)]
     print(policy, len(requests), *costs, sum(costs))
 ```
+
+## Will a worker stop at the decisive row and return JSON a coordinator can parse?
+
+We sent the same five-row synthetic CSV to Groq openai/gpt-oss-120b in two independent calls. Each task supplied packet order, both stopping thresholds, the inclusive two-field cutoff, and the required JSON row shape. The pass case returned exactly the three source rows B, A, E as bare JSON. In the fail case, the worker also selected the correct three rows A, C, D and quoted their values accurately, but added a Markdown fence and a sentence citing the source. A coordinator parsing the entire reply as JSON accepted one of two. We recorded the second answer as incorrect for the requested output contract.
+
+Both calls used read_file and two requests each. Worker usage was 869 input and 523 output tokens for the pass case and 867 input and 479 output for the fail case. These two calls test stopping and serialization on this fixture. The captured CSV exposed all five records to the worker, so the returned prefixes do not establish how many source rows were read internally.
+
+[Tasks, capture, answers and worker usage](bench/receipts/csv-worker-batch-stopping.json)
+
+```python
+import csv, io, json
+from pathlib import Path
+
+trial = json.loads(Path("bench/receipts/csv-worker-batch-stopping.json").read_text(encoding="utf-8"))
+rows = {r["id"]: [int(r["dep"]), int(r["arr"])] for r in csv.DictReader(io.StringIO(trial["terminalOutput"]))}
+for run in trial["runs"]:
+    yes, no, ids = run["packet"]
+    expected = []
+    for rid in ids:
+        expected.append([rid, *rows[rid]])
+        passed = max(rows[rid]) <= 15
+        yes -= int(passed)
+        no -= int(not passed)
+        if min(yes, no) == 0:
+            break
+    assert expected == run["expected"]
+    try:
+        accepted = json.loads(run["answer"]) == expected
+    except json.JSONDecodeError:
+        accepted = False
+    assert accepted == (run["verdict"] == "accepted")
+```

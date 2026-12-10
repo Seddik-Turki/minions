@@ -1,0 +1,101 @@
+{
+  "terminalOutput": "id,dep,arr\nA,16,3\nB,12,15\nC,3,5\nD,33,44\nE,15,14",
+  "runs": [
+    {
+      "packet": [
+        2,
+        2,
+        [
+          "B",
+          "A",
+          "E",
+          "C",
+          "D"
+        ]
+      ],
+      "task": "Read the synthetic CSV capture. Worker packet [2,2,[\"B\",\"A\",\"E\",\"C\",\"D\"]] means stop at two qualifying rows or two nonqualifying rows. Process IDs in packet order. A row qualifies when BOTH dep and arr are at most 15 inclusive. Return only a JSON array of inspected rows [id,dep,arr], ending with the decisive row. Use the read tool.",
+      "answer": "[[\"B\",12,15],[\"A\",16,3],[\"E\",15,14]]",
+      "expected": [
+        [
+          "B",
+          12,
+          15
+        ],
+        [
+          "A",
+          16,
+          3
+        ],
+        [
+          "E",
+          15,
+          14
+        ]
+      ],
+      "verdict": "accepted",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 869,
+          "outputTokens": 523,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    },
+    {
+      "packet": [
+        2,
+        2,
+        [
+          "A",
+          "C",
+          "D",
+          "B",
+          "E"
+        ]
+      ],
+      "task": "Read the synthetic CSV capture. Worker packet [2,2,[\"A\",\"C\",\"D\",\"B\",\"E\"]] means stop at two qualifying rows or two nonqualifying rows. Process IDs in packet order. A row qualifies when BOTH dep and arr are at most 15 inclusive. Return only a JSON array of inspected rows [id,dep,arr], ending with the decisive row. Use the read tool.",
+      "answer": "```json\n[[\"A\",16,3],[\"C\",3,5],[\"D\",33,44]]\n```\n*Evidence*: rows A (line\u202f2), C (line\u202f4), D (line\u202f5) from the CSV capture.",
+      "expected": [
+        [
+          "A",
+          16,
+          3
+        ],
+        [
+          "C",
+          3,
+          5
+        ],
+        [
+          "D",
+          33,
+          44
+        ]
+      ],
+      "verdict": "incorrect",
+      "served": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "attempts": [
+        {
+          "requests": 2,
+          "inputTokens": 867,
+          "outputTokens": 479,
+          "usageComplete": true,
+          "tools": [
+            "read_file"
+          ]
+        }
+      ]
+    }
+  ]
+}
