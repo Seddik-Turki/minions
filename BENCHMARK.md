@@ -51260,6 +51260,73 @@ for scenario in ("point", "shallow", "deep"):
         assert count == {1:36, 2:23, 5:1, 10:0}[width]
 ```
 
+#### Does reviewing the most widely shared earthquake first save lookups?
+
+A coordinator can retire a map cell as soon as enough shallow or deep answers settle its verdict. Before each batch, remove events that now belong only to settled cells. Compare taking the surviving IDs in CSV order with prioritizing IDs that occur in the most still-open cells, breaking ties by CSV order. An answer transfers to every map resolution in both policies.
+
+Each result below gives **distinct lookups / sequential batches** for the shared-first policy. A batch is chosen before any answer from that batch is visible. The scenarios use the same pinned records and answer sets as the preceding replay.
+
+| Maximum batch size | Point depths | All uncertain shallow | All uncertain deep |
+| ---: | ---: | ---: | ---: |
+| 1 | 68 / 68 | 68 / 68 | 73 / 73 |
+| 4 | 73 / 19 | 72 / 18 | 77 / 20 |
+| 16 | 79 / 5 | 75 / 5 | 83 / 6 |
+| 91 | 91 / 1 | 91 / 1 | 91 / 1 |
+
+Removing settled cells helped in all three scenarios. Prioritizing widely shared events had a smaller, batch-dependent effect. At width one it saved one or two lookups over CSV order. At width four, CSV order used **71, 71 and 75** lookups, fewer in all three scenarios. A shared event can contribute to multiple open cells without settling any of them. All runs reproduced the complete 3,824 cell verdicts. These are simulated lookups and rounds; elapsed worker time was unmeasured.
+
+```python
+from collections import defaultdict
+
+positions = {row["id"]: n for n, row in enumerate(events)}
+cells = defaultdict(set)
+need = {}
+for width, queue in queues.items():
+    for g in grid_report(width)["groups"]:
+        if g["verdict"] == "unresolved":
+            need[width, tuple(g["key"])] = g["required"] - g["confirmedYes"]
+    for row in events:
+        if row["id"] in queue:
+            key = tuple(str(Fraction(row[f]) // width) for f in ("latitude", "longitude"))
+            cells[width, key].add(row["id"])
+
+def dispatch(answers, cap, shared_first):
+    pending = {cell: ids.copy() for cell, ids in cells.items()}
+    required = need.copy()
+    seen = {}
+    rounds = 0
+    while pending:
+        coverage = Counter(i for ids in pending.values() for i in ids)
+        order = sorted(coverage, key=positions.get)
+        if shared_first:
+            order.sort(key=coverage.get, reverse=True)
+        batch = order[:cap]
+        rounds += 1
+        for i in batch:
+            assert i not in seen
+            seen[i] = answers[i]
+        for cell, ids in list(pending.items()):
+            hits = ids.intersection(batch)
+            required[cell] -= sum(seen[i] for i in hits)
+            ids.difference_update(hits)
+            if required[cell] <= 0 or required[cell] > len(ids):
+                del pending[cell]
+    return seen, rounds
+
+for scenario in ("point", "shallow", "deep"):
+    answers = {r["id"]: (Fraction(r["depth"]) <= 70 if scenario == "point" else scenario == "shallow")
+               for r in events if r["id"] in union}
+    def verdicts(width, known):
+        replies = [[i, "depth", known[i]] for i in sorted(queues[width] & known.keys())]
+        return [g["verdict"] for g in grid_report(width, replies)["groups"]]
+    truth = {w: verdicts(w, answers) for w in queues}
+    for cap in (1, 4, 16, 91):
+        for shared_first in (False, True):
+            seen, rounds = dispatch(answers, cap, shared_first)
+            assert all(verdicts(w, seen) == truth[w] for w in queues)
+            print(scenario, cap, shared_first, len(seen), rounds)
+```
+
 #### Which earthquakes could be the deepest in their network on a given UTC day?
 
 A coordinator wants a worker to return every event that could tie for the greatest depth. For this sensitivity test, let each event vary independently in the closed interval from `depth - depthError` through `depth + depthError` (km). These are scenario bounds around the catalog measurements. No probability or guaranteed bound on actual depth is assumed. Group by reporting network and UTC event date, and defer groups with missing measurements or errors. All 6,397 earthquake records in the pinned export had both fields.
