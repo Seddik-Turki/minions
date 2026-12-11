@@ -86111,3 +86111,57 @@ for nested, manifest in edits.items():
 print(stats)
 assert stats == {"edits": 173, "visible": 149, "assignments": 366, "peak": 10}
 ```
+
+#### After a bundled installation disappears, which cached citations need another lookup?
+
+Simulate removing each of the 209 bundled installations in npm 11.1.0, one installation per trial, including any nested packages under it. Start with the 377 successful regular or optional lookups from bundled requesters, excluding npm's root manifest. For each trial, omit requesters that were themselves removed. Compare the remaining cached results with a fresh lookup against the surviving manifest map.
+
+Across 78,375 surviving lookup/trial pairs, 77,998 kept the exact original locator report. In every one of those cases the old target path survived. The remaining 377 lost their target and required a new lookup. Of those, 342 became unresolved and 35 found a different ancestor installation. All 35 fallback manifests reported a different version. For example, removing the nested `ansi-regex` under `@isaacs/cliui` redirects its nested `strip-ansi` request from version 6.1.0 to top-level 5.0.1.
+
+For this deletion-only workload, the old winning path suffices to select the surviving lookups to retry. The 35 fallbacks establish that a different manifest is present along the lookup path. Dependency range satisfaction and runtime compatibility would require separate checks. Counts are summed across independent simulations on the pinned archive.
+
+Set `NPM_ARCHIVES` to the directory containing the tarball and run from the repository root:
+
+```python
+import os, runpy
+from collections import Counter
+from pathlib import Path
+
+lookup_module = runpy.run_path("bench/locate-npm-dependency.py")
+archive = Path(os.environ["NPM_ARCHIVES"]) / "minions-npm-11.1.0.tgz"
+pin = "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"
+base = lookup_module["load_manifests"](archive, pin)
+lookup = lookup_module["lookup"]
+edges = {(p, d): lookup(base, p, d, True) for p, m in base.items() if p != "package/package.json"
+         for d in set(m.get("dependencies", {})) | set(m.get("optionalDependencies", {}))}
+counts = Counter()
+examples = {}
+for removed in sorted(base.keys() - {"package/package.json"}):
+    prefix = removed.removesuffix("package.json")
+    surviving = {p: m for p, m in base.items() if not p.startswith(prefix)}
+    for (p, d), old in edges.items():
+        if p not in surviving:
+            continue
+        try:
+            new = lookup(surviving, p, d, True)
+        except ValueError as error:
+            if not str(error).startswith("No bundled manifest found"):
+                raise
+            new = None
+        if old["manifest"] in surviving:
+            assert new == old
+            counts["unchanged"] += 1
+            continue
+        if new is None:
+            counts["unresolved"] += 1
+        else:
+            assert new["manifest"] != old["manifest"]
+            label = "same identity" if (new["name"], new["version"]) == (old["name"], old["version"]) else "different identity"
+            assert new["version"] != old["version"]
+            counts[label] += 1
+            examples.setdefault(label, (removed, p, d, old["version"], new["version"], new["manifest"]))
+print(len(edges), counts)
+print(examples)
+assert len(base) - 1 == 209 and len(edges) == 377
+assert counts == {"unchanged": 77998, "unresolved": 342, "different identity": 35}
+```
