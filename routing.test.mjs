@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
 import {discoverOpenRouter} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
@@ -1004,6 +1004,20 @@ test('compact source receipts quote cited local code with original line numbers'
   const result=await createJobs(delegate).delegate({task:'Check the unit conversion',files:[file],onlyRoute:'groq',compact:true});
   assert.equal(result.status,'completed');
   assert.deepEqual(result.sourceLines,[{file,line:2,text:'return timeout * 1000;'}]);
+});
+test('single-log prose citations distinguish the supplied filename from traceback source paths',async t=>{
+  const file='prose/build.log';
+  await mkdir(path.join(root,'prose'),{recursive:true});
+  await writeFile(path.join(root,file),'start\nwrong\nthird\nlast');
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    const {messages,model}=JSON.parse(opts.body);
+    const message=messages.at(-1).role==='tool'
+      ? {role:'assistant',content:'In build.log, line 3 was decisive. See "prose/build.log" at line 4. Trace: test/foo.mjs line 1, "other/build.log", line 2.'}
+      : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
+    return Response.json({model,choices:[{message}]});
+  });
+  const result=await delegate({task:'Find the failure',files:[file],onlyRoute:'groq'});
+  assert.deepEqual(result.sourceLines,[{file,line:3,text:'third'},{file,line:4,text:'last'}]);
 });
 test('named citations resolve to the supplied log even when line numbers coincide',async t=>{
   const files=['build[1].log','compile.log'];

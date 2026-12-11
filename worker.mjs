@@ -640,10 +640,16 @@ function citedSourceLines(answer,{items,lineStarts},singleFileLineReferences) {
     for(const m of answer.matchAll(pattern)) references.push({file,line:Number(m[1]),offset:m.index});
   }
   if(items.size===1 && (singleFileLineReferences || files[0]==='<terminal>' || isLog(files[0]))) {
+    const supplied=files[0].split('\\').join('/');
+    const basename=supplied.split('/').at(-1);
     for(const m of answer.matchAll(/\bline\s+[*_\x60]*(\d+)\b/gi)) {
-      // A traceback can cite a source file's line number inside a log.
-      const prefix=answer.slice(Math.max(0,m.index-128),m.index);
-      if(/[\w.-]+\.\w+["'\x60]?[,]?\s+(?:at\s+)?$/i.test(prefix)) continue;
+      // In a traceback, "source.py, line N" belongs to the source, not to the log.
+      const prefix=answer.slice(Math.max(0,m.index-Math.max(256,supplied.length+32)),m.index);
+      if(/[\w.-]+\.\w+["'\x60]?[,]?\s+(?:at\s+)?$/i.test(prefix)) {
+        const named=/(?:^|[\s(])(?:"([^"\r\n]+)"|'([^'\r\n]+)'|\x60([^\x60\r\n]+)\x60|([^\s"'\x60]+?)),?\s+(?:at\s+)?$/i.exec(prefix);
+        const filename=(named?.slice(1).find(value=>value!==undefined) ?? '').replaceAll('\\','/');
+        if(filename!==supplied && filename!==basename) continue;
+      }
       references.push({file:files[0],line:Number(m[1]),offset:m.index});
     }
   }
