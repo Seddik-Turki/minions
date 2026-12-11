@@ -204,7 +204,7 @@ def cache_summary(inventories, depth, length):
                 peakRetainedBytes=max(r["retainedBytesAfter"] for r in rows))
 
 
-def worker_cuts(inventories, depth, workers):
+def range_fetch_costs(inventories, depth):
     n = len(inventories)
     costs = {}
     for start in range(n):
@@ -217,15 +217,24 @@ def worker_cuts(inventories, depth, workers):
                 last_seen[blob] = end
             costs[start, end + 1] = total
 
+    return costs
+
+
+def worker_cuts(inventories, depths):
+    n = len(inventories)
+    workers = len(depths)
+    tables = {depth: range_fetch_costs(inventories, depth) for depth in set(depths)}
     # Fix the best peak before breaking ties on total bytes. A later worker
     # can dominate the peak, making a cheaper earlier partition preferable.
     peaks = {0: 0}
-    for k in range(1, workers + 1):
+    for k, depth in enumerate(depths, 1):
+        costs = tables[depth]
         peaks = {end: min(max(peak, costs[start, end]) for start, peak in peaks.items() if start < end)
                  for end in range(k, n - workers + k + 1)}
     limit = peaks[n]
     plans = {0: (0, ())}
-    for k in range(1, workers + 1):
+    for k, depth in enumerate(depths, 1):
+        costs = tables[depth]
         following = {}
         for end in range(k, n - workers + k + 1):
             choices = [(total + costs[start, end], cuts + (end,)) for start, (total, cuts) in plans.items()
@@ -236,16 +245,19 @@ def worker_cuts(inventories, depth, workers):
     return plans[n][1]
 
 
-def cache_plan(pins, depth, require_casefold_unique, workers=None):
+def cache_plan(pins, depth, require_casefold_unique, workers=None, depths=None):
     inventories = verified_wheels(pins, require_casefold_unique)
-    if workers is None:
+    if workers is None and depths is None:
         return cache_summary(inventories, depth, len(pins))
+    workers = len(depths) if depths is not None else workers
     if not 1 <= workers <= len(pins):
         raise ValueError("--cache-workers must be between one and the number of wheels")
+    if depths is None:
+        depths = [depth] * workers
     inventories = list(inventories)
     groups = []
     start = 0
-    for end in worker_cuts(inventories, depth, workers):
+    for end, depth in zip(worker_cuts(inventories, depths), depths):
         groups.append(cache_summary(inventories[start:end], depth, end - start))
         start = end
     return dict(workers=groups, peakWorkerFetchBytes=max(g["bytesFetched"] for g in groups),
@@ -268,16 +280,24 @@ if __name__ == "__main__":
     parser.add_argument("--cache-history", type=int, metavar="N", help="model reuse of content from the last N verified wheels")
     parser.add_argument("--cache-workers", type=int, metavar="K",
                         help="divide pinned wheels into K consecutive groups minimizing the largest worker fetch")
+    parser.add_argument("--worker-histories", nargs="+", type=int, metavar="N",
+                        help="give each worker a separate nonnegative cache history in release-range order")
     parser.add_argument("--pinned-wheel", nargs=2, action="append", metavar=("WHEEL", "SHA256"),
                         help="repeat in processing order with --cache-history")
     args = parser.parse_args()
-    if args.cache_history is not None or args.pinned_wheel or args.cache_workers is not None:
-        if args.cache_history is None or args.cache_history < 0 or not args.pinned_wheel:
+    if args.worker_histories or args.cache_history is not None or args.pinned_wheel or args.cache_workers is not None:
+        if args.worker_histories:
+            if args.cache_history is not None or args.cache_workers is not None:
+                parser.error("--worker-histories replaces --cache-history and --cache-workers")
+            if min(args.worker_histories) < 0 or len(args.worker_histories) > len(args.pinned_wheel or []):
+                parser.error("supply nonnegative worker histories and at least one pinned wheel per worker")
+        elif args.cache_history is None or args.cache_history < 0 or not args.pinned_wheel:
             parser.error("supply --cache-history N (N >= 0) and at least one --pinned-wheel WHEEL SHA256")
         if args.wheels or args.pip_directory or args.compare_permissions or args.group_permissions or args.expected_sha256 is not None or args.member_sha256:
             parser.error("cache planning uses only --pinned-wheel inputs")
         try:
-            print(json.dumps(cache_plan(args.pinned_wheel, args.cache_history, args.require_casefold_unique, args.cache_workers)))
+            print(json.dumps(cache_plan(args.pinned_wheel, args.cache_history, args.require_casefold_unique,
+                                        args.cache_workers, args.worker_histories)))
         except (OSError, BadZipFile, ValueError, csv.Error) as error:
             parser.error(str(error))
         parser.exit()

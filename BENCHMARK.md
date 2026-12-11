@@ -88304,3 +88304,18 @@ for slot, group in enumerate(contiguous(joint[1])):
     loads.append(json.loads(subprocess.check_output(cmd))["bytesFetched"])
 assert (max(loads),sum(loads)) == joint[0]
 ```
+
+The planner accepts the four history depths in release-range order with `--worker-histories 0 2 2 2` followed by the repeated pinned-wheel arguments. It optimizes range boundaries for those declared workers. If the worker order is fixed, put the zero in that worker's actual position. Continue the preceding replay to compare all four CLI exports with enumeration:
+
+```python
+for slot in range(4):
+    depths = [0 if j == slot else 2 for j in range(4)]
+    cmd = [sys.executable, "bench/check-wheel-records.py", "--worker-histories", *map(str, depths)]
+    for name in ordered:
+        cmd.extend(["--pinned-wheel", str(root / name), pins[name]])
+    plan = json.loads(subprocess.check_output(cmd))
+    expected, bounds = min((mixed_score(b, slot), b) for _, b in rankings)
+    assert (plan["peakWorkerFetchBytes"], plan["bytesFetched"]) == expected
+    assert [len(g["wheels"]) for g in plan["workers"]] == [len(group) for group in contiguous(bounds)]
+    assert [g["previousReleases"] for g in plan["workers"]] == depths
+```

@@ -86,21 +86,35 @@ class PinnedWheelTest(unittest.TestCase):
             for _ in range(10):
                 sets = [{(b, b*3) for b in range(5) if rng.randrange(2)} for _ in range(n)]
                 inventories = [(None, None, None, items) for items in sets]
-                for depth in (0, 1, 3):
-                    def score(cuts):
-                        totals = []
-                        start = 0
-                        for end in cuts:
-                            total = 0
-                            for i in range(start, end):
-                                new = sets[i].difference(*sets[max(start, i-depth):i])
-                                total += sum(size for _, size in new)
-                            totals.append(total)
-                            start = end
-                        return max(totals), sum(totals), cuts
-                    for workers in range(1, n+1):
+                for workers in range(1, n+1):
+                    for depths in ([0]*workers, [1]*workers, [3]*workers, [rng.randrange(4) for _ in range(workers)]):
+                        def score(cuts):
+                            totals = []
+                            start = 0
+                            for end, depth in zip(cuts, depths):
+                                total = 0
+                                for i in range(start, end):
+                                    new = sets[i].difference(*sets[max(start, i-depth):i])
+                                    total += sum(size for _, size in new)
+                                totals.append(total)
+                                start = end
+                            return max(totals), sum(totals), cuts
                         choices = (c + (n,) for c in combinations(range(1, n), workers-1))
-                        self.assertEqual(cuts_for(inventories, depth, workers), min(choices, key=score))
+                        self.assertEqual(cuts_for(inventories, depths), min(choices, key=score))
+
+    def test_worker_histories_cli(self):
+        digest = self.build(self.rows)
+        cmd = [sys.executable, str(SCRIPT)] + ["--pinned-wheel", str(self.wheel), digest]*4
+        def run(*args):
+            return subprocess.run(cmd + list(args), capture_output=True)
+        uniform = run("--cache-history", "2", "--cache-workers", "2")
+        self.assertEqual(uniform.returncode, 0)
+        self.assertEqual(uniform.stdout, run("--worker-histories", "2", "2").stdout)
+        mixed = json.loads(run("--worker-histories", "0", "2").stdout)
+        self.assertEqual([len(g["wheels"]) for g in mixed["workers"]], [1, 3])
+        for args in (["-1"], ["0"]*5, ["2", "--cache-history", "2"], ["2", "--cache-workers", "1"]):
+            result = run("--worker-histories", *args)
+            self.assertEqual((result.returncode, result.stdout), (2, b""))
 
     def test_cache_plan_verifies_all_inputs_before_output(self):
         digest = self.build(self.rows)
