@@ -54,3 +54,20 @@ class GroupMaximaTests(unittest.TestCase):
         for bad in ("A,,2,x", "A,0,,x", "A,4,3,x", "A,0,NaN,x"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 check(bad)
+
+    def test_one_round_resolves_membership(self):
+        def classify(rows, k):
+            data = "g,lo,hi,id\n" + "".join(f"A,{lo},{hi},{i}\n" for i, (lo, hi) in enumerate(rows))
+            return tool["interval_maxima"](io.StringIO(data), ["g"], ["lo", "hi"], "id", k, True)[0]
+
+        for rows in product([(0, 2), (1, 1), (1, 2), (3, 4)], repeat=3):
+            for k in (1, 2, 3):
+                requested = classify(rows, k)["requestIds"]
+                for values in product(*(range(lo, hi + 1) for lo, hi in rows)):
+                    observed = [(v, v) if str(i) in requested else rows[i] for i, v in enumerate(values)]
+                    result = classify(observed, k)
+                    cutoff = sorted(values, reverse=True)[k - 1]
+                    expected = [str(i) for i, v in enumerate(values) if v >= cutoff]
+                    self.assertEqual((result["guaranteedIds"], result["candidateIds"], result["requestIds"]),
+                                     (expected, expected, []))
+        self.assertEqual(classify([(1, 2), (1, 1)], 1)["requestIds"], ["0"])

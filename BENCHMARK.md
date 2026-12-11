@@ -104819,3 +104819,47 @@ for step in map(Decimal, ("0.1","1")):
     assert tuple(counts[f] for f in fields) == expected[str(step)]
 assert len(days) == 366 and sum(map(len,days.values())) == 6397
 ```
+
+## Which exact readings settle daily top-three membership in one round?
+
+Run `python bench/group-csv-maxima.py intervals.csv --group-by day --id id --bounds low high --top-with-ties 3 --plan-followup`. For a settled group, `requestIds` is empty. Otherwise it lists each non-point interval that intersects the possible cutoff range, in source order. Every unrequested interval is already exact, strictly above every possible cutoff, or strictly below every possible cutoff. Receiving the requested exact readings therefore settles membership, including cutoff ties. This assumes every exact reading falls within its supplied interval.
+
+On the same 6,397 earthquake records across 366 dates, the one-round plan requested 1,065 readings at magnitude precision 0.1 and 6,176 at precision 1. Both recovered the exact top-three membership on every date. The adaptive replay above used 760 and 5,895 readings respectively. At precision 1, the one-round plan spent 281 extra readings to avoid a second request on three dates. Counts measure exact readings, not tokens or elapsed time.
+
+Replay from the research package root with the pinned CSV as the first argument.
+
+```python
+import csv, io, sys, hashlib
+from pathlib import Path
+from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from runpy import run_path
+rank = run_path("bench/group-csv-maxima.py")["interval_maxima"]
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+days = defaultdict(dict)
+with path.open(encoding="utf8", newline="") as src:
+    for row in csv.DictReader(src):
+        days[row["time"][:10]][row["id"]] = Decimal(row["mag"])
+def plan(bounds):
+    stream = io.StringIO()
+    writer = csv.writer(stream)
+    writer.writerow(["day","id","low","high"])
+    writer.writerows(("x", event, *interval) for event, interval in bounds.items())
+    stream.seek(0)
+    return rank(stream, ["day"], ["low","high"], "id", 3, True)[0]
+for step in map(Decimal, ("0.1","1")):
+    requested = 0
+    for values in days.values():
+        rounded = {e:v.quantize(step, rounding=ROUND_HALF_EVEN) for e,v in values.items()}
+        bounds = {e:(q-step/2,q+step/2) for e,q in rounded.items()}
+        ids = plan(bounds)["requestIds"]
+        requested += len(ids)
+        for e in ids:
+            bounds[e] = (values[e], values[e])
+        final = plan(bounds)
+        cutoff = sorted(values.values(), reverse=True)[min(3,len(values))-1]
+        truth = [e for e,v in values.items() if v >= cutoff]
+        assert final["candidateIds"] == final["guaranteedIds"] == truth and not final["requestIds"]
+    print(step, len(days), requested)
+```

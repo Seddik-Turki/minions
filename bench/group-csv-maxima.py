@@ -79,7 +79,7 @@ def top_with_ties(stream, group_by, value_column, id_column, limit):
     return result
 
 
-def interval_maxima(stream, group_by, bounds, id_column, limit=None):
+def interval_maxima(stream, group_by, bounds, id_column, limit=None, plan_followup=False):
     if limit is not None and limit < 1:
         raise ValueError("--top-with-ties requires a positive row count")
     groups = {}
@@ -106,9 +106,16 @@ def interval_maxima(stream, group_by, bounds, id_column, limit=None):
             competitors = len(rows) - bisect_right(highs, lo) - int(hi > lo)
             if competitors < rank:
                 guaranteed.append(source_id)
-        result.append({"group": key, "cutoffLower": str(floor), "cutoffUpper": str(highs[-rank]),
-                       "candidateIds": [i for i, _, hi in rows if hi >= floor],
-                       "guaranteedIds": guaranteed})
+        ceiling = highs[-rank]
+        candidates = [i for i, _, hi in rows if hi >= floor]
+        report = {"group": key, "cutoffLower": str(floor), "cutoffUpper": str(ceiling),
+                  "candidateIds": candidates, "guaranteedIds": guaranteed}
+        if plan_followup:
+            requests = []
+            if len(guaranteed) < len(candidates):
+                requests = [i for i, lo, hi in rows if lo != hi and lo <= ceiling and hi >= floor]
+            report["requestIds"] = requests
+        result.append(report)
     return result
 
 
@@ -123,13 +130,18 @@ if __name__ == "__main__":
     parser.add_argument("--top-with-ties", type=int, metavar="K",
                         help="return the first K rows including ties; with --bounds, report possible and guaranteed IDs")
     parser.add_argument("--id", required=True)
+    parser.add_argument("--plan-followup", action="store_true",
+                        help="list exact readings sufficient to settle top-K membership in one round")
     args = parser.parse_args()
+    if args.plan_followup and (not args.bounds or args.top_with_ties is None):
+        parser.error("--plan-followup requires --bounds and --top-with-ties")
     if args.top_with_ties is not None and args.top_with_ties < 1:
         parser.error("--top-with-ties requires a positive row count")
     try:
         with open(args.csv_file, encoding="utf-8-sig", newline="") as stream:
             if args.bounds:
-                result = interval_maxima(stream, args.group_by, args.bounds, args.id, args.top_with_ties)
+                result = interval_maxima(stream, args.group_by, args.bounds, args.id, args.top_with_ties,
+                                         args.plan_followup)
             elif args.top_with_ties is not None:
                 result = top_with_ties(stream, args.group_by, args.value, args.id, args.top_with_ties)
             else:
