@@ -55773,6 +55773,59 @@ for path, workers in balanced.items():
     assert locations_by_file[path] <= set.union(*(eligible[t] for t in workers))
 ```
 
+#### Does balancing source bytes also balance a worker's token budget?
+
+On the same eight-target plan we encoded each complete stub separately with js-tiktoken 1.0.21 and `o200k_base`. All three assignments read the same 809,534 file-body tokens in total. Balancing by bytes still left one worker with 104,331 tokens. Using each file's measured token count in the placement rule reduced that peak to **101,266**, just 74 above the average-load lower bound of 101,192.
+
+| Placement rule | Lightest worker, tokens | Busiest worker, tokens | Busiest worker, bytes |
+|---|---:|---:|---:|
+| First eligible minimum-size subset | 41,288 | 353,925 | 1,300,275 |
+| Balance source bytes | 98,611 | 104,331 | 380,115 |
+| Balance source tokens | 101,163 | 101,266 | 388,951 |
+
+For example, with an aggregate allowance of 102,000 file-body tokens per worker, the token-balanced plan fits on all eight workers. The byte-balanced plan exceeds that allowance on at least one. This is cumulative input across assigned files, which a worker could read over several turns. It excludes prompt framing, output, cache accounting and billed usage.
+
+Continue the byte-balancing replay with Node able to resolve js-tiktoken 1.0.21 from the current directory. Encode the original UTF-8 file contents once per file without adding a newline.
+
+```python
+import json, subprocess
+
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const paths = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(paths.map(p => enc.encode(fs.readFileSync(p, 'utf8')).length)));
+"""
+paths = sorted(sizes)
+reply = subprocess.run(["node", "-e", counter], check=True, capture_output=True, text=True,
+                       input=json.dumps([str(root / p) for p in paths]))
+tokens = dict(zip(paths, json.loads(reply.stdout), strict=True))
+def totals(mapping, weights):
+    return [sum(weights[p] for p, crew in mapping.items() if t in crew) for t in cheap]
+
+token_loads = dict(zip(cheap, totals(forced, tokens), strict=True))
+token_plan = {}
+for p in sorted(choices, key=lambda p: (-tokens[p], p)):
+    def prospective(c):
+        return sorted((token_loads[t] + tokens[p] * (t in c and t not in forced[p])
+                       for t in cheap), reverse=True)
+    crew = min(choices[p], key=prospective)
+    token_plan[p] = crew
+    for t in set(crew) - forced[p]:
+        token_loads[t] += tokens[p]
+
+for mapping in (assignments, balanced, token_plan):
+    worker_tokens = totals(mapping, tokens)
+    print(sum(worker_tokens), min(worker_tokens), max(worker_tokens), max(totals(mapping, sizes)))
+
+assert totals(token_plan, tokens) == list(token_loads.values())
+assert [max(totals(m, tokens)) for m in (assignments, balanced, token_plan)] == [353925, 104331, 101266]
+assert sum(token_loads.values()) == 809534 and min(token_loads.values()) == 101163
+assert max(totals(token_plan, sizes)) == 388951
+for p, crew in token_plan.items():
+    assert len(crew) == len(assignments[p]) and locations_by_file[p] <= set.union(*(eligible[t] for t in crew))
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
