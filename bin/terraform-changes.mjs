@@ -14,6 +14,12 @@ const reasons = new Set([
   'delete_because_no_move_target', 'delete_because_no_matching_resource'
 ]);
 
+function validResourceChange(row) {
+  return isObject(row) && typeof row.address === 'string' && row.address.length > 0 &&
+    typeof row.mode === 'string' && isObject(row.change) && Array.isArray(row.change.actions) &&
+    row.change.actions.length > 0 && row.change.actions.every(a => typeof a === 'string' && a.length > 0);
+}
+
 export function terraformChanges(plan, includeAddresses) {
   if (!isObject(plan) || typeof plan.format_version !== 'string' || !/^1\.\d+$/.test(plan.format_version) ||
       !isObject(plan.configuration)) throw Error('Expected a Terraform saved plan in JSON format version 1.x.');
@@ -22,15 +28,23 @@ export function terraformChanges(plan, includeAddresses) {
   for (const field of ['resource_changes', 'deferred_changes', 'resource_drift', 'action_invocations', 'deferred_action_invocations'])
     if (field in plan && !Array.isArray(plan[field])) throw Error('Malformed plan change list.');
 
+  for (const [index, deferred] of (plan.deferred_changes ?? []).entries()) {
+    if (!validResourceChange(deferred?.resource_change)) throw Error('Malformed deferred change at index ' + index + '.');
+  }
+  for (const [index, drift] of (plan.resource_drift ?? []).entries()) {
+    if (!validResourceChange(drift)) throw Error('Malformed resource drift at index ' + index + '.');
+  }
+  for (const field of ['action_invocations', 'deferred_action_invocations']) {
+    if (plan[field]?.some(row => !isObject(row))) throw Error('Malformed action invocation list.');
+  }
   const counts = {create:0, update:0, delete:0, replace:0, forget:0, createAndForget:0, read:0, unchanged:0, moved:0, imported:0, unclassified:0};
   const changes = [];
   for (const [index, row] of (plan.resource_changes ?? []).entries()) {
     const invalid = () => Error('Unsupported or malformed resource change at index ' + index + '.');
-    if (!isObject(row) || typeof row.address !== 'string' || !row.address) throw invalid();
+    if (!validResourceChange(row)) throw invalid();
     if (row.mode === 'data') continue;
-    if (row.mode !== 'managed' || !isObject(row.change)) throw invalid();
+    if (row.mode !== 'managed') throw invalid();
     const actions = row.change.actions;
-    if (!Array.isArray(actions) || !actions.length || !actions.every(a => typeof a === 'string' && a.length)) throw invalid();
     const kind = kinds.get(JSON.stringify(actions)) ?? 'unclassified';
     const imported = row.change.importing != null;
     if (imported && !isObject(row.change.importing)) throw invalid();

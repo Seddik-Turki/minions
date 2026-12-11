@@ -192,7 +192,7 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
   const plan={format_version:'1.2',configuration:{},complete:false,errored:false,applyable:true,
     resource_changes:[row(['create','delete']),row(['delete','create']),row(['delete'],{action_reason:'delete_because_no_resource_config'}),
       row(['update'],{previous_address:'old.'+secret}),row(['no-op'],{previous_address:'moved.'+secret}),
-      row(['delete'],{mode:'data'})],resource_drift:[row(['delete'])],deferred_changes:[{reason:secret}]};
+      row(['delete'],{mode:'data'})],resource_drift:[row(['delete'])],deferred_changes:[{reason:secret,resource_change:row(['create'])}]};
   const run=(body,...args)=>spawnSync(process.execPath,[bin,'terraform-changes',...args],{input:JSON.stringify(body),encoding:'utf8'});
   const result=run(plan);
   assert.equal(result.status,0,result.stderr);
@@ -208,7 +208,8 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
   assert.equal(JSON.parse(partial.stdout).counts.unclassified,1);
   assert.equal(JSON.parse(partial.stdout).counts.imported,1);
   for(const bad of [{format_version:'1.0',values:{}},{...plan,format_version:'2.0'},{...plan,resource_changes:[row([null])]},
-    {...plan,deferred_changes:null},{...plan,errored:'false'}]) {
+    {...plan,deferred_changes:null},{...plan,deferred_changes:[null]},
+    {...plan,resource_changes:[{address:'data.test.example',mode:'data',change:null}]},{...plan,errored:'false'}]) {
     const failed=run(bad); assert.equal(failed.status,1); assert.equal(failed.stdout,''); assert.ok(!failed.stderr.includes(secret));
   }
 });
