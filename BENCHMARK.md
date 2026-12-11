@@ -99796,6 +99796,7 @@ def distance_bounds(point, box):
     return near, far
 
 audit = Counter()
+unresolved_windows = []
 for p, rows in shards.items():
     reference = subtract(combined, local[p])
     models = [subtract(reference, local[a]) for a in subjects if a != p]
@@ -99812,9 +99813,55 @@ for p, rows in shards.items():
         upper = bounds[winner-1][1]
         safe = all(upper < lower or (upper == lower and winner < label)
                    for label, (lower, _) in enumerate(bounds, 1) if label != winner)
-        stable = all(predict(model, point) == winner for model in models)
+        witnesses = {a for a, model in zip((a for a in subjects if a != p), models, strict=True)
+                     if predict(model, point) != winner}
+        stable = not witnesses
+        if not safe:
+            unresolved_windows.append((p, winner, witnesses))
         assert not safe or stable
         audit[safe, stable] += 1
 print(audit)
 assert audit == {(True, True): 2461, (False, True): 1196, (False, False): 3695}
+```
+### Which missing training summary should a reviewer try first?
+
+For the 4,891 windows left unresolved by the distance bounds, checking omissions by **largest centroid displacement first** found the same 3,695 unstable windows in 33,751 model evaluations. Ascending participant ID took 42,053. The ordering saved 8,302 evaluations (19.7%) by stopping at the first changed prediction. Each of the 1,196 stable windows still required all 20 checks.
+
+The ordering with fewer total evaluations actually found fewer changes on the first check: 499 versus 2,129 for participant ID order. It finished sooner on 1,105 windows and later on 2,158. Counting first-check hits alone would favor the more expensive policy. A third policy ranked omissions by the shift of the original winning activity alone and required 42,344 evaluations.
+
+For each held-out participant, rank each omission by the maximum squared centroid displacement over the six activities, breaking ties by ascending participant ID. This ordering uses the training summaries before inspecting which predictions change. The replay scores the orders against every observed omission outcome from the previous block. Counts cover window-level omission evaluations, excluding the cost of building the bounds and rankings. They do not measure elapsed time or prove a best order on other datasets.
+
+```python
+def centroid_shift(before, after):
+    n, *x = before
+    m, *y = after
+    return sum((Fraction(u,n)-Fraction(v,m))**2 for u,v in zip(x,y,strict=True))
+
+orders = {}
+for p in subjects:
+    ref = subtract(combined, local[p])
+    by_id = [a for a in subjects if a != p]
+    shifts = {}
+    for a in by_id:
+        reduced = subtract(ref, local[a])
+        shifts[a] = [centroid_shift(old,new) for old,new in zip(ref,reduced,strict=True)]
+    largest = sorted(by_id, key=lambda a: (-max(shifts[a]), a))
+    for winner in range(1,7):
+        own = sorted(by_id, key=lambda a: (-shifts[a][winner-1], a))
+        orders[p,winner] = (by_id, largest, own)
+
+work = Counter()
+for p,winner,witnesses in unresolved_windows:
+    steps = []
+    for order in orders[p,winner]:
+        assert set(order) == set(subjects)-{p}
+        steps.append(next((i for i,a in enumerate(order,1) if a in witnesses), len(order)))
+    base, largest, own = steps
+    work.update(by_id=base, largest=largest, winner_only=own,
+                largest_first=int(bool(witnesses) and largest==1),
+                id_first=int(bool(witnesses) and base==1),
+                improved=int(largest<base), delayed=int(largest>base))
+print(work)
+assert work == dict(by_id=42053, largest=33751, winner_only=42344, largest_first=499,
+                    id_first=2129, improved=1105, delayed=2158)
 ```
