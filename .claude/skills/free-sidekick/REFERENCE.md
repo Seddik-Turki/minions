@@ -1277,7 +1277,7 @@ For a threshold over any 60 consecutive seconds, assign each window to the worke
 
 ## Deciding whether a count reaches a target
 
-For a minimum event count, combine bounds from disjoint shards covering the requested population. Suppose the reports establish that 90 rows qualify and at most 12 more could qualify. You can confirm "at least 90" and rule out "at least 103". For targets from 91 through 102, ask one shard how many of its uncertain rows qualify. Replace that shard's bounds with its exact count and repeat until the lower bound reaches the target or the upper bound falls below it. When a report is missing, include its possible contribution before ruling a target out. Reuse replies for later targets on the same snapshot and filter. [Earthquake count replay](sidekick://benchmarks/topics/screening-a-public-earthquake-catalog-for-extreme-events/does-the-catalog-meet-a-minimum-event-count)
+For a minimum event count, combine bounds from disjoint shards covering the requested population. Suppose the reports establish that 90 rows qualify and at most 12 more could qualify. You can confirm "at least 90" and rule out "at least 103". For targets from 91 through 102, ask one shard how many of its uncertain rows qualify. Replace that shard's bounds with its exact count and repeat until the lower bound reaches the target or the upper bound falls below it. When a report is missing, include its possible contribution before ruling a target out. Reuse replies for later targets on the same snapshot and filter. [Earthquake count replay](sidekick://benchmarks/topics/does-keeping-the-event-id-compensate-for-rounding-the-cursor-time/does-the-catalog-meet-a-minimum-event-count)
 
 ## Reviewing one record against several cutoffs
 
