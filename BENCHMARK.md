@@ -90065,32 +90065,17 @@ Keep all primary reviews on their original workers, and allow one extra copy of 
 
 With 128 slots, balancing reduced the worst queue by 3,458 bytes versus backing up the globally largest bodies. It increased the sum across the eight outages from 508,422 to 508,997 bytes. The table includes the 12,818 bytes of new examples for each outage. Announcements, backup transfer and stored review outputs are outside the totals.
 
+Run `python bench/plan-review-backups.py INVENTORY.json --workers 8 --slots 128` with rows `[reviewKey, primaryWorker, resendBytes]`. The CLI returns each selected key with its primary and backup, plus the remaining resend bytes for each possible offline worker on the supplied inventory. Worker numbers start at zero; empty workers can receive backups. The slot count is a pool-wide limit. Fresh target bodies are outside the input and must be added separately when evaluating a later release.
+
 To find the minimum possible peak on a known inventory, try a candidate byte cap on every worker's unprotected queue. Within each worker, backing up the largest bodies first uses the fewest slots to reach that cap. Since each old key has exactly one primary, those minimum slot counts add. Binary search for the smallest cap affordable across all workers. The last column applies the same proof retrospectively to only the bodies that will be reused. Continue the shared-inventory replay:
 
 ```python
-from bisect import bisect_left
-from itertools import accumulate
-
+import runpy
+planner = runpy.run_path("bench/plan-review-backups.py")["plan"]
 def plan_backups(bodies, budget):
-    groups = [sorted((k for k in bodies if k[0] % 8 == i), key=lambda k: (-len(bodies[k]), k))
-              for i in range(8)]
-    prefix = [list(accumulate((len(bodies[k]) for k in g), initial=0)) for g in groups]
-    def required(cap):
-        return [bisect_left(p, p[-1]-cap) for p in prefix]
-    lo, hi = 0, max(p[-1] for p in prefix)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if sum(required(mid)) <= budget:
-            hi = mid
-        else:
-            lo = mid + 1
-    counts = required(lo)
-    assert sum(counts) <= budget and (lo == 0 or sum(required(lo-1)) > budget)
-    chosen = {k for g, n in zip(groups, counts) for k in g[:n]}
-    # Use leftover slots for the heaviest remaining bodies to reduce aggregate resends.
-    spare = sorted(bodies.keys() - chosen, key=lambda k: (-len(bodies[k]), k))
-    chosen.update(spare[:budget-len(chosen)])
-    return lo, chosen
+    rows = [[k.hex(), k[0] % 8, len(body)] for k, body in bodies.items()]
+    result = planner(rows, 8, budget)
+    return result["worstOutageBytes"], {bytes.fromhex(key) for key, _, _ in result["copies"]}
 
 reused = {k: old[k] for k in old.keys() & new.keys()}
 fresh = sum(len(new[k]) for k in new.keys() - old.keys())
