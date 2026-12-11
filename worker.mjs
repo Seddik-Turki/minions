@@ -1078,9 +1078,9 @@ function constrainVision(route,inputModalities) {
 }
 function openRouterRoute(candidate) {
   const known=curatedOpenRouter(candidate);
-  // A model outside the curated list gets vision only when the catalog explicitly lists image input.
-  const capabilities=known?constrainVision(known,candidate.inputModalities).capabilities
-    :['text','tools',...(liveListsModalities(candidate.inputModalities) && candidate.inputModalities.includes('image')?['vision']:[])];
+  // An exact-ID pin gets current image support while preserving other curated capabilities.
+  const capabilities=known?[...constrainVision(known,candidate.inputModalities).capabilities]:['text','tools'];
+  if(candidate.inputModalities.includes('image') && !capabilities.includes('vision')) capabilities.push('vision');
   return {...known,id:candidate.model,profile:known?.profile??candidate.model,model:candidate.model,
     platform:'openrouter',transport:'direct',tier:'free-model',source:candidate.source,capabilities};
 }

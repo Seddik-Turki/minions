@@ -198,6 +198,43 @@ function liveCatalog(t,state) {
   });
   return visited;
 }
+test('an upgraded exact-ID pin forwards the image only while the free tool endpoint qualifies',async t=>{
+  const {worker}=await liveVisionWorker(t,'exact-image-upgrade');
+  const named=worker.routes.find(r=>r.id==='fixture-seer');
+  named.capabilities=['text','tools'];
+  const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  await writeFile(path.join(root,'one-pixel.png'),Buffer.from(image,'base64'));
+  const pricing={prompt:'0',completion:'0'};
+  let modalities=['text','image'], endpointPrice='0', endpointTools=['tools'];
+  const chats=[];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(url.endsWith('/models')) return Response.json({data:[{id:seer,pricing,supported_parameters:['tools'],
+      architecture:{input_modalities:modalities}}]});
+    if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[{provider_name:'fixture',
+      pricing:{...pricing,completion:endpointPrice},supported_parameters:endpointTools}]}});
+    assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');
+    chats.push(JSON.parse(options.body));
+    return Response.json({model:seer,choices:[{message:{role:'assistant',content:'fixture received'},finish_reason:'stop'}],
+      usage:{prompt_tokens:10,completion_tokens:2}});
+  });
+  const pin=onlyRoute=>worker.delegate({task:'Inspect the image',images:['one-pixel.png'],onlyRoute});
+  const result=await pin(seer);
+  assert.equal(result.served?.model,seer,JSON.stringify(result));
+  assert.equal(result.answer,'fixture received');
+  assert.equal(chats[0].model,seer);
+  const parts=chats[0].messages.flatMap(m=>Array.isArray(m.content)?m.content:[]);
+  assert.deepEqual(parts.filter(p=>p.type==='image_url').map(p=>p.image_url.url),['data:image/png;base64,'+image]);
+  assert.equal((await pin(named.id)).reasonCode,'capability_mismatch');
+  for(modalities of [['text'],[]]) assert.equal((await pin(seer)).reasonCode,'capability_mismatch');
+  modalities=['image'];
+  endpointPrice='0.01';
+  assert.equal((await pin(seer)).status,'unavailable');
+  endpointPrice='0';
+  endpointTools=[];
+  assert.equal((await pin(seer)).status,'unavailable');
+  assert.equal(chats.length,1);
+  assert.deepEqual(named.capabilities,['text','tools']);
+});
 test('a fresh OpenRouter catalog constrains vision for a curated exact model ID; unknown metadata keeps it',async t=>{
   const {worker}=await liveVisionWorker(t,'live-vision-exact');
   const state={};
