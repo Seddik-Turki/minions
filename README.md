@@ -198,7 +198,9 @@ Minions reads the rendered configuration locally and returns only the service, v
 A skill can import successfully and still depend on a session ID, an external service, or a transcript format that your new host needs to supply. From a skill-pack checkout, paste this into Codex or Claude Code:
 
 ```text
-Use Minions to review the skills in skills/ before our team moves them to Hermes. List the SKILL.md files first. Give workers only those files, grouped by skill. Read the examples as documentation and leave the scripts unexecuted. For each prerequisite, tell me which workflow needs it, quote the file and line, and give me one concrete thing to check. Mark unchecked local setup as unknown. List the skills reviewed so I can spot omissions.
+Review skills/ before our team moves this pack to Hermes. Enumerate the SKILL.md files. Search them locally for host names, environment variables, setup, login, transcript formats and fallbacks. Inspect nearby lines to establish when each prerequisite applies. Give Minions one unresolved question and the relevant skill document at a time. Ask for one short answer with a quote, line number and next check. Read only the documentation and leave scripts unexecuted.
+
+Check each quote against the original file. Compare the results with the initial file list. If a worker answer is truncated or omits a skill, inspect that document directly or mark it unreviewed. Return one row per skill with its review status. Mark the team's actual setup as unknown unless separately verified.
 ```
 
 Try it with the [pinned OpenClaw skill pack](https://github.com/openclaw/agent-skills/tree/cde3fcb2cbc032eeed269f975979f09ed023d8fe/skills). Three findings you can check against the source:
