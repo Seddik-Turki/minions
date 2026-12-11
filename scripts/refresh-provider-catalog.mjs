@@ -39,20 +39,26 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     }
   }
   const hostsByModel = catalog => new Map(catalog.openRouterFreeEndpoints.map(row => [row.model, new Set(row.providers)]));
-  const oldHosts = hostsByModel(previous);
-  const newHosts = hostsByModel(snapshot);
-  lines.push('### OpenRouter model availability by host', '');
-  for (const [label, current, other] of [['Added', newHosts, oldHosts], ['Removed', oldHosts, newHosts]]) {
-    const changes = [];
-    for (const model of [...current.keys()].sort()) {
-      for (const host of [...current.get(model)].sort()) {
-        if (!other.get(model)?.has(host)) changes.push(JSON.stringify([model, host]));
+  const modelsByCandidate = catalog => new Map(Object.entries(catalog.candidatesRequiringAccessVerification)
+    .map(([provider, entry]) => [provider, new Set(entry.models ?? [])]));
+  function reportPairs(heading, unit, extract) {
+    const before = extract(previous);
+    const after = extract(snapshot);
+    lines.push('### ' + heading, '');
+    for (const [label, current, other] of [['Added', after, before], ['Removed', before, after]]) {
+      const changes = [];
+      for (const key of [...current.keys()].sort()) {
+        for (const value of [...current.get(key)].sort()) {
+          if (!other.get(key)?.has(value)) changes.push(JSON.stringify([key, value]));
+        }
       }
+      lines.push(`${label} ${unit} pairs (${changes.length})`, '');
+      for (const pair of changes) lines.push('    ' + pair);
+      if (changes.length) lines.push('');
     }
-    lines.push(`${label} model/host pairs (${changes.length})`, '');
-    for (const pair of changes) lines.push('    ' + pair);
-    if (changes.length) lines.push('');
   }
+  reportPairs('OpenRouter model availability by host', 'model/host', hostsByModel);
+  reportPairs('Candidate model listings requiring access verification', 'provider/model', modelsByCandidate);
   await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 }
 await writeFile(catalogFile, JSON.stringify(snapshot, null, 2) + '\n');
