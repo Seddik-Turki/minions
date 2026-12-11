@@ -83140,3 +83140,64 @@ print(max(examples))
 assert counts == {"changed": 3448, "added": 311, "changed reusable": 197, "added reusable": 5}
 assert ages == {2: 196, 3: 2, 4: 3, 10: 1}
 ```
+
+#### Where should eight workers send a file that one of them reviewed before?
+
+Across the same 26 pip upgrades, sorting each upgrade’s changed and added paths and handing them out round-robin gives short queues, but only 33 of 202 previously reviewed path-and-content pairs return to a worker holding their verdict. A coordinator with a directory of cached reviews can recover all 202 hits and distribute the fresh reviews evenly.
+
+| Assignment rule | Local review hits | Sum of busiest worker’s fresh reviews per upgrade | Largest assigned queue in any upgrade |
+| --- | ---: | ---: | ---: |
+| Stable hash of path | 202 | 572 | 61 |
+| Sorted paths, round-robin | 33 | 479 | 48 |
+| Return hits to their holder, balance fresh reviews | 202 | 456 | 50 |
+
+The first wheel seeds eight initially empty, unlimited caches under each policy. The table scores only the subsequent 3,759 tickets. For the third rule, cache misses go to the worker with the fewest fresh reviews so far in that upgrade. Ties go to the shortest assigned queue, then the lowest worker number. This attains the ceiling of fresh reviews divided by eight on every upgrade. The counts treat each fresh review as one unit. File size, review time and the cost of maintaining the cache directory are unmeasured.
+
+Replay from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+policies = ["stable", "round-robin", "prefer cached"]
+caches = {p: [set() for _ in range(8)] for p in policies}
+stats = {p: [0, 0, 0] for p in policies}
+previous = {}
+for release, (name, pin) in enumerate(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        current = {p: hashlib.sha256(archive.read(p)).digest() for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    tickets = sorted((p, h) for p, h in current.items() if previous.get(p) != h)
+    for policy in policies:
+        cache = caches[policy]
+        misses = [0] * 8
+        assigned = [0] * 8
+        for j, ticket in enumerate(tickets):
+            if policy == "stable":
+                worker = int.from_bytes(hashlib.sha256(ticket[0].encode()).digest(), "big") % 8
+            elif policy == "round-robin":
+                worker = j % 8
+            else:
+                holders = [i for i in range(8) if ticket in cache[i]]
+                worker = min(holders or range(8), key=lambda i: (misses[i], assigned[i], i))
+            assigned[worker] += 1
+            if ticket not in cache[worker]:
+                misses[worker] += 1
+                cache[worker].add(ticket)
+        if policy == "prefer cached":
+            assert max(misses) == (sum(misses) + 7) // 8
+        if release:
+            stats[policy][0] += sum(assigned) - sum(misses)
+            stats[policy][1] += max(misses)
+            stats[policy][2] = max(stats[policy][2], max(assigned))
+    previous = current
+print(stats)
+assert stats == {"stable": [202, 572, 61], "round-robin": [33, 479, 48],
+                 "prefer cached": [202, 456, 50]}
+```
