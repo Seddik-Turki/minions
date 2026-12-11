@@ -101575,3 +101575,48 @@ for keys in (dates, list(zip(dates, schedules))):
 assert observations == [((84292, 8340430), (0, 0)), ((85267, 8437195), (975, 96765))]
 print(observations)
 ```
+
+## Which rows should a worker buffer to shorten a sequential rewind?
+
+For stable date order, keep the longest suffix of the Octoberâ€“December block that fits. A second sequential scan from the start can stop at the last deferred record absent from the buffer. Stopping one record earlier requires keeping that record and the entire suffix after it. This gives an exact minimum second-scan length for a complete first pass, at most one rewind, and a byte cap on whole, uncompressed record payloads. It assumes the known block layout and serialized record sizes from the preceding replay.
+
+| Payload cap (bytes) | Deferred records kept | Records read after rewind |
+|---:|---:|---:|
+| 0 | 0 | 111,296 |
+| 65,536 | 653 | 110,643 |
+| 1,048,576 | 10,465 | 100,831 |
+| 4,194,304 | 42,366 | 68,930 |
+| 8,340,429 | 84,291 | 27,005 |
+| 8,340,430 | 84,292 | 0 |
+
+The last byte of capacity eliminates a 27,005-record scan. At one byte below full capacity, the worker must discard at least one entire deferred record. Discarding the first one places it immediately after January's 27,004 records, all of which the sequential reader must pass again. Indexing, compression, and runtime memory are outside this payload calculation.
+
+Continue the preceding Python block. Each plan is checked against the full stable sort and against the capacity needed to stop one deferred record earlier.
+
+```python
+from bisect import bisect_left
+from itertools import accumulate
+
+late = [i for i in physical if dates[i][1] > 9]
+lo, end = late[0], late[-1]+1
+assert late == list(range(lo, end))
+early = [i for i in physical if dates[i][1] <= 9]
+target = sorted(physical, key=dates.__getitem__)
+prefix_bytes = [0, *accumulate(sizes[lo:end])]
+full = prefix_bytes[-1]
+
+def rewind_plan(cap):
+    split = bisect_left(prefix_bytes, full-cap)
+    retained = range(lo+split, end)
+    used = full-prefix_bytes[split]
+    reread = lo+split if split else 0
+    assert used <= cap and (not split or used+sizes[lo+split-1] > cap)
+    assert early + list(range(lo, reread)) + list(retained) == target
+    return len(retained), used, reread
+
+for cap, expected in [(0,111296), (65536,110643), (1048576,100831),
+                      (4194304,68930), (full-1,27005), (full,0)]:
+    kept, used, reread = rewind_plan(cap)
+    print(cap, kept, used, reread)
+    assert reread == expected
+```
