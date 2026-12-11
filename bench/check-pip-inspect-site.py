@@ -1,7 +1,8 @@
 """Check a pip inspect report against immediate .dist-info directories in one site."""
 import argparse
-from email.parser import BytesParser
+from email.parser import Parser
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -10,10 +11,10 @@ def compare(site, report):
     site = site.resolve(strict=True)
     physical = {}
     for directory in site.iterdir():
-        if not directory.name.endswith(".dist-info") or not directory.is_dir():
+        if not os.path.normcase(directory.name).endswith(".dist-info") or not directory.is_dir():
             continue
-        with (directory / "METADATA").open("rb") as stream:
-            metadata = BytesParser().parse(stream, headersonly=True)
+        with (directory / "METADATA").open(encoding="utf-8") as stream:
+            metadata = Parser().parse(stream, headersonly=True)
         fields = {}
         for key in ("Name", "Version"):
             values = metadata.get_all(key, [])
@@ -33,7 +34,7 @@ def compare(site, report):
         if not location.is_absolute():
             raise ValueError(f"Expected absolute metadata_location: {location}")
         directory = location.parent.resolve() / location.name
-        if directory.parent != site or not directory.name.endswith(".dist-info"):
+        if directory.parent != site or not os.path.normcase(directory.name).endswith(".dist-info"):
             outside += 1
             continue
         metadata = row.get("metadata")

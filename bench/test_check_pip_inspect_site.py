@@ -27,6 +27,7 @@ class InspectCoverageTest(unittest.TestCase):
                 self.assertEqual(result.returncode, status, result.stderr)
                 if status == 1:
                     self.assertEqual(result.stdout, b"")
+                    self.assertNotIn(b"Traceback", result.stderr)
                     return
                 return json.loads(result.stdout)
 
@@ -38,5 +39,17 @@ class InspectCoverageTest(unittest.TestCase):
             self.assertEqual(result["extra"][0]["directory"], "extra.dist-info")
             check(rows + rows, 1)
             check([row("relative.dist-info", "1")], 1)
+            (dirs[0] / "METADATA").write_bytes("Name: Caf\u00e9\r\nVersion: 1 \r\n".encode("utf-8"))
+            rows[0]["metadata"] = {"name": "Caf\u00e9", "version": "1 "}
+            check(rows, 0)
+            if sys.platform == "win32":
+                upper = site / "UPPER-3.DIST-INFO"
+                upper.mkdir()
+                (upper / "METADATA").write_text("Name: Demo\nVersion: 3\n", encoding="utf-8")
+                check(rows + [row(upper, "3")], 0)
+                check(rows + [row(upper, "3"), row(site / upper.name.lower(), "3")], 1)
+            (dirs[0] / "METADATA").write_bytes(b"Name: bad\xff\nVersion: 1\n")
+            check(rows, 1)
+            (dirs[0] / "METADATA").write_text("Name: Demo\nVersion: 1\n", encoding="utf-8")
             (dirs[1] / "METADATA").unlink()
             check(rows, 1)
