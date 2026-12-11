@@ -90347,3 +90347,63 @@ assert [stats[p,1]["outages"] for p in ("largest", "deleted paths first")] == [1
 assert stats["largest",2]["outages"] == 137
 assert all(stats[p,53]["hits"] < stats[p,54]["hits"] == 196 for p in ("largest","deleted paths first"))
 ```
+
+#### How much previously reviewed source changes owners when the worker pool changes size?
+
+At each of the 26 adjacent pip upgrades, assume the old release used workers 0–7. Independently replay either removing worker 7 or adding worker 8. Keep worker IDs stable. Compare assigning each path by the first SHA-256 byte modulo pool size, as in the pip backup replay, with rendezvous hashing: hash the one-byte worker ID followed by the UTF-8 path and assign the path to the worker with the largest digest. Both schemes use the same rule before and after resizing. Reuse requires identical source bytes at the same path.
+
+| Pool change | Assignment | Reusable files changing owner | Source bytes in those files | Moves between surviving workers | Sum of busiest worker bytes per target release |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8 to 7 | Modulo | 6,397 | 70,288,497 | 5,492 | 27,657,693 |
+| 8 to 7 | Rendezvous | 1,069 | 9,287,906 | 0 | 26,118,842 |
+| 8 to 9 | Modulo | 6,497 | 64,263,034 | 5,838 | 22,265,491 |
+| 8 to 9 | Rendezvous | 781 | 8,118,410 | 0 | 22,585,272 |
+
+Across the upgrade pairs there were 7,418 reusable file occurrences totaling 77,719,599 source bytes. Rendezvous hashing preserves the ordering of scores among surviving workers. Only paths owned by a departing worker or won by an arriving worker can move. In the nine-worker case this cut reassigned bytes substantially while increasing the summed busiest-worker load by 319,781 bytes. Stable ownership alone does not optimize byte balance.
+
+The moved-byte column measures source bodies that would need resending if reviews were exclusively local and a new owner needed the original body. A shared review store or portable result can give different transfer costs. The peak column includes every target file, including new or changed bodies. Each upgrade is a separate resize experiment. Continue the pinned pip inventory replay:
+
+```python
+from functools import lru_cache
+
+@lru_cache(None)
+def place(path, count, policy):
+    raw = path.encode("utf-8")
+    if policy == "modulo":
+        return hashlib.sha256(raw).digest()[0] % count
+    return max(range(count), key=lambda w: hashlib.sha256(bytes([w]) + raw).digest())
+
+for count in (7, 9):
+    for policy in ("modulo", "rendezvous"):
+        stats = Counter()
+        for old, target in zip(inventories, inventories[1:]):
+            load = [0] * count
+            for key, _, size in target.values():
+                path = key.rsplit("@", 1)[0]
+                before = place(path, 8, policy)
+                after = place(path, count, policy)
+                if policy == "rendezvous":
+                    if count == 7 and before != 7:
+                        assert after == before
+                    if count == 9:
+                        assert after in (before, 8)
+                load[after] += size
+                if key not in old:
+                    stats["freshBytes"] += size
+                    continue
+                stats["shared"] += 1
+                stats["sharedBytes"] += size
+                if before != after:
+                    stats["moved"] += 1
+                    stats["movedBytes"] += size
+                    if before < count and after < 8:
+                        stats["betweenSurvivors"] += 1
+            assert sum(load) == sum(item[2] for item in target.values())
+            stats["peakSum"] += max(load)
+        print(count, policy, dict(stats))
+        assert (stats["shared"], stats["sharedBytes"]) == (7418, 77719599)
+        assert (stats["moved"], stats["movedBytes"], stats["betweenSurvivors"]) == {
+            (7,"modulo"): (6397,70288497,5492), (7,"rendezvous"): (1069,9287906,0),
+            (9,"modulo"): (6497,64263034,5838), (9,"rendezvous"): (781,8118410,0)
+        }[count,policy]
+```
