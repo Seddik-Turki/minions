@@ -86508,3 +86508,60 @@ sample = new["ast.pyc"]
 altered = sample[:-1] + bytes([sample[-1] ^ 1])
 assert altered[:16] == sample[:16] and altered[16:] != sample[16:]
 ```
+
+#### Can a compiled-module reviewer skip functions with identical instruction bytes?
+
+In the 51 changed modules of the pinned Windows Python patch release, compare each module and its nested code objects. Match children by qualified name and occurrence under the same parent. An instruction-only review that checks this roster and each object's `co_code` flags 44 modules. Seven have the same roster and instruction bytes throughout. Three of those seven still have changed string literals loaded by instructions: `pydoc`, `pydoc_data.topics` and `unittest.mock`.
+
+Across the 51 modules, 3,845 matched code-object pairs have identical instruction bytes. Three have different name tables. In six pairs across four modules, the same `LOAD_CONST` index now loads a different string or bytes literal (13 distinct slots). For example, in `ThreadedChildWatcher.add_child_handler`, slot 1 changes from `waitpid-` to `asyncio-waitpid-`. A worker reviewing user-visible strings can return the module, qualified name, slot and the two values even when the function's instruction diff is empty. This comparison covers directly loaded string and bytes constants and measures no runtime effects.
+
+Continue the preceding digest-verified archive replay under CPython 3.12. The decoder reads code objects only from those two pinned distributions and never invokes them.
+
+```python
+import importlib.util, marshal, types, dis
+assert sys.implementation.name == "cpython" and sys.version_info[:2] == (3, 12)
+def blocks(blob):
+    assert blob[:4] == importlib.util.MAGIC_NUMBER
+    root = marshal.loads(blob[16:])
+    result = {}
+    def visit(path, code):
+        result[path] = code
+        seen = Counter()
+        for child in code.co_consts:
+            if isinstance(child, types.CodeType):
+                name = child.co_qualname
+                visit(path + ((name, seen[name]),), child)
+                seen[name] += 1
+    visit((), root)
+    return result
+
+stats = Counter()
+hits = []
+stable_trees = []
+for module in changed:
+    left, right = blocks(old[module]), blocks(new[module])
+    instruction_change = left.keys() != right.keys()
+    for key in left.keys() & right.keys():
+        a, b = left[key], right[key]
+        if a.co_code != b.co_code:
+            instruction_change = True
+            continue
+        stats["same instructions"] += 1
+        if a.co_names != b.co_names:
+            stats["different names"] += 1
+        indexes = {i.arg for i in dis.get_instructions(a) if i.opname == "LOAD_CONST"}
+        for idx in sorted(indexes):
+            x,y = a.co_consts[idx], b.co_consts[idx]
+            if type(x) is type(y) and isinstance(x,(str,bytes)) and x != y:
+                hits.append((module, key, idx, x, y))
+    if not instruction_change:
+        stable_trees.append(module)
+    stats["changed instruction tree"] += instruction_change
+print(stats, len(hits), len({(m,k) for m,k,*_ in hits}),len({m for m,*_ in hits}))
+print(stable_trees, sorted(set(stable_trees) & {m for m,*_ in hits}))
+assert stats == {"same instructions": 3845, "different names": 3, "changed instruction tree": 44}
+assert (len(hits), len({(m,k) for m,k,*_ in hits}), len({m for m,*_ in hits})) == (13, 6, 4)
+assert set(stable_trees) & {m for m,*_ in hits} == {"pydoc.pyc", "pydoc_data/topics.pyc", "unittest/mock.pyc"}
+assert any(m == "asyncio/unix_events.pyc" and k[-1][0] == "ThreadedChildWatcher.add_child_handler"
+           and (x, y) == ("waitpid-", "asyncio-waitpid-") for m,k,_,x,y in hits)
+```
