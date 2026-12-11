@@ -69,7 +69,7 @@ def overloads(path, name, match_declaration=False, include_conditions=False, sho
 
 
 def locate(before, after, name, ordinal, match_declaration=False, include_conditions=False, show_source=False,
-           expected_sha256=(None, None)):
+           expected_sha256=(None, None), show_return_changes=False):
     if not all(part.isidentifier() for part in name.split(".")):
         raise ValueError("Expected a dot-separated function or class method name")
     old = overloads(before, name, match_declaration, include_conditions, show_source, expected_sha256[0])
@@ -83,7 +83,15 @@ def locate(before, after, name, ordinal, match_declaration=False, include_condit
     matches = [{"ordinal": i, **current_evidence}
                for i, (current_key, current_evidence, guards) in enumerate(current, 1)
                if current_key == key and guards == conditions]
-    return {"name": name, "before": citation, "matches": matches}
+    result = {"name": name, "before": citation, "matches": matches}
+    if show_return_changes:
+        result["returnChanges"] = [
+            {"ordinal": i, **current_evidence}
+            for i, (candidate, current_evidence, guards) in enumerate(current, 1)
+            if guards == conditions and candidate[0] == key[0] and candidate[1] != key[1]
+            and candidate[2:] == key[2:]
+        ]
+    return result
 
 
 def main():
@@ -98,12 +106,14 @@ def main():
                         help="count overloads across if/else branches in source order and require the same guards")
     parser.add_argument("--show-source", action="store_true",
                         help="include the original physical lines from the first decorator through the body")
+    parser.add_argument("--show-return-changes", action="store_true",
+                        help="also list candidates differing only in return annotation under the selected matching rules")
     parser.add_argument("--expect-sha256", nargs=2, metavar=("BEFORE_SHA", "AFTER_SHA"), default=(None, None),
                         help="require the SHA-256 of the raw bytes of each stub before parsing")
     args = parser.parse_args()
     try:
         result = locate(args.before, args.after, args.name, args.ordinal, args.match_declaration,
-                        args.include_conditions, args.show_source, args.expect_sha256)
+                        args.include_conditions, args.show_source, args.expect_sha256, args.show_return_changes)
     except (OSError, ValueError, SyntaxError) as error:
         parser.error(str(error))
     print(json.dumps(result))

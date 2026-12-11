@@ -55397,6 +55397,21 @@ assert sum(map(len, new.values())) == 2312
 assert status == {"same": 2197, "moved": 3, "absent": 55}
 ```
 
+The locator can also list declarations that preserve the parameters and enclosing conditions but change the return annotation. Pass `--include-conditions --show-return-changes --show-source` to inspect their excerpts under `returnChanges`. The exit status still depends on the number of exact matches. In this upgrade **zero of the 55 unmatched citations** had such a candidate. A coordinator could skip this follow-up for this particular queue.
+
+```python
+lead_counts = Counter()
+for name, signatures in old.items():
+    candidates = new.get(name, [])
+    for ordinal, (params, returns, guards) in enumerate(signatures, 1):
+        if (params, returns, guards) in candidates:
+            continue
+        hits = [i for i, (p, r, g) in enumerate(candidates, 1)
+                if p == params and g == guards and r != returns]
+        lead_counts[len(hits)] += 1
+assert lead_counts == {0: 55}
+```
+
 #### Is the target Python version enough to select overload citations?
 
 At Python 3.12, **73 definition locations** change branch eligibility across Windows, macOS and Linux in the pinned mypy standard-library stubs. The count rises to **86** at Python 3.13. For example, the Windows and Linux selections differ on `_ctypes.pyi` line 181, an overload of `CFuncPtr.__new__`. A worker given only the Python version cannot settle every branch-sensitive citation.

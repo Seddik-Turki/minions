@@ -8,6 +8,30 @@ import unittest
 
 
 class OverloadLookupTest(unittest.TestCase):
+    def test_return_change_is_a_review_lead_and_respects_matching_mode(self):
+        tool = Path(__file__).with_name("locate-stub-overload.py")
+        old_decl = "@overload\ndef f(x: int) -> str: ...\n"
+        changed = old_decl.replace("-> str", "-> bytes")
+        with TemporaryDirectory() as directory:
+            old, new = (Path(directory) / f for f in ("old.pyi", "new.pyi"))
+            old.write_text(old_decl)
+            new.write_text(changed + "@extra\n" + changed + changed.replace("x: int", "x: bool")
+                           + "if enabled:\n" + "".join("    " + s for s in changed.splitlines(True)))
+            cmd = [sys.executable, str(tool), str(old), str(new), "f", "1", "--include-conditions",
+                   "--show-return-changes", "--show-source"]
+            for flags, ordinals in [([], [1, 2]), (["--match-declaration"], [1])]:
+                run = subprocess.run(cmd + flags, capture_output=True)
+                self.assertEqual(run.returncode, 3, run.stderr)
+                result = json.loads(run.stdout)
+                self.assertEqual(result["matches"], [])
+                self.assertEqual([r["ordinal"] for r in result["returnChanges"]], ordinals)
+                self.assertIn("-> bytes", result["returnChanges"][0]["source"])
+            with new.open("a") as stream:
+                stream.write(old_decl)
+            result = json.loads(subprocess.check_output(cmd))
+            self.assertEqual([r["ordinal"] for r in result["matches"]], [5])
+            self.assertEqual([r["ordinal"] for r in result["returnChanges"]], [1, 2])
+
     def test_snapshot_pins_reject_stale_files_before_returning_matches(self):
         tool = Path(__file__).with_name("locate-stub-overload.py")
         with TemporaryDirectory() as directory:
