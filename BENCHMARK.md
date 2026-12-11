@@ -93214,3 +93214,62 @@ printed = dict(verified["verifiedFromImages"]["influence"])
 assert printed["China"] == 17 and 100 - sum(china[1:]) == 19
 print(counts, printed["China"])
 ```
+
+#### When a chart table has one missing cell, what can a visual reviewer recover?
+
+We visually checked eight flagged cells on six additional images from the preceding 64-chart scan. All eight had printed numbers. Seven residual estimates fell between 0 and 100, and just one matched the printed cell. This is a selected audit of six images. The recovery rate for the other flagged cells remains unknown.
+
+| Chart | Row and series | Residual | Printed |
+| --- | --- | ---: | ---: |
+| 5967 | Lebanon, More | 5 | 4 |
+| 5967 | Syrian, About the same | 10 | 11 |
+| 4178 | Black, 10–30 minutes | 10 | 18 |
+| 4178 | White, 10–30 minutes | 5 | 13 |
+| 10099 | July 2015, DK | 22 | 22 |
+| 9001 | Younger than 18, Central American | 16 | 8 |
+| 8507 | Worried, Not at all | 9 | 8 |
+| 1304 | Total, Not at all likely | −89 | 8 |
+
+For chart 4178, a worker repairing only the missing cell would leave a second problem. The image shows four response categories. The CSV has five numeric columns, including an extra `<10 minutes.1` column that holds the printed 10–30 minute values for both audited rows. Verify the column mapping before applying a one-cell patch. Chart 1304 has two NET columns alongside their component categories, so summing across the entire row double-counts responses. A worker can check the visible categories and report that structure before the coordinator performs arithmetic.
+
+This replay pins the visually inspected PNG bytes and checks each missing location and residual against its source CSV. Rerunning it verifies the recorded observations against the same image identities; the printed values are manual transcriptions.
+
+```python
+import csv, hashlib, io
+from decimal import Decimal
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/")
+digests = {
+    "1304": "b1ad6ea0dbdf21c360a22b2e8ce12171f233d73166f8f78ecac56a63fa36807b",
+    "4178": "fc372cae864ac8fc2a03e15e6b8d707640600b3fec8c497b690d4fbdf10126c3",
+    "5967": "1da11eee99dde36455fb7a3217a079ed15e333b45728e21718aca5dec07396df",
+    "8507": "325d4557f7e8fe6a364be9992785c6d335c95d9682df725a515fc42a3f272285",
+    "9001": "8209bf196417220929058a6ecc29089f7113b3ba6c52d232f9a85a299c544f6e",
+    "10099": "a0b4f2c65b74db789bbdb4c9b8057751a2755c4cee9eafdee2a8da491f576cd3"
+}
+# Values in the last column were transcribed from the displayed PNGs.
+audit = [
+    ("5967","Lebanon","More",4), ("5967","Syrian","Aboutthe same",11),
+    ("4178","Black","10-30 mins",18), ("4178","White","10-30 mins",13),
+    ("10099","Jul 2015","DK",22), ("9001","Younger than 18","Central American",8),
+    ("8507","Worried","Not at all",8), ("1304","Total","Not at all likely",8),
+]
+residuals = []
+for chart, digest in digests.items():
+    with urlopen(root+"png/"+chart+".png",timeout=45) as response:
+        assert hashlib.sha256(response.read()).hexdigest() == digest
+    with urlopen(root+"tables/"+chart+".csv",timeout=45) as response:
+        records = list(csv.reader(io.StringIO(response.read().decode("utf-8-sig"),newline="")))
+    for image, entity, field, printed in audit:
+        if image != chart:
+            continue
+        row, = [r for r in records[1:] if r[0] == entity]
+        col = records[0].index(field)
+        assert row[col].strip().lower() in ("","nan")
+        residual = 100 - sum(Decimal(v) for i,v in enumerate(row) if i and i != col)
+        residuals.append((residual, printed))
+assert len(residuals) == 8 and sum(0 <= r <= 100 for r,_ in residuals) == 7
+assert [(r,p) for r,p in residuals if r == p] == [(22,22)]
+```
