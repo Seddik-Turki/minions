@@ -83653,3 +83653,34 @@ costs = json.loads(subprocess.check_output(["node","-e",js], input=json.dumps(me
 print(costs, list(map(sum, costs)))
 assert list(map(sum, costs)) == [14974, 9140, 6716, 6603, 8471, 12641, 13253]
 ```
+
+#### Does compression change the best tested manual digest group size?
+
+The Python 3.12.1 target has 321 distinct sequence digests across 515 shared pages. All 195 pages without a main-content example have the same digest. Compressing the concatenated raw digests with zlib level 9 before Base64 encoding reduces the one-reply baseline from 14,974 to 9,708 tokens.
+
+With the same compression applied independently to both digest replies, eight pages per group still gives the lowest cost among the six tested widths. The exchange costs 5,694 tokens, including its plain JSON follow-up request. Against the compressed one-reply baseline this saves 4,014 tokens (41.3%) at the cost of a round trip. For widths 2, 4, 8, 16, 32 and 64 the respective totals are 7,806, 5,950, 5,694, 6,599, 9,075 and 9,200. These are serialized message-body costs on the two pinned archives, with the compression format agreed in advance. They exclude any model instructions or codec negotiation.
+
+Continue the preceding digest-exchange replay. Exact compressed output was measured with zlib 1.3.2 and js-tiktoken 1.0.21 o200k_base.
+
+```python
+import zlib
+empty = page_hash([])
+compressed = []
+for exchange in messages:
+    packets = []
+    for i, packet in enumerate(exchange):
+        if i == 1:
+            packets.append(packet)  # group-index request stays plain JSON
+            continue
+        raw = b"".join(unpack(packet))
+        payload = zlib.compress(raw, level=9)
+        encoded = body(base64.b64encode(payload).decode("ascii"))
+        assert zlib.decompress(base64.b64decode(json.loads(encoded))) == raw
+        packets.append(encoded)
+    compressed.append(packets)
+packed_costs = json.loads(subprocess.check_output(["node", "-e", js], input=json.dumps(compressed).encode()))
+print(zlib.ZLIB_RUNTIME_VERSION, len(set(target)), target.count(empty), list(map(sum, packed_costs)))
+assert (len(set(target)), target.count(empty)) == (321, 195)
+if zlib.ZLIB_RUNTIME_VERSION == "1.3.2":
+    assert list(map(sum, packed_costs)) == [9708, 7806, 5950, 5694, 6599, 9075, 9200]
+```
