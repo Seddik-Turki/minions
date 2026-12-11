@@ -93798,3 +93798,49 @@ for workers in (2, 3, 4, 8, 16):
     assert first == {2: 682, 3: 555, 4: 515, 8: 471, 16: 453}[workers]
     print(workers, first, peak, round(100*float(detection_after_loss(n, errors, first-1, workers)), 4))
 ```
+
+#### Does a four-worker audit still meet its target if workers share a provider?
+
+Keep the same 2,500 answers and 25 fixed errors. Shuffle question IDs uniformly before dispatch. Suppose three of four workers run on provider A and one on B. At 515 questions split evenly across workers, the chance of retaining a visible error after **any one provider** disappears is only **72.14%**. To reach 95% with this allocation takes 1,128 checks. Splitting the work evenly across the two providers first needs only 682 checks, but the single worker on B must take 341 instead of 282. This is a tradeoff between total checks and the busiest worker's load.
+
+| Workers per provider | Detection at 515 checks balanced by worker | Minimum checks balanced by worker (peak worker) | Minimum checks balanced by provider (peak worker) |
+|---|---:|---:|---:|
+| 1+1+1+1 | 95.02% | 515 (129) | 515 (129) |
+| 2+1+1 | 91.12% | 607 (152) | 555 (185) |
+| 2+2 | 87.28% | 682 (171) | 682 (171) |
+| 3+1 | 72.14% | 1,128 (282) | 682 (341) |
+| 4 | 0% | Unattainable | Unattainable |
+
+Early groups in the displayed order receive remainder items when a split is uneven. The worker-first column deals to consecutive worker slots in that order. The provider-first column deals to providers, then divides each provider's share among its workers. The probability depends on the number of checked items at each provider. For a fixed total and provider count, moving a question from a larger share to a smaller one until they differ by at most one minimizes missed placements: the increase in C(u+s,e) from adding a slot to share s is C(u+s,e−1), which grows with s. Here u is the unsampled count and e the number of errors. The calculation assumes accurate reviews on surviving providers and one provider loss. It measures no live throughput or endpoint availability.
+
+```python
+from fractions import Fraction
+from math import comb
+
+def split(total, parts):
+    q, r = divmod(total, parts)
+    return [q + (i < r) for i in range(parts)]
+
+def shares(draws, layout, by_provider):
+    if by_provider:
+        return [split(total, slots) for total, slots in zip(split(draws, len(layout)), layout)]
+    workers = iter(split(draws, sum(layout)))
+    return [[next(workers) for _ in range(slots)] for slots in layout]
+
+def coverage(n, errors, groups):
+    sizes = [sum(group) for group in groups]
+    outside = n - sum(sizes)
+    zero = comb(outside, errors)
+    missed = zero + sum(comb(outside + size, errors) - zero for size in sizes)
+    return 1 - Fraction(missed, comb(n, errors))
+
+for layout in [(1,1,1,1), (2,1,1), (2,2), (3,1), (4,)]:
+    row = []
+    for by_provider in (False, True):
+        k = next((d for d in range(2501)
+                  if coverage(2500, 25, shares(d, layout, by_provider)) >= Fraction(95,100)), None)
+        peak = max(map(max, shares(k, layout, by_provider))) if k is not None else None
+        row.append((k, peak))
+    at515 = coverage(2500, 25, shares(515, layout, False))
+    print(layout, round(float(100 * at515), 2), row)
+```
