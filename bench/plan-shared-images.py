@@ -35,7 +35,7 @@ def pack_single_image_questions(paper, questions, limit, cap):
     return packets
 
 
-def plan(rows, limit, max_questions=None, *, minimize_attachments=False):
+def plan(rows, limit, max_questions=None, *, minimize_attachments=False, disputes=None):
     if max_questions is not None and (type(max_questions) is not int or max_questions < 1):
         raise ValueError("Question limit must be a positive integer")
     if type(limit) is not int or limit < 1:
@@ -55,6 +55,21 @@ def plan(rows, limit, max_questions=None, *, minimize_attachments=False):
         if question in questions:
             raise ValueError(f"Repeated question in {paper}: {question}")
         questions[question] = list(dict.fromkeys(images))
+
+    if disputes is not None:
+        if not isinstance(disputes, list):
+            raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
+        touched = defaultdict(set)
+        for pair in disputes:
+            if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(k, str) for k in pair):
+                raise ValueError("Expected a disputed [paper ID, question ID] pair")
+            paper, question = pair
+            if question not in papers.get(paper, {}):
+                raise ValueError(f"Unknown disputed question: {paper}/{question}")
+            touched[paper].update(papers[paper][question])
+        papers = {p: {q: images for q, images in questions.items()
+                      if not touched[p].isdisjoint(images)}
+                  for p, questions in papers.items() if p in touched}
 
     packets = []
     for paper, questions in papers.items():
@@ -290,6 +305,8 @@ if __name__ == "__main__":
     mode.add_argument("--packet-sha256", metavar="HEX", help="Export the matching packet as compact JSON with LF")
     mode.add_argument("--changed-since", type=Path, metavar="PREVIOUS_ROSTER",
                       help="List changed current packet digests and paper-local filenames new to the roster")
+    mode.add_argument("--review-disputes", type=Path, metavar="DISPUTES_JSON",
+                      help="pack all questions sharing a paper-local image with a disputed question")
     args = parser.parse_args()
     if args.minimize_attachments and args.max_lost_questions is not None:
         parser.error("--minimize-attachments is incompatible with replicated dispatch planning")
@@ -319,7 +336,13 @@ if __name__ == "__main__":
             else:
                 packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions, args.workers)
         else:
-            packets = plan(rows, args.max_images, args.max_questions, minimize_attachments=args.minimize_attachments)
+            disputes = None
+            if args.review_disputes is not None:
+                disputes = json.loads(args.review_disputes.read_text(encoding="utf-8-sig"))
+                if disputes is None:
+                    raise ValueError("Expected an array of disputed [paper ID, question ID] pairs")
+            packets = plan(rows, args.max_images, args.max_questions,
+                           minimize_attachments=args.minimize_attachments, disputes=disputes)
         if args.changed_since is not None:
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images

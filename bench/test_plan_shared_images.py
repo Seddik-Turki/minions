@@ -7,6 +7,17 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_disputes_expand_one_image_hop_within_the_paper(self):
+        rows = [["p", "a", ["x"]], ["p", "b", ["x", "y"]], ["p", "c", ["y"]],
+                ["other", "a", ["x"]]]
+        packets = plan(rows, 1, 1, disputes=[["p", "a"], ["p", "a"]])
+        actual = [(part["paper"], q, part["images"][slot]) for part in packets
+                  for q, slots in part["questions"] for slot in slots]
+        self.assertCountEqual(actual, [("p", "a", "x"), ("p", "b", "x"), ("p", "b", "y")])
+        self.assertEqual(plan(rows, 1, disputes=[]), [])
+        with self.assertRaisesRegex(ValueError, "Unknown disputed question"):
+            plan(rows, 1, disputes=[["other", "b"]])
+
     def test_minimum_attachments_keeps_paper_local_question_slots(self):
         rows = [[p, f"{image}/{i}", [image, image]] for p in ("a", "b")
                 for image, count in zip("xyz", (9, 3, 2)) for i in range(count)]

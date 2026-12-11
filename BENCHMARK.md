@@ -93630,6 +93630,8 @@ for ignore_percent in (False, True):
 
 #### How much review work can 25 disputed ChartQA answers create?
 
+To build the queue from actual disagreements, run `python bench/plan-shared-images.py ROSTER.json --review-disputes DISPUTES.json --max-images 1`. Give each disputed question as a `[paper ID, question ID]` pair. The planner selects every question sharing an image with an original dispute in the same paper and retains all images needed for those questions. A question added for review does not trigger another round of expansion. Repeated dispute IDs are safe to resend, and an empty list produces an empty queue.
+
 A coordinator that reopens every question on a disputed chart can size its review queue before asking another worker. Across the combined human and augmented test splits, 2,500 question rows refer to 1,509 chart filenames. With exactly 25 distinct disputed rows, the coordinator could reopen **25 to 107 questions** and need **5 to 25 charts**. The extrema describe each column separately. Packing disputes into five five-question charts attains both lower bounds here. Spreading one dispute onto each of the 25 largest charts attains both upper bounds.
 
 | Distinct disputed rows | Charts reopened, min–max | Questions reopened, min–max | Expected questions under uniform sampling |
