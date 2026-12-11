@@ -43,16 +43,38 @@ def cell_review_queue(path):
     return dict(table=path.name, header=header, widthIssues=width_issues, cells=cells)
 
 
+def read_entity_row(path, entity):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = (row for row in csv.reader(stream, strict=True) if row)
+        header = next(rows, [])
+        check(len(header) >= 2, "Expected an entity column and at least one series")
+        match = None
+        for index, row in enumerate(rows, 1):
+            if row[0] != entity:
+                continue
+            check(match is None, f"Multiple rows for entity {entity!r}")
+            check(len(row) == len(header), f"Unexpected column count on data row {index}")
+            match = dict(table=path.name, dataRow=index, header=header, values=row)
+        check(match is not None, f"No row for entity {entity!r}")
+        return match
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 scope = parser.add_mutually_exclusive_group()
 scope.add_argument("--all-cells", action="store_true", help="Inspect every human-test CSV.")
 scope.add_argument("--sample-cells", action="store_true", help="Inspect every tenth human-test chart by CSV filename.")
 scope.add_argument("--cell-review-queue", type=Path, metavar="TABLE.csv",
                    help="List missing series cells and row width issues in one local CSV, without network access.")
+scope.add_argument("--read-row", nargs=2, metavar=("TABLE.csv", "ENTITY"),
+                   help="Return the unique exact entity row with ordered headers and original cell strings, offline.")
 args = parser.parse_args()
-if args.cell_review_queue is not None:
+if args.cell_review_queue is not None or args.read_row:
     try:
-        report = cell_review_queue(args.cell_review_queue)
+        if args.read_row:
+            filename, entity = args.read_row
+            report = read_entity_row(Path(filename), entity)
+        else:
+            report = cell_review_queue(args.cell_review_queue)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, separators=(",", ":")))
