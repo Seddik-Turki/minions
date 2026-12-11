@@ -84898,3 +84898,71 @@ for with_paths in (False, True):
 print("identities",len(groups),"locations",sum(map(len,groups.values())))
 assert (len(groups), sum(map(len,groups.values())), totals) == (196, 418, [209, 212])
 ```
+
+#### In what order should a worker read wheel notices with a limited local cache?
+
+A coordinator already has the current wheel's path-to-digest inventory. It needs each distinct notice body once per release and can choose the read order. Across 27 successive pip wheels this gives 140 reads of 43 distinct bodies. The baseline visits hashes in lexical order. The second policy uses the same order within two groups, reading everything already cached at release start before fetching misses. This lets the worker use a cached body before another fetch can evict it. Both policies start empty, keep a byte-limited least-recently-used cache between releases, and bypass bodies larger than the entire cache.
+
+| Cache capacity | Lexical order, fetches | Body bytes fetched | Cached first, fetches | Body bytes fetched |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 140 | 491,933 | 140 | 491,933 |
+| 8 KiB | 122 | 472,271 | 92 | 443,047 |
+| 16 KiB | 125 | 475,550 | 104 | 434,776 |
+| 32 KiB | 122 | 472,271 | 88 | 390,875 |
+| 64 KiB | 114 | 450,946 | 48 | 267,569 |
+| 128 KiB | 43 | 225,844 | 43 | 225,844 |
+
+At 64 KiB, changing only the read order eliminates 66 fetches and 183,377 body bytes. At 128 KiB both policies fetch each distinct body exactly once. The 8 and 16 KiB rows also show why sizing by fetch count alone can mislead. With cached bodies first, the larger cache fetches twelve more bodies but transfers 8,271 fewer bytes. These counts cover raw notice contents. Inventory transfer, reply framing, cache metadata, and model usage are outside the measurement.
+
+To replay from the repository root, set `PIP_WHEEL_DIR` to the directory containing the pinned wheels.
+
+```python
+from collections import OrderedDict
+from pathlib import Path
+import hashlib, os, runpy
+
+s = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+releases = []
+seen = set()
+cold = 0
+for name in sorted(s["PUBLISHED"], key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    pin = s["PUBLISHED"][name]
+    wheel = root / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    row, = s["compare_license_files"]([wheel])
+    sizes = {m["sha256"]: m["bytes"] for m in row["members"]}
+    releases.append(sizes)
+    cold += sum(size for key, size in sizes.items() if key not in seen)
+    seen.update(sizes)
+
+def replay(cap, cached_first):
+    cache = OrderedDict()
+    misses = loaded = used = 0
+    for sizes in releases:
+        keys = sorted(sizes)
+        if cached_first:
+            keys.sort(key=lambda key: key not in cache)
+        for key in keys:
+            if key in cache:
+                cache.move_to_end(key)
+                continue
+            size = sizes[key]
+            loaded += size
+            misses += 1
+            if size > cap:
+                continue
+            while used + size > cap:
+                used -= cache.popitem(last=False)[1]
+            cache[key] = size
+            used += size
+    return misses, loaded
+
+print(len(releases), sum(map(len, releases)), len(seen), cold)
+for cap in (0, 8192, 16384, 32768, 65536, 131072):
+    print(cap, replay(cap, False), replay(cap, True))
+assert (len(releases), sum(map(len, releases)), len(seen), cold) == (27, 140, 43, 225844)
+assert replay(65536, False) == (114, 450946)
+assert replay(65536, True) == (48, 267569)
+assert replay(131072, True) == (43, cold)
+```
