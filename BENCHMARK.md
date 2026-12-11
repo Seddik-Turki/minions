@@ -100527,3 +100527,57 @@ for cap in (2048, 4096, 8192):
 ```
 
 Add `--question-sha256` to a byte- or token-limited review split plan to get a `questionSha256` mapping in each group. Each value hashes the exact single-question export including the paper ID and final LF. To verify a saved assignment, export with `--review-question ID --expected-packet-sha256 HEX`. For paper `2003.07459`, the 4,096-byte plan uses two groups and the 8,192-byte plan uses one. Both plans give the same seven single-question digests. Include the review instructions and grading criteria in the coordinator's result-cache key when they can change.
+
+### Does question-level reuse still save bytes when a remote coordinator needs the plan?
+
+With the 4,096-byte cap and one refresh, sending every question digest up front cost **197,071 bytes** for plans and retry bodies. Whole-packet reuse cost **141,417 bytes**. The extra plan traffic outweighed the smaller retry bodies. A two-stage simulation used **121,063 bytes**: first send packet digests, then ask for question digests only for the 18 changed packets. All three policies cover the same papers and revision as the preceding replay.
+
+| Refresh policy | New plans | Follow-up requests | Follow-up replies | Retry bodies | Total bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Packet digests | 92,758 | 0 | 0 | 48,659 | 141,417 |
+| Question digests | 178,118 | 0 | 0 | 18,953 | 197,071 |
+| Packet digests, then question digests on demand | 92,758 | 1,494 | 7,858 | 18,953 | 121,063 |
+
+This models a receiver that already holds the old inputs or their digests and separately reusable answers. The sender retains the new plans during the refresh. A follow-up sends a paper ID and a packet digest, and receives that group's question-ID-to-digest mapping. Each request and reply is a separate JSON message. This last exchange is simulated; the planner supplies its fields. Counts use UTF-8 with a final LF, one plan per eligible paper, and omit transport framing, the initial cache build, worker output, and latency. Reusing each answer assumes the review instructions stayed fixed.
+
+Continue the two preceding replays. The check reconstructs the retry queue using only the changed groups' question digests and compares it to a direct comparison of every decoded row.
+
+```python
+def wire(value):
+    return len((json.dumps(value) + "\n").encode("utf-8"))
+
+traffic = Counter()
+cap = 4096
+for pid, paper in papers.items():
+    other = {**paper, "qas": [{**q, "answers": q["answers"][::-1]} for q in paper["qas"]]}
+    old, new = (packets(pid, p, cap) for p in (paper, other))
+    if old is None or new is None:
+        continue
+    rows = survey["corroborated_review_rows"](pid, other)
+    groups = survey["plan_review_splits"](pid, rows, cap, include_digest=True, include_question_digests=True)
+    coarse = [{k: v for k, v in g.items() if k != "questionSha256"} for g in groups]
+    fine = [{k: v for k, v in g.items() if k != "packetSha256"} for g in groups]
+    traffic["packet plans"] += wire(coarse)
+    traffic["question plans"] += wire(fine)
+    old_rows = unpack(old)
+    changed_ids = set()
+    for g in groups:
+        ids = tuple(g["questionIds"])
+        if old.get(ids) == new[ids]:
+            continue
+        traffic["changed packets"] += 1
+        traffic["followup requests"] += wire([pid, g["packetSha256"]])
+        traffic["followup replies"] += wire(g["questionSha256"])
+        for q, digest in g["questionSha256"].items():
+            saved = survey["encode_review_rows"](pid, [old_rows[q]])
+            if sha256(saved).hexdigest() != digest:
+                changed_ids.add(q)
+    dirty = [r for r in rows if r[0] in changed_ids]
+    assert dirty == [r for r in rows if old_rows[r[0]] != r]
+    traffic["question bodies"] += sum(g["bytes"] for g in survey["plan_review_splits"](pid, dirty, cap))
+    traffic["packet bodies"] += sum(len(b) for ids, b in new.items() if old.get(ids) != b)
+print(traffic)
+assert traffic == {"packet plans": 92758, "question plans": 178118, "changed packets": 18,
+                   "followup requests": 1494, "followup replies": 7858,
+                   "question bodies": 18953, "packet bodies": 48659}
+```
