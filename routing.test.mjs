@@ -5,7 +5,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
-import {discoverOpenRouter} from './discovery.mjs';
+import {discoverKilo,discoverOpenRouter} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');
@@ -19,6 +19,21 @@ process.env.SIDEKICK_OVH_ANONYMOUS='0';
 process.env.SIDEKICK_OPENCODE_CLI='0';
 // Use a fresh module instance so it picks up this fixture's memory path.
 const {delegate,catalog}=await import('./worker.mjs?fixture=direct');
+test('Kilo discovery checks explicit prices, tools and optional image input before listing an ID',async t=>{
+  const row={id:'org/text:free',pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  const image={...row,id:'org/image:free',architecture:{input_modalities:['image','text']}};
+  const data=[row,image,image,{...row,id:'org/text'},{...row,id:'org/base:free',supported_parameters:[]},
+    {...row,id:'org/unknown:free',pricing:{prompt:'0'}},{...row,id:'org/fee:free',pricing:{...row.pricing,request:'0.1'}},
+    {...row,id:'org/conflict:free'},{...row,id:'org/conflict:free',pricing:{...row.pricing,completion:'1'}}];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(url,'https://ai-gateway.kilo.ai/api/v1/models');
+    assert.equal(options.redirect,'error');
+    return Response.json({data});
+  });
+  assert.deepEqual((await discoverKilo()).models,['org/image:free','org/text:free']);
+  assert.deepEqual((await discoverKilo(true)).models,['org/image:free']);
+});
+
 test('catalog models support explicit assignment and opt-in automatic selection',async t=>{
   const previousMemory=process.env.SIDEKICK_MEMORY;
   process.env.SIDEKICK_MEMORY=path.join(root,'candidate-memory');

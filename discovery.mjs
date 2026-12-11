@@ -55,6 +55,25 @@ export function searchProviderCatalog(query,snapshot) {
   return {namedRoutes,openRouterEndpoints,unverifiedProviders};
 }
 
+export async function discoverKilo(vision=false) {
+  const source='https://ai-gateway.kilo.ai/api/v1/models';
+  const inventory=await metadata(source);
+  if(!Array.isArray(inventory)) throw Error('Expected a Kilo model catalog');
+  const models=new Set();
+  const excluded=new Set();
+  for(const model of inventory) {
+    if(!plainObject(model) || typeof model.id!=='string' || !openRouterFreeModelId.test(model.id)) continue;
+    if(!supportsTools(model) || !freeInference(model.pricing) ||
+       Object.entries(model.pricing).some(([key,value])=>key!=='discount' && value==null) ||
+       (vision && !modalityList(model.architecture?.input_modalities).includes('image'))) {
+      excluded.add(model.id);
+      continue;
+    }
+    models.add(model.id);
+  }
+  return {provider:'kilo',source,availability:'unchecked',models:[...models].filter(id=>!excluded.has(id)).sort()};
+}
+
 export async function discoverOpenRouter(onlyModel,signal,vision=false) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');

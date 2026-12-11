@@ -939,6 +939,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
+  discover kilo [--vision]                                List advertised free tool-capable Kilo models
   discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
   review-answer ID TURN accepted|incorrect [--workspace DIR]  Record an independently verified worker result
@@ -1744,6 +1745,16 @@ else switch (command) {
     break;
   }
   case 'discover': {
+    if (rest[0] === 'kilo') {
+      const flags = rest.slice(1);
+      if (flags.some(flag => !['--vision', '--json'].includes(flag)) || new Set(flags).size !== flags.length) {
+        fail('Usage: free-sidekick discover kilo [--vision] [--json]');
+      }
+      const {discoverKilo} = await import('../discovery.mjs');
+      try { console.log(JSON.stringify(await discoverKilo(flags.includes('--vision')), null, 2)); }
+      catch (error) { console.error('Kilo discovery failed: ' + error.message); process.exitCode = 1; }
+      break;
+    }
     if ('json' in options && options.json !== true) fail('--json takes no value');
     if (options._.length !== 1 || options._[0] !== 'openrouter') fail('Usage: free-sidekick discover openrouter');
     const {discoverOpenRouter, assessOpenRouterBudget} = await import('../discovery.mjs');
