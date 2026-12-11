@@ -100938,3 +100938,56 @@ for key, truth in sorted(daily.items()):
 print(cases)
 assert cases == {("missing", True): 35, ("scheduled", False): 32, ("scheduled", True): 3}
 ```
+
+## Which monthly totals let a coordinator recover daily counts?
+
+A coordinator who already has the 359 rolling totals can use six calendar-month totals in place of the six daily counts. January, March, April, May, July and August recovered all 365 dates in each of the 70 NYC flight series. Of the 924 ways to choose six months in 2013, 138 suffice for arbitrary daily counts. The choice depends on the calendar. For example, February 2013 spans exactly four weeks and adds no independent equation.
+
+After subtracting the known daily offsets from the preceding replay, the series repeats every seven days. Each adjusted monthly total gives a difference between two first-week prefix sums after accounting for whole weeks. The month boundaries modulo seven identify the two prefixes. Recovering all seven prefixes from the known zero prefix requires a connected graph, which takes at least six edges. If it is disconnected, shifting all prefix values in a component away from zero by one preserves every reported total and changes some daily counts. Sufficiently large starting counts keep both solutions nonnegative. Particular sparse series can still be unique with fewer reports.
+
+Continue the preceding Python replay with this block.
+
+```python
+from calendar import monthrange
+from itertools import combinations, accumulate
+
+bounds = [0, *accumulate(monthrange(2013, m)[1] for m in range(1, 13))]
+def prefixes(months, weekly_sum, adjusted):
+    # After complete weeks, each monthly remainder is a difference of two prefix sums.
+    edges = defaultdict(list)
+    for m in months:
+        a, b = bounds[m-1:m+1]
+        u, v = a % 7, b % 7
+        difference = adjusted[m] - (b//7 - a//7)*weekly_sum
+        edges[u].append((v, difference))
+        edges[v].append((u, -difference))
+    known = {0: 0}
+    todo = [0]
+    while todo:
+        u = todo.pop()
+        for v, diff in edges[u]:
+            if v in known:
+                assert known[v] == known[u] + diff
+            else:
+                known[v] = known[u] + diff
+                todo.append(v)
+    return known
+
+valid = [months for months in combinations(range(1, 13), 6)
+         if len(prefixes(months, 0, Counter())) == 7]
+print(len(valid), valid[:1], [d%7 for d in bounds])
+assert len(valid) == 138 and valid[0] == (1, 3, 4, 5, 7, 8)
+if valid:
+    months = valid[0]
+    for truth in daily.values():
+        weekly = [sum(truth[i:i+7]) for i in range(359)]
+        delta = [0]*365
+        for i in range(7,365):
+            delta[i] = delta[i-7] + weekly[i-6] - weekly[i-7]
+        adjusted = {m: sum(truth[bounds[m-1]:bounds[m]]) - sum(delta[bounds[m-1]:bounds[m]]) for m in months}
+        prefix = prefixes(months, weekly[0], adjusted)
+        prefix[7] = weekly[0]
+        recovered = [prefix[i%7+1] - prefix[i%7] + delta[i] for i in range(365)]
+        assert recovered == truth
+    print("recovered",len(daily))
+```
