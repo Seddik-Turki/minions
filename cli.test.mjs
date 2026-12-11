@@ -3239,6 +3239,7 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
         const catalog={};
         for(const [id,model,price] of entries) {
           catalog[id]??={id,models:{}};
+          if(id==='lmstudio') catalog[id].api='http://localhost:1234/v1';
           catalog[id].models[model]={id:model,tool_call:true,cost:{input:price,output:price}};
         }
         return Response.json(catalog);
@@ -3249,6 +3250,7 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
     const report=JSON.parse(execFileSync(process.execPath,[bin,'providers','refresh'],options));
     const counts={free_variant:1,local_runtime:1,paid_subscription:1,unverified:1};
     assert.deepEqual(report.byAccess,counts);
+    assert.equal(report.loopbackApiCandidates,1);
     assert.equal(report.added.find(m=>m.provider==='opencode-go').accessSource,'https://opencode.ai/docs/console/go/');
     const old=JSON.parse(await readFile(report.file,'utf8'));
     for(const m of old.models) {delete m.access;delete m.accessSource;}
@@ -3257,6 +3259,9 @@ test('CLI and MCP separate paid subscriptions from free variants, including in o
     const rpc=JSON.parse(execFileSync(process.execPath,[bin,'serve','--workspace',home],{...options,input:JSON.stringify(request)+'\n'}));
     const summary=JSON.parse(rpc.result.contents[0].text);
     assert.deepEqual(summary.byAccess,counts);
+    assert.equal(summary.providers.find(p=>p.provider==='lmstudio').loopbackApiCandidates,1);
+    const local=JSON.parse(execFileSync(process.execPath,[bin,'providers','inspect','lmstudio','--offline'],options));
+    assert.equal(local.catalog.models.find(m=>m.model==='local').loopbackApi,true);
     assert.deepEqual(summary.providers.find(p=>p.provider==='opencode').byAccess,{unverified:1});
     assert.deepEqual(summary.providers.find(p=>p.provider==='opencode-go').byAccess,{paid_subscription:1});
 

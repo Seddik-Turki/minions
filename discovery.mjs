@@ -381,6 +381,7 @@ export async function providerSummary({vision=false}={}) {
     if(matchingRoutes.length) p.namedRouteMatches++;
     if(vision && matchingRoutes.some(r=>r.capabilities?.includes('vision'))) p.namedVisionRouteMatches++;
     if(vision) p.models.push(m.model);
+    if(m.loopbackApi === true) p.loopbackApiCandidates=(p.loopbackApiCandidates??0)+1;
     p.candidates++;
     p.byAccess[m.access]=(p.byAccess[m.access]??0)+1;
   }
@@ -714,6 +715,7 @@ export async function providerDossier(id,{offline=false}={}) {
     docs:rows.find(m=>m.docs)?.docs??null,
     byAccess:rows.length?accessCounts(rows):null,
     models:rows.slice(0,dossierModelLimit).map(m=>({model:m.model,access:m.access,accessSource:m.accessSource,
+      ...(m.loopbackApi === true ? {loopbackApi:true} : {}),
       contextLength:m.contextLength??null,inputModalities:m.inputModalities??[],hasRoute:routeFor.has(m.model),...selection(m)})),
     omittedModels:Math.max(0,rows.length-dossierModelLimit)
   }:{available:false,reason:offline?'No saved catalog snapshot; offline, so no request was made.':'Public catalog unavailable: '+catalogError};
