@@ -83958,3 +83958,44 @@ nested = json.loads(r'[{"scope":{"x":1,"\u0078":2}}]', object_pairs_hook=Pairs)
 assert list(repeats(nested)) == [(2, "x", 2)]
 assert list(repeats(json.loads('[{"x":1},{"x":2}]', object_pairs_hook=Pairs))) == []
 ```
+
+#### How much of the npm manual is written as JSON properties without braces?
+
+The standalone JSON check covers 108 blocks in each release. An additional 11 blocks per release begin with a quoted key and become complete objects when enclosed in braces. Each contains exactly one top-level property. This brings the two checks together to 119 of 426 blocks in npm 11.0.0 and 119 of 427 in 11.1.0. None of the fragments has repeated keys, even in nested objects.
+
+Two of those 11 locations changed during the upgrade. Both are copies of the `homepage` example in the configuration reference, whose URL changed from `github.com/owner/project` to `github.com/npm/example` with the same `#readme` fragment. Three of the four previously unparsed edits in each configuration page still need a different review method. The braces are an interpretation aid for a property-list example; retain its original text and page position when citing the finding.
+
+Continue the two preceding npm JSON replays with `Blocks`, `Pairs`, `repeats` and `reject_constant` available. The filter requires a leading JSON quote, so empty or whitespace-only examples cannot qualify as empty objects.
+
+```python
+def fragments(path):
+    found = {}
+    with tarfile.open(path) as t:
+        for member in t:
+            if not (member.isfile() and member.name.startswith("package/docs/output/") and member.name.endswith(".html")):
+                continue
+            reader = Blocks()
+            reader.feed(t.extractfile(member).read().decode())
+            reader.close()
+            for i, text in enumerate(reader.texts, 1):
+                if not text.lstrip(" \t\r\n").startswith('"'):
+                    continue
+                try:
+                    obj = json.loads("{" + text + "}", object_pairs_hook=Pairs, parse_constant=reject_constant)
+                except ValueError:
+                    continue
+                found[member.name, i] = (text, [k for k, _ in obj], list(repeats(obj)))
+    return found
+
+previous, current = map(fragments, sys.argv[1:3])
+assert previous.keys() == current.keys()
+for version in (previous, current):
+    assert len(version) == 11 and len({v[0] for v in version.values()}) == 10
+    assert all(len(keys) == 1 and not duplicates for _, keys, duplicates in version.values())
+    print(Counter(keys[0] for _, keys, _ in version.values()))
+changed_fragments = {p for p in previous if previous[p][0] != current[p][0]}
+assert changed_fragments == {(f"package/docs/output/configuring-npm/{page}.html", 1)
+                             for page in ("package-json", "npm-json")}
+for p in sorted(changed_fragments):
+    print(p, previous[p][0].strip(), current[p][0].strip())
+```
