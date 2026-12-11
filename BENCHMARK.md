@@ -99343,6 +99343,8 @@ assert max(examples) == (1200, "2003.07459", [4038, 3194], [2739, 3293])
 ```
 ### Would a 4 KiB review packet fit a 1,024-token worker allowance?
 
+To enforce the measured limit when exporting, add `--max-packet-tokens 1024` to `--corroborated-review-packet PAPER_ID`. It also applies to selected questions and can be combined with `--max-reply-bytes`. Both caps include the final LF. Token-limited export requires Node with `js-tiktoken` available. An oversized packet produces a diagnostic and empty stdout.
+
 The 4,096-byte planner emitted 411 packets across 382 feasible papers. Every selected packet fit 1,024 `o200k_base` tokens. But the byte cap admitted one oversized candidate: the first two eligible questions on paper `1910.09387` took **3,541 bytes and 1,046 tokens**. A coordinator exporting that particular retry could pass the byte check and still exceed its token allowance.
 
 Across all 2,153 contiguous candidate groups, the byte rule also rejected 27 that actually fit the token limit. Planning with measured tokens admitted **383 of 384 papers** in 407 packets. The remaining paper, `1704.06851`, had one indivisible question costing 1,064 tokens. These totals use the exporter's byte-selected representation for each group. Each body includes its final LF and receives its own tokenizer call. A worker also needs room for any host instructions, tool definitions and reply outside these input bodies.

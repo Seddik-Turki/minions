@@ -2537,8 +2537,8 @@ if __name__ == "__main__":
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
     if args.plan_review_splits is not None and (args.corroborated_review_packet is None or
-            args.plan_review_splits < 1 or args.max_reply_bytes is not None):
-        parser.error("--plan-review-splits requires a positive cap and --corroborated-review-packet without --max-reply-bytes")
+            args.plan_review_splits < 1 or args.max_reply_bytes is not None or args.max_packet_tokens is not None):
+        parser.error("--plan-review-splits requires a positive cap and --corroborated-review-packet without --max-reply-bytes or --max-packet-tokens")
     if args.audit_run_id is not None and (args.agreement_audit_queue is None or not args.audit_run_id.strip()):
         parser.error("--audit-run-id requires --agreement-audit-queue and a nonblank ID")
     if args.section_directory is not None and args.max_reply_bytes is None:
@@ -2578,8 +2578,9 @@ if __name__ == "__main__":
         parser.error("--title-prefix requires a positive length")
     if args.list_oversized_questions and (not args.shared_review_passages or args.max_packet_tokens is None):
         parser.error("--list-oversized-questions requires --shared-review-passages and --max-packet-tokens")
-    if args.max_packet_tokens is not None and (args.max_packet_tokens < 0 or (args.review_passage_packet is None and not args.shared_review_passages)):
-        parser.error("--max-packet-tokens requires a nonnegative allowance and --review-passage-packet or --shared-review-passages")
+    if args.max_packet_tokens is not None and (args.max_packet_tokens < 0 or (args.review_passage_packet is None and
+            args.corroborated_review_packet is None and not args.shared_review_passages)):
+        parser.error("--max-packet-tokens requires a nonnegative allowance and --review-passage-packet, --corroborated-review-packet or --shared-review-passages")
     if args.packet_output is not None and args.review_passage_packet is None:
         parser.error("--packet-output requires --review-passage-packet")
     if args.exclude_writer_answers and not (args.review_by_paper or args.shared_review_passages or
@@ -2753,6 +2754,13 @@ if __name__ == "__main__":
             parser.error(str(error))
         if args.max_reply_bytes is not None and len(packet) > args.max_reply_bytes:
             parser.error(f"Packet requires {len(packet)} bytes (limit {args.max_reply_bytes})")
+        if args.max_packet_tokens is not None:
+            try:
+                required, = payload_token_counts([packet.decode("utf-8")])
+            except (OSError, subprocess.CalledProcessError) as error:
+                parser.error(f"Cannot measure packet tokens; check that Node and js-tiktoken are available: {error}")
+            if required > args.max_packet_tokens:
+                parser.error(f"Packet requires {required} o200k_base tokens (limit {args.max_packet_tokens})")
         sys.stdout.buffer.write(packet)
         sys.exit(0)
     if args.ranked_passage_packet is not None:
