@@ -86015,3 +86015,42 @@ print(winners, totals, changed_examples)
 assert winners == {"same": 190, "edges": 19}
 assert totals["emptyJobs"] == 131 and totals["chosen"] == 14609
 ```
+
+#### Which npm package reviewers should receive a two-hop update job?
+
+Start with the five bundled manifest files whose raw SHA-256 changed from npm 11.0.0 to 11.1.0. Using the old resolved dependency map, add packages that directly depend on those installations, then repeat once. The coordinator builds this queue before recomputing any new two-hop report. To score the queue, compare it with the 19 requesters whose complete two-hop report maps actually changed, including added and removed chains.
+
+| Queue rule | Dispatched | Changed reports covered | Changed reports missed |
+| --- | ---: | ---: | ---: |
+| Changed manifests only | 5 | 2 | 17 |
+| Also include direct dependents | 19 | 11 | 8 |
+| Also include dependents two hops away | 27 | 19 | 0 |
+
+The one-hop queue happens to have exactly the same size as the true changed set, yet eight assignments differ. One missed requester is `@npmcli/metavuln-calculator`: its report follows `pacote` to the changed `@npmcli/package-json` installation. The two-hop queue would skip 182 of 209 package jobs and still cover every actual update in this release pair. Eight of the 27 dispatched jobs would confirm unchanged reports. This result uses the verified stable roster of installation paths in these archives. A newly installed nearer copy can change resolution and needs separate handling if the roster changes.
+
+Continue the preceding incremental-update replays with:
+
+```python
+def inventory(release):
+    archive = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{release}.tgz"
+    manifests = locator["load_manifests"](archive, pins[release])
+    with tarfile.open(archive) as tar:
+        return {p: hashlib.sha256(tar.extractfile(p).read()).digest()
+                for p in manifests if p != "package/package.json"}
+
+older, newer = map(inventory, ("11.0.0", "11.1.0"))
+assert older.keys() == newer.keys()
+changed = {p for p in older if older[p] != newer[p]}
+truth = {k[0] for k in prior.keys() | fresh.keys() if prior.get(k) != fresh.get(k)}
+queue = set(changed)
+for depth in range(3):
+    observed = (len(queue), len(queue & truth), len(truth - queue))
+    assert observed == [(5, 2, 17), (19, 11, 8), (27, 19, 0)][depth]
+    print(depth, observed)
+    if depth == 1:
+        trace = ("package/node_modules/@npmcli/metavuln-calculator/package.json", "pacote", "@npmcli/package-json")
+        assert trace[0] in truth - queue and prior[trace] != fresh[trace]
+    if depth == 2:
+        break
+    queue |= {source for (source, name), hop in before.items() if hop["manifest"] in queue}
+```
