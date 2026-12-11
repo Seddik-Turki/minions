@@ -83358,3 +83358,59 @@ for name, pin in pins.items():
 print(dict(counts), example)
 assert counts == {"absent": 278, "different worker": 9109, "same bytes": 1236, "stale accepted": 521}
 ```
+
+#### Can a worker abbreviate a completed path within its own ZIP assignment?
+
+Every one of the 216 worker queues across the 27 pinned pip wheels contains a filename shared by at least two assigned Python files. Of 11,548 member occurrences, 9,496 can be identified by filename within their worker’s queue. Another 2,036 need the parent directory, and 16 need two parent directories. A coordinator can reconstruct each full path by matching complete trailing path components against the original assignment and requiring exactly one candidate.
+
+In a simulated reply listing every completed path once, the shortest unique suffixes reduce the combined compact JSON bodies from 421,965 to 182,843 UTF-8 bytes (56.7%). Each worker sends one array with a final LF. This measures body bytes only and assumes the receiver already knows the archive, assignment and worker. For partial replies, the dictionary must still cover the worker’s entire original queue. Expand references before passing exact paths to `--completed-json`. For other corpora, if even a full path is a suffix of another member, use an explicitly tagged full-path reference for that member.
+
+Replay from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import json
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+depths = Counter()
+queues = collisions = full_bytes = short_bytes = 0
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        for row in plan(archive, "pip/*.py", 8)["assignments"]:
+            paths = row["members"]
+            candidates = {}
+            for path in paths:
+                parts = path.split("/")
+                for width in range(1, len(parts) + 1):
+                    suffix = "/".join(parts[-width:])
+                    candidates.setdefault(suffix, []).append(path)
+            short = []
+            for path in paths:
+                parts = path.split("/")
+                for width in range(1, len(parts) + 1):
+                    suffix = "/".join(parts[-width:])
+                    if len(candidates[suffix]) == 1:
+                        break
+                else:
+                    raise AssertionError(f"No unique suffix for {path}")
+                short.append(suffix)
+                depths[width] += 1
+            wire = lambda values: (json.dumps(values, separators=(",", ":")) + "\n").encode("utf-8")
+            assert [candidates[s][0] for s in json.loads(wire(short))] == paths
+            full_bytes += len(wire(paths))
+            short_bytes += len(wire(short))
+            queues += 1
+            collisions += any(len(candidates[p.split("/")[-1]]) > 1 for p in paths)
+print(queues, collisions, sorted(depths.items()), full_bytes, short_bytes)
+assert (queues, collisions) == (216, 216)
+assert depths == {1: 9496, 2: 2036, 3: 16}
+assert (full_bytes, short_bytes) == (421965, 182843)
+```
