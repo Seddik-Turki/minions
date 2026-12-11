@@ -33,7 +33,9 @@ Offer feedback when Minions itself misbehaves (a wrong route, a failed install s
 
 ## Setup and provider updates
 
-When the user asks for setup, run the installed `free-sidekick` command for their stated preference. From a checkout use `node bin/free-sidekick.mjs` in place of `free-sidekick`.
+For first-time project setup, run the matching `connect` command below with `--host codex` in Codex or `--host claude` in Claude Code and `--fallback FreeOnly`, unless the user requested different hosts or a different fallback policy. From a checkout, invoke `node "/absolute/path/to/minions/bin/free-sidekick.mjs"`. If the user needs a provider, explain the available choices and replay the selected `setupCommands` entry after consent.
+
+After registration, or when the user says “Verify Minions here,” call `verify_workspace` from the active host chat with the absolute path of the user’s project. For local-only verification, pass `local: true`. Report success when `sessionDelegation` is `verified` and name the serving provider and model. On `workspace_mismatch`, show the expected and actual paths and check the host registration. If the tool is unavailable, use the CLI `session-check` from the project. For a specific local runtime, use `session-check --runtime ID` and follow its prompt.
 
 After the first verified worker, or when asked to expand coverage, run `free-sidekick providers coverage --workspace <project>`. Report this computer’s configured providers and missing setup. Offer a short list suited to the user’s tasks. For each chosen provider, confirm current free eligibility and overage behavior, guide private credential entry and verify a synthetic exact-route tool call. Separate configured, verified and quota-exhausted routes. A worker quota pays for delegated work only. Keep quotas in their original units and distinguish trials from renewable allowances.
 
