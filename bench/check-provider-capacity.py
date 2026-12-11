@@ -1,5 +1,6 @@
 """List upstreams that can serve one task according to a saved Minions catalog."""
 import argparse
+from itertools import combinations
 import json
 from pathlib import Path
 
@@ -44,6 +45,23 @@ def check(catalog, modality, prompt, completion, offline):
     return result
 
 
+def reviewer_pairs(report):
+    """Count unordered route pairs with different model IDs and upstream labels."""
+    result = {}
+    for tier in ("documented", "possible"):
+        routes = sorted((model, host) for model, limits in report.items() for host in limits[tier])
+        count = 0
+        example = None
+        for left, right in combinations(routes, 2):
+            if left[0] == right[0] or left[1] == right[1]:
+                continue
+            count += 1
+            if example is None:
+                example = [{"model": model, "provider": host} for model, host in (left, right)]
+        result[tier] = {"pairCount": count, "example": example}
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path)
@@ -52,11 +70,15 @@ if __name__ == "__main__":
     parser.add_argument("--prompt-tokens", type=int, required=True)
     parser.add_argument("--completion-tokens", type=int, required=True)
     parser.add_argument("--offline", action="append", default=[], metavar="PROVIDER")
+    parser.add_argument("--reviewer-pairs", action="store_true",
+                        help="count pairs of distinct model IDs on distinct upstream providers and show one example")
     args = parser.parse_args()
     try:
         data = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
         report = check(data, args.input_modality, args.prompt_tokens, args.completion_tokens,
                        set(args.offline))
+        if args.reviewer_pairs:
+            report = reviewer_pairs(report)
     except (KeyError, TypeError, ValueError, OSError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True))

@@ -3,10 +3,19 @@ import runpy
 import unittest
 
 
-check = runpy.run_path(str(Path(__file__).with_name("check-provider-capacity.py")))["check"]
+planner = runpy.run_path(str(Path(__file__).with_name("check-provider-capacity.py")))
+check = planner["check"]
 
 
 class ProviderCapacityTests(unittest.TestCase):
+    def test_reviewer_pairs_require_distinct_models_and_upstreams(self):
+        rows = {"m2": {"possible": ["A", "B"], "documented": ["A"]},
+                "m1": {"possible": ["A", "B"], "documented": ["A"]}}
+        result = planner["reviewer_pairs"](rows)
+        self.assertEqual(result["documented"], {"pairCount": 0, "example": None})
+        self.assertEqual(result["possible"], {"pairCount": 2, "example": [
+            {"model": "m1", "provider": "A"}, {"model": "m2", "provider": "B"}]})
+
     def test_required_inputs_must_coexist_on_one_model(self):
         catalog = {"openRouterFreeEndpoints": [
             {"model": name, "providers": ["A"], "inputModalities": inputs}
