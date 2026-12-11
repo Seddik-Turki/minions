@@ -1023,6 +1023,7 @@ test('a reset run as a separate CLI process clears a rate-limit cooldown in the 
   assert.ok(hourDeadline > resetTime, 'the stale deadline lies after the reset');
   assert.equal((await worker.catalog()).find(r => r.id === 'groq').cooldownUntil, 0, 'the running worker observed the external reset');
   // The same process calls the provider again, and a newer, shorter limit replaces the stale hour.
+  while (Date.now() <= resetTime) await new Promise(resolve => setTimeout(resolve, 1));
   retryAfter = '120';
   const after = await ask();
   assert.equal(calls, 2, 'the provider was called again after the external reset');
