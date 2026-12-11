@@ -85826,3 +85826,60 @@ for version, pin in pins.items():
         assert a["manifest"] == b["requester"] == middle and b["manifest"] == key[1]
     print(key, shared[key])
 ```
+
+#### Which two-hop npm reports need refreshing when both manifest paths survive?
+
+Compare npm 11.0.0 with 11.1.0. Identify a worker assignment by its requesting manifest path and its two ordered dependency keys, including regular and optional declarations. Of 832 old assignments and 831 new ones, 823 occur in both releases, nine disappear and eight are new. All 823 retained assignments still resolve to the exact same two archive paths.
+
+| Raw manifest contents on a retained chain | Assignments | Locator report changed |
+| --- | ---: | ---: |
+| Both unchanged | 760 | 0 |
+| Intermediate changed, final unchanged | 36 | 36 |
+| Intermediate unchanged, final changed | 27 | 27 |
+| Both changed | 0 | 0 |
+
+For the 36 intermediate-only changes, checking the final digest would also miss a stale report. For example, from `@npmcli/arborist`, follow `@npmcli/package-json` then `@npmcli/git`. The intermediate version moved from 6.1.0 to 6.1.1 while the final version stayed 6.0.1 and its manifest bytes stayed identical. For assignments requiring a complete two-hop report, all 63 changed reports need refreshing. These counts compare the actual locator fields at both hops, including the requester's declaration. Equal target bytes alone are not a general guarantee that the requesting declaration is unchanged.
+
+Set `NPM_ARCHIVES` to the pinned tarball directory and run from the repository root:
+
+```python
+import hashlib, os, runpy, tarfile
+from collections import Counter
+from pathlib import Path
+
+locator = runpy.run_path("bench/locate-npm-dependency.py")
+pins = {"11.0.0": "f69aa67502f6fc1fe330e4b454110d625205e95df557aef9779e1e813e0e1289",
+        "11.1.0": "0f144846f78cc0eb230b0e228f736d5c06362e4ea867c72f059790568454abb7"}
+snapshots = []
+for release, pin in pins.items():
+    archive = Path(os.environ["NPM_ARCHIVES"]) / f"minions-npm-{release}.tgz"
+    manifests = locator["load_manifests"](archive, pin)
+    with tarfile.open(archive) as tar:
+        digests = {p: hashlib.sha256(tar.extractfile(p).read()).hexdigest() for p in manifests}
+    edges = {p: {d: locator["lookup"](manifests, p, d, True) for d in
+                 sorted(set(m.get("dependencies", {})) | set(m.get("optionalDependencies", {})))}
+             for p, m in manifests.items() if p != "package/package.json"}
+    chains = {}
+    for start, first in edges.items():
+        for a, hop in first.items():
+            middle = hop["manifest"]
+            for b, next_hop in edges[middle].items():
+                end = next_hop["manifest"]
+                chains[start, a, b] = (middle, end, digests[middle], digests[end], hop, next_hop)
+    snapshots.append(chains)
+
+old, new = snapshots
+changes = Counter()
+for key in sorted(old.keys() & new.keys()):
+    a, b = old[key], new[key]
+    assert a[:2] == b[:2]
+    flags = (a[2] != b[2], a[3] != b[3], a[4:] != b[4:])
+    changes[flags] += 1
+print(len(old), len(new), len(old.keys()-new.keys()), len(new.keys()-old.keys()))
+print(changes)
+assert (len(old), len(new), len(old.keys() - new.keys()), len(new.keys() - old.keys())) == (832, 831, 9, 8)
+assert changes == {(False, False, False): 760, (True, False, True): 36, (False, True, True): 27}
+trace = ("package/node_modules/@npmcli/arborist/package.json", "@npmcli/package-json", "@npmcli/git")
+for snapshot in snapshots:
+    print([(hop["dependency"], hop["version"]) for hop in snapshot[trace][4:]])
+```
