@@ -93232,6 +93232,8 @@ We visually checked eight flagged cells on six additional images from the preced
 
 For chart 4178, a worker repairing only the missing cell would leave a second problem. The image shows four response categories. The CSV has five numeric columns, including an extra `<10 minutes.1` column that holds the printed 10–30 minute values for both audited rows. Verify the column mapping before applying a one-cell patch. Chart 1304 has two NET columns alongside their component categories, so summing across the entire row double-counts responses. A worker can check the visible categories and report that structure before the coordinator performs arithmetic.
 
+To prepare visual review assignments from a local table, run `python bench/survey-chartqa-tables.py --cell-review-queue TABLE.csv`. Each ticket includes the literal entity and series, a one-based data row among nonempty CSV records, and a one-based column counting the entity as column 1. An explicit marker preserves its original string in `raw`; a cell beyond the end of a short row has JSON null. The header and width issues let the coordinator flag possible alignment problems before dispatch. Include the original chart and table revision with the ticket. A numeric value in the wrong column can still pass the missing-cell screen.
+
 This replay pins the visually inspected PNG bytes and checks each missing location and residual against its source CSV. Rerunning it verifies the recorded observations against the same image identities; the printed values are manual transcriptions.
 
 ```python

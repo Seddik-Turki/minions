@@ -22,11 +22,41 @@ def check(condition, message):
         raise ValueError(message)
 
 
+MISSING = {"", "nan", "n/a", "null"}
+
+
+def cell_review_queue(path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = (row for row in csv.reader(stream, strict=True) if row)
+        header = next(rows, [])
+        check(len(header) >= 2, "Expected an entity column and at least one series")
+        cells = []
+        width_issues = []
+        for index, row in enumerate(rows, 1):
+            if len(row) != len(header):
+                width_issues.append(dict(dataRow=index, columns=len(row)))
+            for column, series in enumerate(header[1:], 2):
+                value = row[column - 1] if column <= len(row) else None
+                if value is None or value.strip().casefold() in MISSING:
+                    cells.append(dict(dataRow=index, column=column, entity=row[0],
+                                      series=series, raw=value))
+    return dict(table=path.name, header=header, widthIssues=width_issues, cells=cells)
+
+
 parser = argparse.ArgumentParser(description=__doc__)
 scope = parser.add_mutually_exclusive_group()
 scope.add_argument("--all-cells", action="store_true", help="Inspect every human-test CSV.")
 scope.add_argument("--sample-cells", action="store_true", help="Inspect every tenth human-test chart by CSV filename.")
+scope.add_argument("--cell-review-queue", type=Path, metavar="TABLE.csv",
+                   help="List missing series cells and row width issues in one local CSV, without network access.")
 args = parser.parse_args()
+if args.cell_review_queue is not None:
+    try:
+        report = cell_review_queue(args.cell_review_queue)
+    except (OSError, ValueError, csv.Error) as exc:
+        parser.exit(1, f"{exc}\n")
+    print(json.dumps(report, separators=(",", ":")))
+    raise SystemExit(0)
 
 entries = json.loads(read(f"{api}/contents/ChartQA%20Dataset/test?ref={rev}"))
 tree_url = next(entry["git_url"] for entry in entries if entry["name"] == "tables")
@@ -113,7 +143,7 @@ if args.sample_cells or args.all_cells:
             short += max(0, len(header) - max(len(row), 1))
             extra += max(0, len(row) - len(header))
             for col, value in enumerate(row[1:len(header)], 1):
-                if value.strip().casefold() in {"", "nan", "n/a", "null"}:
+                if value.strip().casefold() in MISSING:
                     markers.append((index, header[col], value))
         return name, expected, short, extra, markers
 
