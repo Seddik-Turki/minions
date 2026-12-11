@@ -63,6 +63,33 @@ def plan(rows, limit, max_questions=None):
     return packets
 
 
+def single_loss_plan(rows, cap, max_lost):
+    """Minimize single-image dispatches, then question entries, for any one missing reply."""
+    if type(cap) is not int or cap < 1:
+        raise ValueError("Question limit must be a positive integer")
+    if type(max_lost) is not int or max_lost < 0:
+        raise ValueError("Loss allowance must be a nonnegative integer")
+    result = []
+    for chart in plan(rows, 1):
+        questions = chart["questions"]
+        n = len(questions)
+        # k packets hold at most k*cap entries and k*min(cap,max_lost) single-copy entries.
+        width = cap + min(cap, max_lost)
+        k = (2*n + width - 1) // width
+        if n > max_lost:
+            k = max(k, 2)
+        singles = min(n, k*max_lost)
+        packets = [{"dispatch": len(result)+i+1, "paper": chart["paper"],
+                    "images": chart["images"], "questions": []} for i in range(k)]
+        cursor = 0
+        for i, entry in enumerate(questions):
+            for _ in range(1 if i < singles else 2):
+                packets[cursor]["questions"].append(entry)
+                cursor = (cursor+1) % k
+        result.extend(packets)
+    return result
+
+
 def packet_body(packet):
     return (json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
 
@@ -187,6 +214,8 @@ if __name__ == "__main__":
     parser.add_argument("--exact-image-budget", action="store_true",
                         help="Optimize the entire retry budget by searching sets of packets linked by shared questions")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--max-lost-questions", type=int, metavar="COUNT",
+                      help="Plan single-image dispatches to bound incomplete questions after one missing reply")
     mode.add_argument("--list-packet-digests", action="store_true",
                       help="List packet SHA-256 values in dispatch order")
     mode.add_argument("--pending-after", type=Path, metavar="COMPLETED_JSON",
@@ -209,7 +238,12 @@ if __name__ == "__main__":
         parser.error("--previous-max-images requires --changed-since")
     try:
         rows = json.loads(args.roster.read_text(encoding="utf-8-sig"))
-        packets = plan(rows, args.max_images, args.max_questions)
+        if args.max_lost_questions is not None:
+            if args.max_images != 1 or args.max_questions is None:
+                parser.error("--max-lost-questions requires --max-images 1 and --max-questions COUNT")
+            packets = single_loss_plan(rows, args.max_questions, args.max_lost_questions)
+        else:
+            packets = plan(rows, args.max_images, args.max_questions)
         if args.changed_since is not None:
             previous_rows = json.loads(args.changed_since.read_text(encoding="utf-8-sig"))
             previous_limit = args.max_images if args.previous_max_images is None else args.previous_max_images

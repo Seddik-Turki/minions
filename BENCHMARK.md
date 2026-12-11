@@ -92332,3 +92332,7 @@ print("five questions", best(5,4,1))
 assert results[3,0] == (3052,5000) and results[4,1] == (2331,2669)
 assert results[4,2] == (1644,2507) and sum(counts.values()) == 2500
 ```
+
+From the repository root, run `python bench/plan-shared-images.py roster.json --max-images 1 --max-questions 4 --max-lost-questions 1` to construct the assignments. Send each numbered dispatch separately, even when two payloads have identical questions. Join answers by paper and question ID, retaining the image association when a question spans several images. The guarantee assumes at most one dispatch loses its reply.
+
+For a chart with n questions, k packets of capacity C have kC slots. At most k times min(C,L) questions can be sent only once if losing any packet may leave at most L unanswered. Every other question needs two slots. The planner picks the smallest k satisfying both slot bounds and requires at least two packets whenever n exceeds L. It places single-copy entries first, then adjacent pairs of copies, cycling through the packets. This distributes single-copy entries evenly and places each repeated entry in two different dispatches. Construction is linear in the assignments emitted.

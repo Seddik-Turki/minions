@@ -1,3 +1,4 @@
+from itertools import combinations_with_replacement
 from pathlib import Path
 import runpy
 import unittest
@@ -6,6 +7,39 @@ plan = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["p
 
 
 class SharedImageTests(unittest.TestCase):
+    def test_loss_plan_matches_exhaustive_subsets(self):
+        planner = runpy.run_path(str(Path(__file__).with_name("plan-shared-images.py")))["single_loss_plan"]
+        for n in range(1, 5):
+            rows = [["p", str(i), ["chart"]] for i in range(n)]
+            for cap in range(1, n+1):
+                allowed = [m for m in range(1, 1 << n) if m.bit_count() <= cap]
+                for loss in range(n+1):
+                    packets = planner(rows, cap, loss)
+                    masks = []
+                    for i, packet in enumerate(packets, 1):
+                        self.assertEqual(packet["dispatch"], i)
+                        ids = [int(q) for q, slots in packet["questions"]]
+                        self.assertEqual(len(ids), len(set(ids)))
+                        masks.append(sum(1 << q for q in ids))
+                    def valid(choice):
+                        if not set(choice) <= set(allowed):
+                            return False
+                        for omit in range(-1, len(choice)):
+                            seen = 0
+                            for j, mask in enumerate(choice):
+                                if j != omit:
+                                    seen |= mask
+                            if n-seen.bit_count() > (0 if omit == -1 else loss):
+                                return False
+                        return True
+                    self.assertTrue(valid(masks))
+                    for k in range(1, len(masks)+1):
+                        costs = [sum(m.bit_count() for m in choice)
+                                 for choice in combinations_with_replacement(allowed, k) if valid(choice)]
+                        if costs:
+                            self.assertEqual((k, min(costs)), (len(masks), sum(m.bit_count() for m in masks)))
+                            break
+
     def test_shared_and_split(self):
         rows = [["A", "one", ["b", "b"]], ["A", "two", ["a", "b", "c"]], ["B", "one", ["b"]]]
         self.assertEqual(plan(rows, 2), [
