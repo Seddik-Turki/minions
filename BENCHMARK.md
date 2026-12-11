@@ -104546,3 +104546,77 @@ for unit in ("0.1", "1"):
     assert tuple(counts[f] for f in fields) == expected_counts[unit]
 assert len(groups) == 414 and sum(map(len,groups.values())) == 6397
 ```
+
+## How many events should each network send for a daily top-three review?
+
+When each worker owns one reporting network on one UTC date, its local winner alone can leave the daily shortlist incomplete. On January 1, the only network in the pinned extract was `us`. Sending its winner kept the magnitude-7.5 event but dropped the 6.2 and 5.8 events that also belonged in the daily review.
+
+| Dispatch rule | Candidate records sent | Follow-up requests | Dates with an incorrect ordered result (of 366) | True selections omitted |
+|---|---:|---:|---:|---:|
+| Up to one per network | 414 | 0 | 366 | 718 |
+| Up to two per network | 786 | 0 | 352 | 352 |
+| Up to three per network | 1,153 | 0 | 0 | 0 |
+| One head per network, refill the winning stream | 1,138 | 724 | 0 | 0 |
+| Send three on single-network dates, refill on other dates | 1,138 | 82 | 0 | 0 |
+
+Sending three per network in the first reply cost only **15 extra records** over the hybrid schedule and removed **82 follow-ups**. Of 366 dates, 321 had just one reporting network, so choosing the initial batch from the known network roster mattered more for request count than the merge algorithm alone. These totals count records and follow-up requests. They do not measure token usage or elapsed time.
+
+The coordinator knows the nonempty network rosters and their sizes. Each worker sorts by descending exact magnitude, then ascending event ID. After taking a head, the coordinator may request the next record from that worker until the overall shortlist is full. A three-record local cap is sufficient because any fourth record already has three predecessors in its own network. The replay checks the ordered result against sorting the full day's events under the same tie rule.
+
+Run with the pinned USGS CSV as the first argument:
+
+```python
+import csv, hashlib, sys
+from collections import Counter, defaultdict
+from decimal import Decimal
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+days = defaultdict(lambda: defaultdict(list))
+seen = set()
+with path.open(encoding="utf8", newline="") as source:
+    for row in csv.DictReader(source):
+        assert row["id"] not in seen
+        seen.add(row["id"])
+        days[row["time"][:10]][row["net"]].append((-Decimal(row["mag"]), row["id"]))
+counts = Counter()
+example = None
+for date, groups in sorted(days.items()):
+    streams = {net:sorted(rows) for net,rows in groups.items()}
+    truth = sorted(v for rows in streams.values() for v in rows)[:3]
+    for cap in (1,2,3):
+        candidates = [v for rows in streams.values() for v in rows[:cap]]
+        result = sorted(candidates)[:3]
+        counts[cap,"rows"] += len(candidates)
+        counts[cap,"wrong"] += result != truth
+        counts[cap,"omitted"] += len(set(truth) - set(result))
+        if cap == 1 and example is None and result != truth:
+            example = date, truth, result
+    heads = {net:rows[0] for net, rows in streams.items()}
+    offsets = Counter()
+    sent = len(heads)
+    result = []
+    while heads and len(result) < 3:
+        winner = min(heads, key=heads.get)
+        result.append(heads.pop(winner))
+        offsets[winner] += 1
+        if len(result) < 3 and offsets[winner] < len(streams[winner]):
+            heads[winner] = streams[winner][offsets[winner]]
+            counts["adaptive","requests"] += 1
+            sent += 1
+    counts["adaptive","rows"] += sent
+    if len(streams) == 1:
+        counts["single network","days"] += 1
+    else:
+        counts["hybrid","requests"] += sent - len(streams)
+    counts["hybrid","rows"] += sent if len(streams) > 1 else len(truth)
+    hybrid = next(iter(streams.values()))[:3] if len(streams) == 1 else result
+    assert hybrid == result == truth
+print(len(days), len(seen), counts, example)
+assert len(seen) == 6397 and len(days) == 366
+assert [(counts[k,"rows"],counts[k,"wrong"],counts[k,"omitted"]) for k in (1,2,3)] == [
+    (414,366,718),(786,352,352),(1153,0,0)]
+assert (counts["adaptive","rows"],counts["adaptive","requests"],counts["hybrid","rows"],
+        counts["hybrid","requests"],counts["single network","days"]) == (1138,724,1138,82,321)
+```
