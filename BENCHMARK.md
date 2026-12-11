@@ -93512,3 +93512,53 @@ for name in changed:
     print(name, dict(outcomes), examples)
 assert (len(shared), changed) == (597, ["Asia/Tehran", "Iran"])
 ```
+
+#### How many upstream providers must a coordinator retain to cover every free model ID?
+
+In the same pinned OpenRouter inventory, six of the seven named upstream providers suffice to cover all ten model IDs. There are exactly two such selections. Both include Google AI Studio, Liquid, Nvidia, Recursive and ScaleDown. Each has at least one model ID available only through it. The sixth provider is either Google or Meta, which share the remaining model ID. Adding the seventh provider gives that model a second endpoint. The worst single outage still leaves six model IDs because four are exclusive to Nvidia.
+
+A coordinator limiting its eligible upstreams can use the table below to choose a shortlist. For each size, first maximize the number of model IDs covered when healthy, then maximize the number still covered after the worst single selected provider outage. Each name is a catalog label. All the endpoints here go through OpenRouter, so this calculation does not address a gateway-wide outage, account access, task suitability or live capacity.
+
+| Upstreams selected | Healthy model IDs | Model IDs left after worst single outage | Tied selections |
+|---:|---:|---:|---:|
+| 1 | 4 | 0 | 1 |
+| 2 | 6 | 2 | 1 |
+| 3 | 7 | 3 | 5 |
+| 4 | 8 | 4 | 9 |
+| 5 | 9 | 5 | 7 |
+| 6 | 10 | 6 | 2 |
+| 7 | 10 | 6 | 1 |
+
+```python
+from hashlib import sha256
+from itertools import combinations
+import json
+from urllib.request import urlopen
+
+url = ("https://raw.githubusercontent.com/Seddik-Turki/minions/"
+       "82d605fa660821cda610ffd5e0e7053a19925bae/docs/free-provider-catalog.json")
+with urlopen(url, timeout=30) as response:
+    raw = response.read()
+assert sha256(raw).hexdigest() == "fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23"
+routes = {row["model"]: set(row["providers"]) for row in json.loads(raw)["openRouterFreeEndpoints"]}
+providers = sorted(set.union(*routes.values()))
+
+def covered(active):
+    return sum(bool(active & hosts) for hosts in routes.values())
+
+rows = []
+for size in range(1, len(providers) + 1):
+    scores = {}
+    for names in combinations(providers, size):
+        active = set(names)
+        scores[names] = (covered(active), min(covered(active - {p}) for p in active))
+    best = max(scores.values())
+    winners = [names for names, score in scores.items() if score == best]
+    rows.append((best, len(winners)))
+    print(size, *best, len(winners))
+    if size == 6:
+        print(winners)
+assert rows == [((4, 0), 1), ((6, 2), 1), ((7, 3), 5), ((8, 4), 9),
+                ((9, 5), 7), ((10, 6), 2), ((10, 6), 1)]
+assert sum(hosts == {"Nvidia"} for hosts in routes.values()) == 4
+```
