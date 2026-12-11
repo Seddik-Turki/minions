@@ -87515,3 +87515,77 @@ for key, size in sizes.items():
     assert "".join(parts) == original
     print(key, size, counts)
 ```
+
+#### How many bounded replies recover every section's paragraphs in order?
+
+Suppose the coordinator already has the ordered nonblank paragraph IDs, exact serialized lengths and section headings. Workers must return the source paragraphs under a 4,096-byte cap and keep each batch within one section. The pinned QASPER archive has 5,663 sections. Of these, 5,178 fit in one ordinary `--section-passages` reply including the heading. Seven sections have no nonblank paragraphs and require no paragraph lookup when the roster is known.
+
+Requesting one paragraph at a time takes 19,822 replies including the pages for two oversized paragraphs. Taking the longest fitting run of adjacent paragraphs cuts that to 6,199 replies. For `1901.05415/S1`, the first five fit in 4,040 bytes. Adding the sixth raises the reply to 4,259 bytes. The batch CLI returns the first five and rejects the six-item request under the same cap.
+
+The minimum is checked separately for each section over all contiguous partitions. A singleton may use a plain paragraph reply, an oversized singleton uses the paged reader, and a batch of multiple paragraphs uses a JSON array. The count excludes requests, obtaining the roster and sizes, and retries. Each paragraph is delivered in full. This measures reply count, not model accuracy, token usage or latency.
+
+Continue the individual-citation budget replay above from the repository root:
+
+```python
+import json, runpy
+from collections import Counter
+api = runpy.run_path("bench/survey-qasper.py")
+cap = 4096
+def wire(row):
+    return (json.dumps(row) + "\n").encode()
+counts = Counter()
+for pid, paper in papers.items():
+    for i in range(1, len(paper["full_text"]) + 1):
+        section = api["section_passages"](papers, pid, f"S{i}")
+        rows = section["paragraphs"]
+        counts["sections"] += 1
+        counts["empty"] += not rows
+        counts["whole fits"] += len(wire(section)) <= cap
+        sizes = [len(wire(row)) for row in rows]
+        # One singleton object, one contiguous JSON array, or one paged paragraph.
+        individual = []
+        for row, size in zip(rows, sizes):
+            if size <= cap:
+                individual.append(1)
+                continue
+            offset, pieces = 0, []
+            while offset < len(row["text"]):
+                page = api["passage_page"](row, offset, cap)
+                assert len(wire(page)) <= cap and page["end"] > offset
+                pieces.append(page["text"])
+                offset = page["end"]
+            assert "".join(pieces) == row["text"]
+            individual.append(len(pieces))
+        counts["individual"] += sum(individual)
+        # Independent minimum over contiguous prefixes, using exact array framing.
+        best = [0]
+        for end in range(1, len(rows) + 1):
+            cost = best[-1] + individual[end-1]
+            length = 3  # brackets and LF
+            for start in reversed(range(end)):
+                length += sizes[start] - 1 + 2 * (start != end-1)
+                if length > cap:
+                    break
+                cost = min(cost, best[start] + 1)
+            best.append(cost)
+        recovered = []
+        calls = 0
+        start = 0
+        while start < len(rows):
+            end = start + 1
+            while end < len(rows) and len(wire(rows[start:end+1])) <= cap:
+                end += 1
+            if end == start + 1:
+                calls += individual[start]
+                recovered.append(rows[start])
+            else:
+                payload = wire(rows[start:end])
+                assert len(payload) <= cap
+                calls += 1
+                recovered.extend(json.loads(payload))
+            start = end
+        assert calls == best[-1] and recovered == rows
+        counts["batched"] += calls
+print(counts)
+assert counts == {"individual":19822, "batched":6199, "sections":5663, "whole fits":5178, "empty":7}
+```
