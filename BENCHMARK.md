@@ -104686,3 +104686,62 @@ assert.deepEqual(totals, [13886,8137,3636]);
 assert.deepEqual(largest, [40,22,22]);
 assert.equal(soloReplies, 321);
 ```
+
+## What changes when the daily earthquake shortlist must include everyone tied for third?
+
+On January 5, the third-largest catalog magnitude was 4.9. Five events qualified when ties were included. Capping each network at three candidates hid two qualifying events, `us6000m21w` and `us6000m246`. Across the 366 days, the capped replies always gave the correct cutoff magnitude but omitted **177 qualifying events on 117 dates**.
+
+| Worker protocol | Candidate records sent | Follow-up requests | Empty follow-ups | Qualifying events recovered |
+|---|---:|---:|---:|---:|
+| Three per network | 1,153 | 0 | 0 | 1,102 of 1,279 |
+| Three plus everyone tied at the local boundary | 1,342 | 0 | 0 | 1,279 |
+| Three, then ask eligible networks for remaining ties | 1,330 | 355 | 238 | 1,279 |
+| Three and a flag indicating further local ties, then ask only where needed | 1,330 | 117 | 0 | 1,279 |
+
+After merging the first replies, the coordinator knows the global cutoff. A nonexhausted network with its third event at that magnitude can still hold qualifying events. A flag saying its fourth event has the same magnitude identifies which follow-ups can return more evidence. Of 123 positive flags, 117 mattered to the global cutoff. Sending every local tie immediately costs 12 more candidate records than the flagged approach and finishes in one round. Record counts exclude flags, requests and protocol framing; request counts are shown separately.
+
+Continue the earlier *How many events should each network send* replay using its `days` mapping of exact negative magnitudes and event IDs. The coordinator knows network roster sizes. Results are compared with the entire day's sorted source, including ties at the boundary.
+
+```python
+from collections import Counter
+summary = Counter()
+first = None
+for date, groups in sorted(days.items()):
+    streams = {net: sorted(rows) for net, rows in groups.items()}
+    whole = sorted(row for rows in streams.values() for row in rows)
+    cutoff = whole[min(3, len(whole))-1][0]
+    truth = [row for row in whole if row[0] <= cutoff]
+    heads = sorted(row for rows in streams.values() for row in rows[:3])
+    observed = heads[min(3, len(heads))-1][0]
+    assert observed == cutoff
+    fixed = [row for row in heads if row[0] <= observed]
+    eager = []
+    recovered = list(fixed)
+    for rows in streams.values():
+        edge = rows[min(3, len(rows))-1][0]
+        eager.extend(row for row in rows if row[0] <= edge)
+        more_local_ties = len(rows) > 3 and rows[3][0] == edge
+        summary["positive flags"] += more_local_ties
+        if more_local_ties and edge == observed:
+            summary["flagged requests"] += 1
+        if len(rows) > 3 and edge == observed:
+            extra = [row for row in rows[3:] if row[0] == observed]
+            recovered.extend(extra)
+            summary["requests"] += 1
+            summary["empty"] += not extra
+            summary["extra"] += len(extra)
+    assert sorted(recovered) == truth
+    assert sorted(row for row in eager if row[0] <= observed) == truth
+    summary["selected"] += len(truth)
+    summary["more than three"] += len(truth) > 3
+    summary["fixed rows"] += len(heads)
+    summary["eager rows"] += len(eager)
+    summary["incomplete"] += fixed != truth
+    summary["omitted"] += len(truth) - len(fixed)
+    if first is None and fixed != truth:
+        first = date, -cutoff, len(truth), len(fixed), sorted(set(truth)-set(fixed))[:2]
+print(summary, first)
+assert summary == Counter({"eager rows":1342, "selected":1279, "fixed rows":1153, "requests":355,
+                          "empty":238, "extra":177, "omitted":177, "positive flags":123,
+                          "more than three":118, "incomplete":117, "flagged requests":117})
+```
