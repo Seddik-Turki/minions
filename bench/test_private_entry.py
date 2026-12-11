@@ -59,6 +59,31 @@ class PrivateEntryTest(unittest.TestCase):
             store = Path(home, "free-sidekick", "keys.json")
             self.assertEqual(json.loads(store.read_text()), {"groq": "synthetic-secret-pipe"})
 
+    def test_add_provider_to_existing_store(self):
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "XDG_CONFIG_HOME": home, "PATH": os.environ["PATH"]}
+            store = Path(home, "free-sidekick", "keys.json")
+            store.parent.mkdir()
+
+            def add_key():
+                return subprocess.run(["node", CLI, "keys", "set", "gemini"], cwd=home, env=env,
+                                      input=b"synthetic-new-key", capture_output=True, timeout=5)
+
+            for original in [b'{"groq":"synthetic-old-key"', b'["synthetic-old-key"]',
+                             b'null', b'{"groq":"synthetic-\xff"}', b'{"groq":{"nested":"synthetic-old-key"}}']:
+                with self.subTest(original=original):
+                    store.write_bytes(original)
+                    run = add_key()
+                    self.assertEqual(run.returncode, 1)
+                    self.assertEqual(store.read_bytes(), original)
+                    self.assertIn(b"saved key store is unreadable", run.stderr)
+                    self.assertNotIn(b"synthetic-", run.stdout + run.stderr)
+
+            store.write_text('{"groq":"synthetic-old-key"}')
+            self.assertEqual(add_key().returncode, 0)
+            self.assertEqual(json.loads(store.read_text()),
+                             {"groq": "synthetic-old-key", "gemini": "synthetic-new-key"})
+
     def test_cancel_paste(self):
         self.enter(b"synthetic-secret\x03", 130)
 

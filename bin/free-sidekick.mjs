@@ -117,6 +117,22 @@ function projectServer(workspace) {
 const windowsKeyDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'FreeSidekick', 'keys');
 const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'free-sidekick', 'keys.json');
 
+function readPosixKeys(file) {
+  let bytes;
+  try {
+    bytes = readFileSync(file);
+  } catch (error) {
+    if (error.code === 'ENOENT') return {};
+    throw error;
+  }
+  const saved = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved) ||
+      Object.values(saved).some(value => typeof value !== 'string')) {
+    throw new Error('Invalid provider key map.');
+  }
+  return saved;
+}
+
 // Windows PowerShell 5.1 needs its own modules for DPAPI when launched by PowerShell 7.
 function windowsKeyEnvironment(extra) {
   const env={...process.env,...extra};
@@ -165,9 +181,9 @@ function loadSavedKeys(ids = Object.keys(providers), timeout = 20000) {
       console.error('free-sidekick: saved key store is unreadable.');
       return Object.fromEntries(files.map(([id])=>[id,'store_unavailable']));
     }
-  } else if (existsSync(posixKeyFile())) {
+  } else {
     try {
-      const saved = JSON.parse(readFileSync(posixKeyFile(), 'utf8'));
+      const saved = readPosixKeys(posixKeyFile());
       for (const id of missing) if (saved[id]) process.env[keyVariable(id)] = saved[id];
     } catch {
       console.error('free-sidekick: saved key store is unreadable.');
@@ -263,8 +279,12 @@ async function setKey(id, options = {}, issuedKey) {
     const value = issuedKey ?? await readHidden(`Enter your ${providers[id]} free-tier key: `);
     if (!value) fail('No key entered.');
     const file = posixKeyFile();
-    let saved = {};
-    try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+    let saved;
+    try {
+      saved = readPosixKeys(file);
+    } catch {
+      fail('The saved key store is unreadable. Restore your keys.json backup or repair the file before adding a key.');
+    }
     saved[id] = value;
     atomicWrite(file, JSON.stringify(saved), 0o600);
     chmodSync(file, 0o600);
