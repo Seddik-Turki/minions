@@ -94640,3 +94640,9 @@ for slots in (128, 512, 2048):
     assert (frozen, forward, backward) == {128:(139,10,13), 512:(520,67,71), 2048:(2049,1406,1519)}[slots]
     print(slots, frozen, forward, backward)
 ```
+
+#### How can the coordinator dispatch the examples that need fresh review?
+
+From the package root run `python bench/plan-doctest-reviews.py PREVIOUS.zip CURRENT.zip`. Use this for content-only checks when every parseable interactive example in the previous manual already has an accepted review. The planner groups new exact rendered texts into jobs. Each job lists the SHA-256 and UTF-8 byte length of its text and every current [ZIP member, one-based pre block number] where its finding applies. Reopen the HTML member from the current archive and use `bench/audit-html-headings.py PAGE --read-block N --expect-block-sha256 HEX` to recover the checked input. Malformed doctest candidates appear separately under `unparseable` for inspection. The planner parses text without executing examples.
+
+On the pinned Python 3.12.0 to 3.12.1 pair, the queue contains 16 jobs at 16 current locations, totaling 12,818 body bytes. Three candidate blocks per release failed doctest parsing. The first fresh job is block 38 of the 3.12.1 enum HOWTO, with 340 UTF-8 bytes. Context-specific and runtime checks still require their own review.

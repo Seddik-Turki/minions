@@ -465,6 +465,7 @@
     "bench/survey-population-ranks.py",
     "bench/survey-label-join.py",
     "bench/audit-html-headings.py",
+    "bench/plan-doctest-reviews.py",
     "bench/locate-html-example.py",
     "bench/plan-zip-workers.py",
     "bench/plan-range-retry.py",
