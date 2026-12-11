@@ -82996,3 +82996,48 @@ for group, threshold in [("all", 16514), ("band", 5)]:
     n, d = seen[group], bad[group]
     assert miss_probability(n, d, threshold) <= 0.05 < miss_probability(n, d, threshold - 1)
 ```
+
+#### How many different inputs does a quota reviewer need?
+
+Across the 27 pinned pip wheels, the 3,955,481 source line occurrences reduce to 201,919 distinct strings under exact text equality. A worker building a regression suite can apply the same non-ASCII, 70–80-code-point filter and deduplicate its output before handing it to a reviewer. That reduces 1,044 candidate occurrences to 110 inputs. Testing all 110 exposes 60 of the corpus’s 78 distinct false acceptances. The other 18 have fewer than 70 code points.
+
+For detection alone, four distinct strings drawn uniformly without replacement from the 110 give at least a 95% chance of exposing the bug. Sampling from all 201,919 distinct strings takes 7,607 draws to reach that threshold. Reuse across releases is safe for this demo because the checker receives only the string and a fixed byte limit. The release and file location do not affect its verdict.
+
+Pass the pinned wheel directory as the first argument. The replay checks the threshold and its predecessor by comparing integer counts of possible samples.
+
+```python
+import hashlib
+import math
+import runpy
+import sys
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+texts = set()
+for name, pin in survey["PUBLISHED"].items():
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        for member in archive.namelist():
+            if member.startswith("pip/") and member.endswith(".py"):
+                texts.update(survey["physical_source_lines"](archive.read(member)))
+
+band = {s for s in texts if 70 <= len(s) <= 80 and not s.isascii()}
+for pool, expected in [(texts, (201919, 78, 7607)), (band, (110, 60, 4))]:
+    n = len(pool)
+    d = sum(len(s) <= 80 < len(s.encode("utf-8")) for s in pool)
+    # Compare exact integer counts of samples containing no failing input.
+    def rare_miss(k):
+        return 20 * math.comb(n-k, d) <= math.comb(n, d)
+    lo, hi = 0, n
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if rare_miss(mid):
+            hi = mid
+        else:
+            lo = mid
+    print(n, d, hi)
+    assert not rare_miss(hi - 1) and rare_miss(hi)
+    assert (n, d, hi) == expected
+```
