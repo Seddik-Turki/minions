@@ -87952,3 +87952,55 @@ for seed in range(100):
         assert json.loads(subprocess.check_output(cmd)) == packet
 print("100 queue memberships verified")
 ```
+
+#### Can a late reply from an older audit silently complete a fresh review queue?
+
+Of 4,950 pairs of seeded 20-question queues above, 4,001 share at least one question, with up to six in common. Seeds 0 and 1 share exactly one question from paper `1911.04128`. Suppose its reply from run A arrives after a worker for run B returns the other 19 answers in reverse order. Using stable paper/question IDs, the shipped validator correctly requests just the missing question. But a late run-A reply fills that slot and passes structural validation. The coordinator would count it as fresh work.
+
+If a fresh opinion is required, issue each worker a ticket containing a unique review-run ID along with the paper and question IDs. Preserve that run ID for retries of the same review. In the same replay, the old ticket fails with empty stdout, and a fresh reply completes the batch in assignment order. This distinguishes accidental cross-run delivery. A matching ticket by itself cannot prove that a worker read the paper or reached its judgment independently. Labels below are synthetic and exercise delivery only.
+
+Continue the two-review queue replay from the repository root:
+
+```python
+from itertools import combinations
+assignments = [queue(seed, lambda k: True) for seed in range(100)]
+overlap = Counter(len(set(a) & set(b)) for a,b in combinations(assignments, 2))
+print(sorted(overlap.items()), sorted(set(assignments[0]) & set(assignments[1])))
+assert sum(overlap.values()) == 4950 and overlap[0] == 949 and max(overlap) == 6
+import subprocess, tempfile
+from pathlib import Path
+validator = Path("skills/free-sidekick/validate-batch.mjs").resolve()
+labels = ["answerable", "unanswerable"]
+shared_key, = set(assignments[0]) & set(assignments[1])
+def ticket(key, run=None):
+    parts = list(key) if run is None else [run, *key]
+    return json.dumps(parts, separators=(",", ":"))
+with tempfile.TemporaryDirectory() as folder:
+    root = Path(folder)
+    def write(name, value):
+        path = root / name
+        path.write_text(json.dumps(value), encoding="utf8")
+        return str(path)
+    def call(mode, *paths):
+        return subprocess.run(["node",str(validator),"--strict-json",mode,*paths],capture_output=True)
+    for scope in (False, True):
+        ids = [ticket(k, "review-B" if scope else None) for k in assignments[1]]
+        spec = write("spec.json", {"ids":ids, "labels":labels})
+        # Synthetic delivery: the only common question comes from the older worker.
+        previous = [ticket(shared_key, "review-A" if scope else None), "answerable"]
+        current = [[i,"unanswerable"] for k,i in zip(assignments[1],ids) if k != shared_key]
+        plan = call("--plan-retry",spec,write("partial.json",current[::-1]))
+        assert plan.returncode == 0
+        missing = ids[assignments[1].index(shared_key)]
+        assert json.loads(plan.stdout)["retryIds"] == [missing]
+        kept = write("kept.json", json.loads(plan.stdout)["kept"])
+        merge = call("--merge",spec,kept,write("late.json",[previous]))
+        if scope:
+            assert merge.returncode == 1 and not merge.stdout and b"Unexpected source ID" in merge.stderr
+        else:
+            assert merge.returncode == 0 and json.loads(merge.stdout) == [
+                [i, "answerable" if i == missing else "unanswerable"] for i in ids]
+        fresh = call("--merge",spec,kept,write("fresh.json",[[missing,"unanswerable"]]))
+        assert fresh.returncode == 0 and json.loads(fresh.stdout) == [[i,"unanswerable"] for i in ids]
+print("fresh retry and stale-delivery controls passed")
+```
