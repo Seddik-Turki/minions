@@ -103902,3 +103902,56 @@ for (const line of fs.readFileSync(process.argv[2], "utf8").trim().split(/\r?\n/
 console.log(totals);
 assert.deepEqual(totals, {decimalStrings:25100, integerOrString:13214, packed:7233, exceptions:1});
 ```
+
+## Can a coordinator reuse wheel file reviews from ZIP metadata alone?
+
+Across 27 pinned pip wheels, the same Python member path appeared on both sides of 10,866 adjacent-release comparisons. Checking the uncompressed size alone would reuse 7,418 byte-identical files and **251 changed files**. Requiring the ZIP timestamp to match as well eliminated every reuse opportunity: even the 7,418 byte-identical files had different timestamps across releases.
+
+| Match required at the same path | Unchanged files reused | Changed files reused | Unchanged files queued again | Changed files queued |
+|---|---:|---:|---:|---:|
+| Uncompressed size | 7,418 | 251 | 0 | 3,197 |
+| ZIP timestamp | 0 | 0 | 7,418 | 3,448 |
+| Size and timestamp | 0 | 0 | 7,418 | 3,448 |
+| Size and ZIP CRC-32 | 7,418 | 0 | 0 | 3,448 |
+
+For example, `pip/__init__.py` stayed at 453 bytes from 20.0 to 20.1 while its contents changed. The CRC and size pair classified this corpus exactly. For a coordinator that requires verified content identity, the pair can shortlist candidates before comparing member bytes or a trusted content digest. These counts cover existing paths and reviews scoped to file contents; a change in an imported dependency can still invalidate a broader review.
+
+From the research package root, pass the directory containing the 27 pinned wheels. Each decision uses central-directory metadata and is scored against the uncompressed member bytes.
+
+```python
+import ast, hashlib, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+counts = Counter()
+example = {}
+previous = {}
+for name, pin in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(path) as archive:
+        entries = [i for i in archive.infolist() if i.filename.startswith("pip/") and i.filename.endswith(".py")]
+        current = {i.filename: (i.file_size, i.date_time, i.CRC, archive.read(i)) for i in entries}
+        assert len(entries) == len(current)
+    for member in sorted(previous.keys() & current.keys()):
+        a, b = previous[member], current[member]
+        unchanged = a[3] == b[3]
+        for label, cols in (("size", (0,)), ("timestamp", (1,)), ("size+timestamp", (0,1)),
+                            ("size+CRC", (0,2))):
+            reuse = all(a[i] == b[i] for i in cols)
+            counts[label, reuse, unchanged] += 1
+            if reuse and not unchanged:
+                example.setdefault(label, (name, member, a[:3], b[:3]))
+    previous = current
+for label in ("size", "timestamp", "size+timestamp", "size+CRC"):
+    print(label, [counts[label,reuse,same] for reuse,same in
+                  ((True, True),(True, False),(False, True),(False, False))], example.get(label))
+assert len(pins) == 27
+expected = {"size": (7418,251,0,3197), "timestamp": (0,0,7418,3448),
+            "size+timestamp": (0,0,7418,3448), "size+CRC": (7418,0,0,3448)}
+for label, row in expected.items():
+    assert tuple(counts[label,r,s] for r,s in ((True,True),(True,False),(False,True),(False,False))) == row
+```
