@@ -55074,6 +55074,41 @@ for inventory, annotation in [(old, "ndarray[Any, _DType]"), (new, "ndarray[_Sha
     assert inventory[example][-1][1] == ast.dump(ast.parse(annotation, mode="eval").body)
 ```
 
+#### Does the same overload number still identify the reviewed declaration?
+
+A worker citing overload 8 of `numpy.dtype.__new__` in NumPy 2.1.3 would reach a different parameter and return declaration at overload 8 in 2.2.3. Within the same stub and class, its exact match moved to overload 14. The old ordinal remained within range, so a bounds check would accept the wrong citation.
+
+We reopened all 2,166 earlier overload occurrences within the 587 groups found in both releases. The same ordinal still matched for 1,524. Of the remaining 642 old ordinals, 621 pointed to a different declaration and 21 exceeded the current group size. Searching the current group for the earlier parsed arguments and return annotation recovered 160 unique matches at new ordinals. The remaining 482 had no exact match and need a fresh review if the finding depends on that declaration.
+
+The worker needs the release, file, class path, function name and earlier declaration to repeat this check. An exact declaration match locates a citation. It does not establish equivalent overload resolution, since other overloads and their order can change. These counts exclude groups absent in the new release. Continue the preceding replay with its `old`, `new` and `shared` inventories.
+
+```python
+outcomes = Counter()
+stale = Counter()
+moves = []
+for key in sorted(shared):
+    after = new[key]
+    for ordinal, decl in enumerate(old[key], 1):
+        matches = [i for i, candidate in enumerate(after, 1) if candidate == decl]
+        if not matches:
+            outcome = "no exact match"
+        elif len(matches) > 1:
+            outcome = "multiple exact matches"
+        elif matches[0] == ordinal:
+            outcome = "same ordinal"
+        else:
+            outcome = "moved"
+            moves.append((key, ordinal, matches[0]))
+        outcomes[outcome] += 1
+        if ordinal not in matches:
+            stale["different declaration" if ordinal <= len(after) else "out of range"] += 1
+print(dict(outcomes), dict(stale))
+print(moves[:5])
+assert outcomes == {"same ordinal": 1524, "moved": 160, "no exact match": 482}
+assert stale == {"different declaration": 621, "out of range": 21}
+assert (("numpy/__init__.pyi", "dtype", "__new__"), 8, 14) in moves
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
