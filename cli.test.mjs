@@ -346,7 +346,11 @@ test('full MCP discovery exposes and applies the image filter', async t => {
 globalThis.fetch = async url => {
   if(url.endsWith('/models')) return Response.json({data:['image','text'].map(input=>({...base,
     id:'test/'+input+':free', architecture:{input_modalities:[input]}}))});
-  if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[base]}});
+  if(url.endsWith('/endpoints')) return Response.json({data:{endpoints:[
+    {...base,provider_name:'exact',context_length:12,max_prompt_tokens:10,max_completion_tokens:2},
+    {...base,provider_name:'short',context_length:11,max_prompt_tokens:10,max_completion_tokens:2},
+    {...base,provider_name:'unknown',context_length:12,max_prompt_tokens:10}
+  ]}});
   throw Error('Unexpected URL '+url);
 };`);
   const child = spawn(process.execPath, ['--import', pathToFileURL(stub).href, bin, 'serve', '--workspace', dir],
@@ -362,6 +366,19 @@ globalThis.fetch = async url => {
     const result = await call(args);
     assert.deepEqual(JSON.parse(result.content[0].text).models.map(row=>row.model),expected);
   }
+  for(const vision of [false,true]) {
+    const result=await call({vision,promptTokens:10,completionTokens:2});
+    const {budget}=JSON.parse(result.content[0].text);
+    const modality=vision?'image':'text';
+    const cli=JSON.parse(execFileSync(process.execPath,['--import',pathToFileURL(stub).href,bin,'discover','openrouter',
+      ...(vision?['--vision']:[]),'--prompt-tokens','10','--completion-tokens','2'],{env,encoding:'utf8'}));
+    assert.deepEqual(budget,cli.budget);
+    assert.equal(budget.inputModality,modality);
+    assert.deepEqual(budget.fits.map(row=>[row.model,row.provider]),[['test/'+modality+':free','exact']]);
+    assert.deepEqual(budget.unknown.map(row=>[row.provider,row.missing]),[['unknown',['maxCompletionTokens']]]);
+  }
+  for(const args of [{promptTokens:1},{promptTokens:1,completionTokens:-1},
+    {promptTokens:Number.MAX_SAFE_INTEGER,completionTokens:1}]) assert.equal((await call(args)).isError,true);
   const invalid = await call({vision:'false'});
   assert.equal(invalid.isError,true);
   assert.match(invalid.content[0].text,/boolean/);
