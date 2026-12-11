@@ -34,13 +34,20 @@ def audit(paths):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("annotations", type=Path, nargs="+", help="annotation files sharing the same image directory")
-    parser.add_argument("--blind-review", action="store_true",
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--blind-review", action="store_true",
                         help="export only the image and question for each conflict, withholding reference labels")
+    mode.add_argument("--blind-manifest", action="store_true",
+                      help="export blind assignments with the ordered source-file SHA-256 list")
     args = parser.parse_args()
     try:
         report = audit(args.annotations)
-        if args.blind_review:
-            report = [{"image": item["image"], "question": item["question"]} for item in report["conflicts"]]
+        if args.blind_review or args.blind_manifest:
+            assignments = [{"image": item["image"], "question": item["question"]} for item in report["conflicts"]]
+            if args.blind_manifest:
+                report = {"sourceSha256": [s["sha256"] for s in report["sources"]], "assignments": assignments}
+            else:
+                report = assignments
         print(json.dumps(report, separators=(",", ":")))
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
