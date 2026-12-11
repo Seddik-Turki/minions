@@ -1,5 +1,6 @@
 """Check release comparisons when matching notice counts stay constant."""
 import hashlib
+import json
 from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
@@ -42,6 +43,24 @@ class NoticeWordingTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "No declared or project notice"):
                         read(wheel, digest)
                     self.assertEqual(read(wheel, hashlib.sha256(body).hexdigest())["text"].encode("utf-8"), body)
+
+    def test_notice_chunks_fit_escaped_text_at_code_point_boundaries(self):
+        survey = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))
+        chunk = survey["notice_chunk_body"]
+        notice = {"sha256": "a" * 64, "paths": ["NOTICE"], "text": 'a"\n\U0001f600\\' * 4}
+        for start in range(len(notice["text"]) + 1):
+            for end in range(start + 1, len(notice["text"]) + 1):
+                value = {**notice, "start": start, "end": end, "total": len(notice["text"]),
+                         "text": notice["text"][start:end]}
+                body = survey["compact_json_line"](value)
+                self.assertEqual(chunk(notice, start, len(body)), body)
+                if end > start + 1:
+                    smaller = chunk(notice, start, len(body) - 1)
+                    self.assertEqual(json.loads(smaller)["end"], end - 1)
+        eof = len(notice["text"])
+        self.assertEqual(json.loads(chunk(notice, eof, 1024))["text"], "")
+        with self.assertRaises(ValueError):
+            chunk(notice, eof + 1, 1024)
 
     def test_stable_count_can_hide_four_distinct_changes(self):
         compare = runpy.run_path(str(Path(__file__).with_name("survey-pip-vendoring.py")))["notice_wording_changes"]

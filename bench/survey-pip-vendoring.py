@@ -333,8 +333,14 @@ def fitted_span_body(span, limit):
         end = start + len(value.encode("utf-8"))
         return compact_json_line({**span, "end": f"{row}:{end}", "text": value})
 
-    # Both escaped text length and the end column's digit count are nondecreasing.
-    low, high = 1, min(len(text), limit)
+    return fit_prefix(prefix, len(text), limit)
+
+
+def fit_prefix(prefix, length, limit):
+    # Escaped text size and end-offset digit count are nondecreasing.
+    if length == 0:
+        return prefix(0)
+    low, high = 1, min(length, limit)
     while low < high:
         middle = (low + high + 1) // 2
         if len(prefix(middle)) <= limit:
@@ -2154,6 +2160,19 @@ def read_notice_body(wheel, digest):
     return {"wheel": wheel.name, "sha256": digest, "paths": paths, "text": data.decode("utf-8")}
 
 
+def notice_chunk_body(notice, offset, limit):
+    text = notice["text"]
+    if not 0 <= offset <= len(text):
+        raise ValueError(f"notice offset must be between 0 and {len(text)} Unicode code points")
+
+    def prefix(count):
+        end = offset + count
+        return compact_json_line({**notice, "start": offset, "end": end, "total": len(text),
+                                  "text": text[offset:end]})
+
+    return fit_prefix(prefix, len(text) - offset, limit)
+
+
 def notice_texts(wheels):
     for wheel, inventory in zip(wheels, compare_license_files(wheels), strict=True):
         with ZipFile(wheel) as archive:
@@ -2794,9 +2813,13 @@ if __name__ == "__main__":
                         help="exit 3 unless the selected import scan is complete and finds one cited line (one alias occurrence with --from-symbol)")
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="for a source line, source span or --read-notice, cap compact UTF-8 JSON including its final LF")
+    parser.add_argument("--notice-offset", type=int, metavar="N",
+                        help="with --read-notice and --max-reply-bytes, fit a chunk from zero-based Unicode code point N")
     parser.add_argument("--fit-span", action="store_true",
                         help="with a capped single-line span, return the longest fitting prefix; resume at its end")
     args = parser.parse_args()
+    if args.notice_offset is not None and (not args.read_notice or args.max_reply_bytes is None):
+        parser.error("--notice-offset requires --read-notice and --max-reply-bytes")
     if args.fit_span and (args.max_reply_bytes is None or not args.python_source_span):
         parser.error("--fit-span needs --python-source-span and --max-reply-bytes")
     if args.max_reply_bytes is not None:
@@ -3069,7 +3092,12 @@ if __name__ == "__main__":
         sys.stdout.buffer.write(compact_json_line(result))
     elif args.max_reply_bytes is not None:
         try:
-            body = fitted_span_body(result, args.max_reply_bytes) if args.fit_span else compact_json_line(result)
+            if args.notice_offset is not None:
+                body = notice_chunk_body(result, args.notice_offset, args.max_reply_bytes)
+            elif args.fit_span:
+                body = fitted_span_body(result, args.max_reply_bytes)
+            else:
+                body = compact_json_line(result)
         except ValueError as error:
             parser.error(str(error))
         if len(body) > args.max_reply_bytes:
