@@ -101517,3 +101517,61 @@ assert chronological_spans(iter(dates)) == (365, spans)
 assert chronological_spans([2,1,2,1]) == (4, [(2,2),(4,4),(1,1),(3,3)])
 assert chronological_spans([]) == (0, [])
 ```
+
+## How much payload must a chronological replay hold on a sequential stream?
+
+If the flights CSV arrives once in physical order, stable date-order output requires holding **84,292 uncompressed records (8,340,430 bytes)** at peak. October through December arrive before February. If the source can restart from the beginning, an alternative is to emit January through September on the first pass, then read through December 31 on the second pass and emit only October through December. This scans 448,072 data records in total and eliminates the date-order payload buffer. It relies on the known layout of this pinned file to stop the second pass early.
+
+| Stable output order | One pass: peak pending rows | One pass: peak payload bytes | With rewind: peak pending rows | With rewind: peak payload bytes |
+|---|---:|---:|---:|---:|
+| Calendar date | 84,292 | 8,340,430 | 0 | 0 |
+| Date, then scheduled departure | 85,267 | 8,437,195 | 975 | 96,765 |
+
+The replay assumes the coordinator already knows the target record order, including source order for ties. After each arrival it emits the longest available prefix. Every other received record must wait for an earlier output slot, giving an exact lower bound on pending rows under these assumptions. Byte counts sum their original serialized lengths, including line endings. They exclude the current input record during processing, the header, the order index, and runtime overhead. Disk spooling can move that payload out of RAM. The Python replay materializes the file to verify the bounds.
+
+Run with the pinned CSV as the argument.
+
+```python
+import csv
+import sys
+from hashlib import sha256
+from pathlib import Path
+
+raw = Path(sys.argv[1]).read_bytes()
+assert sha256(raw).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+lines = raw.splitlines(keepends=True)
+reader = csv.DictReader(line.decode("utf8") for line in lines)
+dates, schedules, sizes = [], [], []
+for pos, row in enumerate(reader, 1):
+    assert reader.line_num == pos+1
+    dates.append((int(row["year"]), int(row["month"]), int(row["day"])))
+    schedules.append(int(row["sched_dep_time"]))
+    sizes.append(len(lines[pos]))
+assert len(sizes) == 336776
+
+def pending_peak(order, incoming):
+    arrival_rank = {record: rank for rank, record in enumerate(incoming)}
+    emitted = pending_bytes = max_rows = max_bytes = 0
+    for arrived, record in enumerate(incoming):
+        pending_bytes += sizes[record]
+        while emitted < len(order) and arrival_rank[order[emitted]] <= arrived:
+            pending_bytes -= sizes[order[emitted]]
+            emitted += 1
+        max_rows = max(max_rows, arrived+1-emitted)
+        max_bytes = max(max_bytes, pending_bytes)
+    assert emitted == len(order) and pending_bytes == 0
+    return max_rows, max_bytes
+
+physical = range(len(sizes))
+# Read Jan-Sep in the first pass, then Oct-Dec on a rewind.
+two_pass = [i for i in physical if dates[i][1] <= 9] + [i for i in physical if dates[i][1] > 9]
+assert two_pass == sorted(physical, key=dates.__getitem__)
+last_late_record = max(i+1 for i in physical if dates[i][1] > 9)
+assert len(sizes) + last_late_record == 448072
+observations = []
+for keys in (dates, list(zip(dates, schedules))):
+    order = sorted(range(len(sizes)), key=keys.__getitem__)
+    observations.append((pending_peak(order, physical), pending_peak(order, two_pass)))
+assert observations == [((84292, 8340430), (0, 0)), ((85267, 8437195), (975, 96765))]
+print(observations)
+```
