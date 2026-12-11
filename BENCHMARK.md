@@ -96149,6 +96149,8 @@ The exception shows why a worker needs a way to return a value outside the suppl
 
 In a blind image trial, the coordinator sent the chart and a question requesting the year, printed value and unit. The worker received neither reference label nor the table. Groq served `qwen/qwen3.8-27b` via `groq-vision` and returned 2007, 2.65 and the vertical-axis label "Number of birds in millions". Visual inspection and the pinned table confirmed all three. This one request used 1,932 input and 55 output tokens and took 854 ms. The item was selected after identifying the reference conflict. [Trial receipt](bench/receipts/chartqa-canada-birds-blind.json)
 
+Two fresh calls on the same chart then showed the worker both proposed answers, 2.67 and 2.62, in opposite orders. Each prompt allowed a write-in. Both returned the exact requested array `[2007, 2.65]`. Each used one Groq request with 1,937 input and 13 output tokens. These paired calls check order on one item with one model.
+
 Continue with the annotation imports, base URL and six file digests from the split audit above. Tables come from the same pinned dataset revision. The replay counts source-cell matches using exact decimal equality.
 
 ```python

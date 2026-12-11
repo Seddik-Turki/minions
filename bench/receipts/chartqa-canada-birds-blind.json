@@ -51,5 +51,101 @@
     "year": 2007,
     "value": "2.65",
     "unit": "million birds"
-  }
+  },
+  "candidateOrderTrials": [
+    {
+      "task": "How many birds were owned as pets in Canada in 2007? Proposed answers in millions: 2.67 or 2.62. Use the attached chart to choose one or write in the displayed value if neither fits. Return only the year and value in millions as a JSON array of two numbers.",
+      "run": {
+        "delegationId": "411f74ae-fdb3-466d-ad0d-9c6d09634bd4",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "groq",
+          "model": "qwen/qwen3.8-27b"
+        },
+        "switched": false,
+        "answer": "[2007, 2.65]",
+        "attempts": [
+          {
+            "delegationId": "411f74ae-fdb3-466d-ad0d-9c6d09634bd4",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "image",
+            "platform": "groq",
+            "route": "groq-vision",
+            "model": "qwen/qwen3.8-27b",
+            "requests": 1,
+            "inputTokens": 1937,
+            "outputTokens": 13,
+            "usageComplete": true,
+            "tools": [],
+            "httpAttempts": 1,
+            "rateLimits": {
+              "observedAt": "2026-12-11T10:57:56.993Z",
+              "requestsPerDay": {
+                "limit": 1000,
+                "remaining": 997,
+                "resetAt": "2026-12-11T11:02:16.193Z"
+              },
+              "tokensPerMinute": {
+                "limit": 8000,
+                "remaining": 3356,
+                "resetAt": "2026-12-11T10:58:31.823Z"
+              }
+            },
+            "elapsedMs": 868
+          }
+        ],
+        "turn": 1
+      },
+      "verdict": "accepted"
+    },
+    {
+      "task": "How many birds were owned as pets in Canada in 2007? Proposed answers in millions: 2.62 or 2.67. Use the attached chart to choose one or write in the displayed value if neither fits. Return only the year and value in millions as a JSON array of two numbers.",
+      "run": {
+        "delegationId": "401ecc0f-17b2-4a07-8244-f585333abb51",
+        "name": "sidekick",
+        "status": "completed",
+        "served": {
+          "provider": "groq",
+          "model": "qwen/qwen3.8-27b"
+        },
+        "switched": false,
+        "answer": "[2007, 2.65]",
+        "attempts": [
+          {
+            "delegationId": "401ecc0f-17b2-4a07-8244-f585333abb51",
+            "turn": 1,
+            "name": "sidekick",
+            "taskKind": "image",
+            "platform": "groq",
+            "route": "groq-vision",
+            "model": "qwen/qwen3.8-27b",
+            "requests": 1,
+            "inputTokens": 1937,
+            "outputTokens": 13,
+            "usageComplete": true,
+            "tools": [],
+            "httpAttempts": 1,
+            "rateLimits": {
+              "observedAt": "2026-12-11T10:57:56.840Z",
+              "requestsPerDay": {
+                "limit": 1000,
+                "remaining": 998,
+                "resetAt": "2026-12-11T11:00:49.640Z"
+              },
+              "tokensPerMinute": {
+                "limit": 8000,
+                "remaining": 5602,
+                "resetAt": "2026-12-11T10:58:14.825Z"
+              }
+            },
+            "elapsedMs": 733
+          }
+        ],
+        "turn": 1
+      },
+      "verdict": "accepted"
+    }
+  ]
 }
