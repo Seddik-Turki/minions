@@ -2513,8 +2513,14 @@ test('first-run connect and doctor point to keyless OpenCode before account sign
     assert.deepEqual(onboarding.resume,{command:process.execPath,cwd:home,
       args:[bin,'connect','--workspace',home,'--host','codex','--fallback','FreeOnly']});
     assert.deepEqual(onboarding.keyProviders.map(p=>p.id),['groq','gemini']);
+    const routes=JSON.parse(await readFile(new URL('./routes.json',import.meta.url),'utf8'));
     for (const provider of onboarding.keyProviders) {
+      assert.deepEqual(provider.models,routes.filter(route=>route.platform===provider.id).map(route=>route.model));
       assert.ok(provider.signup.startsWith('https://'));
+      assert.match(provider.freeTierCheck.instruction,provider.id==='groq'?/organization/:/project/);
+      assert.equal(provider.freeTierCheck.limitsPage,provider.id==='groq'
+        ? 'https://console.groq.com/settings/limits' : 'https://aistudio.google.com/rate-limit');
+      assert.match(provider.freeTierCheck.billingGuide,/^https:/);
       assert.deepEqual(provider.resume,{command:process.execPath,cwd:home,
         args:[bin,'connect',provider.id,'--workspace',home,'--host','codex','--fallback','FreeOnly']});
       assert.deepEqual(provider.privateEntry,{command:process.execPath,cwd:home,args:[bin,'keys','set',provider.id]});

@@ -262,6 +262,10 @@ async function setKey(id, options = {}, issuedKey) {
   if (!issuedKey && providerById[id].signup) {
     const provider=providerById[id];
     if(provider.access==='free_trial_key') console.log(provider.freeTier);
+    if(provider.freeTierCheck) {
+      const {instruction,billingGuide,limitsPage}=provider.freeTierCheck;
+      console.log(instruction+' Billing guide: '+billingGuide+' Limits: '+limitsPage);
+    }
     console.log(`Create a ${provider.access==='free_trial_key'?'trial':'free'} key at ${provider.signup}`);
   }
   if (isWindows) {
@@ -1805,8 +1809,10 @@ else switch (command) {
       if (openCode !== 'disabled') setupCommands.opencode = connectCommand(['opencode'], options, workspace);
       setupCommands.openrouter = connectCommand(['openrouter'], options, workspace);
       setupCommands.local = connectCommand(['local'], options, workspace);
+      const catalogRoutes = JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8'));
       const keyProviders = ['groq', 'gemini'].map(id => ({
-        id, name:providerById[id].label, signup:providerById[id].signup,
+        id, name:providerById[id].label, signup:providerById[id].signup, freeTierCheck:providerById[id].freeTierCheck,
+        models:catalogRoutes.filter(route => route.platform === id).map(route => route.model),
         resume:connectCommand([id], options, workspace),
         privateEntry:{command:process.execPath, args:[binPath,'keys','set',id], cwd:process.cwd()}
       }));
