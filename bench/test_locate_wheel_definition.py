@@ -9,6 +9,17 @@ locate = runpy.run_path(str(Path(__file__).with_name("locate-wheel-definition.py
 
 
 class WheelDefinitionTest(unittest.TestCase):
+    def test_destination_text_uses_python_physical_lines_and_encoding(self):
+        with tempfile.TemporaryDirectory() as root:
+            wheel = Path(root)/"source.whl"
+            body = b"# coding: latin-1\r\n# page\fbreak\rclass A:\r    def f(self): return 1  # caf\xe9\r"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("p/a.py", body)
+            report = locate(wheel, wheel, "p/a.py", 4, include_line_text=True)
+            self.assertEqual(report["matches"], [{"path": "p/a.py", "line": 4, "class": "A",
+                                                  "lineText": "    def f(self): return 1  # caf\u00e9"}])
+            self.assertNotIn("lineText", locate(wheel, wheel, "p/a.py", 4)["matches"][0])
+
     def test_each_method_location_keeps_its_class(self):
         with tempfile.TemporaryDirectory() as root:
             before, after = Path(root)/"old.whl", Path(root)/"new.whl"

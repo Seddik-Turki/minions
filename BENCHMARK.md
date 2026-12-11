@@ -104206,3 +104206,5 @@ assert stats == Counter(files=11548, definitions=173099, splitFiles=1, shifted=1
 assert separators == Counter({chr(12):1})
 assert examples[False][2][:2] == (25,1) and examples[False][2][3] == ""
 ```
+
+The packaged wheel locator accepts `--include-line-text` to return the physical declaration line with each destination match. With the pip 20.0 wheel as both inputs, `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_vendor/lockfile/pidlockfile.py 36 --same-file --include-line-text` returns the indented `def __init__(self, path, threaded=False, timeout=None):` at line 36 of `PIDLockFile`. The field covers one physical line, including its indentation and any trailing comment.
