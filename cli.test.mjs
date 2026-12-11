@@ -2071,6 +2071,8 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   // The reverse, and a directory in place of the launcher.
   out = await doctor({[projectToml]: tomlEntry(folder), [userToml]: tomlEntry(bin)});
   assert.ok(out.includes(staleLine(codexProject, folder)) && out.includes(` ok ${codexUser}: launcher found`), out);
+  assert.match(out, /codex mcp list --json in the Codex profile/);
+  assert.doesNotMatch(out, /project trust is required/);
   // Launchers Minions did not write, and unreadable files, are reported as not checked, never as ok or stale.
   out = await doctor({[claudeFile]: claudeEntry('my-wrapper', [gone, 'serve']), [projectToml]: "[mcp_servers.free-sidekick]\ncommand = 'node'\n", [userToml]: null});
   assert.ok(out.includes(` -  ${claude} uses a launcher Minions did not write; not checked`), out);
