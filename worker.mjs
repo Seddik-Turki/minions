@@ -546,7 +546,7 @@ async function snapshot(files,images) {
   }
   return {items,pictures,lineStarts:new Map()};
 }
-const isLog=file=>/\.(?:log|out|stderr|stdout)$/i.test(file);
+const isLog=file=>/\.(?:log|out|stderr|stdout|tap)$/i.test(file);
 function publicDocumentUrl(source) {
   if(typeof source!=='string' || source.length>2048) throw Error('Expected a public GitHub document URL');
   const url=new URL(source);

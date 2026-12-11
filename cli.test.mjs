@@ -661,6 +661,11 @@ test('CI triage requires a source-backed finding and prints the served model',as
   await writeFile(path.join(dir,'paged.log'),'setup\nERROR expected 2, got 3\n'+'progress\n'.repeat(81));
   const paged=run(JSON.stringify(answer),'paged.log');
   assert.equal(paged.status,0,paged.stderr);
+  const tapFile='unit results.TAP';
+  await writeFile(path.join(dir,tapFile),'TAP version 13\nnot ok 1 - pending # TODO upstream\nnot ok 2 - counter expected 2, got 3\n1..2\n');
+  const tap=run(JSON.stringify({...answer,location:'line 3'}),tapFile);
+  assert.equal(tap.status,0,tap.stderr);
+  assert.deepEqual(JSON.parse(tap.stdout).sourceLines,[{file:tapFile,line:3,text:'not ok 2 - counter expected 2, got 3'}]);
   const textFile='build output.txt';
   await writeFile(path.join(dir,textFile),'setup\nERROR expected 2, got 3\nexit 1\n');
   const text=run(JSON.stringify(answer),textFile);
