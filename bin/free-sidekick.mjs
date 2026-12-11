@@ -68,7 +68,7 @@ function saveSetting(name, value) {
   atomicWrite(settingsFile(), JSON.stringify(settings, null, 2) + '\n');
 }
 const isWindows = process.platform === 'win32';
-const windowsKeyReadTimeoutMs = 60000;
+const foregroundKeyReadMs = 60000;
 const windowsPowerShell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 function parseArgs(argv, allowedFlags) {
@@ -127,12 +127,13 @@ function windowsKeyEnvironment(extra) {
 }
 
 // Fills missing SIDEKICK_*_FREE_KEY variables from the per-user store. Never prints key values.
-function loadSavedKeys(ids = Object.keys(providers)) {
+function loadSavedKeys(ids = Object.keys(providers), timeout = 20000) {
+  const problems = {};
   const missing = ids.filter(id => !process.env[keyVariable(id)]);
-  if (!missing.length) return;
+  if (!missing.length) return problems;
   if (isWindows) {
     const files = missing.map(id => [id, path.join(windowsKeyDir(), providers[id] + '.dpapi')]).filter(([, file]) => existsSync(file));
-    if (!files.length || !existsSync(windowsPowerShell)) return;
+    if (!files.length) return problems;
     // DPAPI (CurrentUser) files written by ConvertFrom-SecureString; Windows PowerShell 5.1 ships with Windows.
     const script = `$ErrorActionPreference='Stop'; $out=@{}; foreach($pair in $env:SIDEKICK_KEY_FILES.Split('|')){ $id,$file=$pair.Split('>',2);
       try {
@@ -142,28 +143,38 @@ function loadSavedKeys(ids = Object.keys(providers)) {
     }
       [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: windowsKeyReadTimeoutMs, windowsHide: true});
+      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout, windowsHide: true});
     if (result.status !== 0) {
       const outcome = result.error?.code ?? result.signal ?? ('exit ' + result.status);
       console.error(outcome === 'ETIMEDOUT'
         ? 'free-sidekick: Windows PowerShell timed out while reading saved keys. Retry the command.'
         : 'free-sidekick: could not decrypt saved keys for this Windows user (' + outcome + ').');
-      return;
+      return Object.fromEntries(files.map(([id])=>[id,outcome==='ETIMEDOUT'?'store_timeout':'store_unavailable']));
     }
     try {
       const saved=JSON.parse(result.stdout);
       for(const [id] of files) {
         if(saved[id]) process.env[keyVariable(id)]=saved[id];
-        else console.error('free-sidekick: could not decrypt the saved '+id+' key for this Windows user.');
+        else {
+          problems[id]='key_unreadable';
+          console.error('free-sidekick: could not decrypt the saved '+id+' key for this Windows user.');
+        }
       }
     }
-    catch { console.error('free-sidekick: saved key store is unreadable.'); }
+    catch {
+      console.error('free-sidekick: saved key store is unreadable.');
+      return Object.fromEntries(files.map(([id])=>[id,'store_unavailable']));
+    }
   } else if (existsSync(posixKeyFile())) {
     try {
       const saved = JSON.parse(readFileSync(posixKeyFile(), 'utf8'));
       for (const id of missing) if (saved[id]) process.env[keyVariable(id)] = saved[id];
-    } catch { console.error('free-sidekick: saved key store is unreadable.'); }
+    } catch {
+      console.error('free-sidekick: saved key store is unreadable.');
+      return Object.fromEntries(missing.map(id=>[id,'store_unavailable']));
+    }
   }
+  return problems;
 }
 
 async function readHidden(prompt) {
@@ -309,7 +320,7 @@ function loadWorkspaceEnvironment(options) {
   return workspace;
 }
 
-async function prepareEnvironment(options, {openCodeOnly = false} = {}) {
+async function prepareEnvironment(options, {openCodeOnly = false, keyIds} = {}) {
   const workspace = loadWorkspaceEnvironment(options);
   if (openCodeOnly) {
     // A pinned OpenCode CLI probe uses neither Ollama nor the gateway. Clear both after
@@ -317,7 +328,7 @@ async function prepareEnvironment(options, {openCodeOnly = false} = {}) {
     for (const id of localRuntimeIds) process.env[localRuntimes[id].modelEnv] = '';
     delete process.env.FREELLMAPI_URL;
   }
-  loadSavedKeys();
+  if(!openCodeOnly) loadSavedKeys(keyIds);
   await verifyGatewayRoutes();
   return workspace;
 }
@@ -514,7 +525,7 @@ function codexConfigText(file, server) {
     `command = ${toml(server.command)}`,
     `args = [${server.args.map(toml).join(', ')}]`,
     `env_vars = [${forwardedVariables.map(toml).join(', ')}]`,
-    'startup_timeout_sec = ' + (isWindows ? windowsKeyReadTimeoutMs / 1000 + 30 : 30),
+    'startup_timeout_sec = 30',
     'tool_timeout_sec = 360',
     '# free-sidekick:end'];
   // Keep Windows line endings where the file already uses them.
@@ -686,7 +697,9 @@ async function openCodeState() {
 
 // ---------- Diagnostics ----------
 async function doctor(options) {
-  const workspace = await prepareEnvironment(options);
+  const workspace = loadWorkspaceEnvironment(options);
+  const keyProblems = loadSavedKeys(undefined,foregroundKeyReadMs);
+  await verifyGatewayRoutes();
   const major = Number(process.versions.node.split('.')[0]);
   const line = (ok, text) => console.log(`${ok === null ? ' - ' : ok ? ' ok' : ' !!'} ${text}`);
   console.log(`free-sidekick doctor · workspace ${workspace}\n`);
@@ -697,7 +710,8 @@ async function doctor(options) {
     const ready = hasKey && !needsAccount;
     let setup = 'key found';
     if (!ready) {
-      if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
+      if (keyProblems[p.id]) setup = 'saved key could not be read ('+keyProblems[p.id]+'); check the credential diagnostic above';
+      else if (hasKey) setup = `key found, account ID missing; free-sidekick keys set-account ${p.id} --account <id>`;
       else {
         const state = p.accountEnv && !needsAccount ? 'account ID found, key missing' : 'optional';
         const command = p.keySetupCommand ?? `free-sidekick keys set ${p.id}${needsAccount ? ' --account <id>' : ''}`;
@@ -1100,7 +1114,9 @@ else switch (command) {
     loadEnvFile();loadSettings();
     const openRouterKeyFromConfig=Boolean(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
     // OpenCode's free routes need no saved provider keys.
-    if(!opencode) loadSavedKeys();
+    const keyProblems=opencode ? {} : loadSavedKeys(mode==='openrouter'?['openrouter']:undefined,foregroundKeyReadMs);
+    if(mode==='openrouter' && keyProblems.openrouter)
+      fail('Saved OpenRouter key could not be read ('+keyProblems.openrouter+'). Check the credential store and retry.');
     let openCodeBin;
     if((opencode || mode==='auto') && process.env.SIDEKICK_OPENCODE_CLI!=='0') {
       const {findOpenCode}=await import('../cli-worker.mjs');
@@ -1297,7 +1313,7 @@ else switch (command) {
     break;
   }
   case 'probe':
-    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0])});
+    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0]), keyIds: options._[0]?.endsWith(':free')?['openrouter']:undefined});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
@@ -1340,9 +1356,9 @@ else switch (command) {
     }
     if (provider === 'openrouter' && action === 'status') {
       loadEnvFile();
-      loadSavedKeys(['openrouter']);
+      const problems=loadSavedKeys(['openrouter'],foregroundKeyReadMs);
       const {openRouterStatus}=await import('./openrouter-auth.mjs');
-      const status=await openRouterStatus(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
+      const status=problems.openrouter ? {provider,state:problems.openrouter} : await openRouterStatus(process.env.SIDEKICK_OPENROUTER_FREE_KEY);
       console.log(JSON.stringify(status,null,2));
       if (status.state!=='available') process.exitCode=1;
       break;
