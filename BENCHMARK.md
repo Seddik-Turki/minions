@@ -86653,3 +86653,5 @@ assert all(len(lines) == 1 for lines in file_targets.values())
 assert {line for _, _, line in pairs} == {2, 3}
 assert (2, "LOAD_FAST", 2) in pairs and (4, "LOAD_CONST", 3) in pairs
 ```
+
+To check a source citation locally, run `python bench/relocate-python-line.py OLD.py NEW.py QUALNAME LINE` under CPython 3.12. Add `--offset N` if the saved frame includes its byte offset. The command compiles both files with optimization disabled and reports candidate start lines, including ambiguity or missing line information. Supply the actual sources and matching compiler settings for the traceback you are checking. Duplicate qualified names and changed instruction bytes produce a diagnostic; a unique line identifies a source coordinate and makes no claim about equivalent behavior.
