@@ -94717,7 +94717,7 @@ import ast, warnings
 from collections import defaultdict
 from inspect import Parameter, Signature
 
-def signatures(path, digest, *, full_nodes=False):
+def signatures(path, digest, *, full_nodes=False, grammar=None):
     assert hashlib.sha256(path.read_bytes()).hexdigest() == digest
     found = defaultdict(list)
     with ZipFile(path) as archive:
@@ -94738,9 +94738,9 @@ def signatures(path, digest, *, full_nodes=False):
                     with warnings.catch_warnings():
                         warnings.simplefilter("ignore", SyntaxWarning)
                         try:
-                            tree = ast.parse(text)
+                            tree = ast.parse(text, feature_version=grammar)
                         except SyntaxError:
-                            tree = ast.parse(source)
+                            tree = ast.parse(source, feature_version=grammar)
                 except (SyntaxError, ValueError):
                     continue
                 for node in tree.body:
@@ -94883,4 +94883,41 @@ assert pairs == 470 and changed == {
     ("library/itertools.html", "prepend"): ["statements", "docstring", "parameters"],
     ("library/typing.html", "with_lock"): ["typeParameters"],
 }
+```
+
+#### Can the worker’s Python grammar hide a changed recipe?
+
+On one Python 3.12.16 interpreter, we repeated the recipe scan using the AST parser’s 3.11 and 3.12 grammar settings. The 3.11 setting paired 448 page/name keys and flagged two changed function trees. The 3.12 setting paired 470 and flagged three. The additional change is `typing.with_lock` in the manual’s example: the old definition parses under both settings, but the updated generic declaration in block 58 requires the newer grammar. A coordinator seeing the old name disappear under 3.11 rules should inspect the rejected current block before reporting a removal.
+
+| Grammar setting | Unique old page/name keys | Unique current keys | Paired keys | Changed trees |
+|---|---:|---:|---:|---:|
+| 3.11 | 452 | 448 | 448 | 2 |
+| 3.12 | 472 | 470 | 470 | 3 |
+
+Parsing fewer blocks can also make a citation look unique. In both manuals, blocks 88 and 89 of `library/typing.html` define `move_first_element_to_last`. Under 3.11 rules only block 89 parses, leaving what appears to be a unique candidate. Under 3.12 rules both parse, so the page/name key is ambiguous. Record the parser setting with the queue and use the block coordinate when reopening a candidate. This experiment measures the grammar option on a single interpreter; it does not measure behavior on a separately installed 3.11 runtime.
+
+Continue the manual recipe replay with its parser and the same two archive paths:
+
+```python
+pins = ["87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa",
+        "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a"]
+reports = {}
+for minor in (11, 12):
+    versions = [signatures(Path(path), pin, full_nodes=True, grammar=(3, minor))
+                for path, pin in zip(sys.argv[1:3], pins)]
+    unique = [{key: ast.dump(rows[0][0]) for key, rows in v.items() if len(rows) == 1}
+              for v in versions]
+    left, right = unique
+    shared = left.keys() & right.keys()
+    reports[minor] = unique, shared, {k for k in shared if left[k] != right[k]}
+    print(minor, len(left), len(right), len(shared), sorted(reports[minor][2]))
+for i in (0,1):
+    a,b = [reports[m][0][i] for m in (11,12)]
+    print("only visible with newer grammar", i, sorted(b.keys()-a.keys()))
+    print("only visible with older grammar", i, sorted(a.keys()-b.keys()))
+assert [len(reports[m][1]) for m in (11,12)] == [448,470]
+assert reports[12][2] - reports[11][2] == {("library/typing.html", "with_lock")}
+for i in (0,1):
+    assert reports[11][0][i].keys() - reports[12][0][i].keys() == {
+        ("library/typing.html", "move_first_element_to_last")}
 ```
