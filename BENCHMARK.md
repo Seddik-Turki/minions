@@ -97874,3 +97874,44 @@ print(sorted(tolerances.items()))
 print([(e, sum(n for k,n in tolerances.items() if k >= e)) for e in (0,1,2,3,5,10)])
 assert tolerances == {-1:16, 0:49, 1:8, 2:3, 3:3, 4:5}
 ```
+
+### How many cell checks certify a chart winner under both growth metrics?
+
+Among the 84 year pairs, 68 have the same unique winner under both definitions when read exactly. Under a one-percentage-point uncertainty bound on each unchecked cell, asking the point-growth and relative-growth planners independently would request 197 readings across those 68 assignments. Sharing repeated cells within each assignment reduces that to 140. Choosing the cells jointly reduces it to 133. The joint search saves one additional reading in seven assignments and ties the deduplicated plans in 61. Each assignment starts fresh and every rereading is assumed to agree with the source. These counts measure cells, not model calls.
+
+In `multi_col_100255.csv` (2015 to 2019), productivity and performance rises from 80% to 84%. Checking those two cells alone certifies both rankings. Even at their favorable extremes, worker's health can rise only from 81% to 84%, and healthcare costs from 70% to 73%. Both gains fall short of four points and both relative gains fall short of 5%. The separate relative plan chose to check the healthcare starting value, which would add a third cell to the combined request.
+
+Continue the pinned year-pair replay. Each job has at most eight cells. Enumerating subsets in increasing size proves the minimum for each assignment under the stated error model.
+
+```python
+from itertools import combinations
+from collections import Counter
+
+costs = []
+for name, digest, a, b, items in jobs:
+    exact = plan(items, error=0, compare_metrics=True)
+    if exact["status"] != "confirmed":
+        continue
+    label = exact["guaranteedWinner"]
+    cells = {(key, field):v for key, x, y in items
+             for field, v in (("start", x), ("end", y))}
+    separate = []
+    for relative in (False, True):
+        result = plan(items, relative=relative)
+        separate.append(set(map(tuple, result["checks"])))
+    combined = separate[0] | separate[1]
+
+    def confirms(subset):
+        verified = [[*key, cells[key]] for key in subset]
+        return plan(items, verified=verified, compare_metrics=True).get("guaranteedWinner") == label
+
+    assert confirms(combined)
+    smallest = next(subset for k in range(len(combined)+1)
+                    for subset in combinations(cells, k) if confirms(subset))
+    costs.append((sum(map(len, separate)), len(combined), len(smallest)))
+    if len(smallest) < len(combined):
+        print(name, a, b, len(combined), len(smallest))
+print(len(costs), tuple(map(sum, zip(*costs))), Counter(c-u for _, c, u in costs))
+assert len(costs) == 68 and tuple(map(sum, zip(*costs))) == (197, 140, 133)
+assert Counter(c-u for _, c, u in costs) == {0:61, 1:7}
+```
