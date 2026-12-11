@@ -84966,3 +84966,45 @@ assert replay(65536, False) == (114, 450946)
 assert replay(65536, True) == (48, 267569)
 assert replay(131072, True) == (43, cold)
 ```
+
+#### How much persistent cache avoids every repeat notice fetch when all releases are known?
+
+A coordinator with all 27 release inventories can tell a worker when it has used a notice body for the last time. On these wheels, **63,211 bytes** of persistent body storage is both necessary and sufficient to fetch each of the 43 distinct bodies once. At the boundary immediately after pip 25.2, bodies already seen and needed again total exactly 63,211 bytes. One byte less forces a refetch if the worker keeps whole raw bodies, has no second store, and processes releases in order.
+
+Within a release, consume cached bodies first and discard those used for the last time. Then stream newly fetched bodies, keeping only those needed in a later release. During the first phase storage can only shrink and during the second it can only grow, so a release boundary always attains the peak. Bodies needed one time can stream directly to the consumer. The bound excludes the active read buffer, digest inventory and cache metadata. It assumes the future inventories are available before the worker starts.
+
+At that same capacity, the preceding lexical LRU policy fetched 114 bodies (450,946 bytes), and cached-first LRU fetched 60 (306,563 bytes). The schedule with future inventories fetched 43 (225,844 bytes). Run this after the preceding notice-cache replay:
+
+```python
+from collections import Counter
+remaining = Counter(key for sizes in releases for key in sizes)
+held = {}
+fetched = []
+loads = []
+for sizes in releases:
+    hits = sizes.keys() & held.keys()
+    for key in hits:
+        remaining[key] -= 1
+        if not remaining[key]:
+            del held[key]
+    for key in sorted(sizes.keys() - hits):
+        fetched.append(key)
+        remaining[key] -= 1
+        if remaining[key]:
+            held[key] = sizes[key]
+    loads.append(sum(held.values()))
+
+# Independent lower bound from past and future inventory intersections.
+bounds = []
+for cut in range(1, len(releases) + 1):
+    past = {key: size for row in releases[:cut] for key, size in row.items()}
+    future = {key for row in releases[cut:] for key in row}
+    bounds.append(sum(past[key] for key in past.keys() & future))
+assert bounds == loads
+assert len(fetched) == len(set(fetched)) == len(seen)
+print(max(loads), [i + 1 for i, load in enumerate(loads) if load == max(loads)])
+print(replay(max(loads), False), replay(max(loads), True))
+assert max(loads) == 63211 and loads.index(max(loads)) == 22
+assert replay(63211, False) == (114, 450946)
+assert replay(63211, True) == (60, 306563)
+```
