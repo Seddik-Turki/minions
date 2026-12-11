@@ -90407,3 +90407,64 @@ for count in (7, 9):
             (9,"modulo"): (6497,64263034,5838), (9,"rendezvous"): (781,8118410,0)
         }[count,policy]
 ```
+
+#### Where should a worker keep a backup if the primary goes offline?
+
+Across 26 consecutive pip wheel upgrades, 7,418 unchanged file reviews could be reused when their primary worker went offline. With eight workers and a budget of 128 backup copies per release, placing each copy on the worker that would inherit the file under rendezvous hashing made all 1,852 backed-up reviews local at takeover. Placing the same copies on the next worker in numeric order made 241 local and left 1,611 to retrieve from another surviving worker.
+
+| Copies per release | Local with numeric neighbor | Local with rendezvous successor | Peer lookups avoided | Sum of release peak backup loads, neighbor / successor (source bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| 32 | 61 | 490 | 429 | 15,235,140 / 12,455,976 |
+| 128 | 241 | 1,852 | 1,611 | 21,362,298 / 17,911,416 |
+| All | 975 | 7,418 | 6,443 | 24,586,592 / 21,029,963 |
+
+For each upgrade, the replay considers each worker going offline in turn. Each unchanged file contributes once, in its primary's outage. Both policies store the same selected reviews. At 128 copies, 5,566 unchanged reviews have no backup under either policy. The storage column weights each backup by the size of the reviewed source file and sums the busiest worker's load per release. Actual review sizes, transfer bytes and recovery latency depend on the review format and runtime.
+
+Continue from the inventory setup in [the prior-release size replay](#can-prior-release-size-predict-how-many-source-review-backups-an-upgrade-needs).
+
+```python
+from functools import lru_cache
+@lru_cache(None)
+def ranking(path):
+    return sorted(range(8), key=lambda w: hashlib.sha256(bytes([w])+path.encode()).digest(), reverse=True)
+
+for slots in (32, 128, None):
+    totals = Counter()
+    for old, target in zip(inventories, inventories[1:]):
+        rows = [[k, ranking(k.rsplit("@",1)[0])[0], row[2]] for k,row in old.items()]
+        chosen = set(old) if slots is None else {k for k,_,_ in plan(rows, 8, slots)["copies"]}
+        for policy in ("ring", "successor"):
+            held = [set() for _ in range(8)]
+            storage = [0]*8
+            for k in chosen:
+                first, second, *_ = ranking(k.rsplit("@",1)[0])
+                backup = (first+1)%8 if policy == "ring" else second
+                held[backup].add(k)
+                storage[backup] += old[k][2]
+            totals[policy+"PeakBackupSum"] += max(storage)
+            for k in old.keys() & target.keys():
+                path = k.rsplit("@",1)[0]
+                primary, successor, *_ = ranking(path)
+                # Independently choose the highest-scoring live worker with the primary offline.
+                live = max((w for w in range(8) if w != primary),
+                           key=lambda w: hashlib.sha256(bytes([w])+path.encode()).digest())
+                assert live == successor
+                if k in held[live]:
+                    totals[policy+"Local"] += 1
+                elif k in chosen:
+                    totals[policy+"PeerBytes"] += target[k][2]
+                    totals[policy+"Peer"] += 1
+                else:
+                    totals[policy+"UnbackedBytes"] += target[k][2]
+            assert sum(storage) == sum(old[k][2] for k in chosen)
+    print(slots, dict(totals))
+    assert totals["successorPeer"] == 0
+    assert totals["ringUnbackedBytes"] == totals["successorUnbackedBytes"]
+    assert totals["ringLocal"] + totals["ringPeer"] == totals["successorLocal"]
+    assert (totals["ringLocal"], totals["successorLocal"],
+            totals["ringPeakBackupSum"], totals["successorPeakBackupSum"]) == {
+        32: (61, 490, 15235140, 12455976),
+        128: (241, 1852, 21362298, 17911416),
+        None: (975, 7418, 24586592, 21029963),
+    }[slots]
+```
