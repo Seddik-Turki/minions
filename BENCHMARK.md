@@ -101936,3 +101936,44 @@ assert retry == [*range(53,62),358]
 ```
 
 Generate a manifest for each snapshot with `python bench/plan-csv-date-reads.py INPUT.csv --daily-digests --start-date 2013-01-01 --end-date 2013-12-31`. Compare the header digest, date fields, inclusive interval, and export settings before comparing daily entries. Each entry hashes the day's raw data records concatenated in source order, including their original line endings. An empty date has the SHA-256 of empty bytes. The separate file digest identifies the snapshot for byte-offset reads. The scanner matched all 1,095 independently computed daily digests across the original, block-reordered, and edited flight snapshots above.
+
+## Which weekly exports survive when the dashboard date range advances?
+
+Consider a dashboard that publishes 84 complete seven-day exports for the most recent 90 calendar days. Tomorrow's first export is today's second. On the pinned flights file, comparing outputs at the same list position found **zero matches** across 275 one-day shifts. A cache keyed by the export start date could reuse **76 of 84 exports per shift**, even when one older source record arrived late.
+
+For each shift independently, we withheld the last flight record on the date 14 days before the new period end from the old snapshot and restored it in the new one. Of the 83 start dates shared by the two periods, seven included that changed date and 76 had byte-identical outputs. One additional start date was new. Across all shifts, comparing daily digests by calendar date identified all **20,900 reusable exports** and all **2,200 required builds**. Every decision matched a comparison of the corresponding weekly body digests. The 275 shifts were simulated independently.
+
+Compare the header, date-field selection and export settings first, then align the overlapping manifest entries by date even when their array positions differ. An export is eligible for reuse only when the old cache covers its whole interval and all its daily digests agree. Continue the preceding flight snapshot replay with this block.
+
+```python
+from collections import Counter
+
+period, width = 90, 7
+exports = period-width+1
+full_hash = weekly_digests(base)
+daily_hash = [sha256(body).digest() for body in base]
+last_rows = [body.splitlines(keepends=True)[-1] for body in base]
+partial_hash = [sha256(body[:-len(last)]).digest() for body,last in zip(base,last_rows)]
+counts = Counter()
+
+for first in range(len(base)-period):
+    old_starts = range(first, first+exports)
+    new_starts = range(first+1, first+exports+1)
+    late = first+period-14  # 14 days before the new period end
+    old_days = dict(zip(dates[first:first+period], daily_hash[first:first+period]))
+    old_days[dates[late]] = partial_hash[late]
+    old_outputs = {start: full_hash[start] for start in old_starts}
+    for start in range(late-width+1, late+1):
+        parts = base[start:start+width]
+        parts[late-start] = base[late][:-len(last_rows[late])]
+        old_outputs[start] = sha256(b"".join(parts)).digest()
+    for slot, start in enumerate(new_starts):
+        unchanged = start in old_outputs and all(
+            old_days.get(dates[i]) == daily_hash[i] for i in range(start, start+width))
+        assert unchanged == (old_outputs.get(start) == full_hash[start])
+        counts["reused" if unchanged else "rebuilt"] += 1
+        counts["same-slot body matches"] += old_outputs[first+slot] == full_hash[start]
+        counts["new"] += start not in old_outputs
+print(counts)
+assert counts == {"reused":20900, "rebuilt":2200, "new":275, "same-slot body matches":0}
+```
