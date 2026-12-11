@@ -102752,3 +102752,5 @@ for filename, pin in pins.items():
 print(sorted(outcomes.items()))
 assert outcomes == {(0,0):236, (1,0):9, (1,1):2, (2,0):4, (2,2):1}
 ```
+
+Run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl MEMBER LINE` with the one-based line of the old `def` or `async def`. The command lists each matching definition under the same top-level package directory, including its new path, line and enclosing class. For pip 20.0 to 20.1, `pip/_internal/collector.py 47` returns one match for `_match_vcs_scheme` at `pip/_internal/index/collector.py:67`. Methods match methods across class names, while top-level functions match top-level functions. A successful search with zero matches returns an empty list.

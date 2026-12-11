@@ -1,0 +1,65 @@
+"""Locate a top-level function or direct class method from one wheel in another."""
+import argparse
+import ast
+import json
+import sys
+from zipfile import BadZipFile, ZipFile
+
+
+FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
+
+
+def definitions(archive, member):
+    tree = ast.parse(archive.read(member), filename=member.filename)
+    for node in tree.body:
+        if isinstance(node, FUNCTION):
+            yield None, node
+        elif isinstance(node, ast.ClassDef):
+            for child in node.body:
+                if isinstance(child, FUNCTION):
+                    yield node.name, child
+
+
+def locate(before, after, path, line):
+    if not path.endswith(".py") or "/" not in path:
+        raise ValueError("Expected a Python member inside a package directory")
+    with ZipFile(before) as archive:
+        members = [item for item in archive.infolist() if item.filename == path]
+        if len(members) != 1:
+            raise ValueError(f"Expected one source member named {path}")
+        source = [(owner, node) for owner, node in definitions(archive, members[0]) if node.lineno == line]
+    if len(source) != 1:
+        raise ValueError(f"No supported definition starts at {path}:{line}")
+    owner, original = source[0]
+    signature = ast.dump(original)
+    prefix = path.split("/", 1)[0] + "/"
+    seen = set()
+    matches = []
+    with ZipFile(after) as archive:
+        for item in sorted(archive.infolist(), key=lambda item: item.filename):
+            name = item.filename
+            if not name.startswith(prefix) or not name.endswith(".py"):
+                continue
+            if name in seen:
+                raise ValueError(f"Repeated Python member: {name}")
+            seen.add(name)
+            for candidate_owner, node in definitions(archive, item):
+                if (candidate_owner is None) != (owner is None) or node.name != original.name:
+                    continue
+                if ast.dump(node) == signature:
+                    matches.append({"path": name, "line": node.lineno, "class": candidate_owner})
+    return {"name": original.name, "class": owner, "matches": matches}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("before")
+    parser.add_argument("after")
+    parser.add_argument("member")
+    parser.add_argument("line", type=int, help="one-based line of def or async def")
+    args = parser.parse_args()
+    try:
+        report = locate(args.before, args.after, args.member, args.line)
+    except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(report, separators=(",", ":")))

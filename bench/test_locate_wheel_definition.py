@@ -1,0 +1,25 @@
+from pathlib import Path
+import runpy
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+locate = runpy.run_path(str(Path(__file__).with_name("locate-wheel-definition.py")))["locate"]
+
+
+class WheelDefinitionTest(unittest.TestCase):
+    def test_each_method_location_keeps_its_class(self):
+        with tempfile.TemporaryDirectory() as root:
+            before, after = Path(root)/"old.whl", Path(root)/"new.whl"
+            with ZipFile(before, "w") as archive:
+                archive.writestr("p/a.py", "class Old:\n    def read(self): return 1\n")
+            with ZipFile(after, "w") as archive:
+                archive.writestr("p/b.py", "class B:\n    def read(self):\n        return 1\n"
+                                 "class C:\n    def read(self): return 1\ndef read(self): return 1\n")
+                archive.writestr("q/c.py", "class Old:\n    def read(self): return 1\n")
+            self.assertEqual(locate(before, after, "p/a.py", 2), {
+                "name": "read", "class": "Old", "matches": [
+                    {"path": "p/b.py", "line": 2, "class": "B"},
+                    {"path": "p/b.py", "line": 5, "class": "C"}]})
+            with self.assertRaisesRegex(ValueError, "No supported definition"):
+                locate(before, after, "p/a.py", 1)
