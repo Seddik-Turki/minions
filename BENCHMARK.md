@@ -94650,3 +94650,48 @@ On the pinned Python 3.12.0 to 3.12.1 pair, the queue contains 16 jobs at 16 cur
 If the previous manual was only partly reviewed, add `--accepted-digests reviews.json`. Supply a JSON array of SHA-256 strings for accepted content-only reviews under the same review criteria. A current block skips review only when its exact text appeared in the prior manual and its digest is in the array. An empty array queues every distinct current block. Repeated entries and uppercase digests are accepted; an entry for a current-only block cannot hide it. Omitting the option retains the complete-prior-review assumption.
 
 For the 512-entry occurrence-ranked index above, the CLI queues 1,813 current locations totaling 268,580 bytes counted per occurrence. The other 520 locations have accepted prior text. Grouped jobs can carry several locations for the same block.
+
+#### Can matching doctest commands identify which changed blocks to review?
+
+For the 16 new exact texts in the 3.12.1 manual, compare each ordered sequence of parsed commands against every reviewed 3.12.0 block. Ten had a command sequence unseen in the old manual. Five had familiar commands but different expected output. In `library/stdtypes.html` block 126, the displayed result changed from `int | __main__.C` to `int | C`. A worker investigating that case has a specific output change to check against the target version.
+
+One block matched on **both** the sequence of commands and all their expected outputs. It still contained a code change: in `library/itertools.html` block 30, the unprompted definition of `prepend` changed its parameter from `iterator` to `iterable`, including the reference passed to `chain`. A coordinator indexing only what follows doctest prompts would silently skip the changed helper. Use the command comparison to route reviews and the full rendered block to decide whether an exact content review carries forward. These checks compare documentation and do not execute the examples.
+
+Run from the repository root with the pinned 3.12.0 and 3.12.1 HTML manual ZIPs as arguments.
+
+```python
+from collections import Counter, defaultdict
+import doctest, hashlib, runpy, sys
+from pathlib import Path
+
+scan = runpy.run_path("bench/plan-doctest-reviews.py")["scan"]
+def load(path, expected):
+    assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == expected
+    return scan(path)[0]
+
+old = load(sys.argv[1], "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+new = load(sys.argv[2], "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
+parser = doctest.DocTestParser()
+def signature(text):
+    examples = parser.get_examples(text)
+    return tuple(e.source for e in examples), tuple(e.want for e in examples)
+
+prior = defaultdict(set)
+for text in old:
+    commands, outputs = signature(text)
+    prior[commands].add(outputs)
+counts = Counter()
+for text in sorted(new.keys() - old.keys()):
+    commands, outputs = signature(text)
+    if commands not in prior:
+        label = "new command sequence"
+    elif outputs in prior[commands]:
+        label = "same commands and expected output"
+    else:
+        label = "same commands, changed expected output"
+    counts[label] += 1
+    print(new[text][0], label)
+print(dict(counts))
+assert counts == {"new command sequence": 10, "same commands, changed expected output": 5,
+                  "same commands and expected output": 1}
+```
