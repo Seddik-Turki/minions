@@ -88369,3 +88369,39 @@ for group, expected in zip(contiguous(observed[4][0]), layouts[observed[4][0]]):
 ```
 
 To obtain the four-worker plan directly, pass the 27 pinned wheels in release order to `bench/check-wheel-records.py` with `--cache-history 2 --cache-workers 4 --read-overhead-bytes 65536`. The planner reports a peak modeled cost of 106,537,189 and a total of 391,533,373 byte equivalents. Each worker also reports its payload bytes and read count, so the caller can check the modeled cost.
+
+#### How should a coordinator split the wheels before it knows the overhead per read?
+
+A coordinator can commit to one assignment before learning how expensive each read will be. For each overhead from 0 to 262,144 byte equivalents, compare the chosen peak worker load with the smallest possible peak at that same overhead. Among the 2,600 consecutive four-worker assignments, 5 / 5 / 8 / 9 uniquely minimizes the worst percentage excess. Its largest excess is 693,825 / 19,197,823 (3.614%), at zero overhead. The byte-balanced assignment already reaches 3.620% excess at the high endpoint. The guarantee holds for these pinned wheels and the two-release private caches.
+
+Continue the per-read replay. Six sampled overheads give a lower bound on the worst excess for every assignment. To certify the winner across the entire interval, compare it with every rival. Between crossings of a rival's worker loads, its peak is a single positive linear function. Each candidate worker's load divided by that function is monotone or constant, so the largest ratio for any worker occurs at an endpoint of the interval or a crossing.
+
+```python
+from fractions import Fraction
+overheads = (0, 1024, 4096, 16384, 65536, 262144)
+peaks = {cuts: [cost(cuts, h)[0] for h in overheads] for cuts in layouts}
+best_peaks = list(map(min, zip(*peaks.values())))
+def worst_excess(cuts):
+    return max(Fraction(peak - best, best) for peak, best in zip(peaks[cuts], best_peaks))
+robust = min(peaks, key=lambda c: (worst_excess(c), c))
+assert robust == (5, 10, 18)
+assert sum(worst_excess(c) == worst_excess(robust) for c in peaks) == 1
+# A scenario may fall between the six sampled overheads. For each rival,
+# check the endpoints and all intersections of its four worker-load lines.
+from itertools import combinations
+def continuous_excess(candidate):
+    worst = (Fraction(0), Fraction(0))
+    for rival, lines in layouts.items():
+        points = {Fraction(0), Fraction(262144)}
+        for (a, r), (b, s) in combinations(lines, 2):
+            if r != s:
+                h = Fraction(b-a, r-s)
+                if 0 < h < 262144:
+                    points.add(h)
+        for h in points:
+            ratio = Fraction(cost(candidate,h)[0], cost(rival,h)[0]) - 1
+            worst = max(worst, (ratio,h))
+    return worst
+assert continuous_excess(robust) == (worst_excess(robust), 0) == (Fraction(693825, 19197823), 0)
+
+```
