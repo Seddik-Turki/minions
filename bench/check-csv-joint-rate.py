@@ -307,7 +307,7 @@ def audit(stream, cutoffs, percent, group_by, *, at_most=(), expected_rows=None,
     return result
 
 
-def passing_group_targets(report, required, group_columns):
+def passing_group_targets(report, required, group_columns, *, include_plan=False):
     """Count passing last-level groups for each observed parent key."""
     parents = defaultdict(list)
     if group_columns == 1:
@@ -323,9 +323,13 @@ def passing_group_targets(report, required, group_columns):
         target = {"key": key, "requiredGroups": required, "passingGroups": passed,
                   "maxPassingGroups": upper, "verdict": verdict}
         if verdict == "unresolved":
-            for cost, count, label in (("yesToPass", required - passed, "minimumYesRows"),
-                                       ("noToFail", upper - required + 1, "minimumNoRows")):
-                target[label] = sum(sorted(q[cost] for q in questions)[:count])
+            for cost, count, label, plan_key in (
+                    ("yesToPass", required - passed, "minimumYesRows", "passPlan"),
+                    ("noToFail", upper - required + 1, "minimumNoRows", "failPlan")):
+                selected = sorted(questions, key=lambda q: (q[cost], q["key"]))[:count]
+                target[label] = sum(q[cost] for q in selected)
+                if include_plan:
+                    target[plan_key] = [{"key": q["key"], "rows": q[cost]} for q in selected]
         targets.append(target)
     return targets
 
@@ -372,6 +376,8 @@ if __name__ == "__main__":
     parser.add_argument("--expected-rows", type=int, help="Full ungrouped roster size, including absent records")
     parser.add_argument("--expected-groups", metavar="JSON", help="Roster file of [[group values], expected count] pairs in --group-by column order")
     parser.add_argument("--group-by", action="append", default=[])
+    parser.add_argument("--group-target-plan", action="store_true",
+                        help="List minimum-cost groups and row counts for each unresolved target direction")
     parser.add_argument("--min-passing-groups", type=int, metavar="COUNT",
                         help="Summarize how many last-level groups must pass under each parent key")
     parser.add_argument("--review-id", metavar="COLUMN", help="List unresolved received rows by unique ID and field")
@@ -400,6 +406,8 @@ if __name__ == "__main__":
         sys.exit(0)
     if args.percent is None:
         parser.error("the following arguments are required: --percent")
+    if args.group_target_plan and args.min_passing_groups is None:
+        parser.error("--group-target-plan requires --min-passing-groups")
     if args.min_passing_groups is not None:
         if args.min_passing_groups < 0 or not args.group_by:
             parser.error("--min-passing-groups requires a nonnegative count and --group-by")
@@ -433,7 +441,8 @@ if __name__ == "__main__":
                            decision_rows=args.decision_rows, worker_batch=args.worker_batch, signed_zero=args.signed_zero,
                            strict_width=args.strict_width)
         if args.min_passing_groups is not None:
-            result["groupTargets"] = passing_group_targets(result, args.min_passing_groups, len(args.group_by))
+            result["groupTargets"] = passing_group_targets(
+                result, args.min_passing_groups, len(args.group_by), include_plan=args.group_target_plan)
         if args.plan_followup:
             result = followup_plan(result, args.batch_cap)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

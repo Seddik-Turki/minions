@@ -255,3 +255,12 @@ class JointRateTests(unittest.TestCase):
         for required, verdict in [(0, "pass"), (1, "fail")]:
             target, = checker["passing_group_targets"]({"groups": []}, required, 1)
             self.assertEqual(target["verdict"], verdict)
+
+    def test_group_target_plan_ties(self):
+        data = "m,d,v\nM,c,\nM,b,\nM,a,\n"
+        report = audit(io.StringIO(data), [("v", "1")], 100, ["m", "d"])
+        target, = checker["passing_group_targets"](report, 1, 2, include_plan=True)
+        rows = [{"key": ("M", day), "rows": 1} for day in "abc"]
+        self.assertEqual(target.pop("passPlan"), rows[:1])
+        self.assertEqual(target.pop("failPlan"), rows)
+        self.assertEqual([target], checker["passing_group_targets"](report, 1, 2))
