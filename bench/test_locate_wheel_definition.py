@@ -20,6 +20,16 @@ class WheelDefinitionTest(unittest.TestCase):
                                                   "lineText": "    def f(self): return 1  # caf\u00e9"}])
             self.assertNotIn("lineText", locate(wheel, wheel, "p/a.py", 4)["matches"][0])
 
+    def test_parameter_excerpt_stops_at_matching_parenthesis(self):
+        with tempfile.TemporaryDirectory() as root:
+            wheel = Path(root)/"source.whl"
+            declaration = "async def f(\n    x=(1, (2,)),  # )\n    label='x)',\n)"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("p/a.py", "@decorator\n" + declaration + " -> str: return label\n")
+            match, = locate(wheel, wheel, "p/a.py", 2, include_parameters=True)["matches"]
+            self.assertEqual(match["declarationThroughParameters"], {"endLine": 5, "text": declaration})
+            self.assertNotIn("lineText", match)
+
     def test_each_method_location_keeps_its_class(self):
         with tempfile.TemporaryDirectory() as root:
             before, after = Path(root)/"old.whl", Path(root)/"new.whl"

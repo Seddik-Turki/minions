@@ -7,6 +7,7 @@ from importlib.util import decode_source
 import json
 import re
 import sys
+import tokenize
 from zipfile import BadZipFile, ZipFile
 
 
@@ -38,7 +39,28 @@ def without_outer_docstring(node):
     return ast.dump(node)
 
 
-def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False, include_line_text=False):
+def parameter_declaration(lines, start):
+    """Return the source from the declaration line through its parameter list."""
+    physical = (lines[i] + "\n" for i in range(start - 1, len(lines)))
+    depth = 0
+    in_parameters = False
+    for token in tokenize.generate_tokens(lambda: next(physical, "")):
+        if token.type != tokenize.OP:
+            continue
+        if token.string in ("(", "[", "{"):
+            if depth == 0 and token.string == "(":
+                in_parameters = True
+            depth += 1
+        elif token.string in (")", "]", "}"):
+            depth -= 1
+            if in_parameters and depth == 0:
+                end = start + token.end[0] - 1
+                excerpt = [*lines[start - 1:end - 1], lines[end - 1][:token.end[1]]]
+                return {"endLine": end, "text": "\n".join(excerpt)}
+    raise ValueError(f"Missing parameter list on declaration starting at line {start}")
+
+
+def locate(before, after, path, line, expected_source_sha256=None, *, same_file=False, include_docstring_changes=False, include_line_text=False, include_parameters=False):
     if not path.endswith(".py") or "/" not in path:
         raise ValueError("Expected a Python member inside a package directory")
     with ZipFile(before) as archive:
@@ -76,10 +98,12 @@ def locate(before, after, path, line, expected_source_sha256=None, *, same_file=
                 match = {"path": name, "line": node.lineno, "class": candidate_owner}
                 if include_docstring_changes:
                     match["matchKind"] = "exact" if exact else "outer-docstring-only"
+                if (include_line_text or include_parameters) and lines is None:
+                    lines = decode_source(body).split("\n")
                 if include_line_text:
-                    if lines is None:
-                        lines = decode_source(body).split("\n")
                     match["lineText"] = lines[node.lineno - 1]
+                if include_parameters:
+                    match["declarationThroughParameters"] = parameter_declaration(lines, node.lineno)
                 matches.append(match)
     return {"name": original.name, "class": owner, "matches": matches}
 
@@ -92,6 +116,8 @@ if __name__ == "__main__":
     parser.add_argument("line", type=int, help="one-based line of def or async def")
     parser.add_argument("--expect-source-sha256", metavar="HEX",
                         help="verify the old Python member's exact bytes before resolving its line")
+    parser.add_argument("--include-parameters", action="store_true",
+                        help="return destination source through the end of the parameter list and its one-based end line")
     parser.add_argument("--include-line-text", action="store_true",
                         help="include the decoded physical declaration line for every destination match")
     parser.add_argument("--same-file", action="store_true",
@@ -102,7 +128,7 @@ if __name__ == "__main__":
     try:
         report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256,
                         same_file=args.same_file, include_docstring_changes=args.include_docstring_changes,
-                        include_line_text=args.include_line_text)
+                        include_line_text=args.include_line_text, include_parameters=args.include_parameters)
     except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, separators=(",", ":")))

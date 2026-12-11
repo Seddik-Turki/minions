@@ -104281,3 +104281,5 @@ assert sum(totals.values()) == 131112
 assert [sum(n for span,n in totals.items() if span <= cap) for cap in (1,3,5,10)] == [114029,120508,122367,129258]
 assert max(totals) == 34
 ```
+
+The wheel locator now supports `--include-parameters`. Each destination match includes `declarationThroughParameters.text` and its one-based `endLine`. Run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_vendor/rich/console.py 625 --same-file --include-parameters` with pip 26.2 on both sides to recover the constructor through line 658. Across all 131,112 supported occurrences in this replay, appending a dummy body to the extracted declaration and parsing it again reproduced the original function kind, name and parameter AST.
