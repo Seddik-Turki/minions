@@ -36,7 +36,10 @@ def keys(path, fields, *, unique_id=None):
 
 def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinct_keys=False, top_expansion=0,
           index_queue=False, ambiguous_ids=None, ambiguous_lookup_ids=None, distinguish_by=None, one_match_ids=None,
-          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False, reviewed_keys=None, diagnose_components=False, verify_field=None):
+          one_match_pairs=None, one_match_counts=None, cover_unmatched=None, diagnose_padding=False, reviewed_keys=None, diagnose_components=False,
+          verify_field=None, retry_ids=None):
+    if retry_ids is not None and verify_field is None:
+        raise ValueError("--retry-ids requires --verify-field")
     if reviewed_keys is not None and not top_unmatched and cover_unmatched is None:
         raise ValueError("--reviewed-keys requires --top-unmatched or --cover-unmatched")
     if cover_unmatched is not None and cover_unmatched < 1:
@@ -113,16 +116,23 @@ def audit(queue, lookup, fields, lookup_fields=None, *, top_unmatched=0, distinc
             if candidates[key] == 1:
                 source_values[key] = row[-1]
         verified = {"agree": 0, "differ": 0, "missingValue": 0}
-        for row in keys(queue, [*fields, claimed_field]):
-            key, value = row[:-1], row[-1]
+        queue_fields = [*fields, claimed_field]
+        if retry_ids is not None:
+            queue_fields.append(retry_ids)
+            report["retryIds"] = []
+        for row in keys(queue, queue_fields, unique_id=retry_ids):
+            key, value = row[:len(fields)], row[len(fields)]
             if key in source_values:
                 source_value = source_values[key]
-                if not value or not source_value:
-                    verified["missingValue"] += 1
-                elif value == source_value:
+                if value and value == source_value:
                     verified["agree"] += 1
-                else:
+                    continue
+                if value and source_value:
                     verified["differ"] += 1
+                else:
+                    verified["missingValue"] += 1
+            if retry_ids is not None:
+                report["retryIds"].append(row[-1])
         report["uniqueMatchEvidence"] = verified
     if distinct_keys:
         report["distinctKeys"] = {"queue": len(matched_keys) + len(unmatched), "lookup": len(candidates),
@@ -255,6 +265,8 @@ if __name__ == "__main__":
     parser.add_argument("--key", action="append", default=[], help="shared column name; repeat for composite keys")
     parser.add_argument("--key-pair", nargs=2, action="append", default=[], metavar=("QUEUE", "LOOKUP"),
                         help="match differently named columns; repeat for composite keys")
+    parser.add_argument("--retry-ids", metavar="QUEUE_ID_COLUMN",
+                        help="with --verify-field, list unverified ticket IDs in queue order; IDs must be unique and nonempty")
     parser.add_argument("--verify-field", nargs=2, metavar=("CLAIM_COLUMN", "SOURCE_COLUMN"),
                         help="compare literal nonempty values after a unique key match; exit 3 unless every queue row agrees")
     parser.add_argument("--diagnose-components", action="store_true",
@@ -301,7 +313,8 @@ if __name__ == "__main__":
                        diagnose_components=args.diagnose_components, reviewed_keys=args.reviewed_keys, diagnose_padding=args.diagnose_padding, distinct_keys=args.distinct_keys, top_expansion=args.top_expansion, index_queue=args.index_queue,
                        ambiguous_ids=args.ambiguous_ids, ambiguous_lookup_ids=args.ambiguous_lookup_ids,
                        distinguish_by=args.distinguish_by, one_match_ids=args.one_match_ids,
-                       one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts, verify_field=args.verify_field)
+                       one_match_pairs=args.one_match_pairs, one_match_counts=args.one_match_counts, verify_field=args.verify_field,
+                       retry_ids=args.retry_ids)
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Could not audit lookup: {error}\n")
     print(json.dumps(report))

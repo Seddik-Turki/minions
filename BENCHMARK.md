@@ -103426,3 +103426,5 @@ python bench/check-csv-lookup.py tickets.csv flights.csv --index-queue --key car
 ```
 
 The command exits 0 when every ticket resolves to one source row and both evidence cells contain the same nonempty text. Exit 3 includes the lookup counts and an evidence breakdown for unique matches. On the 29 original tickets all values agreed. On the 756 date substitutions, 737 source delays differed and 19 source delays were blank. All 756 required review. Keep both files fixed during verification because the checker reads them in multiple passes.
+
+Add `--retry-ids ticket` when the queue carries a unique nonempty ticket ID. On a shuffled batch of the 29 original tickets and 756 wrong-date substitutions, the checker returned exactly the 756 affected IDs in queue order. Rechecking those tickets with their original dates returned an empty retry list and exit 0. The coordinator supplied the corrected dates in this replay. The checker identifies which tickets need attention.

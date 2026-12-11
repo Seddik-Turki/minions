@@ -26,6 +26,21 @@ class LookupTest(unittest.TestCase):
             queue.write_text("k,claim\na,01\n")
             self.assertEqual(subprocess.run(args, capture_output=True).returncode, 0)
 
+    def test_retry_ids_include_all_unverified_tickets_in_order(self):
+        with tempfile.TemporaryDirectory() as root:
+            queue, lookup = Path(root) / "queue.csv", Path(root) / "lookup.csv"
+            lookup.write_text("k,value\na,ok\nb,\nc,x\nc,x\n")
+            queue.write_text("id,k,claim\n01,a,ok\n1,a,bad\n2,c,x\n3,b,\n4,d,y\n5,,x\n6,a,ok\n")
+            for indexed in (False, True):
+                report = audit(queue, lookup, ["k"], verify_field=("claim", "value"), retry_ids="id", index_queue=indexed)
+                self.assertEqual(report["retryIds"], ["1", "2", "3", "4", "5"])
+            with self.assertRaisesRegex(ValueError, "requires --verify-field"):
+                audit(queue, lookup, ["k"], retry_ids="id")
+            for ids, error in ((["01", "01"], "duplicate ID"), (["01", ""], "empty ID")):
+                queue.write_text("id,k,claim\n" + "".join(f"{ticket},a,ok\n" for ticket in ids))
+                with self.assertRaisesRegex(ValueError, error):
+                    audit(queue, lookup, ["k"], verify_field=("claim", "value"), retry_ids="id")
+
     def test_component_diagnosis_preserves_exact_counts_in_both_index_modes(self):
         with tempfile.TemporaryDirectory() as root:
             queue, lookup = Path(root) / "q.csv", Path(root) / "l.csv"
