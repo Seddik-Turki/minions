@@ -83414,3 +83414,58 @@ assert (queues, collisions) == (216, 216)
 assert depths == {1: 9496, 2: 2036, 3: 16}
 assert (full_bytes, short_bytes) == (421965, 182843)
 ```
+
+#### How many manual review tokens are saved by dropping just the archive root?
+
+For the 515 HTML pages in the pinned Python 3.12.0 manual, eight simulated completion replies listing full archive paths cost 8,124 tokens. Agreeing on the archive root and sending paths relative to it cuts that to 2,931. Using the shortest unique path suffix within each worker’s assignment brings the total to 2,105. Dropping the root accounts for 5,193 tokens of the reduction, and resolving suffixes saves another 826 (28.2% of the root-relative total).
+
+The suffix decoder needs the original worker roster. Filenames alone identify 498 pages within their respective queues. The remaining 17 need a parent directory. The largest reply costs 1,097 tokens with full paths, 410 with relative paths and 303 with suffixes. Counts use one compact JSON array plus LF per worker and exclude instructions, roster setup, and transport. Relative paths require only the shared root to reconstruct full names.
+
+Run from the repository root with the pinned manual ZIP as the first argument and js-tiktoken 1.0.21 available to Node.
+
+```python
+import hashlib
+import json
+import runpy
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+archive = Path(sys.argv[1])
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa"
+with ZipFile(archive) as z:
+    rows = runpy.run_path("bench/plan-zip-workers.py")["plan"](z, "*.html", 8)["assignments"]
+bodies = []
+widths = Counter()
+for row in rows:
+    paths = row["members"]
+    matches = {}
+    for p in paths:
+        parts = p.split("/")
+        for i in range(len(parts)):
+            matches.setdefault("/".join(parts[i:]), []).append(p)
+    short = []
+    for p in paths:
+        parts = p.split("/")
+        for n in range(1, len(parts) + 1):
+            suffix = "/".join(parts[-n:])
+            if matches[suffix] == [p]:
+                short.append(suffix)
+                widths[n] += 1
+                break
+    # A shared archive root can also be removed without building a suffix index.
+    relative = [p.split("/", 1)[1] for p in paths]
+    assert all(p.startswith("python-3.12.0-docs-html/") for p in paths)
+    assert [matches[s][0] for s in short] == paths
+    bodies.append([json.dumps(a, separators=(",", ":")) + "\n" for a in (paths, relative, short)])
+js = """const enc=require('js-tiktoken').getEncoding('o200k_base');
+const rows=JSON.parse(require('fs').readFileSync(0,'utf8'));
+console.log(JSON.stringify(rows.map(row=>row.map(s=>enc.encode(s).length))))"""
+costs = json.loads(subprocess.check_output(["node", "-e", js], input=json.dumps(bodies).encode()))
+print(sorted(widths.items()), list(map(sum, zip(*costs))), costs)
+assert widths == {1: 498, 2: 17}
+assert list(map(sum, zip(*costs))) == [8124, 2931, 2105]
+assert list(map(max, zip(*costs))) == [1097, 410, 303]
+```
