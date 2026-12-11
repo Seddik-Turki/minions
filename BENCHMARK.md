@@ -94125,3 +94125,47 @@ for split, digests in pins.items():
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
 
 From the package root, run `python bench/audit-chartqa-labels.py --blind-review train_human.json train_augmented.json` to export just the image and question for each assignment. Supply the corresponding chart from that split to the reviewer. Keep the default audit report on the coordinator so it can compare each independent answer with every original annotation using the exact image/question pair. Keep split queues separate because filenames are local to each split.
+#### Does finding a disputed ChartQA answer in a table settle the review?
+
+Of 74 conflicts, **58 have both candidate answers somewhere in the source table**. Five have exactly one literal match and eleven have none. For example, both Anna and Eva appear in the Swedish names table. Answering which name was most popular requires comparing their counts. For the question asking for an age group, only “Generation Z” appears as a whole cell; “39” does not. That gives the reviewer a place to look, but a unique match alone cannot establish that a cell answers the question.
+
+| Split | Both labels found | One found | Neither found |
+|---|---:|---:|---:|
+| Training | 56 | 4 | 10 |
+| Validation | 2 | 1 | 1 |
+| Test | 0 | 0 | 0 |
+
+Run this from the repository root with the directory containing the six pinned annotation JSON files as the first argument. The comparison includes header cells, preserves whitespace and case, and uses the CSV reader to interpret quoting. The manifest digest verifies all 74 table bodies and their split-local filenames.
+
+```python
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import csv, hashlib, io, runpy, sys
+from pathlib import Path
+from urllib.request import urlopen
+
+base = "https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/"
+root = Path(sys.argv[1])  # directory holding the six pinned annotation files
+audit = runpy.run_path("bench/audit-chartqa-labels.py")["audit"]
+def lookup(job):
+    split, group = job
+    name = Path(group["image"]).with_suffix(".csv").name
+    with urlopen(f"{base}{split}/tables/{name}", timeout=30) as response:
+        raw = response.read()
+    rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline="")))
+    cells = {value for row in rows for value in row}
+    labels = {a["label"] for a in group["annotations"]}
+    hits = labels & cells
+    return split, name, hashlib.sha256(raw).hexdigest(), len(hits), len(labels), sorted(hits)
+jobs = []
+for split in ("train", "val", "test"):
+    paths = [root / f"{split}_{source}.json" for source in ("human", "augmented")]
+    jobs.extend((split, g) for g in audit(paths)["conflicts"])
+with ThreadPoolExecutor(max_workers=6) as pool:
+    results = list(pool.map(lookup, jobs))
+for split in ("train", "val", "test"):
+    print(split, Counter((matched, total) for s, _, _, matched, total, _ in results if s == split))
+manifest = "".join(f"{s}/{name} {digest}\n" for s,name,digest,*_ in sorted(results))
+assert hashlib.sha256(manifest.encode()).hexdigest() == "24d54ba91063dad0f824f6b3a4b168306b6e517134b3f48da6567eaabe6db1cc"
+assert Counter(row[3:5] for row in results) == {(2, 2): 58, (1, 2): 5, (0, 2): 11}
+```
