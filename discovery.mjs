@@ -450,7 +450,7 @@ const savedResearch={
       {claim:'Arena documents host setup for Codex, Claude Code and OpenCode.',
         source:'https://platform.arena.ai/docs/quickstart'}
     ],
-    unknown:['Promotional eligibility and remaining funds for this workspace','A provider-enforced way to restrict this key to promotional funds','Tool-backed Minions worker verification'],
+    unknown:['Whether this workspace has an invitation to the developer preview','Promotional eligibility and remaining funds for this workspace','A provider-enforced way to restrict this key to promotional funds','Tool-backed Minions worker verification'],
     caution:'A model listing does not establish that a request will be covered by a grant.'
   },
   openai:{
