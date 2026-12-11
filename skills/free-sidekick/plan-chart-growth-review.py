@@ -45,7 +45,7 @@ def compare_growth_metrics(values, known, error):
             "possibleSharedLeaders": possible, "guaranteedWinner": winner}
 
 
-def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, compare_metrics=False):
+def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, compare_metrics=False, joint_checks=False):
     if not percentage(error):
         raise ValueError("Error bound must be an integer from 0 to 100")
     if not isinstance(rows, list) or len(rows) < 2:
@@ -70,13 +70,17 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, comp
         known[name].add(index)
         values[name][index] = exact
 
+    if joint_checks and (relative or compare_metrics or confirm_ties):
+        raise ValueError("Use --joint-checks on its own with --error or --verified")
     if compare_metrics:
         if relative or confirm_ties:
             raise ValueError("--compare-metrics takes the place of --relative and --confirm-ties")
         return compare_growth_metrics(values, known, error)
 
     metric = {"metric": "relative"} if relative else {}
-    if relative:
+    if joint_checks:
+        metric = {"metric": "both"}
+    if relative or joint_checks:
         zeros = [name for name, (start, _) in values.items() if start == 0]
         if zeros:
             fixed = [name for name in zeros if error == 0 or 0 in known[name]]
@@ -85,11 +89,20 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, comp
                     "checks": [] if fixed else [[name, "start"] for name in zeros]}
 
     def gain(start, end):
+        if joint_checks:
+            return end-start, Fraction(end-start, start)
         return Fraction(end-start, start) if relative else end-start
 
-    gains = {name: gain(start, end) for name, (start, end) in values.items()}
-    best = max(gains.values())
-    leaders = [name for name, gain in gains.items() if gain == best]
+    if joint_checks:
+        exact = compare_growth_metrics(values, known, 0)
+        if exact["guaranteedWinner"] is None:
+            return {**metric, "status": "no_unique_shared_winner",
+                    "leaders": exact["possibleSharedLeaders"], "checks": []}
+        leaders = [exact["guaranteedWinner"]]
+    else:
+        gains = {name: gain(start, end) for name, (start, end) in values.items()}
+        best = max(gains.values())
+        leaders = [name for name, score in gains.items() if score == best]
     tied = len(leaders) > 1
     if tied and not confirm_ties:
         return {**metric, "status": "observed_tie", "leaders": leaders, "checks": []}
@@ -103,7 +116,7 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, comp
                 continue
             ds, de = (0 if i in known[name] or i in cells else error for i in range(2))
             start_low = max(0, start-ds)
-            if relative and start_low == 0:
+            if (relative or joint_checks) and start_low == 0:
                 continue  # Some allowed completion has no defined rate.
             low = gain(min(100, start+ds), max(0, end-de))
             high = gain(start_low, min(100, end+de))
@@ -117,8 +130,11 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, comp
         for name in values:
             if name == leader:
                 continue
-            if gains[name] == best:
+            if tied and name in leaders:
                 feasible = [extra for low, high, extra in options(name) if low == high == floor]
+            elif joint_checks:
+                feasible = [extra for _, high, extra in options(name)
+                            if high[0] < floor[0] and high[1] < floor[1]]
             else:
                 feasible = [extra for _, high, extra in options(name) if high < floor]
             if not feasible:
@@ -138,12 +154,13 @@ if __name__ == "__main__":
     parser.add_argument("--confirm-ties", action="store_true", help="plan checks for every observed co-leader")
     parser.add_argument("--relative", action="store_true", help="rank by (end minus start) / start")
     parser.add_argument("--compare-metrics", action="store_true", help="check for a shared percentage-point and relative growth winner")
+    parser.add_argument("--joint-checks", action="store_true", help="plan minimum checks for a unique winner under both metrics")
     args = parser.parse_args()
     try:
         verified = json.loads(args.verified.read_text(encoding="utf-8-sig")) if args.verified else []
         if not isinstance(verified, list):
             raise ValueError("Expected an array of verified readings")
-        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties, relative=args.relative, compare_metrics=args.compare_metrics)
+        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties, relative=args.relative, compare_metrics=args.compare_metrics, joint_checks=args.joint_checks)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result))

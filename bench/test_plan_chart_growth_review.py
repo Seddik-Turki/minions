@@ -34,6 +34,32 @@ class GrowthReviewTests(unittest.TestCase):
         self.assertEqual(plan(rows, compare_metrics=True)["checks"], [["A", "start"]])
         self.assertEqual(plan(rows, verified=[["A", "start", 0]], compare_metrics=True)["status"], "undefined")
 
+    def test_joint_checks(self):
+        rows = [["A", 82, 83], ["B", 80, 84], ["C", 71, 72]]
+        result = plan(rows, joint_checks=True)
+        self.assertEqual(result["checks"], [["B", "start"], ["B", "end"]])
+        self.assertEqual(plan(rows, verified=[["B", "start", 80]], joint_checks=True)["checks"],
+                         [["B", "end"]])
+        for example in ([["A", 9, 21], ["B", 23, 41]], [["A", 4, 6], ["B", 4, 6]]):
+            self.assertEqual(plan(example, joint_checks=True)["status"], "no_unique_shared_winner")
+        self.assertEqual(plan([["A", 0, 5], ["B", 2, 6]], joint_checks=True)["status"], "verify_baseline")
+        # A positive start that might be zero must be verified to certify either winner jointly.
+        rows = [["A", 1, 10], ["B", 5, 5]]
+        self.assertIn(["A", "start"], plan(rows, joint_checks=True)["checks"])
+
+    def test_joint_checks_regrade_corrected_readings(self):
+        rows = [["A", 3, 3], ["B", 4, 3]]
+        first = plan(rows, joint_checks=True)
+        self.assertEqual(first["leaders"], ["A"])
+        tied = plan(rows, verified=[["B", "end", 4]], joint_checks=True)
+        self.assertEqual(tied["status"], "no_unique_shared_winner")
+        self.assertEqual(tied["leaders"], ["A", "B"])
+        corrected = {"A": {"start": 4, "end": 2}, "B": {"start": 3, "end": 4}}
+        verified = [[n, k, corrected[n][k]] for n, k in first["checks"]]
+        final = plan(rows, verified=verified, joint_checks=True)
+        self.assertEqual((final["status"], final["leaders"], final["checks"]),
+                         ("confirmed", ["B"], []))
+
     def test_oracle(self):
         rng = random.Random(982)
         for _ in range(400):
