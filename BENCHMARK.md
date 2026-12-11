@@ -91101,3 +91101,62 @@ with tempfile.TemporaryDirectory() as tmp:
         rejected = subprocess.run(changed + ["7", "--field-replies", str(packet)], capture_output=True)
         assert rejected.returncode and not rejected.stdout and b"digest differs" in rejected.stderr
 ```
+
+#### Can workers share cited figures while keeping each research question intact?
+
+In the pinned QASPER test set, 253 questions cite 322 paper-local image references after deduplicating within each question. Sending each question separately costs 322 attachments. Workers can cover the same assignments with 289 attachments by keeping questions that share an image together. Of the resulting 223 groups, 219 fit within three images each. Those 219 cover 248 whole questions with 272 attachments.
+
+The remaining four groups need four, four, four and five distinct images. Three consist of one question each. In paper `2003.03131`, two questions form the five-image group. A strict three-image limit therefore needs a split or a different delivery mechanism to cover the full evidence. A receiver can still distinguish which images each question cited by preserving the question-to-filename mapping inside the assignment.
+
+Build a graph within each paper: join questions that cite the same filename, then take connected components. Every question in a component must go to the same packet if each question stays whole and each image travels only once. Hence a component exceeding the cap proves those two requirements cannot both be satisfied under that cap. This counts attachments under a retrospective annotation-based policy. Text evidence, image bytes, caching across requests and answer quality are outside the measurement.
+
+```python
+import hashlib, json, os, tarfile
+from collections import Counter
+from pathlib import Path
+
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+assert hashlib.sha256(archive.read_bytes()).hexdigest() == "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"
+with tarfile.open(archive) as source:
+    papers = json.load(source.extractfile("qasper-test-v0.3.json"))
+sizes = Counter()
+tickets = {}
+components = []
+marker = "FLOAT SELECTED: "
+for paper_id, paper in papers.items():
+    files = {row["caption"]: row["file"] for row in paper["figures_and_tables"]}
+    owners = {}
+    for question in paper["qas"]:
+        images = {files[e[len(marker):]] for annotation in question["answers"]
+                  if not annotation["answer"]["unanswerable"]
+                  for e in annotation["answer"]["evidence"] if e.startswith(marker)}
+        if not images:
+            continue
+        key = paper_id, question["question_id"]
+        tickets[key] = images
+        for image in images:
+            owners.setdefault(image, set()).add(key)
+    pending = set().union(*owners.values())
+    while pending:
+        todo = [pending.pop()]
+        batch, images = set(), set()
+        while todo:
+            key = todo.pop()
+            batch.add(key)
+            for image in tickets[key] - images:
+                neighbors = owners[image] & pending
+                todo.extend(neighbors)
+                pending.difference_update(neighbors)
+            images.update(tickets[key])
+        assert all(owners[f] <= batch for f in images)
+        sizes[len(images)] += 1
+        components.append((paper_id, batch, images))
+print(len(tickets), sum(map(len, tickets.values())), len(components), sizes)
+print(sum(len(images) for _, _, images in components), max(len(batch) for _, batch, _ in components))
+print([(p,len(b),len(i)) for p,b,i in components if len(i)>3])
+assert sizes == {1: 175, 2: 35, 3: 9, 4: 3, 5: 1}
+assert sum(len(batch) for _, batch, images in components if len(images) <= 3) == 248
+assert len(tickets) == sum(len(batch) for _, batch, _ in components) == 253
+assert sum(map(len, tickets.values())) == 322
+assert sum(len(images) for _, _, images in components) == 289
+```
