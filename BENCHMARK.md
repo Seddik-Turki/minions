@@ -99125,3 +99125,66 @@ assert immediate() == (1002, 34, 563380, 117777)
 assert immediate(True) == (1002, 35, 567911, 109320)
 assert initial + pooled["optimal"] == 673156
 ```
+### What does a self-contained paper review assignment cost?
+
+The preceding immediate policy selects enough passages to cover one recorded annotation for each of 1,002 questions. A coordinator exporting those selections to another reviewer must also say which question requires each passage. Across 384 papers, putting a paper-local passage table alongside question IDs, question text and passage references took **788,044 bytes**, compared with **887,924 bytes** when every question carried its passages inline. Both formats preserved the same question order and source coordinates.
+
+| Encoding, one packet per paper | Total UTF-8 bytes, including final LF |
+| --- | ---: |
+| Inline passage rows per question | 887,924 |
+| One passage table per paper | 788,044 |
+| Smaller of the two encodings for each paper | 785,845 |
+
+The table replaced 1,391 passage occurrences with 1,220 distinct paper-local rows. It saved space on 105 papers and increased it on 279. Encoding both alternatives and comparing their lengths gives another 2,199 bytes of savings over always sending a table. A receiver can distinguish the two forms by the outer array length. The 681,157 bytes of distinct passage rows in the prior replay exclude assignment framing. These packet totals include the framing and question text, and exclude host instructions, inference and replies.
+
+Continue with the pinned `papers`, `Counter` and `line` above. For each question, retain its corroborated evidence plus the complete annotation chosen by the immediate policy, including any selected rows already seen on earlier questions. The decoder reconstructs the entire inline packet for each paper and checks it byte for byte.
+
+```python
+metrics = Counter()
+for pid, paper in papers.items():
+    source = {}
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, t in enumerate(section["paragraphs"], 1):
+            row = [s, p, t]
+            if t not in source or len(line(row)) < len(line(source[t])):
+                source[t] = row
+    direct, indexed, table, slots, held = [], [], [], {}, set()
+    for q in paper["qas"]:
+        options = []
+        for a in q["answers"]:
+            texts = {t for t in a["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+            if texts and texts <= source.keys():
+                options.append(texts)
+        if len(options) < 2:
+            continue
+        counts = Counter(t for option in options for t in option)
+        shared = {t for t, n in counts.items() if n >= 2}
+        held.update(shared)
+        chosen = min(options, key=lambda opt: sum(len(line(source[t])) for t in opt - held))
+        rows = sorted(source[t] for t in shared | chosen)
+        held.update(chosen)
+        indices = []
+        for row in rows:
+            coords = tuple(row[:2])
+            if coords not in slots:
+                slots[coords] = len(table)
+                table.append(row)
+            indices.append(slots[coords])
+        direct.append([q["question_id"], q["question"], rows])
+        indexed.append([q["question_id"], q["question"], indices])
+    if not direct:
+        continue
+    literal = line([pid, direct])
+    encoded = line([pid, table, indexed])
+    paper_id, dictionary, assignments = json.loads(encoded)
+    restored = [[qid, prompt, [dictionary[i] for i in refs]] for qid, prompt, refs in assignments]
+    assert line([paper_id, restored]) == literal
+    metrics.update(papers=1, questions=len(assignments), rows=sum(len(a[2]) for a in assignments),
+                   distinct=len(dictionary), row_bytes=sum(len(line(row)) for row in dictionary),
+                   literal=len(literal), indexed=len(encoded),
+                   smaller=int(len(encoded) < len(literal)), equal=int(len(encoded) == len(literal)),
+                   picked=min(len(literal), len(encoded)))
+print(metrics)
+assert metrics == dict(papers=384, questions=1002, rows=1391, distinct=1220, row_bytes=681157,
+                       literal=887924, indexed=788044, smaller=105, equal=0, picked=785845)
+```
