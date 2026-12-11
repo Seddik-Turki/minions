@@ -55682,6 +55682,57 @@ assert cost(cheap) == (13002674, 1063) and cost(dear)[0] == 13017095
 assert (opens, payload, max(map(len, assignments.values()))) == (190, 3038086, 4)
 ```
 
+#### Can choosing different targets reduce selective file reads further?
+
+All 660 full-coverage eight-target plans reached the same minimum under selective dispatch: **190 file opens and 3,038,086 source bytes**. Granting the coordinator access to all 21 targets gave the same per-file lower bound. Within this corpus, a coordinator can choose any of the 660 plans based on runner availability without increasing the minimum source-read volume.
+
+Of 148 files, 116 can go to a single worker, 24 require two distinct targets, six require three, and two require four. The last two are `subprocess.pyi` and `tkinter/__init__.pyi`. This conclusion assumes a full-file read per assigned worker, independent file assignments, and no worker capacity limit. It establishes a total-byte minimum and leaves load balancing across workers open.
+
+Continue the preceding selective-dispatch replay. For a file, two targets with identical eligible declarations offer the same coverage. The search collapses those duplicate choices and checks the remaining subsets in increasing order of size. Every candidate matrix already covers the full location roster.
+
+```python
+from functools import lru_cache
+from itertools import combinations
+
+@lru_cache(maxsize=None)
+def minimum_copies(pieces):
+    full = 0
+    for piece in pieces:
+        full |= piece
+    for width in range(1, len(pieces) + 1):
+        for choice in combinations(pieces, width):
+            seen = 0
+            for piece in choice:
+                seen |= piece
+            if seen == full:
+                return width
+
+file_bits = {}
+for path, wanted in locations_by_file.items():
+    order = {row: i for i, row in enumerate(sorted(wanted))}
+    file_bits[path] = {t: sum(1 << order[r] for r in rows & wanted)
+                       for t, rows in eligible.items()}
+def selective_cost(plan):
+    reads = volume = 0
+    for path, table in file_bits.items():
+        pieces = tuple(sorted({table[t] for t in plan} - {0}))
+        count = minimum_copies(pieces)
+        reads += count
+        volume += sizes[path] * count
+    return volume, reads
+
+costs = {plan: selective_cost(plan) for plan in complete}
+from collections import Counter
+lower = {p: minimum_copies(tuple(sorted(set(table.values()) - {0})))
+         for p, table in file_bits.items()}
+print(Counter(lower.values()))
+print([(p,n) for p,n in lower.items() if n == 4])
+assert len(costs) == 660 and set(costs.values()) == {(3038086, 190)}
+assert Counter(lower.values()) == {1: 116, 2: 24, 3: 6, 4: 2}
+assert {p for p, n in lower.items() if n == 4} == {"subprocess.pyi", "tkinter/__init__.pyi"}
+assert sum(n * sizes[p] for p, n in lower.items()) == 3038086
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
