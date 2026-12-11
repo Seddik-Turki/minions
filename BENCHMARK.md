@@ -85510,3 +85510,69 @@ for label in changed:
 assert old["legacy only"] == new["modern only"]
 print(sys.version.split()[0], len(fixtures), sorted(changed))
 ```
+
+#### Which sampled pip inspect releases preserve an installed archive digest?
+
+A release worker auditing package provenance from saved reports needs the reporting pip version. Across the same 27 digest-pinned wheels, ten had no registered `inspect` command. Run each of the remaining 17 against two local metadata records with the same archive URL and SHA-256 value. One supplies the modern `hashes` map and one the legacy `hash` string. The emitted keys inside `direct_url.archive_info` fall into three groups.
+
+| Sampled reporting releases | Wheels | Input supplies only hashes | Input supplies only hash |
+| --- | ---: | --- | --- |
+| 22.2 and 22.3 | 2 | empty object | hash |
+| 23.0 through 26.0 | 13 | hashes | hash and hashes |
+| 26.1 and 26.2 | 2 | hash and hashes | hash and hashes |
+
+In the first group, an empty archive-info object in the report is insufficient evidence that the installed record lacked a digest. A worker with access to the installation can check its `direct_url.json` before recording that conclusion. In the last group the two different input encodings yield identical archive-info objects, so a report alone cannot establish which field the installer originally wrote. Every emitted digest in these fixtures matched the input SHA-256. Ranges refer to the sampled versions.
+
+Set `PIP_WHEEL_DIR` to the pinned wheel directory. The offline replay used Windows CPython 3.11.18 and identifies each isolated CLI from its own output.
+
+```python
+import hashlib, json, os, runpy, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+sha = hashlib.sha256(b"demo").hexdigest()
+url = "https://example.invalid/demo.zip"
+inputs = {"modern": {"hashes": {"sha256": sha}}, "legacy": {"hash": "sha256=" + sha}}
+classes = {}
+for name in sorted(survey["PUBLISHED"], key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    version = name.split("-")[1]
+    wheel = survey["pinned_wheel"](root, version)
+    with tempfile.TemporaryDirectory() as tmp, ZipFile(wheel) as archive:
+        if "inspect" not in survey["pip_command_registry"](archive):
+            classes[version] = "unregistered"
+            continue
+        base = Path(tmp)
+        dist, site = base / "wheel", base / "site"
+        archive.extractall(dist)
+        for label, archive_info in inputs.items():
+            info = site / (label + "-1.0.dist-info")
+            info.mkdir(parents=True)
+            (info / "METADATA").write_text("Metadata-Version: 2.1\nName: " + label + "\nVersion: 1.0\n", encoding="utf-8")
+            (info / "direct_url.json").write_text(json.dumps({"url": url, "archive_info": archive_info}), encoding="utf-8")
+        boot = "import sys,runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')"
+        cmd = [sys.executable, "-I", "-S", "-B", "-c", boot, str(dist), "--isolated", "inspect", "--path", str(site)]
+        child = subprocess.run(cmd, check=True, capture_output=True, cwd=base)
+        report = json.loads(child.stdout)
+        assert report["pip_version"] == version and len(report["installed"]) == 2
+        observed = {row["metadata"]["name"]: row["direct_url"]["archive_info"] for row in report["installed"]}
+        assert set(observed) == set(inputs)
+        for label, record in observed.items():
+            for key, value in record.items():
+                assert key in ("hash", "hashes") and value == (inputs["legacy"] | inputs["modern"])[key]
+        classes[version] = tuple(tuple(sorted(observed[label])) for label in ("modern", "legacy"))
+assert len(classes) == 27
+for version, result in classes.items():
+    v = tuple(map(int, version.split(".")))
+    if v < (22, 2):
+        expected = "unregistered"
+    elif v < (23, 0):
+        expected = ((), ("hash",))
+    elif v < (26, 1):
+        expected = (("hashes",), ("hash", "hashes"))
+    else:
+        expected = (("hash", "hashes"), ("hash", "hashes"))
+    assert result == expected, (version, result)
+print(len(classes), sum(value != "unregistered" for value in classes.values()))
+```
