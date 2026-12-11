@@ -90728,3 +90728,50 @@ for mib in (1, 2, 4):
             (4, False): (45853863, 64501115), (4, True): (43804228, 66541920),
         }[mib, use_age]
 ```
+
+#### What happens when a worker drops blank records from a one-column flight report?
+
+Ask whether at least 90% of all scheduled flights on each airport-day had an arrival delay of at most 15 minutes. Across 1,095 airport-days the recorded values settle 187 passes and 870 failures, leaving 38 unresolved. Removing blank records before sending a one-column CSV makes all 38 look decisive: 35 pass and three fail against the smaller denominator. Those answers describe only flights with a recorded delay.
+
+At LGA on January 9, 247 of 278 flights met the cutoff and four had missing delays. All four must qualify to reach the required 251. Dropping them reports a pass (247 of 274). At EWR on November 25, dropping three missing delays reports a failure (295 of 328). If all three qualify the airport-day passes with 298 of 331. For both days, one confirmed miss among the unknowns settles a failure.
+
+The replay sends each source row as a newline-terminated field, including a bare newline for a missing value, and independently checks the follow-up counts. When sending an observed-only projection, the receiver needs the original group size to recover the all-scheduled denominator.
+
+```python
+import csv, os, hashlib, io, runpy
+from collections import Counter, defaultdict
+from pathlib import Path
+
+source = Path(os.environ["TEMP"]) / "minions-nycflights13.csv"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+checker = runpy.run_path("bench/check-csv-joint-rate.py")
+groups = defaultdict(list)
+with source.open(encoding="utf-8", newline="") as stream:
+    for row in csv.DictReader(stream):
+        groups[(row["origin"], row["month"], row["day"])].append(row["arr_delay"])
+counts = Counter()
+examples = {}
+for day, values in groups.items():
+    yes = sum(x != "" and int(x) <= 15 for x in values)
+    missing = values.count("")
+    required = (9 * len(values) + 9) // 10
+    verdict = "pass" if yes >= required else "fail" if yes + missing < required else "unresolved"
+    def report(rows):
+        return checker["audit"](io.StringIO("delay\n" + "".join(x + "\n" for x in rows)),
+                                [], 90, [], at_most=[("delay", "15")])
+    complete = report(values)
+    assert (complete["rows"], complete["unknown"], complete["verdict"]) == (len(values), missing, verdict)
+    question = checker["followup_plan"](complete)["questions"]
+    if verdict == "unresolved":
+        assert (question[0]["yesToPass"], question[0]["noToFail"]) == (
+            required - yes, yes + missing - required + 1)
+    else:
+        assert not question
+    observed = report(x for x in values if x != "")["verdict"]
+    counts[verdict, observed] += 1
+    examples.setdefault((verdict, observed), (day, len(values), yes, missing, required))
+print(counts)
+print({k:v for k,v in examples.items() if k[0] != k[1]})
+assert counts == {("pass", "pass"): 187, ("fail", "fail"): 870,
+                  ("unresolved", "pass"): 35, ("unresolved", "fail"): 3}
+```
