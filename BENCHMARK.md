@@ -91628,3 +91628,27 @@ for cap in (1, 2, 3, 4, 5):
     print(cap, count)
 assert (len(rows), len(packets), sizes) == (2500, 1509, {1:687, 2:687, 3:108, 4:20, 5:7})
 ```
+
+#### Can a vision worker answer both ChartQA legend questions from one attachment?
+
+On human test rows 350 and 351, Groq's qwen/qwen3.8-27b identified Georgia as the red line and Spain as the country consistently above 1.5 kg. The answers matched the dataset labels both when asked separately and when asked together. All three calls used the same chart, model, instruction and ID format. The two separate calls used 3,834 input and 23 output tokens combined. The paired call used 1,937 input and 26 output tokens, saving 1,894 worker tokens (49.1%) on this pair. This trial covers one chart and one attempt per request shape. Host usage was unmeasured.
+
+The pinned [chart](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/04960398003706.png) matches the receipt's image SHA-256. Run the grading replay from the repository root.
+
+```python
+import json
+from pathlib import Path
+
+trial = json.loads(Path("bench/receipts/chartqa-paired-legend.json").read_text("utf-8"))
+expected = [["human/350", "Georgia"], ["human/351", "Spain"]]
+totals = []
+assert [r["indices"] for r in trial["runs"]] == [[0], [1], [0, 1]]
+for run in trial["runs"]:
+    assert json.loads(run["answer"]) == [expected[i] for i in run["indices"]]
+    assert run["requests"] == run["httpAttempts"] == 1 and run["usageComplete"]
+    assert run["route"] == "groq-vision" and run["model"] == "qwen/qwen3.8-27b"
+    totals.append(run["inputTokens"] + run["outputTokens"])
+separate, paired = sum(totals[:2]), totals[2]
+assert (separate, paired) == (3857, 1963)
+print(separate, paired, separate - paired)
+```

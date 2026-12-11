@@ -1,0 +1,61 @@
+{
+  "image": "04960398003706.png",
+  "imageSha256": "b073eb95ec30db62761c2907942fdc2cd95699bd80bf017665bb01d1c6241bf3",
+  "instruction": "Answer each question using the attached chart. Return only a JSON array of [ID,answer] pairs in order. Questions: ",
+  "questions": [
+    [
+      "human/350",
+      "Which country data is shown in the red line?"
+    ],
+    [
+      "human/351",
+      "Which country data is consistently above 1.5 kg?"
+    ]
+  ],
+  "labels": [
+    "Georgia",
+    "Spain"
+  ],
+  "runs": [
+    {
+      "indices": [
+        0
+      ],
+      "answer": "[[\"human/350\",\"Georgia\"]]",
+      "route": "groq-vision",
+      "model": "qwen/qwen3.8-27b",
+      "inputTokens": 1916,
+      "outputTokens": 11,
+      "usageComplete": true,
+      "requests": 1,
+      "httpAttempts": 1
+    },
+    {
+      "indices": [
+        1
+      ],
+      "answer": "[[\"human/351\", \"Spain\"]]",
+      "route": "groq-vision",
+      "model": "qwen/qwen3.8-27b",
+      "inputTokens": 1918,
+      "outputTokens": 12,
+      "usageComplete": true,
+      "requests": 1,
+      "httpAttempts": 1
+    },
+    {
+      "indices": [
+        0,
+        1
+      ],
+      "answer": "[\n [\"human/350\", \"Georgia\"],\n [\"human/351\", \"Spain\"]\n]",
+      "route": "groq-vision",
+      "model": "qwen/qwen3.8-27b",
+      "inputTokens": 1937,
+      "outputTokens": 26,
+      "usageComplete": true,
+      "requests": 1,
+      "httpAttempts": 1
+    }
+  ]
+}
