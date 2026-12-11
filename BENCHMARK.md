@@ -93043,3 +93043,37 @@ The combined call used 163 fewer reported worker tokens on these six questions. 
 node -e "const fs=require('node:fs'); fs.writeFileSync(process.argv[1],require('./bench/receipts/chartqa-three-image-reply.json').receipt.answer)" answers.json
 node bench/score-chartqa.mjs --answers answers.json
 ```
+
+#### Do two free vision routes complete the same blind chart assignment?
+
+The host generated the six-question assignment with `score-chartqa.mjs --assignment`, then sent the same compact JSON and the same three verified images in the same order to two pinned routes. Each returned one complete answer in a single request without fallback. Both scored 6/6 against the original dataset strings. Gemini wrapped its array in a JSON fence and Groq returned a bare array. The scorer accepts both.
+
+| Served model | Exact | Requests | Worker input tokens | Worker output tokens | Attempt duration |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Gemini `gemini-3.5-flash-lite` | 6/6 | 1 | 3,714 | 67 | 1,522 ms |
+| Groq `qwen/qwen3.8-27b` | 6/6 | 1 | 5,333 | 49 | 1,304 ms |
+
+The second worker brought total reported worker usage to 9,163 tokens and changed zero answers. Both answers were checked against the labels independently before recording accepted reviews. This paired observation establishes that both routes handled this attachment set. Estimating how often a second worker catches mistakes requires trials that include first-worker failures. [Assignment and both live receipts](bench/receipts/chartqa-blind-route-pair.json)
+
+From the package root, replay grading offline:
+
+```python
+import json, subprocess, tempfile
+from pathlib import Path
+
+study = json.loads(Path("bench/receipts/chartqa-blind-route-pair.json").read_text("utf-8"))
+pilot = json.loads(Path("bench/receipts/chartqa-pilot.json").read_text("utf-8"))
+expected = [{"attachment": i, "imageSha256": batch["imageSha256"],
+             "questions": [{k: row[k] for k in ("id","question")} for row in batch["rows"]]}
+            for i, batch in enumerate(pilot["batches"], 1)]
+assert study["assignment"]["images"] == expected
+with tempfile.TemporaryDirectory() as tmp:
+    reply = Path(tmp, "reply.json")
+    for worker in study["workers"]:
+        reply.write_text(worker["answer"], encoding="utf-8")
+        result = json.loads(subprocess.check_output(["node","bench/score-chartqa.mjs","--answers",str(reply)]))
+        assert result == {"exact":6,"total":6,"mismatches":[]}
+        attempt, = worker["attempts"]
+        assert attempt["usageComplete"] and attempt["requests"] == 1 and not worker["switched"]
+        print(worker["served"]["model"], result["exact"], attempt["inputTokens"], attempt["outputTokens"])
+```

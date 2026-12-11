@@ -1,0 +1,124 @@
+{
+  "assignment": {
+    "instructions": "Use the numbered attachments. Return [question ID, answer string] pairs in one JSON array. Give numeric magnitudes alone in the displayed units and answer yes/no questions with Yes or No.",
+    "images": [
+      {
+        "attachment": 1,
+        "imageSha256": "b986643f98b6195fa7176bb6591d256daa4dfb906ea706d4f487c123ff3486ad",
+        "questions": [
+          {
+            "id": "Q0",
+            "question": "How many food item is shown in the bar graph?"
+          },
+          {
+            "id": "Q1",
+            "question": "What is the difference in value between Lamb and Corn?"
+          }
+        ]
+      },
+      {
+        "attachment": 2,
+        "imageSha256": "c3d54c82ff54f80abec3472dccc98de941c42bbb621ec38368ad426cea1aef05",
+        "questions": [
+          {
+            "id": "Q2",
+            "question": "How many bars are shown in the chart?"
+          },
+          {
+            "id": "Q3",
+            "question": "Is the sum value of Madagascar more then Fiji?"
+          }
+        ]
+      },
+      {
+        "attachment": 3,
+        "imageSha256": "16277716dbf3a8e68963348a05de53d07f3e19c75818cc51db4829778b7dcf18",
+        "questions": [
+          {
+            "id": "Q4",
+            "question": "What's the value of the lowest bar?"
+          },
+          {
+            "id": "Q5",
+            "question": "What is the difference between the highest and the lowest green bar??"
+          }
+        ]
+      }
+    ]
+  },
+  "workers": [
+    {
+      "delegationId": "3133b098-0174-4a79-a13e-8fbd2e5b3096",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n[\n  [\"Q0\", \"14\"],\n  [\"Q1\", \"0.57\"],\n  [\"Q2\", \"3\"],\n  [\"Q3\", \"No\"],\n  [\"Q4\", \"23\"],\n  [\"Q5\", \"6\"]\n]\n```",
+      "attempts": [
+        {
+          "delegationId": "3133b098-0174-4a79-a13e-8fbd2e5b3096",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "image",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 1,
+          "inputTokens": 3714,
+          "outputTokens": 67,
+          "usageComplete": true,
+          "tools": [],
+          "httpAttempts": 1,
+          "elapsedMs": 1522
+        }
+      ],
+      "turn": 1
+    },
+    {
+      "delegationId": "22c8a8af-e2a9-4da4-a35a-7af63d915bcb",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "switched": false,
+      "answer": "[[\"Q0\", \"14\"], [\"Q1\", \"0.57\"], [\"Q2\", \"3\"], [\"Q3\", \"No\"], [\"Q4\", \"23\"], [\"Q5\", \"6\"]]",
+      "attempts": [
+        {
+          "delegationId": "22c8a8af-e2a9-4da4-a35a-7af63d915bcb",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "image",
+          "platform": "groq",
+          "route": "groq-vision",
+          "model": "qwen/qwen3.8-27b",
+          "requests": 1,
+          "inputTokens": 5333,
+          "outputTokens": 49,
+          "usageComplete": true,
+          "tools": [],
+          "httpAttempts": 1,
+          "rateLimits": {
+            "observedAt": "2026-12-11T06:56:33.746Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 999,
+              "resetAt": "2026-12-11T06:58:00.146Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 1043,
+              "resetAt": "2026-12-11T06:57:25.923Z"
+            }
+          },
+          "elapsedMs": 1304
+        }
+      ],
+      "turn": 1
+    }
+  ]
+}
