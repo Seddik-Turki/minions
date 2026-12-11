@@ -94027,6 +94027,49 @@ def assign(limit, choices=choices):
 assert [assign(k) for k in (1, 2, 3)] == [(54, 54), (95, 88), (124, 111)]
 ```
 
+#### How often can a coordinator identify the API location from the catalog alone?
+
+In a saved models.dev snapshot with 329 providers and 10,051 model listings, 25 providers covering 1,641 listings supplied no API address. Minions’ zero-price and tool-calling filters retained 452 provider/model entries. Their address evidence was:
+
+| Advertised HTTP API | Entries | Providers | Entries advertising image input |
+|---|---:|---:|---:|
+| Loopback | 7 | 3 | 2 |
+| Non-loopback hostname or address | 382 | 60 | 206 |
+| Unknown | 63 | 6 | 43 |
+
+All six providers in the unknown group omitted the API field. They included Google and Cohere. An adapter can supply its own endpoint, so a missing catalog address leaves a documentation question for the worker. A non-loopback URL by itself establishes neither reachability nor access terms. These counts precede the separate subscription and local-runtime exclusions for the hosted vision shortlist.
+
+Run the following as an ES module from the research checkout, passing the pinned raw catalog as the first script argument. The fetch fixture serves only those saved bytes.
+
+```js
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {advertisedFreeModels} from './discovery.mjs';
+
+const raw = readFileSync(process.argv[2]);
+assert.equal(createHash('sha256').update(raw).digest('hex'),
+  'c336cbf9ed3f9f21797e6e76f16cdc4c05e8afe23c5cf696dcea60fb0c0fed8e');
+globalThis.fetch = async url => {
+  assert.equal(url, 'https://models.dev/api.json');
+  return new Response(raw);
+};
+const {models} = await advertisedFreeModels();
+const totals = [];
+for (const scope of [true, false, null]) {
+  const group = models.filter(m => m.loopbackApi === scope);
+  totals.push([group.length, new Set(group.map(m => m.provider)).size,
+    group.filter(m => m.inputModalities.includes('image')).length]);
+}
+const providers = Object.values(JSON.parse(raw));
+assert.equal(providers.length, 329);
+assert.equal(providers.reduce((n, p) => n + Object.keys(p.models).length, 0), 10051);
+const missing = providers.filter(p => typeof p.api !== 'string' || !p.api.trim());
+assert.equal(missing.length, 25);
+assert.equal(missing.reduce((n, p) => n + Object.keys(p.models).length, 0), 1641);
+assert.deepEqual(totals, [[7,3,2],[382,60,206],[63,6,43]]);
+```
+
 #### Which shortlist entries point back to the machine running the probe?
 
 One of the 54 hostname values is `127.0.0.1`. Atomic Chat, LM Studio and Lynkr list seven exact model keys there. None appears on another published hostname in this receipt. A cloud discovery job cannot use a loopback address to reach the operator’s local installation. Excluding those entries leaves **53 hostname values and 173 keys**. That filter alone does not verify public reachability.
