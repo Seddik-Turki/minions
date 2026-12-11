@@ -10,6 +10,18 @@ minimum_checks = sampler["minimum_checks"]
 
 
 class ReviewSampleTests(unittest.TestCase):
+    def test_worker_outage_thresholds_and_random_deal(self):
+        for workers, expected in [(2, 682), (3, 555), (4, 515), (8, 471), (16, 453)]:
+            self.assertEqual(minimum_checks(2500, 25, 95, workers=workers), expected)
+        for args in [(5, 1, 1, 2), (6, 2, 100, 2), (3, 2, 95, 1)]:
+            with self.assertRaises(ValueError):
+                minimum_checks(*args[:3], workers=args[3])
+        self.assertEqual(minimum_checks(5, 2, 100, workers=10), 5)
+        report = sampler["draw_ids"](b'["a","b","c","d","e"]', 5, 5, 3)
+        shares = report["assignments"]
+        self.assertEqual([(s["worker"], len(s["ids"])) for s in shares], [(1, 2), (2, 2), (3, 1)])
+        self.assertCountEqual([item for share in shares for item in share["ids"]], report["selectedIds"])
+
     def test_arbitrary_missing_reviews_against_exhaustive_subsets(self):
         for n in range(1, 8):
             for errors in range(1, n + 1):

@@ -93762,6 +93762,8 @@ for missing in (0, 1, 2, 5, 10):
 
 #### How many random spot checks survive the loss of any one review worker?
 
+Run `python bench/size-review-sample.py 2500 --min-errors 25 --confidence 95 --one-worker-loss 4 --draw-from IDS.json` to generate this dispatch. Use the numbered `assignments` from the saved output for worker calls and retries. Each selected ID belongs to exactly one worker. Omit `--draw-from` to calculate the budget alone. An unattainable confidence target exits with a diagnostic.
+
 Consider the same 2,500 fixed answers with at least 25 errors. A coordinator uniformly shuffles the roster, takes the first d distinct IDs, and deals them round-robin to workers. Every surviving worker returns every assigned review and recognizes any error it sees. To retain at least one finding after the loss of *any* one worker, even one chosen after seeing the assignments and findings, errors must land on at least two workers. A random split across four workers takes **515 reviews** for a 95% chance of meeting that condition. The largest assignment has 129 reviews. Each question is reviewed once.
 
 | Workers | Minimum total draws | Largest worker assignment | Detection with one fewer draw |
