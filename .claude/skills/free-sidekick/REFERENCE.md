@@ -824,6 +824,16 @@ python bench/compare-csv-windows.py activity.csv --year year --month month --key
 
 Read `alerts` for gap events and `distinctKeys.any` for affected systems. A system can have several gaps and appear under several outcomes. For a return rate across events, the lower bound is `returned / alerts` and the upper bound is `(returned + unresolved) / alerts` when at least one alert exists. Omit `--summary` to inspect the alert date, deadline and observed return for an individual event. [Node activity during alert gaps](sidekick://benchmarks/topics/do-fatal-log-records-identify-alerts/did-a-node-stop-logging-when-its-alerts-disappeared) and [Fixed-horizon replay](sidekick://benchmarks/topics/did-a-carrier-route-launch-or-reappear-in-the-monthly-inventory/how-many-routes-returned-within-three-months-of-an-exit-alert)
 
+### Checking a worker's chart answer against a CSV cell
+
+Give the worker each question's ID and the matching table. Ask for the exact row key and column header. Reopen that cell in the same source revision and carry the header's units into the answer. For example, from the Minions package root, with the ChartQA test table `multi_col_1046.csv` in the current directory, run the following command.
+
+```sh
+python bench/locate-csv-records.py multi_col_1046.csv --field Characteristic --equals Food --id-field "Dog owners" --require-one-match
+```
+
+On exit 0, `items[0].id` is the cell text (`442`). `firstLine` and `lastLine` locate the record. Check the exit status before consuming the value. Exit 3 means the row filter matched zero or multiple records. If the key repeats, resolve the ambiguity using another source field with `--where-equals FIELD VALUE`. A lookup establishes the value at that coordinate. For a maximum, compare every eligible value. For a causal explanation, request evidence for the cause. The six-question worker reply is in `bench/receipts/chartqa-cell-lookup.json`. Its grading replay appears under “Can a worker answer the six shared-table questions by returning cell coordinates?” in `BENCHMARK.md`.
+
 ### Splitting CSV work across assignments
 
 Use the CSV record locator with `--chunk-records N` when each assignment has a row limit. For a fixed number of assignments, use `--max-chunks N` to find the smallest achievable maximum row count in file order. Include the header through `headerLastLine` and the inclusive `firstLine` and `lastLine` range from each chunk. Check the rendered input against the worker’s context budget when records vary in length.
