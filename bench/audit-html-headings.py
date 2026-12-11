@@ -201,8 +201,10 @@ class BlockReader(Outline):
 
 
 class JsonKeyAudit(BlockReader):
-    def __init__(self, scope):
+    def __init__(self, scope, include_fragments=False):
         super().__init__(scope, None)
+        self.include_fragments = include_fragments
+        self.fragments = 0
         self.parsed = 0
         self.findings = []
 
@@ -217,14 +219,30 @@ class JsonKeyAudit(BlockReader):
         def reject_constant(value):
             raise ValueError(value)
 
-        try:
-            json.loads(text, object_pairs_hook=inspect_object, parse_constant=reject_constant,
+        def parse(source):
+            json.loads(source, object_pairs_hook=inspect_object, parse_constant=reject_constant,
                        parse_int=str, parse_float=str)
+
+        fragment = False
+        try:
+            parse(text)
         except ValueError:
-            return
-        self.parsed += 1
+            if not self.include_fragments or not text.lstrip(" \t\r\n").startswith('"'):
+                return
+            repeats.clear()
+            try:
+                parse("{" + text + "}")
+            except ValueError:
+                return
+            fragment = True
+            self.fragments += 1
+        else:
+            self.parsed += 1
         if repeats:
-            self.findings.append({**self.block, "repeats": repeats})
+            finding = {**self.block, "repeats": repeats}
+            if fragment:
+                finding["propertyFragment"] = True
+            self.findings.append(finding)
 
 
 def read_page(path, report, preserve_newlines, require_main):
@@ -251,6 +269,8 @@ def main():
                         help="limit matches to the nearest preceding lower-level heading in the outline")
     parser.add_argument("--fragment-links", action="store_true",
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
+    parser.add_argument("--include-property-fragments", action="store_true",
+                        help="with --audit-json-keys, also check quoted property lists enclosed in implied braces")
     mode.add_argument("--audit-json-keys", action="store_true",
                       help="count standalone JSON blocks and locate repeated names within individual objects")
     mode.add_argument("--compare-blocks", type=Path, metavar="PREVIOUS_PAGE",
@@ -276,6 +296,8 @@ def main():
     if args.expect_block_sequence_sha256 is not None:
         if not args.block_sequence_sha256 or not re.fullmatch(r"[0-9a-fA-F]{64}", args.expect_block_sequence_sha256):
             parser.error("--expect-block-sequence-sha256 requires --block-sequence-sha256 and a 64-digit hex digest")
+    if args.include_property_fragments and not args.audit_json_keys:
+        parser.error("--include-property-fragments requires --audit-json-keys")
     comparing = args.compare_blocks is not None
     if args.review_window and not comparing:
         parser.error("--review-window requires --compare-blocks")
@@ -298,7 +320,7 @@ def main():
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
     if args.audit_json_keys:
-        report = JsonKeyAudit(args.scope)
+        report = JsonKeyAudit(args.scope, args.include_property_fragments)
     elif block_mode:
         report = BlockReader(args.scope, args.read_block, args.find_block_sha256, args.block_sequence_sha256, collect=comparing)
     elif args.fragment_links:
@@ -332,7 +354,10 @@ def main():
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     if args.audit_json_keys:
-        print(json.dumps({"blocks": report.count, "parsed": report.parsed, "findings": report.findings}))
+        output = {"blocks": report.count, "parsed": report.parsed, "findings": report.findings}
+        if args.include_property_fragments:
+            output["propertyFragments"] = report.fragments
+        print(json.dumps(output))
         return
     if args.block_sequence_sha256:
         digest = report.sequence_hash.hexdigest()

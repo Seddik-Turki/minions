@@ -80,6 +80,19 @@ class HeadingAuditTest(unittest.TestCase):
             self.assertEqual(result, {"blocks": 6, "parsed": 4, "findings": [
                 {"number": 1, "line": 2, "column": 1, "repeats": [{"key": "x", "occurrences": 2}]}]})
 
+    def test_property_fragments_are_opt_in(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "examples.html"
+            blocks = ['"hello"', '"x":1,"x":2', '  ', '"k":{"b":1,"b":2} trailing', '"k":{"b":1,"b":2}']
+            page.write_text("".join(f"<pre>{x}</pre>" for x in blocks))
+            cmd = [sys.executable, script, page, "--audit-json-keys"]
+            self.assertEqual(json.loads(subprocess.check_output(cmd)), {"blocks": 5, "parsed": 1, "findings": []})
+            report = json.loads(subprocess.check_output([*cmd, "--include-property-fragments"]))
+            self.assertEqual((report["parsed"], report["propertyFragments"]), (1, 2))
+            self.assertEqual([(r["number"], r["repeats"], r["propertyFragment"]) for r in report["findings"]],
+                             [(2, [{"key": "x", "occurrences": 2}], True), (5, [{"key": "b", "occurrences": 2}], True)])
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:
