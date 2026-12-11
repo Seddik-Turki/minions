@@ -6,7 +6,7 @@ From a Minions checkout with a verified worker, paste this into Codex or Claude 
 
 ```text
 Use Minions to review the translated UI strings in demo/translation-review.
-Start two background delegations. Give each worker en.json and just its own locale file, using the full project-relative paths. Keep this README out of the worker inputs.
+Start two background delegations. Give each worker en.json and just its own locale file, using the full project-relative paths. In these files each key identifies a UI message and its value is the displayed text. Keep this README out of the worker inputs.
 
 French (fr.json): debug.block is the name of a variable scope in a debugger; note.move moves an existing note into a folder; chat.attach attaches the already selected file to a conversation.
 Estonian (et.json): sidebar.notebooks labels collections of notes; sync.disable turns synchronization off; note.open opens the named note.
@@ -29,6 +29,6 @@ Collect both results. Check each quotation and line against the supplied files. 
 
 </details>
 
-**Try it on your project.** Pick a small set of changed keys, keep the source and locale files at the same revision, and replace the paths and UI descriptions in the prompt. Run your existing key and placeholder checks first. Ask a bilingual reviewer to decide wording changes, especially when the worker lacks screen context. For private strings, request local-only delegation with `onlyRoute: "local"`.
+**Try it on your project.** Pick a small set of changed keys, keep the source and locale files at the same revision, and replace the paths and UI descriptions in the prompt. Tell the worker how your catalog stores translations. In the Joplin example below, the key is the English message and the array contains translated forms. Run your existing key and placeholder checks first. Ask a bilingual reviewer to decide wording changes, especially when the worker lacks screen context. For private strings, request local-only delegation with `onlyRoute: "local"`.
 
 For a real example, compare Joplin's English heading and Estonian string with the maintainer report. [Pinned locale entry](https://github.com/laurent22/joplin/blob/90c26416da4949c7d7fd4ada9c6018dc3ac9b117/packages/lib/locales/et_EE.json#L1947-L1949) · [Joplin issue](https://github.com/laurent22/joplin/issues/16832)
