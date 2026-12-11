@@ -94777,3 +94777,59 @@ assert eligible == 399
 assert changes == [(("library/itertools.html", "prepend"), 30, 30,
                     [["value", "iterator"], ["value", "iterable"]])]
 ```
+
+#### Does including optional and variadic parameters expand the keyword review queue?
+
+The fixed-arity screen above admitted 399 pairs. Removing its signature restrictions admitted **470** uniquely matched top-level definitions across the same two manuals. We compared each declaration's parameter names and kinds, the presence of defaults, and the syntax trees of the default expressions. Of the 470 pairs, 469 had equal binding signatures and just one changed: the `prepend` recipe. None had a changed default-expression tree. The 71 additional pairs therefore produced no additional candidate in this release comparison.
+
+The replay builds signatures from parsed source without evaluating default expressions. It tests that the old all-keyword call bound before the rename, failed afterwards, and that the two-position call still bound afterwards. This screens declaration-level changes. A decorator, a changed function body, or a default referring to a changed external name can affect callers while the checked declarations stay the same.
+
+Continue the preceding manual replay with its `old` and `new` definition inventories.
+
+```python
+def binding_signature(args):
+    params = []
+    fixed = args.posonlyargs + args.args
+    for i, arg in enumerate(fixed):
+        kind = Parameter.POSITIONAL_ONLY if i < len(args.posonlyargs) else Parameter.POSITIONAL_OR_KEYWORD
+        default = None if i >= len(fixed) - len(args.defaults) else Parameter.empty
+        params.append(Parameter(arg.arg, kind, default=default))
+    if args.vararg:
+        params.append(Parameter(args.vararg.arg, Parameter.VAR_POSITIONAL))
+    for arg, value in zip(args.kwonlyargs, args.kw_defaults):
+        params.append(Parameter(arg.arg, Parameter.KEYWORD_ONLY,
+                                default=Parameter.empty if value is None else None))
+    if args.kwarg:
+        params.append(Parameter(args.kwarg.arg, Parameter.VAR_KEYWORD))
+    return Signature(params)
+
+pairs = []
+for key in sorted(old.keys() & new.keys()):
+    if len(old[key]) == len(new[key]) == 1:
+        before = binding_signature(old[key][0][0])
+        after = binding_signature(new[key][0][0])
+        pairs.append((key, before, after))
+changed = [(key, a, b) for key, a, b in pairs if a != b]
+print(len(pairs), len(changed))
+for key, a, b in changed:
+    print(key, a, b)
+assert len(pairs) == 470
+assert [key for key, _, _ in changed] == [("library/itertools.html", "prepend")]
+
+def defaults(args):
+    return ([ast.dump(expr) for expr in args.defaults],
+            [ast.dump(expr) if expr is not None else None for expr in args.kw_defaults])
+
+edited_defaults = [key for key, _, _ in pairs if defaults(old[key][0][0]) != defaults(new[key][0][0])]
+print("Default expression edits:", edited_defaults)
+key, before, after = changed[0]
+before.bind(value=1, iterator=[2])
+after.bind(1, [2])
+try:
+    after.bind(value=1, iterator=[2])
+except TypeError:
+    pass
+else:
+    raise AssertionError("Old keyword call unexpectedly bound")
+assert edited_defaults == []
+```
