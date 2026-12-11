@@ -84515,3 +84515,58 @@ for (const [full] of JSON.parse(fs.readFileSync(process.argv[2], "utf8"))) {
   history.push(bodies);
 }
 ```
+
+#### Can a coordinator predict oversized notice replies from the inventory alone?
+
+The notice inventory gives the raw body length, its digest and its archive paths. For a single release, serialize an empty-text reply with the actual wheel name, digest and sorted paths. Add the raw byte count to that envelope size for a lower bound on the compact UTF-8 reply. If this already exceeds the cap, start with a chunk request. Escaping quotes, backslashes and control characters can increase the size further. An upper bound adds six times the raw byte count to the envelope, since even a single-byte control character takes at most six JSON bytes with this encoder.
+
+Across 27 pinned wheels there were 140 release-and-digest pairs. Each pair is one complete reply, including every matching declared or project path and its final LF. The corpus results below distinguish definite rejections from actual oversized replies measured with the body available.
+
+| Cap in bytes | Actual oversized | Detected by raw size alone | Detected with empty envelope | Guaranteed to fit by upper bound |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 119 | 109 | 119 | 1 |
+| 1,536 | 49 | 39 | 44 | 6 |
+| 2,048 | 34 | 34 | 34 | 6 |
+| 4,096 | 34 | 34 | 34 | 16 |
+| 8,192 | 34 | 34 | 34 | 96 |
+| 16,384 | 0 | 0 | 0 | 106 |
+
+At 1,536 bytes, including the envelope identifies five additional reads that can go directly to chunking. Five others still exceed the cap only after escaping. For example, a pip 25.2 notice has 1,331 raw bytes and a 197-byte envelope. Its 1,528-byte lower bound fits, but the actual compact reply is 1,555 bytes. Keep the CLI byte cap on requests in the uncertain range. Run the replay with the pinned wheel directory as its first argument.
+
+```python
+from pathlib import Path
+import hashlib
+import runpy
+import sys
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+pack = survey["compact_json_line"]
+rows = []
+for filename, pin in survey["PUBLISHED"].items():
+    wheel = Path(sys.argv[1], filename)
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    groups = survey["group_notice_reviews"]([wheel])["bySha256"]
+    for digest, group in groups.items():
+        paths = sorted(row["path"] for row in group["members"])
+        empty = dict(wheel=filename, sha256=digest, paths=paths, text="")
+        raw = group["bytes"]
+        overhead = len(pack(empty))
+        actual = len(pack(survey["read_notice_body"](wheel, digest)))
+        assert overhead + raw <= actual <= overhead + 6 * raw
+        rows.append((filename, digest, raw, overhead, actual))
+
+expected = {
+    1024: (119, 109, 119, 1), 1536: (49, 39, 44, 6), 2048: (34, 34, 34, 6),
+    4096: (34, 34, 34, 16), 8192: (34, 34, 34, 96), 16384: (0, 0, 0, 106),
+}
+assert len(rows) == 140
+for cap, counts in expected.items():
+    large = [r for r in rows if r[4] > cap]
+    raw_reject = sum(raw > cap for _, _, raw, _, _ in rows)
+    envelope_reject = sum(raw + overhead > cap for _, _, raw, overhead, _ in rows)
+    certain_fit = sum(6 * raw + overhead <= cap for _, _, raw, overhead, _ in rows)
+    print(cap, len(rows), len(large), raw_reject, envelope_reject, certain_fit)
+    assert (len(large), raw_reject, envelope_reject, certain_fit) == counts
+    if envelope_reject < len(large):
+        print("first understated:", next(r for r in large if r[2]+r[3] <= cap))
+```
