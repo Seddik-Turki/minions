@@ -104963,3 +104963,79 @@ print(dict(sorted(counts.items())), first)
 assert (counts["sent"],counts["lost IDs"],counts["affected dates"]) == (1342,177,117)
 assert (counts["eager bytes"],counts["count bytes"]+counts["request bytes"]+counts["id bytes"]) == (28107,30139)
 ```
+
+## When can a ranking worker reply with just event IDs?
+
+The previous study charged every worker for returning magnitudes or counts. On 321 of 366 dates in this snapshot, the assignment roster contained just one reporting network. On those dates, its local top three including ties is already the global answer. If the coordinator needs only membership, it can ask that worker for a flat list of IDs. It must know the full roster before dispatch: receiving one reply while another is outstanding does not establish single-network coverage.
+
+| First reply on single-network dates | Protocol on the other 45 dates | Bodies | UTF-8 bytes | o200k_base tokens |
+|---|---|---:|---:|---:|
+| Magnitude bands with IDs | Same | 414 | 28,107 | 16,072 |
+| Band counts | Counts then IDs | 1,174 | 30,139 | 17,798 |
+| IDs only | Magnitude bands with IDs | 414 | 20,027 | 10,488 |
+| IDs only | Counts then IDs | 532 | 19,621 | 10,418 |
+
+The single-network shortcut saved 5,584 serialized tokens while keeping the one-round protocol at 414 replies. On the remaining dates, exchanging counts first saved another 70 tokens at the expense of 118 additional bodies. A caller that also needs the winning magnitudes cannot reconstruct them from the IDs alone. These totals count each request for a cutoff and each reply with its final LF, excluding initial assignments, prompts and transport framing.
+
+Continue the preceding pinned CSV replay in the same Python process. The tokenizer is `js-tiktoken` 1.0.21. Every protocol decodes its bodies and checks membership against the full scan for each date.
+
+```python
+import subprocess
+from collections import Counter, defaultdict
+
+traffic = defaultdict(list)
+solo_days = 0
+for day, networks in sorted(days.items()):
+    truth = winners([row for rows in networks.values() for row in rows])
+    solo = len(networks) == 1
+    solo_days += solo
+    bands = {}
+    for net in networks:
+        bands[net] = [[str(v), sorted(ids)] for v,ids in
+                      sorted(exported[day,net].items(), reverse=True)]
+    for policy in ("bands", "counts", "solo IDs then bands", "solo IDs then counts"):
+        def send(body):
+            wire = json.dumps(body, separators=(",",":")) + "\n"
+            traffic[policy].append(wire)
+            return json.loads(wire)
+        if solo and policy.startswith("solo IDs"):
+            only = next(iter(bands.values()))
+            received = send([i for _,ids in only for i in ids])
+        elif policy.endswith("bands"):
+            rows = [(Decimal(v),i) for group in bands.values()
+                    for v,ids in send(group) for i in ids]
+            received = winners(rows)
+        else:
+            hist = Counter()
+            maximum = {}
+            for net, group in bands.items():
+                summary = send([[v,len(ids)] for v,ids in group])
+                maximum[net] = Decimal(summary[0][0])
+                hist.update({Decimal(v):n for v,n in summary})
+            needed = min(3, sum(hist.values()))
+            for cut in sorted(hist, reverse=True):
+                needed -= hist[cut]
+                if needed <= 0:
+                    break
+            received = []
+            for net, peak in maximum.items():
+                if peak >= cut:
+                    threshold = Decimal(send(str(cut)))
+                    received.extend(send([i for v,ids in bands[net] if Decimal(v) >= threshold for i in ids]))
+        assert len(received) == len(truth) and set(received) == truth
+
+# NODE_PATH can point to the node_modules directory containing js-tiktoken 1.0.21.
+counter = """
+const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(Object.fromEntries(Object.entries(rows).map(([policy,bodies]) =>
+  [policy,bodies.reduce((n,b) => n + enc.encode(b).length,0)]))));
+"""
+tokens = json.loads(subprocess.check_output(["node","-e",counter],input=json.dumps(traffic).encode()))
+print("solo dates",solo_days)
+for policy, bodies in traffic.items():
+    print(policy,len(bodies),sum(len(b.encode()) for b in bodies),tokens[policy])
+assert solo_days == 321
+assert list(tokens.values()) == [16072,17798,10488,10418]
+```
