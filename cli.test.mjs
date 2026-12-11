@@ -958,6 +958,10 @@ test('install registers node for both hosts, replaces a legacy pwsh block and is
   // From a checkout there is no `free-sidekick` command: the hint names the checkout, the project and a short
   // command to run from the checkout, without shell-specific quoting.
   const hint = printed.slice(printed.indexOf('Restart Claude Code / Codex.'));
+  for (const [host,label] of [['claude','Claude Code'],['codex','Codex']]) {
+    const output = execFileSync(process.execPath,[bin,'install','--workspace',workspace,'--host',host],{env,encoding:'utf8'});
+    assert.ok(output.includes('Restart '+label+'. To check providers'),output);
+  }
   assert.ok(hint.includes(`  checkout: ${path.dirname(path.dirname(bin))}\n`), hint);
   assert.ok(hint.includes(`  project:  ${workspace}\n`), hint);
   assert.ok(hint.includes('  command:  node bin/free-sidekick.mjs doctor --workspace <project>'), hint);
@@ -2275,7 +2279,7 @@ test('doctor reports each registration as verified, stale, unknown or absent, pe
   assert.ok(out.includes('run: node bin/free-sidekick.mjs install --scope user --host codex'));
   // Healthy project, stale user: both reported, the healthy one does not hide the other.
   out = await doctor({[claudeFile]: claudeEntry('node', [bin, 'serve', '--workspace', project]), [projectToml]: tomlEntry(bin), [userToml]: tomlEntry(gone)});
-  assert.match(out, /claude mcp get free-sidekick/);
+  assert.ok(out.includes(`${claude}: launcher found\n     From the project, run claude mcp get free-sidekick`), out);
   assert.match(out, /codex mcp list --json/);
   assert.ok(out.includes(` ok ${claude}: launcher found`) && out.includes(` ok ${codexProject}: launcher found`), out);
   assert.ok(out.includes(staleLine(codexUser, gone)), out);

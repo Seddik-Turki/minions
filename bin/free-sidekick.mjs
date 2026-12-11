@@ -707,15 +707,18 @@ async function install(options) {
   for (const file of written.filter(Boolean)) console.log('wrote ' + file);
   // From a checkout there is no `free-sidekick` command on PATH. No quoting suits every shell, so show the
   // paths on their own lines and a short command to run from the checkout, instead of one pasted command line.
+  const registeredHosts = hosts.filter(host=>scope==='project' || host==='codex');
   if(written.length) {
-    const lines = ['', 'Restart Claude Code / Codex. To check providers, open a terminal in the Minions checkout and run doctor:',
+    const restart = ['claude','codex'].filter(host=>registeredHosts.includes(host))
+      .map(host=>host==='claude'?'Claude Code':'Codex').join(' / ');
+    const lines = ['', 'Restart '+restart+'. To check providers, open a terminal in the Minions checkout and run doctor:',
       '  checkout: ' + packageRoot];
     if(scope === 'project') lines.push('  project:  ' + workspaceFrom(options),
       '  command:  node bin/free-sidekick.mjs doctor --workspace <project>', '(Quote the project path as your shell requires.)');
     else lines.push('  command:  node bin/free-sidekick.mjs doctor');
     console.log(lines.join('\n'));
   }
-  return hosts.filter(host=>scope==='project' || host==='codex');
+  return registeredHosts;
 }
 
 // ---------- Model reference for the skill ----------
@@ -882,17 +885,17 @@ async function doctor(options) {
   const claude = registration(path.join(workspace, '.mcp.json'), text => JSON.parse(text).mcpServers?.['free-sidekick'] ?? null);
   if (claude.state === 'absent') line(null, 'Claude Code project registration (.mcp.json), or use the plugin');
   else showRegistration('Claude Code project registration (.mcp.json)', claude, 'node bin/free-sidekick.mjs install --host claude' + projectArg);
+  if (claude.state === 'verified') console.log('     ' + hostRegistrationHint.claude);
   const codexUserFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
   const codexProject = registration(path.join(workspace, '.codex', 'config.toml'), codexRegistration);
   const codexUser = registration(codexUserFile, codexRegistration);
   // Each Codex scope is reported on its own, so a healthy one never hides a stale one.
   showRegistration('Codex project registration (.codex/config.toml)', codexProject, 'node bin/free-sidekick.mjs install --host codex' + projectArg);
+  if (codexProject.state === 'verified') console.log('     ' + hostRegistrationHint.codex);
   showRegistration(`Codex user registration (${codexUserFile})`, codexUser, 'node bin/free-sidekick.mjs install --scope user --host codex');
+  if (codexProject.state !== 'verified' && codexUser.state === 'verified') console.log('     ' + hostRegistrationHint.codexUser);
   if (codexProject.state === 'absent' && codexUser.state === 'absent')
     line(null, 'Codex registration (project .codex/config.toml or ~/.codex/config.toml)');
-  if (claude.state === 'verified') console.log('     ' + hostRegistrationHint.claude);
-  if (codexProject.state === 'verified') console.log('     ' + hostRegistrationHint.codex);
-  else if (codexUser.state === 'verified') console.log('     ' + hostRegistrationHint.codexUser);
   console.log('\nRun `free-sidekick probe <route>` for a live tool-use check (uses provider quota).');
 }
 
