@@ -3904,6 +3904,18 @@ test('offline discovery history keeps the latest 20 exact models outside the rea
   assert.equal(requests,0);
 });
 
+test('catalog discovery labels loopback API addresses independently of access terms', async t => {
+  const {advertisedFreeModels} = await import('./discovery.mjs');
+  const urls = ['http://127.0.0.2/v1', 'http://[::1]:8080/v1', 'http://MODEL.localhost./v1',
+    'https://127.example.com', 'https://localhost.example.com', 'invalid', null];
+  const models = {m:{id:'m',tool_call:true,cost:{input:0,output:0}}};
+  const catalog = Object.fromEntries(urls.map((api,i) => [String(i), {id:String(i), api, models}]));
+  t.mock.method(globalThis, 'fetch', async () => Response.json(catalog));
+  const result = await advertisedFreeModels();
+  assert.deepEqual(result.models.filter(m => m.loopbackApi).map(m => m.provider), ['0','1','2']);
+  assert.ok(result.models.every(m => m.access === 'unverified'));
+});
+
 test('catalog discovery checks all advertised prices across context tiers', async t => {
   const {advertisedFreeModels} = await import('./discovery.mjs');
   const base = {input:0, output:0};

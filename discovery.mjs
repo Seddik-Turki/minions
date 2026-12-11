@@ -1,5 +1,6 @@
 import {mkdir,readFile,readdir,writeFile,rename,rm} from 'node:fs/promises';
 import {homedir} from 'node:os';
+import {isIPv4} from 'node:net';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash,randomUUID} from 'node:crypto';
@@ -280,6 +281,15 @@ function zeroTier(entry) {
     tier.type==='context' && Number.isSafeInteger(tier.size) && tier.size>0 && zeroPrices(prices,false);
 }
 const zeroCost=cost=>zeroPrices(cost,true);
+function hasLoopbackApi(api) {
+  if (typeof api !== 'string') return false;
+  const url = URL.parse(api);
+  if (!url || !['http:', 'https:'].includes(url.protocol)) return false;
+  const host = url.hostname.replace(/\.$/, '');
+  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' ||
+    (isIPv4(host) && host.startsWith('127.'));
+}
+
 export async function advertisedFreeModels() {
   const source='https://models.dev/api.json';
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -293,9 +303,11 @@ export async function advertisedFreeModels() {
   validateCatalog(catalog);
   const models=[];
   for(const p of Object.values(catalog)) {
+    const loopbackApi = hasLoopbackApi(p.api);
     for(const model of Object.values(p.models)) {
       if(model.tool_call!==true || !zeroCost(model.cost)) continue;
       models.push({provider:p.id,model:model.id,docs:typeof p.doc==='string' && p.doc.startsWith('https://')?p.doc:null,
+        ...(loopbackApi ? {loopbackApi:true} : {}),
         contextLength:contextLimit(model.limit?.context),inputModalities:modalityList(model.modalities?.input)});
     }
   }

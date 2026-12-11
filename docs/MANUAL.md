@@ -94,6 +94,8 @@ Ask the host agent to find free workers. It can read `sidekick://providers/free`
 
 In the MCP provider summary, `platform` gives the Minions integration ID and `namedRouteMatches` counts candidate models with a matching named route. Use these fields to choose which provider to inspect. A zero count can still include OpenRouter models selectable by exact free ID. Account access and quota require separate verification.
 
+Catalog entries with `loopbackApi: true` advertise an HTTP API on the machine making the request. Check that machine for the provider's runtime or proxy. A loopback address alone gives no information about upstream charges or where inference runs.
+
 The CLI and MCP summaries include `byAccess` counts for catalog entries. `free_variant` identifies an explicit OpenRouter free variant. `paid_subscription` marks products with documented subscription requirements, and `local_runtime` identifies local inference. Listings without reviewed access terms are `unverified`. A free variant still needs a working account, quota, and tool-use probe.
 
 Save a dated public observation with `free-sidekick providers note <id> --source <official-https-url> --checked-at YYYY-MM-DD --claim "finding"`. The provider dossier returns the ten newest local findings checked through the current UTC date and the total through that date. Saving a future check date returns a visibility note with the date the finding becomes eligible. Use `--scheduled-end` to record a future offer deadline observed today. These notes record what the researcher found and confer no permission to use an account.
