@@ -90935,3 +90935,71 @@ for fee in map(Fraction, ("0", "1/4", "1", "2", "4")):
     print(str(fee), float(best), float(fixed), str(fixed - best))
     cost.cache_clear()
 ```
+
+#### Which day should the coordinator assign first if workers return only daily verdicts?
+
+For LGA in August, five days already qualify and the monthly target is seven. The remaining candidates are August 6, 21 and 26. **Assign August 21 first.** If it passes, ask about August 26, which has the highest modeled chance of supplying the one more pass needed. If August 21 fails, ask about August 6, which has the highest modeled chance of supplying the second failure that rules out the target. If the first two verdicts differ, request the remaining day.
+
+A worker checks its own unresolved flights until its daily verdict is certain and returns one Boolean. This policy requires **2.093 daily replies and 8.041 local flight checks on average**, attaining the earlier unrestricted check minimum. Three daily replies are needed only when the first two differ. The coordinator must know which assignment each reply answers. These counts exclude request framing and apply to independent fair outcomes with complete worker replies.
+
+The replay enumerates every completion within each unresolved day, then chooses the first assignment minimizing expected flight checks. Ties favor fewer replies and then the earlier date. Continue from the pinned flight `groups` above.
+
+```python
+from functools import lru_cache
+from fractions import Fraction
+from itertools import product
+
+rates = {}
+already_passed = 0
+for (airport, month, day), values in groups.items():
+    if (airport, month) != ("LGA", "8"):
+        continue
+    required = (9 * len(values) + 9) // 10
+    yes = required - sum(v != "" and int(v) <= 15 for v in values)
+    n = values.count("")
+    if yes <= 0:
+        already_passed += 1
+    elif yes <= n:
+        outcomes = list(product((0, 1), repeat=n))
+        passes = checks = 0
+        for bits in outcomes:
+            hits = 0
+            for step, bit in enumerate(bits, 1):
+                hits += bit
+                if hits >= yes or hits + n - step < yes:
+                    break
+            passes += hits >= yes
+            checks += step
+        rates[int(day)] = Fraction(passes, len(outcomes)), Fraction(checks, len(outcomes))
+
+@lru_cache(None)
+def dispatch(days, needed):
+    if needed <= 0 or needed > len(days):
+        return Fraction(0), Fraction(0), None
+    options = []
+    for day in days:
+        left = tuple(d for d in days if d != day)
+        good, bad = dispatch(left, needed - 1), dispatch(left, needed)
+        p, checks = rates[day]
+        options.append((checks + p * good[0] + (1-p) * bad[0],
+                        1 + p * good[1] + (1-p) * bad[1], day))
+    return min(options)
+
+days = tuple(sorted(rates))
+need = 7 - already_passed
+checks, replies, first = dispatch(days, need)
+left = tuple(d for d in days if d != first)
+after_pass = dispatch(left, need - 1)[2]
+after_fail = dispatch(left, need)[2]
+print(rates, first, after_pass, after_fail, checks, replies)
+assert (need, first, after_pass, after_fail) == (2, 21, 26, 6)
+assert (checks, replies) == (Fraction(526977, 65536), Fraction(4287, 2048))
+for verdicts in product((False, True), repeat=len(days)):
+    answers = dict(zip(days, verdicts))
+    pending, required = days, need
+    while 0 < required <= len(pending):
+        day = dispatch(pending, required)[2]
+        required -= answers[day]
+        pending = tuple(d for d in pending if d != day)
+    assert (required <= 0) == (sum(verdicts) >= need)
+```
