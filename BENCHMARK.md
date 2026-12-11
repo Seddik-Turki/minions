@@ -100470,3 +100470,58 @@ for cap in (2048, 4096, 8192):
     assert tuple(counts[k] for k in ("reusable", "same IDs, changed bytes", "regrouped",
                                      "retry bytes", "all bytes", "skipped", "feasibility flips")) == expected[cap]
 ```
+
+### How much work can a coordinator reuse when a packet changes around one question?
+
+At the 4,096-byte cap, 997 questions belonged to papers that admitted a complete plan in both annotation orders. Only 18 questions changed their prompt or selected evidence. Saving a separately graded result for each question would let the coordinator reuse the other 979, even if a question moved to a different packet. Exporting the 18 affected questions from their original paper assignments took 16 packets and 18,953 bytes. Retrying whole changed packets took 48,659 bytes, a difference of 29,706 input bytes.
+
+| Cap in bytes | Eligible questions | Changed questions | Question-level retry packets | Question-level retry bytes | Whole-packet retry bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 | 891 | 16 | 14 | 15,622 | 30,228 |
+| 4,096 | 997 | 18 | 16 | 18,953 | 48,659 |
+| 8,192 | 1,002 | 18 | 16 | 18,953 | 50,232 |
+
+The per-question comparison uses the paper ID, question ID, prompt, and ordered evidence rows after resolving packet-local references. This matters when two packets assign different table positions to the same passage. Reuse assumes a completed answer depended only on that question's inputs and unchanged grading instructions. For a worker asked to compare questions or resolve contradictions across the packet, the surrounding questions are part of the input too. The replay verifies reconstruction of the assignments and measures serialized retry bodies; it does not measure model outputs or storage cost.
+
+Continue the preceding replay with the same pinned archive. The retry exporter receives the full paper so earlier questions still influence evidence selection.
+
+```python
+def unpack(bodies):
+    rows = {}
+    for body in bodies.values():
+        packet = json.loads(body)
+        for qid, prompt, refs in packet[-1]:
+            evidence = refs if len(packet) == 2 else [packet[1][i] for i in refs]
+            assert qid not in rows
+            rows[qid] = [qid, prompt, evidence]
+    return rows
+
+for cap in (2048, 4096, 8192):
+    totals = Counter()
+    for pid, paper in papers.items():
+        other = {**paper, "qas": [{**q, "answers": q["answers"][::-1]} for q in paper["qas"]]}
+        old, new = (packets(pid, p, cap) for p in (paper, other))
+        if old is None or new is None:
+            continue
+        saved, target = unpack(old), unpack(new)
+        assert list(saved) == list(target)
+        dirty = [row for q, row in target.items() if saved[q] != row]
+        totals["questions"] += len(target)
+        totals["changed"] += len(dirty)
+        totals["wholeBytes"] += sum(len(body) for ids, body in new.items() if old.get(ids) != body)
+        restored = {**saved}
+        for group in survey["plan_review_splits"](pid, dirty, cap):
+            ids = group["questionIds"]
+            body = survey["corroborated_review_packet"](pid, other, ids)
+            assert len(body) == group["bytes"] <= cap
+            updated = unpack({tuple(ids): body})
+            assert list(updated) == ids
+            restored.update(updated)
+            totals["requests"] += 1
+            totals["rowBytes"] += len(body)
+        assert restored == target
+    print(cap, dict(totals))
+    expected = {2048: (891, 16, 14, 15622, 30228), 4096: (997, 18, 16, 18953, 48659),
+                8192: (1002, 18, 16, 18953, 50232)}
+    assert tuple(totals[k] for k in ("questions", "changed", "requests", "rowBytes", "wholeBytes")) == expected[cap]
+```
