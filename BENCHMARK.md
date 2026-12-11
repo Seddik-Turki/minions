@@ -91511,3 +91511,61 @@ for budget in (10, 25, 50, 100, sum(weights.values())):
 ```
 
 Export an attachment-limited queue with `python bench/plan-shared-images.py roster.json --pending-after completed.json --retry-image-budget 100`. The budget applies across all selected packets; `--max-images` still sets the individual packet limit. The budgeted queue ranks affordable packets by their immediate question completions per image and may leave unused capacity if no pending packet fits. Zero returns an empty list.
+
+#### Does the attachment-budget retry rule always maximize complete questions?
+
+The five budget examples above all reach the optimum. An exhaustive sweep finds three exceptions in 730 combinations of budget and completion history. Each miss costs one question. For example, with every other old packet marked complete and 95 attachments available, the planner covers 213 questions while a feasible selection covers 214. With all old packets marked complete and 13 attachments available, it covers 224 versus 225.
+
+| Accepted packets from the old two-image plan | Budgets tested (including zero) | Budgets below optimum | Largest gap in complete questions |
+| --- | ---: | ---: | ---: |
+| None | 290 | 0 | 0 |
+| Every other, starting at index 0 | 179 | 1 | 1 |
+| Every other, starting at index 1 | 186 | 0 | 0 |
+| All | 75 | 2 | 1 |
+
+Each sweep stops at the exact cost of dispatching every remaining current packet. Only an accepted digest matching a current assignment counts toward coverage. The planner optimizes immediate gain per image. To score its queue independently, the replay searches every subset for each paper and combines the local choices across the entire roster. These results describe four completion histories on one archive; they do not bound the possible gap on another roster.
+
+Continue from the interrupted-run replay with the two-image digest list `old`, three-image digest list `current`, and current `packets`.
+
+```python
+from itertools import combinations
+import runpy
+pending_order = runpy.run_path("bench/plan-shared-images.py")["pending_order"]
+costs = {d: len(p["images"]) for d, p in zip(current, packets, strict=True)}
+for label, accepted in (("none", []), ("even", old[::2]), ("odd", old[1::2]), ("all old", old)):
+    done = set(accepted)
+    requirements = defaultdict(lambda: defaultdict(set))
+    for digest, packet in zip(current, packets, strict=True):
+        for q, _ in packet["questions"]:
+            needs = requirements[packet["paper"]][q]
+            if digest not in done:
+                needs.add(digest)
+    exact = {0: 0}
+    for questions in requirements.values():
+        local = set().union(*questions.values())
+        options = {}
+        for n in range(len(local)+1):
+            for choice in combinations(local, n):
+                cost = sum(costs[d] for d in choice)
+                count = sum(needs <= set(choice) for needs in questions.values())
+                options[cost] = max(options.get(cost, -1), count)
+        merged = {}
+        for prev, count in exact.items():
+            for cost, extra in options.items():
+                merged[prev+cost] = max(merged.get(prev+cost, -1), count+extra)
+        exact = merged
+    gaps = []
+    for budget in range(max(exact)+1):
+        queue = pending_order(packets, done, False, budget)
+        selected = set(queue)
+        assert len(selected) == len(queue) and not selected & done and sum(costs[d] for d in queue) <= budget
+        actual = sum(needs <= selected for questions in requirements.values() for needs in questions.values())
+        optimum = max(v for k,v in exact.items() if k <= budget)
+        assert actual <= optimum
+        if actual < optimum:
+            gaps.append((budget, actual, optimum))
+    print(label, max(exact)+1, len(gaps), gaps[:1], max((z-y for _,y,z in gaps), default=0))
+    assert (max(exact)+1, len(gaps), max((z-y for _,y,z in gaps), default=0)) == {
+        "none": (290, 0, 0), "even": (179, 1, 1), "odd": (186, 0, 0), "all old": (75, 2, 1),
+    }[label]
+```
