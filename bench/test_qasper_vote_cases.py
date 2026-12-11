@@ -30,6 +30,15 @@ class RankedHandoffTest(unittest.TestCase):
         paper["qas"].clear()
         self.assertEqual(export("p", paper), b'["p",[]]\n')
 
+    def test_token_plan_allows_a_group_after_an_oversized_prefix(self):
+        plan = survey["plan_review_splits"]
+        rows = [["a", "?", []], ["b", "?", []]]
+        # Token boundaries can change when the selected serialization changes.
+        with patch.dict(plan.__globals__, payload_token_counts=lambda bodies: [6, 5, 4]):
+            self.assertEqual(plan("p", rows, 5, tokens=True), [{"questionIds": ["a", "b"], "tokens": 5}])
+            with self.assertRaisesRegex(ValueError, "No complete split"):
+                plan("p", rows, 4, tokens=True)
+
     def test_plan_review_splits_keeps_shared_passages_together(self):
         plan = survey["plan_review_splits"]
         encode = survey["encode_review_rows"]
