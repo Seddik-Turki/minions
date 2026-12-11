@@ -90274,3 +90274,76 @@ print({w:dict(t) for w,t in stats.items()}, changed)
 assert changed == {9: ((2179837, 2179837, 0), (1815548, 1935279, 8))}
 assert [stats[n]["outages"] for n in (1, 2, 3, 4, 27)] == [129, 137, 137, 137, 137]
 ```
+
+#### How many retired review slots does each pip worker need?
+
+Keep all current reviews plus up to K entries per primary worker from the preceding wheel that have since disappeared or changed. Expire those entries after one upgrade. Compare retaining the largest retired bodies with giving priority to paths that disappeared entirely, breaking ties within each category by decreasing body size and then ascending key. Both policies use only the two releases already reviewed. Keep the previous study's eight workers, backups and 2 MiB cap.
+
+| Extra slots per worker | Retention rule | Reused occurrences over 26 upgrades | Fresh body bytes avoided | Single outages under cap (of 208) |
+| ---: | --- | ---: | ---: | ---: |
+| 0 | Either | 0 | 0 | 129 |
+| 1 | Largest first | 9 | 814,587 | 135 |
+| 1 | Deleted paths first | 9 | 502,965 | 137 |
+| 2 | Largest first | 20 | 1,460,293 | 137 |
+| 16 | Largest first | 80 | 2,569,269 | 137 |
+| 54 | Either | 196 | 2,871,508 | 137 |
+
+**One retired slot per worker** preserved all eight additional passing outages from the full two-release cache when deleted paths took priority. Largest-first saved more body bytes with the same eight slots but left two additional outages over budget. Its second slot per worker closed that gap. Both policies first recovered all 196 reusable occurrences at 54 slots per worker. These minima are for the two stated policies and this release history. Slots count stored reviews, and avoided fresh bytes assume their owners are available.
+
+Continue the pinned pip inventory replay:
+
+```python
+limit = max(max(Counter(old[k][1] for k in old.keys() - new.keys()).values(), default=0)
+            for old,new in zip(inventories[:-2], inventories[1:-1], strict=True))
+stats = {}
+previous_fresh = 0
+for i, target in enumerate(inventories[1:], 1):
+    old = inventories[i-1]
+    prior = inventories[i-2] if i >= 2 else {}
+    copies = plan(list(old.values()), 8, max_outage_bytes=2*1024**2-min(previous_fresh, 2*1024**2))["copies"]
+    backed = {k for k, _, _ in copies}
+    old_paths = {k.rsplit("@", 1)[0] for k in old}
+    retired = [[] for _ in range(8)]
+    for k in prior.keys() - old.keys():
+        _, owner, size = prior[k]
+        retired[owner].append((k.rsplit("@", 1)[0] not in old_paths, size, k))
+    fresh = sum(target[k][2] for k in target.keys() - old.keys())
+    base = [fresh]*8
+    for k in target.keys() & old.keys():
+        _, owner, size = target[k]
+        if k not in backed:
+            base[owner] += size
+    for policy in ("largest", "deleted paths first"):
+        ranked_retired = [sorted(group, key=lambda r: (0 if policy == "deleted paths first" and r[0] else 1,
+                                                       -r[1], r[2])) for group in retired]
+        queues = base.copy()
+        saved = hits = 0
+        for slots in range(limit+1):
+            state = stats.setdefault((policy,slots), Counter())
+            # Each retained old version can serve all single outages except its own primary's.
+            if slots:
+                for group in ranked_retired:
+                    if slots <= len(group):
+                        _, size, k = group[slots-1]
+                        if k in target:
+                            hits += 1
+                            saved += size
+                            for j in range(8):
+                                if j != target[k][1]:
+                                    queues[j] -= size
+            if slots in (0,1,2,54):
+                held = set(old).union(k for group in ranked_retired for _, _, k in group[:slots])
+                for j in range(8):
+                    assert queues[j] == sum(size for key, w, size in target.values()
+                                            if key not in held or (w == j and key not in backed))
+            state.update(hits=hits, saved=saved, outages=sum(n <= 2*1024**2 for n in queues))
+    previous_fresh = fresh
+for policy in ("largest", "deleted paths first"):
+    for metric in ("hits", "saved", "outages"):
+        best = stats[policy,limit][metric]
+        print(policy, metric, best, next(n for n in range(limit+1) if stats[policy,n][metric] == best))
+    print([(n,dict(stats[policy,n])) for n in (0,1,2,4,8,16,32)])
+assert [stats[p,1]["outages"] for p in ("largest", "deleted paths first")] == [135,137]
+assert stats["largest",2]["outages"] == 137
+assert all(stats[p,53]["hits"] < stats[p,54]["hits"] == 196 for p in ("largest","deleted paths first"))
+```
