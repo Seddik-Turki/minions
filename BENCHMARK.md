@@ -55636,6 +55636,52 @@ for width in range(1, len(bits) + 1):
 assert width == 8 and len(complete) == 660
 ```
 
+#### Which workers actually need each stub file?
+
+The 2,255 locations occur in 148 stub files totaling 1,684,793 bytes. If each target worker reads every file that contains an eligible declaration, the cheapest of the 660 full-coverage eight-target plans costs 1,063 file opens and 13,002,674 bytes. The highest byte total is 13,017,095. Changing the eight targets saves at most 14,421 bytes under that policy.
+
+A larger saving comes from assigning files within a fixed plan. For each file, select the smallest subset of the chosen workers whose eligible declarations cover every audited location in that file. On the lowest-byte plan above, this reduces the assignment to **190 file opens and 3,038,086 bytes**, with at most four workers reading any one file. Enumerating subsets per file minimizes both counts for that fixed plan because each selected worker pays the same size to open that file and there is no per-worker capacity limit. This does not optimize the eight-target selection for the new policy.
+
+The byte totals model one full raw file per assigned worker, with no shared cache. Locating declarations, computing the assignment, checker dependencies, model tokens and elapsed time are outside the measurement. Continue the module-lifetime replay with its `complete` plans, `eligible` location sets and stub `root`.
+
+```python
+files_by_target = {t: {key[0] for key, line in rows} for t, rows in eligible.items()}
+sizes = {path: (root / path).stat().st_size for path in set.union(*files_by_target.values())}
+reads = {t: len(files) for t, files in files_by_target.items()}
+volume = {t: sum(sizes[p] for p in files) for t, files in files_by_target.items()}
+def cost(plan):
+    return sum(volume[t] for t in plan), sum(reads[t] for t in plan)
+
+cheap = min(complete, key=cost)
+dear = max(complete, key=cost)
+print("files, bytes", len(sizes), sum(sizes.values()))
+print("lowest", cost(cheap), cheap)
+print("highest", cost(dear), dear)
+print("all", cost(tuple(eligible)))
+print("fewest opens", min(sum(reads[t] for t in plan) for plan in complete))
+locations_by_file = defaultdict(set)
+for row in locations:
+    locations_by_file[row[0][0]].add(row)
+assignments = {}
+for member, wanted in sorted(locations_by_file.items()):
+    options = [t for t in cheap if member in files_by_target[t]]
+    pieces = {t: eligible[t] & wanted for t in options}
+    for width in range(1, len(options) + 1):
+        picked = next((c for c in combinations(options, width)
+                       if set.union(*(pieces[t] for t in c)) == wanted), None)
+        if picked:
+            assignments[member] = picked
+            break
+assert assignments.keys() == sizes.keys()
+opens = sum(map(len, assignments.values()))
+payload = sum(sizes[m] * len(ts) for m, ts in assignments.items())
+print(opens, payload, max(map(len, assignments.values())))
+
+assert (len(sizes), sum(sizes.values())) == (148, 1684793)
+assert cost(cheap) == (13002674, 1063) and cost(dear)[0] == 13017095
+assert (opens, payload, max(map(len, assignments.values()))) == (190, 3038086, 4)
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
