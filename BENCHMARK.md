@@ -86828,3 +86828,56 @@ for arg, pin in zip(sys.argv[1:], pins, strict=True):
         history.append(current)
 assert history[0] == history[2] != history[1]
 ```
+
+#### Can a worker reuse dependency declarations from another wheel of the same release?
+
+Across seven releases with 274 published wheels, compare every unordered pair of distinct filenames within a release. Of 6,509 pairs, 523 have different literal Requires-Dist lists after sorting and retaining duplicates. A count-only check misses 460 of those pairs. All 460 compare equal as multisets of parsed requirement objects (packaging 26.2). For example, two PyArrow CPython 3.10 wheels use different whitespace and quoting around the same test-extra marker. The remaining 63 pairs, all in TensorFlow 2.15.0, differ in both declaration count and parsed requirements.
+
+| Release | Wheel pairs | Different declaration text | Different parsed requirements |
+| --- | ---: | ---: | ---: |
+| NumPy 2.2.0 | 1,431 | 0 | 0 |
+| pandas 2.2.3 | 820 | 0 | 0 |
+| Pillow 11.0.0 | 2,701 | 0 | 0 |
+| SciPy 1.14.1 | 496 | 0 | 0 |
+| PyArrow 18.1.0 | 820 | 400 | 0 |
+| PyTorch 2.5.1 | 136 | 60 | 0 |
+| TensorFlow 2.15.0 | 105 | 63 | 63 |
+
+For a transcription task, ask the worker to cite the exact wheel filename. For a dependency comparison, it can also report whether the difference survives parsing. Parser equality here compares declarations before evaluating extras or environment markers; this replay does not resolve or install dependencies.
+
+Run from the repository root with network access to PyPI. The replay used pip 26.2.2's vendored packaging 26.2. It verifies sidecars against PyPI's advertised digests and checks the combined filename-and-declaration inventory against the recorded snapshot digest.
+
+```python
+import hashlib, json, runpy
+from itertools import combinations
+
+release_dependencies = runpy.run_path("bench/survey-source-wheel-files.py")["release_dependencies"]
+releases = [("numpy","2.2.0"), ("pandas","2.2.3"), ("pillow","11.0.0"), ("scipy","1.14.1"),
+            ("pyarrow","18.1.0"), ("torch","2.5.1"), ("tensorflow","2.15.0")]
+from collections import Counter
+from pip._vendor.packaging.requirements import Requirement
+rows = []
+snapshot = []
+first = None
+for project, version in releases:
+    table, assignments = release_dependencies(project, version)
+    profiles = [(name, tuple(sorted(table[idx]))) for name, idx in assignments]
+    parsed = {deps: Counter(map(Requirement, deps)) for _, deps in profiles}
+    snapshot.append([project, version, profiles])
+    tested = differ = same_count = parsed_differ = 0
+    for (a, left), (b, right) in combinations(profiles, 2):
+        tested += 1
+        if left != right:
+            differ += 1
+            parsed_differ += parsed[left] != parsed[right]
+            if len(left) == len(right):
+                same_count += 1
+                if first is None:
+                    first = (a, b, len(left), sorted(set(left)-set(right))[:2], sorted(set(right)-set(left))[:2])
+    rows.append((project, len(profiles), tested, differ, same_count, parsed_differ))
+print(rows, first)
+digest = hashlib.sha256(json.dumps(snapshot, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
+assert digest == "fe0e680a5c73c8d79f924e3c9728baea5380b7014ce2aeb89a2a9bfb308a85f9"
+assert tuple(map(sum, zip(*(row[1:] for row in rows)))) == (274, 6509, 523, 460, 63)
+assert [(p,d,s,n) for p,_,_,d,s,n in rows if d] == [("pyarrow",400,400,0), ("torch",60,60,0), ("tensorflow",63,0,63)]
+```
