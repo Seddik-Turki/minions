@@ -33,13 +33,19 @@ def evidence(version):
     ]
 
 
-def example_caller():
-    revision = "de490894082b947a300fc7acdbe8eebe2d647e63"
-    path = "install-ubuntu.sh"
-    base = f"https://raw.githubusercontent.com/cloudfoundry/cli-workstation/{revision}"
+CALLERS = {
+    "cloudfoundry": ("cloudfoundry/cli-workstation", "de490894082b947a300fc7acdbe8eebe2d647e63",
+                     "install-ubuntu.sh", 461, 468),
+    "gh-contributions": ("d12frosted/environment", "afc49e9dda9f9893a0f2005d9140b0e333e6c944",
+                         "bin/gh-contributions", 793, 801),
+}
+
+
+def example_caller(name):
+    repo, revision, path, first, last = CALLERS[name]
+    base = f"https://raw.githubusercontent.com/{repo}/{revision}"
     with urlopen(f"{base}/{path}", timeout=30) as response:
         lines = response.read().decode("utf-8").splitlines()
-    first, last = 461, 468
     if len(lines) < last:
         raise ValueError("Pinned caller is shorter than the cited range")
     return [f"Source: {base}/{path}"] + [
@@ -49,10 +55,11 @@ def example_caller():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--example-caller", action="store_true",
+    parser.add_argument("--example-caller", nargs="?", const="cloudfoundry", choices=CALLERS,
                         help="print the pinned consumer excerpt with original line numbers")
-    if parser.parse_args().example_caller:
-        print("\n".join(example_caller()))
+    selected = parser.parse_args().example_caller
+    if selected:
+        print("\n".join(example_caller(selected)))
     else:
         sections = [evidence(version) for version in ("2022-11-28", "2026-03-10")]
         print("\n\n".join("\n".join(lines) for lines in sections))

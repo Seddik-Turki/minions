@@ -21,6 +21,15 @@ node "/path/to/minions/bin/free-sidekick.mjs" upgrade-check rate-limit-caller.tx
 
 The checker needs a connected local worker for this invocation. Check its finding against upstream line 461: the response from this endpoint feeds a `jq` lookup of `.rate.remaining`. For the new version the lookup becomes `.resources.core.remaining`. Preserve the decision on line 462 by testing both zero remaining requests (skip the install) and a positive count (take the install branch). The excerpt contains no version header; this example assesses a proposed migration.
 
+For a second caller, run the same check with a different excerpt:
+
+```sh
+python "/path/to/minions/demo/github-rate-limit/contract.py" --example-caller gh-contributions > contributions-caller.txt
+node "/path/to/minions/bin/free-sidekick.mjs" upgrade-check contributions-caller.txt "GitHub REST 2026-03-10" --guide-file rate-limit-contract.txt --local
+```
+
+Here the expected finding is **no field change needed**. The script requests `rate_limit` on line 795 and already reads `.resources.core.remaining` on line 798. This checks whether the review follows the response through a local variable before suggesting an edit. [Pinned gh-contributions caller](https://github.com/d12frosted/environment/blob/afc49e9dda9f9893a0f2005d9140b0e333e6c944/bin/gh-contributions#L793-L801)
+
 ### Check your own callers
 
 Find candidate callers locally. Use the names of any SDK wrappers or aliases in your project to extend the search.
