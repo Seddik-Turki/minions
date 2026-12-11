@@ -93275,3 +93275,69 @@ for chart, digest in digests.items():
 assert len(residuals) == 8 and sum(0 <= r <= 100 for r,_ in residuals) == 7
 assert [(r,p) for r,p in residuals if r == p] == [(22,22)]
 ```
+
+#### Can a chart worker return only the entity and series names for a missing cell?
+
+Across all 625 distinct charts in the pinned human test split, 71 tables produced 290 missing-cell tickets under the local queue's marker rules. For 276 tickets, the pair of literal entity and series names identified exactly one cell within its table. For the remaining 14, even restricting the search to outstanding tickets left multiple matches. All 14 occur in a single oil-consumption table. For example, rows 4, 5 and 6 each have entity `nan` and a missing 1965 cell.
+
+The image shows three series labeled Iran, Taiwan and Morocco. Those names already occupy data rows 1–3. The last three CSV rows have no named counterpart in the chart. Numeric coordinates identify the defective table cells for reporting; they do not supply a visual entity that a worker can transcribe. In this case, group the 14 tickets into one table-structure review and allow an explicit “no corresponding series” answer. [Source CSV](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/tables/83600580007593.csv) · [Source chart](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/83600580007593.png)
+
+Pass a local cache directory to this replay. It checks a manifest digest over the 625 filenames and exact CSV bytes. Ambiguity is evaluated within a single pinned table, among both the full roster and the pending tickets. Unique names alone do not establish that a printed value exists.
+
+```python
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import csv, hashlib, json
+from pathlib import Path
+from urllib.parse import quote
+from urllib.request import urlopen
+import sys
+
+revision = "044eabfc306abfe9340c5741f0093aefc5973d06"
+root = f"https://raw.githubusercontent.com/vis-nlp/ChartQA/{revision}/ChartQA%20Dataset/test/"
+with urlopen(root+"test_human.json",timeout=60) as response:
+    charts = sorted({q["imgname"] for q in json.load(response)})
+cache = Path(sys.argv[1]) / revision
+cache.mkdir(parents=True, exist_ok=True)
+def audit(chart):
+    name = Path(chart).with_suffix(".csv").name
+    cached = cache / name
+    if not cached.exists():
+        with urlopen(root+"tables/"+quote(name),timeout=45) as response:
+            data = response.read()
+        cached.write_bytes(data)
+    with cached.open(encoding="utf-8-sig",newline="") as stream:
+        records = [r for r in csv.reader(stream,strict=True) if r]
+    header = records[0]
+    names = Counter()
+    tickets = []
+    for i,row in enumerate(records[1:],1):
+        for col,series in enumerate(header[1:],2):
+            key = (row[0],series)
+            names[key] += 1
+            if col > len(row) or row[col-1].strip().casefold() in {"","nan","n/a","null"}:
+                tickets.append((i,col,key))
+    repeats = Counter(key for i,col,key in tickets)
+    ambiguous = [(i,col,key,names[key],repeats[key]) for i,col,key in tickets if names[key]>1]
+    return len(tickets), ambiguous
+
+with ThreadPoolExecutor(max_workers=6) as pool:
+    reports = list(pool.map(audit,charts))
+totals = Counter()
+for chart,(n,rows) in zip(charts,reports):
+    totals["tickets"] += n
+    totals["charts with tickets"] += bool(n)
+    totals["ambiguous among all"] += len(rows)
+    totals["ambiguous among pending"] += sum(pending>1 for i,col,key,count,pending in rows)
+    totals["affected charts"] += bool(rows)
+    if rows:
+        assert chart == '83600580007593.png'
+        assert {key[0] for _,_,key,_,_ in rows} == {'nan'}
+print(len(charts),totals)
+manifest = sorted((p.name, hashlib.sha256(p.read_bytes()).hexdigest())
+                  for p in (cache / Path(c).with_suffix(".csv").name for c in charts))
+digest = hashlib.sha256(json.dumps(manifest,separators=(",",":")).encode()).hexdigest()
+assert digest == "8ccef130b8dd8d23c18e733c3681599de705fbc2c4eb5d91b9cf902df32afc8b"
+assert len(charts) == 625 and totals == {"tickets":290, "charts with tickets":71,
+    "ambiguous among all":14, "ambiguous among pending":14, "affected charts":1}
+```
