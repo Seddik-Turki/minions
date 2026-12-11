@@ -98755,3 +98755,70 @@ assert coverage == dict(all=891, some=365, none=195)
 assert pairs == {(1,1): 1235, (1,2): 9, (2,2): 11, (3,3): 1}
 ```
 
+### How much passage memory helps a worker audit several questions about one paper?
+
+A worker auditing all eligible citations in question order recovered every available cross-question reuse in this replay with **16 KiB of retained passage rows**. Sending 383 coordinate references in place of repeated full rows saved 250,187 bytes (16.0%). A 4 KiB cache captured 341 of those hits. These are serialized evidence bytes for hindsight-selected citations. Question prompts, model context overhead and inference usage are outside the count.
+
+| Passage bytes retained | References sent | Total bytes sent |
+| --- | ---: | ---: |
+| 0 | 0 | 1,568,547 |
+| 4,096 | 341 | 1,354,761 |
+| 16,384 | 383 | 1,318,360 |
+| 65,536 | 383 | 1,318,360 |
+| Unlimited | 383 | 1,318,360 |
+
+Process questions in archive order and their pooled eligible citations in coordinate order. The receiver starts each paper with an empty cache. A full row carries section, paragraph and text. A reference carries only the two coordinates. Both sides refresh recency on each read, evict the least recently used rows first and bypass rows larger than the cache. The cache budget charges serialized full rows, including the LF. The replay decodes all 2,653 rows at each limit. A coordinator resuming on a different worker would need to establish which rows that worker still holds before sending references.
+
+Continue with the pinned `papers` mapping from the preceding replay.
+
+```python
+from collections import OrderedDict
+
+def line(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+def transfer(limit):
+    total = hits = rows = 0
+    for paper in papers.values():
+        coords = {}
+        for s, section in enumerate(paper["full_text"], 1):
+            for p, text in enumerate(section["paragraphs"], 1):
+                key = (s, p)
+                if text not in coords or len(line([*key,text])) < len(line([*coords[text],text])):
+                    coords[text] = key
+        cache = OrderedDict()
+        used = 0
+        for question in paper["qas"]:
+            cited = set()
+            for answer in question["answers"]:
+                texts = {t for t in answer["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
+                if texts and texts <= coords.keys():
+                    cited.update(texts)
+            for text in sorted(cited, key=coords.__getitem__):
+                key = coords[text]
+                body = line([*key,text])
+                packet = line(key) if key in cache else body
+                fields = json.loads(packet)
+                pos = tuple(fields[:2])
+                if len(fields) == 2:
+                    decoded = cache.pop(pos)
+                    used -= len(decoded)
+                    hits += 1
+                else:
+                    decoded = line(fields)
+                assert decoded == body
+                if len(decoded) <= limit:
+                    while used + len(decoded) > limit:
+                        used -= len(cache.popitem(last=False)[1])
+                    cache[pos] = decoded
+                    used += len(decoded)
+                rows += 1
+                total += len(packet)
+    return rows, hits, total
+
+expected = [(0, 0, 1568547), (4096, 341, 1354761), (16384, 383, 1318360),
+            (65536, 383, 1318360), (2**60, 383, 1318360)]
+for limit, hits, total in expected:
+    assert transfer(limit) == (2653, hits, total)
+```
+
