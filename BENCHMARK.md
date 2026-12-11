@@ -102441,3 +102441,50 @@ assert stats == {"inconsistent":4501, "unique":119, "annual survivors":0}
 assert example[:2] == (("scheduled", "EWR", "9E"), (1, 10))
 assert example[2:] == ({"report":"2013-09", "observed":87, "corrected":86}, 1268, 1269)
 ```
+
+## Can a coordinator recover two monthly replies with swapped labels?
+
+A label swap preserves the annual total. Suppose the coordinator also has exact rolling seven-day counts, the January check from the preceding section, and knows that exactly two month labels were exchanged. Try swapping each unequal pair back and keep the resulting monthly vectors that are consistent with those counts.
+
+Across 4,620 simulated swaps in the 70 flight series, **545 exchanged identical totals** and left the reported numbers unchanged. All 4,075 swaps that changed the numbers failed the initial consistency check. Trying the possible reversals identified the correct pair uniquely in **4,073** cases. Two cases still needed evidence from the source.
+
+For scheduled Southwest flights at Newark, March had 532 flights and August had 520. After those labels were exchanged, reversing March and August fit the checks, but so did exchanging April (518) and May (530) instead. A coordinator can resolve this case by asking for March alone: the two feasible corrections assign it 532 and 520 respectively. This recovers numeric totals under the single-swap assumption. Equal-valued swaps require separate assignment evidence to trace where the replies came from.
+
+Continue the preceding pinned flights replay.
+
+```python
+from functools import lru_cache
+
+pairs = list(combinations(range(12), 2))
+tally = Counter()
+first_ambiguity = None
+for key, days in sorted(daily.items()):
+    truth = tuple(sum(days[a:b]) for a, b in zip(bounds, bounds[1:]))
+    trusted = dict(year=2013, weekly=[sum(days[i:i+7]) for i in range(359)],
+                   check=sum(days[2:4]), annual=sum(days))
+
+    @lru_cache(maxsize=None)
+    def fits(values):
+        return diagnose(dict(trusted, monthly=list(values)))["status"] == "consistent"
+
+    def swap(values, a, b):
+        changed = list(values)
+        changed[a], changed[b] = changed[b], changed[a]
+        return tuple(changed)
+
+    for a, b in pairs:
+        observed = swap(truth, a, b)
+        if observed == truth:
+            tally["identical"] += 1
+            continue
+        tally["already consistent"] += fits(observed)
+        candidates = [(i, j) for i, j in pairs if observed[i] != observed[j]
+                      and fits(swap(observed, i, j))]
+        assert (a, b) in candidates
+        tally["unique" if len(candidates) == 1 else "ambiguous"] += 1
+        if len(candidates) > 1 and first_ambiguity is None:
+            first_ambiguity = key, (a+1, b+1), [(i+1, j+1) for i, j in candidates]
+print(tally, first_ambiguity)
+assert tally == {"identical":545, "already consistent":0, "unique":4073, "ambiguous":2}
+assert first_ambiguity == (("scheduled","EWR","WN"), (3,8), [(3,8),(4,5)])
+```
