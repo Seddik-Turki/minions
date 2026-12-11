@@ -100030,3 +100030,61 @@ assert [replay_checkpoint(cap) for cap in expected] == [
     (4, 12799, 9928, 76409, 7082), (8, 18539, 15379, 56648, 6387),
     (16, 28881, 25352, 24822, 5928), (20, 33751, 29886, 8, 8)]
 ```
+### How much adaptive state does a replacement need between windows?
+
+With exactly two omission checks allowed per window, a checkpoint of **at most 10 UTF-8 bytes** restored the next first-pass check sequence at every one of 4,891 window boundaries. The body is a compact JSON array containing the zero-based next-window position and a six-bit integer, followed by LF. This measures the cursor and scheduling state only. The replacement already has the same pinned roster, initial rankings and cap, and earlier verdicts and deferred work have been recorded separately.
+
+Each activity's first two omissions can occupy just two orders. One bit records whether that pair is reversed. Windows are grouped by evaluated participant, so there is no need to carry any earlier participant's six bits across the boundary to a new one. At cap two, a success on the second check flips exactly one bit; other outcomes preserve it.
+
+Forgetting the mask and starting from the original ranking would have selected a different **first omission at 3,664 boundaries**, and changed the number of evaluations for that next window at 2,411. These are separate one-window restart comparisons. With the mask restored, the replay reproduced all 6,920 evaluations in order and checked all six resulting queues against a full-history implementation after every window. This checkpoint applies between completed windows; a crash between the two checks also needs a record of the in-flight check or a retry.
+
+```python
+def step(p, activity, witnesses, mask):
+    bit = 1 << (activity-1)
+    a, b = orders[p,activity][1][:2]
+    if mask & bit:
+        a, b = b, a
+    if a in witnesses:
+        return (a,), mask
+    if b in witnesses:
+        return (a,b), mask ^ bit
+    return (a,b), mask
+
+assert [p for p,_,_ in unresolved_windows] == sorted(p for p,_,_ in unresolved_windows)
+history = {}
+last = None
+mask = 0
+total_bytes = max_bytes = different_first = different_cost = calls = 0
+for idx, (p,activity,witnesses) in enumerate(unresolved_windows):
+    if last != p:
+        mask = 0
+        last = p
+    key = (p,activity)
+    if key not in history:
+        history[key] = orders[key][1].copy()
+    saved = (json.dumps([idx,mask], separators=(",", ":"))+"\n").encode()
+    cursor, restored = json.loads(saved)
+    trace, mask = step(*unresolved_windows[cursor], restored)
+    cold, _ = step(p, activity, witnesses, 0)
+    different_first += trace[0] != cold[0]
+    different_cost += len(trace) != len(cold)
+    calls += len(trace)
+    ref = []
+    queue = history[key]
+    for i, absent in enumerate(queue[:2]):
+        ref.append(absent)
+        if absent in witnesses:
+            queue.insert(0, queue.pop(i))
+            break
+    assert tuple(ref) == trace
+    for act in range(1,7):
+        initial = orders[p,act][1]
+        prefix = initial[:2]
+        if mask & (1 << (act-1)):
+            prefix.reverse()
+        assert prefix + initial[2:] == history.get((p,act),initial)
+    total_bytes += len(saved)
+    max_bytes = max(max_bytes, len(saved))
+print(calls, max_bytes, total_bytes, different_first, different_cost)
+assert (calls, max_bytes, total_bytes, different_first, different_cost) == (6920, 10, 47410, 3664, 2411)
+```
