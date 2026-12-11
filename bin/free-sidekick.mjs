@@ -949,11 +949,12 @@ Commands:
   providers inspect <id> [--offline]           Public dossier for one provider; enables nothing
   probe   [ROUTE] [--workspace DIR]            Live tool-use check against one free route`;
 const [command = 'serve', ...rest] = process.argv.slice(2);
-// A bare --help or -h anywhere prints help before any command runs; --name=--help is a value, not a flag.
+// Locale extraction takes literal file and key names, including names that look like flags.
 const isHelpFlag = arg => arg === '--help' || arg === '-h';
-const helpRequested = command === 'help' || isHelpFlag(command) || rest.some(isHelpFlag);
+const literalLocaleArgs = command === 'locale-entries' && rest.length >= 2;
+const helpRequested = command === 'help' || isHelpFlag(command) || (!literalLocaleArgs && rest.some(isHelpFlag));
 const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens', 'input-modality', 'json'];
-const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
+const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
   case 'host-status': {

@@ -275,6 +275,11 @@ test('locale-entries returns only selected strings and original physical line ra
   const {createHash}=await import('node:crypto');
   assert.equal(sha256,createHash('sha256').update(await readFile(file)).digest('hex'));
   assert.doesNotMatch(result.stdout,/unrelated/);
+  const flagKeys = ['--help','-h','--_','another'];
+  await writeFile(file, JSON.stringify(Object.fromEntries(flagKeys.map(key=>[key,'literal']))));
+  const literal = run(...flagKeys);
+  assert.equal(literal.status,0,literal.stderr);
+  assert.deepEqual(JSON.parse(literal.stdout).entries.map(entry=>entry.key),flagKeys);
   for(const invalid of ['{"x":"one","\\u0078":"two"}','{"x":{"private":"unrelated"}}','{"x":"unrelated",}']) {
     await writeFile(file,invalid);
     const bad=run('x');
