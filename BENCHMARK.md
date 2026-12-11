@@ -100822,3 +100822,59 @@ assert summary == {"sites": 399, "already exact": 86, "narrower": 22, "now exact
 ```
 
 Run `python bench/check-rounded-accuracy.py --rounding truncate --threshold 61 --shard JFK 60 1080 --complement JFK 40` to reproduce the June JFK count of 648. Pass the complement only when the second tile was computed from the complementary records with the same denominator and display rule. The two tiles may use different decimal precision. With `either`, the checker requires one common midpoint convention that explains both values for that shard.
+
+### Which worker reply gives the most precise pooled rate for its size?
+
+If a worker can access the raw observations, ask for `[qualifyingCount,total]`. On the 399 airport/carrier/month assignments, these replies took **4,017 bytes** and settled all 18,315 pooled threshold decisions. Sending a truncated percentage in tenths of a percent took 4,030 bytes and left four decisions open. Asking for two complementary whole percentages took 4,804 bytes and left 101 open. The exact and tenths formats differ by just 13 bytes over this corpus; their relative sizes depend on the counts being serialized.
+
+| Worker reply | Total body bytes | Airport counts uniquely determined (of 399) | Unresolved pooled decisions (of 18,315) |
+| --- | ---: | ---: | ---: |
+| Whole percent and denominator | 3,632 | 86 | 102 |
+| Whole percent, complementary whole percent and denominator | 4,804 | 93 | 101 |
+| Tenths of a percent and denominator | 4,030 | 326 | 4 |
+| Exact qualifying count and denominator | 4,017 | 399 | 0 |
+
+This comparison uses one compact JSON array and one LF per reply. Each policy is agreed before dispatch, including the scale: for the tenths policy, 759 means 75.9%. The coordinator already knows which airport, carrier and month each reply belongs to. The measurement excludes request text, routing identifiers, tool framing and model usage. When the worker only has a published dashboard, the exact-count format is available only if its displayed values uniquely determine that count or the source supplies it separately.
+
+Continue the flight replay with `parts`. The decoder enumerates every integer count that could produce the received packet, and each decisive verdict is compared to the raw qualifying count.
+
+```python
+import json
+from collections import Counter
+
+def reply(mode, k, n):
+    if mode == "whole":
+        return [100*k//n, n]
+    if mode == "complement":
+        return [100*k//n, 100*(n-k)//n, n]
+    if mode == "tenths":
+        return [1000*k//n, n]
+    return [k, n]
+
+for mode in ("whole", "complement", "tenths", "count"):
+    stats = Counter()
+    for sites in parts.values():
+        low = high = actual = size = 0
+        for c in sites.values():
+            n, y = c.total(), c[True]
+            raw = (json.dumps(reply(mode, y, n), separators=(",", ":")) + "\n").encode()
+            packet = json.loads(raw)
+            candidates = [k for k in range(n + 1) if reply(mode, k, n) == packet]
+            assert y in candidates
+            stats["bytes"] += len(raw)
+            stats["exact shards"] += len(candidates) == 1
+            low += candidates[0]
+            high += candidates[-1]
+            actual += y
+            size += n
+        for pct in range(1, 100):
+            needed = (pct*size + 99)//100
+            if low < needed <= high:
+                stats["open"] += 1
+            else:
+                assert (low >= needed) == (actual >= needed)
+    print(mode, dict(stats))
+    expected = {"whole": (3632, 86, 102), "complement": (4804, 93, 101),
+                "tenths": (4030, 326, 4), "count": (4017, 399, 0)}
+    assert (stats["bytes"], stats["exact shards"], stats["open"]) == expected[mode]
+```
