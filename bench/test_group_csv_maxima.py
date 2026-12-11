@@ -2,6 +2,9 @@ import io
 from itertools import product
 from pathlib import Path
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 
 tool = runpy.run_path(str(Path(__file__).with_name("group-csv-maxima.py")))
@@ -9,6 +12,21 @@ maxima = tool["maxima"]
 
 
 class GroupMaximaTests(unittest.TestCase):
+    def test_single_group_ids_only_cli(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "data.csv"
+            command = [sys.executable, str(Path(__file__).with_name("group-csv-maxima.py")),
+                       str(path), "--group-by", "g", "--value", "v", "--id", "id",
+                       "--top-with-ties", "2", "--ids-only"]
+            for body, expected in [("A,1,1\nA,1.0,01\nA,2,top\nA,0,x\n", '["top","01","1"]'),
+                                   ("A,,x\n", "[]"), ("", "[]")]:
+                path.write_text("g,v,id\n" + body, encoding="utf-8")
+                self.assertEqual(subprocess.check_output(command, text=True).strip(), expected)
+            path.write_text("g,v,id\nA,2,x\nB,,y\n", encoding="utf-8")
+            rejected = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual((rejected.returncode, rejected.stdout), (1, ""))
+            self.assertIn("single group", rejected.stderr)
+
     def test_ties_and_empty_groups(self):
         rows = "g,h,v,id\nA,x,-2,1\nA,y,,2\nA,x,-1.20,01\nA,x,-12e-1,3\nA,x,-1.200000000000000000000000000001,4\n"
         self.assertEqual(maxima(io.StringIO(rows), ["g","h"], "v", "id"), [

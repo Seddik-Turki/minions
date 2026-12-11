@@ -104977,6 +104977,8 @@ The previous study charged every worker for returning magnitudes or counts. On 3
 
 The single-network shortcut saved 5,584 serialized tokens while keeping the one-round protocol at 414 replies. On the remaining dates, exchanging counts first saved another 70 tokens at the expense of 118 additional bodies. A caller that also needs the winning magnitudes cannot reconstruct them from the IDs alone. These totals count each request for a cutoff and each reply with its final LF, excluding initial assignments, prompts and transport framing.
 
+For a CSV already scoped to one assigned date, a worker can produce the flat reply with `python bench/group-csv-maxima.py day.csv --group-by net --value mag --id id --top-with-ties 3 --ids-only`. It emits IDs in descending magnitude order and sorts tied IDs lexically. A header-only file or a group with no numeric readings returns `[]`. Multiple networks cause an error. The coordinator still needs the assignment roster to know whether the file covers the whole date.
+
 Continue the preceding pinned CSV replay in the same Python process. The tokenizer is `js-tiktoken` 1.0.21. Every protocol decodes its bodies and checks membership against the full scan for each date.
 
 ```python

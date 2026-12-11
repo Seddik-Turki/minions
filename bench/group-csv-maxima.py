@@ -130,9 +130,13 @@ if __name__ == "__main__":
     parser.add_argument("--top-with-ties", type=int, metavar="K",
                         help="return the first K rows including ties; with --bounds, report possible and guaranteed IDs")
     parser.add_argument("--id", required=True)
+    parser.add_argument("--ids-only", action="store_true",
+                        help="return a flat list for a single assigned group, ordered by value then ID")
     parser.add_argument("--plan-followup", action="store_true",
                         help="list exact readings sufficient to settle top-K membership in one round")
     args = parser.parse_args()
+    if args.ids_only and (args.value is None or args.top_with_ties is None):
+        parser.error("--ids-only requires --value and --top-with-ties")
     if args.plan_followup and (not args.bounds or args.top_with_ties is None):
         parser.error("--plan-followup requires --bounds and --top-with-ties")
     if args.top_with_ties is not None and args.top_with_ties < 1:
@@ -144,6 +148,10 @@ if __name__ == "__main__":
                                          args.plan_followup)
             elif args.top_with_ties is not None:
                 result = top_with_ties(stream, args.group_by, args.value, args.id, args.top_with_ties)
+                if args.ids_only:
+                    if len(result) > 1:
+                        raise ValueError("--ids-only expects rows for a single group")
+                    result = [i for group in result for band in group["ranked"] for i in sorted(band["ids"])]
             else:
                 result = maxima(stream, args.group_by, args.value, args.id)
         print(json.dumps(result, separators=(",", ":")))
