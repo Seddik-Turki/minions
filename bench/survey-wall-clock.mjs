@@ -1,5 +1,4 @@
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import {isEntrypoint} from './is-entrypoint.mjs';
 
 export function matchingInstants(zone, date, clock) {
   const formatter = new Intl.DateTimeFormat("sv-SE", {
@@ -16,7 +15,7 @@ export function matchingInstants(zone, date, clock) {
   return matches;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isEntrypoint(import.meta)) {
   console.log("tzdata", process.versions.tz);
   for (const [zone, date, clock] of [
     ["America/New_York", "2024-03-10", "02:15"],

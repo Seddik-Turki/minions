@@ -18,7 +18,8 @@ import {createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rea
 import {homedir, tmpdir} from 'node:os';
 import {isDeepStrictEqual, parseArgs} from 'node:util';
 import path from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
+import {isEntrypoint} from './is-entrypoint.mjs';
 import {fixtureNames, lineOffset, paddedTrace} from './fixtures/padded-trace.mjs';
 import {prompt as scorerPrompt, score} from './request-trace-score.mjs';
 
@@ -457,7 +458,7 @@ function report(args) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta)) {
   const [command, ...args] = process.argv.slice(2);
   try {
     if (command === 'run') await run(args);

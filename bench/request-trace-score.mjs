@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {isEntrypoint} from './is-entrypoint.mjs';
 
 export const prompt = 'Read request-trace.txt. What caused request 7f3a to fail? Return one JSON object with "cause" (the exact cause field value) and "lines" (an array of 1-based line numbers supporting your conclusion).';
 
@@ -13,7 +13,7 @@ export function score(response) {
   return {answerCorrect, citationsCorrect, passed: answerCorrect && citationsCorrect};
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta)) {
   if (process.argv[2] === '--prompt') {
     console.log(prompt);
   } else {

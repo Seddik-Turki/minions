@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {isEntrypoint} from './is-entrypoint.mjs';
 import {score} from './request-trace-score.mjs';
 
 function summarizeArm(report) {
@@ -98,7 +98,7 @@ export function compareCapture(reports) {
     ordinaryMinusEnabled: difference(ordinary, enabled)};
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta)) {
   try {
     const reports = JSON.parse(readFileSync(process.argv[2] ?? 0, 'utf8').replace(/^\uFEFF/, ''));
     console.log(JSON.stringify(compareCapture(reports), null, 2));

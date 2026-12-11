@@ -1,5 +1,5 @@
 import {readFileSync} from 'node:fs';
-import {pathToFileURL} from 'node:url';
+import {isEntrypoint} from './is-entrypoint.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./receipts/release-audit-claims.json', import.meta.url), 'utf8'));
 const verdicts = new Set(['supported', 'contradicted', 'unknown']);
@@ -49,7 +49,7 @@ export function scoreReleaseAudit(answer, rubric=fixture) {
   return score;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntrypoint(import.meta)) {
   const rubric=process.argv[2] ? JSON.parse(readFileSync(process.argv[2], 'utf8')) : fixture;
   if (process.argv[3]) {
     const {runs}=JSON.parse(readFileSync(process.argv[3], 'utf8'));
