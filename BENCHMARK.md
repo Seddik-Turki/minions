@@ -90470,3 +90470,53 @@ for slots in (32, 128, None):
 ```
 
 To export this placement, give `bench/plan-review-backups.py` an inventory with four fields per row, for example `["file-key",0,700,2]`. Worker 0 owns that review, resending costs 700 bytes, and worker 2 takes over if worker 0 goes offline. Run `python bench/plan-review-backups.py inventory.json --workers 8 --slots 128 --use-successors`. The same placement option works with `--max-outage-bytes` in place of `--slots`. The caller supplies the successor from its ownership policy.
+
+#### With two workers offline, should 128 backup slots cover 128 files once or 64 files twice?
+
+The choice changed which outages were expensive. Across 26 pip upgrades and every pair of unavailable workers, one backup on each of 128 files required 35,846,448 fewer source bytes to be resent in aggregate. But when we charged each upgrade for its most expensive outage, putting two backups on each of 64 files reduced the total by 2,079,384 bytes.
+
+| Backups per upgrade | Reviews available on takeover | Reviews requiring resend | Source bytes across all outage pairs | Sum of worst pair per upgrade |
+| --- | ---: | ---: | ---: | ---: |
+| 128 files × 1 | 11,112 | 40,814 | 183,012,465 | 11,195,599 |
+| 64 files × 2 | 6,363 | 45,563 | 218,858,913 | 9,116,215 |
+
+Both policies spent 128 slots in every upgrade. They used the same single-outage planner to select files from the previous release, then placed copies on the next one or two workers in rendezvous order. Each of the 7,418 reusable reviews appears in seven outage pairs containing its primary. A twice-backed file always has a surviving copy with two workers offline. The tradeoff is that fewer files get any backup. The aggregate weights all 28 worker pairs equally. The worst-pair column allows a different pair to fail each release. These are source bytes under the assumption that a lost review requires resending its source. The comparison budgets copies by count, so the storage bytes can differ.
+
+Continue from the inventory and `ranking` definition in the preceding replay.
+
+```python
+from itertools import combinations
+
+pairs = list(combinations(range(8), 2))
+for slots, depth in ((128, 1), (64, 2)):
+    local = lost = lost_bytes = peak_sum = selected = 0
+    by_pair = Counter()
+    for old, target in zip(inventories, inventories[1:]):
+        ranks = {key: ranking(key.rsplit("@", 1)[0]) for key in old}
+        rows = [[key, order[0], old[key][2]] for key, order in ranks.items()]
+        chosen = {key for key, _, _ in plan(rows, 8, slots)["copies"]}
+        selected += len(chosen) * depth
+        loss = Counter()
+        for key in old.keys() & target.keys():
+            order = ranks[key]
+            copies = order[:depth + 1] if key in chosen else order[:1]
+            for pair in pairs:
+                if order[0] not in pair:
+                    continue
+                owner = next(w for w in order if w not in pair)
+                if owner in copies:
+                    local += 1
+                else:
+                    assert all(w in pair for w in copies)
+                    lost += 1
+                    loss[pair] += target[key][2]
+        peak_sum += max(loss.values(), default=0)
+        by_pair.update(loss)
+        lost_bytes += sum(loss.values())
+    assert local + lost == 7418 * 7
+    print(slots, depth, selected, local, lost, lost_bytes, peak_sum, by_pair.most_common(1))
+    assert (selected, local, lost, lost_bytes, peak_sum) == {
+        1: (3328, 11112, 40814, 183012465, 11195599),
+        2: (3328, 6363, 45563, 218858913, 9116215),
+    }[depth]
+```
