@@ -90,7 +90,14 @@ test('a fresh install of the tarball can start MCP and open the README reference
     await mkdir(placeholderDir);
     assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--hermes'],
       {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /Hermes expands/.test(error.stderr));
-    const registrations=[claudeRegistration,exported,hermesEntry];
+    const openclawConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,'--openclaw'],
+      {env:isolated,cwd:installed,encoding:'utf8'}));
+    assert.deepEqual(openclawConfig,{mcp:{servers:{'free-sidekick':exported}}});
+    for (const flags of [['--hermes','--openclaw'],['--openclaw','--openclaw']]) {
+      assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,...flags],
+        {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0);
+    }
+    const registrations=[claudeRegistration,exported,hermesEntry,openclawConfig.mcp.servers['free-sidekick']];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});

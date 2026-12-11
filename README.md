@@ -99,6 +99,8 @@ Run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project"` 
 
 For Hermes Agent, run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project" --hermes` in the same environment as Hermes. Merge the output into your profile's `config.yaml` (default `~/.hermes/config.yaml`). If `mcp_servers` already exists, add only the indented `free-sidekick` entry under it. Run `hermes mcp test free-sidekick` to check the connection, then ask Hermes to delegate a task. This entry always targets the workspace you specified. [Hermes MCP guide](https://hermesagent.com/docs/user-guide/features/mcp)
 
+For OpenClaw, run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project" --openclaw` where OpenClaw runs. Merge the printed `free-sidekick` entry into `mcp.servers` in your OpenClaw config. Run `openclaw mcp probe free-sidekick --json` to check that OpenClaw can see the tools, then ask it to delegate a task against a file in that project. [OpenClaw MCP guide](https://docs.openclaw.ai/cli/mcp/registry)
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.
