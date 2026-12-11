@@ -90051,3 +90051,71 @@ print(results, fresh + (shared + len(pairs)-1)//len(pairs))
 assert results == {"ring": (12818, 83973, 878864, 20), "digest": (25992, 36696, 878864, 0),
                    "balanced": (23687, 31824, 878864, 0)}
 ```
+
+#### Which reviews deserve a backup when slots are limited?
+
+Keep all primary reviews on their original workers, and allow one extra copy of at most K distinct reviews across the pool. This models a limit on **review count**; backup sizes and per-worker storage capacities are unconstrained. For a single outage, any other worker can hold the backup. The replay uses the next worker on the ring. It chooses reviews using Python 3.12.0 only, then measures missing target body bytes on all eight single-worker outages for 3.12.1.
+
+| Extra review slots | Worst resend, globally largest old bodies | Worst resend, protect heaviest worker queues | Best possible with target known |
+| ---: | ---: | ---: | ---: |
+| 0 | 83,973 | 83,973 | 83,973 |
+| 32 | 78,055 | 73,464 | 73,240 |
+| 128 | 67,418 | 63,960 | 63,744 |
+| 512 | 49,366 | 44,939 | 44,616 |
+
+With 128 slots, balancing reduced the worst queue by 3,458 bytes versus backing up the globally largest bodies. It increased the sum across the eight outages from 508,422 to 508,997 bytes. The table includes the 12,818 bytes of new examples for each outage. Announcements, backup transfer and stored review outputs are outside the totals.
+
+To find the minimum possible peak on a known inventory, try a candidate byte cap on every worker's unprotected queue. Within each worker, backing up the largest bodies first uses the fewest slots to reach that cap. Since each old key has exactly one primary, those minimum slot counts add. Binary search for the smallest cap affordable across all workers. The last column applies the same proof retrospectively to only the bodies that will be reused. Continue the shared-inventory replay:
+
+```python
+from bisect import bisect_left
+from itertools import accumulate
+
+def plan_backups(bodies, budget):
+    groups = [sorted((k for k in bodies if k[0] % 8 == i), key=lambda k: (-len(bodies[k]), k))
+              for i in range(8)]
+    prefix = [list(accumulate((len(bodies[k]) for k in g), initial=0)) for g in groups]
+    def required(cap):
+        return [bisect_left(p, p[-1]-cap) for p in prefix]
+    lo, hi = 0, max(p[-1] for p in prefix)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if sum(required(mid)) <= budget:
+            hi = mid
+        else:
+            lo = mid + 1
+    counts = required(lo)
+    assert sum(counts) <= budget and (lo == 0 or sum(required(lo-1)) > budget)
+    chosen = {k for g, n in zip(groups, counts) for k in g[:n]}
+    # Use leftover slots for the heaviest remaining bodies to reduce aggregate resends.
+    spare = sorted(bodies.keys() - chosen, key=lambda k: (-len(bodies[k]), k))
+    chosen.update(spare[:budget-len(chosen)])
+    return lo, chosen
+
+reused = {k: old[k] for k in old.keys() & new.keys()}
+fresh = sum(len(new[k]) for k in new.keys() - old.keys())
+def outage_costs(backed):
+    return [fresh + sum(len(body) for k, body in reused.items() if k[0]%8 == i and k not in backed)
+            for i in range(8)]
+
+roster = [k.hex() for k in old]
+target = [k.hex() for k in new]
+for budget in (0, 32, 128, 512):
+    old_peak, chosen = plan_backups(old, budget)
+    ideal, _ = plan_backups(reused, budget)
+    largest = sorted(old, key=lambda k: (-len(old[k]), k))[:budget]
+    held = [set() for _ in range(8)]
+    for k in old:
+        i = k[0] % 8
+        held[i].add(k.hex())
+        if k in chosen:
+            held[(i+1)%8].add(k.hex())
+    packets = [codec["encode"](roster, scope, sorted(h)) for h in held]
+    actual = []
+    for i in range(8):
+        queue = codec["missing"](roster, scope, target, packets[:i] + packets[i+1:])
+        actual.append(sum(len(new[bytes.fromhex(k)]) for k in queue))
+    assert actual == outage_costs(chosen)
+    print(budget, old_peak, max(outage_costs(set(largest))), max(actual), fresh+ideal,
+          sum(outage_costs(set(largest))), sum(actual))
+```
