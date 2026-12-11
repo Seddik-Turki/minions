@@ -100991,3 +100991,41 @@ if valid:
         assert recovered == truth
     print("recovered",len(daily))
 ```
+
+## How many monthly replies can guarantee recovery after one timeout?
+
+Suppose each worker returns one exact calendar-month total and the coordinator retains all 359 rolling totals. For the 2013 calendar, **eight distinct months are necessary and sufficient** to recover arbitrary daily counts when any one monthly reply is lost. Six surviving months are necessary in the worst case. All 792 choices of seven requested months fail for at least one loss. Among the 495 eight-month choices, six survive every single loss.
+
+One such plan requests January and March through September. Withholding each reply in turn reconstructed all 365 daily values for all 70 flight series, giving 560 exact reconstructions. This guarantee assumes the coordinator can identify the missing month and that the other totals are correct. A timeout affecting multiple months is outside the guarantee.
+
+Continue the two preceding Python blocks. The search tests connectivity using month boundaries alone, before checking the selected plan against the flight records.
+
+```python
+def survives_one_loss(months):
+    return all(len(prefixes([m for m in months if m != lost], 0, Counter())) == 7
+               for lost in months)
+
+for size in range(7, 13):
+    plans = [ms for ms in combinations(range(1, 13), size) if survives_one_loss(ms)]
+    print(size, len(plans), plans[:1])
+    if plans:
+        break
+assert size == 8 and len(plans) == 6
+chosen = plans[0]
+assert chosen == (1, 3, 4, 5, 6, 7, 8, 9)
+checks = 0
+for truth in daily.values():
+    weekly = [sum(truth[i:i+7]) for i in range(359)]
+    offsets = [0]*365
+    for i in range(7, 365):
+        offsets[i] = offsets[i-7] + weekly[i-6] - weekly[i-7]
+    replies = {m: sum(truth[bounds[m-1]:bounds[m]]) for m in chosen}
+    for lost in chosen:
+        adjusted = {m: total - sum(offsets[bounds[m-1]:bounds[m]])
+                    for m, total in replies.items() if m != lost}
+        prefix = prefixes(adjusted, weekly[0], adjusted)
+        prefix[7] = weekly[0]
+        assert [offsets[i] + prefix[i%7+1] - prefix[i%7] for i in range(365)] == truth
+        checks += 1
+assert checks == 560
+```
