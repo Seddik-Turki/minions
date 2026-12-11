@@ -55826,6 +55826,63 @@ for p, crew in token_plan.items():
     assert len(crew) == len(assignments[p]) and locations_by_file[p] <= set.union(*(eligible[t] for t in crew))
 ```
 
+#### Can workers read the assigned stubs under a 4,096-token body limit?
+
+The balanced plan assigns 190 file reads. Of these, 49 involve one of 29 files larger than 4,096 tokens. The largest, `tkinter/__init__.pyi`, is 41,288 tokens and goes to four workers. Each can read it in eleven consecutive pages ending on whole lines.
+
+Paging all assignments required **315 reads**, ranging from 37 to 44 per worker. The largest returned page was 4,095 tokens. For every one of the 148 files, concatenating pages reproduced the raw bytes and the sum of the page token counts equaled the whole-file token count. The plan therefore still sends 809,534 source tokens, but needs 125 additional reads. Prompts, range requests, tool framing and replies from the workers are outside these totals.
+
+Continue the token-balancing replay. This offline planner starts a new page when adding the next separately tokenized line would exceed the cap, then checks every assembled page with the tokenizer. It rejects an oversized line or page. Token counts at boundaries can depend on the encoding and text, so the reconstruction and size checks matter when reusing this rule on other files.
+
+```python
+pager = r"""const fs = require('node:fs');
+const enc = require('js-tiktoken').getEncoding('o200k_base');
+const count = text => enc.encode(text).length;
+const cap = 4096;
+const weights = new Map();
+const counts = JSON.parse(fs.readFileSync(0, 'utf8')).map(path => {
+    const raw = fs.readFileSync(path);
+    const text = raw.toString('utf8');
+    const lines = text.match(/[^\n]*\n|[^\n]+$/g) || [];
+    const pages = [];
+    let start = 0, used = 0;
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!weights.has(line)) weights.set(line, count(line));
+        const weight = weights.get(line);
+        if (weight > cap) throw Error('Oversized line in ' + path);
+        if (used + weight > cap) {
+            pages.push(lines.slice(start, i).join(''));
+            start = i;
+            used = 0;
+        }
+        used += weight;
+    }
+    if (start < lines.length) pages.push(lines.slice(start).join(''));
+    if (!Buffer.from(pages.join('')).equals(raw)) throw Error('Reassembly differs: ' + path);
+    const lengths = pages.map(count);
+    if (lengths.some(n => n > cap)) throw Error('Oversized page: ' + path);
+    return lengths;
+});
+console.log(JSON.stringify(counts));"""
+reply = subprocess.run(["node", "-e", pager], check=True, capture_output=True, text=True,
+                       input=json.dumps([str(root / p) for p in paths]))
+pages = dict(zip(paths, json.loads(reply.stdout), strict=True))
+oversized = {p for p in paths if tokens[p] > 4096}
+print(len(oversized), sum(len(token_plan[p]) for p in oversized),
+      sum(len(token_plan[p]) * len(pages[p]) for p in paths),
+      sum(len(token_plan[p]) * sum(pages[p]) for p in paths),
+      max(n for seq in pages.values() for n in seq))
+largest = max(paths, key=tokens.get)
+print(largest, tokens[largest], len(token_plan[largest]), len(pages[largest]))
+
+assert (len(oversized), sum(len(token_plan[p]) for p in oversized)) == (29, 49)
+assert all(sum(pages[p]) == tokens[p] for p in paths)
+assert sum(len(token_plan[p]) * len(pages[p]) for p in paths) == 315
+assert max(n for seq in pages.values() for n in seq) == 4095
+assert (largest, tokens[largest], len(pages[largest])) == ("tkinter/__init__.pyi", 41288, 11)
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
