@@ -832,7 +832,7 @@ Give the worker each question's ID and the matching table. Ask for the exact row
 python bench/locate-csv-records.py multi_col_1046.csv --field Characteristic --equals Food --id-field "Dog owners" --require-one-match
 ```
 
-On exit 0, `items[0].id` is the cell text (`442`). `firstLine` and `lastLine` locate the record. Check the exit status before consuming the value. Exit 3 means the row filter matched zero or multiple records. If the key repeats, resolve the ambiguity using another source field with `--where-equals FIELD VALUE`. A lookup establishes the value at that coordinate. For a maximum, compare every eligible value. For a causal explanation, request evidence for the cause. The six-question worker reply is in `bench/receipts/chartqa-cell-lookup.json`. Its grading replay appears under “Can a worker answer the six shared-table questions by returning cell coordinates?” in `BENCHMARK.md`.
+Pass `--expect-sha256 HEX` with the digest recorded when the table was assigned to verify the exact CSV bytes before lookup. On exit 0, `items[0].id` is the cell text (`442`). `firstLine` and `lastLine` locate the record. Check the exit status before consuming the value. Exit 3 means the row filter matched zero or multiple records. If the key repeats, resolve the ambiguity using another source field with `--where-equals FIELD VALUE`. A lookup establishes the value at that coordinate. For a maximum, compare every eligible value. For a causal explanation, request evidence for the cause. The six-question worker reply is in `bench/receipts/chartqa-cell-lookup.json`. Its grading replay appears under “Can a worker answer the six shared-table questions by returning cell coordinates?” in `BENCHMARK.md`.
 
 ### Splitting CSV work across assignments
 

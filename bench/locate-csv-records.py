@@ -2,6 +2,10 @@
 
 A blank physical record is an empty field in a single-column export.
 """
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
+import hashlib
+import re
 import argparse
 import csv
 import json
@@ -11,6 +15,26 @@ from itertools import groupby
 from operator import itemgetter
 from os.path import sameopenfile
 from pathlib import Path
+
+
+@contextmanager
+def csv_input(path, expected):
+    if expected is None:
+        yield path
+        return
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+        raise ValueError("Expected a 64-digit hexadecimal SHA-256")
+    # Multi-pass plans must read the bytes that passed verification on every pass.
+    with TemporaryDirectory() as directory:
+        snapshot = Path(directory, "input.csv")
+        digest = hashlib.sha256()
+        with path.open("rb") as source, snapshot.open("wb") as copy:
+            while block := source.read(1024 * 1024):
+                digest.update(block)
+                copy.write(block)
+        if digest.hexdigest() != expected.lower():
+            raise ValueError("Source CSV SHA-256 differs")
+        yield snapshot
 
 
 def record_spans(reader, header):
@@ -309,6 +333,7 @@ def positive_int(text):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
+    parser.add_argument("--expect-sha256", metavar="HEX", help="verify the raw source bytes before lookup or chunk planning")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--field")
     mode.add_argument("--chunk-records", type=positive_int, metavar="N", help="plan inclusive line ranges of up to N data records")
@@ -385,7 +410,7 @@ if __name__ == "__main__":
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must be nonnegative")
     try:
-        with args.file.open(encoding="utf-8-sig", newline="") as stream:
+        with csv_input(args.file, args.expect_sha256) as source, source.open(encoding="utf-8-sig", newline="") as stream:
             delimiter = "\t" if args.tsv else ","
             if args.chunk_bytes is not None:
                 result = plan_byte_chunks(stream, args.chunk_bytes, delimiter, args.keep_group, args.packet_newlines)

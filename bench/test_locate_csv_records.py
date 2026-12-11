@@ -1,5 +1,6 @@
 """Regression checks for quoted CSV and TSV record coordinates."""
 import csv
+import hashlib
 import io
 import json
 import runpy
@@ -15,6 +16,26 @@ locate = module["locate"]
 
 
 class RecordSpanTest(unittest.TestCase):
+    def test_snapshot_digest_covers_raw_bytes_and_all_plan_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "table.csv")
+            raw = b"\xef\xbb\xbfkey,value\r\nFood,442\r\n"
+            path.write_bytes(raw)
+            pin = hashlib.sha256(raw).hexdigest().upper()
+            cli = [sys.executable, Path(__file__).with_name("locate-csv-records.py"), path]
+            for mode in (["--field", "key", "--equals", "Food", "--id-field", "value"],
+                         ["--chunk-bytes", "64"], ["--max-chunks", "2", "--measure-bytes"]):
+                self.assertEqual(subprocess.check_output(cli + mode),
+                                 subprocess.check_output(cli + mode + ["--expect-sha256", pin]))
+            with module["csv_input"](path, pin) as snapshot:
+                path.write_bytes(raw.replace(b"442", b"443"))
+                self.assertEqual(snapshot.read_bytes(), raw)
+            for changed in (path.read_bytes(), raw[3:], raw.replace(b"\r\n", b"\n")):
+                path.write_bytes(changed)
+                failed = subprocess.run(cli + ["--chunk-records", "1", "--expect-sha256", pin], capture_output=True)
+                self.assertEqual((failed.returncode, failed.stdout), (1, b""))
+                self.assertIn(b"SHA-256 differs", failed.stderr)
+
     def test_previous_record_is_a_separate_logical_read(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory, "rows.csv")
