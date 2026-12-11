@@ -92838,3 +92838,85 @@ assert rows == [(113792,1,0,0,87), (113791,1,0,1,87),
 assert witness[60, "start needed"] == ("Antarctica/Troll", "2025-10-26T01:30:00")
 print(rows)
 ```
+
+#### Can a recurring handoff between two workers keep its January UTC start?
+
+Assume both workers offer 09:00–17:00 on the same local calendar date every day in 2025, including weekends. The handoff needs one continuous hour with both workers present. Test every unordered pair of the 312 geographic zones in the pinned tzdata 2025.2 wheel. Of 48,516 pairs, 27,986 have a feasible handoff on January 15. Keeping the earliest UTC start from that day works year-round for 26,352 of them.
+
+| Outcome for pairs eligible January 15 | Zone pairs |
+| --- | ---: |
+| Earliest January start works all year | 26,352 |
+| A different fixed UTC start covers the whole year | 620 |
+| Every day has an hour of overlap, but the start must vary | 497 |
+| At least one day has less than an hour of overlap | 517 |
+
+For Abidjan and Santiago, the earliest January start is 12:00 UTC. Scheduling at 13:00 UTC works all year. Cairo and Detroit can meet at 14:00 UTC on January 15 and 13:00 UTC on July 15. On both dates that is their only feasible start. Cairo and Bogotá can meet in January and have no hour in common on July 15. A coordinator can therefore check the intersection of feasible starts over the requested dates before asking either worker to change availability. The results count zone pairs equally and assume the named workers are otherwise available throughout their stated hours.
+
+Pass the pinned wheel as the first argument. UTC bounds are signed minutes relative to midnight UTC on the nominal local date, preserving intervals that cross a UTC date boundary. The replay groups zones only when their full sequences of daily UTC bounds are identical and weights each profile pair by its number of distinct zone pairs.
+
+```python
+from collections import Counter
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+from zoneinfo import ZoneInfo
+import sys
+
+wheel = Path(sys.argv[1])
+assert sha256(wheel.read_bytes()).hexdigest() == "1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8"
+profiles = {}
+with ZipFile(wheel) as archive:
+    lines = archive.read("tzdata/zoneinfo/zone1970.tab").decode().splitlines()
+    for name in sorted(line.split("\t")[2] for line in lines if line and not line.startswith("#")):
+        with archive.open("tzdata/zoneinfo/" + name) as stream:
+            zone = ZoneInfo.from_file(stream)
+        year = []
+        for i in range(365):
+            midnight = datetime(2025,1,1) + timedelta(days=i)
+            bounds = []
+            for hour in (9,17):
+                local = midnight + timedelta(hours=hour)
+                candidates = set()
+                for fold in (0,1):
+                    utc = local.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc)
+                    if utc.astimezone(zone).replace(tzinfo=None) == local:
+                        candidates.add(utc)
+                assert len(candidates) == 1
+                delta = candidates.pop().replace(tzinfo=None) - midnight
+                bounds.append(int(delta.total_seconds() // 60))
+            year.append(tuple(bounds))
+        profiles.setdefault(tuple(year), []).append(name)
+
+counts = Counter()
+
+groups = list(profiles.items())
+for i,(left, names) in enumerate(groups):
+    for j in range(i,len(groups)):
+        right, others = groups[j]
+        weight = len(names)*len(others) if i!=j else len(names)*(len(names)-1)//2
+        if not weight:
+            continue
+        windows = [(max(a,c),min(b,d)-60) for (a,b),(c,d) in zip(left,right)]
+        first, last = windows[14]  # January 15, inclusive feasible starts
+        if first > last:
+            status = "absent Jan 15"
+        elif all(a <= first <= b for a,b in windows):
+            status = "January start works"
+        elif max(a for a,b in windows) <= min(b for a,b in windows):
+            status = "another fixed start works"
+        elif all(a <= b for a,b in windows):
+            status = "seasonal start required"
+        else:
+            status = "overlap lost"
+        counts[status] += weight
+assert sum(counts.values()) == 48516 and len(profiles) == 61
+assert counts == {"absent Jan 15":20530, "January start works":26352,
+                  "another fixed start works":620, "seasonal start required":497, "overlap lost":517}
+by_name = {name: profile for profile, names in profiles.items() for name in names}
+for cities in [("Africa/Abidjan","America/Santiago"), ("Africa/Cairo","America/Detroit"),
+               ("Africa/Cairo","America/Bogota")]:
+    left, right = (by_name[name] for name in cities)
+    feasible = [(max(a,c),min(b,d)-60) for (a,b),(c,d) in zip(left,right)]
+    print(cities, feasible[14], feasible[195], max(a for a,b in feasible), min(b for a,b in feasible))
+```
