@@ -94032,3 +94032,51 @@ for include_chart in (False, True):
         (2490, 7, 0, 10, 0) if include_chart else (2463, 29, 19, 37, 23))
     assert (low, high) == ((0, 0) if include_chart else (23, 24))
 ```
+
+#### Do exact chart-and-question keys still agree outside the ChartQA test split?
+
+The test split's ten matching reuses do not generalize to the full release. Across all **32,719 rows** of the pinned training, validation and test files, exact wording and the same split-local chart filename produce 253 opportunities to reuse an earlier reference answer. **74 would disagree with the later reference** when processing human rows first, augmented rows second, and resetting the cache at each split boundary.
+
+| Split | Rows | Repeated chart/question keys | Later rows with a cached key | Keys with conflicting labels | Later rows differing from the first label |
+|---|---:|---:|---:|---:|---:|
+| Training | 28,299 | 229 | 231 | 70 | 70 |
+| Validation | 1,920 | 11 | 12 | 4 | 4 |
+| Test | 2,500 | 7 | 10 | 0 | 0 |
+
+Training augmented rows 563 and 564 ask the same question about the most popular female name in Sweden on the same chart, yet give Anna and Eva respectively. The associated table lists Anna first with 100,259 individuals, ahead of Eva with 85,432. In this example, keeping the earlier answer retains the table-supported answer even though exact-label scoring would mark the later row wrong. For benchmark review, preserve both annotation IDs and use the source when adjudicating the conflict. The 74 count measures conflicting reference strings; assigning factual blame to all 74 would require checking their charts. [Source table](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/train/tables/two_col_20640.csv)
+
+```python
+from collections import defaultdict
+from hashlib import sha256
+from urllib.request import urlopen
+import json
+
+base = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/")
+pins = {
+    "train": ("4eaaa03e406dbbbe43caff925dbec9930b87fadba960f1c2ab30a5def287c384",
+              "77342d8527d2a194a6011ce3f4389ea32d9c50cfe60b10c74dbe1cd2e49724da"),
+    "val": ("e297ce5b38b4ab79bd0e22a93eb19a65cb89f9bd07ce886cb78f2e333fb0ba14",
+            "cafc675781fba27282b78cab40eb49b77a5bf890ef1e89294bb67c994bdfde47"),
+    "test": ("5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7",
+             "9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1"),
+}
+expected = {"train": (28299,229,231,70,70), "val": (1920,11,12,4,4), "test": (2500,7,10,0,0)}
+for split in pins:
+    groups = defaultdict(list)
+    for source in ("human", "augmented"):
+        with urlopen(base + f"{split}/{split}_{source}.json", timeout=30) as f:
+            raw = f.read()
+        assert sha256(raw).hexdigest() == pins[split][source == "augmented"]
+        for i, row in enumerate(json.loads(raw)):
+            groups[row["imgname"], row["query"]].append((source, i, row["label"]))
+    repeated = [v for v in groups.values() if len(v) > 1]
+    conflicts = [v for v in repeated if len({x[-1] for x in v}) > 1]
+    hits = sum(len(v)-1 for v in repeated)
+    wrong = sum(x[-1] != v[0][-1] for v in repeated for x in v[1:])
+    result = len(groups)+hits, len(repeated), hits, len(conflicts), wrong
+    assert result == expected[split]
+    print(split, result)
+    if conflicts:
+        print(next((key, v) for key,v in groups.items() if v is conflicts[0]))
+```
