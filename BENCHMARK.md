@@ -102816,3 +102816,5 @@ print(stats, examples)
 assert stats == {"no definition":29533, "different qualified name":1504,
                  "same name changed tree":1445, "same name and tree":16599}
 ```
+
+A coordinator can pin the old member with `--expect-source-sha256 HEX` on `bench/locate-wheel-definition.py`. For the pip 20.0 citation above, the SHA-256 of the uncompressed `base_command.py` bytes is `bfaca5e57351ab27bc053f5ea7cc2fa4cbba97294ffc7bba0fde6bfc7a9ba5b4`. The pinned lookup from 20.0 to 20.1 finds `Command.main` at line 110. Passing 20.1 as the source with the same pin exits 1 with empty stdout before searching the destination. This pin covers the source member only.

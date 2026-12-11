@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 import runpy
 import tempfile
@@ -23,3 +24,19 @@ class WheelDefinitionTest(unittest.TestCase):
                     {"path": "p/b.py", "line": 5, "class": "C"}]})
             with self.assertRaisesRegex(ValueError, "No supported definition"):
                 locate(before, after, "p/a.py", 1)
+
+    def test_source_digest_binds_line_to_original_bytes(self):
+        with tempfile.TemporaryDirectory() as root:
+            wheel = Path(root)/"source.whl"
+            body = b"def first(): return 1\r\n"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("p/a.py", body)
+            pin = sha256(body).hexdigest()
+            self.assertEqual(locate(wheel, wheel, "p/a.py", 1, pin.upper()),
+                             locate(wheel, wheel, "p/a.py", 1))
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("p/a.py", body.replace(b"first", b"other"))
+            with self.assertRaisesRegex(ValueError, "Source SHA-256 differs"):
+                locate(wheel, Path(root)/"absent.whl", "p/a.py", 1, pin)
+            with self.assertRaisesRegex(ValueError, "64-digit"):
+                locate(wheel, wheel, "p/a.py", 1, "abcd")

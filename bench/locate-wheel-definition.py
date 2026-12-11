@@ -1,7 +1,9 @@
 """Locate a top-level function or direct class method from one wheel in another."""
 import argparse
 import ast
+from hashlib import sha256
 import json
+import re
 import sys
 from zipfile import BadZipFile, ZipFile
 
@@ -9,8 +11,14 @@ from zipfile import BadZipFile, ZipFile
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
-def definitions(archive, member):
-    tree = ast.parse(archive.read(member), filename=member.filename)
+def definitions(archive, member, expected_sha256=None):
+    source = archive.read(member)
+    if expected_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+            raise ValueError("Expected a 64-digit hexadecimal source SHA-256")
+        if sha256(source).hexdigest() != expected_sha256.lower():
+            raise ValueError(f"Source SHA-256 differs for {member.filename}")
+    tree = ast.parse(source, filename=member.filename)
     for node in tree.body:
         if isinstance(node, FUNCTION):
             yield None, node
@@ -20,14 +28,15 @@ def definitions(archive, member):
                     yield node.name, child
 
 
-def locate(before, after, path, line):
+def locate(before, after, path, line, expected_source_sha256=None):
     if not path.endswith(".py") or "/" not in path:
         raise ValueError("Expected a Python member inside a package directory")
     with ZipFile(before) as archive:
         members = [item for item in archive.infolist() if item.filename == path]
         if len(members) != 1:
             raise ValueError(f"Expected one source member named {path}")
-        source = [(owner, node) for owner, node in definitions(archive, members[0]) if node.lineno == line]
+        source = [(owner, node) for owner, node in definitions(archive, members[0], expected_source_sha256)
+                  if node.lineno == line]
     if len(source) != 1:
         raise ValueError(f"No supported definition starts at {path}:{line}")
     owner, original = source[0]
@@ -57,9 +66,11 @@ if __name__ == "__main__":
     parser.add_argument("after")
     parser.add_argument("member")
     parser.add_argument("line", type=int, help="one-based line of def or async def")
+    parser.add_argument("--expect-source-sha256", metavar="HEX",
+                        help="verify the old Python member's exact bytes before resolving its line")
     args = parser.parse_args()
     try:
-        report = locate(args.before, args.after, args.member, args.line)
+        report = locate(args.before, args.after, args.member, args.line, args.expect_source_sha256)
     except (OSError, BadZipFile, SyntaxError, ValueError, RecursionError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, separators=(",", ":")))
