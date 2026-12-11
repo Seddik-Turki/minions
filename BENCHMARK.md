@@ -54978,6 +54978,53 @@ For a typing regression, check the exact import package path across releases. In
 
 A Groq GPT-OSS 120B worker read two inventory rows for 23.3 and 24.0. It correctly counted 13 new vendored markers but accepted the claim that pip began shipping type information in 24.0 and inferred a change in checker behavior. When asked to score the package marker, vendored paths and diagnostic outcomes separately, it correctly marked the claims contradicted, supported and untested. The two turns used 2,464 input and 1,159 output worker tokens. This was one corrected answer on the same evidence. Parent token usage was unmeasured. [Worker questions, answers and usage](bench/receipts/pip-typing-markers.json)
 
+#### Can an unchanged typing marker hide a large stub-review queue?
+
+The NumPy 2.1.3 and 2.2.3 source distributions contain the same empty `numpy/py.typed`. Across their `numpy/` trees the stub count grew by 15, from 197 to 212. Comparing paths and raw contents gives a reviewer **163 distinct paths to check**. For example, `numpy/__config__.pyi` was added and the existing `numpy/__init__.pyi` changed.
+
+| Queue by path | Added | Removed | Edited at same path |
+|---|---:|---:|---:|
+| Under a directory named `tests` | 1 | 2 | 68 |
+| Elsewhere under `numpy/` | 16 | 0 | 76 |
+
+A coordinator reviewing declarations outside test directories can dispatch **92 paths** and give a typing-test reviewer the other 71. The two removed paths were both `false_positives.pyi` fixtures, one under `fail/` and one under `reveal/`. This partition uses archive paths. Identifying public API changes or determining which files ship in a built wheel takes separate evidence.
+
+Run with the two pinned source archives as arguments in release order. The replay reads members directly from each archive.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+import sys, tarfile
+
+def inventory(path, pin):
+    assert sha256(Path(path).read_bytes()).hexdigest() == pin
+    markers, stubs = {}, {}
+    with tarfile.open(path, "r:gz") as archive:
+        for member in archive:
+            name = member.name.partition("/")[2]
+            if not member.isfile() or not name.startswith("numpy/"):
+                continue
+            if name.endswith("/py.typed"):
+                markers[name] = archive.extractfile(member).read()
+            elif name.endswith(".pyi"):
+                stubs[name] = sha256(archive.extractfile(member).read()).hexdigest()
+    return markers, stubs
+
+a, old = inventory(sys.argv[1], "aa08e04e08aaf974d4458def539dece0d28146d866a39da5639596f4921fd761")
+b, new = inventory(sys.argv[2], "dbdc15f0c81611925f382dfa97b3bd0bc2c1ce19d4fe50482cb0ddc12ba30020")
+added = sorted(new.keys() - old.keys())
+removed = sorted(old.keys() - new.keys())
+changed = sorted(p for p in old.keys() & new.keys() if old[p] != new[p])
+assert a == b == {"numpy/py.typed": b""}
+print("Stub inventory:", len(old), len(new))
+rows = (added, removed, changed)
+total = tuple(map(len, rows))
+test_paths = tuple(sum("tests" in p.split("/") for p in paths) for paths in rows)
+print("Added, removed, edited:", total, "under tests:", test_paths)
+assert (len(old), len(new), total, test_paths) == (197, 212, (17, 2, 144), (1, 2, 68))
+assert "numpy/__config__.pyi" in added and "numpy/__init__.pyi" in changed
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
