@@ -300,13 +300,6 @@ function historyPath(workspace) {
   return existsSync(local)?local:path.join(os.homedir(),'.free-sidekick','observations.ndjson');
 }
 
-// True when ROUTE is a catalog OpenCode CLI route (e.g. oc-deepseek).
-function isOpenCodeCliRoute(route) {
-  if (typeof route !== 'string') return false;
-  return JSON.parse(readFileSync(path.join(packageRoot, 'routes.json'), 'utf8'))
-    .some(r => r.id === route && r.platform === 'opencode' && r.transport === 'cli');
-}
-
 function loadWorkspaceEnvironment(options) {
   const workspace = workspaceFrom(options);
   process.env.SIDEKICK_ROOT = workspace;
@@ -1312,12 +1305,17 @@ else switch (command) {
     if (!inventory.models.length && inventory.lookupErrors?.length) process.exitCode = 1;
     break;
   }
-  case 'probe':
-    await prepareEnvironment(options, {openCodeOnly: isOpenCodeCliRoute(options._[0]), keyIds: options._[0]?.endsWith(':free')?['openrouter']:undefined});
+  case 'probe': {
+    const target=options._[0];
+    const route=target && JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8')).find(r=>r.id===target);
+    const openRouterOnly=route?.platform==='openrouter' || target?.endsWith(':free');
+    await prepareEnvironment(options,{openCodeOnly:route?.platform==='opencode' && route.transport==='cli',
+      keyIds:openRouterOnly?['openrouter']:undefined});
     process.argv = [process.argv[0], path.join(packageRoot, 'server.mjs'),
       ...(options._[0]?.endsWith(':free') ? ['--probe-openrouter', options._[0]] : ['--probe', ...(options._[0] ? [options._[0]] : [])])];
     await import(pathToFileURL(path.join(packageRoot, 'server.mjs')).href);
     break;
+  }
   case 'install': await install(options); break;
   case 'reset': {
     // Clear a route's recorded cooldown, e.g. after granting a provider consent or adding credit.

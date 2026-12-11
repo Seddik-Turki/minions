@@ -1846,6 +1846,21 @@ test('Windows saved keys load when the host supplies a different PowerShell modu
       assert.doesNotMatch(String(error.stderr)+String(error.stdout),/synthetic-dpapi/);
       return true;
     });
+  // Stop at the helper boundary so this probe selection test cannot contact a provider.
+  const spy=path.join(home,'probe-key-selection.mjs');
+  await writeFile(spy,`import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    cp.spawnSync=(_exe,_args,options)=>{
+      console.log(JSON.stringify(options.env.SIDEKICK_KEY_FILES.split('|').map(row=>row.split('>')[0])));
+      process.exit(0);
+    };
+    syncBuiltinESMExports();
+    globalThis.fetch=()=>{throw Error('unexpected request')};`);
+  for (const route of ['cohere','flint','cohere/north-mini-code:free']) {
+    const selection=execFileSync(process.execPath,[bin,'probe',route,'--workspace',home],{
+      env:{...env,NODE_OPTIONS:'--import='+pathToFileURL(spy).href},cwd:home,encoding:'utf8'});
+    assert.deepEqual(JSON.parse(selection),['openrouter']);
+  }
   await writeFile(path.join(keyDir,'OpenRouter.dpapi'),'damaged-synthetic-credential');
   for (const args of [['account','status','openrouter'],['connect','openrouter','--workspace',home]]) {
     const trial=spawnSync(process.execPath,[bin,...args],{env:{...env,NODE_OPTIONS:'--import='+pathToFileURL(mock).href},
