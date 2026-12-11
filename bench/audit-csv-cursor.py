@@ -88,6 +88,14 @@ def records(source, time_column, id_column, partition_time_column):
         yield stamp, key, owner
 
 
+def daily_corrections(source, time_column, id_column, destination_column):
+    counts = Counter()
+    for stamp, _, destination in records(source, time_column, id_column, destination_column):
+        counts[stamp.date()] -= 1
+        counts[destination] += 1
+    return [[day.isoformat(), change] for day, change in sorted(counts.items()) if change]
+
+
 def weekly_routes(source, time_column, id_column, partition_column, first_sunday, weeks):
     if first_sunday.weekday() != 6 or weeks < 1:
         raise ValueError("Weekly routes require a UTC Sunday and a positive week count")
@@ -163,18 +171,24 @@ if __name__ == "__main__":
                         help="report whether complete timestamp groups fit the page limit")
     parser.add_argument("--partition-time-column", metavar="COLUMN",
                         help="group counts by this column's UTC day and then by --time-column's UTC day")
-    parser.add_argument("--weekly-routes", nargs=2, metavar=("FIRST_SUNDAY", "WEEKS"),
+    exports = parser.add_mutually_exclusive_group()
+    exports.add_argument("--daily-corrections", action="store_true",
+                         help="export signed daily count changes from --time-column to --partition-time-column (UTC)")
+    exports.add_argument("--weekly-routes", nargs=2, metavar=("FIRST_SUNDAY", "WEEKS"),
                         help="export a packed occurrence-date routing packet for the given update weeks")
     parser.add_argument("--expect-csv-sha256", metavar="HEX", help="verify the exact CSV bytes before parsing")
     args = parser.parse_args()
-    if args.weekly_routes:
+    if args.weekly_routes or args.daily_corrections:
         if not args.partition_time_column or args.page_size is not None or args.list_skipped or args.whole_groups:
-            parser.error("--weekly-routes requires --partition-time-column and excludes pagination options")
+            option = "--weekly-routes" if args.weekly_routes else "--daily-corrections"
+            parser.error(f"{option} requires --partition-time-column and excludes pagination options")
     elif args.page_size is None:
         parser.error("--page-size is required for pagination")
     try:
         with open_snapshot(args.csv_file, args.expect_csv_sha256) as source:
-            if args.weekly_routes:
+            if args.daily_corrections:
+                report = daily_corrections(source, args.time_column, args.id_column, args.partition_time_column)
+            elif args.weekly_routes:
                 start, count = args.weekly_routes
                 report = weekly_routes(source, args.time_column, args.id_column, args.partition_time_column,
                                        date.fromisoformat(start), int(count))
@@ -184,7 +198,7 @@ if __name__ == "__main__":
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"{error}\n")
     body = json.dumps(report, separators=(",", ":"))
-    if args.weekly_routes:
+    if args.weekly_routes or args.daily_corrections:
         sys.stdout.buffer.write(body.encode("ascii") + b"\n")
     else:
         print(body)

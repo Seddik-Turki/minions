@@ -102328,3 +102328,9 @@ for posted, rows in sorted(batches.items()):
 print(volume)
 assert volume == {1:15333, 7:68099, 30:260842, "daily":15333, "bundled":344702, "smaller batches":214}
 ```
+
+For an end-of-snapshot correction, the packaged CSV checker can combine all batches into one reply. On this snapshot the reply contains 515 changed UTC days in 9,335 bytes. Each row is a date and the signed count to add to the original daily total. Apply the packet once to the matching baseline. Combining batches preserves the final counts and discards the intermediate states.
+
+```sh
+python bench/audit-csv-cursor.py snapshot.csv --id-column id --time-column updated --partition-time-column time --daily-corrections --expect-csv-sha256 88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b
+```
