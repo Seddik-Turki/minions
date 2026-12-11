@@ -1,3 +1,4 @@
+import codecs
 import json
 from pathlib import Path
 import subprocess
@@ -7,6 +8,28 @@ import unittest
 
 
 class InspectCoverageTest(unittest.TestCase):
+    def test_saved_report_encodings(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "demo.dist-info"
+            folder.mkdir()
+            (folder / "METADATA").write_text("Name: Caf\u00e9\nVersion: 1\n", encoding="utf-8")
+            row = {"metadata_location": str(folder), "metadata": {"name": "Caf\u00e9", "version": "1"}}
+            body = json.dumps({"installed": [row]}, ensure_ascii=False)
+            report = root / "report.json"
+            cmd = [sys.executable, str(Path(__file__).with_name("check-pip-inspect-site.py")), str(root), str(report)]
+            outputs = []
+            for encoding, bom in (("utf-8", b""), ("utf-8", codecs.BOM_UTF8),
+                                  ("utf-16-le", codecs.BOM_UTF16_LE), ("utf-16-be", codecs.BOM_UTF16_BE)):
+                report.write_bytes(bom + body.encode(encoding))
+                outputs.append(subprocess.check_output(cmd))
+            self.assertEqual(len(set(outputs)), 1)
+            self.assertEqual(json.loads(outputs[0])["reportedRecords"], 1)
+            report.write_bytes(codecs.BOM_UTF16_LE + body.encode("utf-16-le")[:-1])
+            failed = subprocess.run(cmd, capture_output=True)
+            self.assertEqual((failed.returncode, failed.stdout), (1, b""))
+            self.assertNotIn(b"Traceback", failed.stderr)
+
     def test_location_identity_and_exit_status(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

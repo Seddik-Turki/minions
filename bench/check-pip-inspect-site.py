@@ -1,6 +1,8 @@
 """Check a pip inspect report against immediate .dist-info directories in one site."""
 import argparse
+import codecs
 from email.parser import Parser
+from io import TextIOWrapper
 import json
 import os
 from pathlib import Path
@@ -72,14 +74,17 @@ def compare(site, report, *, requires_dist=False, report_base=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site", type=Path)
-    parser.add_argument("report", type=Path)
+    parser.add_argument("report", type=Path, help="pip inspect JSON in UTF-8 or BOM-marked UTF-16")
     parser.add_argument("--requires-dist", action="store_true", help="also compare dependency declarations, keeping duplicates")
     parser.add_argument("--report-base", type=Path,
                         help="absolute working directory where pip inspect generated relative metadata locations")
     args = parser.parse_args()
     try:
-        with args.report.open(encoding="utf-8-sig") as stream:
-            result = compare(args.site, json.load(stream), requires_dist=args.requires_dist, report_base=args.report_base)
+        with args.report.open("rb") as raw:
+            prefix = raw.peek(2)[:2]
+            encoding = "utf-16" if prefix in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig"
+            with TextIOWrapper(raw, encoding=encoding) as stream:
+                result = compare(args.site, json.load(stream), requires_dist=args.requires_dist, report_base=args.report_base)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))
