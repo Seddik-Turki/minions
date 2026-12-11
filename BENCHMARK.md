@@ -87092,3 +87092,52 @@ assert first == ("1604.02038",4,8,9,12,13)
 ```
 
 To reopen only the cited source paragraph, run `python bench/survey-qasper.py ARCHIVE --read-passage 1604.02038/S4P9`. The JSON reply contains the original ID and exact text, including whitespace if that source paragraph is blank. Malformed or out-of-range coordinates produce an error with empty stdout. Use `--cited-passage` when the question instead concerns membership in a saved worker assignment.
+
+#### What does a coordinator read when checking annotated QASPER evidence?
+
+Across the pinned QASPER test set, 1,294 questions have at least one answerable annotation whose evidence string exactly matches a single nonblank body paragraph in that paper. For each question, combine those unique citations across its annotations. Compare reopening each distinct paragraph with reopening each distinct containing section once. Both readers recover identical text at every selected coordinate.
+
+Direct paragraph replies total 1,847,257 bytes across 3,079 reads. Section replies total 5,206,666 bytes across 2,050 reads. Direct reads return fewer bytes on every included question, but need extra calls on 410 of them. With a warm archive and an equal fixed overhead per call, 3,264 bytes per call would still favor direct reads across the corpus; 3,265 would favor sections. That crossover is arithmetic on serialized bytes. The experiment uses no measured latency or token billing and does not model reopening the archive in a fresh process for each read.
+
+This comparison allows reuse within each question and starts fresh on the next. Duplicate evidence text with multiple possible body locations and evidence outside the body do not enter either plan. Sizes use the readers' default Python JSON rendering with one LF per reply. Continue the pinned QASPER replay from the repository root:
+
+```python
+import runpy
+from collections import Counter, defaultdict
+survey = runpy.run_path("bench/survey-qasper.py")
+def reply_bytes(obj):
+    return len((json.dumps(obj) + "\n").encode("utf-8"))
+
+totals = Counter()
+for pid, paper in papers.items():
+    positions = defaultdict(list)
+    for s, section in enumerate(paper["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            if text.strip():
+                positions[text].append((s,p))
+    for question in paper["qas"]:
+        targets = {}
+        for annotation in question["answers"]:
+            ans = annotation["answer"]
+            if ans["unanswerable"]:
+                continue
+            for text in ans["evidence"]:
+                if len(positions.get(text, [])) == 1:
+                    s,p = positions[text][0]
+                    targets[f"{pid}/S{s}P{p}"] = (s,text)
+        if not targets:
+            continue
+        direct = [survey["read_passage"](papers, key) for key in sorted(targets)]
+        sections = [survey["section_passages"](papers, pid, f"S{s}")
+                    for s in sorted({s for s,_ in targets.values()})]
+        reopened = {row["id"]: row["text"] for section in sections for row in section["paragraphs"]}
+        assert all(row["text"] == reopened[row["id"]] == targets[row["id"]][1] for row in direct)
+        a,b = sum(map(reply_bytes,direct)), sum(map(reply_bytes,sections))
+        totals.update(questions=1, directReads=len(direct), sectionReads=len(sections),
+                      directBytes=a, sectionBytes=b, directSmaller=int(a<b),
+                      extraReads=int(len(direct)>len(sections)))
+print(totals)
+assert totals == {"questions": 1294, "directReads": 3079, "sectionReads": 2050,
+                  "directBytes": 1847257, "sectionBytes": 5206666, "directSmaller": 1294, "extraReads": 410}
+assert divmod(totals["sectionBytes"] - totals["directBytes"], totals["directReads"] - totals["sectionReads"])[0] == 3264
+```
