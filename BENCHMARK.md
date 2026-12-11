@@ -91003,3 +91003,53 @@ for verdicts in product((False, True), repeat=len(days)):
         pending = tuple(d for d in pending if d != day)
     assert (required <= 0) == (sum(verdicts) >= need)
 ```
+
+#### Does sending two daily assignments in parallel finish the monthly decision sooner?
+
+For the August LGA target, start August 21 and 26 together and wait for both verdicts. If they disagree, send August 6 to break the tie. Among the three possible starting pairs this gave both the shortest expected elapsed time and the fewest expected flight checks. Compared with choosing one day at a time, it cut elapsed time from 8.04 to 5.65 check intervals while increasing total work from 8.04 to 8.54 checks. Starting August 6 and 26 together actually took longer on average than the sequential policy.
+
+| Initial assignments | Mean elapsed check intervals | Mean total flight checks |
+| --- | ---: | ---: |
+| One at a time, adaptive | 8.041 | 8.041 |
+| August 6 and 21 | 7.985 | 11.344 |
+| August 6 and 26 | 8.185 | 11.697 |
+| August 21 and 26 | 5.646 | 8.537 |
+
+The model gives two workers identical speeds, one time unit per check and zero dispatch overhead. The third day starts only after two completed verdicts disagree. Durations and verdicts for the same day are correlated, so the replay enumerates them jointly before taking the maximum of the two parallel durations. It weights all 524,288 possible assignments to the 19 missing outcomes equally. These are modeled check intervals, not observed provider latency.
+
+Continue from the preceding daily dispatch replay.
+
+```python
+from itertools import combinations
+hist = {}
+for d in days:
+    values = groups["LGA", "8", str(d)]
+    n = values.count("")
+    yes = (9 * len(values) + 9) // 10 - sum(v != "" and int(v) <= 15 for v in values)
+    events = Counter()
+    for bits in product((0, 1), repeat=n):
+        for step in range(1, n + 1):
+            hits = sum(bits[:step])
+            if hits >= yes or hits + n - step < yes:
+                events[hits >= yes, step] += 1
+                break
+    hist[d] = events
+for a, b in combinations(days, 2):
+    c, = set(days) - {a, b}
+    elapsed = work = cases = 0
+    for (va, ta), ca in hist[a].items():
+        for (vb, tb), cb in hist[b].items():
+            for (vc, tc), cc in hist[c].items():
+                weight = ca * cb * cc
+                extra = tc if va != vb else 0
+                assert (va if va == vb else vc) == (va + vb + vc >= 2)
+                elapsed += weight * (max(ta, tb) + extra)
+                work += weight * (ta + tb + extra)
+                cases += weight
+    assert cases == 2**19
+    print(a, b, elapsed, work, cases, elapsed / cases, work / cases)
+    assert (elapsed, work) == {
+        (6, 21): (4186448, 5947728), (6, 26): (4291072, 6132480),
+        (21, 26): (2960192, 4475712),
+    }[a, b]
+```
