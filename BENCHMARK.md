@@ -85947,3 +85947,71 @@ print(len(wire([before[k] for k in sorted(before)])), len(wire([prior[k] for k i
 assert (len(edge_packet), len(chain_packet)) == (4565, 39025)
 assert (len(removed), len(changed), len(gone), len(updates)) == (1, 16, 9, 71)
 ```
+
+#### How many npm package workers need to send any changed dependency chains?
+
+Dispatch a separate update job for each of the 209 bundled installation paths. Each coordinator-side assignment already identifies its requester and holds that requester's complete old two-hop reports. The worker can reply with complete current reports, removed and replaced reports, or changes to the direct lookup rows used by those reports. If the report map is identical, it can send `["same"]` plus LF (9 bytes). Each reply carries its format tag.
+
+On npm 11.0.0 to 11.1.0, 131 installations had no two-hop chains in either version, 59 retained identical nonempty reports, and 19 changed. For **all 19 changed installations**, the smallest of the three measured bodies updated the shared lookup rows. The coordinator can derive its old lookup table from the old reports and join the restored rows locally. For example, the tagged update for `@npmcli/arborist` is 1,489 bytes.
+
+| One reply per installation | Total UTF-8 body bytes across 209 replies |
+| --- | ---: |
+| Send the complete current reports | 421,913 |
+| Always send a chain patch | 42,546 |
+| Always send a lookup-row patch | 15,939 |
+| Send an unchanged acknowledgment or the smallest applicable format | 14,609 |
+
+Every candidate body is serialized, decoded, and checked against the fresh report map. These totals include acknowledgments and their final LFs. They exclude requests and dispatch envelopes. The preceding 4,565-byte update uses one shared table across all jobs; here a lookup used by more than one requester can appear in several independently usable replies.
+
+Continue the preceding replay with:
+
+```python
+def scoped_edges(chains):
+    return {(hop["requester"], hop["dependency"]): hop for pair in chains.values() for hop in pair}
+
+totals = Counter()
+winners = Counter()
+changed_examples = {}
+for requester in sorted(manifests.keys() - {"package/package.json"}):
+    prev = {k: v for k, v in prior.items() if k[0] == requester}
+    curr = {k: v for k, v in fresh.items() if k[0] == requester}
+    edge_base, edge_new = scoped_edges(prev), scoped_edges(curr)
+    candidates = {
+        "edges": wire(["edges", *patch(edge_base, edge_new)]),
+        "chains": wire(["chains", *patch(prev, curr)]),
+        "full": wire(["full", [curr[k] for k in sorted(curr)]])}
+    if not prev and not curr:
+        totals["emptyJobs"] += 1
+    if prev == curr:
+        candidates["same"] = wire(["same"])
+    for mode, packet in candidates.items():
+        label, *fields = json.loads(packet)
+        if label == "same":
+            decoded = prev
+        elif label == "full":
+            decoded = {(a["requester"], a["dependency"], b["dependency"]): [a,b] for a,b in fields[0]}
+        else:
+            deletes, writes = fields
+            table = dict(edge_base if label == "edges" else prev)
+            for key in deletes:
+                del table[tuple(key)]
+            if label == "edges":
+                for hop in writes:
+                    table[hop["requester"], hop["dependency"]] = hop
+                decoded = {(requester, a, b): [first, second] for (p, a), first in table.items()
+                           for (q, b), second in table.items() if p == requester and first["manifest"] == q}
+            else:
+                for a,b in writes:
+                    table[a["requester"], a["dependency"], b["dependency"]] = [a,b]
+                decoded = table
+        assert decoded == curr
+        totals[mode] += len(packet)
+    winner = min(candidates, key=lambda k: len(candidates[k]))
+    assert sum(len(packet) == len(candidates[winner]) for packet in candidates.values()) == 1
+    winners[winner] += 1
+    totals["chosen"] += len(candidates[winner])
+    changed_examples.setdefault(winner, (requester,len(candidates[winner])))
+print(winners, totals, changed_examples)
+assert winners == {"same": 190, "edges": 19}
+assert totals["emptyJobs"] == 131 and totals["chosen"] == 14609
+```
