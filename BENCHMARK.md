@@ -89749,7 +89749,7 @@ def inventory(version, pin):
                 locations[key].append((name, i))
     return texts, locations
 
-old, _ = inventory("3.12.0", "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
+old, old_owners = inventory("3.12.0", "87eb7fa9ffec111a02d0a0515bd219a09735942e3d488e4f88d51f5befc895fa")
 new, owners = inventory("3.12.1", "a74f02f9dd8128ee595e9c04111552dc3ecbe00852953f39ee476ea96c332b8a")
 keys = list(new)
 mask = bytearray((len(keys) + 7) // 8)
@@ -89769,4 +89769,68 @@ assert len({coord for group in owners.values() for coord in group}) == sum(map(l
 print(len(keys), sum(map(len, owners.values())), len(misses), len(mask), baseline, setup, traffic, best, guaranteed)
 assert (len(keys), sum(map(len, owners.values())), len(misses), len(mask)) == (2320, 2333, 16, 290)
 assert (baseline, setup, traffic, best, guaranteed) == (532778, 74530, 87348, 65, 921)
+```
+
+#### Can a worker confirm previously reviewed examples a page at a time?
+
+A coordinator with the 3.12.1 Python manual can ask about groups before sending the individual SHA-256 digests. Assign each distinct example to the page of its first occurrence in the sorted page inventory. In that page's encounter order, split the examples into groups of up to a chosen width. The worker independently indexes the same grouping of its 3.12.0 inventory. A group is eligible for a hit only while the worker retains every constituent review. The caller keeps all target citation coordinates.
+
+The first exchange sends a hash of the ordered digest list for each group and receives a packed hit bitmap. The worker indexes singleton group hashes for every retained example as well. A singleton miss therefore goes straight to transfer; a larger missed group goes through one individual-digest exchange to identify reusable members. For every layout, the receiver recovered exactly the same set of reusable reviews as the individual-digest baseline.
+
+| Maximum examples per group | Group queries | Individual queries after warm misses | Total bytes, complete prior cache | Total bytes, empty cache |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 673 | 93 | 37,427 | 626,359 |
+| 8 | 406 | 125 | 29,877 | 618,231 |
+| 16 | 280 | 189 | 27,885 | 614,344 |
+| 32 | 219 | 229 | 27,211 | 612,481 |
+| Whole page | 190 | 362 | 30,552 | 611,549 |
+
+With all prior reviews available, width 32 uses the fewest bytes among these five layouts: **27,211 bytes**, including both query rounds, bitmaps and the 12,818 bytes of missing bodies. The flat lookup costs 87,348 bytes. Grouping an entire page saves 29 group queries relative to width 32 but triggers 133 more individual queries. If the worker is known to have an empty cache, sending all bodies directly costs only 532,778 bytes. These counts assume both parties know the grouping protocol and review scope; they exclude transport framing, worker indexing and the latency of the second exchange.
+
+Continue the preceding two-release inventory:
+
+```python
+def page_groups(locations, width):
+    pages = defaultdict(list)
+    for key, coords in locations.items():
+        pages[coords[0][0]].append(key)
+    return [values[i:i+width] for values in pages.values() for i in range(0, len(values), width)]
+
+def group_id(group):
+    return sha256(b"example-group-v1\0" + b"".join(group)).digest()
+
+def bitmap_query(ids, index):
+    mask = bytearray((len(ids) + 7) // 8)
+    for i, key in enumerate(ids):
+        if key in index:
+            mask[i // 8] |= 1 << (i % 8)
+    return [bool(mask[i // 8] & (1 << (i % 8))) for i in range(len(ids))], 32 * len(ids) + len(mask)
+
+def discover_groups(width, available):
+    index = {group_id([k]) for k in available}
+    for group in page_groups(old_owners, width):
+        if all(k in available for k in group):
+            index.add(group_id(group))
+    groups = page_groups(owners, width)
+    hits, first_bytes = bitmap_query([group_id(g) for g in groups], index)
+    known, absent, pending = set(), set(), []
+    for g, hit in zip(groups, hits, strict=True):
+        if hit:
+            known.update(g)
+        elif len(g) == 1:
+            absent.update(g)
+        else:
+            pending.extend(g)
+    hits, second_bytes = bitmap_query(pending, available)
+    for k, hit in zip(pending, hits, strict=True):
+        (known if hit else absent).add(k)
+    assert known == set(new).intersection(available) and absent == set(new).difference(available)
+    return len(groups), len(pending), first_bytes + second_bytes + sum(len(new[k]) for k in absent)
+
+for width in (4, 8, 16, 32, len(new)):
+    warm = discover_groups(width, old)
+    cold = discover_groups(width, {})
+    print(width, warm, cold)
+assert discover_groups(32, old) == (219, 229, 27211)
+assert discover_groups(32, {}) == (219, 2262, 612481)
 ```
