@@ -9,6 +9,33 @@ coverage_directives = survey["coverage_directives"]
 
 
 class CoverageLinesTest(unittest.TestCase):
+    def test_compare_noqa_locations_preserves_duplicates(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from zipfile import ZipFile
+
+        compare = survey["compare_noqa_locations"]
+        with TemporaryDirectory() as directory:
+            wheels = {}
+            for version, text in {"old": "f() # noqa\nf() # noqa\n",
+                                  "moved": "\nf() # noqa\nf() # noqa\n",
+                                  "fewer": "f() # noqa\n",
+                                  "empty": "s = '# noqa'\n"}.items():
+                wheels[version] = Path(directory) / (version + ".whl")
+                with ZipFile(wheels[version], "w") as archive:
+                    archive.writestr("m.py", text)
+            with patch.dict(compare.__globals__, pinned_wheel=lambda _, v: wheels[v]):
+                def report(a, b, path="m.py"):
+                    return compare(directory, a, b, path)
+                moved = report("old", "moved")
+                self.assertEqual(moved["status"], "coordinates-only")
+                self.assertEqual(moved["changes"], [{"sourcePrefix": "f()", "comment": "# noqa",
+                                                     "beforeLines": [1, 2], "afterLines": [2, 3]}])
+                self.assertEqual(report("old", "fewer")["status"], "inventory-changed")
+                self.assertEqual(report("empty", "empty")["changes"], [])
+                self.assertEqual(report("old", "old")["status"], "unchanged")
+                self.assertIsNone(report("old", "empty", "missing.py")["changes"])
+
     def test_match_source_line_distinguishes_empty_neighbor_from_eof(self):
         from unittest.mock import patch
 

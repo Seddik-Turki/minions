@@ -62933,6 +62933,8 @@ Across 3,448 changed same-path Python files in 26 adjacent pip upgrades, compari
 
 For example, between pip 20.0 and 20.1, the marked import of `pip._internal.utils.inject_securetransport` in `pip/_internal/__init__.py` moved from line 2 to line 1 with its bare `# noqa` intact. Comparing multisets preserves duplicate counts but cannot identify which occurrence moved, or whether the surrounding scope changed. Reopen the current source before reusing an occurrence-specific finding.
 
+Run `python bench/survey-pip-vendoring.py WHEEL_DIRECTORY --compare-noqa-locations 20.0 20.1 pip/_internal/__init__.py` to retrieve the changed line lists. For repeated identical markers the output groups all earlier and current lines under the same text. A missing member yields a separate status.
+
 Run from the repository root with the pinned wheel directory as the first argument.
 
 ```python

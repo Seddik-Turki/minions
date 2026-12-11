@@ -461,20 +461,60 @@ def type_ignore_directives(source, member):
     return [{"line": item.lineno, "tag": item.tag, "source": lines[item.lineno - 1]} for item in ignores]
 
 
-def comment_directives(source, pattern, *, standalone=False):
+def comment_tokens(source, pattern, *, standalone=False):
     physical_lines = BytesIO(source.replace(b"\r\n", b"\n").replace(b"\r", b"\n"))
+    for token in tokenize(physical_lines.readline):
+        if token.type == COMMENT and pattern.search(token.string):
+            if not standalone or not token.line[:token.start[1]].strip():
+                yield token
+
+
+def comment_directives(source, pattern, *, standalone=False):
     return [{"line": token.start[0], "source": token.line.removesuffix("\n")}
-            for token in tokenize(physical_lines.readline)
-            if token.type == COMMENT and pattern.search(token.string)
-            and (not standalone or not token.line[:token.start[1]].strip())]
+            for token in comment_tokens(source, pattern, standalone=standalone)]
 
 
 def coverage_directives(source, member):
     return comment_directives(source, re.compile(r"\bpragma:\s*no\s+cover\b", re.I))
 
 
+NOQA = re.compile(r"^#\s*noqa\b", re.I)
+
+
 def noqa_directives(source, member):
-    return comment_directives(source, re.compile(r"^#\s*noqa\b", re.I))
+    return comment_directives(source, NOQA)
+
+
+def noqa_locations(source, member):
+    groups = {}
+    for token in comment_tokens(source, NOQA):
+        key = token.line[:token.start[1]].strip(), token.string.strip()
+        groups.setdefault(key, []).append(token.start[0])
+    return groups
+
+
+def compare_noqa_locations(directory, before, after, member):
+    releases = [directive_rows(directory, version, member, noqa_locations)
+                for version in (before, after)]
+    result = {"path": member, "releases": [{"version": r["version"], "present": r["present"]}
+                                           for r in releases]}
+    if not all(r["present"] for r in releases):
+        return {**result, "status": "missing-member", "changes": None}
+    old, new = (r["directives"] for r in releases)
+    changes = []
+    status = "unchanged"
+    for code, comment in sorted(old.keys() | new.keys()):
+        left = old.get((code, comment), [])
+        right = new.get((code, comment), [])
+        if left == right:
+            continue
+        if len(left) != len(right):
+            status = "inventory-changed"
+        elif status == "unchanged":
+            status = "coordinates-only"
+        changes.append({"sourcePrefix": code, "comment": comment,
+                        "beforeLines": left, "afterLines": right})
+    return {**result, "status": status, "changes": changes}
 
 
 def file_noqa_directives(source, member):
@@ -2786,6 +2826,8 @@ if __name__ == "__main__":
     comparisons.add_argument("--compare-module-imports", metavar="NAME", help="compare two literal searches with direct imports of an exact module")
     comparisons.add_argument("--scoped-coverage-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="include named class and function AST spans containing each marked line")
+    comparisons.add_argument("--compare-noqa-locations", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
+                             help="compare suppression text, occurrence counts and citation lines")
     comparisons.add_argument("--file-noqa-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
                              help="quote standalone Flake8 and Ruff file-wide noqa comments in two pinned wheels")
     comparisons.add_argument("--noqa-lines", nargs=3, metavar=("BEFORE", "AFTER", "MEMBER"),
@@ -3094,6 +3136,14 @@ if __name__ == "__main__":
             versions = args.python_declarations or args.python_requirements
             result = [python_declarations(args.directory, version) for version in versions]
         except (ValueError, OSError, BadZipFile, KeyError) as error:
+            parser.error(str(error))
+    elif args.compare_noqa_locations:
+        before, after, member = args.compare_noqa_locations
+        if not member.endswith(".py"):
+            parser.error("expected a .py archive member")
+        try:
+            result = compare_noqa_locations(args.directory, before, after, member)
+        except (ValueError, SyntaxError, TokenError) as error:
             parser.error(str(error))
     elif (args.type_ignore_lines or args.coverage_lines or args.scoped_coverage_lines or
           args.noqa_lines or args.file_noqa_lines):
