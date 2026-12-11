@@ -99246,17 +99246,21 @@ def unpack(payload):
 cap = 4096
 totals = Counter()
 oversized = []
+packet_sizes = {}
 for pid, paper in papers.items():
     whole = export(pid, paper)
     rows = unpack(whole)
     if not rows:
         continue
+    sizes = {}
+    packet_sizes[pid] = sizes
     best = {0: (0, 0)}
     for end in range(1, len(rows) + 1):
         for start in range(end):
             ids = [row[0] for row in rows[start:end]]
             payload = export(pid, paper, ids)
             assert unpack(payload) == rows[start:end]
+            sizes[start, end] = len(payload)
             if len(payload) > cap:
                 if start + 1 == end:
                     oversized.append((len(payload), pid, ids[0]))
@@ -99280,4 +99284,58 @@ assert totals == dict(whole_fit=355, split_papers=27, split_questions=120, packe
                       unsplit_bytes=140405, split_bytes=144384, blocked_papers=2)
 assert sorted(oversized) == [(4456, "1704.06851", "b78bb6fe817c2d4bc69236df998f546e94c3ee21"),
                              (4555, "1907.10676", "cbb3c1c1e6e1818b6480f929f1c299eaa5ffd07a")]
+```
+### Does filling the first review packet leave more work for the next one?
+
+At 4,096 bytes, the longest-fitting prefix rule used the minimum 56 packets for the 27 papers that needed splitting and could be completed. Its packets contained **148,598 bytes**. Planning the boundaries together sent the same assignments in **144,384 bytes**, saving 4,214 bytes at the same dispatch count.
+
+For paper `2003.07459`, filling the first packet gave lengths of 4,038 and 3,194 bytes. Ending it earlier gave 2,739 and 3,293 bytes. Both layouts fit. The earlier boundary saved 1,200 bytes across the two assignments because each packet encodes its question and passage rows together.
+
+As a sensitivity check, enumerate the distinct contiguous-group sizes for each paper between its largest individual question and the size of its full assignment (upper endpoint excluded). Those are the capacities where another group can first fit. Across 1,052 paper-capacity pairs, longest-prefix used the minimum number of packets in every case. At 159 of those capacities a different boundary choice sent fewer bytes at the same packet count. Each capacity counts once per paper; the counts describe tested boundaries rather than a distribution of worker limits.
+
+Continue with `packet_sizes` from the preceding replay. Enumerating every placement of a fixed number of cuts gives an independent check on the earlier minimum.
+
+```python
+from itertools import combinations
+
+def compare_splits(sizes, limit):
+    n = max(end for _, end in sizes)
+    start = 0
+    greedy = []
+    while start < n:
+        end = max(i for i in range(start + 1, n + 1) if sizes[start, i] <= limit)
+        greedy.append(sizes[start, end])
+        start = end
+    for parts in range(1, n + 1):
+        feasible = []
+        for cuts in combinations(range(1, n), parts - 1):
+            bounds = (0, *cuts, n)
+            lengths = [sizes[a, b] for a, b in zip(bounds, bounds[1:])]
+            if max(lengths) <= limit:
+                feasible.append((sum(lengths), lengths))
+        if feasible:
+            return greedy, min(feasible)[1]
+
+summary = Counter()
+examples = []
+for pid, sizes in packet_sizes.items():
+    n = max(end for _, end in sizes)
+    minimum = max(sizes[i, i+1] for i in range(n))
+    caps = {v for v in sizes.values() if minimum <= v < sizes[0,n]}
+    for limit in caps | {4096}:
+        if limit < minimum:
+            continue
+        greedy, optimal = compare_splits(sizes, limit)
+        if limit in caps:
+            summary.update(breakpoints=1, more_packets=int(len(greedy) > len(optimal)),
+                           more_bytes=int(len(greedy) == len(optimal) and sum(greedy) > sum(optimal)))
+        if limit == 4096 and sizes[0,n] > limit:
+            summary.update(split=1, greedy_bytes=sum(greedy), optimal_bytes=sum(optimal),
+                           greedy_packets=len(greedy), optimal_packets=len(optimal))
+            if sum(greedy) > sum(optimal):
+                examples.append((sum(greedy)-sum(optimal), pid, greedy, optimal))
+print(summary, sorted(examples, reverse=True)[:1])
+assert summary == dict(breakpoints=1052, more_packets=0, more_bytes=159, split=27,
+                       greedy_bytes=148598, optimal_bytes=144384, greedy_packets=56, optimal_packets=56)
+assert max(examples) == (1200, "2003.07459", [4038, 3194], [2739, 3293])
 ```
