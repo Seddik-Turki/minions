@@ -85105,3 +85105,63 @@ assert past_only(releases, 1) == (43, 225844, 74942)
 assert past_only(sources, 2) == (3917, 52577120, 10152142)
 assert past_only(sources, 10) == (3911, 52563186, 26951457)
 ```
+
+#### What does the release worker actually send with a 2 KiB notice reply cap?
+
+The retention plan budgets raw notice bodies. For the same 27 pip wheels, assume the coordinator has the release inventories and full reply sizes. For each requested digest it uses one compact `--read-notice` reply when that fits. Otherwise it requests `--notice-offset 0` with `--max-reply-bytes 2048`, then resumes at each returned `end` offset. Each chunk carries the wheel, paths, digest, and offsets. Every size below includes the final LF on each compact reply.
+
+| Releases retained | Body fetches | Raw body bytes | Full reply bytes without cap | Bodies requiring chunks | Replies at 2 KiB | Reply bytes at 2 KiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 140 | 491,933 | 537,437 | 34 | 342 | 584,314 |
+| 1 | 43 | 225,844 | 246,745 | 18 | 149 | 270,246 |
+
+For the one-release cache, planning for 43 replies would leave the coordinator 106 replies short. The largest full reply is 15,049 bytes. The cap adds 23,501 serialized bytes while allowing the worker to deliver every body within the per-message limit. This accounting covers worker reply bodies only. Coordinator requests, inventory delivery, and host protocol framing require separate budgets.
+
+Set `PIP_WHEEL_DIR` to the wheel corpus directory and run from the repository root:
+
+```python
+import hashlib, json, os, runpy
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+root = Path(os.environ["PIP_WHEEL_DIR"])
+wheels = [root / name for name in survey["PUBLISHED"]]
+assert all(hashlib.sha256(w.read_bytes()).hexdigest() == survey["PUBLISHED"][w.name] for w in wheels)
+for width in (0, 1):
+    plan = survey["plan_notice_retention"](wheels, width)
+    all_paths = survey["compare_license_files"](wheels)
+    wire = largest = capped_bytes = replies = split = 0
+    cap = 2048
+    for wheel, row, inventory in zip(wheels, plan["releases"], all_paths, strict=True):
+        with ZipFile(wheel) as archive:
+            for digest in row["fetchDigests"]:
+                paths = sorted(m["path"] for m in inventory["members"] if m["sha256"] == digest)
+                body = archive.read(paths[0])
+                reply = {"wheel": wheel.name, "sha256": digest, "paths": paths, "text": body.decode()}
+                encoded = (json.dumps(reply, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+                reported = survey["compact_json_line"](survey["read_notice_body"](wheel, digest))
+                assert encoded == reported
+                wire += len(encoded)
+                largest = max(largest, len(encoded))
+                if len(encoded) <= cap:
+                    capped_bytes += len(encoded)
+                    replies += 1
+                    continue
+                split += 1
+                offset = 0
+                chunks = []
+                while offset < len(reply["text"]):
+                    packet = survey["notice_chunk_body"](reply, offset, cap)
+                    part = json.loads(packet)
+                    assert len(packet) <= cap and part["start"] == offset < part["end"]
+                    assert part["end"] == offset + len(part["text"]) and part["total"] == len(reply["text"])
+                    chunks.append(part["text"])
+                    offset = part["end"]
+                    capped_bytes += len(packet)
+                    replies += 1
+                assert hashlib.sha256("".join(chunks).encode()).hexdigest() == digest
+    print(width, plan["fetches"], plan["fetchBytes"], wire, largest, split, replies, capped_bytes)
+    expected = (537437, 34, 342, 584314) if width == 0 else (246745, 18, 149, 270246)
+    assert (wire, split, replies, capped_bytes) == expected and largest == 15049
+```
