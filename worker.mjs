@@ -1330,7 +1330,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     const r=remaining.sort(compareRemaining).shift();
     if(Date.now()>budgetEnd-5000) {
       for(const route of [r,...remaining.splice(0)]) {
-        const skipped={route:route.profile,model:route.model,error:'time_budget'};
+        const skipped={platform:route.platform,route:route.profile,model:route.model,error:'time_budget'};
         attemptRouteIds.set(skipped,route.id);attempts.push(skipped);onAttempt?.(skipped);
       }
       break;
@@ -1339,20 +1339,20 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     // A capability note recorded since selection (e.g. vision unsupported) applies before any input is sent.
     const missingCapabilities=[...required].filter(c=>!currentRoute.effectiveCapabilities.includes(c));
     if(missingCapabilities.length) {
-      const skipped={route:r.profile,model:r.model,error:'capability_mismatch',missingCapabilities};
+      const skipped={platform:r.platform,route:r.profile,model:r.model,error:'capability_mismatch',missingCapabilities};
       attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
       continue;
     }
     if(currentRoute.blockedUntilReset) {
       // No retry time: this skip blocks retry_after_reset like a hard error, and says how to lift it.
-      const skipped={route:r.profile,model:r.model,error:'blocked_until_reset',reason:'paid_usage_reported',
+      const skipped={platform:r.platform,route:r.profile,model:r.model,error:'blocked_until_reset',reason:'paid_usage_reported',
         blockedSince:currentRoute.blockedUntilReset.since,remediation:'free-sidekick reset '+r.id};
       attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
       continue;
     }
     const until=currentRoute.cooldownUntil;
     if(until>Date.now()){
-      const skipped={route:r.profile,model:r.model,error:'cooldown',until,...(currentRoute.cooldownBasis?{cooldownBasis:currentRoute.cooldownBasis}:{})};
+      const skipped={platform:r.platform,route:r.profile,model:r.model,error:'cooldown',until,...(currentRoute.cooldownBasis?{cooldownBasis:currentRoute.cooldownBasis}:{})};
       attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
       continue;
     }
@@ -1366,7 +1366,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
       catch(e) {
         signal?.throwIfAborted();
         withdrawLocalRoute(r,e.message);
-        const skipped={route:r.profile,model:r.model,error:e.message,reason:'tool_probe_failed'};
+        const skipped={platform:r.platform,route:r.profile,model:r.model,error:e.message,reason:'tool_probe_failed'};
         attemptRouteIds.set(skipped,r.id);attempts.push(skipped);onAttempt?.(skipped);
         continue;
       }

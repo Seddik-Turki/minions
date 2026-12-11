@@ -670,21 +670,32 @@ test('CI triage requires a source-backed finding and prints the served model',as
   assert.equal(local.status,1); assert.equal(local.stdout,''); assert.match(local.stderr,/local/i);
 });
 
+async function workspaceCheckFixture(dir) {
+  const stub=path.join(dir,'stub.mjs');
+  await writeFile(stub,`let failedModel;
+globalThis.fetch=async (url,options)=>{
+    if (String(url).endsWith('/models')) return Response.json({data:[{id:'fixture'}]});
+    if (!String(url).endsWith('/chat/completions')) throw Error('offline');
+    const body=JSON.parse(options.body);
+    if(body.tools?.some(tool=>tool.function.name==='record_marker')){
+      failedModel ??= String(url);
+      const value=/value "([^"]+)"/.exec(body.messages.at(-1).content)[1];
+      const message=String(url)===failedModel ? {role:'assistant',content:'No tool support.'}
+        : {role:'assistant',tool_calls:[{id:'p',type:'function',function:{name:'record_marker',arguments:JSON.stringify({value})}}]};
+      return Response.json({model:body.model,choices:[{message}]});
+    }
+    const file=JSON.stringify(body.messages).match(/minions-session-[a-f0-9-]+\\.txt/)?.[0];
+    const read=body.messages.find(message=>message.role==='tool');
+    const marker=read?.content.match(/2: ([a-f0-9-]{36})/)?.[1];
+    const message=read ? {role:'assistant',content:file+':2 '+marker}
+      : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
+    return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}],usage:{prompt_tokens:1,completion_tokens:1}});
+  };`);
+  return {NODE_OPTIONS:'--import='+pathToFileURL(stub).href};
+}
+
 test('verify_workspace checks the active root and a fresh tool-backed read', async t => {
-  const {workspace,child}=await serveInTempWorkspace(t,'minions-workspace-check-',async dir=>{
-    const stub=path.join(dir,'stub.mjs');
-    await writeFile(stub,`globalThis.fetch=async (url,options)=>{
-      if (!String(url).endsWith('/chat/completions')) throw Error('offline');
-      const body=JSON.parse(options.body);
-      const file=JSON.stringify(body.messages).match(/minions-session-[a-f0-9-]+\\.txt/)?.[0];
-      const read=body.messages.find(message=>message.role==='tool');
-      const marker=read?.content.match(/2: ([a-f0-9-]{36})/)?.[1];
-      const message=read ? {role:'assistant',content:file+':2 '+marker}
-        : {role:'assistant',tool_calls:[{id:'r',type:'function',function:{name:'read_file',arguments:JSON.stringify({file})}}]};
-      return Response.json({model:body.model,choices:[{message,finish_reason:read?'stop':'tool_calls'}],usage:{prompt_tokens:1,completion_tokens:1}});
-    };`);
-    return {NODE_OPTIONS:'--import='+pathToFileURL(stub).href};
-  });
+  const {workspace,child}=await serveInTempWorkspace(t,'minions-workspace-check-',workspaceCheckFixture);
   const check=async(id,args)=>{
     const reply=await rpc(child,{jsonrpc:'2.0',id,method:'tools/call',params:{name:'verify_workspace',arguments:args}});
     assert.ok(!reply.result.isError,reply.result.content[0].text);
@@ -709,6 +720,26 @@ test('verify_workspace checks the active root and a fresh tool-backed read', asy
   assert.notEqual(first.file,second.file);
   assert.equal((await check(4,{workspace,local:true})).sessionDelegation,'unverified');
   assert.deepEqual((await readdir(workspace)).filter(name=>name.startsWith('minions-session-')),[]);
+});
+
+test('verify_workspace accepts a skipped local probe followed by a verified local read',async t=>{
+  const {workspace,child}=await serveInTempWorkspace(t,'minions-check-local-skip-',async dir=>({
+    ...await workspaceCheckFixture(dir),SIDEKICK_LMSTUDIO_MODEL:'fixture',SIDEKICK_LLAMACPP_MODEL:'fixture'
+  }));
+  const call=async(id,name,args)=>{
+    const reply=await rpc(child,{jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}});
+    assert.ok(!reply.result.isError,reply.result.content[0].text);
+    return JSON.parse(reply.result.content[0].text);
+  };
+  const verified=await call(1,'verify_workspace',{workspace,local:true});
+  assert.equal(verified.sessionDelegation,'verified',JSON.stringify(verified));
+  const full=await call(2,'wait',{delegationId:verified.delegationId,compact:false});
+  assert.equal(full.attempts.length,2);
+  assert.equal(full.attempts[0].reason,'tool_probe_failed');
+  assert.deepEqual(full.attempts.map(attempt=>attempt.platform).sort(),['llamacpp','lmstudio']);
+  const exact=await call(3,'verify_workspace',{workspace,runtime:verified.served.provider});
+  assert.equal(exact.sessionDelegation,'verified');
+  assert.deepEqual(exact.served,verified.served);
 });
 
 test('verify_workspace shares worker capacity and cleans the challenge after admission failure',async t=>{
