@@ -85008,3 +85008,56 @@ assert max(loads) == 63211 and loads.index(max(loads)) == 22
 assert replay(63211, False) == (114, 450946)
 assert replay(63211, True) == (60, 306563)
 ```
+
+#### How many future release inventories does a worker need to keep the right bodies?
+
+For a worker processing releases in order, try this retention rule: keep a body only if its digest appears in one of the next *h* inventories. Fetch on demand, stream single-use bodies, and discard expired bodies before adding new ones. On the same 27 pinned pip wheels, one next-release inventory suffices for every notice. All 97 repeat notice reads occur in consecutive releases. Python sources in the same wheels behave differently. A body can disappear for nine sampled releases and then return.
+
+| Bodies reviewed | Future releases visible | Fetches | Raw bytes fetched | Peak bytes retained |
+| --- | ---: | ---: | ---: | ---: |
+| Notices | 0 | 140 | 491,933 | 0 |
+| Notices | 1 | 43 | 225,844 | 63,211 |
+| Python sources | 0 | 11,272 | 133,180,889 | 0 |
+| Python sources | 1 | 4,114 | 55,457,066 | 5,287,167 |
+| Python sources | 2 | 3,917 | 52,577,120 | 5,287,167 |
+| Python sources | 9 | 3,912 | 52,563,627 | 5,291,709 |
+| Python sources | 10 | 3,911 | 52,563,186 | 5,292,150 |
+
+Seeing two releases ahead leaves just six repeat source fetches totaling 13,934 bytes. Looking ten ahead removes all six. Nine misses the return of a 441-byte body with digest `9070e590afdb7ae1d778c3dce63b5adb0825f2074a7945ade5fda74c356bbedf`. The horizons are specific to this retention rule and these sampled releases. A worker can also keep bodies speculatively. Each release requests each distinct digest once across all matching paths. Counts cover content reads, with inventory acquisition and path-specific review outside the measurement.
+
+Run after the first notice-cache replay above:
+
+```python
+def lookahead(inventories, horizon):
+    held = {}
+    fetches = transferred = peak = 0
+    for i, current in enumerate(inventories):
+        future = {key for row in inventories[i+1:i+1+horizon] for key in row}
+        missing = current.keys() - held.keys()
+        fetches += len(missing)
+        transferred += sum(current[key] for key in missing)
+        held = {key: size for key, size in held.items() if key in future}
+        held.update((key, current[key]) for key in missing if key in future)
+        peak = max(peak, sum(held.values()))
+    return fetches, transferred, peak
+
+from zipfile import ZipFile
+sources = []
+for name in sorted(s["PUBLISHED"], key=lambda n: tuple(map(int, n.split("-")[1].split(".")))):
+    with ZipFile(root / name) as archive:
+        row = {}
+        for entry in archive.infolist():
+            if entry.filename.startswith("pip/") and entry.filename.endswith(".py"):
+                body = archive.read(entry)
+                row[hashlib.sha256(body).hexdigest()] = len(body)
+        sources.append(row)
+
+for inventories in (releases, sources):
+    totals = [lookahead(inventories, h) for h in range(len(inventories))]
+    first = totals.index(totals[-1])
+    print(first, [(h, totals[h]) for h in sorted({0, 1, 2, first, 26})])
+assert lookahead(releases, 1) == (43, 225844, 63211)
+assert lookahead(sources, 2) == (3917, 52577120, 5287167)
+assert lookahead(sources, 9) == (3912, 52563627, 5291709)
+assert lookahead(sources, 10) == lookahead(sources, 26) == (3911, 52563186, 5292150)
+```
