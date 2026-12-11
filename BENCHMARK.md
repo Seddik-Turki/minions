@@ -93118,3 +93118,36 @@ for worker in study["workers"]:
 assert [sum(a[k] == v for k,v in truth.items()) for a in answers] == [2,3]
 assert {k for k in truth if answers[0][k] == answers[1][k]} == {"Q350","Q351","Q13","Q23"}
 ```
+
+#### Can a chart worker recover the operands behind a disputed answer?
+
+Send only charts 1366 and 1392 from the preceding trial to each route in a fresh delegation. Ask for the countries in display order and the printed values for the requested series. Both workers reproduced all eight row labels and all 13 numbers. In particular, Australia's green bar reads 71 and its blue bar reads 29. The preceding direct replies had given 71 and 25 for the missing entry in the blue sequence. Keeping each value with its series and country let the coordinator resolve that disagreement.
+
+Gemini Flash Lite used 2,314 input and 123 output tokens. Groq Qwen 3.8 27B used 3,243 input and 117 output tokens. Each completed in one request. These are additional calls on two selected charts after a known disagreement. The trial measures operand recovery and does not establish token savings or a general accuracy improvement. [Exact assignment, visually verified rows and worker replies](bench/receipts/chartqa-operand-recovery.json)
+
+Replay offline from the package root. The mean and ratio are computed from the verified inputs. For the sequence question, the host selects the series whose four known positions all match the question.
+
+```python
+from fractions import Fraction
+from pathlib import Path
+import json, re
+
+root = Path("bench/receipts")
+study = json.loads((root/"chartqa-operand-recovery.json").read_text("utf-8"))
+parent = json.loads((root/study["parentReceipt"]).read_text("utf-8"))
+assert study["attachments"] == [image["filename"] for image in parent["images"][1:]]
+for worker in study["workers"]:
+    text = worker["answer"].strip()
+    wrapped = re.fullmatch(r"```json\s*([\s\S]*?)\s*```", text)
+    rows = json.loads(wrapped[1] if wrapped else text)
+    assert rows == study["verifiedFromImages"]
+    influence = dict(rows["influence"])
+    green, blue = zip(*(r[1:] for r in rows["tweets"]))
+    assert influence["China"] == 17
+    assert round(Fraction(sum(influence.values()), len(influence)), 1) == Fraction(217,10)
+    pattern = (24,None,32,33,42)
+    series, = [s for s in (green,blue) if all(q is None or q == v for q,v in zip(pattern,s,strict=True))]
+    assert series[pattern.index(None)] == 29
+    assert Fraction(min(green),min(blue)) == Fraction(29,12)
+    print(worker["served"]["model"], "13 verified values")
+```

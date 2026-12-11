@@ -1,0 +1,126 @@
+{
+  "parentReceipt": "chartqa-second-blind-pair.json",
+  "attachments": [
+    "1366.png",
+    "1392.png"
+  ],
+  "task": "Transcribe the printed bar values in the two attached charts as one JSON object. For the first chart use the key \"influence\" with rows [country,greenValue] in top-to-bottom display order. For the second chart use \"tweets\" with rows [country,greenValue,blueValue] in top-to-bottom display order. Copy the displayed country labels verbatim. Use JSON numbers for percentages, without percent signs. Return only the transcription.",
+  "verifiedFromImages": {
+    "influence": [
+      [
+        "U.S.",
+        29
+      ],
+      [
+        "EU",
+        19
+      ],
+      [
+        "China",
+        17
+      ]
+    ],
+    "tweets": [
+      [
+        "New Zealand",
+        76,
+        24
+      ],
+      [
+        "Australia",
+        71,
+        29
+      ],
+      [
+        "Canada",
+        68,
+        32
+      ],
+      [
+        "UK",
+        67,
+        33
+      ],
+      [
+        "U.S.",
+        58,
+        42
+      ]
+    ]
+  },
+  "workers": [
+    {
+      "delegationId": "1be65c4d-a473-4573-b7d6-04bd834be807",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "switched": false,
+      "answer": "```json\n{\n  \"influence\": [\n    [\"U.S.\", 29],\n    [\"EU\", 19],\n    [\"China\", 17]\n  ],\n  \"tweets\": [\n    [\"New Zealand\", 76, 24],\n    [\"Australia\", 71, 29],\n    [\"Canada\", 68, 32],\n    [\"UK\", 67, 33],\n    [\"U.S.\", 58, 42]\n  ]\n}\n```",
+      "attempts": [
+        {
+          "delegationId": "1be65c4d-a473-4573-b7d6-04bd834be807",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "image",
+          "platform": "gemini",
+          "route": "sidekick-gemini-lite",
+          "model": "gemini-3.5-flash-lite",
+          "requests": 1,
+          "inputTokens": 2314,
+          "outputTokens": 123,
+          "usageComplete": true,
+          "tools": [],
+          "httpAttempts": 1,
+          "elapsedMs": 2029
+        }
+      ],
+      "turn": 1
+    },
+    {
+      "delegationId": "740421ec-20f8-4d1a-8067-c1f8453d921a",
+      "name": "sidekick",
+      "status": "completed",
+      "served": {
+        "provider": "groq",
+        "model": "qwen/qwen3.8-27b"
+      },
+      "switched": false,
+      "answer": "{\n  \"influence\": [\n    [\"U.S.\", 29],\n    [\"EU\", 19],\n    [\"China\", 17]\n  ],\n  \"tweets\": [\n    [\"New Zealand\", 76, 24],\n    [\"Australia\", 71, 29],\n    [\"Canada\", 68, 32],\n    [\"UK\", 67, 33],\n    [\"U.S.\", 58, 42]\n  ]\n}",
+      "attempts": [
+        {
+          "delegationId": "740421ec-20f8-4d1a-8067-c1f8453d921a",
+          "turn": 1,
+          "name": "sidekick",
+          "taskKind": "image",
+          "platform": "groq",
+          "route": "groq-vision",
+          "model": "qwen/qwen3.8-27b",
+          "requests": 1,
+          "inputTokens": 3243,
+          "outputTokens": 117,
+          "usageComplete": true,
+          "tools": [],
+          "httpAttempts": 1,
+          "rateLimits": {
+            "observedAt": "2026-12-11T06:59:07.001Z",
+            "requestsPerDay": {
+              "limit": 1000,
+              "remaining": 997,
+              "resetAt": "2026-12-11T07:03:26.201Z"
+            },
+            "tokensPerMinute": {
+              "limit": 8000,
+              "remaining": 3620,
+              "resetAt": "2026-12-11T06:59:39.851Z"
+            }
+          },
+          "elapsedMs": 1942
+        }
+      ],
+      "turn": 1
+    }
+  ]
+}

@@ -491,6 +491,7 @@
     "bench/receipts/chartqa-three-image-reply.json",
     "bench/receipts/chartqa-blind-route-pair.json",
     "bench/receipts/chartqa-second-blind-pair.json",
+    "bench/receipts/chartqa-operand-recovery.json",
     "bench/receipts/chartqa-paired-legend.json",
     "bench/receipts/chartqa-cell-lookup.json",
     "bench/receipts/chartqa-encoding-pair.json",
