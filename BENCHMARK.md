@@ -92222,6 +92222,8 @@ for mode, wanted in expected.items():
 
 #### Does the daily free-provider catalog show a fallback for a large chart request?
 
+Run `python bench/check-provider-capacity.py CATALOG.json --input-modality image --prompt-tokens 32768 --completion-tokens 4096` on a saved catalog. Add `--offline Nvidia` to exclude that upstream, or repeat the option to simulate multiple outages. The output lists providers per model. The `possible` list includes the `documented` providers and providers whose published limits leave room for the task but lack one or more limits. Empty lists expose models with no remaining candidate. This check reads the snapshot offline.
+
 For the December 11 snapshot on master at `82d605fa`, filter OpenRouter listings to models advertising image input. Check three separate token limits for each provider endpoint: total context, maximum prompt and maximum completion. A possible fit passes all disclosed limits. A fully documented fit also publishes all three limits. Then remove each exact provider label in turn and count the minimum number of distinct surviving model IDs. The unit changes from endpoint pairs before the outage to model IDs after it.
 
 | Prompt / completion budget | Fully documented pairs | Possible pairs including unknowns | Minimum fully documented models after one provider loss | Minimum possible models after one provider loss |

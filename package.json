@@ -177,6 +177,7 @@
     "bench/survey-npm-license-inventory.py",
     "bench/survey-pytest-xfail.py",
     "bench/survey-tzdata.py",
+    "bench/check-provider-capacity.py",
     "bench/survey-duration-fields.py",
     "bench/survey-currency-display.py",
     "bench/survey-emoji-truncation.mjs",

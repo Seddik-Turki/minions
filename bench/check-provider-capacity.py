@@ -1,0 +1,60 @@
+"""List upstreams that can serve one task according to a saved Minions catalog."""
+import argparse
+import json
+from pathlib import Path
+
+
+def check(catalog, modality, prompt, completion, offline):
+    if min(prompt, completion) < 0:
+        raise ValueError("Token requirements must be nonnegative")
+    models = catalog["openRouterFreeEndpoints"]
+    reported = {host for model in models for host in model["providers"]}
+    unknown = offline - reported
+    if unknown:
+        raise ValueError("Unknown offline provider: " + ", ".join(sorted(unknown)))
+    result = {}
+    needs = (("contextLength", prompt + completion), ("maxPromptTokens", prompt),
+             ("maxCompletionTokens", completion))
+    for model in models:
+        name = model["model"]
+        if name in result:
+            raise ValueError(f"Repeated model: {name}")
+        if modality not in model["inputModalities"]:
+            continue
+        active = set(model["providers"]) - offline
+        observed, possible, documented = set(), set(), set()
+        for endpoint in model.get("endpointLimits", []):
+            host = endpoint["provider"]
+            if host not in model["providers"]:
+                raise ValueError(f"Unlisted provider {host} for {name}")
+            if host not in active:
+                continue
+            observed.add(host)
+            limits = [endpoint.get(field) for field, required in needs]
+            if any(n is not None and (type(n) is not int or n < 0) for n in limits):
+                raise ValueError(f"Invalid endpoint limit for {name} on {host}")
+            if any(n is not None and n < required for n, (_, required) in zip(limits, needs)):
+                continue
+            possible.add(host)
+            if None not in limits:
+                documented.add(host)
+        result[name] = {"documented": sorted(documented),
+                        "possible": sorted(possible | (active - observed))}
+    return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("catalog", type=Path)
+    parser.add_argument("--input-modality", required=True)
+    parser.add_argument("--prompt-tokens", type=int, required=True)
+    parser.add_argument("--completion-tokens", type=int, required=True)
+    parser.add_argument("--offline", action="append", default=[], metavar="PROVIDER")
+    args = parser.parse_args()
+    try:
+        data = json.loads(args.catalog.read_text(encoding="utf-8-sig"))
+        report = check(data, args.input_modality, args.prompt_tokens, args.completion_tokens,
+                       set(args.offline))
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, indent=2, sort_keys=True))
