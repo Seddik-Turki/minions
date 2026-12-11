@@ -11,7 +11,41 @@ def percentage(value):
     return type(value) is int and 0 <= value <= 100
 
 
-def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False):
+def compare_growth_metrics(values, known, error):
+    bounds = {}
+    possible_zero = []
+    fixed_zero = []
+    for name, (start, end) in values.items():
+        dx = 0 if 0 in known[name] else error
+        dy = 0 if 1 in known[name] else error
+        xlo, xhi = max(0, start-dx), min(100, start+dx)
+        ylo, yhi = max(0, end-dy), min(100, end+dy)
+        if xlo == 0:
+            possible_zero.append(name)
+            if xhi == 0:
+                fixed_zero.append(name)
+            continue
+        bounds[name] = ((ylo-xhi, Fraction(ylo-xhi, xhi)),
+                        (yhi-xlo, Fraction(yhi-xlo, xlo)))
+    if fixed_zero:
+        return {"status": "undefined", "zeroBaselines": fixed_zero}
+    if possible_zero:
+        return {"status": "verify_baseline", "checks": [[n, "start"] for n in possible_zero]}
+
+    # Both metrics reach their extrema at the same pair of cell readings.
+    floors = [max(low[i] for low, _ in bounds.values()) for i in range(2)]
+    possible = [n for n, (_, high) in bounds.items() if all(high[i] >= floors[i] for i in range(2))]
+    winner = None
+    if len(possible) == 1:
+        candidate = possible[0]
+        low = bounds[candidate][0]
+        if all(low[i] > high[i] for n, (_, high) in bounds.items() if n != candidate for i in range(2)):
+            winner = candidate
+    return {"status": "confirmed" if winner else "unresolved" if possible else "disjoint",
+            "possibleSharedLeaders": possible, "guaranteedWinner": winner}
+
+
+def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False, compare_metrics=False):
     if not percentage(error):
         raise ValueError("Error bound must be an integer from 0 to 100")
     if not isinstance(rows, list) or len(rows) < 2:
@@ -35,6 +69,11 @@ def plan(rows, error=1, verified=(), *, confirm_ties=False, relative=False):
             raise ValueError(f"Repeated or out-of-bound verification: {name} {field}")
         known[name].add(index)
         values[name][index] = exact
+
+    if compare_metrics:
+        if relative or confirm_ties:
+            raise ValueError("--compare-metrics takes the place of --relative and --confirm-ties")
+        return compare_growth_metrics(values, known, error)
 
     metric = {"metric": "relative"} if relative else {}
     if relative:
@@ -98,12 +137,13 @@ if __name__ == "__main__":
     parser.add_argument("--verified", type=Path, help="JSON array of [series, start or end, exact %]")
     parser.add_argument("--confirm-ties", action="store_true", help="plan checks for every observed co-leader")
     parser.add_argument("--relative", action="store_true", help="rank by (end minus start) / start")
+    parser.add_argument("--compare-metrics", action="store_true", help="check for a shared percentage-point and relative growth winner")
     args = parser.parse_args()
     try:
         verified = json.loads(args.verified.read_text(encoding="utf-8-sig")) if args.verified else []
         if not isinstance(verified, list):
             raise ValueError("Expected an array of verified readings")
-        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties, relative=args.relative)
+        result = plan(json.loads(args.rows.read_text(encoding="utf-8-sig")), args.error, verified, confirm_ties=args.confirm_ties, relative=args.relative, compare_metrics=args.compare_metrics)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result))
