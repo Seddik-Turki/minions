@@ -55258,6 +55258,62 @@ from numpy._globals import _CopyMode
 value.astype(np.int64, copy=_CopyMode.ALWAYS)
 ```
 
+#### How many standard-library overload citations need their enclosing condition?
+
+Descending into `if` and `else` branches added zero overload occurrences in the two non-test NumPy stub inventories above. The standard-library stubs bundled with mypy 1.15.0 gave a different result. Across 726 files, 591 of 2,255 literal `@overload` declarations were inside a conditional. A lookup restricted to direct module and class bodies misses all declarations for 133 qualified names and gives a partial list for another eight. Of the 141 names affected, 44 occur under multiple distinct nonempty condition paths.
+
+For example, `_ctypes.pyi` declares `_CField.__get__` at lines 198 and 200 when `sys.version_info >= (3, 10)`, and at lines 203 and 205 in the other branch. A worker asked for the first overload needs the target Python version to choose between lines 198 and 203. A coordinator can request the file, qualified name, definition line and enclosing condition together. The counts describe static syntax. The replay traverses both branches, including conditional class definitions, without evaluating the predicates.
+
+Run this block with `uv run --isolated --no-project --python 3.12 --with mypy==1.15.0 python replay.py`. The manifest digest covers the ordered relative paths and raw contents of the bundled stubs.
+
+```python
+import ast, hashlib
+from collections import defaultdict
+from pathlib import Path
+from importlib.metadata import version
+import mypy
+
+assert version("mypy") == "1.15.0"
+root = Path(mypy.__file__).parent / "typeshed" / "stdlib"
+def collect(root):
+    groups = defaultdict(list)
+    def walk(member, body, scope, guards):
+        for node in body:
+            if isinstance(node, ast.ClassDef):
+                walk(member, node.body, (*scope, node.name), guards)
+            elif isinstance(node, ast.If):
+                test = ast.unparse(node.test)
+                walk(member, node.body, scope, (*guards, (test, True)))
+                walk(member, node.orelse, scope, (*guards, (test, False)))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+                    isinstance(d, ast.Name) and d.id == "overload" for d in node.decorator_list):
+                groups[(member, *scope, node.name)].append((node.lineno, guards))
+    manifest = hashlib.sha256()
+    files = sorted(root.rglob("*.pyi"), key=lambda p: p.relative_to(root).as_posix())
+    for path in files:
+        member = path.relative_to(root).as_posix()
+        source = path.read_bytes()
+        manifest.update(member.encode() + b"\0" + hashlib.sha256(source).digest())
+        walk(member, ast.parse(source, filename=member).body, (), ())
+    return len(files), manifest.hexdigest(), groups
+
+files, digest, groups = collect(root)
+guarded = {k: v for k, v in groups.items() if any(g for _, g in v)}
+only = sum(all(g for _, g in v) for v in guarded.values())
+multi = {k:v for k,v in guarded.items() if len({g for _,g in v if g}) > 1}
+print(files, digest, len(groups), sum(map(len, groups.values())), len(guarded), only, len(multi),
+      sum(bool(g) for v in guarded.values() for _,g in v))
+assert digest == "04fb35f602053fa22c7b13ed26e46b4e98f167a7abd9e0ffb8565033174a93b4"
+assert (files, len(groups), sum(map(len, groups.values()))) == (726, 746, 2255)
+assert (len(guarded), only, len(multi)) == (141, 133, 44)
+assert sum(bool(g) for v in guarded.values() for _, g in v) == 591
+rows = groups[("_ctypes.pyi", "_CField", "__get__")]
+assert [(line, guards[-1]) for line, guards in rows] == [
+    (line, ("sys.version_info >= (3, 10)", side))
+    for line, side in [(198, True), (200, True), (203, False), (205, False)]
+]
+```
+
 #### Checking dependency declarations across distribution formats
 
 Run `python bench/survey-source-wheel-files.py --dependencies` to compare the root PKG-INFO headers in six source archives with the corresponding wheel METADATA headers. The source and wheel Requires-Dist lists matched for packaging 24.2, idna 3.10, urllib3 2.3.0 and certifi 2024.12.14. Requests 2.28.2 had zero declarations in its source metadata and six in its wheel. Click 8.1.7 had zero and two respectively. Both source archives declare metadata version 2.1. The packaging specification treats pre-2.2 source metadata fields as dynamic for this comparison. The observed differences alone establish no violation. [Core metadata specification](https://packaging.python.org/en/latest/specifications/core-metadata/#dynamic-multiple-use)
