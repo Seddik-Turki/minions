@@ -6,7 +6,7 @@
 
 **Compared with a native subagent: 72% fewer host tokens with the same build-log score, and 50% fewer on the timer bug, with a fix that preserved the helper.** One run per arm on each task. The bars count host-reported input and output tokens. Free workers used another 2,027 tokens on the log and 2,776 on the retry bug. **Compared with the parent reading the files itself, the savings were smaller or absent.** On the retry task a direct read also preserved the helper and used 71,985 host tokens, so Side-Kicks used 33% fewer. On the same build log a direct read used 48,067 host tokens and scored 3/3, while delegation used 48,182 and scored 2/3. Later Claude Opus 5.5 pairs on a 480-line log, a 5,000-line log and a three-file trace scored equally, but delegation used 135%, 34% and 1% more host tokens. [Measurements](BENCHMARK.md) · [Build-log receipts](build-log-pilot.json) · [Retry receipts](retry-delay-pilot.json)
 
-[Quickstart](#quickstart) · [Tester setup for Codex and Claude Code](https://github.com/Seddik-Turki/minions/tree/codex/batch-reply-validator#ask-your-coding-agent) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md)
+[Quickstart](#quickstart) · [Supported models](skills/free-sidekick/MODELS.md) · [Long-session evidence](#what-the-benchmarks-show) · [Manual](docs/MANUAL.md) · [Research build](https://github.com/Seddik-Turki/minions/tree/codex/batch-reply-validator#ask-your-coding-agent)
 
 ## Quickstart
 
@@ -14,7 +14,10 @@
 
 Open your project in Codex or Claude Code, sign in to the host if prompted, and paste:
 
-> Use Minions in this project: https://github.com/Seddik-Turki/minions. Set it up with free workers and show me one verified delegation.
+```text
+Use Minions in this project. Set it up with free workers and show me one verified delegation.
+https://github.com/Seddik-Turki/minions
+```
 
 You’ll need Node.js 22+ and access to a free worker. A working setup ends with your agent naming the worker that handled the task and showing you evidence from the project.
 
