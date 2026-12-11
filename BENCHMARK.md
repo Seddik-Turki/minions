@@ -82871,3 +82871,63 @@ for s in sorted(wrong, key=lambda s: len(s.encode()), reverse=True)[:1]:
 assert (lines, sum(nonascii.values()), len(nonascii)) == (3955481, 494092, 26235)
 assert len(wrong) == 78 and sum(nonascii[s] for s in wrong) == 716
 ```
+
+#### Which byte-quota fixes does the fork exercise distinguish?
+
+Two plausible fixes make errors in opposite directions. Across 3,955,481 Python line occurrences in 27 pinned pip wheels, JavaScript's `s.length` admitted 697 lines over an 80-byte UTF-8 limit. Counting `Buffer.byteLength(JSON.stringify(s))` rejected 57,193 lines whose text actually fit. Quotes and escape sequences in the JSON representation count toward the latter measurement. The quota in this exercise applies to the UTF-8 bytes of the message itself, before serialization and without a line terminator.
+
+The nine-case offline starter catches both mistakes: the UTF-16 length candidate passes six checks, the JSON-byte candidate passes four, and the raw UTF-8 byte candidate passes all nine. Run the replay from the repository root with the pinned wheel directory. It evaluates all 201,919 distinct line texts in Node and weights the counts by their occurrences, then runs each candidate through the shipped checker.
+
+```python
+import hashlib
+import json
+import runpy
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+counts = Counter()
+for name, pin in survey["PUBLISHED"].items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with ZipFile(path) as archive:
+        for member in archive.namelist():
+            if member.startswith("pip/") and member.endswith(".py"):
+                counts.update(survey["physical_source_lines"](archive.read(member)))
+js = """
+const fs = require('node:fs');
+const rows = JSON.parse(fs.readFileSync(0, 'utf8'));
+const totals = [0, 0, 0, 0];
+for (const [s, weight] of rows) {
+  const fits = Buffer.byteLength(s) <= 80;
+  if (s.length <= 80 && !fits) totals[0] += weight;
+  if (s.length > 80 && fits) totals[1] += weight;
+  const jsonFits = Buffer.byteLength(JSON.stringify(s)) <= 80;
+  if (jsonFits && !fits) totals[2] += weight;
+  if (!jsonFits && fits) totals[3] += weight;
+}
+console.log(JSON.stringify(totals));
+"""
+rows = list(counts.items())
+totals = [0] * 4
+for i in range(0, len(rows), 20000):
+    batch = json.dumps(rows[i:i+20000]).encode()
+    result = subprocess.check_output(["node", "-e", js], input=batch)
+    totals = [a+b for a,b in zip(totals, json.loads(result), strict=True)]
+print(sum(counts.values()), len(rows), totals)
+assert totals == [697, 0, 0, 57193]
+import tempfile
+with tempfile.TemporaryDirectory() as tmp:
+    candidate = Path(tmp) / "candidate.cjs"
+    for expression, passed in [("s.length <= n", 6),
+                               ("Buffer.byteLength(JSON.stringify(s)) <= n", 4),
+                               ("Buffer.byteLength(s) <= n", 9)]:
+        candidate.write_text("exports.fitsMessage=(s,n)=>" + expression, encoding="utf-8")
+        trial = subprocess.run(["node", "demo/check-quota.mjs", str(candidate)],
+                               capture_output=True, encoding="utf-8")
+        assert trial.stdout.strip() == f"{passed}/9 byte-quota checks passed"
+        assert trial.returncode == int(passed != 9)
+```
