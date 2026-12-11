@@ -84854,3 +84854,47 @@ for version, pin in [
     else:
         assert copies == initial
 ```
+
+#### How many direct-manifest reviews survive when a bundled package keeps its name and version?
+
+Across the two npm snapshots, 418 bundled installation occurrences have 196 distinct requester name/version pairs. A review of a requester's own files can use the verified file comparison above. A report listing its direct dependency names and the SHA-256 of each resolved package.json needs **209 distinct reviews** when grouped within requester identity. Thirteen requester identities each split into two reports. Both spdx-expression-parse versions (3.0.1 and 4.0.0), for example, retained their requester identities while their direct dependency report changed.
+
+If the worker must also cite each target manifest's exact archive path, the number rises to **212**. Three additional identities split by location: string-width@5.1.2, strip-ansi@7.1.0 and tar@7.4.3. A coordinator can reuse the content portion of their findings and attach the appropriate path for each occurrence. These counts cover direct regular and optional dependencies resolved within the pinned archives. They measure distinct report inputs and do not establish runtime equivalence.
+
+Continue the owned-file inventory replay with `old` and `new` in release order.
+
+```python
+from collections import defaultdict
+from hashlib import sha256
+import runpy
+
+lookup = runpy.run_path("bench/locate-npm-dependency.py")["lookup"]
+groups = defaultdict(list)
+for release, inventory in zip(("11.0.0", "11.1.0"), (old, new)):
+    manifests = {r + "/package.json": json.loads(files["package.json"][1])
+                 for r, (_, files) in inventory.items()}
+    for root, (identity, files) in inventory.items():
+        path = root + "/package.json"
+        manifest = manifests[path]
+        deps = manifest.get("dependencies", {}).keys() | manifest.get("optionalDependencies", {}).keys()
+        report = []
+        for name in sorted(deps):
+            dest = lookup(manifests, path, name, True)["manifest"]
+            target = dest.removesuffix("/package.json")
+            report.append((name, dest, sha256(inventory[target][1]["package.json"][1]).hexdigest()))
+        groups[identity].append((release, root, tuple(report)))
+
+totals = []
+for with_paths in (False, True):
+    distinct = 0
+    split = []
+    for identity, rows in groups.items():
+        reports = {tuple((n,p,h) if with_paths else (n,h) for n,p,h in report) for _,_,report in rows}
+        distinct += len(reports)
+        if len(reports)>1:
+            split.append(identity)
+    totals.append(distinct)
+    print(with_paths, distinct, sorted(split))
+print("identities",len(groups),"locations",sum(map(len,groups.values())))
+assert (len(groups), sum(map(len,groups.values())), totals) == (196, 418, [209, 212])
+```
