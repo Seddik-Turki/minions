@@ -88381,6 +88381,61 @@ require("node:assert/strict").deepEqual(
 );
 ```
 
+#### Can a worker reuse a source review when a Python file appears at a new path?
+
+Across 26 consecutive pip upgrades, workers received 311 Python paths absent from the immediately preceding wheel. Looking up each new file's exact bytes in the preceding wheel found seven matches. Five were empty package initializers, each matching between eight and eleven earlier files. A worker that reported the first match as the file's former location would be guessing.
+
+Only two matches carried source text. Both had a single matching path in the previous wheel, and both earlier paths disappeared in the upgrade.
+
+| New release | Earlier path under `pip/` | New path under `pip/` | Bytes |
+|---|---|---|---:|
+| 20.1 | `_internal/distributions/source.py` | `_internal/distributions/sdist.py` | 4,086 |
+| 23.0 | `_vendor/pep517/_compat.py` | `_vendor/pyproject_hooks/_compat.py` | 138 |
+
+A coordinator with the previous wheel already has those 4,224 source bytes. It can carry over a content-only finding while updating the file citation. Import resolution and package membership depend on the new location and need their own checks. The wheel pair establishes byte equality at these paths. Establishing rename history would require version-control evidence.
+
+Run from the repository root with the pinned wheel directory as the first argument.
+
+```python
+from collections import Counter, defaultdict
+from hashlib import sha256
+from pathlib import Path
+import runpy, sys, zipfile
+
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+counts = Counter()
+matches = []
+previous = None
+for filename, pin in pins.items():
+    wheel = Path(sys.argv[1]) / filename
+    assert sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        current = {p: archive.read(p) for p in archive.namelist()
+                   if p.startswith("pip/") and p.endswith(".py")}
+    if previous is not None:
+        by_content = defaultdict(list)
+        for p, data in previous.items():
+            by_content[data].append(p)
+        for p in sorted(current.keys() - previous.keys()):
+            data = current[p]
+            sources = sorted(by_content.get(data, []))
+            counts["added"] += 1
+            if not sources:
+                continue
+            counts["reusable"] += 1
+            counts["bytes"] += len(data)
+            counts["empty"] += not data
+            counts["multiple"] += len(sources) > 1
+            if data:
+                assert len(sources) == 1 and sources[0] not in current
+                matches.append((filename, sources[0], p, len(data)))
+    previous = current
+print(dict(counts))
+print(*matches, sep="\n")
+assert counts == {"added": 311, "reusable": 7, "bytes": 4224, "empty": 5, "multiple": 5}
+assert [m[3] for m in matches] == [4086, 138]
+```
+
 #### How should four workers with private caches divide a wheel review?
 
 Each worker starts empty, processes its assigned wheels in release order, and can reuse exact payload contents from the two wheels it most recently processed. Every release goes to exactly one worker. Round robin and four contiguous ranges of nearly equal length give each worker the same number of releases, but round robin makes each worker skip three intervening releases. On this sequence that raises total payload bytes fetched from 74.32 MB to 121.30 MB.
