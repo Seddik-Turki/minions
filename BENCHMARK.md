@@ -101934,3 +101934,5 @@ assert {dates[i] for i in changed} == changed_days
 print(len(retry), [str(dates[i]) for i in retry])
 assert retry == [*range(53,62),358]
 ```
+
+Generate a manifest for each snapshot with `python bench/plan-csv-date-reads.py INPUT.csv --daily-digests --start-date 2013-01-01 --end-date 2013-12-31`. Compare the header digest, date fields, inclusive interval, and export settings before comparing daily entries. Each entry hashes the day's raw data records concatenated in source order, including their original line endings. An empty date has the SHA-256 of empty bytes. The separate file digest identifies the snapshot for byte-offset reads. The scanner matched all 1,095 independently computed daily digests across the original, block-reordered, and edited flight snapshots above.

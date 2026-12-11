@@ -63,6 +63,23 @@ class DateReadsTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertEqual(result.stdout, b"")
 
+    def test_daily_digests(self):
+        args = ("--daily-digests", "--start-date", "2024-02-28", "--end-date", "2024-02-29")
+        header = b"\xef\xbb\xbfY,M,D,note\r\n"
+        a = b'2024,2,29,"x\r\ny"\n'
+        b = b"2024,2,29,\xc3\xa9"
+        outside = b"2024,1,1,z\r\n"
+        sha = lambda data: hashlib.sha256(data).hexdigest()
+        for body in [a + outside + b, outside + a + b]:
+            result = self.invoke(header + body, *args)
+            self.assertEqual(json.loads(result.stdout), {
+                "sha256": sha(header+body), "headerSha256": sha(header), "dateFields": ["Y","M","D"],
+                "startDate": "2024-02-28", "endDate": "2024-02-29", "dailySha256": [sha(b""), sha(a+b)]})
+        for options in [("--daily-digests",), (*args, "--daily-sizes")]:
+            result = self.invoke(header, *options)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+
     def test_empty_and_invalid(self):
         self.assertEqual(json.loads(self.invoke(b"Y,M,D\n").stdout)["ranges"], [])
         for data in (b"Y,M,D\n2023,2,29\n", b"Y,M,D\n2024,1\n", b"Y,Y,M,D\n",
