@@ -88405,3 +88405,30 @@ def continuous_excess(candidate):
 assert continuous_excess(robust) == (worst_excess(robust), 0) == (Fraction(693825, 19197823), 0)
 
 ```
+
+#### At what per-read cost does the byte-balanced wheel assignment first lose on peak load?
+
+For these 27 releases, the original 6 / 5 / 8 / 8 assignment minimizes peak worker load at every integer overhead from zero through 20,143 byte equivalents per read. It shares the best peak with two other layouts at 16,384, and with three others at 20,143. At 20,144, the 5 / 5 / 8 / 9 assignment becomes the sole peak winner. The gap is just six byte equivalents (46,256,613 versus 46,256,619). This crossover is useful when calibrating the model: the choice changes here, while the practical difference grows at higher tested overheads.
+
+Continue the four-worker replay. A rival beats the original peak exactly when all four rival loads are below at least one original worker load. For each original worker, intersect those four strict linear inequalities. The slower-growing rival lines set a lower bound on the overhead. If an equal- or faster-growing rival line already fails at that bound, it cannot succeed later. Taking the minimum over every feasible intersection checks for the first win without assuming that winner changes are monotone.
+
+```python
+original = (6, 11, 19)
+def first_strict_win(lines, old_bytes, old_reads):
+    # A faster-growing old line imposes a lower bound on the integer overhead.
+    lower = max([0] + [(size - old_bytes) // (old_reads - reads) + 1
+                       for size, reads in lines if reads < old_reads])
+    if all(size + lower * reads < old_bytes + lower * old_reads for size, reads in lines):
+        return lower
+
+wins = [h for lines in layouts.values() for size, reads in layouts[original]
+        if (h := first_strict_win(lines, size, reads)) is not None]
+first = min(wins)
+for h in (16384, first - 1, first):
+    winner = min(layouts, key=lambda c: cost(c, h))
+    peak = cost(winner, h)[0]
+    ties = sum(cost(c, h)[0] == peak for c in layouts)
+    print(h, winner, peak, ties, cost(original, h)[0] - peak)
+assert first == 20144
+assert (winner, peak, ties, cost(original, first)[0] - peak) == ((5, 10, 18), 46256613, 1, 6)
+```
