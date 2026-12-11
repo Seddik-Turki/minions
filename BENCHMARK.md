@@ -86770,3 +86770,61 @@ with tempfile.TemporaryDirectory() as directory:
 assert selected == {"old": 33, "new": 33}
 print(selected)
 ```
+
+#### Would a dependency-count check catch Typer's temporary Click cap?
+
+Typer 0.15.3, 0.15.4 and 0.16.0 each declare four dependencies. The middle release replaces `click>=8.0.0` with `click<8.2,>=8.0.0`. The next release restores the original declaration. A count-only worker misses both changes, and comparing only the first and last dependency lists misses the temporary restriction.
+
+Generate a real pip inspect report for each wheel's metadata. In each later report, replace only the dependency list with the preceding release's list to model a stale worker reply. Both modified reports still pass the name/version/site check; `--requires-dist` identifies the changed installation in both. For a coordinator that already holds the exact previous list, a worker can return the removed and added declarations as a 41-byte compact JSON body per transition. Sending both complete sorted lists takes 173 bytes per transition. These counts include a final LF and exclude release identifiers and message framing. Reconstruction preserves repeated declarations by counting occurrences.
+
+Run from the repository root with the three Typer wheels in the release order above. The replay reads wheel metadata without installing the packages.
+
+```python
+import hashlib, io, json, os, subprocess, sys, tempfile, zipfile
+from collections import Counter
+from pathlib import Path
+
+pins = ["c86a65ad77ca531f03de08d1b9cb67cd09ad02ddddf4b34745b5008f43b239bd",
+        "eb0651654dcdea706780c466cf06d8f174405a659ffff8f163cfbfee98c0e173",
+        "1f79bed11d4d02d4310e3c1b7ba594183bcedb0ac73b27a9e5f28f6fb5b98855"]
+checker = Path("bench/check-pip-inspect-site.py").resolve()
+def body(value):
+    return (json.dumps(value, separators=(",", ":")) + "\n").encode()
+
+history = []
+for arg, pin in zip(sys.argv[1:], pins, strict=True):
+    raw = Path(arg).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == pin
+    with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(io.BytesIO(raw)) as wheel:
+        root = Path(tmp)
+        member, = [n for n in wheel.namelist() if n.endswith(".dist-info/METADATA")]
+        site = root / "site"
+        folder = site / Path(member).parent.name
+        folder.mkdir(parents=True)
+        (folder / "METADATA").write_bytes(wheel.read(member))
+        report = json.loads(subprocess.check_output([sys.executable, "-m", "pip", "inspect", "--path", str(site)],
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8"}))
+        row, = report["installed"]
+        current = sorted(row["metadata"]["requires_dist"])
+        saved = root / "report.json"
+        saved.write_bytes(body(report))
+        cmd = [sys.executable, str(checker), str(site), str(saved)]
+        subprocess.run(cmd + ["--requires-dist"], capture_output=True, check=True)
+        if history:
+            before = history[-1]
+            row["metadata"]["requires_dist"] = before
+            saved.write_bytes(body(report))
+            subprocess.run(cmd, capture_output=True, check=True)
+            trial = subprocess.run(cmd + ["--requires-dist"], capture_output=True)
+            assert trial.returncode == 3
+            diff, = json.loads(trial.stdout)["changed"]
+            assert diff["physical"]["requires_dist"] == current and diff["reported"]["requires_dist"] == before
+            removed = sorted((Counter(before) - Counter(current)).elements())
+            added = sorted((Counter(current) - Counter(before)).elements())
+            assert all(Counter(before)[s] >= n for s, n in Counter(removed).items())
+            assert Counter(before) - Counter(removed) + Counter(added) == Counter(current)
+            print(removed, added, len(body([before, current])), len(body([removed, added])))
+            assert len(current) == len(before) == 4 and (len(body([before,current])), len(body([removed,added]))) == (173,41)
+        history.append(current)
+assert history[0] == history[2] != history[1]
+```
