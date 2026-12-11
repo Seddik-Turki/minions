@@ -173,7 +173,7 @@ function loadSavedKeys(ids = Object.keys(providers)) {
     }
       [Console]::Out.Write(($out | ConvertTo-Json -Compress))`;
     const result = spawnSync(windowsPowerShell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
-      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: 20000, windowsHide: true});
+      env: windowsKeyEnvironment({SIDEKICK_KEY_FILES: files.map(([id, file]) => `${id}>${file}`).join('|')}), encoding: 'utf8', timeout: 60000, windowsHide: true});
     if (result.status !== 0) {
       console.error(result.error?.code === 'ETIMEDOUT'
         ? 'free-sidekick: Windows PowerShell timed out while reading saved keys.'
