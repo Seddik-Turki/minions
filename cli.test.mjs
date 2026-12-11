@@ -309,6 +309,28 @@ test('an exact runtime session check rejects fallback to another local worker',a
   assert.ok(!existsSync(path.join(dir,file)));
 });
 
+test('host-status checks the Copilot launcher and its delegation tool filter',()=>{
+  const entry={enabled:true,command:process.execPath,args:[bin,'serve','--workspace',process.cwd()],tools:['delegate'],env:{key:'private-sentinel'}};
+  const cases=[
+    [{mcpServers:{'free-sidekick':entry}},0,'project-launcher-listed'],
+    [{mcpServers:{'free-sidekick':{...entry,tools:['*']}}},0,'project-launcher-listed'],
+    [{mcpServers:{'free-sidekick':{...entry,tools:[]}}},3,'delegate-not-enabled'],
+    [{mcpServers:{'free-sidekick':{...entry,url:'private-sentinel'}}},3,'different-launcher'],
+    [{mcpServers:{'free-sidekick':{...entry,enabled:false}}},3,'disabled'],
+    [{mcpServers:{}},3,'missing'],[{mcpServers:{'free-sidekick':null}},1], [[],1]
+  ];
+  for(const [data,code,status] of cases) {
+    const result=spawnSync(process.execPath,[bin,'host-status','copilot'],{env,input:JSON.stringify(data),encoding:'utf8'});
+    assert.equal(result.status,code,result.stderr);
+    assert.doesNotMatch(result.stdout+result.stderr,/private-sentinel/);
+    if(status) {
+      const report=JSON.parse(result.stdout);
+      assert.equal(report.status,status);
+      assert.equal(report.sessionDelegation,'unchecked');
+    } else assert.equal(result.stdout,'');
+  }
+});
+
 test('host-status distinguishes a listed launcher from a verified delegation', () => {
   const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
   const entry = {name:'free-sidekick',enabled:true,transport:{type:'stdio',command:process.execPath,

@@ -919,7 +919,7 @@ First run:
   free-sidekick triage FILE [--local]                 Diagnose a CI log and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
   free-sidekick session-check [--local | --runtime ID | verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
-  free-sidekick host-status codex                     Check this project against codex mcp list --json on stdin
+  free-sidekick host-status codex|copilot             Check this project's launcher against the host's MCP list on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode | --copilot] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio, llama.cpp or Docker Model Runner with a tool-capable model (--runtime to choose)
 
@@ -1024,37 +1024,59 @@ else switch (command) {
     break;
   }
   case 'host-status': {
-    if (rest.length !== 1 || rest[0] !== 'codex' || process.stdin.isTTY)
-      fail('Usage: codex mcp list --json | free-sidekick host-status codex');
+    const [host] = rest;
+    if (rest.length !== 1 || !['codex','copilot'].includes(host) || process.stdin.isTTY)
+      fail('Usage: pipe the host MCP list JSON into free-sidekick host-status codex or copilot');
     let rows;
     try { rows = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, '')); }
-    catch { fail('Expected JSON from codex mcp list --json on stdin.'); }
-    if (!Array.isArray(rows) || rows.some(row => typeof row?.name !== 'string'))
-      fail('Expected a Codex MCP server list.');
-    const matches = rows.filter(row => row.name === 'free-sidekick');
-    if (matches.length > 1) fail('Duplicate free-sidekick entries in Codex MCP server list.');
-    const [entry] = matches;
+    catch { fail('Expected JSON from ' + host + ' mcp list --json on stdin.'); }
+    const label = host === 'codex' ? 'Codex' : 'Copilot CLI';
+    let entry;
+    if (host === 'codex') {
+      if (!Array.isArray(rows) || rows.some(row => typeof row?.name !== 'string'))
+        fail('Expected a Codex MCP server list.');
+      const matches = rows.filter(row => row.name === 'free-sidekick');
+      if (matches.length > 1) fail('Duplicate free-sidekick entries in Codex MCP server list.');
+      [entry] = matches;
+    } else {
+      const servers = rows?.mcpServers;
+      if (!servers || typeof servers !== 'object' || Array.isArray(servers)) fail('Expected a Copilot CLI MCP server map.');
+      if (Object.hasOwn(servers, 'free-sidekick')) {
+        entry = servers['free-sidekick'];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) fail('Invalid free-sidekick entry in Copilot CLI MCP server map.');
+      }
+    }
     let status = 'missing';
-    let nextCheck = 'Run doctor from this project. Check the active Codex profile and any project trust prompt.';
+    let nextCheck = host === 'codex' ? 'Run doctor from this project. Check the active Codex profile and any project trust prompt.'
+      : 'Check the free-sidekick entry in the project .mcp.json and review any Copilot folder-trust prompt.';
     if (entry) {
       if (typeof entry.enabled !== 'boolean') fail('Expected a boolean enabled field for free-sidekick.');
       if (!entry.enabled) {
         status = 'disabled';
-        nextCheck = 'Review the disabled free-sidekick entry in your active Codex configuration.';
+        nextCheck = 'Review the disabled free-sidekick entry in your active ' + label + ' configuration.';
       } else {
-        const {command, args, type} = entry.transport ?? {};
+        const {command, args, type} = host === 'copilot' ? entry : entry.transport ?? {};
+        const stdio = host === 'copilot' ? !('url' in entry) && (type === undefined || type === 'local' || type === 'stdio') : type === 'stdio';
         const expected = projectServer(process.cwd());
         const sameArgs = wanted => Array.isArray(args) && args.length === wanted.length &&
           args.every((arg, index) => arg === wanted[index]);
-        if (type === 'stdio' && command === expected.command && sameArgs(expected.args)) status = 'project-launcher-listed';
-        else if (type === 'stdio' && command === expected.command && sameArgs([binPath, 'serve'])) status = 'unscoped-launcher-listed';
+        if (stdio && command === expected.command && sameArgs(expected.args)) status = 'project-launcher-listed';
+        else if (stdio && command === expected.command && sameArgs([binPath, 'serve'])) status = 'unscoped-launcher-listed';
         else status = 'different-launcher';
         nextCheck = status === 'different-launcher'
           ? 'Compare the listed command and arguments with mcp-config for this project and Minions installation.'
-          : 'Open Codex in this project. Ask Minions to delegate a read of a synthetic file and check the cited line and serving model.';
+          : 'Open ' + label + ' in this project. Ask Minions to delegate a read of a synthetic file and check the cited line and serving model.';
+        if (host === 'copilot' && status !== 'different-launcher') {
+          if (!Array.isArray(entry.tools) || !entry.tools.every(tool => typeof tool === 'string'))
+            fail('Expected a tool list for the Copilot free-sidekick entry.');
+          if (!entry.tools.includes('*') && !entry.tools.includes('delegate')) {
+            status = 'delegate-not-enabled';
+            nextCheck = 'Include delegate in the free-sidekick tool list in your Copilot MCP configuration.';
+          }
+        }
       }
     }
-    console.log(JSON.stringify({host:'codex', status, sessionDelegation:'unchecked', nextCheck}));
+    console.log(JSON.stringify({host, status, sessionDelegation:'unchecked', nextCheck}));
     if (status !== 'project-launcher-listed' && status !== 'unscoped-launcher-listed') process.exitCode = 3;
     break;
   }
