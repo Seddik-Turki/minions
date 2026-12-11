@@ -94697,3 +94697,9 @@ assert counts == {"new command sequence": 10, "same commands, changed expected o
 ```
 
 To send a worker both versions for comparison, run `python bench/plan-doctest-reviews.py PREVIOUS.zip CURRENT.zip --compare-commands`. Each queued job now includes `priorCommandMatches`, one entry per distinct earlier block with the identical sequence of parsed commands. Each entry carries its full-text SHA-256, all of its prior page/block locations, and whether the entire sequence of expected outputs matches. An empty list means no earlier block had those commands. These locations are comparison candidates even when `--accepted-digests` is supplied: the presence of a candidate says nothing about whether its review was accepted. Adding the comparison leaves the queue membership unchanged.
+
+#### Can a worker propose a test that distinguishes two passing examples?
+
+In a synthetic control modeled on the helper rename, we gave a Cerebras gpt-oss-120b worker two complete definitions and identical positional examples. The second parameter changed from `items` to `values`. The prompt asked for a distinguishing call and predicted results. The worker cited definition lines 2 and 9 and proposed `collect(1, items=[2, 3])`. Running the two fixture definitions locally confirmed that the old version returns `[1, 2, 3]` and the new version raises an unexpected-keyword TypeError. The positional example passed both. Using the new keyword reversed the two outcomes.
+
+The accepted turn made two requests, used read_file, and reported 522 input and 509 output tokens. This tests one synthetic helper and establishes no general detection rate or savings. It illustrates a review handoff: ask for a call with different predicted outcomes, then have the coordinator verify that call on the reviewed fixture. [Saved assignment and answer](bench/receipts/doctest-helper-rename.json)

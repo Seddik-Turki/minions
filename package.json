@@ -583,6 +583,7 @@
     "bench/receipts/qualified-build-review-rows.json",
     "bench/receipts/coverage-pragma-move.json",
     "bench/receipts/doctest-repeated-prompt.json",
+    "bench/receipts/doctest-helper-rename.json",
     "bench/receipts/weighted-trip-witness.json",
     "bench/receipts/import-branch-citations.json",
     "bench/receipts/dated-boarding-roster.json",
