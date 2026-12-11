@@ -104620,3 +104620,69 @@ assert [(counts[k,"rows"],counts[k,"wrong"],counts[k,"omitted"]) for k in (1,2,3
 assert (counts["adaptive","rows"],counts["adaptive","requests"],counts["hybrid","rows"],
         counts["hybrid","requests"],counts["single network","days"]) == (1138,724,1138,82,321)
 ```
+
+## Which daily top-three replies need to include magnitudes?
+
+On a single-network date the worker already knows the global order. It can send its top three event positions in rank order. On a multi-network date the coordinator needs the magnitudes to merge those local rankings. Across the 414 nonempty network-date assignments, this distinction saved **4,501 reply tokens** after switching from full IDs to positions.
+
+| One-round reply, up to three candidates per network | Total reply tokens | Largest reply |
+|---|---:|---:|
+| Event ID and exact magnitude for every candidate | 13,886 | 40 |
+| Roster position and exact magnitude for every candidate | 8,137 | 22 |
+| Ranked positions on single-network dates, position and magnitude elsewhere | 3,636 | 22 |
+
+All three formats reproduced the same ordered daily top three on 366 dates. The coordinator and worker share the date, network, event-ID roster sorted lexicographically, and whether other networks reported that day. The selective reply answers a ranking question. If the operator also needs the actual magnitudes, the 321 single-network replies omit that evidence. Totals are o200k_base tokens of compact JSON replies including LF, excluding the cost of distributing rosters and running workers.
+
+Continue the preceding pinned CSV replay with a scratch JSONL filename as the second argument. The decoder compares each day's reconstructed IDs with a direct sort of all source rows.
+
+```python
+import json
+from pathlib import Path
+
+with Path(sys.argv[2]).open("w", encoding="utf8") as out:
+    for date, groups in sorted(days.items()):
+        truth = [e for _,e in sorted(r for rows in groups.values() for r in rows)[:3]]
+        recovered = [[], [], []]
+        for net, rows in sorted(groups.items()):
+            roster = sorted(e for _,e in rows)
+            positions = {event:i for i,event in enumerate(roster)}
+            ordered = sorted(rows)[:3]
+            literal = [[e, format((-v).normalize(), "f")] for v,e in ordered]
+            indexed = [[positions[e], value] for e,value in literal]
+            solo = len(groups) == 1
+            selective = [i for i,_ in indexed] if solo else indexed
+            packets = [literal, indexed, selective]
+            print(json.dumps([solo, packets]), file=out)
+            for mode, body in enumerate(packets):
+                reply = json.loads(json.dumps(body))
+                if solo and mode == 2:
+                    recovered[mode] = [roster[i] for i in reply]
+                else:
+                    recovered[mode].extend((-Decimal(v), roster[k] if mode else k) for k,v in reply)
+        for mode, items in enumerate(recovered):
+            ids = items if mode == 2 and len(groups) == 1 else [e for _,e in sorted(items)[:3]]
+            assert ids == truth
+```
+
+Pass the JSONL file to this CommonJS replay with js-tiktoken 1.0.21 installed:
+
+```js
+const fs = require("node:fs");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const totals = [0, 0, 0], largest = [0, 0, 0];
+let soloReplies = 0;
+for (const line of fs.readFileSync(process.argv[2], "utf8").trim().split(/\r?\n/)) {
+    const [solo, packets] = JSON.parse(line);
+    soloReplies += Number(solo);
+    packets.forEach((body, i) => {
+        const n = enc.encode(JSON.stringify(body) + "\n").length;
+        totals[i] += n;
+        largest[i] = Math.max(largest[i], n);
+    });
+}
+console.log({totals, largest, soloReplies});
+const assert = require("node:assert/strict");
+assert.deepEqual(totals, [13886,8137,3636]);
+assert.deepEqual(largest, [40,22,22]);
+assert.equal(soloReplies, 321);
+```
