@@ -880,8 +880,9 @@ else switch (command) {
   }
   case 'upgrade-check': {
     const [inputFile,target,guide,flag]=rest;
+    const pinned=/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\//i.exec(guide ?? '')?.[0];
     if(!inputFile || inputFile.startsWith('-') || path.isAbsolute(inputFile) || !target?.trim() || target.startsWith('-') ||
-        !guide || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/[0-9a-f]{40}\//i.test(guide) ||
+        !pinned || !URL.canParse(guide) || !new URL(guide).href.startsWith(pinned) ||
         rest.length>4 || (flag!==undefined && flag!=='--local'))
       fail('Usage: free-sidekick upgrade-check FILE TARGET GUIDE_URL [--local] (use a GitHub blob URL pinned to a full commit SHA)');
     const file=inputFile.split(path.sep).join('/');

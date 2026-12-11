@@ -213,8 +213,10 @@ test('upgrade-check verifies every quoted line and requires both the local file 
     const bad=run(evidence);
     assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/matching quotes/);
   }
-  const floating=run([local,rule],guide.replace('a'.repeat(40),'main'));
-  assert.equal(floating.status,1); assert.equal(floating.stdout,'');
+  for(const url of [guide.replace('a'.repeat(40),'main'),guide.replace('/migration.md','/%2e%2e/main/migration.md')]) {
+    const floating=run([local,rule],url);
+    assert.equal(floating.status,1); assert.equal(floating.stdout,''); assert.match(floating.stderr,/full commit SHA/);
+  }
 });
 
 test('CI triage requires a source-backed finding and prints the served model',async t=>{
