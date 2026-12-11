@@ -101,6 +101,8 @@ For Hermes Agent, run `node bin/free-sidekick.mjs mcp-config --workspace "/path/
 
 For OpenClaw, run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project" --openclaw` where OpenClaw runs. Merge the printed `free-sidekick` entry into `mcp.servers` in your OpenClaw config. Run `openclaw mcp probe free-sidekick --json` to check that OpenClaw can see the tools, then ask it to delegate a task against a file in that project. [OpenClaw MCP guide](https://docs.openclaw.ai/cli/mcp/registry)
 
+To limit a delegated task to 30 seconds, ask your agent to call `delegate` with `deadlineMs: 30000`. Minions cancels the worker when time runs out, including during a retry.
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.

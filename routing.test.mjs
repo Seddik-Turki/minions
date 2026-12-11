@@ -1449,6 +1449,27 @@ test('background workers expose completed results and support cancellation',asyn
   assert.equal((await jobs.cancel(slow)).status,'cancelled');
 });
 
+test('a turn deadline cancels the same worker across waits and request replays',async()=>{
+  let starts=0;
+  const jobs=createJobs(async(args,{signal,onAttempt})=>{
+    starts++;
+    onAttempt({route:'fixture'});
+    await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+    return {status:'completed',answer:'late'};
+  });
+  const args={task:'inspect',requestKey:'one',deadlineMs:50};
+  for(const deadlineMs of [0,-1,1.5,'50',240001]) assert.throws(()=>jobs.spawn({...args,deadlineMs}),/deadlineMs/);
+  const first=await jobs.delegate({...args,timeoutMs:0});
+  assert.equal(first.status,'running');
+  const result=await jobs.delegate(args);
+  assert.equal(result.reasonCode,'deadline_exceeded');
+  assert.equal(result.status,'cancelled');
+  assert.deepEqual(result.attempts,[{route:'fixture'}]);
+  assert.deepEqual(await jobs.wait(first),result);
+  assert.deepEqual(await jobs.delegate(args),result);
+  assert.equal(starts,1);
+});
+
 test('parallel jobs share load and an overlapping success preserves a provider cooldown', async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'sidekick-parallel-'));
   const previousMemory=process.env.SIDEKICK_MEMORY;

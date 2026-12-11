@@ -79,6 +79,8 @@ export function createJobs(run=delegate) {
     return selected.map(job=>formatResult(view(job),compact));
   }
   function start(args,previous,question,proposeEdit=args.proposeEdit??false,reuseModel=false) {
+    if(args.deadlineMs!==undefined && (!Number.isSafeInteger(args.deadlineMs) || args.deadlineMs<1 || args.deadlineMs>240000))
+      throw Error('deadlineMs must be an integer from 1 to 240000');
     if([...jobs.values()].filter(j=>!j.result).length>=8) throw Error('Eight workers are active. Wait for a worker before spawning another.');
     if(!previous && jobs.size>=128) {
       const victim=[...jobs.values()].find(j=>j.result);
@@ -97,6 +99,8 @@ export function createJobs(run=delegate) {
     const assignment={...args,task:question};
     if(previous && (proposeEdit || args.proposeEdit)) assignment.proposeEdit=proposeEdit;
     if(previous && !proposeEdit) delete assignment.editFile;
+    const deadlineError = args.deadlineMs === undefined ? null : Error('Worker reached its '+args.deadlineMs+' ms deadline');
+    const deadlineTimer = deadlineError && setTimeout(()=>job.controller.abort(deadlineError),args.deadlineMs);
     job.done=Promise.resolve().then(()=>run(assignment,{
       delegationId:job.id,turn:job.turn,context,previousModel:reuseModel?previous?.result.served:undefined,signal:job.controller.signal,onUsage,onRateLimits,
       onAttempt:attempt=>{
@@ -108,6 +112,11 @@ export function createJobs(run=delegate) {
     })).then(result=>({...result,turn:job.turn}),error=>({
       delegationId:job.id,turn:job.turn,name:job.name,status:job.controller.signal.aborted?'cancelled':'failed',reason:error.message,attempts:job.attempts
     })).then(result=>{
+      clearTimeout(deadlineTimer);
+      if(deadlineError && job.controller.signal.reason===deadlineError) {
+        result={delegationId:job.id,turn:job.turn,name:job.name,status:'cancelled',reasonCode:'deadline_exceeded',
+          reason:deadlineError.message,deadlineMs:args.deadlineMs,attempts:job.attempts};
+      }
       job.result=result;
       job.expiry=setTimeout(()=>jobs.delete(job.id),900000);
       job.expiry.unref();
@@ -164,7 +173,7 @@ export function createJobs(run=delegate) {
     // for a new turn and for a replay of the same request; omitting compact keeps the full view.
     follow_up({delegationId,afterTurn,task,proposeEdit=false,reuseModel=false,compact,...requested}) {
       const previous=lookup(delegationId);
-      for(const field of ['onlyRoute','confidential','nativeFallback','excludeModels']) {
+      for(const field of ['onlyRoute','confidential','nativeFallback','excludeModels','deadlineMs']) {
         if(Object.hasOwn(requested,field) && !isDeepStrictEqual(requested[field],previous.args[field]))
           throw Error('A follow-up inherits '+field+' from the original assignment. Start a new delegation to change it.');
       }

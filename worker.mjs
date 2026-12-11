@@ -1326,6 +1326,7 @@ export async function delegate({task,files=[],images=[],publicDocs=[],terminalOu
     activeRoutes.set(r.id,(activeRoutes.get(r.id)||0)+1);
     try {
       await recordQuietly(r,{kind:'route_start',delegationId,turn,name,platform:r.platform});
+      routeSignal.throwIfAborted();
       answer=currentRoute.transport==='cli'
         ? await workCli(currentRoute,task,items,receipt,routeSignal,context,onUsage)
         : await work(currentRoute,task,items,receipt,routeSignal,context,onUsage,onRateLimits);
