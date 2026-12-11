@@ -96232,6 +96232,50 @@ assert manifest.hexdigest() == "254042efff5aedade2d2cbe6c73f85bf7ff279fbce3d7bd1
 assert [totals[k] for k in ("tables","rows","readable","ambiguous_rows","bad_width")] == [625,3782,3777,5,0]
 ```
 
+#### When is a full chart table cheaper to send than cited rows?
+
+For one lookup at each of the 3,782 data positions in the 625 human-test tables, the compact JSON row reply with its headings and position was smaller than the raw CSV on 2,806 lookups, tied on 17, and larger on 959. Summed over these independent requests, row replies used 550,304 bytes; resending the whole CSV each time used 882,672 bytes. Charging the smaller payload per request gives 523,385 bytes. Each row reply here has one LF. CSV sizes use original file bytes.
+
+A different choice applies when the coordinator caches a table for several questions. For each table with at least *k* rows, consider *k* distinct rows drawn uniformly. The expected sum of their individual reply sizes equals *k* times the table's mean row-reply size. Sending the full CSV once is strictly smaller than that expected sum for **286 of 625** eligible tables at one lookup, **536 of 610** at two, and **527 of 539** at three. The first comparison above weights every row equally; these three counts weight each eligible table equally. The calculation covers payload bytes only. Actual question frequencies, request framing, tokens and latency can change the choice.
+
+Run with the same pinned human-test CSV directory. All five records with repeated keys use their data positions.
+
+```python
+import csv, hashlib, io, json, sys
+from collections import Counter
+from pathlib import Path
+
+root = Path(sys.argv[1])
+manifest = hashlib.sha256()
+totals = Counter()
+for path in sorted(root.glob("*.csv")):
+    raw = path.read_bytes()
+    manifest.update((path.name + " " + hashlib.sha256(raw).hexdigest() + "\n").encode())
+    rows = (r for r in csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True) if r)
+    header = next(rows)
+    sizes = []
+    for index, row in enumerate(rows, 1):
+        assert len(row) == len(header)
+        reply = dict(table=path.name, dataRow=index, header=header, values=row)
+        size = len((json.dumps(reply, separators=(",", ":")) + "\n").encode())
+        sizes.append(size)
+        totals["full"] += len(raw)
+        totals["row"] += size
+        totals["smaller" if size < len(raw) else "larger" if size > len(raw) else "equal"] += 1
+        totals["smaller_bytes"] += min(size, len(raw))
+    totals["one_full_per_table"] += len(raw)
+    for k in (1, 2, 3):
+        if len(sizes) >= k:
+            totals[f"eligible_{k}"] += 1
+            totals[f"full_cheaper_{k}"] += len(raw)*len(sizes) < k*sum(sizes)
+print(totals, manifest.hexdigest())
+assert manifest.hexdigest() == "254042efff5aedade2d2cbe6c73f85bf7ff279fbce3d7bd1358f266d894d8c0c"
+assert [totals[k] for k in ("smaller", "equal", "larger", "row", "full", "smaller_bytes")] == [
+    2806, 17, 959, 550304, 882672, 523385]
+assert [(totals[f"full_cheaper_{k}"], totals[f"eligible_{k}"]) for k in (1, 2, 3)] == [
+    (286, 625), (536, 610), (527, 539)]
+```
+
 #### How many charts must a blind reviewer open for the label conflicts?
 
 The 70 training conflicts span 70 distinct chart filenames. The four validation conflicts span four more split-local charts. Assigning one review per conflicting question covers all 149 contributing annotations in 74 reviews. Grouping those reviews by chart would save zero additional chart opens on this release. These are assignment counts; no worker accuracy or token savings were measured.
