@@ -92656,6 +92656,8 @@ For a coordinator caching the candidate source keys for each (locale, exact tran
 
 Of the 6,816 old positive lookups in the changed 5.2 catalogs, 6,682 still return exactly the same candidate keys. A coordinator can retain those reviews and retire the 134 stale results. For example, in Afrikaans the old label ending in “bestaan nie.” for the model-instance validation message disappears, and a new label ending in “geldige keuse nie.” appears. Checking only previously positive lookups misses the 161 newly recognized labels. A cached empty result for any of those labels also needs updating. These counts concern stored singular templates in the 98 core catalogs, with no locale fallback or interpolation.
 
+To build a worker queue for a single locale, run `python bench/survey-django-translations.py OLD.mo --changed-translations NEW.mo`. Each row contains the exact translated label and its complete before and after candidate lists. An empty before list identifies a newly recognized label. An empty after list tells the coordinator to retire the cached match. An empty output array means every singular lookup is reusable for this catalog pair.
+
 Run the replay with the Django 5.1.4, 5.1.5 and 5.2 wheels as positional arguments in that order. It rebuilds the full target lookup index by changing only entries whose candidate sets differ.
 
 ```python

@@ -17,6 +17,21 @@ def write_plural_catalog(path, translation, original=b"cat\0cats"):
 
 
 class PluralGateTest(unittest.TestCase):
+    def test_label_candidates_can_change_at_the_same_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = (Path(tmp) / name for name in ("old.mo", "new.mo"))
+            write_plural_catalog(old, b"Mai", original=b"month\x04May")
+            write_plural_catalog(new, b"Mai", original=b"may")
+            cmd = [sys.executable, str(Path(__file__).with_name("survey-django-translations.py")),
+                   str(old), "--changed-translations"]
+            self.assertEqual(json.loads(subprocess.check_output(cmd + [str(old)])), [])
+            self.assertEqual(json.loads(subprocess.check_output(cmd + [str(new)])), [
+                {"translation": "Mai", "before": [{"context": "month", "message": "May"}],
+                 "after": [{"context": None, "message": "may"}]}])
+            write_plural_catalog(new, b"cat\0cats")
+            changes = json.loads(subprocess.check_output(cmd + [str(new)]))
+            self.assertEqual([(c["translation"], c["after"]) for c in changes], [("Mai", [])])
+
     def test_compare_plural_rules(self):
         with tempfile.TemporaryDirectory() as tmp:
             old, new = Path(tmp) / "old.mo", Path(tmp) / "new.mo"

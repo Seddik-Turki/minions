@@ -1,6 +1,6 @@
 """Compare named percent-format placeholders in Django's compiled core translations."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from gettext import GNUTranslations
 import hashlib
 import json
@@ -76,12 +76,36 @@ def survey(wheel):
         print(f"{key}: {value}")
 
 
-def source_candidates(messages, translation):
+def candidate_rows(keys):
     candidates = []
-    for key in sorted(k for k, v in messages.items() if isinstance(k, str) and k and v == translation):
+    for key in sorted(keys):
         context, separator, message = key.rpartition("\x04")
         candidates.append(dict(context=context if separator else None, message=message))
     return candidates
+
+
+def source_candidates(messages, translation):
+    return candidate_rows(k for k, v in messages.items() if isinstance(k, str) and k and v == translation)
+
+
+def translation_index(path):
+    with path.open("rb") as stream:
+        messages = GNUTranslations(stream)._catalog
+    labels = defaultdict(set)
+    for key, label in messages.items():
+        if isinstance(key, str) and key:
+            labels[label].add(key)
+    return labels
+
+
+def changed_translations(old_path, new_path):
+    old, new = translation_index(old_path), translation_index(new_path)
+    rows = []
+    for label in sorted(old.keys() | new.keys()):
+        before, after = old.get(label, set()), new.get(label, set())
+        if before != after:
+            rows.append(dict(translation=label, before=candidate_rows(before), after=candidate_rows(after)))
+    return rows
 
 
 def lookup_message(path, message, context=None, fallbacks=()):
@@ -150,6 +174,8 @@ if __name__ == "__main__":
                       help="list singular translations with changed plain named string fields in one .mo catalog")
     mode.add_argument("--lookup-message", metavar="MSGID", help="locate the catalog entry used for a singular gettext lookup")
     mode.add_argument("--lookup-plural", nargs=2, metavar=("SINGULAR", "PLURAL"))
+    mode.add_argument("--changed-translations", type=Path, metavar="NEW.mo",
+                      help="list singular translated labels whose source candidates changed between catalogs")
     mode.add_argument("--find-translation", metavar="TEXT", help="list all singular source keys with this exact stored translation in one .mo file")
     parser.add_argument("--count", action="append", type=int, help="integer count to probe; repeat for multiple counts")
     parser.add_argument("--context", help="exact gettext message context")
@@ -170,6 +196,14 @@ if __name__ == "__main__":
         except (OSError, ValueError, struct.error, ArithmeticError) as exc:
             parser.exit(1, f"{exc}\n")
         print(json.dumps(result, separators=(",", ":")))
+    elif args.changed_translations is not None:
+        if args.count or args.context is not None or args.fallback_catalog or args.require_catalog_entry:
+            parser.error("--changed-translations compares two catalogs and takes no lookup options")
+        try:
+            changes = changed_translations(args.input, args.changed_translations)
+        except (OSError, ValueError, struct.error) as exc:
+            parser.exit(1, f"{exc}\n")
+        print(json.dumps(changes, separators=(",", ":")))
     elif args.find_translation is not None:
         if args.count or args.context is not None or args.fallback_catalog or args.require_catalog_entry:
             parser.error("--find-translation reads one catalog and takes no lookup options")
