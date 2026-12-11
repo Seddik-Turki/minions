@@ -90885,3 +90885,53 @@ for key in (("JFK", 10), ("LGA", 3), ("LGA", 8)):
         ("LGA", 8): (19, Fraction(526977, 65536), 19, Fraction(69933, 8192), 19),
     }[key]
 ```
+
+#### Does a worker actually need to interrupt a day to reduce monthly flight checks?
+
+For LGA in August, the coordinator can finish the current day and then choose the next day based on the verdict it just received. This simpler policy matched the unrestricted optimum at all five tested handoff costs. The advantage over a fixed order therefore comes from choosing the next assignment after a day settles. Interrupting a day mid-review provided no additional benefit on this instance.
+
+| Cost to change day, in units of one flight check | Best fixed day order | Choose next day after finishing | Allow interruption after every reply |
+| ---: | ---: | ---: | ---: |
+| 0 | 8.537 | 8.041 | 8.041 |
+| 0.25 | 8.843 | 8.314 | 8.314 |
+| 1 | 9.763 | 9.134 | 9.134 |
+| 2 | 10.990 | 10.228 | 10.228 |
+| 4 | 13.443 | 12.414 | 12.414 |
+
+Entries are expected total costs. Each check costs one unit, the first assignment is free to start, and every change of day incurs the specified fee. The simulation uses the same independent fair outcomes as the preceding replay. Handoff costs are hypothetical. Stable day IDs ensure that completing a day and removing it from the state still incurs a handoff when another day is consulted. Continue from the monthly replay's `months` mapping.
+
+```python
+from functools import lru_cache
+from fractions import Fraction
+from itertools import permutations
+
+august = months["LGA", 8]
+initial = tuple((i, p, f) for i, (p, f) in enumerate(august) if min(p, f) > 0)
+needed = 7 - sum(p <= 0 for p, f in august)
+for fee in map(Fraction, ("0", "1/4", "1", "2", "4")):
+    @lru_cache(None)
+    def cost(days, need, last, mode):
+        if need <= 0 or need > len(days):
+            return Fraction(0)
+        choices = []
+        for i, (day, yes, no) in enumerate(days if mode != 'fixed' else days[:1]):
+            if mode == 'finish' and day != last and any(d[0] == last for d in days):
+                continue
+            rest = days[:i] + days[i+1:]
+            good = rest if yes == 1 else days[:i] + ((day, yes-1, no),) + days[i+1:]
+            bad = rest if no == 1 else days[:i] + ((day, yes, no-1),) + days[i+1:]
+            handoff = fee if last is not None and last != day else 0
+            choices.append(1 + handoff + (cost(good, need - (yes == 1), day, mode)
+                                          + cost(bad, need, day, mode)) / 2)
+        return min(choices)
+    best = cost(initial, needed, None, 'adaptive')
+    fixed = min(cost(order, needed, None, 'fixed') for order in permutations(initial))
+    finish = cost(initial, needed, None, 'finish')
+    assert finish == best
+    assert fixed - best == {
+        0: Fraction(32487, 65536), Fraction(1, 4): Fraction(34671, 65536),
+        1: Fraction(41223, 65536), 2: Fraction(49959, 65536), 4: Fraction(67431, 65536),
+    }[fee]
+    print(str(fee), float(best), float(fixed), str(fixed - best))
+    cost.cache_clear()
+```
