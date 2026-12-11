@@ -93151,3 +93151,66 @@ for worker in study["workers"]:
     assert Fraction(min(green),min(blue)) == Fraction(29,12)
     print(worker["served"]["model"], "13 verified values")
 ```
+
+#### Can a coordinator recover a missing chart value by subtracting the other cells from 100?
+
+In ChartQA test chart 1366 the published table gives China's three values as `nan,31,50`. Subtraction gives 19 for the missing cell. The printed green bar reads **17** and the chart footnote says no-answer responses are omitted. Using 19 would change the three-country mean from 21.7 to 22.3 at one decimal place. A bounded image assignment can ask for exactly the missing row, series and printed value. [Source table](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/tables/1366.csv) · [Printed chart](https://raw.githubusercontent.com/vis-nlp/ChartQA/044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test/png/1366.png)
+
+To assess the screening rule, take the first 64 distinct chart filenames in human test-row order. Use rectangular rows with an entity column and at least two value columns. Among rows whose known cells were finite numbers from 0 to 100, 23 had exactly one empty or `nan` cell. In 20 the residual also lay in that range. Those 20 are candidates for visual review; their range alone cannot verify the answer. Of 148 fully numeric rows passing the same range check, 22 totaled exactly 100, and another 20 were within one point but differed from 100. If any one value is hidden, subtraction reconstructs it exactly only when the complete row totals 100. This sample includes quantities other than percentages and estimates no error rate for charts explicitly declared to be exhaustive percentages.
+
+```python
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal, InvalidOperation
+import csv, io, json
+from urllib.parse import quote
+from urllib.request import urlopen
+
+root = ("https://raw.githubusercontent.com/vis-nlp/ChartQA/"
+        "044eabfc306abfe9340c5741f0093aefc5973d06/ChartQA%20Dataset/test")
+with urlopen(root + "/test_human.json", timeout=45) as response:
+    questions = json.load(response)
+charts = list(dict.fromkeys(row["imgname"] for row in questions))[:64]
+def table(chart):
+    url = root + "/tables/" + quote(chart.removesuffix(".png") + ".csv")
+    with urlopen(url, timeout=45) as response:
+        return list(csv.reader(io.StringIO(response.read().decode("utf-8-sig"), newline="")))
+def numeric(cell):
+    try:
+        n = Decimal(cell.strip())
+    except InvalidOperation:
+        return None
+    return n if n.is_finite() else None
+
+counts = Counter()
+china = None
+with ThreadPoolExecutor(max_workers=6) as pool:
+    for chart, records in zip(charts, pool.map(table, charts)):
+        header = records[0]
+        for row in records[1:]:
+            if len(row) != len(header) or len(row) < 3:
+                continue
+            values = [numeric(cell) for cell in row[1:]]
+            if chart == "1366.png" and row[0] == "China":
+                china = values
+            if any(v is not None and not 0 <= v <= 100 for v in values):
+                continue
+            if values.count(None) == 1 and all(v is not None or c.strip().lower() in ("", "nan") for v,c in zip(values,row[1:])):
+                counts["one missing"] += 1
+                residual = 100 - sum(v for v in values if v is not None)
+                counts["plausible residual"] += 0 <= residual <= 100
+            if None in values:
+                continue
+            counts["complete"] += 1
+            total = sum(values)
+            counts["exact total"] += total == 100
+            counts["within one but different"] += 0 < abs(total - 100) <= 1
+assert counts == {"one missing":23, "plausible residual":20, "complete":148,
+                  "exact total":22, "within one but different":20}
+assert china == [None, 31, 50]
+from pathlib import Path
+verified = json.loads(Path("bench/receipts/chartqa-operand-recovery.json").read_text("utf-8"))
+printed = dict(verified["verifiedFromImages"]["influence"])
+assert printed["China"] == 17 and 100 - sum(china[1:]) == 19
+print(counts, printed["China"])
+```
