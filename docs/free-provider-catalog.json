@@ -76,6 +76,60 @@
       "source": "https://openrouter.ai/api/v1/models/scaledown/toolcall:free/endpoints"
     }
   ],
+  "openRouterProviderCoverage": {
+    "withoutNamedProvider": [],
+    "singleProviderOutages": [
+      {
+        "provider": "Google",
+        "losingLastNamedProvider": [],
+        "retainingNamedProvider": 10
+      },
+      {
+        "provider": "Google AI Studio",
+        "losingLastNamedProvider": [
+          "google/gemma-4-26b-a4b-it:free",
+          "google/gemma-4-31b-it:free"
+        ],
+        "retainingNamedProvider": 8
+      },
+      {
+        "provider": "Liquid",
+        "losingLastNamedProvider": [
+          "liquid/lfm-3-1.7b:free"
+        ],
+        "retainingNamedProvider": 9
+      },
+      {
+        "provider": "Meta",
+        "losingLastNamedProvider": [],
+        "retainingNamedProvider": 10
+      },
+      {
+        "provider": "Nvidia",
+        "losingLastNamedProvider": [
+          "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+          "nvidia/nemotron-3-ultra-550b-a55b:free",
+          "nvidia/nemotron-3.5-lightning:free",
+          "nvidia/nemotron-3.5-super-vl:free"
+        ],
+        "retainingNamedProvider": 6
+      },
+      {
+        "provider": "Recursive",
+        "losingLastNamedProvider": [
+          "recursive/flint-v1.1:free"
+        ],
+        "retainingNamedProvider": 9
+      },
+      {
+        "provider": "ScaleDown",
+        "losingLastNamedProvider": [
+          "scaledown/toolcall:free"
+        ],
+        "retainingNamedProvider": 9
+      }
+    ]
+  },
   "candidatesRequiringAccessVerification": {
     "agnes": {
       "docs": "https://agnes-ai.com/en/docs/overview",

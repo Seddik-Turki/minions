@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises';
-import { advertisedFreeModels, discoverOpenRouter } from '../discovery.mjs';
+import { advertisedFreeModels, discoverOpenRouter, openRouterProviderCoverage } from '../discovery.mjs';
 
 const [directory, gateway] = await Promise.all([advertisedFreeModels(), discoverOpenRouter()]);
 if (gateway.lookupErrors.length) throw new Error('Incomplete OpenRouter endpoint lookup. Retry the refresh.');
@@ -18,6 +18,7 @@ if (!endpoints.length || !Object.keys(candidates).length) throw new Error('Empty
 const snapshot = {
   sources: [gateway.source, directory.source],
   openRouterFreeEndpoints: endpoints,
+  openRouterProviderCoverage: openRouterProviderCoverage(endpoints),
   candidatesRequiringAccessVerification: candidates
 };
 await writeFile(new URL('../docs/free-provider-catalog.json', import.meta.url), JSON.stringify(snapshot, null, 2) + '\n');

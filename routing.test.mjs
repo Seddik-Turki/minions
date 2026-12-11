@@ -1830,3 +1830,18 @@ test('numeric underflow cannot advertise free inference in either catalog', asyn
   assert.equal(gateway.catalogCandidates, 2);
   assert.deepEqual(gateway.models.map(m => m.model), ['fixture/free:free']);
 });
+
+test('single-upstream coverage counts distinct named alternatives and separates unknowns', async () => {
+  const {openRouterProviderCoverage} = await import('./discovery.mjs');
+  const rows = [
+    {model:'single', providers:['A', 'A']}, {model:'shared', providers:['B', 'A']},
+    {model:'unattributed', providers:[]}, {model:'lowercase', providers:['a']}
+  ];
+  const report = openRouterProviderCoverage(rows);
+  assert.deepEqual(report.withoutNamedProvider, ['unattributed']);
+  for (const [provider, lost, remaining] of [['A', ['single'], 2], ['a', ['lowercase'], 2], ['B', [], 3]]) {
+    assert.deepEqual(report.singleProviderOutages.find(row => row.provider === provider),
+      {provider, losingLastNamedProvider:lost, retainingNamedProvider:remaining});
+  }
+  assert.deepEqual(openRouterProviderCoverage(rows.reverse()), report);
+});

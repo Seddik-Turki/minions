@@ -58,6 +58,24 @@ export async function discoverOpenRouter(onlyModel,signal) {
   lookupErrors.sort((a,b)=>a.model.localeCompare(b.model));
   return {observedAt:new Date().toISOString(),source:catalogUrl,catalogCandidates:candidates.length,models,lookupErrors};
 }
+// Simulate removing one exact catalog provider name. Unnamed endpoints supply no evidence of a fallback.
+export function openRouterProviderCoverage(models) {
+  const byProvider = new Map();
+  const withoutNamedProvider = [];
+  for (const {model, providers} of models) {
+    const names = new Set(providers);
+    if (!names.size) withoutNamedProvider.push(model);
+    for (const name of names) {
+      if (!byProvider.has(name)) byProvider.set(name, []);
+      if (names.size === 1) byProvider.get(name).push(model);
+    }
+  }
+  const withNamedProvider = models.length - withoutNamedProvider.length;
+  const singleProviderOutages = [...byProvider].sort(([a], [b]) => a.localeCompare(b)).map(([provider, exposed]) => ({
+    provider, losingLastNamedProvider: exposed.sort(), retainingNamedProvider: withNamedProvider - exposed.length
+  }));
+  return {withoutNamedProvider: withoutNamedProvider.sort(), singleProviderOutages};
+}
 // Match the product identifier exactly: some vendors offer both paid and free products.
 const subscriptionSources=new Map([
   ['opencode-go','https://opencode.ai/docs/console/go/'],
