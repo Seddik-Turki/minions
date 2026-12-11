@@ -29,11 +29,13 @@ Try the [CI log recipe](https://github.com/Seddik-Turki/minions/tree/master/demo
 
 ### Check a file before an upgrade
 
-From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. For example, check a PodDisruptionBudget before upgrading to Kubernetes 1.25:
+From your project, give Minions one manifest or config file, the target release, and a GitHub migration guide pinned to a full commit. After connecting a worker, try the [two sample PodDisruptionBudgets](demo/kubernetes-upgrade/pdb.yaml) from the root of the Minions checkout:
 
 ```sh
-free-sidekick upgrade-check pdb.yaml "Kubernetes 1.25" "https://github.com/kubernetes/website/blob/8a1d8004bb13cdff2193739d6fe8fb1eab850c71/content/en/docs/reference/using-api/deprecation-guide.md#L137-L146"
+node bin/free-sidekick.mjs upgrade-check demo/kubernetes-upgrade/pdb.yaml "Kubernetes 1.25" "https://github.com/kubernetes/website/blob/8a1d8004bb13cdff2193739d6fe8fb1eab850c71/content/en/docs/reference/using-api/deprecation-guide.md#L137-L146"
 ```
+
+Look for `api-empty` in the finding. Kubernetes 1.25 stops serving its API version. Changing only its API version changes its empty selector from matching zero pods to matching every pod in the namespace. The second budget, `api-control`, already uses `policy/v1` with an explicit label selector. Check which pods `api-empty` should cover before editing it. [Kubernetes migration guide](https://github.com/kubernetes/website/blob/8a1d8004bb13cdff2193739d6fe8fb1eab850c71/content/en/docs/reference/using-api/deprecation-guide.md#L137-L146)
 
 The worker reviews the file and guide, explains a potential behavior change, and suggests what to check before rollout. The command prints a review only when the worker supplies matching quotes from both sources. Review those lines before applying a change. By default an eligible worker can read the file. Add `--local` to use a local model. Minions still fetches the public guide from GitHub.
 

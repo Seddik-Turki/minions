@@ -1,0 +1,17 @@
+apiVersion: policy/v1beta1
+kind: PodDisruptionBudget
+metadata:
+  name: api-empty
+spec:
+  minAvailable: 1
+  selector: {}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: api-control
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: api
