@@ -1511,6 +1511,8 @@ For example, three groups each have 100 eligible records. Their (known events, m
 
 ## Combining directional measurements
 
+Run `python bench/group-csv-bearings.py weather.csv --group-by month --group-by day --group-by origin --bearing wind_dir --positive-speed wind_speed` from the package root. Combine matching groups from disjoint assignments by summing `sumSin`, `sumCos` and `observed`; speed is an eligibility filter and each retained reading has equal weight. Missing bearings are skipped. The tool leaves the direction null for an empty group or a resultant of length at most 1e-12 times the count, and leaves the sector null within 1e-9 degrees of a sector boundary.
+
 For compass bearings, agree on units, angle convention, weighting and which observations count. For an equal-weight circular mean, have each shard sum the sine and cosine of its angles in radians. Pool the two component sums and use atan2(sine sum, cosine sum) to recover the direction. A worker's heading and sample count omit the length of its resultant. A zero pooled resultant has no direction. When rounded components could move the result across a requested compass-sector boundary, ask for greater precision before assigning that sector.
 
 ## Recovering an exact pooled percentile from workers

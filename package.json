@@ -77,6 +77,7 @@
     "bench/check-three-set-overlap.py",
     "bench/align-csv-columns.py",
     "bench/group-csv-maxima.py",
+    "bench/group-csv-bearings.py",
     "bench/pack-proofreading-edits.py",
     "bench/plan-shared-file-reviews.py",
     "bench/plan-wheel-import-reviews.py",
