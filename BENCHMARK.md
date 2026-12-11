@@ -82817,3 +82817,57 @@ assert counts == {"blocked": 133, "character packets": 323, "peak packets per li
 To retrieve a long line in bounded pieces, add `--fit-span --max-reply-bytes 4096` to a single-line `--python-source-span` request. For example, request pip 22.0 member `pip/_vendor/pygments/unistring.py` from `74:0` to `74:10457`. Use each returned exclusive `end` as the next `start` and keep the requested end fixed. Three CLI replies reconstruct that line. A nonempty span must advance by at least one complete Unicode character or the command exits 1 with empty stdout.
 
 If the coordinator knows only the line number, use `74:0 eol` as the initial span with the same cap. The reply includes the resolved `lineEnd` in its byte budget. Request each subsequent span from the returned `end` to `eol` and stop when `end == lineEnd`. This also handles a blank line in one reply.
+
+#### How often does the demo's character count admit a source line over its byte quota?
+
+Give the demo's `fitsMessage` function an 80-byte UTF-8 budget and one decoded Python source line at a time. Across the 27 pinned pip wheels, the character-counting demo admits 716 over-budget line occurrences among 3,955,481 lines. Those failures cover 78 distinct line texts. One example is the spinner frames on line 118 of pip 22.1's `pip/_vendor/rich/_spinners.py`: 78 code points occupy 194 UTF-8 bytes. The count excludes the line terminator and any enclosing JSON. Repeated lines in different releases count as separate occurrences.
+
+This makes a fork exercise with a measurable acceptance criterion. After changing the demo to check UTF-8 byte length, its verdict should agree with `Buffer.byteLength` at the 80-byte cutoff for every input. The replay below characterizes the original implementation; its behavior assertions deliberately pin that baseline. Run from the repository root with the pinned wheel directory as the argument. It calls the actual demo on each distinct non-ASCII input, then weights the results by occurrence.
+
+```python
+import hashlib
+import json
+import runpy
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+survey = runpy.run_path("bench/survey-pip-vendoring.py")
+nonascii = Counter()
+lines = 0
+first = {}
+for name, pin in survey["PUBLISHED"].items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    with ZipFile(path) as archive:
+        for member in archive.namelist():
+            if member.startswith("pip/") and member.endswith(".py"):
+                for i, line in enumerate(survey["physical_source_lines"](archive.read(member)), 1):
+                    lines += 1
+                    if not line.isascii():
+                        nonascii[line] += 1
+                        first.setdefault(line, (name.split("-")[1], member, i))
+
+# ASCII length in bytes equals its code-point length. Run every distinct
+# remaining input through the actual demo and an independent Node byte check.
+js = """
+const fs = require('node:fs');
+const { fitsMessage } = require('./demo/quota.cjs');
+const inputs = JSON.parse(fs.readFileSync(0, 'utf8'));
+console.log(JSON.stringify(inputs.map(s => [fitsMessage(s, 80), Buffer.byteLength(s)])));
+"""
+inputs = list(nonascii)
+report = subprocess.check_output(["node", "-e", js], input=json.dumps(inputs).encode())
+wrong = []
+for line, (admitted, size) in zip(inputs, json.loads(report), strict=True):
+    assert size == len(line.encode()) and admitted == (len(line) <= 80)
+    if admitted != (size <= 80):
+        wrong.append(line)
+print(lines, sum(nonascii.values()), len(nonascii), sum(nonascii[s] for s in wrong), len(wrong))
+for s in sorted(wrong, key=lambda s: len(s.encode()), reverse=True)[:1]:
+    print(first[s], len(s), len(s.encode()), ascii(s)[:150])
+assert (lines, sum(nonascii.values()), len(nonascii)) == (3955481, 494092, 26235)
+assert len(wrong) == 78 and sum(nonascii[s] for s in wrong) == 716
+```
