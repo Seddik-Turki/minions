@@ -103849,3 +103849,56 @@ assert.deepEqual(totals, {exact:25100, rounded:25096, flagged:26362, requests:15
     answers:25, groupsAsked:5, rowsAsked:5});
 assert.deepEqual(unflagged, {groupsAsked:363, rowsAsked:1249, requests:2861, answers:5359});
 ```
+
+## Can workers compress exact magnitudes without losing the source precision?
+
+A later cutoff of 4.712 would include event `ci40731623`, whose catalog magnitude is 4.7124691938064. Rounding it to 4.71 before transmission would drop it. Among 6,397 readings this was the only value that could not be represented exactly as a positive three-digit number of hundredths. A worker can send its original decimal string as an exception and use fixed-width digits for the other 6,396 readings.
+
+| Exact encoding | Body tokens over 414 assignments |
+|---|---:|
+| Normalized decimal strings in a JSON array | 25,100 |
+| Integer hundredths in a JSON array, literal string for exceptions | 13,214 |
+| Three digits per reading in a JSON string, separate literals for exceptions | 7,233 |
+
+The packed format saved 17,867 body tokens against the decimal-string baseline. Both alternatives returned the same ordered normalized decimals in every assignment, preserving enough information for later thresholds. The decoder needs the same roster order, the factor of 100 and the three-digit width. The reserved code `000` consumes the next literal from the same reply; zero, negatives, values over 9.99 and higher-precision decimals can travel through that path. Original formatting such as trailing zeros is discarded by the common input normalization. Counts cover compact JSON and its final LF using o200k_base, excluding model and message overhead.
+
+Run the preceding section's Python roster export, then pass its scratch JSONL file to this CommonJS replay with js-tiktoken 1.0.21:
+
+```js
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const cost = body => enc.encode(JSON.stringify(body) + "\n").length;
+const totals = {decimalStrings:0, integerOrString:0, packed:0, exceptions:0};
+for (const line of fs.readFileSync(process.argv[2], "utf8").trim().split(/\r?\n/)) {
+    const [raw] = JSON.parse(line);
+    const codes = raw.map(value => {
+        const [whole, fraction = ""] = value.split(".");
+        if (!/^\d+$/.test(whole) || fraction.length > 2) return value;
+        const n = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+        return n >= 1n && n <= 999n ? Number(n) : value;
+    });
+    const literals = codes.filter(v => typeof v === "string");
+    const digits = codes.map(v => typeof v === "string" ? "000" : String(v).padStart(3, "0")).join("");
+    const body = literals.length ? [digits, ...literals] : digits;
+    const received = JSON.parse(JSON.stringify(body));
+    const [stream, ...extras] = Array.isArray(received) ? received : [received];
+    assert.equal(stream.length, raw.length * 3);
+    const render = n => (Math.floor(n/100) + "." + String(n%100).padStart(2, "0")).replace(/0+$/, "").replace(/\.$/, "");
+    let cursor = 0;
+    const decoded = Array.from({length:raw.length}, (_, i) => {
+        const code = Number(stream.slice(3*i, 3*i+3));
+        return code ? render(code) : extras[cursor++];
+    });
+    assert.equal(cursor, extras.length);
+    assert.deepEqual(decoded, raw);
+    assert.deepEqual(codes.map(v => typeof v === "number" ? render(v) : v), raw);
+    totals.decimalStrings += cost(raw);
+    totals.integerOrString += cost(codes);
+    totals.packed += cost(body);
+    totals.exceptions += extras.length;
+    if (extras.length) console.log({extras});
+}
+console.log(totals);
+assert.deepEqual(totals, {decimalStrings:25100, integerOrString:13214, packed:7233, exceptions:1});
+```
