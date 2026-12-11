@@ -91297,3 +91297,51 @@ assert (len(packets), len(seen), sum(len(p["questions"]) for p in packets)) == (
 ```
 
 For a retry, use `--list-packet-digests` to record one SHA-256 per packet in dispatch order, then `--packet-sha256 HEX` to export a single assignment from the current roster. Hash the exported bytes directly: they are ASCII-escaped compact JSON with one final LF. An unrelated roster edit can move an identical packet to a different position while preserving its digest. A changed paper ID, question ID, filename or question-to-image mapping changes the packet body. The digest covers the assignment metadata; verifying the image bytes or question wording requires a separate asset or dataset identity.
+
+#### When a new question arrives, which visual worker assignments must be refreshed?
+
+Across 116 independent updates on QASPER papers with at least two visual questions, only seven of 125 final packets exactly matched a prior assignment. Of the 118 changed packets, **41 kept exactly the same ordered image list**. An image-list match alone would therefore be an unsafe reason to reuse a worker's complete answer.
+
+If all changed packets attach every image again, they send 244 attachments. A worker with a persistent cache covering the old plan for that paper needs just 85 previously unseen images, avoiding 159 repeat attachments. This assumes immutable assets, a shared paper-local cache, and a way to reference previously supplied images. It measures potential attachment reuse. A provider that needs the images in each model request can still charge for them.
+
+Each trial starts from one paper's roster with one question omitted, then inserts it at its original position and recomputes the three-image plan. The totals count the affected paper only. For example, restoring question `935873b97872820b7b6100d6a785fba286b94900` in paper `2004.04124` changes the assignment while retaining its ordered pair of Table 3 and Figure 5. Reuse those assets when available and dispatch the updated question mapping.
+
+Continue from the preceding CLI verification's `rows` roster.
+
+```python
+import runpy
+plan = runpy.run_path("bench/plan-shared-images.py")["plan"]
+def identity(packet):
+    body = (json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
+    return hashlib.sha256(body).digest()
+
+per_paper = defaultdict(list)
+for row in rows:
+    per_paper[row[0]].append(row)
+totals = Counter()
+examples = {}
+for pid, roster in per_paper.items():
+    if len(roster) < 2:
+        continue
+    full = plan(roster, 3)
+    for i, late in enumerate(roster):
+        old = plan(roster[:i] + roster[i+1:], 3)
+        prior = {identity(packet) for packet in old}
+        images = {name for packet in old for name in packet["images"]}
+        lists = {tuple(packet["images"]) for packet in old}
+        changed = [packet for packet in full if identity(packet) not in prior]
+        totals["updates"] += 1
+        totals["packets"] += len(full)
+        totals["changed"] += len(changed)
+        for packet in changed:
+            same_list = tuple(packet["images"]) in lists
+            unseen = set(packet["images"]) - images
+            totals["sameList"] += same_list
+            totals["attachments"] += len(packet["images"])
+            totals["newImages"] += len(unseen)
+            examples.setdefault((same_list, bool(unseen)), (pid, late[1], packet["images"]))
+        assert set(late[2]) - images == {name for packet in changed for name in packet["images"] if name not in images}
+print(dict(totals), examples)
+assert totals == {"updates": 116, "packets": 125, "changed": 118, "sameList": 41,
+                  "attachments": 244, "newImages": 85}
+```
