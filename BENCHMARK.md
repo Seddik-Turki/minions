@@ -86992,3 +86992,61 @@ actual = json.loads(subprocess.check_output(["node", "-e", js], input=json.dumps
 print(actual)
 assert actual == expected
 ```
+
+#### Does a passage preview identify its original paragraph within the paper?
+
+On the pinned QASPER test archive, cap the compact `[paperId, passagePrefix]` reply at 64 bytes including the final LF. Use the longest whole-code-point prefix that fits. Even a coordinator with the entire archive and the exact encoder cannot distinguish the original occurrence for 683 of the 20,221 paragraphs. At 128, 256 and 512 bytes the ambiguous occurrence counts fall to 560, 548 and 544. Removing the cap still leaves 542 occurrences ambiguous across 80 papers: 369 are repeated empty strings and 173 contain repeated nonempty text. Paper `1912.00342` alone has 72 empty paragraphs.
+
+When the coordinator needs to reopen a specific occurrence and already has the same pinned archive, the worker can return `[paperId, sectionNumber, paragraphNumber]` using one-based indices in archive order. All 20,221 coordinate replies round-trip to the assigned occurrence and the largest is 21 UTF-8 bytes including LF. A coordinate identifies the location; a coordinator checking a worker's claim still needs to read the passage. Counts here are per occurrence, so a pair of indistinguishable locations contributes two.
+
+Continue the preceding pinned QASPER replay with its decoded `papers` object:
+
+```python
+from collections import defaultdict
+def packet(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+
+def preview(paper, text, cap):
+    lo, hi = 0, len(text)
+    assert len(packet([paper, ""])) <= cap
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(packet([paper, text[:mid]])) <= cap:
+            lo = mid
+        else:
+            hi = mid - 1
+    return packet([paper, text[:lo]])
+
+totals = []
+for limit in (64, 128, 256, 512, None):
+    ambiguous = affected = largest = 0
+    for paper, record in sorted(papers.items()):
+        candidates = defaultdict(list)
+        for s, section in enumerate(record["full_text"], 1):
+            for p, text in enumerate(section["paragraphs"], 1):
+                key = packet([paper, text]) if limit is None else preview(paper, text, limit)
+                candidates[key].append((s, p))
+        collisions = [ids for ids in candidates.values() if len(ids) > 1]
+        if collisions:
+            affected += 1
+            ambiguous += sum(map(len, collisions))
+            largest = max(largest, max(map(len, collisions)))
+    totals.append((limit, ambiguous, affected, largest))
+    print(totals[-1])
+assert totals == [(64,683,102,72),(128,560,83,72),(256,548,82,72),(512,544,80,72),(None,542,80,72)]
+from collections import Counter
+repeats = Counter()
+coordinate_sizes = []
+for paper, record in papers.items():
+    for s, section in enumerate(record["full_text"], 1):
+        for p, text in enumerate(section["paragraphs"], 1):
+            repeats[paper, text] += 1
+            wire = packet([paper, s, p])
+            key, si, pi = json.loads(wire)
+            assert (key, si, pi) == (paper, s, p)
+            assert papers[key]["full_text"][si-1]["paragraphs"][pi-1] == text
+            coordinate_sizes.append(len(wire))
+assert (len(coordinate_sizes), max(coordinate_sizes)) == (20221, 21)
+assert sum(n for (_, text), n in repeats.items() if text and n > 1) == 173
+assert repeats["1912.00342", ""] == 72
+```
