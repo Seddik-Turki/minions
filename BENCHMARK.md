@@ -83310,3 +83310,51 @@ for release, (name, pin) in enumerate(pins.items()):
 print(cases, files_done, files_assigned, bytes_done, bytes_assigned)
 assert (cases, files_done, files_assigned, bytes_done, bytes_assigned) == (208, 1726, 3557, 41412474, 48510873)
 ```
+
+#### Can a completion from yesterday’s wheel belong to the same worker today?
+
+A filename and worker number can both match after a release changes the file. To measure this, build a fresh eight-worker plan over all `pip/*.py` members of each of the 27 pinned wheels. Treat every assignment in the older wheel as a separate hypothetical completion presented to the next wheel. Of 11,144 old assignments, 278 paths disappeared and 9,109 went to a different worker. Of the 1,757 that kept their owner, 1,236 retained their contents and 521 changed. A filename-only completion from the older run could silently suppress any of those 521 fresh reviews.
+
+For example, worker 3 owns `pip/_internal/cli/cmdoptions.py` in both 20.0 and 20.1. The replay submits its old filename as completed to the 20.1 planner and verifies the changed file drops out. When saving a completion list, record the archive digest with it and pass **that recorded digest** via `--expect-archive-sha256` on resume. Computing a fresh digest from whichever wheel happens to be open cannot detect the stale list. Preserve the selection and worker-plan options as well, since the archive digest identifies only the input archive.
+
+Run from the repository root with the pinned wheel directory as the first argument.
+
+```python
+import hashlib
+import runpy
+import sys
+from collections import Counter
+from pathlib import Path
+from zipfile import ZipFile
+
+plan = runpy.run_path("bench/plan-zip-workers.py")["plan"]
+pins = runpy.run_path("bench/survey-pip-vendoring.py")["PUBLISHED"]
+prior = {}
+counts = Counter()
+example = None
+for name, pin in pins.items():
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with ZipFile(wheel) as archive:
+        assignments = plan(archive, "pip/*.py", 8)["assignments"]
+        current = {p: (row["worker"], hashlib.sha256(archive.read(p)).digest())
+                   for row in assignments for p in row["members"]}
+        for p in sorted(prior):
+            if p not in current:
+                counts["absent"] += 1
+            elif prior[p][0] != current[p][0]:
+                counts["different worker"] += 1
+            elif prior[p][1] == current[p][1]:
+                counts["same bytes"] += 1
+            else:
+                counts["stale accepted"] += 1
+                if example is None:
+                    worker = current[p][0]
+                    recovered = plan(archive, "pip/*.py", 8, unavailable_worker=worker, completed_names=[p])
+                    assert recovered["memberCount"] == len(current) - 1
+                    assert all(p not in r["members"] for r in recovered["assignments"])
+                    example = (name, worker, p)
+    prior = current
+print(dict(counts), example)
+assert counts == {"absent": 278, "different worker": 9109, "same bytes": 1236, "stale accepted": 521}
+```
