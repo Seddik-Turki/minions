@@ -924,27 +924,24 @@ def reference_packets(question):
     return inline_text, indexed_text
 
 
-def corroborated_review_packet(paper_id, paper, question_ids=None):
-    """Export one evidence-review assignment using the smaller complete encoding."""
-    def encode(value):
-        return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+def review_json_line(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
+
+def corroborated_review_rows(paper_id, paper, question_ids=None):
     rows = {}
     sizes = {}
     for section, sec in enumerate(paper["full_text"], 1):
         for paragraph, text in enumerate(sec["paragraphs"], 1):
             row = [section, paragraph, text]
-            width = len(encode(row))
+            width = len(review_json_line(row))
             if text not in rows or width < sizes[text]:
                 rows[text] = row
                 sizes[text] = width
 
     requested = None if question_ids is None else set(question_ids)
     held = set()
-    table = []
-    slots = {}
     inline = []
-    indexed = []
     for question in paper["qas"]:
         options = []
         for annotation in question["answers"]:
@@ -962,6 +959,19 @@ def corroborated_review_packet(paper_id, paper, question_ids=None):
         if requested is not None and question["question_id"] not in requested:
             continue
         passages = sorted(rows[t] for t in shared | chosen)
+        inline.append([question["question_id"], question["question"], passages])
+    if requested is not None:
+        missing = requested.difference(row[0] for row in inline)
+        if missing:
+            raise ValueError(f"Questions not assigned to {paper_id}: {', '.join(sorted(missing))}")
+    return inline
+
+
+def encode_review_rows(paper_id, inline):
+    table = []
+    indexed = []
+    slots = {}
+    for question_id, prompt, passages in inline:
         refs = []
         for passage in passages:
             text = passage[2]
@@ -969,13 +979,39 @@ def corroborated_review_packet(paper_id, paper, question_ids=None):
                 slots[text] = len(table)
                 table.append(passage)
             refs.append(slots[text])
-        inline.append([question["question_id"], question["question"], passages])
-        indexed.append([question["question_id"], question["question"], refs])
-    if requested is not None:
-        missing = requested.difference(row[0] for row in inline)
-        if missing:
-            raise ValueError(f"Questions not assigned to {paper_id}: {', '.join(sorted(missing))}")
-    return min(encode([paper_id, inline]), encode([paper_id, table, indexed]), key=len)
+        indexed.append([question_id, prompt, refs])
+    return min(review_json_line([paper_id, inline]), review_json_line([paper_id, table, indexed]), key=len)
+
+
+def corroborated_review_packet(paper_id, paper, question_ids=None):
+    return encode_review_rows(paper_id, corroborated_review_rows(paper_id, paper, question_ids))
+
+
+def plan_review_splits(paper_id, rows, cap):
+    """Minimize packet count, then total wire bytes, preserving question order."""
+    best = [(0, 0)]
+    previous = []
+    for end in range(1, len(rows) + 1):
+        candidates = []
+        for start in range(end - 1, -1, -1):
+            width = len(encode_review_rows(paper_id, rows[start:end]))
+            if width > cap:
+                if start == end - 1:
+                    raise ValueError(f"Question {rows[start][0]} requires {width} bytes (limit {cap})")
+                continue
+            count, total = best[start]
+            candidates.append((count + 1, total + width, start))
+        count, total, start = min(candidates)
+        best.append((count, total))
+        previous.append(start)
+    plan = []
+    end = len(rows)
+    while end:
+        start = previous[end-1]
+        plan.append({"questionIds": [row[0] for row in rows[start:end]],
+                     "bytes": best[end][1] - best[start][1]})
+        end = start
+    return plan[::-1]
 
 
 def reference_packet_sizes(papers, tokenize=False):
@@ -2423,6 +2459,8 @@ if __name__ == "__main__":
     parser.add_argument("--title-prefix", type=int, metavar="CHARS", help="Audit collisions in normalized paper-title prefixes")
     parser.add_argument("--retrieval-cache-keys", action="store_true", help="compare global and paper-scoped lexical ranking keys")
     parser.add_argument("--repeated-citations", action="store_true", help="Check cross-paper reuse of bare paragraph coordinates")
+    parser.add_argument("--plan-review-splits", type=int, metavar="BYTES",
+                        help="Plan consecutive question groups within a byte cap for --corroborated-review-packet")
     parser.add_argument("--corroborated-review-packet", metavar="PAPER_ID",
                         help="Export corroborated text and one complete evidence alternative per eligible question")
     parser.add_argument("--review-passage-packet", metavar="PAPER_ID", help="Emit the smaller review passage packet as UTF-8 JSON; token count and layout go to stderr")
@@ -2498,6 +2536,9 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.plan_review_splits is not None and (args.corroborated_review_packet is None or
+            args.plan_review_splits < 1 or args.max_reply_bytes is not None):
+        parser.error("--plan-review-splits requires a positive cap and --corroborated-review-packet without --max-reply-bytes")
     if args.audit_run_id is not None and (args.agreement_audit_queue is None or not args.audit_run_id.strip()):
         parser.error("--audit-run-id requires --agreement-audit-queue and a nonblank ID")
     if args.section_directory is not None and args.max_reply_bytes is None:
@@ -2703,6 +2744,10 @@ if __name__ == "__main__":
         if pid not in papers:
             parser.error(f"Unknown paper ID: {pid}")
         try:
+            if args.plan_review_splits is not None:
+                rows = corroborated_review_rows(pid, papers[pid], args.review_question)
+                print(json.dumps(plan_review_splits(pid, rows, args.plan_review_splits)))
+                sys.exit(0)
             packet = corroborated_review_packet(pid, papers[pid], args.review_question)
         except ValueError as error:
             parser.error(str(error))

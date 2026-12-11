@@ -30,6 +30,20 @@ class RankedHandoffTest(unittest.TestCase):
         paper["qas"].clear()
         self.assertEqual(export("p", paper), b'["p",[]]\n')
 
+    def test_plan_review_splits_keeps_shared_passages_together(self):
+        plan = survey["plan_review_splits"]
+        encode = survey["encode_review_rows"]
+        a = [1, 1, "a" * 100]
+        b = [1, 2, "b" * 100]
+        rows = [["1", "?", [a]], ["2", "?", [b]], ["3", "?", [b]]]
+        cap = len(encode("p", rows[:2]))
+        expected = [{"questionIds": ["1"], "bytes": len(encode("p", rows[:1]))},
+                    {"questionIds": ["2", "3"], "bytes": len(encode("p", rows[1:]))}]
+        self.assertEqual(plan("p", rows, cap), expected)
+        self.assertEqual(plan("p", [], cap), [])
+        with self.assertRaisesRegex(ValueError, "Question 1 requires"):
+            plan("p", rows, expected[0]["bytes"] - 1)
+
     def test_question_retry_preserves_original_evidence_choice(self):
         export = survey["corroborated_review_packet"]
         long = "shared passage " * 30

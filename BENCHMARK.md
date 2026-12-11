@@ -99287,6 +99287,8 @@ assert sorted(oversized) == [(4456, "1704.06851", "b78bb6fe817c2d4bc69236df998f5
 ```
 ### Does filling the first review packet leave more work for the next one?
 
+Run `python bench/survey-qasper.py ARCHIVE --corroborated-review-packet PAPER_ID --plan-review-splits 4096` to obtain the minimum-packet, minimum-byte plan. Each group lists its question IDs in assignment order and its serialized byte count. Export that group by repeating `--review-question ID` and setting `--max-reply-bytes 4096`. A question that cannot fit individually stops planning and the diagnostic names its ID and required bytes.
+
 At 4,096 bytes, the longest-fitting prefix rule used the minimum 56 packets for the 27 papers that needed splitting and could be completed. Its packets contained **148,598 bytes**. Planning the boundaries together sent the same assignments in **144,384 bytes**, saving 4,214 bytes at the same dispatch count.
 
 For paper `2003.07459`, filling the first packet gave lengths of 4,038 and 3,194 bytes. Ending it earlier gave 2,739 and 3,293 bytes. Both layouts fit. The earlier boundary saved 1,200 bytes across the two assignments because each packet encodes its question and passage rows together.
