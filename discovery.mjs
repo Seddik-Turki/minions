@@ -74,6 +74,43 @@ export async function discoverKilo(vision=false) {
   return {provider:'kilo',source,availability:'unchecked',models:[...models].filter(id=>!excluded.has(id)).sort()};
 }
 
+export async function probeKilo(model) {
+  if(typeof model!=='string' || !openRouterFreeModelId.test(model)) throw Error('Expected an exact publisher/model:free ID');
+  if(!(await discoverKilo()).models.includes(model)) throw Error('Model is absent from the eligible Kilo catalog');
+  const messages=[{role:'user',content:'Call read_marker with an empty object. Then reply with only its returned marker.'}];
+  const tool={type:'function',function:{name:'read_marker',description:'Return a synthetic verification marker.',
+    parameters:{type:'object',properties:{},additionalProperties:false}}};
+  const usage=[];
+  async function request(extra) {
+    const response=await fetch('https://ai-gateway.kilo.ai/api/v1/chat/completions',{
+      method:'POST',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(30000),
+      headers:{'content-type':'application/json'},body:JSON.stringify({model,messages,max_tokens:256,...extra})});
+    if(!response.ok) throw Error('Kilo probe HTTP '+response.status);
+    const data=await response.json().catch(()=>null);
+    if(!plainObject(data)) throw Error('Invalid Kilo completion response');
+    const count=value=>Number.isSafeInteger(value) && value>=0 ? value : null;
+    usage.push({inputTokens:count(data.usage?.prompt_tokens),outputTokens:count(data.usage?.completion_tokens)});
+    return data.choices?.[0]?.message;
+  }
+  const first=await request({tools:[tool]});
+  const calls=first?.tool_calls;
+  const call=Array.isArray(calls) && calls.length===1 ? calls[0] : null;
+  let args;
+  try { args=JSON.parse(call?.function?.arguments); } catch {}
+  if(first?.role!=='assistant' || call?.type!=='function' || typeof call.id!=='string' || !call.id.trim() ||
+     call.function?.name!=='read_marker' || !plainObject(args) || Object.keys(args).length) {
+    throw Error('Kilo model did not request the synthetic marker tool');
+  }
+  const marker=randomUUID();
+  messages.push({role:'assistant',content:null,tool_calls:[{id:call.id,type:'function',function:{name:'read_marker',arguments:'{}'}}]},
+    {role:'tool',tool_call_id:call.id,content:marker});
+  const answer=await request({});
+  if(answer?.role!=='assistant' || answer.tool_calls?.length || typeof answer.content!=='string' || answer.content.trim()!==marker) {
+    throw Error('Kilo model did not return the tool marker');
+  }
+  return {provider:'kilo',requestedModel:model,verified:true,tool:'read_marker',requests:usage.length,usage};
+}
+
 export async function discoverOpenRouter(onlyModel,signal,vision=false) {
   const inventory=await metadata(catalogUrl,signal);
   if(!Array.isArray(inventory)) throw Error('Expected a model catalog');

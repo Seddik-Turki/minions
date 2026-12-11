@@ -5,7 +5,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdir,mkdtemp,writeFile,readFile} from 'node:fs/promises';
 import {createJobs} from './jobs.mjs';
-import {discoverKilo,discoverOpenRouter} from './discovery.mjs';
+import {discoverKilo,discoverOpenRouter,probeKilo} from './discovery.mjs';
 const root=await mkdtemp(path.join(tmpdir(),'sidekick-inputs-'));
 process.env.SIDEKICK_ROOT=root;
 process.env.SIDEKICK_MEMORY=path.join(root,'memory');
@@ -32,6 +32,37 @@ test('Kilo discovery checks explicit prices, tools and optional image input befo
   });
   assert.deepEqual((await discoverKilo()).models,['org/image:free','org/text:free']);
   assert.deepEqual((await discoverKilo(true)).models,['org/image:free']);
+});
+
+test('Kilo probe gates each run on metadata and a fresh synthetic tool result',async t=>{
+  const model='org/sample:free';
+  const row={id:model,isFree:true,pricing:{prompt:'0',completion:'0'},supported_parameters:['tools']};
+  let accept=true, mode='ok', posts=0;
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(url.endsWith('/models')) return Response.json({data:accept?[row]:[]});
+    assert.equal(url,'https://ai-gateway.kilo.ai/api/v1/chat/completions');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    const body=JSON.parse(options.body);
+    assert.equal(body.model,model);
+    posts++;
+    const call={id:'one',type:'function',function:{name:'read_marker',arguments:'{}'}};
+    const message=body.tools ? {role:'assistant',tool_calls:mode==='wrongTool'?[]:[call]} :
+      {role:'assistant',content:mode==='wrongAnswer'?'other':body.messages.at(-1).content};
+    return Response.json({choices:[{message}],usage:{prompt_tokens:20,completion_tokens:6}});
+  });
+  const result=await probeKilo(model);
+  assert.equal(result.verified,true);
+  assert.deepEqual(result.usage,[{inputTokens:20,outputTokens:6},{inputTokens:20,outputTokens:6}]);
+  accept=false;
+  await assert.rejects(probeKilo(model),/eligible Kilo catalog/);
+  assert.equal(posts,2);
+  accept=true; mode='wrongTool';
+  await assert.rejects(probeKilo(model),/did not request/);
+  assert.equal(posts,3);
+  mode='wrongAnswer';
+  await assert.rejects(probeKilo(model),/did not return/);
+  assert.equal(posts,5);
 });
 
 test('catalog models support explicit assignment and opt-in automatic selection',async t=>{

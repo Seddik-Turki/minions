@@ -939,6 +939,7 @@ Commands:
                                                max 100); when truncated, pass the last listed ID as --before; read-only
   captures raw <id> <stdout|stderr> [--workspace DIR]  Write one saved stream's exact bytes to stdout; read-only
   doctor  [--workspace DIR]                    Check keys, providers and host registrations
+  probe kilo <publisher/model:free>                       Verify a Kilo model with a synthetic tool round trip
   discover kilo [--vision]                                List advertised free tool-capable Kilo models
   discover openrouter [--offline] [--vision]              List live or bundled free tool-capable endpoints
     --prompt-tokens N --completion-tokens N [--input-modality image]  Check endpoint budgets
@@ -1794,6 +1795,13 @@ else switch (command) {
     break;
   }
   case 'probe': {
+    if (rest[0] === 'kilo') {
+      if (rest.length !== 2) fail('Usage: free-sidekick probe kilo <publisher/model:free>');
+      const {probeKilo} = await import('../discovery.mjs');
+      try { console.log(JSON.stringify(await probeKilo(rest[1]), null, 2)); }
+      catch (error) { console.error('Kilo verification failed: ' + error.message); process.exitCode = 1; }
+      break;
+    }
     const target=options._[0];
     const route=target && JSON.parse(readFileSync(path.join(packageRoot,'routes.json'),'utf8')).find(r=>r.id===target);
     const openRouterOnly=route?.platform==='openrouter' || target?.endsWith(':free');
