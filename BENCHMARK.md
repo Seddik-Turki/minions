@@ -90579,3 +90579,50 @@ for mib in (1, 2, 4):
             (4, 1): (160742517, 10446503), (4, 2): (305324950, 14139174),
         }[mib, depth]
 ```
+
+#### Does a file's history help choose source backups before the next release?
+
+At a 4 MiB backup cap per release, prioritizing files that had remained unchanged across more consecutive releases preserved an extra 2,646,983 reusable source bytes across 26 pip upgrades. It improved 18 upgrades, tied on seven and lost on one. At 1 MiB it fell behind largest-first by 1,098 bytes in aggregate.
+
+| Cap per release | Reusable bytes selected largest-first | Reusable bytes selected by history | Upgrades history won / tied / lost |
+| --- | ---: | ---: | ---: |
+| 1 MiB | 18,516,488 | 18,515,390 | 10 / 4 / 12 |
+| 2 MiB | 34,101,749 | 36,140,302 | 13 / 4 / 9 |
+| 4 MiB | 63,882,446 | 66,529,429 | 18 / 7 / 1 |
+
+Both policies store one extra copy of each selected source body, skipping files that exceed the remaining capacity. History ranks by the current run of consecutive wheel snapshots with the same path and digest. A change or absence resets the count. Equal counts favor the larger file, then lexicographic key, so both policies make identical choices for the first upgrade. Each reusable byte selected avoids six byte-resends summed across the preceding replay's 28 outage pairs. The result measures usefulness at the next upgrade and gives no credit for reuse in a later release.
+
+Continue from the pinned pip inventories above.
+
+```python
+for mib in (1, 2, 4):
+    age = {}
+    totals = Counter()
+    outcomes = Counter()
+    for old, target in zip(inventories, inventories[1:]):
+        age = {key: age.get(key, 0) + 1 for key in old}
+        reused = {}
+        for policy in ("size", "history"):
+            remaining = mib * 2**20
+            selected = set()
+            for key in sorted(old, key=lambda k: (
+                    -age[k] if policy == "history" else 0, -old[k][2], k)):
+                size = old[key][2]
+                if size <= remaining:
+                    remaining -= size
+                    selected.add(key)
+            # Only now inspect the target to score this selection.
+            reused[policy] = sum(old[k][2] for k in selected.intersection(target))
+            assert 0 <= reused[policy] <= mib * 2**20 - remaining
+            totals[policy] += reused[policy]
+        totals["shared"] += sum(old[k][2] for k in old.keys() & target.keys())
+        diff = reused["history"] - reused["size"]
+        outcomes[(diff > 0) - (diff < 0)] += 1
+    print(mib, totals["size"], totals["history"], outcomes[1], outcomes[0], outcomes[-1])
+    assert 7 * totals["shared"] - 6 * totals["size"] == {
+        1: 432938265, 2: 339426699, 4: 160742517,
+    }[mib]
+    assert (totals["history"], outcomes[1], outcomes[0], outcomes[-1]) == {
+        1: (18515390, 10, 4, 12), 2: (36140302, 13, 4, 9), 4: (66529429, 18, 7, 1),
+    }[mib]
+```
