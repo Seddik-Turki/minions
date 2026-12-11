@@ -98141,14 +98141,15 @@ with tarfile.open(archive) as bundle:
     papers = json.load(bundle.extractfile("qasper-test-v0.3.json"))
 def terms(s):
     return set(re.findall(r"[a-z0-9]+", s.lower()))
-def pack(texts, widths, order, cap):
+def pack(widths, order, cap):
     used, found = 0, set()
     for i in order:
         if used + widths[i] <= cap:
-            found.add(texts[i])
+            found.add(i)
             used += widths[i]
     return used, found
 
+follow = Counter()
 results = {cap: Counter() for cap in (4096,8192)}
 for paper in papers.values():
     texts, widths, vocab = [], [], []
@@ -98168,16 +98169,30 @@ for paper in papers.values():
         scores = [sum(weights[w] for w in query if w in words) for words in vocab]
         order = sorted(range(len(texts)), key=lambda i:-scores[i])
         for cap, result in results.items():
-            a, first = pack(texts, widths, range(len(texts)), cap)
-            b, ranked = pack(texts, widths, order, cap)
+            a, first_ids = pack(widths, range(len(texts)), cap)
+            first = {texts[i] for i in first_ids}
+            b, ranked_ids = pack(widths, order, cap)
+            ranked = {texts[i] for i in ranked_ids}
+            if cap == 4096:
+                follow_sets = []
+                for key, sequence in [("rankedBytes",order), ("orderBytes",range(len(texts)))]:
+                    used, extra = pack(widths, (i for i in sequence if i not in ranked_ids), cap)
+                    assert ranked_ids.isdisjoint(extra) and used <= cap
+                    follow[key] += used
+                    follow_sets.append(ranked | {texts[i] for i in extra})
             result.update(questions=1,firstBytes=a,rankedBytes=b)
             for annotation in q["answers"]:
                 cited = {t for t in annotation["answer"]["evidence"] if t.strip() and not t.startswith("FLOAT SELECTED")}
                 if not cited or not cited <= universe:
                     result["excluded"] += 1
                     continue
+                if cap == 4096:
+                    rr, ro = (cited <= packet for packet in follow_sets)
+                    follow.update(rankedComplete=rr,orderComplete=ro,rankedOnly=rr and not ro,
+                                  orderOnly=ro and not rr,neither=not (rr or ro))
                 f, r = cited <= first, cited <= ranked
                 result.update(graded=1,firstComplete=f,rankedComplete=r,gained=r and not f,lost=f and not r)
+print(dict(follow))
 for cap, result in results.items():
     print(cap,dict(result))
 
@@ -98185,4 +98200,21 @@ assert [(r["questions"],r["graded"],r["excluded"],r["firstComplete"],r["rankedCo
          r["gained"],r["lost"],r["firstBytes"],r["rankedBytes"]) for r in results.values()] == [
     (1451,2672,882,433,1112,860,181,5868476,5882823),
     (1451,2672,882,1020,1649,889,260,11712585,11736751)]
+```
+
+### Should a second passage request keep ranking or return to document order?
+
+Give all 1,451 QASPER questions a first ranked packet capped at 4,096 bytes. Then give each question another 4,096 bytes, skipping coordinates already sent. Continuing down the question ranking completed the cited text for 525 additional annotations, bringing coverage from 1,112 to 1,637 of 2,672. Switching to unread paragraphs in document order completed 332 additional annotations, for a total of 1,444. The second packets used 5,792,937 and 5,776,501 bytes respectively across the corpus.
+
+Continuing the ranking covered 345 annotations that switching missed. Switching covered 152 that continuing missed. Neither strategy covered 883. Without a signal identifying those 152 cases in advance, the larger aggregate gain favors continuing the ranking on this split. A single ranked packet with an 8,192-byte cap covered 1,649 annotations. Two smaller packets impose a separate fit constraint on each paragraph, even when their total allowance is identical.
+
+Both strategies issued a follow-up for every question. The replay measures coverage if a follow-up is issued; it does not test whether a model can identify when it already has sufficient evidence. The byte totals cover the returned passage rows only.
+
+The preceding replay prints both policies. Verify its follow-up totals with:
+
+```python
+assert follow == dict(rankedBytes=5792937,orderBytes=5776501,rankedComplete=1637,
+                      orderComplete=1444,rankedOnly=345,orderOnly=152,neither=883)
+assert follow["rankedComplete"] - results[4096]["rankedComplete"] == 525
+assert follow["orderComplete"] - results[4096]["rankedComplete"] == 332
 ```
