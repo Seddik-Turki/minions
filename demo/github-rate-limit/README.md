@@ -10,6 +10,19 @@ python "/path/to/minions/demo/github-rate-limit/contract.py" > rate-limit-contra
 
 The script fetches two public specifications pinned to the same Git revision (29,013,000 bytes combined), follows the successful response's schema reference, and prints the declarations for the two fields. Open the output before continuing. Both fields refer to the rate-limit schema in the old contract. Only `resources.core` does in the new contract.
 
+### Try a real caller
+
+The pinned Cloud Foundry installer reads the rate-limit endpoint, then uses the remaining request count to decide whether to install the CredHub CLI. To review the effect of opting into the new API version, save its eight-line excerpt as text and run the existing Minions checker from the same directory. The helper fetches source code as data. [Cloud Foundry installer, lines 461–468](https://github.com/cloudfoundry/cli-workstation/blob/de490894082b947a300fc7acdbe8eebe2d647e63/install-ubuntu.sh#L461-L468)
+
+```sh
+python "/path/to/minions/demo/github-rate-limit/contract.py" --example-caller > rate-limit-caller.txt
+node "/path/to/minions/bin/free-sidekick.mjs" upgrade-check rate-limit-caller.txt "GitHub REST 2026-03-10" --guide-file rate-limit-contract.txt --local
+```
+
+The checker needs a connected local worker for this invocation. Check its finding against upstream line 461: the response from this endpoint feeds a `jq` lookup of `.rate.remaining`. For the new version the lookup becomes `.resources.core.remaining`. Preserve the decision on line 462 by testing both zero remaining requests (skip the install) and a positive count (take the install branch). The excerpt contains no version header; this example assesses a proposed migration.
+
+### Check your own callers
+
 Find candidate callers locally. Use the names of any SDK wrappers or aliases in your project to extend the search.
 
 ```sh

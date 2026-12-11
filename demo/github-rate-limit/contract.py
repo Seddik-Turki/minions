@@ -1,4 +1,5 @@
 """Print the two pinned GET /rate_limit response fields used in this migration."""
+import argparse
 import json
 from urllib.request import urlopen
 
@@ -32,6 +33,26 @@ def evidence(version):
     ]
 
 
+def example_caller():
+    revision = "de490894082b947a300fc7acdbe8eebe2d647e63"
+    path = "install-ubuntu.sh"
+    base = f"https://raw.githubusercontent.com/cloudfoundry/cli-workstation/{revision}"
+    with urlopen(f"{base}/{path}", timeout=30) as response:
+        lines = response.read().decode("utf-8").splitlines()
+    first, last = 461, 468
+    if len(lines) < last:
+        raise ValueError("Pinned caller is shorter than the cited range")
+    return [f"Source: {base}/{path}"] + [
+        f"{number}: {lines[number - 1]}" for number in range(first, last + 1)
+    ]
+
+
 if __name__ == "__main__":
-    sections = [evidence(version) for version in ("2022-11-28", "2026-03-10")]
-    print("\n\n".join("\n".join(lines) for lines in sections))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--example-caller", action="store_true",
+                        help="print the pinned consumer excerpt with original line numbers")
+    if parser.parse_args().example_caller:
+        print("\n".join(example_caller()))
+    else:
+        sections = [evidence(version) for version in ("2022-11-28", "2026-03-10")]
+        print("\n\n".join("\n".join(lines) for lines in sections))
