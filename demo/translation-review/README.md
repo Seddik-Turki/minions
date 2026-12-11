@@ -11,7 +11,7 @@ Start two background delegations. Give each worker en.json and just its own loca
 French (fr.json): debug.block is the name of a variable scope in a debugger; note.move moves an existing note into a folder; chat.attach attaches the already selected file to a conversation.
 Estonian (et.json): sidebar.notebooks labels collections of notes; sync.disable turns synchronization off; note.open opens the named note.
 
-Ask each worker to review every key present in its locale file. Return the key, whether the meaning is preserved, changed or uncertain, and the reason. Cite file and line for both the English string and its translation. Preserve placeholders verbatim.
+Ask each worker to review every key present in its locale file. Return the key, whether the meaning is preserved, changed or uncertain, and the reason. Quote both the English string and its translation, with the file and line for each. Preserve placeholders verbatim.
 Collect both results. Check each quotation and line against the supplied files. Show the maintainer the changes and uncertainties for bilingual review. Identify any locale whose worker failed. Leave the translations unchanged.
 ```
 
@@ -31,4 +31,4 @@ Collect both results. Check each quotation and line against the supplied files. 
 
 **Try it on your project.** Pick a small set of changed keys, keep the source and locale files at the same revision, and replace the paths and UI descriptions in the prompt. Tell the worker how your catalog stores translations. In the Joplin example below, the key is the English message and the array contains translated forms. Run your existing key and placeholder checks first. Ask a bilingual reviewer to decide wording changes, especially when the worker lacks screen context. For private strings, request local-only delegation with `onlyRoute: "local"`.
 
-For a real example, compare Joplin's English heading and Estonian string with the maintainer report. [Pinned locale entry](https://github.com/laurent22/joplin/blob/90c26416da4949c7d7fd4ada9c6018dc3ac9b117/packages/lib/locales/et_EE.json#L1947-L1949) · [Joplin issue](https://github.com/laurent22/joplin/issues/16832)
+For a real example, compare Joplin's English heading and Estonian string with the issue report. [Pinned locale entry](https://github.com/laurent22/joplin/blob/90c26416da4949c7d7fd4ada9c6018dc3ac9b117/packages/lib/locales/et_EE.json#L1947-L1949) · [Joplin issue](https://github.com/laurent22/joplin/issues/16832)
