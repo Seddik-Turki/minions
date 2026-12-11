@@ -88661,3 +88661,54 @@ for cap in (192*1024, 256*1024, 512*1024):
 assert results == [((204,25353389),(203,26357808)), ((183,25520528),(179,26477652)),
                    ((131,26569445),(131,27004004))]
 ```
+
+#### How much must a worker fetch again after a wheel range response stops halfway?
+
+Take the 183 optimal ranges under the 256 KiB cap above. Interrupt each at half its length rounded down and let its next request succeed. Assume the pinned archive is unchanged and the worker has the byte offsets and expected decoded member digests. Of 4,096 requested members, 2,063 are complete and verifiable in the first responses. The other 2,033 require some retry data.
+
+| Recovery policy | Bytes in the 183 retry responses |
+|---|---:|
+| Repeat each whole request | 25,520,528 |
+| Keep verified members and restart at the first unfinished member | 14,115,294 |
+| Keep the entire prefix and fetch the exact remaining suffix | 12,760,309 |
+| Keep partial compressed bytes and skip to the next member when interrupted in a gap | 12,220,454 |
+
+The initial responses carry 12,760,219 bytes under every policy. At 132 mid-member cuts, restarting the member rereads 1,894,840 bytes. At the other 51 cuts, the worker can skip 539,855 bytes of gaps before the next required member. Combining both rules needs one retry per interrupted range and preserves every requested digest. These are simulated deterministic cuts; they do not estimate how often a real connection fails.
+
+Continue the bounded-range replay:
+
+```python
+from collections import Counter
+stats = Counter()
+for name, spans in release_spans.items():
+    raw = (Path(os.environ["TEMP"]) / "minions-pip-vendor-study" / name).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == pins[name]
+    for i,j in bounded_ranges(spans, 256*1024, 65536):
+        start, end = spans[i][0], spans[j-1][1]
+        stop = start + (end-start)//2
+        prefix = raw[start:stop]
+        first = next(k for k in range(i,j) if spans[k][1] > stop)
+        resume = spans[first][0]
+        retry = raw[resume:end]
+        for k in range(i,j):
+            a,b,method,digest = spans[k]
+            data = prefix[a-start:b-start] if k < first else retry[a-resume:b-resume]
+            assert len(data) == b-a
+            body = zlib.decompress(data, -15) if method == ZIP_DEFLATED else data
+            assert hashlib.sha256(body).digest() == digest
+        # Keep partial compressed member bytes too. Jump over a gap when possible.
+        hybrid_start = max(stop, resume)
+        hybrid_reply = raw[hybrid_start:end]
+        unfinished = prefix[resume-start:] if resume < stop else b""
+        assert unfinished + hybrid_reply == retry
+        stats.update(hybrid=len(hybrid_reply))
+        stats.update(groups=1, kept=first-i, retried=j-first, whole=end-start,
+                     prefix=len(prefix), suffix=end-stop, member=len(retry),
+                     reread=max(0,stop-resume), skippedGap=max(0,resume-stop),
+                     midMember=int(resume < stop), inGap=int(resume > stop),
+                     atStart=int(resume == stop))
+print(dict(stats))
+assert (stats["kept"], stats["retried"], stats["groups"]) == (2063, 2033, 183)
+assert (stats["whole"], stats["member"], stats["suffix"], stats["hybrid"]) == (25520528, 14115294, 12760309, 12220454)
+assert stats["member"] == stats["suffix"] + stats["reread"] - stats["skippedGap"]
+```
