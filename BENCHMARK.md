@@ -86881,3 +86881,58 @@ assert digest == "fe0e680a5c73c8d79f924e3c9728baea5380b7014ce2aeb89a2a9bfb308a85
 assert tuple(map(sum, zip(*(row[1:] for row in rows)))) == (274, 6509, 523, 460, 63)
 assert [(p,d,s,n) for p,_,_,d,s,n in rows if d] == [("pyarrow",400,400,0), ("torch",60,60,0), ("tensorflow",63,0,63)]
 ```
+
+#### Can the same TensorFlow wheel metadata answer a different machine's install question?
+
+For TensorFlow 2.15.0, give the worker a target from the 15 published wheel filenames. Ask for all active direct requirement names and constraints, retaining multiplicity. For each target, substitute the metadata of each of the other 14 wheels, always evaluating the declarations on the **target** machine. Of 210 directed substitutions, 108 give a different answer, 84 use the same declaration list and agree, and 18 use a different list but agree once the target's markers are evaluated. The 18 are substitutions between macOS x86-64 and Linux x86-64 wheels: the Linux list's two additional platform declarations apply to neither target. The counts hold both for the base selection and for the `and-cuda` extra.
+
+Conversely, the Windows AMD64, macOS arm64 and Linux aarch64 wheels share one declaration list but give three distinct base answers. For example, CPython 3.10 on Windows selects `tensorflow-intel==2.15.0`; on macOS arm64 it selects `tensorflow-macos==2.15.0`. A coordinator can reuse the raw metadata across those builds. Reusing an already filtered answer also requires matching the marker inputs. Across the 15 targets there are four distinct filtered answers per extra setting. These are declared direct requirements, without installing any wheel or resolving its dependencies.
+
+Run from the repository root with access to PyPI. The verified metadata uses only `platform_system`, `platform_machine` and `extra` markers. The replay uses pip 26.2.2's vendored packaging 26.2 and pins the ordered inventory of filenames and declarations.
+
+```python
+from collections import Counter
+from pip._vendor.packaging.requirements import Requirement
+import hashlib, json, runpy
+get_dependencies = runpy.run_path("bench/survey-source-wheel-files.py")["release_dependencies"]
+table, assignments = get_dependencies("tensorflow", "2.15.0")
+snapshot = json.dumps([table, assignments], separators=(",", ":")).encode()
+assert hashlib.sha256(snapshot).hexdigest() == "203c2f8d802a0bd733c9739ea731ff1af5ed86087a3f73f97a57e4a03924d96d"
+platforms = {
+    "macosx_10_15_x86_64": ("Darwin", "x86_64"),
+    "macosx_12_0_arm64": ("Darwin", "arm64"),
+    "manylinux_2_17_aarch64.manylinux2014_aarch64": ("Linux", "aarch64"),
+    "manylinux_2_17_x86_64.manylinux2014_x86_64": ("Linux", "x86_64"),
+    "win_amd64": ("Windows", "AMD64"),
+}
+def active(profile, system, machine, extra):
+    env = {"platform_system": system, "platform_machine": machine, "extra": extra}
+    result = Counter()
+    for declaration in table[profile]:
+        req = Requirement(declaration)
+        if req.marker is None or req.marker.evaluate(env):
+            req.marker = None
+            result[str(req)] += 1
+    return result
+
+for extra in ("", "and-cuda"):
+    changes = Counter()
+    targets = {}
+    for target, index in assignments:
+        platform = target.removesuffix(".whl").rsplit("-", 1)[1]
+        env = platforms[platform]
+        truth = active(index, *env, extra)
+        targets[target] = truth
+        for other, profile in assignments:
+            if target == other:
+                continue
+            candidate = active(profile, *env, extra)
+            changes[candidate != truth, profile != index] += 1
+    print(extra, changes, len({tuple(sorted(t.items())) for t in targets.values()}))
+    print([(name.rsplit("-",1)[1], sum(t.values())) for name,t in list(targets.items())[:5]])
+    assert changes == {(True, True): 108, (False, False): 84, (False, True): 18}
+    assert len({tuple(sorted(t.items())) for t in targets.values()}) == 4
+    if not extra:
+        assert targets["tensorflow-2.15.0-cp310-cp310-win_amd64.whl"] == {"tensorflow-intel==2.15.0": 1}
+        assert targets["tensorflow-2.15.0-cp310-cp310-macosx_12_0_arm64.whl"] == {"tensorflow-macos==2.15.0": 1}
+```
