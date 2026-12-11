@@ -713,7 +713,14 @@ test('verify_workspace checks the active root and a fresh tool-backed read', asy
     assert.ok(!reply.result.isError,reply.result.content[0].text);
     return JSON.parse(reply.result.content[0].text);
   };
-  assert.equal((await check(1,{workspace:path.dirname(workspace)})).reason,'workspace_mismatch');
+  const requested = path.dirname(workspace);
+  const mismatch = await check(1,{workspace:requested});
+  assert.equal(mismatch.sessionDelegation,'unverified');
+  assert.equal(mismatch.reason,'workspace_mismatch');
+  assert.equal(mismatch.boundWorkspace,realpathSync(workspace));
+  assert.equal(mismatch.requestedWorkspace,realpathSync(requested));
+  assert.equal(mismatch.workspace,mismatch.boundWorkspace);
+  assert.equal(mismatch.expected,mismatch.requestedWorkspace);
   const first=await check(2,{workspace});
   assert.equal(first.sessionDelegation,'verified',JSON.stringify(first));
   assert.equal(first.line,2);

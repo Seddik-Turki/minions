@@ -72,9 +72,10 @@ async function verifyWorkspace(args) {
     throw Error('Choose a supported local runtime and omit local:false.');
   const route = args.runtime ?? (args.local ? 'local' : undefined);
   const root = await realpath(process.env.SIDEKICK_ROOT ?? process.cwd());
-  const expected = await realpath(args.workspace);
-  if (root !== expected)
-    return {sessionDelegation:'unverified', reason:'workspace_mismatch', workspace:root, expected};
+  const requestedWorkspace = await realpath(args.workspace);
+  if (root !== requestedWorkspace)
+    return {sessionDelegation:'unverified', reason:'workspace_mismatch', boundWorkspace:root, requestedWorkspace,
+      workspace:root, expected:requestedWorkspace};
   const file = 'minions-session-' + randomUUID() + '.txt';
   const marker = randomUUID();
   const target = path.join(root,file);
