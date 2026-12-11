@@ -12,7 +12,7 @@
 //   free-sidekick doctor  [--workspace DIR]            Check keys, providers and host registrations
 //   free-sidekick discover openrouter                  List current free tool-capable endpoints
 //   free-sidekick probe   [ROUTE] [--workspace DIR]    Live tool-use check against one free route
-import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync, statSync, lstatSync, unlinkSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import os from 'node:os';
@@ -918,6 +918,7 @@ First run:
   free-sidekick upgrade-check FILE TARGET --guide-file GUIDE_FILE [--local] Use a saved project guide
   free-sidekick triage FILE [--local]                 Diagnose a CI log and show its cited source lines
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
+  free-sidekick session-check [verify FILE]           Create a workspace challenge or check its full delegate receipt on stdin
   free-sidekick host-status codex                     Check this project against codex mcp list --json on stdin
   free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode] Print client-specific stdio settings
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
@@ -959,6 +960,49 @@ const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens
 const options = parseArgs(helpRequested || literalLocaleArgs ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'session-check': {
+    const heading = 'Minions workspace check\n';
+    if (!rest.length) {
+      const file = 'minions-session-' + randomUUID() + '.txt';
+      try { writeFileSync(file, heading + randomUUID() + '\n', {flag:'wx', mode:0o600}); }
+      catch { fail('Could not create the workspace check file in this directory.'); }
+      console.log('Use the Minions delegate tool in this chat with files ["' + file + '"] and compact:false. ' +
+        'Ask the worker to read the file, return the exact text on line 2, and cite ' + file + ':2. ' +
+        'Use only that synthetic file. Pass the full returned JSON receipt unchanged on stdin to the same Minions CLI ' +
+        'with arguments session-check verify ' + file + ' from this project. Report the verification result. ' +
+        'If the tool is unavailable, report that checkpoint. Do not read the marker yourself.');
+      break;
+    }
+    const [action, file] = rest;
+    if (rest.length !== 2 || action !== 'verify' ||
+        !/^minions-session-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/.test(file) || process.stdin.isTTY)
+      fail('Usage: free-sidekick session-check, or pipe a full delegate receipt to free-sidekick session-check verify FILE');
+    let marker;
+    try {
+      const stat = lstatSync(file);
+      if (stat.isFile() && stat.size === heading.length + 36 + 1)
+        marker = /^Minions workspace check\n([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\n$/.exec(readFileSync(file,'utf8'))?.[1];
+    } catch {}
+    if (!marker) fail('Workspace check file missing or changed. Run session-check in the intended project.');
+    let result;
+    try { result = JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,'')); }
+    catch { fail('Expected the full delegate receipt as JSON on stdin.'); }
+    const last = Array.isArray(result?.attempts) && result.attempts.at(-1);
+    const {verifiedProbe} = await import('../worker.mjs');
+    const verified = typeof result?.delegationId === 'string' && result.delegationId.length > 0 &&
+      typeof result.served?.model === 'string' && typeof result.served.provider === 'string' &&
+      last?.delegationId === result.delegationId && Number.isSafeInteger(last.requests) && last.requests > 0 && !last.error && typeof result.answer === 'string' && verifiedProbe(result,marker) &&
+      Array.isArray(result.sourceLines) && result.sourceLines.some(row => row?.file === file && row.line === 2 && row.text === marker);
+    if (!verified) {
+      console.log(JSON.stringify({sessionDelegation:'unverified', nextCheck:'Check the serving attempt, worker read, and exact line 2 from this workspace.'}));
+      process.exitCode = 3;
+      break;
+    }
+    try { unlinkSync(file); }
+    catch { fail('Receipt matched, but the workspace check file could not be removed.'); }
+    console.log(JSON.stringify({sessionDelegation:'verified', delegationId:result.delegationId, served:{provider:result.served.provider,model:result.served.model}, file, line:2}));
+    break;
+  }
   case 'host-status': {
     if (rest.length !== 1 || rest[0] !== 'codex' || process.stdin.isTTY)
       fail('Usage: codex mcp list --json | free-sidekick host-status codex');

@@ -27,9 +27,21 @@ You’ll need Node.js 22+ and access to a free worker. A working setup ends with
 1. Keep the absolute path to the user’s project. Check for Node.js 22+. Search nearby project folders for `bin/free-sidekick.mjs` and confirm the origin points to `github.com/Seddik-Turki/minions` (HTTPS or SSH). Ask for the checkout path if the search misses it. If the user has no checkout, clone into a stable directory outside the project. The host registration references that directory. Git alone is sufficient. If an HTTPS clone needs authentication, check the effective credential helpers across scopes with `git config --show-scope --get-all credential.helper`. A configured helper can still require a private browser sign-in. On a machine with multiple GitHub accounts, a known GitHub username in `https://USERNAME@github.com/Seddik-Turki/minions.git` can select the intended account. Keep tokens out of URLs and chat.
 2. From the checkout, run `node bin/free-sidekick.mjs connect --workspace "<project>" --host codex --fallback FreeOnly`. In Claude Code use `--host claude`. Substitute the actual project path. If the user requested a particular provider, use its documented connection mode from the start.
 3. If the probe fails, use its reason and `doctor --workspace "<project>"` to choose the next step. Reuse a working free route when available. When no worker is configured, explain the setup choices and their prerequisites. For OpenCode, OpenRouter or a local runtime, use the matching `setupCommands` entry after the user chooses. It keeps the same workspace, host and fallback policy. Each entry supplies the executable, arguments and working directory. Guide the user through any provider consent. For example, after they choose OpenRouter, rerun the same command with `connect openrouter` and keep the command running. Give the user the printed link to open on the same computer. Once they approve, collect the result from that same process. For a manually issued key, show the official signup page and use the private terminal prompt from `keys set <provider>`. After private key entry, repeat the original connect command.
-4. Check the connection receipt for `verified: true`, the serving provider and model, and the current host in `registeredHosts`. If the delegation tool is missing after registration, report the successful connection probe and ask the user to reopen the project. Claude Code may then ask for approval to start the project MCP server. Let the user review the `free-sidekick` entry in `.mcp.json` and decide whether to allow it. If Codex reports “Untrusted project-local configuration is disabled,” explain that it skipped the project’s MCP registration and let the user decide whether to trust the folder. Once the delegation tool is visible, call it with a short synthetic log and verify the cited line before reporting success.
+4. Check the connection receipt for `verified: true`, the serving provider and model, and the current host in `registeredHosts`. If the delegation tool is missing after registration, report the successful connection probe and ask the user to reopen the project. Claude Code may then ask for approval to start the project MCP server. Let the user review the `free-sidekick` entry in `.mcp.json` and decide whether to allow it. If Codex reports “Untrusted project-local configuration is disabled,” explain that it skipped the project’s MCP registration and let the user decide whether to trust the folder. Once the delegation tool is visible, run the active-chat check below from the user’s project and follow its prompt before reporting success.
 
 </details>
+
+### Verify delegation from the active chat
+
+From your project directory, run:
+
+```sh
+free-sidekick session-check
+```
+
+If you installed from a checkout, use `node "/path/to/minions/bin/free-sidekick.mjs" session-check`. Paste the printed prompt into the host chat you want to check. It asks the worker to read one newly created synthetic file, then asks the host to pass the full delegation receipt to the local verifier. The prompt contains the filename and keeps the random line value out of chat until the worker reads it.
+
+A verified result names the serving provider and model and removes the temporary file. A mismatched receipt exits with code 3 and leaves the file available for a retry. If you abandon the check, remove the named file. This checks the receipt supplied by the host against this workspace. Use the host’s tool activity to confirm which chat made the call.
 
 ### Check what Codex can see
 

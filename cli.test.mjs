@@ -235,6 +235,35 @@ test('terraform-changes preserves planned replacement order and omits raw plan d
   }
 });
 
+test('session-check binds a full worker receipt to the fresh marker in this workspace',async t=>{
+  const {dir}=await ownedTempDir(t,'minions-chat-check-');
+  const run=(args,input='')=>spawnSync(process.execPath,[bin,'session-check',...args],{cwd:dir,input,env,encoding:'utf8'});
+  const start=run([]);
+  assert.equal(start.status,0,start.stderr);
+  const [file]=await readdir(dir);
+  const content=await readFile(path.join(dir,file),'utf8');
+  const marker=content.split('\n')[1];
+  assert.ok(start.stdout.includes(file)); assert.ok(!start.stdout.includes(marker));
+  const receipt={delegationId:'fixture',status:'completed',served:{provider:'lmstudio',model:'fixture'},answer:file+':2 '+marker,
+    attempts:[{delegationId:'fixture',platform:'lmstudio',model:'fixture',requests:2,tools:['read_file']}],
+    sourceLines:[{file,line:2,text:marker}]};
+  const check=reply=>run(['verify',file],JSON.stringify(reply));
+  for(const patch of [{status:'unavailable'},{answer:'line 2'},{attempts:[]},{sourceLines:[{file,line:1,text:marker}]},
+    {sourceLines:[{file,line:2,text:'other workspace'}]},{served:{provider:'groq',model:'fixture'}}]) {
+    assert.equal(check({...receipt,...patch}).status,3);
+  }
+  const other=content.replace(marker,'00000000-0000-4000-8000-000000000001');
+  await writeFile(path.join(dir,file),other);
+  assert.equal(check(receipt).status,3);
+  assert.equal(await readFile(path.join(dir,file),'utf8'),other);
+  await writeFile(path.join(dir,file),content);
+  const success=check(receipt);
+  assert.equal(success.status,0,success.stderr);
+  assert.equal(JSON.parse(success.stdout).sessionDelegation,'verified');
+  assert.deepEqual(await readdir(dir),[]);
+  assert.equal(check(receipt).status,1);
+});
+
 test('host-status distinguishes a listed launcher from a verified delegation', () => {
   const check = input => spawnSync(process.execPath, [bin, 'host-status', 'codex'], {input, env, encoding:'utf8'});
   const entry = {name:'free-sidekick',enabled:true,transport:{type:'stdio',command:process.execPath,
