@@ -86220,3 +86220,41 @@ print(Counter(tuple(pair) for pair in verdicts), len(set(tuple(row) for row in c
 assert len(checks) == len(verdicts) == 35 and all(pair == [True, False] for pair in verdicts)
 assert ["ansi-regex", "^6.0.1", "6.1.0", "5.0.1"] in checks
 ```
+
+#### Can a worker recover the missing manifest text from another location?
+
+If the reviewer needs the exact previous manifest text, the coordinator can ask a worker to search the surviving archive by content. In the npm 11.1.0 removal trials above, **37 of 377 lost citations** had a byte-identical manifest elsewhere. This included 8 of 342 unresolved lookups and 29 of 35 lookups redirected to a different version. The other 340 had no identical surviving manifest. Counts are requester/dependency events across simulated removals.
+
+A worker can cite the surviving path as a source for the text in those 37 cases. The requester still resolves according to its own directory hierarchy. Identical manifest bytes alone establish neither identical package files nor a working substitute installation.
+
+Continue the pinned removal replay above from the repository root. This compares the complete archived bytes, including whitespace.
+
+```python
+from collections import defaultdict
+import tarfile
+with tarfile.open(archive) as tar:
+    contents = {p: tar.extractfile(p).read() for p in base if p != "package/package.json"}
+copies = defaultdict(set)
+for path, body in contents.items():
+    copies[body].add(path)
+results = Counter()
+for removed in contents:
+    prefix = removed.removesuffix("package.json")
+    surviving = {p: m for p, m in base.items() if not p.startswith(prefix)}
+    for (requester, dep), old in edges.items():
+        target = old["manifest"]
+        if requester not in surviving or target in surviving:
+            continue
+        try:
+            lookup(surviving, requester, dep, True)
+            outcome = "redirected"
+        except ValueError as error:
+            if not str(error).startswith("No bundled manifest found"):
+                raise
+            outcome = "unresolved"
+        identical = copies[contents[target]].intersection(surviving)
+        results[outcome, bool(identical)] += 1
+print(sorted(results.items()))
+assert results == {("redirected", False): 6, ("redirected", True): 29,
+                   ("unresolved", False): 334, ("unresolved", True): 8}
+```
