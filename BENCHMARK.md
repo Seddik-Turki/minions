@@ -97915,3 +97915,54 @@ print(len(costs), tuple(map(sum, zip(*costs))), Counter(c-u for _, c, u in costs
 assert len(costs) == 68 and tuple(map(sum, zip(*costs))) == (197, 140, 133)
 assert Counter(c-u for _, c, u in costs) == {0:61, 1:7}
 ```
+
+### How much reply space can a chart worker document before it accepts the assignment?
+
+For the pinned OpenRouter catalog, a 32,768-token image prompt leaves a fully documented reply budget of 131,072 tokens on Nvidia. That remains true through a prompt of 868,928 tokens. At 868,929 the model still has context space, but the prompt exceeds its separately published input cap. No named image host in this snapshot then has all the limits needed to document even a one-token reply.
+
+| Total image prompt tokens | Largest documented reply | Google upper bound | Google AI Studio upper bound | Meta upper bound |
+|---:|---:|---:|---:|---:|
+| 32,768 | 131,072 | 524,288 | 32,768 | 943,718 |
+| 500,000 | 131,072 | 524,288 | — | 548,576 |
+| 868,928 | 131,072 | 179,648 | — | 179,648 |
+| 868,929 | — | 179,647 | — | 179,647 |
+
+The last three hosts omit prompt caps. Their numbers are ceilings under the limits they publish. For example, reserving a 524,288-token reply on a 500,000-token prompt leaves two possible hosts but zero documented fits. A coordinator requiring a documented alternative host cannot get one for these requests by shortening the reply alone. A dash means no positive reply meets the applicable published constraints in that column. Prompt budgets include the image. These are metadata calculations, with no inference calls.
+
+Run from a checkout containing the pinned catalog commit.
+
+```python
+import hashlib, json, subprocess
+
+raw = subprocess.check_output(["git", "show", "82d605fa:docs/free-provider-catalog.json"])
+assert hashlib.sha256(raw).hexdigest() == "fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23"
+catalog = json.loads(raw)
+def reply_limits(prompt):
+    documented, ceilings = {}, {}
+    for model in catalog["openRouterFreeEndpoints"]:
+        if "image" not in model["inputModalities"]:
+            continue
+        for ep in model["endpointLimits"]:
+            host = ep["provider"]
+            prompt_cap = ep["maxPromptTokens"]
+            if not host or (prompt_cap is not None and prompt > prompt_cap):
+                continue
+            # These three fields are present on every image endpoint in this snapshot.
+            bound = min(model["contextLength"] - prompt, ep["contextLength"] - prompt,
+                        ep["maxCompletionTokens"])
+            if bound < 1:
+                continue
+            ceilings[host] = max(ceilings.get(host, 0), bound)
+            if prompt_cap is not None:
+                documented[host] = max(documented.get(host, 0), bound)
+    return documented, ceilings
+for prompt in (32768, 500000, 868928, 868929):
+    fits, upper = reply_limits(prompt)
+    print(prompt, fits, sorted(upper.items()))
+
+assert reply_limits(868928)[0] == {"Nvidia": 131072}
+assert reply_limits(868929) == ({}, {"Google": 179647, "Meta": 179647})
+fits, upper = reply_limits(500000)
+assert sorted(h for h, n in upper.items() if n >= 524288) == ["Google", "Meta"]
+assert all(n < 524288 for n in fits.values())
+```
