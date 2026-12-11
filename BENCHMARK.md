@@ -94169,3 +94169,9 @@ manifest = "".join(f"{s}/{name} {digest}\n" for s,name,digest,*_ in sorted(resul
 assert hashlib.sha256(manifest.encode()).hexdigest() == "24d54ba91063dad0f824f6b3a4b168306b6e517134b3f48da6567eaabe6db1cc"
 assert Counter(row[3:5] for row in results) == {(2, 2): 58, (1, 2): 5, (0, 2): 11}
 ```
+
+#### Can a blind worker distinguish an age group from its percentage?
+
+One ChartQA training question had two reference answers, “Generation Z” and “39”. A Cerebras gpt-oss-120b worker received the complete four-line CSV table and the question, with neither reference label supplied. The prompt also requested each comparison share and citations. The worker selected Generation Z at 39%, ahead of Millennials at 34% and Generation X at 23%. Its cited header and one-year data row match lines 1 and 3 of the capture. The other annotation gives the winning percentage where the question asks for the group.
+
+The accepted turn used read_file, two requests, 499 input tokens and 324 output tokens. This is one text-table review; image-only accuracy and savings against direct review were not measured. The [saved receipt](bench/receipts/chartqa-blind-conflict.json) includes the exact assignment, table capture, answer, source lines and usage.

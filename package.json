@@ -492,6 +492,7 @@
     "bench/replay-chartqa-images.py",
     "bench/receipts/chartqa-pilot.json",
     "bench/receipts/chartqa-three-image-reply.json",
+    "bench/receipts/chartqa-blind-conflict.json",
     "bench/receipts/chartqa-blind-route-pair.json",
     "bench/receipts/chartqa-second-blind-pair.json",
     "bench/receipts/chartqa-operand-recovery.json",

@@ -1,0 +1,55 @@
+{
+  "table": "train/tables/multi_col_40909.csv",
+  "chartqaRevision": "044eabfc306abfe9340c5741f0093aefc5973d06",
+  "tableSha256": "dc9c8f603d4dfa7241b1dad8bf429b7d0d69f2ed3056ba843af2d32458ef2c8c",
+  "task": "What was the age group with the largest share of potential increased usage of e-mail in the upcoming year? Give the group, its share, the other groups' shares for the same horizon, and cite the header and data row with terminal line numbers.",
+  "terminalOutput": "Characteristic,Generation Z,Millennials,Generation X\nIncreased over past few years,50%,52%,35%\nWill increase in next year,39%,34%,23%\nWill increase in next 5 years,48%,36%,23%",
+  "result": {
+    "delegationId": "1ebe2e66-662e-4733-a80b-9fc2b93adef8",
+    "name": "sidekick",
+    "status": "completed",
+    "served": {
+      "provider": "cerebras",
+      "model": "gpt-oss-120b"
+    },
+    "switched": false,
+    "answer": "The age group with the largest share of potential increased e‑mail usage in the next year is **Generation Z**, which reports a **39 %** share. The other groups show lower shares for the same horizon:\n\n- Millennials – **34 %**\n- Generation X – **23 %**\n\n**Sources**  \n- Header line showing the groups: line 1 – “Characteristic,Generation Z,Millennials,Generation X”【1†L1】  \n- Data row for the “Will increase in next year” horizon: line 3 – “Will increase in next year,39%,34%,23%”【1†L3】",
+    "sourceLines": [
+      {
+        "file": "<terminal>",
+        "line": 1,
+        "text": "Characteristic,Generation Z,Millennials,Generation X"
+      },
+      {
+        "file": "<terminal>",
+        "line": 3,
+        "text": "Will increase in next year,39%,34%,23%"
+      }
+    ],
+    "attempts": [
+      {
+        "delegationId": "1ebe2e66-662e-4733-a80b-9fc2b93adef8",
+        "turn": 1,
+        "name": "sidekick",
+        "taskKind": "terminal",
+        "platform": "cerebras",
+        "route": "sidekick-cerebras-gptoss",
+        "model": "gpt-oss-120b",
+        "requests": 2,
+        "inputTokens": 499,
+        "outputTokens": 324,
+        "usageComplete": true,
+        "tools": [
+          "read_file"
+        ],
+        "httpAttempts": 2,
+        "targetedFiles": [
+          "<terminal>"
+        ],
+        "elapsedMs": 1283
+      }
+    ],
+    "turn": 1
+  },
+  "verdict": "accepted"
+}
