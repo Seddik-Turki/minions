@@ -100400,3 +100400,5 @@ for pid, paper in papers.items():
 print(counts)
 assert counts == dict(papers=416, assigned=1002, changed=18, affectedPapers=16)
 ```
+
+To verify a retry without retaining its original body, add `--packet-sha256` to `--plan-review-splits` or `--plan-review-tokens`. Keep each group's `questionIds` and `packetSha256`. On export, pass the same paper ID, repeat `--review-question` for the group's IDs, and supply `--expected-packet-sha256 HEX`. The digest covers the serialized packet including its final LF. A changed question, passage selection or encoding that changes those bytes causes exit 3 with empty stdout.

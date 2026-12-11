@@ -987,7 +987,7 @@ def corroborated_review_packet(paper_id, paper, question_ids=None):
     return encode_review_rows(paper_id, corroborated_review_rows(paper_id, paper, question_ids))
 
 
-def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None):
+def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None, include_digest=False):
     """Minimize packet count, then aggregate measured size, preserving question order."""
     if byte_limit is not None and not tokens:
         raise ValueError("A secondary byte limit requires token planning")
@@ -1037,6 +1037,8 @@ def plan_review_splits(paper_id, rows, cap, *, tokens=False, byte_limit=None):
                      unit: best[end][1] - best[start][1]})
         if byte_limit is not None:
             plan[-1]["bytes"] = byte_sizes[start, end]
+        if include_digest:
+            plan[-1]["packetSha256"] = hashlib.sha256(encode_review_rows(paper_id, rows[start:end])).hexdigest()
         end = start
     return plan[::-1]
 
@@ -2133,6 +2135,13 @@ def paper_handoffs(paper_id, paper):
         yield indexed_handoff(paper_id, question, index, "bm25")
 
 
+def verify_packet_digest(payload, expected, parser):
+    if expected is not None:
+        actual = hashlib.sha256(payload).hexdigest()
+        if actual != expected.lower():
+            parser.exit(3, f"Packet SHA-256 mismatch: expected {expected}, got {actual}\n")
+
+
 def packet_bytes(packet, *, compact=False):
     text = json.dumps(packet, separators=(",", ":")) if compact else json.dumps(packet, indent=2)
     return (text + "\n").encode("utf-8")
@@ -2689,8 +2698,8 @@ if __name__ == "__main__":
     if args.batch_evidence_coverage and args.batch_byte_limit is None and args.batch_json_byte_limit is None:
         parser.error("--batch-evidence-coverage requires a batch byte limit")
     if args.expected_packet_sha256 is not None:
-        if not args.batch_packet or args.check_citation:
-            parser.error("--expected-packet-sha256 requires --batch-packet without --check-citation")
+        if (not args.batch_packet and args.corroborated_review_packet is None) or args.check_citation or split_cap is not None:
+            parser.error("--expected-packet-sha256 requires a batch or corroborated review packet export")
         if not re.fullmatch(r"[0-9a-fA-F]{64}", args.expected_packet_sha256):
             parser.error("--expected-packet-sha256 requires 64 hexadecimal digits")
     if args.packet_file is not None and (not args.batch_packet or args.check_citation):
@@ -2704,8 +2713,8 @@ if __name__ == "__main__":
             parser.error("--previous-batch-json-byte-limit must be nonnegative")
     if args.compact_packet and args.batch_json_byte_limit is None and args.batch_packet is None:
         parser.error("--compact-packet requires --batch-json-byte-limit or --batch-packet")
-    if args.packet_sha256 and args.batch_json_byte_limit is None:
-        parser.error("--packet-sha256 requires --batch-json-byte-limit")
+    if args.packet_sha256 and args.batch_json_byte_limit is None and split_cap is None:
+        parser.error("--packet-sha256 requires --batch-json-byte-limit or a review split plan")
     if args.batch_json_byte_limit is not None and args.batch_json_byte_limit < 0:
         parser.error("--batch-json-byte-limit must be nonnegative")
     if args.check_answer_caption and not args.check_answer_span:
@@ -2782,7 +2791,7 @@ if __name__ == "__main__":
             if split_cap is not None:
                 rows = corroborated_review_rows(pid, papers[pid], args.review_question)
                 print(json.dumps(plan_review_splits(pid, rows, split_cap, tokens=args.plan_review_tokens is not None,
-                                                   byte_limit=args.max_reply_bytes)))
+                                                   byte_limit=args.max_reply_bytes, include_digest=args.packet_sha256)))
                 sys.exit(0)
             packet = corroborated_review_packet(pid, papers[pid], args.review_question)
         except (OSError, subprocess.CalledProcessError) as error:
@@ -2798,6 +2807,7 @@ if __name__ == "__main__":
                 parser.error(f"Cannot measure packet tokens; check that Node and js-tiktoken are available: {error}")
             if required > args.max_packet_tokens:
                 parser.error(f"Packet requires {required} o200k_base tokens (limit {args.max_packet_tokens})")
+        verify_packet_digest(packet, args.expected_packet_sha256, parser)
         sys.stdout.buffer.write(packet)
         sys.exit(0)
     if args.ranked_passage_packet is not None:
@@ -2967,10 +2977,7 @@ if __name__ == "__main__":
                 checks = [batch_citation_scope(result, question, passage) for question, passage in args.check_citation]
                 result = checks[0] if len(checks) == 1 else checks
             payload = packet_bytes(result, compact=args.compact_packet)
-            if args.expected_packet_sha256 is not None:
-                actual = hashlib.sha256(payload).hexdigest()
-                if actual != args.expected_packet_sha256.lower():
-                    parser.exit(3, f"Packet SHA-256 mismatch: expected {args.expected_packet_sha256}, got {actual}\n")
+            verify_packet_digest(payload, args.expected_packet_sha256, parser)
             if args.packet_file is None:
                 sys.stdout.buffer.write(payload)
             else:
