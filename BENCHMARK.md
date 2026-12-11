@@ -93890,3 +93890,42 @@ assert budget(281) is None and budget(282) == (922, 640, 282)
 assert budget(300) == (720, 420, 300)
 assert budget(334)[0] == 683 and budget(335)[0] == 682
 ```
+
+#### When does asking two providers to check the same question reduce the outage budget?
+
+The previous audit assigns each sampled question once. If reviews may be replicated across two providers, the minimum for the same 95% outage target falls from 682 review assignments to **562**. Draw 281 questions uniformly and give all 281 to both providers. With at least 25 fixed errors among 2,500 questions, either provider alone then has the original 95% detection probability. With 561 assignments at least one provider receives at most 280 questions, which cannot reach 95% even as a standalone sample. This lower bound assumes the same uniform design and accurate recognition on every returned review. It applies even if a provider is chosen for removal after seeing the findings.
+
+A coordinator wanting more distinct coverage can vary how much the two samples overlap. Shuffle the roster once and assign positions to three sets of predetermined sizes: shared, A only and B only. The table maximizes distinct questions at each exact review budget while retaining the outage target.
+
+| Total question reviews | Minimum shared questions | Maximum distinct questions |
+|---:|---:|---:|
+| 561 | Unattainable | — |
+| 562 | 281 | 281 |
+| 580 | 280 | 300 |
+| 600 | 276 | 324 |
+| 640 | 250 | 390 |
+| 680 | 60 | 620 |
+| 681 | 26 | 655 |
+| 682 | 0 | 682 |
+
+At 600 reviews, each provider checks the same 276 questions plus 24 unique to that provider. There are 324 distinct questions and 300 reviews per provider. Alternatively, when all questions must be distinct, that budget cannot meet the target. These are counts of question reviews; a worker may process several in one request. They do not measure tokens, correctness differences between reviewers or provider independence.
+
+For fixed provider loads a and b and shared count r, count error placements that miss A or miss B. Placements outside their union appear twice and must be subtracted once. At fixed total and overlap, the union size stays constant. Balancing a and b minimizes the other two terms by discrete convexity. Scanning overlaps in increasing order therefore finds the largest feasible union.
+
+```python
+from math import comb
+from fractions import Fraction
+
+N, E = 2500, 25
+def survives(a, b, overlap):
+    union = a + b - overlap
+    missed = comb(N-a, E) + comb(N-b, E) - comb(N-union, E)
+    return 1 - Fraction(missed, comb(N, E))
+
+for calls in (561, 562, 580, 600, 640, 680, 681, 682):
+    a, b = calls // 2, (calls+1) // 2
+    r = next((r for r in range(a+1) if survives(a,b,r) >= Fraction(95,100)), None)
+    print(calls, r, None if r is None else calls-r)
+assert survives(300,300,275) < Fraction(95,100) <= survives(300,300,276)
+assert survives(281,281,281) >= Fraction(95,100)
+```
