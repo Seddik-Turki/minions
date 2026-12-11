@@ -103762,3 +103762,90 @@ for unit in ("0.1", "1"):
 assert observed == [(4610,1249,5,3), (2678,573,2,1), (1507,433,0,0), (99,17,0,0),
                     (1507,4270,3837,3107), (99,321,304,245)]
 ```
+
+## Do the five magnitude rechecks save tokens once the rounding flags are charged?
+
+Sending the original readings once was the cheapest of three tested protocols for a later inclusive 4.6 cutoff. Across 414 assignments, rounding every magnitude to a tenth saved only four initial body tokens. Sending the changed positions avoided 1,244 follow-up readings but cost 1,302 tokens more in total than sending the original values.
+
+| Protocol | Initial reply tokens | Follow-up requests | Follow-up answers | Total body tokens | Readings reopened |
+|---|---:|---:|---:|---:|---:|
+| Original magnitudes | 25,100 | 0 | 0 | 25,100 | 0 |
+| Rounded, reopen every displayed tie | 25,096 | 2,861 | 5,359 | 33,316 | 1,249 |
+| Rounded with changed positions, reopen changed ties | 26,362 | 15 | 25 | 26,402 | 5 |
+
+The tradeoff depends on what is already available. If only rounded replies exist, recovering the shortlist here requires going back to 363 assignments. When planning the initial exchange, keeping the original magnitudes costs less under this encoding and also supports later cutoffs. Each protocol recovered the exact selected positions within every assignment. All three use normalized decimal strings in event-ID order and assume a shared roster. Each nonempty follow-up sends its zero-based positions and receives values in request order. Totals include one LF per JSON body and exclude message framing, model inference and billing.
+
+Prepare the pinned CSV and a scratch JSONL path as the two arguments:
+
+```python
+import csv, hashlib, json, sys
+from collections import defaultdict
+from decimal import Decimal, ROUND_HALF_EVEN
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert hashlib.sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+groups = defaultdict(list)
+with path.open(encoding="utf8", newline="") as source:
+    for row in csv.DictReader(source):
+        groups[row["time"][:10], row["net"]].append((row["id"], Decimal(row["mag"])))
+with Path(sys.argv[2]).open("w", encoding="utf8") as out:
+    for roster in groups.values():
+        ordered = sorted(roster)
+        raw = [v for _, v in ordered]
+        rounded = [v.quantize(Decimal("0.1"), rounding=ROUND_HALF_EVEN) for v in raw]
+        def strings(values):
+            return [format(v.normalize(), "f") for v in values]
+        truth = [i for i, v in enumerate(raw) if v >= Decimal("4.6")]
+        print(json.dumps([strings(raw), strings(rounded), truth]), file=out)
+```
+
+Pass the scratch file to this CommonJS replay with js-tiktoken 1.0.21 installed:
+
+```js
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const wire = body => JSON.stringify(body) + "\n";
+const count = body => enc.encode(wire(body)).length;
+const totals = {exact:0, rounded:0, flagged:0, requests:0, answers:0, groupsAsked:0, rowsAsked:0};
+const unflagged = {groupsAsked:0, rowsAsked:0, requests:0, answers:0};
+for (const line of fs.readFileSync(process.argv[2], "utf8").trim().split(/\r?\n/)) {
+    const [raw, display, truth] = JSON.parse(line);
+    const changed = raw.flatMap((v,i) => v === display[i] ? [] : [i]);
+    const packet = [display, changed];
+    const [seen, flags] = JSON.parse(wire(packet));
+    const ask = flags.filter(i => seen[i] === "4.6");
+    if (ask.length) {
+        const request = JSON.parse(wire(ask));
+        const reply = request.map(i => raw[i]);
+        totals.requests += count(request);
+        totals.answers += count(reply);
+        totals.groupsAsked++;
+        totals.rowsAsked += request.length;
+        JSON.parse(wire(reply)).forEach((v,j) => { seen[request[j]] = v; });
+    }
+    const accepted = values => values.flatMap((v,i) => Number(v) >= 4.6 ? [i] : []);
+    const reopened = JSON.parse(wire(display));
+    const ties = reopened.flatMap((v,i) => v === "4.6" ? [i] : []);
+    if (ties.length) {
+        const request = JSON.parse(wire(ties));
+        const reply = request.map(i => raw[i]);
+        unflagged.groupsAsked++;
+        unflagged.rowsAsked += ties.length;
+        unflagged.requests += count(request);
+        unflagged.answers += count(reply);
+        JSON.parse(wire(reply)).forEach((v,j) => { reopened[request[j]] = v; });
+    }
+    assert.deepEqual(accepted(reopened), truth);
+    assert.deepEqual(accepted(seen), truth);
+    assert.deepEqual(accepted(JSON.parse(wire(raw))), truth);
+    totals.exact += count(raw);
+    totals.rounded += count(display);
+    totals.flagged += count(packet);
+}
+console.log(totals, unflagged);
+assert.deepEqual(totals, {exact:25100, rounded:25096, flagged:26362, requests:15,
+    answers:25, groupsAsked:5, rowsAsked:5});
+assert.deepEqual(unflagged, {groupsAsked:363, rowsAsked:1249, requests:2861, answers:5359});
+```
