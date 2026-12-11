@@ -86655,3 +86655,76 @@ assert (2, "LOAD_FAST", 2) in pairs and (4, "LOAD_CONST", 3) in pairs
 ```
 
 To check a source citation locally, run `python bench/relocate-python-line.py OLD.py NEW.py QUALNAME LINE` under CPython 3.12. Add `--offset N` if the saved frame includes its byte offset. The command compiles both files with optimization disabled and reports candidate start lines, including ambiguity or missing line information. Supply the actual sources and matching compiler settings for the traceback you are checking. Duplicate qualified names and changed instruction bytes produce a diagnostic; a unique line identifies a source coordinate and makes no claim about equivalent behavior.
+
+#### Can the source traceback locator recover shifted lines across two pip wheels?
+
+Compare the 66 `pip/*.py` paths (including subdirectories) present with different bytes in pip 23.2 and 23.3. Across these files, 1,142 qualified names occur in both compilations. Fourteen are ambiguous within at least one file and 173 uniquely named pairs have changed instructions. The remaining 955 pairs are eligible for the locator. In 513 of them, at least one old source line has an instruction offset whose new line differs. For each of those pairs, query the lowest such old line. All 513 replies give exactly one new line and agree with an independent lookup that expands CPython's line ranges over two-byte code units. For example, `main` in `pip/_internal/__init__.py` moves from line 11 to line 10.
+
+These are 513 selected citations from source compiled under CPython 3.12 with optimization disabled. A worker handling a real traceback also needs to establish the runtime and source revisions. The replay checks one deliberately shifted line per eligible object with a shift, and excludes names absent from either compilation.
+
+Run from the repository root with the pip 23.2 and 23.3 wheels as arguments in that order:
+
+```python
+import hashlib, io, runpy, sys, types, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+assert sys.implementation.name == "cpython" and sys.version_info[:2] == (3, 12)
+relocate = runpy.run_path("bench/relocate-python-line.py")["relocate"]
+pins = ["78e5353a9dda374b462f2054f83a7b63f3f065c98236a68361845c1b0ee7e35f",
+        "bc38bb52bc286514f8f7cb3a1ba5ed100b76aaef29b521d48574329331c5ae7b"]
+def sources(path, pin):
+    raw = Path(path).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == pin
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        names = [n for n in archive.namelist() if n.startswith("pip/") and n.endswith(".py")]
+        assert len(names) == len(set(names))
+        return {n: archive.read(n) for n in names}
+
+def collect(source, name):
+    groups = defaultdict(list)
+    todo = [compile(source, name, "exec", dont_inherit=True, optimize=0)]
+    while todo:
+        obj = todo.pop()
+        groups[obj.co_qualname].append(obj)
+        todo.extend(x for x in obj.co_consts if isinstance(x, types.CodeType))
+    return groups
+
+def positions(code):
+    return {offset: line for start, end, line in code.co_lines() for offset in range(start, end, 2)}
+
+old, new = [sources(p, h) for p, h in zip(sys.argv[1:], pins, strict=True)]
+paths = sorted(p for p in old.keys() & new.keys() if old[p] != new[p])
+counts = Counter()
+example = None
+for path in paths:
+    left, right = collect(old[path], path), collect(new[path], path)
+    for name in sorted(left.keys() & right.keys()):
+        if len(left[name]) != 1 or len(right[name]) != 1:
+            counts["ambiguous name"] += 1
+            continue
+        a, b = left[name][0], right[name][0]
+        if a.co_code != b.co_code:
+            counts["changed instructions"] += 1
+            continue
+        counts["eligible"] += 1
+        before, after = positions(a), positions(b)
+        assert before.keys() == after.keys()
+        moved = sorted({line for i, line in before.items() if line is not None and after[i] != line})
+        if not moved:
+            continue
+        line = moved[0]
+        expected = {after[i] for i in before if before[i] == line}
+        answer = relocate(a, b, line, None)
+        assert answer == {"candidateLines": sorted(x for x in expected if x is not None),
+                          "missingTargetLine": None in expected,
+                          "unique": len(expected) == 1 and None not in expected}
+        counts["tested"] += 1
+        counts["unique"] += answer["unique"]
+        if example is None and name != "<module>":
+            example = path, name, line, answer["candidateLines"]
+print(len(paths), counts, example)
+assert len(paths) == 66 and counts == {"eligible": 955, "ambiguous name": 14,
+    "changed instructions": 173, "tested": 513, "unique": 513}
+assert example == ("pip/_internal/__init__.py", "main", 11, [10])
+```
