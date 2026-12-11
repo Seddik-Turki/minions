@@ -88004,3 +88004,29 @@ with tempfile.TemporaryDirectory() as folder:
         assert fresh.returncode == 0 and json.loads(fresh.stdout) == [[i,"unanswerable"] for i in ids]
 print("fresh retry and stale-delivery controls passed")
 ```
+
+The exporter can now issue the tickets directly: add `--audit-run-id review-B` to `--agreement-audit-queue SEED`. Choose a fresh ID for each independent review, even when repeating the same seed, and retain it for every retry within that review. Supply the ordered `ticket` strings as the validator's `ids` and ask the worker to echo each ticket with its label. The following replay uses identical assignments across two runs, so only the run ID distinguishes them:
+
+```python
+import json, os, subprocess, sys, tempfile
+from pathlib import Path
+archive = Path(os.environ["TEMP"]) / "minions-qasper-test-v03.tgz"
+cmd = [sys.executable, "bench/survey-qasper.py", str(archive), "--agreement-audit-queue", "0",
+       "--expect-archive-sha256", "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72"]
+a,b = [json.loads(subprocess.check_output(cmd + ["--audit-run-id", run])) for run in ("review-A","review-B")]
+assert len(a) == len(b) == 20 and all(x["questionId"] == y["questionId"] for x,y in zip(a,b))
+with tempfile.TemporaryDirectory() as tmp:
+    def save(name, value):
+        p = Path(tmp) / name
+        p.write_text(json.dumps(value), encoding="utf8")
+        return str(p)
+    ids = [r["ticket"] for r in b]
+    spec = save("spec.json", {"ids": ids, "labels": ["answerable","unanswerable"]})
+    kept = save("first.json", [[i,"answerable"] for i in ids[1:][::-1]])
+    merge = ["node","skills/free-sidekick/validate-batch.mjs","--strict-json","--merge",spec,kept]
+    late = subprocess.run(merge + [save("late.json",[[a[0]["ticket"],"answerable"]])], capture_output=True)
+    assert late.returncode == 1 and not late.stdout and b"Unexpected source ID" in late.stderr
+    fresh = subprocess.check_output(merge + [save("retry.json",[[ids[0],"unanswerable"]])])
+    assert json.loads(fresh) == [[i, "unanswerable" if i == ids[0] else "answerable"] for i in ids]
+print("20 scoped tickets, stale rejected, fresh retry restored")
+```

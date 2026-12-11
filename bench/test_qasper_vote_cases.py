@@ -377,9 +377,11 @@ class BoundedBatchesTest(unittest.TestCase):
 
 
 class CombinedHandoffTest(unittest.TestCase):
-    def single_question_cli(self, folder, passage="One case."):
+    def single_question_cli(self, folder, passage="One case.", answers=None):
         papers = {"p": {"qas": [{"question_id": "q", "question": "Which case?"}],
                         "full_text": [{"section_name": "Intro", "paragraphs": [passage]}]}}
+        if answers is not None:
+            papers["p"]["qas"][0]["answers"] = answers
         path = Path(folder) / "qasper.tar.gz"
         data = json.dumps(papers).encode()
         with tarfile.open(path, "w:gz") as archive:
@@ -503,6 +505,20 @@ class CombinedHandoffTest(unittest.TestCase):
             q["answers"].append({"worker_id": "third", "answer": {"unanswerable": False}})
         qs.reverse()
         self.assertEqual(choose(papers, 0), result)
+
+    def test_run_scoped_audit_tickets_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            answers = [{"worker_id": w, "answer": {"unanswerable": False}} for w in ("one", "two")]
+            cli = self.single_question_cli(folder, answers=answers)
+            queue = cli + ["--agreement-audit-queue", "0"]
+            plain, = json.loads(subprocess.check_output(queue))
+            for run in ('A/"\u96ea', "B"):
+                tagged, = json.loads(subprocess.check_output(queue + ["--audit-run-id", run]))
+                self.assertEqual(json.loads(tagged.pop("ticket")), [run, "p", "q"])
+                self.assertEqual(tagged, plain)
+            for cmd in (cli + ["--audit-run-id", "A"], queue + ["--audit-run-id", " "]):
+                bad = subprocess.run(cmd, capture_output=True)
+                self.assertEqual((bad.returncode, bad.stdout), (2, b""))
 
     def test_archive_pin_rejects_reused_coordinates(self):
         with tempfile.TemporaryDirectory() as folder:

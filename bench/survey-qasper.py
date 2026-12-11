@@ -2210,6 +2210,8 @@ if __name__ == "__main__":
     parser.add_argument("--max-reply-bytes", type=int, metavar="N",
                         help="cap a source passage or section reply in bytes, including the final LF")
     source_lookup = parser.add_mutually_exclusive_group()
+    parser.add_argument("--audit-run-id", metavar="ID",
+                        help="include a run-specific reply ticket in each agreement audit queue row")
     source_lookup.add_argument("--agreement-audit-queue", type=int, metavar="SEED",
                                help="export up to two agreed questions per paper fold and answerability label for fresh review")
     source_lookup.add_argument("--section-directory", metavar="OFFSET", type=int,
@@ -2348,6 +2350,8 @@ if __name__ == "__main__":
     parser.add_argument("--review-by-paper", action="store_true", help="Group questions needing answerability review by paper")
     parser.add_argument("--vote-cases", choices=VOTE_STATES, help="List paper and question IDs by single-vote removal state")
     args = parser.parse_args()
+    if args.audit_run_id is not None and (args.agreement_audit_queue is None or not args.audit_run_id.strip()):
+        parser.error("--audit-run-id requires --agreement-audit-queue and a nonblank ID")
     if args.section_directory is not None and args.max_reply_bytes is None:
         parser.error("--section-directory requires --max-reply-bytes")
     if args.section_or_sizes and (not args.section_passages or args.max_reply_bytes is None):
@@ -2859,6 +2863,9 @@ if __name__ == "__main__":
         result = review_body_tokens(papers, args.review_body_budget, args.review_input_budget)
     elif args.agreement_audit_queue is not None:
         result = agreement_audit_queue(papers, args.agreement_audit_queue)
+        if args.audit_run_id is not None:
+            for row in result:
+                row["ticket"] = json.dumps([args.audit_run_id, row["paper"], row["questionId"]], separators=(",", ":"))
     elif args.abstention_votes or args.vote_cases is not None or args.review_by_paper:
         result = abstention_votes(papers, args.vote_cases, group_for_review=args.review_by_paper)
     elif args.reference_packet_sizes or args.reference_packet_tokens:
