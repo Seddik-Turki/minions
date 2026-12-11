@@ -104020,3 +104020,68 @@ assert counts == Counter({"new body":304, "several":5, "old path removed":2, "em
 ```
 
 To run the same lookup on another release pair, use `python bench/plan-wheel-import-reviews.py BEFORE.whl AFTER.whl --package pip --added-path-sources`. The JSON object maps every added Python path to the sorted list of previous package paths with matching member SHA-256. An empty list means no previous match. The mode reads member bytes without parsing or executing Python source. Use `--expect-wheel-sha256 BEFORE_DIGEST AFTER_DIGEST` when the assignment pins the archives.
+
+## How far back does a release reviewer need to search for returning file contents?
+
+A coordinator that retains the last **two** reviewed wheel inventories could recover 197 of the 203 content matches missed by searching the immediately preceding inventory alone. Those 197 matches account for 2,879,946 of the 2,893,880 returning member bytes. The longest gap in this sequence of sampled releases was ten wheels, for a single 441-byte file. These figures describe potential reuse of a completed content-only review.
+
+| Python member tickets | Same bytes anywhere in preceding wheel | Same bytes only in an earlier wheel | First appearance of these bytes in the pinned history |
+|---|---:|---:|---:|
+| Added path | 7 | 6 | 298 |
+| Changed bytes at existing path | 2 | 197 | 3,249 |
+
+For example, pip 21.1 added `pip/_vendor/pep517/in_process/_in_process.py`. Its 8,438 bytes last appeared in pip 20.3 under `pip/_vendor/pep517/_in_process.py`. A search confined to the new path or to the immediately preceding wheel misses this prior review. Of the 203 older-only matches, this was the only one whose path was absent from the most recent matching wheel's set of identical files.
+
+The replay seeds history with the first pinned wheel, checks every added or changed path against earlier snapshots, and updates history only after scoring the whole release. Counts use file occurrences, so two tickets carrying identical bytes each count once. Input bytes measure the size of returning files; reading, inference, and cache-storage costs are unmeasured. Pass the wheel directory as the first argument from the research package root.
+
+```python
+import ast, hashlib, sys, zipfile
+from collections import Counter
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+history = {}
+previous = None
+stats = Counter()
+examples = {}
+for index, (name, pin) in enumerate(pins.items()):
+    wheel = Path(sys.argv[1]) / name
+    assert hashlib.sha256(wheel.read_bytes()).hexdigest() == pin
+    with zipfile.ZipFile(wheel) as archive:
+        members = [m for m in archive.infolist() if m.filename.startswith("pip/") and m.filename.endswith(".py")]
+        current = {m.filename: archive.read(m) for m in members}
+        assert len(current) == len(members)
+    if previous is not None:
+        old_bodies = set(previous.values())
+        for path, data in sorted(current.items()):
+            if previous.get(path) == data:
+                continue
+            kind = "modified" if path in previous else "added"
+            if data in old_bodies:
+                origin = "preceding"
+            elif data in history:
+                origin = "earlier"
+                prior_index, prior_name, prior_paths = history[data]
+                stats["gap", index - prior_index] += 1
+                stats["gap bytes", index - prior_index] += len(data)
+                if path not in prior_paths:
+                    stats["different path in last match", kind] += 1
+                examples.setdefault(kind, (name, path, prior_name, sorted(prior_paths)[:2], len(data)))
+            else:
+                origin = "unseen"
+            stats[kind, origin] += 1
+            stats[kind + " bytes", origin] += len(data)
+    for path, data in current.items():
+        if data not in history or history[data][0] != index:
+            history[data] = index, name, set()
+        history[data][2].add(path)
+    previous = current
+print(sorted(stats.items(), key=str))
+print(examples)
+assert [[stats[k,s] for s in ("preceding","earlier","unseen")] for k in ("added","modified")] == [[7,6,298],[2,197,3249]]
+assert {gap: count for (label,gap),count in stats.items() if label == "gap"} == {2:197,3:2,4:3,10:1}
+assert [stats["gap bytes",d] for d in (2,3,4,10)] == [2879946,5324,8169,441]
+assert stats["different path in last match","added"] == 1 and stats["different path in last match","modified"] == 0
+```
