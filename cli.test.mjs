@@ -201,12 +201,18 @@ test('CI triage requires a source-backed finding and prints the served model',as
   const run=(finding,...args)=>spawnSync(process.execPath,[bin,'triage',...args],{cwd:dir,
     env:{...env,HOME:dir,USERPROFILE:dir,LOCALAPPDATA:dir,SIDEKICK_NVIDIA_FREE_KEY:'',TEST_FINDING:finding,
       NODE_OPTIONS:'--import='+pathToFileURL(mock).href},encoding:'utf8'});
-  const good=run('build.log:2 says expected 2, got 3. Inspect the counter.','build.log');
+  const answer={finding:'The counter exceeded its limit.',location:'line 2',quote:'expected 2, got 3',nextCheck:'Inspect the counter.'};
+  const good=run(JSON.stringify(answer),'build.log');
   assert.equal(good.status,0,good.stderr);
   const receipt=JSON.parse(good.stdout);
   assert.deepEqual(receipt.sourceLines,[{file:'build.log',line:2,text:'ERROR expected 2, got 3'}]);
   assert.equal(receipt.served.provider,'groq');
-  for(const finding of ['see build.log:4','uncited diagnosis']) {
+  assert.equal(receipt.finding,answer.finding);
+  assert.equal(receipt.quote,answer.quote);
+  assert.equal(receipt.nextCheck,answer.nextCheck);
+  for(const finding of ['see build.log:4','uncited diagnosis',...[
+    {location:'line 3'},{quote:'expected 3'},{quote:' '},{nextCheck:''},{finding:''}
+  ].map(change=>JSON.stringify({...answer,...change}))]) {
     const bad=run(finding,'build.log');
     assert.equal(bad.status,1); assert.equal(bad.stdout,''); assert.match(bad.stderr,/no verifiable/);
   }
