@@ -8,6 +8,21 @@ import unittest
 
 
 class InspectCoverageTest(unittest.TestCase):
+    def test_ambiguous_saved_reports(self):
+        with TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            report = site / "report.json"
+            command = [sys.executable, str(Path(__file__).with_name("check-pip-inspect-site.py")), tmp, str(report)]
+            for body, field in [
+                (r'{"installed":[{}],"inst\u0061lled":[]}', "installed"),
+                ('{"installed":[{"metadata":{"version":"2","version":"1"}}]}', "version"),
+            ]:
+                with self.subTest(field=field):
+                    report.write_text(body, encoding="utf-8")
+                    result = subprocess.run(command, capture_output=True)
+                    self.assertEqual((result.returncode, result.stdout), (1, b""))
+                    self.assertEqual(result.stderr.decode().strip(), f"Repeated report field: {field}")
+
     def test_saved_report_encodings(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

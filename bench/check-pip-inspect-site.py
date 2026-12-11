@@ -9,6 +9,15 @@ from pathlib import Path
 import sys
 
 
+def unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"Repeated report field: {name}")
+        result[name] = value
+    return result
+
+
 def requirements(values, location):
     if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
         raise ValueError(f"Expected a list of nonempty dependency declarations at {location}")
@@ -84,7 +93,8 @@ if __name__ == "__main__":
             prefix = raw.peek(2)[:2]
             encoding = "utf-16" if prefix in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig"
             with TextIOWrapper(raw, encoding=encoding) as stream:
-                result = compare(args.site, json.load(stream), requires_dist=args.requires_dist, report_base=args.report_base)
+                report = json.load(stream, object_pairs_hook=unique_fields)
+                result = compare(args.site, report, requires_dist=args.requires_dist, report_base=args.report_base)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, indent=2))
