@@ -8,6 +8,18 @@ import unittest
 
 
 class HeadingAuditTest(unittest.TestCase):
+    def test_block_sequence_digest(self):
+        script = Path(__file__).with_name("audit-html-headings.py")
+        with tempfile.TemporaryDirectory() as directory:
+            page = Path(directory) / "index.html"
+            for blocks in ([], ["A", "B"], ["B", "A"], ["A", "A"], ["A"], ["AB"], ["", "AB"]):
+                page.write_text("<pre>outside</pre><main>" + "".join(
+                    f"<pre><b>{text}</b></pre>" for text in blocks) + "</main>", encoding="utf-8")
+                raw = b"".join(hashlib.sha256(text.encode()).digest() for text in blocks)
+                output = subprocess.check_output([sys.executable, script, page, "--scope", "main",
+                                                  "--block-sequence-sha256"])
+                self.assertEqual(json.loads(output), {"blocks": len(blocks), "sha256": hashlib.sha256(raw).hexdigest()})
+
     def test_article_and_navigation_on_one_page(self):
         script = Path(__file__).with_name("audit-html-headings.py")
         with tempfile.TemporaryDirectory() as directory:

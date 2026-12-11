@@ -150,10 +150,11 @@ class LinkedHeadings(HeadingInventory):
 
 
 class BlockReader(Outline):
-    def __init__(self, scope, number, find_digest=None):
+    def __init__(self, scope, number, find_digest=None, sequence=False):
         super().__init__(scope)
         self.find_digest = find_digest.lower() if find_digest is not None else None
         self.matches = []
+        self.sequence_hash = hashlib.sha256() if sequence else None
         self.number = number
         self.count = 0
         self.parts = None
@@ -166,7 +167,7 @@ class BlockReader(Outline):
         if self.parts is not None:
             raise ValueError("Nested pre element inside selected block")
         self.count += 1
-        if self.find_digest is not None or self.count == self.number:
+        if self.sequence_hash is not None or self.find_digest is not None or self.count == self.number:
             line, column = self.getpos()
             self.block = {"number": self.count, "line": line, "column": column + 1}
             self.parts = []
@@ -178,10 +179,12 @@ class BlockReader(Outline):
     def handle_endtag(self, tag):
         if tag == "pre" and self.parts is not None:
             text = "".join(self.parts)
-            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-            if self.find_digest is None:
-                self.block.update(text=text, sha256=digest)
-            elif digest == self.find_digest:
+            digest = hashlib.sha256(text.encode("utf-8")).digest()
+            if self.sequence_hash is not None:
+                self.sequence_hash.update(digest)
+            elif self.find_digest is None:
+                self.block.update(text=text, sha256=digest.hex())
+            elif digest.hex() == self.find_digest:
                 self.matches.append(self.block)
             self.parts = None
         super().handle_endtag(tag)
@@ -207,6 +210,8 @@ def main():
                         help="limit matches to the nearest preceding lower-level heading in the outline")
     parser.add_argument("--fragment-links", action="store_true",
                         help="include Sphinx headerlinks to unique heading or ancestor IDs")
+    mode.add_argument("--block-sequence-sha256", action="store_true",
+                      help="hash the ordered concatenation of raw SHA-256 digests of decoded UTF-8 block texts")
     mode.add_argument("--read-block", type=int, metavar="N",
                       help="return the Nth pre element in scope, counting from one")
     mode.add_argument("--find-block-sha256", metavar="HEX",
@@ -218,7 +223,7 @@ def main():
     parser.add_argument("--expect-block-sha256", metavar="HEX",
                         help="require the SHA-256 of decoded block text encoded as UTF-8")
     args = parser.parse_args()
-    block_mode = args.read_block is not None or args.find_block_sha256 is not None
+    block_mode = args.block_sequence_sha256 or args.read_block is not None or args.find_block_sha256 is not None
     if args.find_block_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.find_block_sha256):
         parser.error("--find-block-sha256 requires a 64-digit hex digest")
     if args.include_setup and args.prompt is None:
@@ -237,7 +242,7 @@ def main():
     if args.require_main and args.scope != "main":
         parser.error("--require-main requires --scope main")
     if block_mode:
-        report = BlockReader(args.scope, args.read_block, args.find_block_sha256)
+        report = BlockReader(args.scope, args.read_block, args.find_block_sha256, args.block_sequence_sha256)
     elif args.fragment_links:
         report = LinkedHeadings(args.scope)
     elif args.inventory or args.find_heading is not None:
@@ -253,6 +258,9 @@ def main():
         parser.exit(1, f"{error}\n")
     if args.require_main and report.landmarks == 0:
         parser.exit(1, f"{args.page}: no main landmark found\n")
+    if args.block_sequence_sha256:
+        print(json.dumps({"blocks": report.count, "sha256": report.sequence_hash.hexdigest()}))
+        return
     if args.find_block_sha256 is not None:
         print(json.dumps({"matches": report.matches}))
         return
