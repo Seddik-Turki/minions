@@ -89834,3 +89834,45 @@ for width in (4, 8, 16, 32, len(new)):
 assert discover_groups(32, old) == (219, 229, 27211)
 assert discover_groups(32, {}) == (219, 2262, 612481)
 ```
+
+#### Does the number of cached reviews tell a coordinator whether to query groups?
+
+On the same Python manual upgrade, give each simulated worker exactly **1,152 reusable reviews**, half the 2,304 distinct bodies shared by the releases. Compare two retention patterns. One keeps a consecutive window in the old manual's first-occurrence order, wrapping at the end. The other chooses the first 1,152 keys after ordering them by a seeded digest. Test 100 evenly spaced windows and 100 seeds. These are controlled cache layouts; an actual worker need not retain reviews in either pattern.
+
+| Retention pattern | Individual queries after the 219 group checks | Trials where grouped lookup saved bytes | Byte saving per trial versus flat lookup |
+| --- | ---: | ---: | ---: |
+| Consecutive in page order | 1,178–1,360 | 100 of 100 | 23,804–29,650 |
+| Dispersed by digest | 2,222–2,253 | 0 of 100 | −4,884 to −3,888 |
+
+Within each trial both policies reuse the same reviews and send the same missing bodies. The difference is entirely query traffic. For groups of up to 32, the exact threshold on this roster is **2,100 individual follow-ups**. At that count the two rounds cost 74,499 bytes. At 2,101 they cost 74,531 bytes, one byte above flat lookup. The follow-up count is known after the first round. Before choosing a protocol, the worker's retention policy can be more informative than its hit count. This comparison uses two specific retention patterns and counts binary bodies with packed hit bitmaps; it does not measure latency.
+
+Continue the grouped lookup replay:
+
+```python
+# Condition on the same number of reusable target reviews to isolate discovery overhead.
+common = [k for k in old if k in new]
+keep = len(common) // 2
+scenarios = {"page order": [], "digest order": []}
+for seed in range(100):
+    start = seed * len(common) // 100
+    clustered = (common + common)[start:start + keep]
+    dispersed = sorted(common, key=lambda k: sha256(seed.to_bytes(2, "big") + k).digest())[:keep]
+    for label, kept in (("page order", clustered), ("digest order", dispersed)):
+        cache = set(kept)
+        assert len(cache) == keep
+        absent_bytes = sum(len(body) for k, body in new.items() if k not in cache)
+        flat = setup + absent_bytes
+        _, pending, grouped = discover_groups(32, cache)
+        scenarios[label].append((flat - grouped, pending, flat, grouped))
+for label, trials in scenarios.items():
+    deltas, pending, flat, grouped = zip(*trials)
+    print(label, keep, sum(d > 0 for d in deltas), min(deltas), max(deltas),
+          sum(deltas), min(pending), max(pending), sum(flat), sum(grouped))
+for label, expected in (("page order", (23804, 29650, 2689781)), ("digest order", (-4884, -3888, -444719))):
+    deltas = [row[0] for row in scenarios[label]]
+    assert (min(deltas), max(deltas), sum(deltas)) == expected
+def lookup_bytes(n):
+    return 32*n + (n+7)//8
+assert lookup_bytes(219) + lookup_bytes(2100) == 74499 < setup
+assert lookup_bytes(219) + lookup_bytes(2101) == 74531 > setup
+```
