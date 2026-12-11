@@ -93,6 +93,10 @@ On Windows, pass the folder the same way, for example `--workspace "C:\Users\you
 
 For a provider such as Groq, put your free-tier key in the checkout's `.env`. Run `node bin/free-sidekick.mjs doctor --workspace "/path/to/your/project"` to see which routes are available, then open your coding agent in that project. [Provider setup and discovery](docs/MANUAL.md#keys)
 
+### Other stdio MCP clients
+
+Run `node bin/free-sidekick.mjs mcp-config --workspace "/path/to/your/project"` from the Minions checkout. It prints a JSON configuration for clients that accept an `mcpServers` map. For clients with a different settings format, copy the server's `command` and `args` into the corresponding fields. The paths are specific to this machine. The command only prints settings; after adding them in your client, verify the connection with a tool-backed delegation.
+
 ## Check your Minions usage
 
 Use `/sidekick-usage` in Claude Code or `$sidekick-usage` in Codex. From a Minions checkout, run `node bin/free-sidekick.mjs usage --since 7d --workspace "<project>"`. Reading the dashboard makes no model call.

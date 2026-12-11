@@ -70,7 +70,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     const request={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'test',version:'1'}}};
     // A desktop host may lack Node on PATH even when installation ran in a configured terminal.
     const claudeRegistration=JSON.parse(await readFile(path.join(dir,'.mcp.json'),'utf8')).mcpServers['free-sidekick'];
-    const registrations=[claudeRegistration];
+    const exported=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir],
+      {env:isolated,cwd:installed,encoding:'utf8'})).mcpServers['free-sidekick'];
+    assert.deepEqual(exported,{command:claudeRegistration.command,args:claudeRegistration.args});
+    const registrations=[claudeRegistration,exported];
     for (const config of [path.join(dir,'.codex','config.toml'),path.join(codexHome,'config.toml')]) {
       const toml=await readFile(config,'utf8');
       registrations.push({command:JSON.parse(toml.match(/^command = (.+)$/m)[1]),args:JSON.parse(toml.match(/^args = (.+)$/m)[1])});

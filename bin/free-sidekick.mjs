@@ -100,6 +100,10 @@ function workspaceFrom(options, missingMessage) {
   return path.resolve(dir);
 }
 
+function projectServer(workspace) {
+  return {command: process.execPath, args: [binPath, 'serve', '--workspace', workspace]};
+}
+
 // ---------- Keys ----------
 const windowsKeyDir = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'FreeSidekick', 'keys');
 const posixKeyFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'free-sidekick', 'keys.json');
@@ -576,7 +580,7 @@ async function install(options) {
   };
   if (scope === 'project') {
     const workspace = workspaceFrom(options);
-    const server = {command: process.execPath, args: [binPath, 'serve', '--workspace', workspace]};
+    const server = projectServer(workspace);
     const codex = hosts.includes('codex') ? codexPlan(path.join(workspace, '.codex', 'config.toml'), server) : null;
     if (hosts.includes('claude')) {
       written.push(installUsagePrompt('commands', path.join(workspace,'.claude','commands')));
@@ -791,6 +795,7 @@ First run:
   free-sidekick connect opencode --workspace DIR     Verify only the installed OpenCode CLI's free routes
   free-sidekick connect openrouter --workspace DIR   OpenRouter free models after browser consent
   free-sidekick demo --build-log-pilot [--json]       Replay a recorded delegation offline
+  free-sidekick mcp-config --workspace DIR            Print project stdio MCP settings as JSON
   free-sidekick connect local --workspace DIR        Local Ollama, LM Studio or llama.cpp with a tool-capable model (--runtime to choose)
 
 Commands:
@@ -827,6 +832,16 @@ const discoveryFlags = ['offline', 'vision', 'prompt-tokens', 'completion-tokens
 const options = parseArgs(helpRequested ? [] : rest, command === 'discover' ? discoveryFlags : undefined);
 if (helpRequested) console.log(helpText);
 else switch (command) {
+  case 'mcp-config': {
+    const valid = rest.length === 1 && rest[0].startsWith('--workspace=') ||
+      rest.length === 2 && rest[0] === '--workspace';
+    if (!valid || typeof options.workspace !== 'string' || !options.workspace.trim())
+      fail('Usage: free-sidekick mcp-config --workspace DIR');
+    const workspace = workspaceFrom(options);
+    if (!statSync(workspace).isDirectory()) fail('Expected a workspace directory: '+workspace);
+    console.log(JSON.stringify({mcpServers:{'free-sidekick':projectServer(workspace)}}, null, 2));
+    break;
+  }
   case 'demo': {
     if (!rest.includes('--build-log-pilot') || rest.some(arg => !['--build-log-pilot','--json'].includes(arg)) ||
         new Set(rest).size !== rest.length) fail('Usage: free-sidekick demo --build-log-pilot [--json]');
