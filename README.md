@@ -33,7 +33,7 @@ You’ll need Node.js 22+ and access to a free worker. A working setup ends with
 
 ### Verify delegation from the active chat
 
-In the active chat, ask **“Verify Minions in this project.”** Have the host call `verify_workspace` with the project’s absolute path. For any local worker, pass `local: true`. To verify a specific runtime, pass its ID, for example `runtime: "docker-model-runner"`. The server checks the workspace, delegates a read of a temporary synthetic file, verifies line 2, and removes the file. A successful result names the workspace, provider, model, and delegation ID.
+In the active chat, ask **“Verify Minions in this project.”** Have the host call `verify_workspace` with the project’s absolute path. For any local worker, pass `local: true`. To verify a specific runtime, pass its ID, for example `runtime: "docker-model-runner"`. The server checks the workspace, delegates a read of a temporary synthetic file, verifies line 2, and removes the file. The host may ask permission to run the tool. Review the requested workspace and runtime in that prompt. Verification completes when the tool returns `sessionDelegation: "verified"` with the workspace, provider, model, and delegation ID.
 
 If the tool is unavailable or you want to verify the full receipt independently, run this from the project directory:
 
