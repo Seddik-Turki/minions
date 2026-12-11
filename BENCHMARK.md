@@ -91834,3 +91834,93 @@ with ThreadPoolExecutor(max_workers=5) as pool:
 print("verified groups and files", len(shared), sum(map(len,shared)))
 print("example", shared[0])
 ```
+
+#### Can two visual assignments share a verified table but require different chart attachments?
+
+Every referenced ChartQA image in the three splits has a CSV at the matching stem. Among the 1,509 test charts, 13 distinct source tables also occur in training with exactly the same bytes. Four test charts, covering six questions, have no matching PNG blob among the training charts for their table. For each of those four, the replay fetched the test image and one training image using the same table. All four pairs have identical dimensions (800 × 557) and different decoded RGBA pixels.
+
+For example, training chart `two_col_614.png` and test chart `two_col_81794.png` share the same CSV bytes. A worker can reuse a verified calculation if its inputs and requested operation match. A visual claim about colors, labels or layout still needs the requested rendering. Pixel differences alone do not establish that the answer to a particular question changes.
+
+Run with Python, Pillow, Git and network access. Each comparison uses chart files referenced by questions in the pinned release.
+
+```python
+import json
+from collections import defaultdict
+from itertools import combinations
+from pathlib import PurePosixPath
+from urllib.request import Request, urlopen
+
+repo = "vis-nlp/ChartQA"
+pin = "044eabfc306abfe9340c5741f0093aefc5973d06"
+def fetch(url):
+    with urlopen(Request(url, headers={"User-Agent": "Minions-ChartQA-replay"}), timeout=45) as f:
+        return json.load(f)
+
+from io import BytesIO
+from urllib.parse import quote
+from PIL import Image
+def raw(split, folder, name):
+    url = f"https://raw.githubusercontent.com/{repo}/{pin}/ChartQA%20Dataset/{split}/{folder}/{quote(name)}"
+    with urlopen(url, timeout=45) as f:
+        return f.read()
+def csv_name(name):
+    return PurePosixPath(name).with_suffix(".csv").name
+
+import subprocess
+from tempfile import TemporaryDirectory
+
+checkout = TemporaryDirectory()
+def git(*args):
+    return subprocess.check_output(["git", "-C", checkout.name, *args])
+
+git("init", "--bare", "--quiet")
+git("remote", "add", "origin", f"https://github.com/{repo}.git")
+git("fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", pin)
+data = {}
+for split in ("train", "val", "test"):
+    directory = f"ChartQA%20Dataset/{split}"
+    indexes = {}
+    for kind in ("png", "tables"):
+        tree = git("ls-tree", "-z", f"{pin}:ChartQA Dataset/{split}/{kind}")
+        index = {}
+        for entry in tree.split(b"\0"):
+            if entry:
+                metadata, name = entry.split(b"\t", 1)
+                _, entry_type, oid = metadata.split()
+                if entry_type == b"blob":
+                    index[name.decode()] = oid.decode()
+        indexes[kind] = index
+    questions = defaultdict(list)
+    for source in ("human", "augmented"):
+        url = f"https://raw.githubusercontent.com/{repo}/{pin}/{directory}/{split}_{source}.json"
+        for row in fetch(url):
+            questions[row["imgname"]].append(row["query"])
+    by_table = defaultdict(list)
+    for image, queries in questions.items():
+        table = PurePosixPath(image).with_suffix(".csv").name
+        if table in indexes["tables"]:
+            by_table[indexes["tables"][table]].append((image, indexes["png"][image], queries))
+    data[split] = by_table
+    print(split, len(questions), sum(map(len, by_table.values())), len(by_table))
+
+for left, right in combinations(data, 2):
+    older, later = data[left], data[right]
+    common = sorted(older.keys() & later.keys())
+    changed = []
+    for blob in common:
+        known_images = {image_id for _, image_id, _ in older[blob]}
+        for image, image_id, queries in later[blob]:
+            if image_id not in known_images:
+                changed.append((blob, older[blob][0][0], image, queries))
+    print(left, right, len(common), len(changed), sum(len(row[3]) for row in changed))
+    expected = {("train", "val"): (5, 0, 0), ("train", "test"): (13, 4, 6), ("val", "test"): (1, 0, 0)}
+    assert (len(common), len(changed), sum(len(row[3]) for row in changed)) == expected[left, right]
+    for blob, old_name, new_name, queries in changed:
+        assert raw(left, "tables", csv_name(old_name)) == raw(right, "tables", csv_name(new_name))
+        a, b = raw(left, "png", old_name), raw(right, "png", new_name)
+        assert a != b
+        with Image.open(BytesIO(a)) as x, Image.open(BytesIO(b)) as y:
+            equal_pixels = x.size == y.size and x.convert("RGBA").tobytes() == y.convert("RGBA").tobytes()
+            assert x.size == y.size == (800, 557) and not equal_pixels
+            print(old_name, new_name, x.size, y.size, equal_pixels, len(queries))
+```
