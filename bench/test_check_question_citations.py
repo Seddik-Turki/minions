@@ -15,6 +15,15 @@ class CitationScopeTest(unittest.TestCase):
                          {"kept": [["b", [2, 1]]], "retry": [["a", "outside question scope"]]})
         self.assertEqual(check(self.packet, [["b", [2]], ["a", []]])["kept"], [["a", []], ["b", [2]]])
 
+    def test_paper_positions_survive_repacking(self):
+        single = {"passages": [[9, "same"], [12, "shared"]], "questions": [["b", "second?", [0, 1]]]}
+        reply = [["b", [9, 12]]]
+        for packet in (self.packet, single):
+            self.assertEqual(check(packet, reply, paper_positions=True)["kept"], reply)
+        for value, reason in [(4, "outside question scope"), (1, "invalid positions"), (True, "invalid positions")]:
+            result = check(self.packet, [["b", [value]]], paper_positions=True)
+            self.assertEqual(result["retry"][-1], ["b", reason])
+
     def test_retry_and_protocol_errors(self):
         for refs in ([True], [-1], [3], [2, 2], "0", None):
             self.assertEqual(check(self.packet, [["a", refs]])["retry"], [["a", "invalid slots"], ["b", "missing"]])

@@ -89061,3 +89061,34 @@ for (paper,rows,qs,ranked,_), groups in zip(dispatch_inputs,assignments,strict=T
 print(tested,rejected)
 assert (tested,rejected) == (828,2416)
 ```
+
+#### Does a saved citation still identify the same passage in a one-question retry?
+
+Rebuild each side of the 623 two-question QASPER packets as a singleton. Replay each assigned citation separately under its original question ID. Of 3,738 packet-local slots, 1,484 still refer to the same paper position, 1,394 fall outside the new table, and **860 pass the scope check while pointing to a different passage position**. This is a synthetic test of stale single-citation replies; no worker error rate is inferred.
+
+For a retry whose table can change, ask the worker for the paper positions printed in the passage table's first column and use `python bench/check-question-citations.py PACKET.json REPLY.json --paper-positions`. The assignment still uses table slots. In this mode the checker preserves the worker's paper positions in the kept rows. All 3,738 positions retain their identity across the paired and singleton tables. The host must preserve the paper, archive snapshot and original numbering convention across retries.
+
+```python
+counts = Counter()
+for (paper,rows,qs,ranked,_), groups in zip(dispatch_inputs,assignments,strict=True):
+    for group in groups:
+        if len(group) != 2:
+            continue
+        original = json.loads(packet_body(paper,rows,qs,ranked,group))
+        for i, (qid,_,refs) in zip(group,original["questions"],strict=True):
+            single = json.loads(packet_body(paper,rows,qs,ranked,[i]))
+            for slot in refs:
+                position = original["passages"][slot][0]
+                old = [[qid,[slot]]]
+                if check(single,old)["retry"]:
+                    counts["rejected"] += 1
+                elif single["passages"][slot][0] != position:
+                    counts["wrong"] += 1
+                else:
+                    counts["same"] += 1
+                stable = [[qid,[position]]]
+                for packet in (single,original):
+                    assert check(packet,stable,paper_positions=True)["kept"] == stable
+print(dict(counts))
+assert counts == dict(rejected=1394, wrong=860, same=1484)
+```
