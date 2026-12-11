@@ -101674,11 +101674,11 @@ assert len(days) == 365 and (days[-1]-days[0]).days == 364
 windows = [days[i:i+7] for i in range(len(days)-6)]
 expected = [sha256(b"".join(oracle[d] for d in week)).digest() for week in windows]
 
-def replay(keep):
+def replay(keep, assignments=None):
     cache = {}
     fetched = reads = peak = 0
     with path.open("rb") as stream:
-        for week, digest in zip(windows, expected):
+        for week, digest in (zip(windows, expected) if assignments is None else assignments):
             runs = []
             for day in week:
                 if day in cache:
@@ -101708,4 +101708,36 @@ for keep, want in [(0,(228845439,371,0)), (3,(131055672,365,297264)),
     got = replay(keep)
     assert got == want
     print(keep, got)
+```
+
+## Which eight-worker assignment preserves reuse across weekly exports?
+
+Give each worker consecutive window start dates. On the 359 weekly exports, this layout fetched **37,038,303 source bytes** across eight private caches. Round-robin assignment fetched **228,845,439 bytes** with the same seven 45-report assignments and one 44-report assignment. A round-robin worker's next window starts eight days later, so none of its seven dates carry over. The busiest worker read 4,776,238 bytes under consecutive assignment and 28,727,937 under round-robin. The respective seek-and-read counts were 360 and 371.
+
+Compared with one worker retaining six days, the consecutive layout read 3,831,474 additional bytes. At each of seven worker boundaries, six shared dates had to be fetched into the next worker's private cache. Within each assignment, the measured bytes equaled the total size of its distinct dates, the minimum when each worker starts empty and receives source payloads only by reading the file. All 359 output digests matched under both assignments. These measurements cover source reads after indexing and exclude inter-worker transfers and elapsed time.
+
+Continue the preceding replay with this block.
+
+```python
+workers = 8
+jobs = list(zip(windows, expected))
+width, remainder = divmod(len(jobs), workers)
+sizes = [width + (w < remainder) for w in range(workers)]
+consecutive = []
+offset = 0
+for size in sizes:
+    consecutive.append(jobs[offset:offset+size])
+    offset += size
+cyclic = [jobs[w::workers] for w in range(workers)]
+
+for layout, want in [(consecutive, (37038303,4776238,360)), (cyclic, (228845439,28727937,371))]:
+    assert [len(group) for group in layout] == sizes
+    assert sorted(group_day[0] for group in layout for group_day, _ in group) == days[:-6]
+    results = [replay(6, group) for group in layout]
+    unique_bytes = [sum(spans[d][1]-spans[d][0] for d in {d for week,_ in group for d in week})
+                    for group in layout]
+    assert [fetched for fetched,_,_ in results] == unique_bytes
+    measured = sum(unique_bytes), max(unique_bytes), sum(reads for _,reads,_ in results)
+    assert measured == want
+    print(measured)
 ```
