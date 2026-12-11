@@ -94273,3 +94273,63 @@ for name, result in [("follow-up", original["turns"][1]["result"])] + [
 Pass the same roster, dispute file and packing options each time. With `--review-disputes disputes.json --list-packet-digests`, the planner lists the review packets in dispatch order. Use `--packet-sha256 HEX` with that selection to export one packet. After accepting replies, save their packet digests as a JSON array and use `--pending-after completed.json` with the same selection to list outstanding work. A digest identifies the assignment bytes; the coordinator decides when a reply is good enough to mark complete.
 
 On the 2,500-question ChartQA test roster, we selected the 25 charts with the most questions (ties by filename), disputed the first question on each and set `--max-images 1`. All 25 digest-addressed exports matched their hashes and covered the expected 107 questions exactly once. Marking alternate packets complete starting with the first left precisely the other 12 in dispatch order.
+
+#### What happens to completed review packets when one more chart is disputed?
+
+Start with the 25 most-questioned charts in the ChartQA test split and accept all 107 question reviews. Add one previously undisputed chart and rebuild the combined plan. We tried every one of the 1,484 remaining charts separately. A coordinator that tracks completion by exact packet digest gets very different queues depending on packet width.
+
+| Maximum charts per packet | Original packets | Additions reissuing zero old questions | Old questions reissued per addition (min–max) | Total old question reissues across scenarios |
+|---:|---:|---:|---:|---:|
+| 1 | 25 | 1,484 | 0–0 | 0 |
+| 2 | 13 | 0 | 4–107 | 52,734 |
+| 3 | 9 | 0 | 4–107 | 54,982 |
+
+The new chart can change packet membership, making an old answer appear in a pending packet even when the question and chart are unchanged. For this one-image-per-question roster there is another option: keep the nine accepted three-chart packets and plan a separate queue containing only the new dispute. Every addition then requires exactly one new packet and reissues zero old questions. This assumes the same roster and chart contents. Multi-image questions can connect two disputes and need their own overlap check. The counts measure scheduled questions, not inference cost.
+
+Run the following from the repository root with the directory holding the pinned ChartQA test annotation files as the first argument.
+
+```python
+from collections import defaultdict, Counter
+from hashlib import sha256
+from pathlib import Path
+import json, runpy, sys
+
+planner = runpy.run_path("bench/plan-shared-images.py")
+root = Path(sys.argv[1])
+rows, groups = [], defaultdict(list)
+for source, digest in [
+    ("human", "5fba61b508a96b85cd5906bb14adfc1ba552bdcf88ac568ed6e2f79dcf0460b7"),
+    ("augmented", "9df43a15e93ecb8496c3e5dc23f6a733cfeccac838ab41126ab56576b9305de1"),
+]:
+    raw = (root / f"test_{source}.json").read_bytes()
+    assert sha256(raw).hexdigest() == digest
+    for i, row in enumerate(json.loads(raw)):
+        q, image = f"{source}:{i}", row["imgname"]
+        rows.append(["chartqa", q, [image]])
+        groups[image].append(q)
+initial = sorted(groups, key=lambda image: (-len(groups[image]), image))[:25]
+base_ids = {q for image in initial for q in groups[image]}
+def packets(width, charts):
+    disputes = [["chartqa", groups[image][0]] for image in charts]
+    return planner["plan"](rows, width, disputes=disputes)
+for width in (1, 2, 3):
+    old = packets(width, initial)
+    completed = {sha256(planner["packet_body"](p)).hexdigest() for p in old}
+    costs = Counter()
+    for image in groups.keys() - set(initial):
+        new = packets(width, initial + [image])
+        pending = [p for p in new if sha256(planner["packet_body"](p)).hexdigest() not in completed]
+        questions = [q for p in pending for q, _ in p["questions"]]
+        assert len(set(questions)) == len(questions)
+        assert set(questions) - base_ids == set(groups[image])
+        costs[len(base_ids.intersection(questions))] += 1
+    result = (len(old), sum(costs.values()), costs[0], min(costs), max(costs), sum(k*v for k,v in costs.items()))
+    assert result == {1: (25,1484,1484,0,0,0), 2: (13,1484,0,4,107,52734),
+                      3: (9,1484,0,4,107,54982)}[width]
+    print(width, result)
+
+for image in groups.keys() - set(initial):
+    packet, = packets(3, [image])
+    ids = [q for q, _ in packet["questions"]]
+    assert packet["images"] == [image] and ids == groups[image] and base_ids.isdisjoint(ids)
+```
