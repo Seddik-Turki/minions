@@ -102503,6 +102503,7 @@ Reuse the daily flight series and month boundaries from the annual-control repla
 def controls(values):
     return tuple(sum(m**k * n for m, n in enumerate(values, 1)) for k in (1, 2, 3))
 
+weighted_checker = run_path("bench/check-monthly-totals.py")["diagnose_weighted_swap"]
 unique = Counter()
 widest = Counter()
 for days in daily.values():
@@ -102527,7 +102528,11 @@ for days in daily.values():
             assert (a,b) in found
             unique[k] += len(found) == 1
             widest[k] = max(widest[k], len(found))
+        assert weighted_checker({"monthly":observed, "weighted":list(trusted)}) == {
+            "status":"unique", "swaps":[[a+1,b+1]]}
         assert matches[2] == [(a,b)]
 print(unique, widest)
 assert unique == {1:3077, 2:4008, 3:4075} and widest == {1:7, 2:3, 3:1}
 ```
+
+Run `python bench/check-monthly-totals.py REPORT.json --weighted-swap` with the twelve observed counts in `monthly` and the three trusted sums in `weighted`, ordered by powers one, two and three. The command reports a one-based month pair for a unique reversal, or an empty list if the controls already agree or no single swap fits.

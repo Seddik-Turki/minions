@@ -94,6 +94,26 @@ def diagnose_swaps(report):
     return {"status": status, "swaps": swaps}
 
 
+def diagnose_weighted_swap(report):
+    if not isinstance(report, dict) or set(report) != {"monthly", "weighted"}:
+        raise ValueError("Expected monthly and weighted totals")
+    observed = counts(report["monthly"], 12, "monthly")
+    trusted = counts(report["weighted"], 3, "weighted")
+
+    def weighted(values):
+        return [sum(m**power * n for m, n in enumerate(values, 1)) for power in (1, 2, 3)]
+
+    if weighted(observed) == trusted:
+        return {"status": "consistent", "swaps": []}
+    for a, b in combinations(range(12), 2):
+        trial = observed.copy()
+        trial[a], trial[b] = trial[b], trial[a]
+        if weighted(trial) == trusted:
+            # Three exact moments uniquely identify a single unequal pair.
+            return {"status": "unique", "swaps": [[a+1, b+1]]}
+    return {"status": "inconsistent", "swaps": []}
+
+
 def unique_fields(pairs):
     result = {}
     for name, value in pairs:
@@ -106,7 +126,11 @@ def unique_fields(pairs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
-    parser.add_argument("--month-swap", action="store_true",
+    modes = parser.add_mutually_exclusive_group()
+    parser.set_defaults(check=diagnose)
+    modes.add_argument("--weighted-swap", dest="check", action="store_const", const=diagnose_weighted_swap,
+                       help="check twelve monthly counts against three trusted month-weighted totals")
+    modes.add_argument("--month-swap", dest="check", action="store_const", const=diagnose_swaps,
                         help="try exchanging two monthly labels when the observed counts are inconsistent")
     args = parser.parse_args()
     try:
@@ -116,7 +140,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     try:
-        result = diagnose_swaps(report) if args.month_swap else diagnose(report)
+        result = args.check(report)
     except ValueError as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(result, separators=(",", ":")))

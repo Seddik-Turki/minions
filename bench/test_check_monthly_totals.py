@@ -83,3 +83,13 @@ class MonthlyTotalsTest(unittest.TestCase):
         monthly[0] += 1
         self.assertEqual(self.call(report, 3, "--month-swap"), {"status": "inconsistent", "swaps": []})
         self.call(dict(report, year=False), 1, "--month-swap")
+
+    def test_weighted_swap_cli(self):
+        n = 10**30
+        report = {"monthly": [0]*11 + [n], "weighted": [12*n, 144*n, 1728*n]}
+        self.assertEqual(self.call(report, 0, "--weighted-swap")["status"], "consistent")
+        report["monthly"] = [n] + [0]*11
+        self.assertEqual(self.call(report, 0, "--weighted-swap"), {"status": "unique", "swaps": [[1, 12]]})
+        report["weighted"][2] += 1
+        self.assertEqual(self.call(report, 3, "--weighted-swap")["status"], "inconsistent")
+        self.call(dict(report, weighted=[True, 0, 0]), 1, "--weighted-swap")
