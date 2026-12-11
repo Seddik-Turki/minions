@@ -701,6 +701,24 @@ python bench/locate-wheel-definition.py pip-20.0-py2.py3-none-any.whl pip-20.1-p
 
 The result places `Command.main` at line 110. Line 101 now starts `Command.run`. Ask the worker to reopen the returned path and line and verify the original claim there. If the file moved, omit `--same-file` to search other Python files under the same top-level package. When several matches survive, use the enclosing class and the calling context to distinguish them. For an implementation review, `--include-docstring-changes` also returns candidates labeled `outer-docstring-only`; read the changed text if the claim concerns documentation.
 
+### Reviewing an API declaration that changed
+
+Ask the worker which part of the API changed and have it cite the destination class, member and line. From the Minions package root, compare the old declaration with every same-name candidate in the same destination path and class:
+
+```sh
+python bench/locate-wheel-definition.py pip-20.0-py2.py3-none-any.whl pip-20.1-py2.py3-none-any.whl pip/_internal/commands/download.py 80 --expect-source-sha256 cd7ff4f887856f80bc7714a6187c64fba1f991e86dc934ac756a633690214b0c --compare-declaration --shortlist --include-parameters
+```
+
+Here `DownloadCommand.run` moved to line 79 and gained `@with_cleanup`. The candidate reports `changedFields: ["decorators"]` and the parameter excerpt ends at the closing parenthesis. The shortlist is empty because the old decorators no longer match. Inspect the candidate in `matches`, including its decorator lines, before assessing any effect on callers. An empty change list covers the declaration fields only; a body change can still affect behavior.
+
+For a property getter and setter that share a name, the same command can narrow the review:
+
+```sh
+python bench/locate-wheel-definition.py pip-20.0-py2.py3-none-any.whl pip-20.1-py2.py3-none-any.whl pip/_internal/index/package_finder.py 676 --expect-source-sha256 d9183be403a92e3f013758f22fc108f88c3e1efea26c992b6150110a1b776d7f --compare-declaration --shortlist --include-line-text
+```
+
+Both destination declarations remain in `matches`. The shortlist points to the getter on line 678. If several lines remain, use the surrounding class and call sites to verify the worker's attribution.
+
 ### Counting migration regressions
 
 Join the baseline and target runs locally by case or release ID. Check for duplicate IDs and list cases seen in only one run. Count new failures among previously passing pairs, grouping them by the first failing stage. Keep already-failing cases visible when the failure moves to an earlier stage. Give a worker the grouped IDs and the relevant diagnostics when you need an explanation. Check its examples against the original pair. [Python migration replay](sidekick://benchmarks/topics/does-an-eligible-wheel-actually-start-on-the-target-interpreter)
