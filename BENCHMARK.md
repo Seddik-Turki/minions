@@ -84450,3 +84450,68 @@ for (const pair of JSON.parse(fs.readFileSync(process.argv[2],"utf8"))) {
 }
 require("node:assert/strict").deepEqual(totals, [[261522, 58088], [73477, 17081]]);
 ```
+
+#### Can a reviewer recover notice texts after skipping wheel releases?
+
+For each of the four wheels with vendored notice files, give the receiver any subset of the earlier nonempty inventories. A self-contained reply sends the wheel name, pin, unique bodies and a full path-to-index roster. The alternative sends the name, pin, one SHA-256 per body and the same roster. The receiver requests all missing positions in one message. The sender returns their texts in request order. Both follow-up messages carry the wheel pin, and the receiver recomputes each body's digest before storing it.
+
+| Target | Self-contained tokens | Digest lookup, empty cache | Digest lookup, any nonempty prior cache |
+| --- | ---: | ---: | ---: |
+| 25.3 | 14,128 | 15,012 | No earlier inventory |
+| 26.0 | 14,129 | 15,016 | 1,442 |
+| 26.1 | 13,894 | 14,744 | 1,315â€“1,642 |
+| 26.2 | 13,889 | 14,730 | 1,385â€“1,628 |
+
+The self-contained reply was cheaper in all four cold starts. With at least one prior nonempty inventory, the receiver needed only one or two bodies in all 11 histories. For 26.2, retaining 25.3 alone cost 1,628 tokens, while retaining 26.1 alone cost 1,385. Every reconstructed path and text matched its target. This models complete retained inventories and an intact sender. Costs cover each serialized message separately with one LF, including the cache-miss request and response. The initial assignment and transport framing are excluded for both policies.
+
+Run with the preceding `notice-pairs.json` as the first argument and `js-tiktoken@1.0.21` installed.
+
+```js
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const enc = require("js-tiktoken").getEncoding("o200k_base");
+const digest = s => createHash("sha256").update(s, "utf8").digest("hex");
+const wire = x => JSON.stringify(x) + "\n";
+const tokens = s => enc.encode(s).length;
+const history = [];
+for (const [full] of JSON.parse(fs.readFileSync(process.argv[2], "utf8"))) {
+  const [name, pin, paths] = JSON.parse(full);
+  if (!Object.keys(paths).length) continue;
+  const bodies = [...new Set(Object.values(paths))];
+  const hashes = bodies.map(digest);
+  const references = Object.fromEntries(Object.entries(paths).map(([p,b]) => [p,bodies.indexOf(b)]));
+  const standalone = wire([name, pin, bodies, references]);
+  const manifest = wire([name, pin, hashes, references]);
+  const costs = [];
+  for (let mask = 0; mask < 2 ** history.length; mask++) {
+    const cache = new Map();
+    history.forEach((old, i) => {
+      if (mask & (1 << i)) for (const text of old) cache.set(digest(text), text);
+    });
+    const [file, snapshot, ids, roster] = JSON.parse(manifest);
+    assert.equal(file, name);
+    assert.equal(snapshot, pin);
+    const missing = ids.flatMap((h,i) => cache.has(h) ? [] : [i]);
+    let cost = tokens(manifest);
+    if (missing.length) {
+      const request = wire([snapshot, missing]);
+      const [reqPin, positions] = JSON.parse(request);
+      assert.equal(reqPin, pin);
+      const reply = wire([pin, positions.map(i => bodies[i])]);
+      const [replyPin, texts] = JSON.parse(reply);
+      assert.equal(replyPin, snapshot);
+      assert.equal(texts.length, missing.length);
+      missing.forEach((i,j) => {
+        assert.equal(digest(texts[j]), ids[i]);
+        cache.set(ids[i], texts[j]);
+      });
+      cost += tokens(request) + tokens(reply);
+    }
+    assert.deepEqual(Object.fromEntries(Object.entries(roster).map(([p,i]) => [p,cache.get(ids[i])])), paths);
+    costs.push([missing.length,cost]);
+  }
+  console.log(name.split("-")[1], tokens(standalone), JSON.stringify(costs));
+  history.push(bodies);
+}
+```
