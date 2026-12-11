@@ -1946,6 +1946,8 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
   const listing = {pricing: {prompt: '0', completion: '0'}, supported_parameters: ['tools']};
   let endpointStatus = 200;
   let inputs = ['text','image'];
+  let ceilings = [null, null, null];
+  let modelContext = null;
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === 'https://models.dev/api.json') {
       const listing = id => ({id, tool_call: true, cost: {input: 0, output: 0}});
@@ -1953,11 +1955,11 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
         existing: {id: 'existing', models: {m: listing('model'), u: listing('unchanged')}}});
     }
     if (url === 'https://openrouter.ai/api/v1/models') {
-      return Response.json({data: [{id: 'fixture/test:free', ...listing, architecture:{input_modalities:inputs}}]});
+      return Response.json({data: [{id: 'fixture/test:free', ...listing, context_length:modelContext, architecture:{input_modalities:inputs}}]});
     }
     assert.equal(url, 'https://openrouter.ai/api/v1/models/fixture/test:free/endpoints');
     return Response.json({data: {endpoints: ['after-host', 'after-host', 'steady'].map(
-      provider_name => ({provider_name, ...listing})
+      (provider_name, i) => ({provider_name, ...listing, max_completion_tokens:ceilings[i]})
     )}}, {status: endpointStatus});
   });
   const script = pathToFileURL(path.join(dir, 'scripts/refresh-provider-catalog.mjs')).href;
@@ -2007,6 +2009,25 @@ test('cloud refresh reports provider changes and preserves the catalog on incomp
     if (id === 'same-inputs') assert.ok(report.includes('Changed listings (0)'));
     else assert.ok(report.includes(JSON.stringify({model:'fixture/test:free',before,after})));
   }
+  const refreshCapacity = async tag => {
+    await writeFile(summary, '');
+    await import(script + '?' + tag);
+    return readFile(summary, 'utf8');
+  };
+  modelContext = 4096;
+  ceilings = [256, 512, null];
+  const changed = await refreshCapacity('published-caps');
+  assert.ok(changed.includes('Capacity changes (2)'));
+  assert.ok(changed.includes(JSON.stringify({model:'fixture/test:free',field:'modelContextLength',before:null,after:4096})));
+  assert.ok(changed.includes(JSON.stringify({model:'fixture/test:free',provider:'after-host',
+    before:[[null,null,null]],after:[[null,null,256],[null,null,512]]})));
+  ceilings = [512, 256, null];
+  assert.ok((await refreshCapacity('reordered-caps')).includes('Capacity changes (0)'));
+  ceilings = [256, 256, null];
+  const lost = await refreshCapacity('lost-offer');
+  assert.ok(lost.includes('Capacity changes (1)'));
+  assert.ok(lost.includes('"before":[[null,null,256],[null,null,512]],"after":[[null,null,256]]'));
+
 });
 
 test('OpenRouter budget distinguishes exact fits, missing limits and known shortfalls', async () => {

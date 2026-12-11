@@ -73,6 +73,38 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   lines.push('### Published input modalities on retained OpenRouter models', '',
     `Changed listings (${inputChanges.length}). A null list means unpublished.`, '');
   for (const change of inputChanges) lines.push('    ' + change);
+  // A provider can list several endpoints for one model without stable endpoint IDs.
+  // Compare the distinct combinations it offers, preserving limits that belong together.
+  function offers(row) {
+    const groups = new Map(row.providers.map(provider => [provider, new Set()]));
+    for (const endpoint of row.endpointLimits ?? []) {
+      const provider = endpoint.provider;
+      if (!groups.has(provider)) groups.set(provider, new Set());
+      groups.get(provider).add(JSON.stringify([endpoint.contextLength, endpoint.maxPromptTokens, endpoint.maxCompletionTokens]));
+    }
+    return groups;
+  }
+  const capacityChanges = [];
+  for (const row of snapshot.openRouterFreeEndpoints) {
+    const old = oldModels.get(row.model);
+    if (!old) continue;
+    if ((old.contextLength ?? null) !== row.contextLength) {
+      capacityChanges.push({model: row.model, field: 'modelContextLength', before: old.contextLength ?? null, after: row.contextLength});
+    }
+    const previousOffers = offers(old);
+    for (const [provider, current] of offers(row)) {
+      if (!previousOffers.has(provider)) continue;
+      const decodeOffers = set => (set.size ? [...set].sort().map(value => JSON.parse(value)) : [[null,null,null]]);
+      const before = decodeOffers(previousOffers.get(provider)), after = decodeOffers(current);
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        capacityChanges.push({model: row.model, provider, before, after});
+      }
+    }
+  }
+  lines.push('### Published capacity changes on retained OpenRouter listings', '',
+    'Endpoint offers are [context, prompt, completion] token limits. A null limit is unpublished.', '',
+    `Capacity changes (${capacityChanges.length})`, '');
+  for (const change of capacityChanges) lines.push('    ' + JSON.stringify(change));
   await appendFile(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
 }
 await writeFile(catalogFile, JSON.stringify(snapshot, null, 2) + '\n');
