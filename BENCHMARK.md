@@ -89876,3 +89876,59 @@ def lookup_bytes(n):
 assert lookup_bytes(219) + lookup_bytes(2100) == 74499 < setup
 assert lookup_bytes(219) + lookup_bytes(2101) == 74531 > setup
 ```
+
+#### Can a coordinator choose a cache lookup policy from a small reusable sample?
+
+For the width-32 manual inventory above, take the midpoint of each of eight equal intervals in the ordered list of multi-example groups. Query those eight group digests. Continue querying groups if their hits jointly confirm more than eight individual keys; otherwise switch to individual lookup. Confirmed keys are removed from later queries, including on a switch. The coordinator can make this decision from the eight returned bits and its own group sizes.
+
+In the 100 consecutive-retention trials, the eight-group sample chose grouped lookup every time. Across those trials it cost zero or one byte more than choosing grouped lookup in advance, from rounding each reply bitmap to whole bytes. In the 100 dispersed-retention trials it switched to individual lookup every time, at a cost of **257 bytes** above choosing individual lookup directly. All 200 runs recovered the exact reusable key set.
+
+| Groups sampled | Continued grouping, consecutive / 100 | Continued grouping, dispersed / 100 | Worst extra bytes versus better fixed policy, consecutive | Worst extra bytes, dispersed |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 95 | 8 | 29,041 | 4,563 |
+| 8 | 100 | 0 | 1 | 257 |
+| 16 | 100 | 0 | 1 | 514 |
+| 32 | 100 | 0 | 1 | 1,028 |
+
+Eight had the smallest worst excess of these four sample sizes on these synthetic retention patterns. A sparse or clustered cache with different boundaries can give a misleading sample, as the four-group trials demonstrate. The pilot adds a request dependency even when it barely changes the byte count. The replay charges each digest and bitmap separately per round, plus the actual missing bodies, under the same binary protocol as the fixed policies.
+
+Continue the partial-cache replay:
+
+```python
+groups = page_groups(owners, 32)
+old_groups = page_groups(old_owners, 32)
+multi = [i for i, g in enumerate(groups) if len(g) > 1]
+def pilot_lookup(cache, k):
+    sample = {multi[(2*j+1)*len(multi)//(2*k)] for j in range(k)}
+    index = {group_id(g) for g in old_groups if len(g)>1 and all(key in cache for key in g)}
+    tested = sorted(sample)
+    hits, cost = bitmap_query([group_id(groups[i]) for i in tested], index)
+    known = {key for i, hit in zip(tested, hits) if hit for key in groups[i]}
+    use_groups = len(known) > k
+    if use_groups:
+        rest = [i for i in multi if i not in sample]
+        hits, extra = bitmap_query([group_id(groups[i]) for i in rest], index)
+        cost += extra
+        known.update(key for i, hit in zip(rest, hits) if hit for key in groups[i])
+    pending = [key for key in new if key not in known]
+    hits, extra = bitmap_query(pending, cache)
+    known.update(key for key, hit in zip(pending, hits) if hit)
+    assert known == set(new).intersection(cache)
+    return use_groups, cost + extra + sum(len(body) for key, body in new.items() if key not in known)
+
+summary = {}
+for k in (4,8,16,32):
+    for label in scenarios:
+        switches, excess = [], []
+        for seed, (_, _, flat, grouped) in enumerate(scenarios[label]):
+            start = seed * len(common) // 100
+            retained = ((common + common)[start:start+keep] if label == "page order" else
+                        sorted(common, key=lambda key: sha256(seed.to_bytes(2,"big")+key).digest())[:keep])
+            use_groups, total = pilot_lookup(set(retained), k)
+            switches.append(use_groups)
+            excess.append(total - min(flat, grouped))
+        summary[k,label] = (sum(switches), min(excess), max(excess), sum(excess))
+print(summary)
+assert summary[8, "page order"] == (100, 0, 1, 26)
+assert summary[8, "digest order"] == (0, 257, 257, 25700)
+```
