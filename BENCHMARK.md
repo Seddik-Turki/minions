@@ -97517,3 +97517,7 @@ assert manifest.hexdigest() == "a0883ced671c8a369bfc2b3edd4655c5a13704e8aaea3a20
 assert counts == {"tables":9,"can lose":38,"already tied":10,"tie possible":9,"stable":27}
 assert sum(reviewed.values()) == 74 and selected == 424 and sum(n*v for n,v in reviewed.items()) == 135
 ```
+
+Use the packaged planner to request specific second readings. Save `[["Laptop",39,70],["Smartphone",29,63],["Tablets",5,40]]` to `rows.json` and run `python bench/plan-chart-growth-review.py rows.json`. The four requested cells are the start and end values for tablets and smartphones. Laptop readings need no follow-up under the default one-point bound. Each requested cell is identified by its series and period. If multiple minimum plans exist the command returns one.
+
+Pass exact rereadings as `--verified checks.json`, for example `[["Tablets","end",39]]`. The planner applies the correction before ranking again. This example yields an observed tie, so there is no unique winner to certify. Confirming all four original readings instead gives a confirmed leader with an empty check list. An out-of-bound correction exits with an error because the assumed error model failed. Set `--error N` to change the per-cell bound when a different bound is justified.

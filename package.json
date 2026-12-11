@@ -347,6 +347,7 @@
     "bench/review-cache-bitmap.py",
     "bench/plan-review-backups.py",
     "bench/plan-shared-images.py",
+    "bench/plan-chart-growth-review.py",
     "bench/survey-spdx-catalogs.py",
     "bench/list-catalog-fallbacks.py",
     "bench/survey-spdx-upgrade.py",
