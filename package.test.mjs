@@ -111,6 +111,8 @@ test('a fresh install of the tarball can start MCP and open the README reference
     }
     const launch=openCodeConfig.mcp['free-sidekick'].command;
     assert.deepEqual(openCodeConfig,{mcp:{'free-sidekick':{type:'local',command:[exported.command,...exported.args]}}});
+    assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config','--workspace',placeholderDir,'--grok'],
+      {env:isolated,stdio:'pipe'}),error=>error.status===1 && error.stdout.length===0 && /Grok expands/.test(error.stderr));
     const grokToml=execFileSync(process.execPath,[cli,'mcp-config','--grok','--workspace',dir],
       {env:isolated,cwd:installed,encoding:'utf8'});
     assert.match(grokToml,/^\[mcp_servers\.free-sidekick\]\n/);

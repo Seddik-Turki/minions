@@ -1098,8 +1098,8 @@ else switch (command) {
     const launch = [server.command, ...server.args];
     if (client === 'opencode-v1' && launch.some(value => /\{(?:env|file):/.test(value)))
       fail('OpenCode expands {env:...} and {file:...} in launch paths. Use paths without those sequences.');
-    if (['hermes','openclaw','vscode'].includes(client) && launch.some(value => value.includes('${'))) {
-      const name = {hermes:'Hermes',openclaw:'OpenClaw',vscode:'VS Code'}[client];
+    if (['hermes','openclaw','vscode','grok'].includes(client) && launch.some(value => value.includes('${'))) {
+      const name = {hermes:'Hermes',openclaw:'OpenClaw',vscode:'VS Code',grok:'Grok'}[client];
       fail(name+' expands ${...} in launch paths. Use paths without that sequence.');
     }
     if (client === 'hermes') {
