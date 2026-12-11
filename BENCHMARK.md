@@ -89092,3 +89092,52 @@ for (paper,rows,qs,ranked,_), groups in zip(dispatch_inputs,assignments,strict=T
 print(dict(counts))
 assert counts == dict(rejected=1394, wrong=860, same=1484)
 ```
+
+#### What does a stable paper position cost in a citation reply?
+
+For each of the 828 token-capped QASPER packets, let each question cite any subset of its assigned passages in retrieval order, including the empty subset. Serialize both versions of each reply with identical question IDs, row order, compact JSON and a final newline. Across **41,512 reply cases**, switching from packet-local table slots to paper positions changes the `o200k_base` length in **zero cases**. Both representations pass the question-scope checker.
+
+If every question cites all its assigned passages, the 828 replies total 46,841 tokens either way. Stable positions increase the UTF-8 total from 78,559 to 81,491 bytes. The largest selected paper position is 241. For a synthetic single-row reply with question ID `q`, positions 0, 241 and 999 each produce seven tokens; position 1000 produces eight. The measured equality is specific to these identifiers, reply format and tokenizer. It covers reply bodies; the host still has to communicate the citation convention and preserve the source snapshot.
+
+Continue the preceding packet replay:
+
+```python
+from itertools import product
+token_delta = Counter()
+all_refs = Counter()
+bodies, labels = [], []
+max_position = 0
+def compact_reply(value):
+    return json.dumps(value, separators=(",",":")) + "\n"
+
+for (paper,rows,qs,ranked,_), groups in zip(dispatch_inputs,assignments,strict=True):
+    for group in groups:
+        packet = json.loads(packet_body(paper,rows,qs,ranked,group))
+        positions = [pos for pos,text in packet["passages"]]
+        max_position = max([max_position,*positions])
+        questions = packet["questions"]
+        choices = [[list(sub) for n in range(len(refs)+1) for sub in combinations(refs,n)]
+                   for qid,text,refs in questions]
+        for selection in product(*choices):
+            local = [[q[0],refs] for q,refs in zip(questions,selection)]
+            stable = [[qid,[positions[r] for r in refs]] for qid,refs in local]
+            assert check(packet,local)["kept"] == local
+            assert check(packet,stable,paper_positions=True)["kept"] == stable
+            a,b = map(compact_reply,(local,stable))
+            bodies.extend((a,b))
+            labels.append(all(q[2] == refs for q,refs in zip(questions,selection)))
+            if labels[-1]:
+                all_refs.update(localBytes=len(a.encode()), stableBytes=len(b.encode()))
+lengths = iter(json.loads(subprocess.check_output(["node","-e",count_js],input=json.dumps(bodies).encode())))
+for full in labels:
+    a,b = next(lengths),next(lengths)
+    token_delta[b-a] += 1
+    if full:
+        all_refs.update(packets=1,localTokens=a,stableTokens=b)
+assert next(lengths,None) is None
+print(max_position, dict(token_delta), dict(all_refs))
+assert max_position == 241 and token_delta == {0:41512}
+assert all_refs == dict(localBytes=78559,stableBytes=81491,packets=828,localTokens=46841,stableTokens=46841)
+controls = [compact_reply([["q",[pos]]]) for pos in (0,241,999,1000)]
+assert json.loads(subprocess.check_output(["node","-e",count_js],input=json.dumps(controls).encode())) == [7,7,7,8]
+```
