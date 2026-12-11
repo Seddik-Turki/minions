@@ -88712,3 +88712,5 @@ assert (stats["kept"], stats["retried"], stats["groups"]) == (2063, 2033, 183)
 assert (stats["whole"], stats["member"], stats["suffix"], stats["hybrid"]) == (25520528, 14115294, 12760309, 12220454)
 assert stats["member"] == stats["suffix"] + stats["reread"] - stats["skippedGap"]
 ```
+
+Use `python bench/plan-range-retry.py spans.json --received N` to plan one retry. The JSON file contains the required absolute byte spans inside the original response, each written as a half-open pair. For `[[100,110],[120,130]]`, receiving 15 bytes ends in the gap and gives `retrySpan: [120,130]`. Receiving 23 bytes keeps the three-byte prefix of the second span and gives `[123,130]`; adding `--discard-partial` gives `[120,130]`. Complete input gives a null retry. To form an HTTP Range header from a returned pair, subtract one from its exclusive end. The caller must bind every response to the same archive and verify content digests before accepting completed members.

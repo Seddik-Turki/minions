@@ -460,6 +460,7 @@
     "bench/audit-html-headings.py",
     "bench/locate-html-example.py",
     "bench/plan-zip-workers.py",
+    "bench/plan-range-retry.py",
     "bench/survey-html-entities.py",
     "bench/survey-doc-example-decoding.py",
     "bench/survey-doc-fragment-scope.py",
