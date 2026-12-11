@@ -55120,6 +55120,8 @@ For the same 2,166 old NumPy overload occurrences, a lookup by parsed parameters
 
 For a worker trying to reopen a finding about return types, the 164 candidates are useful review leads precisely because the return changed. For a coordinator trying to verify an earlier declaration by its parsed parameters and return annotation, each needs the second field checked before acceptance. Counts are per earlier occurrence. The comparison preserves parameter names, annotations, defaults and argument kinds and inherits the group scope of the preceding replay.
 
+For extracted stub files, run `python bench/locate-stub-overload.py OLD.pyi NEW.pyi dtype.__new__ 8`. The checker uses the direct class and literal decorator scope above. It reports one-based definition lines and overload numbers. Exit 0 means exactly one parameter-and-return match, exit 3 gives the empty or ambiguous match list, and invalid input exits 2.
+
 Continue with the release inventories from the overload-count replay:
 
 ```python

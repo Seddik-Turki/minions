@@ -404,6 +404,7 @@
     "bench/compare-npm-dispatch.py",
     "bench/compare-npm-archive-members.py",
     "bench/compare-npm-manuals.py",
+    "bench/locate-stub-overload.py",
     "bench/locate-npm-dependency.py",
     "bench/relocate-python-line.py",
     "bench/check-npm-script-files.py",
