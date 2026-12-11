@@ -945,10 +945,12 @@ else switch (command) {
   case 'mcp-config': {
     const isClientFlag = arg => ['--hermes','--openclaw','--opencode-v1','--vscode'].includes(arg);
     const clients = rest.filter(isClientFlag);
-    const workspaceArgs = rest.filter(arg => !isClientFlag(arg));
+    const workspaceIndex = rest.indexOf('--workspace');
     const client = clients[0]?.slice(2);
-    const valid = workspaceArgs.length === 1 && workspaceArgs[0].startsWith('--workspace=') ||
-      workspaceArgs.length === 2 && workspaceArgs[0] === '--workspace';
+    const workspaceArgCount = rest.length - clients.length;
+    const valid = workspaceArgCount === 1 && rest.some(arg => arg.startsWith('--workspace=')) ||
+      workspaceArgCount === 2 && workspaceIndex >= 0 && rest[workspaceIndex + 1] &&
+      !rest[workspaceIndex + 1].startsWith('--');
     if (!valid || clients.length > 1 || typeof options.workspace !== 'string' ||
         !options.workspace.trim() || (client && options[client] !== true))
       fail('Usage: free-sidekick mcp-config --workspace DIR [--hermes | --openclaw | --opencode-v1 | --vscode]');

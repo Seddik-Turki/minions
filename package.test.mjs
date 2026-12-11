@@ -105,6 +105,10 @@ test('a fresh install of the tarball can start MCP and open the README reference
     assert.deepEqual(openclawConfig,{mcp:{servers:{'free-sidekick':exported}}});
     const openCodeConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--opencode-v1','--workspace',dir],
       {env:isolated,cwd:installed,encoding:'utf8'}));
+    for (const args of [['--workspace','--workspace=.','--opencode-v1'], ['--workspace','--opencode-v1',dir]]) {
+      assert.throws(()=>execFileSync(process.execPath,[cli,'mcp-config',...args],{cwd:dir,env:isolated,stdio:'pipe'}),
+        error=>error.status===1 && error.stdout.length===0);
+    }
     const launch=openCodeConfig.mcp['free-sidekick'].command;
     assert.deepEqual(openCodeConfig,{mcp:{'free-sidekick':{type:'local',command:[exported.command,...exported.args]}}});
     const vscodeConfig=JSON.parse(execFileSync(process.execPath,[cli,'mcp-config','--workspace',dir,'--vscode'],
