@@ -80,6 +80,29 @@ class DateReadsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, b"")
 
+    def test_pin_covers_the_entire_snapshot(self):
+        header = b"Y,M,D,note\r\n"
+        selected = b"2024,2,29,A\n"
+        other = b"2024,3,1,B\n"
+        data = header + selected + other
+        digest = hashlib.sha256(data).hexdigest().upper()
+        bounds = ["--start-date", "2024-02-29", "--end-date", "2024-02-29"]
+        for mode in [[], ["--daily-sizes"], ["--daily-digests"]]:
+            args = bounds + mode
+            pinned = self.invoke(data, *args, "--expect-sha256", digest)
+            self.assertEqual(pinned.returncode, 0, pinned.stderr)
+            self.assertEqual(pinned.stdout, self.invoke(data, *args).stdout)
+            for changed in (header+other+selected, data.replace(b",B", b",C")):
+                result = self.invoke(changed, *args, "--expect-sha256", digest)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"SHA-256 differs", result.stderr)
+        for malformed in ["", "0"*63, "x"*64, digest+"\n"]:
+            result = self.invoke(data, "--expect-sha256", malformed)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, b"")
+            self.assertIn(b"64-digit", result.stderr)
+
     def test_empty_and_invalid(self):
         self.assertEqual(json.loads(self.invoke(b"Y,M,D\n").stdout)["ranges"], [])
         for data in (b"Y,M,D\n2023,2,29\n", b"Y,M,D\n2024,1\n", b"Y,Y,M,D\n",

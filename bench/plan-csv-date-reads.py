@@ -3,11 +3,15 @@ import argparse
 import csv
 import hashlib
 import json
+import re
 from datetime import date
 from pathlib import Path
 
 
-def plan(path, fields, *, start_date=None, end_date=None, daily_sizes=False, daily_digests=False):
+def plan(path, fields, *, start_date=None, end_date=None, daily_sizes=False, daily_digests=False,
+         expected_sha256=None):
+    if expected_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+        raise ValueError("Expected a 64-digit hexadecimal SHA-256")
     if daily_sizes and (start_date is None or end_date is None):
         raise ValueError("Daily sizes require both --start-date and --end-date")
     if daily_digests and (start_date is None or end_date is None):
@@ -64,6 +68,8 @@ def plan(path, fields, *, start_date=None, end_date=None, daily_sizes=False, dai
             else:
                 blocks.append([key, start, offset])
             start = offset
+    if expected_sha256 is not None and digest.hexdigest() != expected_sha256.lower():
+        raise ValueError("Source CSV SHA-256 differs")
     if daily_sizes:
         return sizes
     if daily_digests:
@@ -84,6 +90,7 @@ def plan(path, fields, *, start_date=None, end_date=None, daily_sizes=False, dai
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
+    parser.add_argument("--expect-sha256", metavar="HEX", help="require this raw source digest before emitting a plan")
     parser.add_argument("--date-fields", nargs=3, default=["year", "month", "day"],
                         metavar=("YEAR", "MONTH", "DAY"))
     parser.add_argument("--start-date", type=date.fromisoformat, help="first date to include (YYYY-MM-DD)")
@@ -96,7 +103,7 @@ def main():
     args = parser.parse_args()
     try:
         result = plan(args.file, args.date_fields, start_date=args.start_date, end_date=args.end_date,
-                      daily_sizes=args.daily_sizes, daily_digests=args.daily_digests)
+                      daily_sizes=args.daily_sizes, daily_digests=args.daily_digests, expected_sha256=args.expect_sha256)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(result, separators=(",", ":")))
