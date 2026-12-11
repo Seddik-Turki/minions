@@ -102040,3 +102040,67 @@ assert totals == {"independent bytes":1418697312, "span bytes":531835197,
 Add `--source-intervals` to `bench/plan-export-rebuilds.py` to get the exact union of dates needed for the rebuild queue. Each pair in `sourceIntervals` gives an inclusive first and last date, suitable for the CSV planner's `--start-date` and `--end-date`. Overlapping or adjacent windows share one interval. A gap of even one unneeded date stays outside the intervals. An empty rebuild queue gives an empty list. In each of the 275 shifted-period trials, the command returned two intervals covering exactly the 20 dates used by the eight rebuilt exports. Calendar intervals may require several physical byte ranges when the file is out of date order.
 
 When requesting byte ranges from a specific snapshot, pass `--expect-sha256 HEX` to `bench/plan-csv-date-reads.py` with the new manifest's file digest. The CSV planner checks the full raw source during its scan, including records outside the requested date window. A mismatch exits 1 with empty stdout in range, daily-size and daily-digest modes. Apply the returned offsets to the same snapshot. Rewriting the pinned flights file in chronological order preserved all 365 daily digests while changing its full-year plan from three ranges to one. The old source pin rejected the rewritten file, and the new pin returned the one-range plan.
+
+## Which historical earthquake reports should a catalog update rebuild?
+
+Use the update timestamp to collect a batch and the occurrence timestamp to locate the affected reports. We simulated restoring records grouped by their last UTC update date in the pinned USGS export of 6,397 earthquakes of magnitude 4.5 or greater from 2024. The report for each end date counts events in the seven calendar days through that date. One restored record therefore affects seven end dates, including end dates in early 2025 for late-December events.
+
+Routing one job per event and report would produce 44,779 jobs. Taking the union of affected end dates within each of the 214 update-date batches reduced that to **2,309 batch/report jobs**. Sending the seven reports containing the update date instead missed **all 2,309**. The snapshot's last-update dates were 62 to 1,051 days after occurrence. For example, event `us6000m0w6` occurred January 1 and was last updated March 9, 2024. Restoring it changes the counts for reports ending January 1â€“7. The March 9â€“15 reports contain none of those dates.
+
+The replay independently counts the withheld records in every seven-day report for each batch. These are simulated insertions grouped by the final timestamps in one snapshot. Actual edits need the changed fields and prior values to decide whether a count changed. The last-update timestamp alone supplies no revision history. Run with the pinned USGS CSV as the argument.
+
+```python
+import csv
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "88e5f6dc147536faba0f9156ec2d4e8cd27dade5a483bfcb2e6d93f47e18e80b"
+def utc_day(stamp):
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone(timezone.utc).date()
+
+events = {}
+with path.open(encoding="utf-8-sig", newline="") as stream:
+    for row in csv.DictReader(stream):
+        assert row["id"] not in events
+        events[row["id"]] = utc_day(row["time"]), utc_day(row["updated"])
+
+def week_ends(day):
+    return {day+timedelta(days=i) for i in range(7)}
+
+seen = Counter()
+by_update = defaultdict(set)
+for occurred, updated in events.values():
+    affected = week_ends(occurred)
+    selected = week_ends(updated)
+    seen["complete"] += affected == selected
+    seen["partial"] += bool(affected & selected) and affected != selected
+    seen["disjoint"] += affected.isdisjoint(selected)
+    by_update[updated].update(affected)
+
+needed = sum(map(len, by_update.values()))
+caught = sum(len(ends & week_ends(updated)) for updated, ends in by_update.items())
+print(len(events), seen, len(by_update), needed, caught)
+from bisect import bisect_left, bisect_right
+occurrences = defaultdict(list)
+for day, batch in events.values():
+    occurrences[batch].append(day)
+lags = [(batch-day).days for day,batch in events.values()]
+print(min(lags),max(lags),7*len(events))
+first = min(day for day,_ in events.values())
+last = max(day for day,_ in events.values()) + timedelta(days=6)
+for batch, days in occurrences.items():
+    days.sort()
+    independently_affected = set()
+    for offset in range((last-first).days+1):
+        end = first+timedelta(days=offset)
+        missing = bisect_right(days,end)-bisect_left(days,end-timedelta(days=6))
+        if missing:
+            independently_affected.add(end)
+    assert independently_affected == by_update[batch]
+assert (len(events), len(by_update), needed, caught) == (6397,214,2309,0)
+assert seen["disjoint"] == len(events)
+```
