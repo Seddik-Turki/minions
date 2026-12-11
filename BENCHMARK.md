@@ -95576,6 +95576,46 @@ assert survivors[worst] & images == {"meta/muse-ember-1.1:free"}
 print(sorted(image_counts.items()), sorted(survivors[worst]))
 ```
 
+#### Can an image fallback accommodate the requested token budget after an outage?
+
+All 21 paired host outages above leave an image model listed. Adding a budget changes the answer. At 32,768 prompt tokens and 4,096 reply tokens, **15 pairs leave an image endpoint within all published limits**. Each of the other six pairs removes Nvidia, the sole host with an image endpoint that published all four limits checked here. The surviving candidates include at least one with an unknown prompt cap in each of those six cases. A 500,000-token prompt and 100,000-token reply gives the same split.
+
+At 500,000 prompt tokens and 540,000 reply tokens, the Meta-hosted Muse endpoint remains possible for 15 pairs, with its prompt cap unknown. For the six pairs removing Meta, every surviving image endpoint exceeds a known limit. Even the Google endpoint for the same Muse model publishes a lower output ceiling of 524,288. These scenarios use total prompt budgets supplied by the caller, including image tokens. They measure advertised capacity and involve no inference calls.
+
+Run from the research checkout as a Node ES module. For each outage the replay considers surviving endpoints individually, preferring a fully documented fit, then a possible fit with missing limits.
+
+```js
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {checkEndpointBudget} from './discovery.mjs';
+
+const raw = execFileSync('git',['show','82d605fa660821cda610ffd5e0e7053a19925bae:docs/free-provider-catalog.json']);
+assert.equal(createHash('sha256').update(raw).digest('hex'),'fc146a3f22113e195987b1ab78ef571298c02b92720fb51cb622d5eab92b1c23');
+const rows = JSON.parse(raw).openRouterFreeEndpoints;
+const hosts = [...new Set(rows.flatMap(r => r.providers))];
+const pairs = hosts.flatMap((a,i) => hosts.slice(i+1).map(b => [a,b]));
+const images = rows.filter(r => r.inputModalities.includes('image'));
+function classify(pair, prompt, reply) {
+  const states = images.flatMap(m => m.endpointLimits.filter(e => !pair.includes(e.provider))
+    .map(e => checkEndpointBudget(m,e,prompt,reply).status));
+  if (states.includes('withinPublishedLimits')) return 'within';
+  return states.includes('unknown') ? 'unknown' : 'exceeds';
+}
+for (const [prompt,reply] of [[32768,4096],[500000,100000],[500000,540000]]) {
+  const counts = {within:0, unknown:0, exceeds:0};
+  for (const pair of pairs) {
+    const status = classify(pair,prompt,reply);
+    const expected = reply === 540000 ? (pair.includes('Meta') ? 'exceeds' : 'unknown')
+      : (pair.includes('Nvidia') ? 'unknown' : 'within');
+    assert.equal(status, expected, JSON.stringify(pair));
+    counts[status]++;
+  }
+  assert.equal(pairs.length,21);
+  console.log(prompt,reply,counts);
+}
+```
+
 #### Should a disagreement send one answer or its whole chart back for review?
 
 Run `python bench/plan-shared-images.py ROSTER.json --compare-reviewers LEFT.json RIGHT.json --max-images 1` to generate the chart review queue from two saved replies. Each reply is a JSON array of `[paper ID, question ID, answer string]` rows. Compare against the roster assigned to both reviewers. Row order is immaterial. An omitted answer on either side, including an omission by both, reopens that question's images. The planner compares the exact decoded answer strings, including punctuation and spacing. It rejects duplicate or foreign question IDs and blank answer strings.
