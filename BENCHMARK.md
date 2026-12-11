@@ -104352,3 +104352,72 @@ assert stats == Counter({(False,False):115946, (True,False):42, (False,True):126
 ```
 
 To check one ticket with the wheel locator, run `python bench/locate-wheel-definition.py BEFORE.whl AFTER.whl pip/_internal/commands/download.py 80 --compare-declaration` with pip 20.0 and 20.1. The result locates `DownloadCommand.run` at line 79 and reports `changedFields: ["decorators"]`. The mode compares function kind, type parameters supported by the running parser, parameters, ordered decorators and return annotation. It searches only the original path and enclosing class name, retains all same-name candidates, and returns an empty match list when the name disappears. A candidate with an empty change list can still have a different body.
+
+## Can a worker narrow duplicate API declarations without hiding parameter changes?
+
+For 2,187 source declaration occurrences across adjacent pinned pip wheels, the destination had multiple functions or methods at the same member path with the same class and function names. Requiring the same ordered decorator expressions selected one candidate in 1,676 cases. Adding an exact parameter comparison resolved another 501 ties, but applying it to every ticket would also discard 44 candidates that the decorators alone had singled out.
+
+| Shortlisting rule | One candidate | Several candidates | No candidate |
+|---|---:|---:|---:|
+| Same decorators | 1,676 | 510 | 1 |
+| Same decorators and parameters | 2,133 | 0 | 54 |
+| Same decorators, compare parameters only to break ties | 2,177 | 0 | 10 |
+
+For example, pip 20.0's `PackageFinder.search_scope` property at line 676 points to the decorated getter at line 678 in 20.1 even though two same-name declarations exist there. For the vendored `tenacity.retry` at line 98 in 21.2, two of three destination declarations in 21.3 share its decorators; just one also matches its parameters. A coordinator can use these rules to prioritize inspection while retaining all candidates whenever it needs to detect a changed decorator or signature. Counts measure shortlist cardinality. They do not establish runtime binding or semantic continuity.
+
+Run from the research package root with the pinned wheel directory and Python 3.12. The replay retains top-level functions and direct class methods, including repeated names, and treats undecorated definitions as having an empty decorator list.
+
+```python
+import ast, hashlib, sys, warnings, zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+tree = ast.parse(Path("bench/survey-pip-vendoring.py").read_text(encoding="utf8"))
+pins, = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+         and any(isinstance(t, ast.Name) and t.id == "PUBLISHED" for t in n.targets)]
+functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+cache, previous, examples = {}, {}, {}
+stats = Counter()
+for name, pin in pins.items():
+    path = Path(sys.argv[1]) / name
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == pin
+    current = {}
+    with zipfile.ZipFile(path) as archive:
+        for m in archive.infolist():
+            if not m.filename.startswith("pip/") or not m.filename.endswith(".py"):
+                continue
+            data = archive.read(m)
+            if data not in cache:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", SyntaxWarning)
+                    body = ast.parse(data).body
+                groups = defaultdict(list)
+                scopes = [("", body)] + [(n.name,n.body) for n in body if isinstance(n,ast.ClassDef)]
+                for owner, nodes in scopes:
+                    for n in nodes:
+                        if isinstance(n, functions):
+                            groups[owner,n.name].append((tuple(ast.dump(d) for d in n.decorator_list),
+                                                         ast.dump(n.args), n.lineno))
+                cache[data] = groups
+            current.update({(m.filename,*k):v for k,v in cache[data].items()})
+    for key in sorted(previous.keys() & current.keys()):
+        dest = current[key]
+        if len(dest) < 2:
+            continue
+        for decorators, params, old_line in previous[key]:
+            same = [candidate for candidate in dest if candidate[0] == decorators]
+            both = [candidate for candidate in same if candidate[1] == params]
+            for label, matches in (("decorators", same), ("both", both)):
+                stats[label, min(len(matches),2)] += 1
+            stats["transition", min(len(same),2), min(len(both),2)] += 1
+            if len(same) != 1:
+                examples.setdefault((len(same)>1,len(both)==1), (name,key,old_line,len(dest),len(same),len(both)))
+            elif decorators:
+                examples.setdefault("unique", (name,key,old_line,len(dest),same[0][2],decorators))
+    previous = current
+print(stats)
+print(examples)
+assert [stats["decorators", n] for n in (0,1,2)] == [1,1676,510]
+assert [stats["both", n] for n in (0,1,2)] == [54,2133,0]
+assert stats["transition",2,1] == 501 and stats["transition",1,0] == 44
+```
