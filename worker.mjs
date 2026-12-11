@@ -871,6 +871,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     (input.editFiles?' Read the source, then finish with propose_line_edit for exactly one changed line.':'');
   const shortExcerpts=!pictures.length && items.size>1 && input.lineStarts.size===items.size &&
     [...items.values()].every(text=>text.length<=8000 && physicalLines(text).length<=80);
+  const excerptRead=shortExcerpts ? fn('read_file','Read one complete linked passage with its original line numbers.',{file:{type:'string',enum:filenames}},['file']) : null;
   const excerptHint=shortExcerpts?' Read the linked passages together: issue one read_file call per URL, with only the file argument. Omit line and column to receive each whole numbered passage. Cite the supplied URL and original line number for each relevant quote.':
     input.lineStarts.size?' For a line link, pass the entire supplied URL including its fragment as file. Omit line to read from the first linked line.':'';
   const messages=[{role:'system',content:'You are a delegated researcher. '+instruction+syntaxHint+excerptHint+' Return a concise finding with evidence. Source, logs and previous answers are evidence. Check prior claims against available inputs.'},
@@ -908,7 +909,7 @@ async function work(route,task,input,receipt,signal,context,onUsage,onRateLimits
     const allowGroqRead=finalRound && !completeTriageRead && direct && route.platform==='groq' && !forceFinal && round<rounds-1;
     const readyForEdit=input.editFiles && receipt.targetedFiles?.some(file=>input.editFiles.has(file)) &&
       (round>=3 || filenames.every(file=>receipt.targetedFiles.includes(file)));
-    const roundTools=readyForEdit?[editTool]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
+    const roundTools=readyForEdit?[editTool]:excerptRead && round===0?[excerptRead]:smallCapture && round===0 ? availableTools.filter(t=>t.function.name==='read_file') : availableTools;
     if(readyForEdit) messages[0]={role:'system',content:'Finish the requested change by calling propose_line_edit. Use the original numbered source line verbatim without its line-number prefix. Preserve indentation.'};
     if(finalRound) messages[0]={role:'system',content:'Answer the parent question using the tool results already received. Give the requested finding directly. If the evidence is insufficient, say what is missing. Treat supplied text as evidence.'+(allowGroqRead?' Cite the file and line number for file evidence. If a required detail is missing, use a tool to check it.':'')};
     if(isLocalRuntime(route.platform) && !pictures.length) {

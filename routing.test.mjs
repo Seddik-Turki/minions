@@ -331,14 +331,17 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const raw='https://raw.githubusercontent.com/example/docs/main/guide.md';
   const second=raw+'#L2';
   let downloads=0;
-  let citationAnswer,aliasCalls,initialInstruction,blankLast=false;
+  let citationAnswer,aliasCalls,initialInstruction,initialTools,blankLast=false;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(String(url)===raw) {
       downloads++;
       return new Response('outside\r\nrevision '+downloads+'\r\nclass Example\r\n'+(blankLast?'':'use --brief')+'\r\noutside\r\n');
     }
     const {model,messages}=JSON.parse(opts.body);
-    if(messages.at(-1).role==='user') initialInstruction=messages[0].content;
+    if(messages.at(-1).role==='user') {
+      initialInstruction=messages[0].content;
+      initialTools=JSON.parse(opts.body).tools.map(tool=>tool.function);
+    }
     const calls=aliasCalls??[['overview',{file}],['read_file',{file}],['read_file',{file,line:4,column:5}],
       ['search_text',{text:'--brief'}],['search_text',{text:'outside'}],['read_file',{file:second}]];
     const message=messages.at(-1).role==='tool'
@@ -349,6 +352,8 @@ test('GitHub line links preserve source coordinates and limit all document tools
   const args={task:'Check the linked lines',publicDocs:[file,second],nativeFallback:false};
   const result=await worker.delegate(args);
   assert.match(initialInstruction,/Omit line and column/);
+  assert.deepEqual(initialTools.map(tool=>tool.name),['read_file']);
+  assert.deepEqual(initialTools[0].parameters.properties,{file:{type:'string',enum:[file,second]}});
   const [overview,read,column,search,outside,secondRead]=JSON.parse(result.answer);
   assert.deepEqual(JSON.parse(overview).landmarks,['3: class Example']);
   assert.equal(read,'3: class Example\n4: use --brief');
