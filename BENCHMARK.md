@@ -101628,3 +101628,84 @@ Run `python bench/plan-csv-date-reads.py INPUT.csv` from the package root. The p
 The result contains the source SHA-256, the exclusive byte offset after the header, and half-open data byte ranges in delivery order. Use the pinned source, seek to each start, read exactly end minus start bytes, and parse each range separately with the original header schema. A final source record without a line terminator can move into the middle of the output, so raw concatenation needs a separator in that case. For the pinned flights CSV, the header ends at 167 and the three ranges are [167,2626532), [10966962,33206996), and [2626532,10966962). The planner stores one entry per consecutive date run. Highly interleaved dates can require one per row.
 
 For a date window, add `--start-date YYYY-MM-DD`, `--end-date YYYY-MM-DD`, or both. The endpoints are inclusive. The planner still validates and hashes the whole source, while the worker reads only the returned ranges. January 31 through February 1 on the pinned flights file gives 1,854 records in two ranges (180,398 data bytes). September 30 through October 1 gives 1,958 records in two ranges (194,107 data bytes). Both windows cross physical breaks in the file. A full-year query reproduces all 336,776 records in three ranges. Each result matched the raw records from an independent date filter and stable sort.
+
+## How much can a worker reuse across 359 consecutive seven-day exports?
+
+A coordinator requests every complete seven-day window in date order from the pinned flights file. A worker with the daily byte ranges can fetch each window independently or carry source records across assignments. Keeping the six shared days reduced source reads from **228,845,439 to 33,206,829 data bytes**. Each data byte was read exactly once after indexing. The source-read count fell only from 371 to 359 because a fresh window usually fits in one contiguous read.
+
+| Days retained between exports | Data bytes fetched | Contiguous reads | Peak retained payload bytes |
+|---:|---:|---:|---:|
+| 0 | 228,845,439 | 371 | 0 |
+| 3 | 131,055,672 | 365 | 297,264 |
+| 6 | 33,206,829 | 359 | 587,963 |
+
+For the intermediate policy the worker retains the first three dates of the next window and reads its remaining four dates together where physically contiguous. Every policy returned the same 359 chronological bodies, totaling 228,845,439 bytes. Reuse reduces source traffic only. These figures exclude the initial index scan, header, report delivery, temporary buffers used to assemble a report, and runtime overhead. They assume the source stays at the pinned digest throughout the sequence.
+
+Run this standalone replay with the pinned CSV as the argument. It checks every window digest against independently grouped source rows. The physical-line input loop applies to this fixed single-line-record CSV.
+
+```python
+import csv
+import sys
+from datetime import date
+from hashlib import sha256
+from pathlib import Path
+
+path = Path(sys.argv[1])
+assert sha256(path.read_bytes()).hexdigest() == "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+spans, oracle = {}, {}
+with path.open("rb") as stream:
+    header = next(stream).decode().strip().split(",")
+    columns = [header.index(k) for k in ("year", "month", "day")]
+    offset = stream.tell()
+    for line in stream:
+        row, = csv.reader([line.decode()])
+        day = date(*(int(row[i]) for i in columns))
+        if day in spans:
+            assert spans[day][1] == offset
+        else:
+            spans[day] = [offset, offset]
+            oracle[day] = bytearray()
+        offset += len(line)
+        spans[day][1] = offset
+        oracle[day].extend(line)
+
+days = sorted(spans)
+assert len(days) == 365 and (days[-1]-days[0]).days == 364
+windows = [days[i:i+7] for i in range(len(days)-6)]
+expected = [sha256(b"".join(oracle[d] for d in week)).digest() for week in windows]
+
+def replay(keep):
+    cache = {}
+    fetched = reads = peak = 0
+    with path.open("rb") as stream:
+        for week, digest in zip(windows, expected):
+            runs = []
+            for day in week:
+                if day in cache:
+                    continue
+                if runs and spans[runs[-1][-1]][1] == spans[day][0]:
+                    runs[-1].append(day)
+                else:
+                    runs.append([day])
+            for run in runs:
+                start, end = spans[run[0]][0], spans[run[-1]][1]
+                stream.seek(start)
+                data = stream.read(end-start)
+                assert len(data) == end-start
+                reads += 1
+                fetched += len(data)
+                for day in run:
+                    a,b = spans[day]
+                    cache[day] = data[a-start:b-start]
+            assert sha256(b"".join(cache[d] for d in week)).digest() == digest
+            # Keep the earliest days of the NEXT window that are already here.
+            cache = {d: cache[d] for d in week[1:1+keep]}
+            peak = max(peak, sum(map(len, cache.values())))
+    return fetched, reads, peak
+
+for keep, want in [(0,(228845439,371,0)), (3,(131055672,365,297264)),
+                   (6,(33206829,359,587963))]:
+    got = replay(keep)
+    assert got == want
+    print(keep, got)
+```
